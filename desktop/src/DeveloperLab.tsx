@@ -5,6 +5,7 @@ import { rpc } from "./bridge";
 import { DeveloperRow, DeveloperSection } from "./DeveloperSection";
 import { paletteTokens, paletteValues, validPaletteColor } from "./themePalette";
 import { ColorField } from "./ColorField";
+import { InlineError } from "./InlineError";
 import type { PaletteColor, ThemePalette } from "./types";
 
 export function DeveloperLab() {
@@ -12,6 +13,7 @@ export function DeveloperLab() {
   const request = useRef(0);
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<string | null>(null);
+  const [measureError, setMeasureError] = useState("");
   const [editor, setEditor] = useState<{ initial: Record<PaletteColor, string>; colors: Record<PaletteColor, string> } | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
@@ -35,6 +37,7 @@ export function DeveloperLab() {
     const id = ++request.current;
     setRunning(true);
     setResult(null);
+    setMeasureError("");
     try {
       const samples: number[] = [];
       for (let index = 0; index < 5; index++) {
@@ -49,7 +52,7 @@ export function DeveloperLab() {
     } catch (error) {
       if (id === request.current) {
         const detail = error instanceof Error ? error.message : String(error);
-        setResult(`Measurement failed. ${detail}`);
+        setMeasureError(`Measurement failed. ${detail}`);
         soundError();
       }
     } finally {
@@ -62,7 +65,7 @@ export function DeveloperLab() {
       <DeveloperRow title="Engine latency" icon={Activity} action={
         <button type="button" disabled={running} onClick={() => void measure()}>{running ? "Measuring…" : "Measure"}</button>
       }>
-        <output aria-live="polite">{result ?? "Five local requests"}</output>
+        {measureError ? <InlineError message={measureError} /> : <output aria-live="polite">{result ?? "Five local requests"}</output>}
       </DeveloperRow>
       <DeveloperRow title="Theme palette" icon={Palette} action={
         <button type="button" onClick={() => {
@@ -97,7 +100,7 @@ export function DeveloperLab() {
                 </div>;
               })}
             </fieldset>
-            {saveError && <p role="alert" className="danger">{saveError}</p>}
+            <InlineError message={saveError} />
             <div className="dialog-actions">
               <button type="button" disabled={saving || !Object.keys(data.preferences.theme_palette ?? {}).length} onClick={() => void savePalette({})}>Reset defaults</button>
               <button type="submit" className="primary" disabled={saving}>Apply</button>

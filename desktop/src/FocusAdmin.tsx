@@ -1,3 +1,4 @@
+import { InlineError } from "./InlineError";
 import { useEffect, useState } from "react";
 import { Gauge, ShieldCheck } from "lucide-react";
 import { Modal } from "./App";
@@ -67,7 +68,7 @@ export function FocusAdmin() {
           <input type="password" autoComplete="off" autoFocus required minLength={10} maxLength={128}
             value={password} disabled={pending} onChange={event => setPassword(event.target.value)} />
         </label>
-        {error && <p className="danger" role="alert">{error}</p>}
+        <InlineError message={error} />
         <div className="dialog-actions">
           <button type="button" disabled={pending} onClick={close}>Cancel</button>
           <button type="submit" className="primary" disabled={pending || !password}>Apply</button>

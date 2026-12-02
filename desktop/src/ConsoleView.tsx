@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CirclePause, Play, Search, Terminal } from "lucide-react";
 import "./console.css";
+import { InlineError } from "./InlineError";
 
 export type LogRow = {
   id: number;
@@ -67,7 +68,7 @@ export function ConsoleView({
           <button type="button" disabled={state.requesting} onClick={() => onAction("force")}>Force Synchronizing</button>
         </div>
       )}
-      {state.error && <div className="console-prompt" role="status">{state.error}</div>}
+      <InlineError message={state.error} />
       </div>}
       <div className="console-logs" ref={list} aria-label="Runtime logs" tabIndex={0}>
         {visible.length === 0 && <p>{state.rows.length ? "No matching entries" : "No logs captured"}</p>}

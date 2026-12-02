@@ -6,6 +6,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Modal, useCalix } from "./App";
 import { rpc } from "./bridge";
 import { NumberField } from "./NumberField";
+import { InlineError } from "./InlineError";
 import { PinField, PinKeypad, pinLength, validPin } from "./PinKeypad";
 import { playLogonCue, stopErrorCue } from "./errorCue";
 import type { CredentialMode, SecurityState } from "./types";
@@ -73,7 +74,7 @@ export function CredentialPrompt({ label, mode, pending, error, nextLabel = "다
       : <label>{t(label)}<input type="password" aria-label={t(label)} autoComplete="off" autoFocus
         minLength={minimum} maxLength={1024} required disabled={pending} value={value}
         onChange={event => setValue(event.target.value)} /></label>}
-    {error && <p className="danger" role="alert">{t(error)}</p>}
+    <InlineError message={error && t(error)} />
     {!digits && <button type="submit" className="primary" disabled={pending || value.length < minimum}>
       {pending ? t("확인 중") : t(nextLabel)}
     </button>}
@@ -111,7 +112,7 @@ function LockedResetDialog({ onClose }: { onClose: () => void }) {
     </div>
     <label className="lock-reset-field">{t("계속하려면 ‘초기화’를 입력하세요.")}{" "}<input autoFocus aria-label={t("초기화 확인 문구")} aria-describedby="lock-reset-warning" autoComplete="off" maxLength={32} value={confirmation} disabled={pending} onChange={event => setConfirmation(event.target.value)} />
     </label>
-    {error && <p role="alert" className="danger">{t(error)}</p>}
+    <InlineError message={error && t(error)} />
     <div className="dialog-actions lock-reset-actions">
       <button type="button" disabled={pending} onClick={close}>{t("취소")}</button>
       <button type="button" className="danger-button" disabled={confirmation !== "초기화" || pending} onClick={() => {
@@ -175,7 +176,7 @@ function RecoveryDialog({ configure, onClose, onReset }: {
       setPending(false);
     }
   };
-  return <Modal title={t(configure ? "복구 질문 설정" : "비밀번호 재설정")} onClose={close}>
+  return <Modal title={t(configure ? "복구 질문 설정" : "비밀번호 재설정")} className="recovery-dialog" onClose={close}>
     <form onSubmit={event => { event.preventDefault(); void submit(); }}>
       <fieldset disabled={pending}>
         {configure ? <>
@@ -196,7 +197,7 @@ function RecoveryDialog({ configure, onClose, onReset }: {
             value={confirmation} onChange={setConfirmation} />
         </>}
       </fieldset>
-      {error && <p role="alert" className="danger">{t(error)}</p>}
+      <InlineError message={error && t(error)} />
       <div className="dialog-actions">
         {configure && current && <button type="button" disabled={pending || !password} onClick={() => void submit(true)}>
           {t("복구 질문 삭제")}
@@ -279,7 +280,7 @@ export function UnlockView({ scope = "main", onExit }: {
           <CredentialInput label={mode === "password" ? "새 비밀번호" : "새 PIN"} mode={mode} value={replacement} onChange={setReplacement} />
           <CredentialInput label={mode === "password" ? "비밀번호 확인" : "PIN 확인"} mode={mode} value={confirmation} onChange={setConfirmation} />
         </>}
-        {error && <p role="alert">{t(error)}</p>}
+        <InlineError message={error && t(error)} />
         {digits
           ? pending && <p className="pin-pending" role="status">{t("확인 중")}</p>
           : <button className="button primary" disabled={pending}>{pending ? t("확인 중") : t(migrating ? "저장하고 잠금 해제" : "잠금 해제")}</button>}

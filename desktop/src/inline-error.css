@@ -1,0 +1,21 @@
+.inline-error {
+  --inline-error-color: #a33149;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 11px;
+  border: 1px solid color-mix(in srgb, var(--inline-error-color) 31%, transparent);
+  border-radius: 10px;
+  color: var(--inline-error-color);
+  background: color-mix(in srgb, var(--inline-error-color) 8%, transparent);
+  text-align: start;
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.inline-error svg { flex: 0 0 auto; margin-top: 1px; }
+:root:is([data-theme="dark"], [data-theme="aurora"], [data-theme="aurora-dusk"]) .inline-error,
+.console-view .inline-error { --inline-error-color: #ffb3c2; }

@@ -1,3 +1,4 @@
+import { InlineError } from "./InlineError";
 import { t, useLanguage } from "./i18n";
 import { PageHeading } from "./PageHeading";
 import { formatFullDate } from "./dateEra";
@@ -163,7 +164,7 @@ export function AttendancePage() {
           <option value="lesson">{t("차시순")}</option>
         </select>
       </div>
-      {error && <p role="alert">{error}</p>}
+      <InlineError message={error} />
       {rows?.some((r) => r.stale) && (
         <p className="attendance-warning">{t("일부 출결 갱신 필요")}{" "}</p>
       )}

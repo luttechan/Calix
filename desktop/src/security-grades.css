@@ -66,7 +66,16 @@
 .credential-wizard.modal { width: min(380px, calc(100vw - 30px)); }
 .credential-wizard-step { display: grid; gap: 12px; margin: 18px; }
 .credential-prompt { display: grid; gap: 12px; }
-.credential-prompt [role="alert"] { margin: 0; font-size: 13px; }
+.recovery-dialog fieldset {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+}
+.recovery-dialog fieldset > p { margin: 0 0 2px; }
+.recovery-dialog fieldset > label { margin: 0; }
 .vault-panel .security-settings { margin: 0; padding: 0; border: 0; box-shadow: none; background: transparent; }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-reduce-motion]) .credential-wizard-step {
