@@ -161,7 +161,7 @@ export function UnlockView({ scope = "main", onExit }: {
       setPassword("");
       const reminders = data.preferences.reminders;
       stopErrorCue();
-      playLogonCue(reminders?.enabled !== false && reminders?.sound !== false, reminders?.volume);
+      if (main) playLogonCue(reminders?.enabled !== false && reminders?.sound !== false, reminders?.volume);
     }).catch(reason => {
       if (digits) setPassword("");
       setError(reason.message);
