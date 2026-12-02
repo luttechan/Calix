@@ -7,6 +7,8 @@ from urllib.parse import urlsplit
 RELEASES = "https://github.com/luttechan/Calix/releases"
 LATEST_API = "https://api.github.com/repos/luttechan/Calix/releases/latest"
 BETA_API = "https://api.github.com/repos/luttechan/Calix/releases?per_page=30"
+TAGS_API = "https://api.github.com/repos/luttechan/Calix/tags?per_page=20"
+TAG_RELEASE_API = "https://api.github.com/repos/luttechan/Calix/releases/tags/"
 MAX_INSTALLER = 220 * 1024 * 1024
 
 
@@ -46,6 +48,32 @@ def trusted_download(url):
         )
     except (TypeError, ValueError):
         return False
+
+
+def candidate_tags(payload, existing, current):
+    if not isinstance(payload, list):
+        return []
+    seen = set()
+    for row in existing:
+        try:
+            release = parse_release(row, allow_beta=True)
+        except ValueError:
+            continue
+        if release.installer_url:
+            seen.add(release.tag)
+    minimum = version_key(current)
+    candidates = {}
+    for row in payload[:20]:
+        tag = row.get("name") if isinstance(row, dict) else None
+        if not isinstance(tag, str) or not tag.startswith("v") or tag in seen:
+            continue
+        try:
+            version = version_key(tag)
+        except ValueError:
+            continue
+        if version > minimum:
+            candidates[tag] = version
+    return sorted(candidates, key=candidates.get, reverse=True)[:3]
 
 
 @dataclass(frozen=True)

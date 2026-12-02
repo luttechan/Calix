@@ -10,6 +10,10 @@ from PySide6.QtNetwork import QNetworkAccessManager, QNetworkRequest, QNetworkRe
 from learning_calendar.updates import (
     BETA_API,
     LATEST_API,
+    TAGS_API,
+    TAG_RELEASE_API,
+    candidate_tags,
+    parse_release,
     select_release,
     trusted_download,
     version_key,
@@ -34,12 +38,16 @@ class UpdateService(QObject):
         self.redirects = 0
         self.automatic = False
         self.beta_enabled = False
+        self.check_stage = "releases"
+        self.release_rows = []
+        self.tags = []
+        self.expected_tag = None
         self.phase = "idle"
         self.state = dict(phase="idle", current=VERSION, message="")
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
         self.timer.setInterval(20000)
-        self.timer.timeout.connect(lambda: self.fail("연결 시간이 초과됐습니다."))
+        self.timer.timeout.connect(self.request_timeout)
 
     def publish(self, phase, message="", **extra):
         self.phase = phase
@@ -91,6 +99,7 @@ class UpdateService(QObject):
         self.release = None
         self.automatic = automatic
         self.buffer.clear()
+        self.check_stage = "releases"
         self.publish("checking", "업데이트 확인 중")
         self.request(BETA_API if self.beta_enabled else LATEST_API)
 
@@ -179,25 +188,12 @@ class UpdateService(QObject):
             return
         error = reply.error()
         self.release_reply()
-        if status != 200 or error != QNetworkReply.NetworkError.NoError:
-            self.fail("업데이트 서버에 연결하지 못했습니다.")
-            return
+        connected = status == 200 and error == QNetworkReply.NetworkError.NoError
         if self.phase == "checking":
-            try:
-                self.release = select_release(json.loads(self.buffer), allow_beta=self.beta_enabled)
-            except (ValueError, TypeError):
-                self.fail("릴리즈 정보를 확인할 수 없습니다.")
-                return
-            finally:
-                self.buffer.clear()
-            if version_key(self.release.tag) <= version_key(VERSION):
-                self.publish("current", "최신 버전입니다.")
-            elif self.release.installer_url:
-                self.publish(
-                    "available", "업데이트가 있습니다.", latest=self.release.tag
-                )
-            else:
-                self.publish("manual", "새 버전이 있습니다.", latest=self.release.tag)
+            self.check_reply(connected)
+            return
+        if not connected:
+            self.fail("업데이트 서버에 연결하지 못했습니다.")
             return
         try:
             self.file.flush()
@@ -218,12 +214,81 @@ class UpdateService(QObject):
             return
         self.publish("ready", "설치 준비 완료", latest=self.release.tag, progress=100)
 
+    def request_timeout(self):
+        if self.phase == "checking" and self.beta_enabled and self.check_stage != "releases":
+            self.release_reply()
+            self.finish_beta_check()
+        else:
+            self.fail("연결 시간이 초과됐습니다.")
+
+    def check_reply(self, connected):
+        try:
+            value = json.loads(self.buffer) if connected else None
+        except (ValueError, TypeError):
+            value = None
+        finally:
+            self.buffer.clear()
+        if not self.beta_enabled:
+            if not connected:
+                self.fail("업데이트 서버에 연결하지 못했습니다.")
+                return
+            self.show_release(value)
+            return
+        if self.check_stage == "releases":
+            self.release_rows = value if isinstance(value, list) else []
+            self.check_stage = "tags"
+            self.request(TAGS_API)
+        elif self.check_stage == "tags":
+            self.tags = candidate_tags(value, self.release_rows, VERSION)
+            self.check_next_tag()
+        else:
+            if isinstance(value, dict) and value.get("tag_name") == self.expected_tag:
+                try:
+                    parse_release(value, allow_beta=True)
+                except ValueError:
+                    pass
+                else:
+                    self.release_rows = [row for row in self.release_rows
+                                         if not isinstance(row, dict) or row.get("tag_name") != self.expected_tag]
+                    self.release_rows.append(value)
+            self.check_next_tag()
+
+    def check_next_tag(self):
+        if self.tags:
+            self.check_stage = "tag"
+            self.expected_tag = self.tags.pop(0)
+            self.request(TAG_RELEASE_API + self.expected_tag)
+        else:
+            self.finish_beta_check()
+
+    def finish_beta_check(self):
+        releases, self.release_rows = self.release_rows, []
+        self.tags.clear()
+        self.expected_tag = None
+        self.show_release(releases)
+
+    def show_release(self, value):
+        try:
+            self.release = select_release(value, allow_beta=self.beta_enabled)
+        except (ValueError, TypeError):
+            self.fail("릴리즈 정보를 확인할 수 없습니다.")
+            return
+        if version_key(self.release.tag) <= version_key(VERSION):
+            self.publish("current", "최신 버전입니다.")
+        elif self.release.installer_url:
+            self.publish("available", "업데이트가 있습니다.", latest=self.release.tag)
+        else:
+            self.publish("manual", "새 버전이 있습니다.", latest=self.release.tag)
+
     def fail(self, message):
         self.cancel()
         self.publish("error", message)
 
     def cancel(self, keep_installer=False):
         self.release_reply()
+        self.release_rows.clear()
+        self.tags.clear()
+        self.expected_tag = None
         if self.file:
             try:
                 self.file.close()

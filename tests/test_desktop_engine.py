@@ -198,6 +198,47 @@ def test_recovery_changes_credentials_without_replacing_encrypted_data(tmp_path)
         reopened.close()
 
 
+def test_beta_updater_recovers_release_missing_from_feed(monkeypatch):
+    from PySide6.QtCore import QCoreApplication
+    import engine_updates
+    from learning_calendar.updates import TAGS_API, TAG_RELEASE_API
+
+    app = QCoreApplication.instance() or QCoreApplication([])
+    monkeypatch.setattr(engine_updates, "VERSION", "1.9.2-beta.3")
+    service = engine_updates.UpdateService(lambda *args, **kwargs: None, app)
+    requests = []
+    service.request = requests.append
+    service.set_beta_enabled(True)
+    service.check()
+
+    def reply(payload):
+        service.buffer.extend(json.dumps(payload).encode())
+        service.check_reply(payload is not None)
+
+    listed = "v1.9.2-beta.3"
+    missing = "v1.9.2-beta.4"
+    unpublished = "v1.9.2-beta.5"
+    reply([dict(tag_name=listed, html_url=f"{RELEASES}/tag/{listed}", prerelease=True)])
+    assert requests[-1] == TAGS_API
+    reply([{"name": missing}, {"name": unpublished}, {"name": listed}, {"name": "../unexpected"}])
+    assert requests[-1] == TAG_RELEASE_API + unpublished
+    reply(None)
+    assert requests[-1] == TAG_RELEASE_API + missing
+    setup = "Calix-1.9.2-beta.4-Setup-x64.exe"
+    reply(dict(tag_name=missing, html_url=f"{RELEASES}/tag/{missing}", prerelease=True,
+               assets=[dict(name=setup, browser_download_url=f"{RELEASES}/download/{missing}/{setup}",
+                            size=1024, digest="sha256:" + "a" * 64)]))
+    assert service.state["phase"] == "available"
+    assert service.state["latest"] == missing
+    assert service.release.digest == "a" * 64
+    assert len(requests) == 4
+
+    service.check()
+    reply([dict(tag_name=listed, html_url=f"{RELEASES}/tag/{listed}", prerelease=True)])
+    reply(None)
+    assert service.state["phase"] == "current"
+
+
 def test_school_event_edits_do_not_change_authentic_completion(engine):
     engine.dispatch(
         "event.save", {"key": "a", "title": "새 이름", "note": "메모", "type_id": None}
