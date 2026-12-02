@@ -2,11 +2,12 @@ import { locale, t, useLanguage } from "./i18n";
 import { NumberField } from "./NumberField";
 import { AnkiReview } from "./AnkiReview";
 import { AnvStatus } from "./AnvStatus";
-import { useEffect, useId, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Check, Coffee, Moon, Pause, Play, Plus, RotateCcw, Settings, SkipForward, Target, Timer, Trophy, X } from "lucide-react";
 import { rpc, subscribe } from "./bridge";
 import { Modal, useCalix } from "./App";
 import { dateKey } from "./dates";
+import { FocusMascot } from "./FocusMascot";
 import { ChangedNumber } from "./ChangedNumber";
 import { invalidateMenuReads, peekMenuRead, readMenu } from "./menuReads";
 import { DEFAULT_FOCUS_COMMENTS, focusSeconds, timerText, type FocusComments, type FocusState } from "./focusState";
@@ -42,61 +43,8 @@ async function command(action: string, extra: Record<string, unknown> = {}) {
 function useFocus() {
   return useSyncExternalStore(watch, () => current);
 }
-function Tomato() {
-  useLanguage();
-  const gradient = useId();
-  return (
-    <svg
-      className="tomato"
-      viewBox="0 0 120 112"
-      role="img"
-      aria-label={t("토마토")}
-    >
-      <defs>
-        <radialGradient id={gradient} cx="35%" cy="28%" r="75%">
-          <stop stopColor="#ffae97" />
-          <stop offset=".55" stopColor="#f77571" />
-          <stop offset="1" stopColor="#d94359" />
-        </radialGradient>
-      </defs>
-      <path
-        d="M60 34C26 9 0 50 15 82c12 25 34 23 45 20 12 3 36 4 46-21 15-33-12-72-46-47"
-        fill={`url(#${gradient})`}
-      />
-      <path
-        d="M60 38 36 23l19 2L50 9l15 13 14-9-4 18 17 5-24 7Z"
-        fill="#63b58b"
-      />
-      <path
-        d="M62 27q-1-13 8-20"
-        fill="none"
-        stroke="#397856"
-        strokeWidth="5"
-        strokeLinecap="round"
-      />
-      <path
-        d="M28 52q-9 14-3 24"
-        fill="none"
-        stroke="#ffcfbd"
-        strokeWidth="5"
-        strokeLinecap="round"
-        opacity=".7"
-      />
-      <g aria-hidden="true">
-        <ellipse cx="35" cy="75" rx="11" ry="6" fill="#ffb6ae" />
-        <ellipse cx="85" cy="75" rx="11" ry="6" fill="#ffb6ae" />
-        <ellipse cx="45" cy="64" rx="4.8" ry="6.1" fill="#432735" />
-        <ellipse cx="75" cy="64" rx="4.8" ry="6.1" fill="#432735" />
-        <circle cx="43.7" cy="62" r="1.35" fill="#fff7ef" />
-        <circle cx="73.7" cy="62" r="1.35" fill="#fff7ef" />
-        <path d="M55 73q5 5 10 0" fill="none" stroke="#432735" strokeWidth="2.7" strokeLinecap="round" />
-      </g>
-    </svg>
-  );
-}
 const produce = [
-  ["토마토", "🍅"], ["바나나", "🍌"], ["망고", "🥭"], ["키위", "🥝"],
-  ["파인애플", "🍍"], ["마라탕", "🍲"], ["과일 탕후루", "🍡"], ["소요산", "🌿"],
+  "토마토", "바나나", "망고", "키위", "파인애플", "마라탕", "과일 탕후루", "소요산",
 ] as const;
 type Rewards = { points: number; growth: number; balance: number; free: number; tier: number; streak: number;
   fed: number; grape: boolean; fire: boolean; next: number | null };
@@ -112,12 +60,12 @@ function useRewards() {
   return useSyncExternalStore(watch, () => rewardSnapshot);
 }
 const petName = (reward: Rewards | null) =>
-  reward?.tier === 0 && reward.grape ? "포도" : (produce[reward?.tier ?? 0] ?? produce[0])[0];
+  reward?.tier === 0 && reward.grape ? "포도" : (produce[reward?.tier ?? 0] ?? produce[0]);
 
-function FocusAvatar({ reward }: { reward: Rewards | null }) {
+function FocusAvatar({ reward, interactive }: { reward: Rewards | null; interactive?: boolean }) {
   const name = petName(reward);
   const grapes = name === "포도";
-  const [, symbol] = produce[reward?.tier ?? 0] ?? produce[0];
+  const tier = reward && produce[reward.tier] ? reward.tier : 0;
   return <>{grapes ? <svg role="img" aria-label={t("포도")} className="tomato" viewBox="0 0 120 112">
         <path d="M59 30Q57 15 76 9M62 28Q40 11 34 25Q42 36 62 28" fill="#76bd89" stroke="#51966a" strokeWidth="4" strokeLinecap="round" />
         {[[37, 42], [60, 39], [83, 42], [45, 63], [75, 63], [60, 82]].map(([x,y]) =>
@@ -125,7 +73,7 @@ function FocusAvatar({ reward }: { reward: Rewards | null }) {
             <ellipse cx={x-4} cy={y-5} rx="5" ry="3" fill="#d4baff" /></g>)}
         <circle cx="46" cy="62" r="3" fill="#33234c" /><circle cx="74" cy="62" r="3" fill="#33234c" />
         <path d="M55 71q5 5 10 0" fill="none" stroke="#33234c" strokeWidth="2.5" strokeLinecap="round" />
-      </svg> : name === "토마토" ? <Tomato /> : <span className="focus-food-avatar" role="img" aria-label={t(name)}>{symbol}</span>}
+      </svg> : <FocusMascot tier={tier} name={t(name)} interactive={interactive} />}
     {reward?.fire && <span className="focus-review-fire" role="img" aria-label={t("복습 누적")}>🔥</span>}
   </>;
 }
@@ -137,14 +85,14 @@ function FocusPet({ reward, onFeed }: { reward: Rewards | null; onFeed: () => Pr
   const name = petName(reward);
   return <div className="focus-pet">
     <div className="focus-pet-figure" key={`${name}:${reward?.fed ?? 0}`}>
-      <FocusAvatar reward={reward} />
+      <FocusAvatar reward={reward} interactive />
       {bite !== undefined && bite === reward?.fed && <span key={bite} className="focus-pet-bite" aria-hidden="true">{food}</span>}
     </div>
     {reward && <>
       <div className="focus-pet-title"><span>Lv. {reward.tier + 1}</span><strong>{t(name)}</strong></div>
       <div className="focus-pet-stats"><span>{t("{0} P", [reward.balance])}</span><span>{t("오늘 무료 {0} P", [reward.free])}</span></div>
       {reward.next && <div className="focus-level">
-        <strong>{t("다음 레벨, {0}", [t(produce[reward.tier + 1][0])])}</strong>
+        <strong>{t("다음 레벨, {0}", [t(produce[reward.tier + 1])])}</strong>
         <progress aria-label={t("성장 단계")} max={1}
           value={Math.min(1, reward.growth / reward.next)} />
         <small>{t("누적 성장 {0} / {1}", [reward.growth, reward.next])}
@@ -152,7 +100,7 @@ function FocusPet({ reward, onFeed }: { reward: Rewards | null; onFeed: () => Pr
       </div>}
       <details className="focus-levels">
         <summary>{t("성장 단계")}</summary>
-        <ol>{produce.map(([stage], index) => <li key={stage} aria-current={index === reward.tier ? "step" : undefined}
+        <ol>{produce.map((stage, index) => <li key={stage} aria-current={index === reward.tier ? "step" : undefined}
           data-reached={index <= reward.tier}>
           <span>Lv. {index + 1}</span>{t(stage)}
         </li>)}</ol>

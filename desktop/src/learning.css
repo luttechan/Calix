@@ -368,8 +368,16 @@
 .focus-pet { display: grid; justify-items: center; gap: 7px; }
 .focus-pet-figure { display: grid; place-items: center; position: relative; min-height: 125px; min-width: 145px; }
 .focus-pet-figure .tomato { width: 134px; height: 125px; }
-.focus-food-avatar, .focus-review-fire { font-family: "Segoe UI Emoji", "Apple Color Emoji", sans-serif; }
-.focus-food-avatar { font-size: 86px; line-height: 1.1; }
+.focus-mascot .mascot-cheek { cursor: grab; touch-action: none; }
+.focus-mascot[data-grabbed] { cursor: grabbing; user-select: none; }
+.focus-mascot :is(.mascot-tomato-body, .mascot-blush) {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+:root:not([data-reduce-motion]) .focus-mascot:not([data-grabbed]) :is(.mascot-tomato-body, .mascot-blush) {
+  transition: transform 240ms cubic-bezier(.2, 1.5, .55, 1);
+}
+.focus-review-fire { font-family: "Segoe UI Emoji", "Apple Color Emoji", sans-serif; pointer-events: none; }
 .focus-review-fire { position: absolute; inset: 4px 0 auto auto; font-size: 27px; }
 .focus-pet-bite { position: absolute; inset: auto 8px 12px auto; opacity: 0; pointer-events: none; font-size: 26px; }
 :root:not([data-reduce-motion]) .focus-pet-bite { animation: focus-pet-bite 450ms ease-in-out; }
@@ -388,7 +396,6 @@
 .focus-records span { overflow-wrap: anywhere; }
 
 .dock-avatar { display: grid; place-items: center; position: relative; min-width: 54px; }
-.dock-avatar .focus-food-avatar { font-size: 40px; }
 .dock-avatar .focus-review-fire { inset: -6px -7px auto auto; font-size: 15px; }
 
 .focus-pet-title { display: flex; align-items: baseline; gap: 7px; }
