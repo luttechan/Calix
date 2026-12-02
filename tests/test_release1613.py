@@ -111,9 +111,11 @@ def test_grade_course_batch_and_reset_keep_existing_scopes_isolated(api):
     assert len(cleared["items"]) == 2 and all(not row["grade"] for row in cleared["items"])
     assert not api.store.db.execute("SELECT 1 FROM grade_items").fetchall()
 
-def test_bulk_save_still_requires_password(tmp_path):
-    value=EngineAPI(tmp_path)
+def test_bulk_save_works_without_password(tmp_path):
+    api = EngineAPI(tmp_path)
     try:
-        with pytest.raises(ValueError,match="비밀번호를 설정"):
-            value.dispatch("grades.save_all",dict(items=[],scale="4.5",revision=""))
-    finally:value.close()
+        current = api.dispatch("grades.read", {})
+        saved = api.dispatch("grades.save_all", dict(items=[], scale="4.5", revision=current["revision"]))
+        assert saved["items"] == []
+    finally:
+        api.close()

@@ -9,23 +9,23 @@ PASSWORD = "Calix grade prerequisite phrase!"
 POLICY = dict(main=False, timetable=False, grades=False, idle_minutes=5)
 
 
-@pytest.mark.parametrize("method,params", [
-    ("grades.read", {}),
-    ("grades.save", dict(title="Private course", credits=3, grade="A+")),
-    ("grades.scale", dict(scale="4.3")),
-    ("grades.delete", dict(id="manual:unknown")),
-])
-def test_grade_requests_require_a_configured_password(tmp_path, method, params):
+def test_grade_requests_work_without_password(tmp_path):
     api = EngineAPI(tmp_path)
     try:
-        with pytest.raises(ValueError, match="비밀번호를 설정"):
-            api.dispatch(method, params)
-        assert isinstance(api.dispatch("bootstrap", {})["sessions"], list)
+        initial = api.dispatch("grades.read", {})
+        assert not initial["items"]
+        api.dispatch("grades.save", dict(title="Private course", credits=3, grade="A+"))
+        saved = api.dispatch("grades.read", {})
+        assert saved["summary"]["gpa"] == "4.50"
+        api.dispatch("grades.delete", dict(id=saved["items"][0]["id"]))
+        assert not api.dispatch("grades.read", {})["items"]
+        api.dispatch("grades.scale", dict(scale="4.3"))
+        assert api.dispatch("grades.read", {})["scale"] == "4.3"
     finally:
         api.close()
 
 
-def test_password_prerequisite_preserves_optional_section_lock(tmp_path):
+def test_configured_password_preserves_section_lock(tmp_path):
     api = EngineAPI(tmp_path)
     api.dispatch("security.setup", dict(password=PASSWORD, policy=POLICY))
     api.dispatch("grades.save", dict(title="Saved course", credits=3, grade="A+"))
