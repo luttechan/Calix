@@ -416,9 +416,11 @@
 .focus-goal-body small { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .focus-goal-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; min-width: 0; }
 .focus-goal-actions label { display: grid; gap: 3px; font-size: 12px; }
-.focus-next-item { display: grid; justify-items: start; gap: 2px; min-width: 0; max-width: min(315px, 100%); text-align: start; }
-.focus-next-item span { font-size: 11px; color: var(--muted); }
-.focus-next-item strong { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.focus-subject { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+.focus-subject label { min-width: 0; }
+.focus-subject button { gap: 6px; white-space: nowrap; }
+.focus-activity-choice { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.focus-activity-choice:has(> :nth-child(2)) { grid-template-columns: minmax(115px, 0.6fr) minmax(0, 1fr); }
 .focus-history { align-self: start; }
 .focus-history-details summary { cursor: pointer; font-size: 15px; font-weight: 650; }
 .focus-history-details h2 { margin-top: 18px; }

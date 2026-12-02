@@ -394,6 +394,11 @@ class EngineAPI:
                     raise ValueError("Select a growth level.")
                 return self.focus.set_tier_override(p["level"])
             raise ValueError("Unknown Growth Administrator request.")
+        if method == "focus.subjects":
+            return self.focus.subjects()
+        if method == "focus.subjects.add":
+            subjects, selected = self.focus.add_subject(p.get("name"))
+            return {"subjects": subjects, "selected": selected}
         if method == "focus.state":
             return self.focus.state()
         if method == "focus.command":

@@ -30,6 +30,14 @@ def read_comments(store):
         return DEFAULT_COMMENTS.copy()
 
 
+def read_subjects(store):
+    try:
+        values = json.loads(store.get_meta("focus_subjects", "[]"))
+    except (ValueError, TypeError):
+        return []
+    return [name for name in values[:50] if isinstance(name, str)] if isinstance(values, list) else []
+
+
 class FocusClock:
     def __init__(self, store):
         self.store = store
@@ -207,6 +215,23 @@ class FocusClock:
             ORDER BY f.day DESC, seconds DESC, title LIMIT 2000
         """)
         return [dict(row) for row in rows]
+
+    def subjects(self):
+        return read_subjects(self.store())
+
+    def add_subject(self, name):
+        if not isinstance(name, str) or not name.strip() or len(name) > 80 or not name.isprintable():
+            raise ValueError("과목 이름을 확인하세요.")
+        name = name.strip()
+        names = self.subjects()
+        existing = next((value for value in names if value.casefold() == name.casefold()), None)
+        if existing:
+            return names, existing
+        if len(names) >= 50:
+            raise ValueError("직접 추가한 과목은 최대 50개입니다.")
+        names.append(name)
+        self.store().set_meta("focus_subjects", json.dumps(names, ensure_ascii=False))
+        return names, name
 
     def tier_override(self):
         configured = self.store().get_meta("focus_admin_tier")

@@ -103,3 +103,24 @@ def test_sustained_focus_and_streak_multiply_growth(clock):
     continued = timer.rewards()
     assert continued["points"] == 6 and continued["streak"] == 4
     assert continued["growth"] == 7.15
+
+
+def test_custom_subjects_survive_reload_and_backup(clock, tmp_path):
+    from learning_calendar.local_backup import read_backup, restore_backup, write_backup
+
+    timer, _, store = clock
+    assert timer.add_subject("日本語会話") == (["日本語会話"], "日本語会話")
+    assert timer.add_subject(" English ") == (["日本語会話", "English"], "English")
+    assert timer.add_subject("english") == (["日本語会話", "English"], "English")
+    with pytest.raises(ValueError):
+        timer.add_subject("invalid\nname")
+    assert focus.FocusClock(lambda: store).subjects() == ["日本語会話", "English"]
+    archive = tmp_path / "subject.calix"
+    write_backup(archive, store, tmp_path)
+    restore_folder = tmp_path / "restore"
+    restored = Store(restore_folder / "learning.db")
+    try:
+        restore_backup(read_backup(archive), restored, restore_folder)
+        assert focus.read_subjects(restored) == ["日本語会話", "English"]
+    finally:
+        restored.db.close()

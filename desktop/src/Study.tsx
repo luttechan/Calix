@@ -2,8 +2,8 @@ import { t, useLanguage } from "./i18n";
 import { NumberField } from "./NumberField";
 import { AnkiReview } from "./AnkiReview";
 import { AnvStatus } from "./AnvStatus";
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
-import { Check, Coffee, Moon, Pause, Play, RotateCcw, Settings, SkipForward, Target, Timer, X } from "lucide-react";
+import { useEffect, useId, useState, useSyncExternalStore } from "react";
+import { Check, Coffee, Moon, Pause, Play, Plus, RotateCcw, Settings, SkipForward, Target, Timer, X } from "lucide-react";
 import { rpc, subscribe } from "./bridge";
 import { Modal, useCalix } from "./App";
 import { dateKey } from "./dates";
@@ -395,13 +395,17 @@ export function StudyPage() {
     [offset, setOffset] = useState(0);
   const [commentSettings, setCommentSettings] = useState(false);
   const [activity, setActivity] = useState("");
-  const [category, setCategory] = useState("task");
+  const [category, setCategory] = useState("subject");
+  const [subject, setSubject] = useState("");
+  const [customSubjects, setCustomSubjects] = useState<string[]>([]);
+  const [subjectDialog, setSubjectDialog] = useState(false);
+  const [newSubject, setNewSubject] = useState("");
+  const [addingSubject, setAddingSubject] = useState(false);
   const [target, setTarget] = useState("");
   const rewards = useRewards();
   const [history, setHistory] = useState<History[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [goal, setGoal] = useState(readDailyGoal);
-  const startButton = useRef<HTMLButtonElement>(null);
   const comments = state?.comments ?? DEFAULT_FOCUS_COMMENTS;
   useEffect(() => {
     if (state) {
@@ -445,6 +449,11 @@ export function StudyPage() {
     void rpc<History[]>("focus.history").then(value => { if (alive) setHistory(value); }).catch(() => {});
     return () => { alive = false; };
   }, [historyOpen, totals]);
+  useEffect(() => {
+    let alive = true;
+    void rpc<string[]>("focus.subjects").then(value => { if (alive) setCustomSubjects(value); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
   // Use KST date arithmetic rather than the host time zone.
   const kst = new Date(new Date(`${dateKey()}T00:00:00Z`).getTime());
   kst.setUTCDate(kst.getUTCDate() - ((kst.getUTCDay() + 6) % 7) + offset * 7);
@@ -458,15 +467,24 @@ export function StudyPage() {
       ...days.map((d) => totals.find((t) => t.day === d)?.seconds || 0),
     );
   const editingActivity = !state?.running && !state?.elapsed && !state?.round;
-  const chosen = category === "task" ? data.events.find(event => event.key === target)?.title ?? "" : activity.trim();
+  const canvasCourse = data.courses.find(course => subject === `course:${course.id}`);
+  const customSubject = customSubjects.find(name => subject === `custom:${name}`);
+  const subjectName = canvasCourse?.name ?? customSubject ?? "";
+  const courseEvents = canvasCourse ? data.events.filter(event => !event.completed && event.course_id === canvasCourse.id &&
+    (event.kind === "assignment" || event.kind === "movie")) : [];
+  const activityName = category === "task" ? courseEvents.find(event => event.key === target)?.title ?? "" : activity.trim();
+  const activeTitle = category === "subject" ? subjectName :
+    [subjectName, ...category === "review" ? [t("복습")] : category === "exam" ? [t("시험")] : [], activityName].join(", ");
+  const canStart = !!subjectName && (category === "subject" || !!activityName);
+  const selectSubject = (value: string) => {
+    setSubject(value);
+    setTarget("");
+    setCategory("subject");
+    setActivity("");
+  };
   const today = dateKey();
   const todayMinutes = Math.floor((totals.find(row => row.day === today)?.seconds ?? 0) / 60);
   const goalReached = todayMinutes >= goal;
-  const next = data.events
-    .filter(event => !event.completed && (event.kind === "assignment" || event.kind === "movie") &&
-      event.due_at && Date.parse(event.due_at) >= Date.now())
-    .sort((a, b) => Date.parse(a.due_at!) - Date.parse(b.due_at!))[0];
-  const activeTitle = category === "review" ? `${t("복습")}, ${chosen}` : category === "exam" ? `${t("시험")}, ${chosen}` : chosen;
   return (
     <section className="learning-page study-page">
       <PageHeading title={t("나의 학습")}>
@@ -503,14 +521,6 @@ export function StudyPage() {
               try { localStorage.setItem(goalStorageKey, String(selected)); } catch { /* Session preference still applies. */ }
             }}>{dailyGoals.map(value => <option value={value} key={value}>{value}{t("분")}</option>)}</select>
           </label>
-          {next && <button type="button" className="focus-next-item" disabled={!editingActivity} onClick={() => {
-            setCategory("task");
-            setTarget(next.key);
-            requestAnimationFrame(() => startButton.current?.focus());
-          }}>
-            <strong title={next.title}>{next.title}</strong>
-            <span>{t("집중 항목으로 선택")}</span>
-          </button>}
         </div>
       </section>
       <div className="study-columns">
@@ -557,25 +567,40 @@ export function StudyPage() {
               {(state.round % 4) + 1}{" "}{t("/ 4 세션")}{" "}</p>
           )}
           {editingActivity && <div className="focus-activity">
-            <label>{t("학습 항목")}
-              <select value={category} onChange={e => setCategory(e.target.value)}>
-                <option value="task">{t("일정에서 선택")}</option><option value="exam">{t("시험")}</option>
-                <option value="review">{t("복습")}</option><option value="custom">{t("직접 입력")}</option>
+            <div className="focus-subject">
+              <label>{t("과목")}
+                <select aria-label={t("과목 선택")} value={subject} onChange={event => selectSubject(event.target.value)}>
+                  <option value="">{t("과목 선택")}</option>
+                  {data.courses.length > 0 && <optgroup label="Canvas">
+                    {data.courses.map(course => <option value={`course:${course.id}`} key={course.id}>{course.name}</option>)}
+                  </optgroup>}
+                  {customSubjects.length > 0 && <optgroup label={t("직접 추가한 과목")}>
+                    {customSubjects.map(name => <option key={name} value={`custom:${name}`}>{name}</option>)}
+                  </optgroup>}
+                </select>
+              </label>
+              <button type="button" onClick={() => { setNewSubject(""); setSubjectDialog(true); }}><Plus size={15} />{t("과목 추가")}</button>
+            </div>
+            {subjectName && <div className="focus-activity-choice">
+              <select aria-label={t("학습 항목")} value={category} onChange={event => setCategory(event.target.value)}>
+                <option value="subject">{t("과목만 기록")}</option>
+                {!!courseEvents.length && <option value="task">{t("과제·영상 선택")}</option>}
+                <option value="exam">{t("시험")}</option><option value="review">{t("복습")}</option>
+                <option value="custom">{t("직접 입력")}</option>
               </select>
-            </label>
-            {category === "task" ? <select value={target} aria-label={t("일정 선택")} onChange={e => setTarget(e.target.value)}>
-              <option value="">{t("일정 선택")}</option>
-              {data.events.filter(event => !event.completed && (event.kind === "assignment" || event.kind === "movie" || event.manual))
-                .map(event => <option key={event.key} value={event.key}>{event.title}</option>)}
-            </select> : <input value={activity} maxLength={140} onChange={e => setActivity(e.target.value)}
-              aria-label={t("학습 항목 이름")} placeholder={t("학습 항목 이름")} />}
+              {category === "task" && <select value={target} aria-label={t("일정 선택")} onChange={event => setTarget(event.target.value)}>
+                <option value="">{t("일정 선택")}</option>
+                {courseEvents.map(event => <option key={event.key} value={event.key}>{event.title}</option>)}
+              </select>}
+              {category !== "subject" && category !== "task" && <input value={activity} maxLength={140}
+                onChange={event => setActivity(event.target.value)} aria-label={t("학습 항목 이름")} placeholder={t("학습 항목 이름")} />}
+            </div>}
           </div>}
           {!editingActivity && state?.activity && <p className="focus-current-activity">{state.activity}</p>}
           {(!state || (!state.running && !state.elapsed && !state.round)) && (
             <button
               className="primary"
-              ref={startButton}
-              disabled={!chosen || state?.running || !!state?.elapsed}
+              disabled={!canStart || state?.running || !!state?.elapsed}
               onClick={() =>
                 void command("configure", { mode, work, short, long, activity: [...activeTitle].slice(0, 160).join(""), review: category === "review" })
                   .then(() => command("start"))
@@ -660,6 +685,24 @@ export function StudyPage() {
       </div>
       {data.preferences.anki_sync && <AnkiReview />}
       <AnvStatus />
+      {subjectDialog && <Modal title={t("과목 추가")} onClose={() => { if (!addingSubject) setSubjectDialog(false); }}>
+        <form onSubmit={event => {
+          event.preventDefault();
+          if (addingSubject || !newSubject.trim()) return;
+          setAddingSubject(true);
+          void rpc<{ subjects: string[]; selected: string }>("focus.subjects.add", { name: newSubject }).then(result => {
+            setCustomSubjects(result.subjects);
+            selectSubject(`custom:${result.selected}`);
+            setSubjectDialog(false);
+          }).catch(error => notify(String(error), true)).finally(() => setAddingSubject(false));
+        }}>
+          <label>{t("과목 이름")}<input autoFocus maxLength={80} required value={newSubject} onChange={event => setNewSubject(event.target.value)} /></label>
+          <div className="dialog-actions">
+            <button type="button" disabled={addingSubject} onClick={() => setSubjectDialog(false)}>{t("취소")}</button>
+            <button type="submit" className="primary" disabled={addingSubject || !newSubject.trim()}>{t("추가")}</button>
+          </div>
+        </form>
+      </Modal>}
       {commentSettings && <FocusCommentSettings comments={comments} onClose={() => setCommentSettings(false)} />}
     </section>
   );

@@ -21,7 +21,7 @@ def _rows(db, query):
 def write_backup(path, store, folder):
     folder = Path(folder)
     from .grades import course_rosters, initialize
-    from .focus import read_comments
+    from .focus import read_comments, read_subjects
     initialize(store)
     schedule = dict(
         owner=store.get_meta("canvas_user_id"),
@@ -48,6 +48,7 @@ def write_backup(path, store, folder):
         focus_feeding=_rows(store.db, "SELECT day,free_used,paid FROM focus_feeding"),
         focus_grape=int(store.get_meta("focus_grape") == "1"),
         focus_comments=read_comments(store),
+        focus_subjects=read_subjects(store),
         schedule=schedule,
         checklist=backup_state(store),
         journals=[],
@@ -187,6 +188,12 @@ def read_backup(path, owner="", password=None, *, diary_destination_key=None):
         if "focus_comments" in value:
             from .focus import validate_comments
             value["focus_comments"] = validate_comments(value["focus_comments"])
+        if "focus_subjects" in value:
+            subjects = value["focus_subjects"]
+            if not isinstance(subjects, list) or len(subjects) > 50 or any(
+                    not isinstance(name, str) or not name.strip() or len(name) > 80 or not name.isprintable()
+                    for name in subjects):
+                raise ValueError("과목 이름을 확인하세요.")
         for row in _list(value.get("focus_sessions", []), 100000):
             identifier = _string(row.get("id"), 64, False)
             if (
@@ -539,6 +546,9 @@ def restore_backup(value, store, folder):
                                        [(r["day"], r["free_used"], r["paid"]) for r in value["focus_feeding"]])
                     if "focus_grape" in value:
                         db.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", ("focus_grape", str(value["focus_grape"])))
+                    if "focus_subjects" in value:
+                        db.execute("INSERT OR REPLACE INTO meta VALUES(?,?)",
+                                   ("focus_subjects", json.dumps(value["focus_subjects"], ensure_ascii=False)))
                     if "focus_comments" in value:
                         db.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", ("focus_comments", json.dumps(value["focus_comments"], ensure_ascii=False)))
                     db.execute("DELETE FROM event_types")
