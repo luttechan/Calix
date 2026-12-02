@@ -1,16 +1,25 @@
 import { useSyncExternalStore } from "react";
 import { messages } from "./messages";
+import { messagesZh } from "./messagesZh";
 
-export type Language = "ko" | "en" | "ja";
+export const languageOptions = [
+  ["ko", "한국어"], ["en", "English"], ["ja", "日本語"],
+  ["zh-Hans", "简体中文"], ["zh-Hant", "繁體中文"],
+] as const;
+export type Language = typeof languageOptions[number][0];
 const storageKey = "calix-language";
 const listeners = new Set<() => void>();
-const locales = { ko: "ko-KR", en: "en-US", ja: "ja-JP" };
+const locales: Record<Language, string> = {
+  ko: "ko-KR", en: "en-US", ja: "ja-JP", "zh-Hans": "zh-CN", "zh-Hant": "zh-TW",
+};
+function supportedLanguage(value: unknown): Language {
+  return typeof value === "string" && Object.hasOwn(locales, value) ? value as Language : "ko";
+}
 
 function readLanguage(): Language {
   if (typeof window !== "undefined") {
     try {
-      const saved = localStorage.getItem(storageKey);
-      if (saved === "en" || saved === "ja") return saved;
+      return supportedLanguage(localStorage.getItem(storageKey));
     } catch {
       // The app preference remains available when browser storage is disabled.
     }
@@ -24,7 +33,7 @@ export function currentLanguage() {
 }
 
 export function setLanguage(value: unknown) {
-  const next = value === "en" || value === "ja" ? value : "ko";
+  const next = supportedLanguage(value);
   if (typeof document !== "undefined") document.documentElement.lang = next;
   if (language === next) return;
   language = next;
@@ -50,8 +59,10 @@ export function locale() {
 }
 
 export function t(key: string, values?: readonly (number | string)[]) {
-  const message = language !== "ko" && Object.hasOwn(messages, key)
-    ? messages[key][language === "en" ? 0 : 1]
+  const chinese = language === "zh-Hans" || language === "zh-Hant";
+  const catalogue = chinese ? messagesZh : messages;
+  const message = language !== "ko" && Object.hasOwn(catalogue, key)
+    ? catalogue[key][language === "en" || language === "zh-Hans" ? 0 : 1]
     : key;
   return values ? message.replace(/\{(\d+)\}/g, (match, index) => String(values[Number(index)] ?? match)) : message;
 }
@@ -60,6 +71,10 @@ export function semesterName(name: string) {
   if (language === "ko") return name;
   const match = /^(\d{4})학년도 (1학기|2학기|여름 계절학기|겨울 계절학기)$/.exec(name);
   if (!match) return name;
+  if (language === "zh-Hans" || language === "zh-Hant") {
+    const year = language === "zh-Hans" ? "学年" : "學年";
+    return `${match[1]} ${year} ${t(match[2])}`;
+  }
   return language === "en" ? `${t(match[2])} ${match[1]}` : `${match[1]}年度 ${t(match[2])}`;
 }
 

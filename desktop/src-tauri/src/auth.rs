@@ -23,7 +23,7 @@ pub(crate) fn campus(url: &url::Url) -> bool {
 #[tauri::command]
 pub async fn auth_open(app: AppHandle, webview: Webview, theme: Option<String>, font: Option<String>, language: Option<String>) -> Result<(), String> {
     trusted(&webview, &["main"])?;
-    let language = match language.as_deref() { Some("en") => "en", Some("ja") => "ja", _ => "ko" };
+    let language = language.as_deref().filter(|value| crate::LANGUAGES.contains(value)).unwrap_or("ko");
     let gate = app.state::<AuthGate>();
     let _guard = gate.0.lock().map_err(|_| "로그인 창을 준비하지 못했습니다.")?;
     if let Some(window) = app.get_window("login") {

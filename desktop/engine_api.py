@@ -10,7 +10,7 @@ from learning_calendar.models import KST
 from learning_calendar.checklist_store import ChecklistStore
 from learning_calendar.diary_store import DiaryStore
 from learning_calendar.preferences import (
-    DATE_ERAS, DEFAULT_THEME, THEMES, default_timetable_colors, read_settings,
+    DATE_ERAS, DEFAULT_THEME, LANGUAGES, THEMES, default_timetable_colors, read_settings,
     validate_theme_palette, validate_timetable_colors, write_settings,
 )
 from learning_calendar.holidays import HolidayCalendar
@@ -127,7 +127,7 @@ class EngineAPI:
         palette = self.settings.get("theme_palettes", {}).get(theme, {})
         if state["locked"]:
             return dict(
-                version="1.9.2-beta.4", events=[], hiddenEvents=[], courses=[], types=[], sessions=[],
+                version="1.9.2-beta.5", events=[], hiddenEvents=[], courses=[], types=[], sessions=[],
                 timetableTerms=[], mainTerm="", timetableConfigured=False,
                 sections=[], statuses=[], tasks=[], offDays=[], journals=[],
                 holidays={}, specialDates={}, lastSync="", syncSummary="",
@@ -147,7 +147,7 @@ class EngineAPI:
         semesters = self.store.timetable_config()
         year = datetime.now(KST).year
         return dict(
-            version="1.9.2-beta.4",
+            version="1.9.2-beta.5",
             events=[
                 dict(asdict(e), source_completed=e.completed, completed=e.effectively_completed)
                 for e in events
@@ -753,7 +753,7 @@ class EngineAPI:
                 raise ValueError("모션 줄이기 설정을 확인하세요.")
             mode = p.get("font_mode", self.settings.get("font_mode", "pretendard"))
             language = p.get("language", self.settings.get("language", "ko"))
-            if language not in ("ko", "en", "ja"):
+            if language not in LANGUAGES:
                 raise ValueError("지원하는 언어를 선택하세요.")
             date_era = p.get("date_era", self.settings.get("date_era", "gregorian"))
             if date_era not in DATE_ERAS:

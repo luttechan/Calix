@@ -323,7 +323,7 @@ const navigation: [Page, string, typeof Home][] = [
   ["courses", "과목별 현황", ChartNoAxesColumn],
 ];
 const pageLabel = (id: Page, title: string) =>
-  id === "grades" && currentLanguage() !== "ko" ? "GPA" : t(title);
+  id === "grades" && (currentLanguage() === "en" || currentLanguage() === "ja") ? "GPA" : t(title);
 export function App() {
   useLanguage();
   const [appVersion, setAppVersion] = useState(__CALIX_VERSION__);

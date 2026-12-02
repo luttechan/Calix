@@ -1,4 +1,4 @@
-import { t, useLanguage, type Language } from "./i18n";
+import { languageOptions, t, useLanguage, type Language } from "./i18n";
 import { PageHeading } from "./PageHeading";
 import { ColorField } from "./ColorField";
 import { dateEras, type DateEra } from "./dateEra";
@@ -759,7 +759,7 @@ export function SettingsPage() {
             aria-labelledby="language-heading"
             disabled={languageSaving !== null}
           >
-            {([["ko", "한국어"], ["en", "English"], ["ja", "日本語"]] as const).map(([language, name]) => (
+            {languageOptions.map(([language, name]) => (
               <label className="language-option" key={language}>
                 <input
                   type="radio"

@@ -1,3 +1,5 @@
+import { messages } from "./messages";
+import { messagesZh } from "./messagesZh";
 import { afterEach, describe, expect, it } from "vitest";
 import { locale, semesterName, setLanguage, t } from "./i18n";
 import { dateKey, monthName } from "./dates";
@@ -27,5 +29,29 @@ describe("interface language", () => {
     setLanguage("fr");
     expect(locale()).toBe("ko-KR");
     expect(t("달력")).toBe("달력");
+  });
+});
+
+describe("Chinese localization", () => {
+  it("covers the shared catalogue in both scripts and preserves interpolation", () => {
+    const variables = (value: string) => value.match(/\{\d+\}/g)?.sort() ?? [];
+    expect(Object.keys(messagesZh).sort()).toEqual(Object.keys(messages).sort());
+    for (const [source, [english]] of Object.entries(messages)) {
+      const [simplified, traditional] = messagesZh[source];
+      expect(variables(simplified)).toEqual(variables(english));
+      expect(variables(traditional)).toEqual(variables(english));
+    }
+  });
+
+  it("uses regional date formatting, labels and academic terms", () => {
+    setLanguage("zh-Hans");
+    expect(locale()).toBe("zh-CN");
+    expect(t("设置")).toBe("设置");
+    expect(t("설정")).toBe("设置");
+    expect(semesterName("2026학년도 2학기")).toBe("2026 学年 第二学期");
+    setLanguage("zh-Hant");
+    expect(locale()).toBe("zh-TW");
+    expect(t("설정")).toBe("設定");
+    expect(semesterName("2026학년도 2학기")).toBe("2026 學年 第二學期");
   });
 });

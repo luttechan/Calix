@@ -13,6 +13,7 @@ pub struct DeveloperState(pub std::sync::atomic::AtomicBool);
 
 const CONSOLE_WINDOW: &str = "developer-console";
 const DEFAULT_THEME: &str = "aurora";
+const LANGUAGES: &[&str] = &["ko", "en", "ja", "zh-Hans", "zh-Hant"];
 const THEMES: &[&str] = &[
     DEFAULT_THEME, "aurora-dawn", "aurora-dusk", "pink", "sky", "mint", "purple", "dark",
     "peach", "amber", "olive", "lavender",

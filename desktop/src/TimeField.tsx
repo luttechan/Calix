@@ -13,9 +13,9 @@ const hour12 = (hour: number) => hour % 12 || 12;
 
 export function readTime(text: string, reference: string): string | null {
   let input = text.trim();
-  const prefix = input.match(/^(오전|오후|午前|午後|AM|PM)/i);
-  const period = prefix ?? input.match(/(오전|오후|午前|午後|AM|PM)$/i);
-  const afternoon = /^(오후|午後|PM)$/i.test(period?.[1] ?? "");
+  const prefix = input.match(/^(오전|오후|午前|午後|上午|下午|AM|PM)/i);
+  const period = prefix ?? input.match(/(오전|오후|午前|午後|上午|下午|AM|PM)$/i);
+  const afternoon = /^(오후|午後|下午|PM)$/i.test(period?.[1] ?? "");
   if (period) input = (prefix ? input.slice(period[0].length) : input.slice(0, -period[0].length)).trim();
   if (period && !input) {
     const [hour, minute] = reference.split(":").map(Number);

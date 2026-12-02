@@ -51,6 +51,13 @@ def test_sync_completion_sound_preferences(engine):
         engine.dispatch("reminders.save", {"sync_track": "11"})
 
 
+@pytest.mark.parametrize("language", ["zh-Hans", "zh-Hant"])
+def test_chinese_language_preferences_are_persisted(engine, language):
+    engine.dispatch("preferences.save", {"language": language})
+    assert engine.bootstrap()["preferences"]["language"] == language
+    assert read_settings(engine.settings_path)["language"] == language
+
+
 def test_reduce_motion_is_opt_in_and_persisted(engine):
     assert engine.bootstrap()["preferences"]["reduce_motion"] is False
     engine.dispatch("preferences.save", {"reduce_motion": True})
@@ -126,7 +133,7 @@ def test_bootstrap_json_never_loads_qt_widgets_or_private_diary(engine):
     data = engine.dispatch("bootstrap", {})
     json.dumps(data, ensure_ascii=False)
     assert (
-        data["version"] == "1.9.2-beta.4"
+        data["version"] == "1.9.2-beta.5"
         and len(data["events"]) == 2
         and not data["tasks"]
         and engine.vault is None
@@ -473,7 +480,7 @@ def test_stdio_round_trip_and_clean_exit_use_temporary_data(tmp_path):
     )
     assert result.returncode == 0, result.stderr
     messages = [json.loads(line) for line in result.stdout.splitlines()]
-    assert next(r for r in messages if r.get("id") == 1)["result"]["version"] == "1.9.2-beta.4"
+    assert next(r for r in messages if r.get("id") == 1)["result"]["version"] == "1.9.2-beta.5"
 
 
 def test_quit_exits_cleanly_while_host_keeps_stdin_open(tmp_path):

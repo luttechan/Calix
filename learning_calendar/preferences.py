@@ -6,6 +6,7 @@ from pathlib import Path
 SERVICE = "Calix"
 LEGACY_SERVICE = "BUFS Learning Calendar"
 ACCOUNT_KEY = "__account_id__"
+LANGUAGES = ("ko", "en", "ja", "zh-Hans", "zh-Hant")
 DEFAULT_THEME = "aurora"
 DATE_ERAS = ("gregorian", "dangi", "buddhist", "japanese")
 THEMES = (DEFAULT_THEME, "aurora-dawn", "aurora-dusk", "pink", "sky", "mint", "purple", "dark", "peach", "amber", "olive", "lavender")
@@ -179,7 +180,7 @@ def read_settings(path: str | Path) -> dict:
                             pass
             if settings.get("font_mode") in ("pretendard", "windows"):
                 defaults["font_mode"] = settings["font_mode"]
-            if settings.get("language") in ("ko", "en", "ja"):
+            if settings.get("language") in LANGUAGES:
                 defaults["language"] = settings["language"]
             if settings.get("date_era") in DATE_ERAS:
                 defaults["date_era"] = settings["date_era"]

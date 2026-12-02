@@ -19,7 +19,7 @@ fn validate(value: &Value) -> Result<(),String> {
     }
     if !crate::THEMES.contains(&value["theme"].as_str().unwrap_or("")) || value["urgent"].as_bool().is_none() || value["glass"].as_bool().is_none() { return Err("알림 설정을 확인하세요.".into()); }
     if let Some(language) = value.get("language") {
-        if !matches!(language.as_str(), Some("ko" | "en" | "ja")) { return Err("알림 설정을 확인하세요.".into()); }
+        if !language.as_str().is_some_and(|value| crate::LANGUAGES.contains(&value)) { return Err("알림 설정을 확인하세요.".into()); }
     }
     let sound=value["sound"].as_str().ok_or("음원을 확인하세요.")?;
     if sound!="" && sound!="crit" && !(1..=10).any(|n|sound==n.to_string()) { return Err("음원을 확인하세요.".into()); }
