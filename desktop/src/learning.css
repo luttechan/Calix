@@ -406,3 +406,7 @@
 .focus-records time, .focus-records strong { white-space: nowrap; font-size: 11px; }
 .focus-records time { color: var(--muted); }
 .focus-records span { overflow-wrap: anywhere; }
+
+.dock-avatar { display: grid; place-items: center; position: relative; min-width: 54px; }
+.dock-avatar .focus-food-avatar { font-size: 40px; }
+.dock-avatar .focus-review-fire { inset: -6px -7px auto auto; font-size: 15px; }

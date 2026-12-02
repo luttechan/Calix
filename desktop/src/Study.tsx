@@ -102,15 +102,22 @@ type Rewards = { points: number; growth: number; balance: number; free: number; 
   fed: number; grape: boolean; fire: boolean; next: [number, number] | null };
 type History = { day: string; title: string; seconds: number };
 
-function FocusPet({ reward, onFeed }: { reward: Rewards | null; onFeed: () => Promise<void> }) {
-  const [food, setFood] = useState("🍓");
-  const [feeding, setFeeding] = useState(false);
-  const [bite, setBite] = useState<number>();
-  const [name, symbol] = produce[reward?.tier ?? 0] ?? produce[0];
-  const grapes = !!reward?.grape && reward.tier === 0;
-  return <div className="focus-pet">
-    <div className="focus-pet-figure" key={`${name}:${grapes}:${reward?.fed ?? 0}`}>
-      {grapes ? <svg role="img" aria-label={t("포도")} className="tomato" viewBox="0 0 120 112">
+let rewardSnapshot: Rewards | null = null;
+const publishRewards = (reward: Rewards) => {
+  rewardSnapshot = reward;
+  for (const f of watchers) f();
+};
+function useRewards() {
+  return useSyncExternalStore(watch, () => rewardSnapshot);
+}
+const petName = (reward: Rewards | null) =>
+  reward?.tier === 0 && reward.grape ? "포도" : (produce[reward?.tier ?? 0] ?? produce[0])[0];
+
+function FocusAvatar({ reward }: { reward: Rewards | null }) {
+  const name = petName(reward);
+  const grapes = name === "포도";
+  const [, symbol] = produce[reward?.tier ?? 0] ?? produce[0];
+  return <>{grapes ? <svg role="img" aria-label={t("포도")} className="tomato" viewBox="0 0 120 112">
         <path d="M59 30Q57 15 76 9M62 28Q40 11 34 25Q42 36 62 28" fill="#76bd89" stroke="#51966a" strokeWidth="4" strokeLinecap="round" />
         {[[37, 42], [60, 39], [83, 42], [45, 63], [75, 63], [60, 82]].map(([x,y]) =>
           <g key={x + ":" + y}><circle cx={x} cy={y} r="17" fill="#a07be3" stroke="#7959b9" strokeWidth="2" />
@@ -118,11 +125,22 @@ function FocusPet({ reward, onFeed }: { reward: Rewards | null; onFeed: () => Pr
         <circle cx="46" cy="62" r="3" fill="#33234c" /><circle cx="74" cy="62" r="3" fill="#33234c" />
         <path d="M55 71q5 5 10 0" fill="none" stroke="#33234c" strokeWidth="2.5" strokeLinecap="round" />
       </svg> : name === "토마토" ? <Tomato /> : <span className="focus-food-avatar" role="img" aria-label={t(name)}>{symbol}</span>}
-      {reward?.fire && <span className="focus-review-fire" role="img" aria-label={t("복습 누적")}>🔥</span>}
+    {reward?.fire && <span className="focus-review-fire" role="img" aria-label={t("복습 누적")}>🔥</span>}
+  </>;
+}
+
+function FocusPet({ reward, onFeed }: { reward: Rewards | null; onFeed: () => Promise<void> }) {
+  const [food, setFood] = useState("🍓");
+  const [feeding, setFeeding] = useState(false);
+  const [bite, setBite] = useState<number>();
+  const name = petName(reward);
+  return <div className="focus-pet">
+    <div className="focus-pet-figure" key={`${name}:${reward?.fed ?? 0}`}>
+      <FocusAvatar reward={reward} />
       {bite !== undefined && bite === reward?.fed && <span key={bite} className="focus-pet-bite" aria-hidden="true">{food}</span>}
     </div>
     {reward && <>
-      <strong>{t(grapes ? "포도" : name)}</strong>
+      <strong>{t(name)}</strong>
       <div className="focus-pet-stats"><span>{t("{0} P", [reward.balance])}</span><span>{t("오늘 무료 {0} P", [reward.free])}</span></div>
       {reward.next && <small>{t("성장 {0} / {1}", [reward.growth, reward.next[0]])}, {t("{0} / {1}일", [reward.days, reward.next[1]])}</small>}
       <div className="focus-feed">
@@ -215,6 +233,15 @@ export function FocusDock() {
     [tick, setTick] = useState(0),
     [collapsed, setCollapsed] = useState(false);
   const { notify } = useCalix();
+  const reward = useRewards();
+  const session = state?.session_id;
+  const rewardInterval = Math.floor((state?.elapsed ?? 0) / 60);
+  useEffect(() => {
+    if (!session) return;
+    let alive = true;
+    void rpc<Rewards>("focus.rewards").then(value => { if (alive) publishRewards(value); }).catch(() => {});
+    return () => { alive = false; };
+  }, [session, rewardInterval]);
   useEffect(() => {
     let alive = true;
     void read().catch(() => {});
@@ -278,7 +305,7 @@ export function FocusDock() {
             </span>
           </div>
           <div className="dock-clock">
-            <Tomato />
+            <span className="dock-avatar"><FocusAvatar reward={reward} /></span>
             <strong>{timerText(seconds)}</strong>
           </div>
           <Controls state={state} />
@@ -324,7 +351,7 @@ export function StudyPage() {
   const [activity, setActivity] = useState("");
   const [category, setCategory] = useState("task");
   const [target, setTarget] = useState("");
-  const [rewards, setRewards] = useState<Rewards | null>(null);
+  const rewards = useRewards();
   const [history, setHistory] = useState<History[]>([]);
   const comments = state?.comments ?? DEFAULT_FOCUS_COMMENTS;
   useEffect(() => {
@@ -345,7 +372,7 @@ export function StudyPage() {
         .catch(() => {});
     const readRecords = () => {
       void rpc<History[]>("focus.history").then(value => { if (alive) setHistory(value); }).catch(() => {});
-      void rpc<Rewards>("focus.rewards").then(value => { if (alive) setRewards(value); }).catch(() => {});
+      void rpc<Rewards>("focus.rewards").then(value => { if (alive) publishRewards(value); }).catch(() => {});
     };
     load();
     readRecords();
@@ -442,7 +469,7 @@ export function StudyPage() {
             <button className="icon-button focus-settings" type="button" title={t("집중 문구 설정")} aria-label={t("집중 문구 설정")} disabled={!state} onClick={() => setCommentSettings(true)}><Settings size={18} /></button>
           </div>
           <FocusPet reward={rewards} onFeed={async () => {
-            try { setRewards(await rpc<Rewards>("focus.command", {action:"feed"})); }
+            try { publishRewards(await rpc<Rewards>("focus.command", { action: "feed" })); }
             catch (error) { notify(String(error), true); }
           }} />
           {comments.heading && <h2>{comments.heading}</h2>}
