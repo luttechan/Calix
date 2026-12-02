@@ -4,11 +4,11 @@ import time
 import uuid
 import json
 from secrets import randbelow
-from datetime import datetime, timedelta, time as day_time
+from datetime import date, datetime, timedelta, time as day_time
 from .models import KST
 
 DEFAULT_COMMENTS = dict(heading="집중 타이머", focus_end="집중 종료", break_end="휴식 종료")
-FRUIT_TIERS = ((0, 0), (14, 7), (42, 21), (90, 45), (150, 75), (240, 120), (420, 210), (730, 365))
+FRUIT_TIERS = (0, 14, 42, 90, 150, 240, 420, 730)
 
 
 def validate_comments(value):
@@ -208,34 +208,53 @@ class FocusClock:
         """)
         return [dict(row) for row in rows]
 
+    def tier_override(self):
+        configured = self.store().get_meta("focus_admin_tier")
+        return int(configured) if configured in {str(i) for i in range(len(FRUIT_TIERS))} else None
+
+    def set_tier_override(self, level):
+        if level is not None and (type(level) is not int or not 0 <= level < len(FRUIT_TIERS)):
+            raise ValueError("Invalid growth level.")
+        self.store().set_meta("focus_admin_tier", "" if level is None else str(level))
+        return self.rewards()
+
     def rewards(self):
         self.tick()
         store = self.store()
-        totals = store.db.execute("""
-            SELECT COALESCE(SUM(seconds / 600),0) AS points
-            FROM (SELECT SUM(seconds) AS seconds FROM focus_sessions GROUP BY day)
-        """).fetchone()
+        focus_days = store.db.execute("""
+            SELECT day, SUM(seconds) AS seconds FROM focus_sessions
+            GROUP BY day HAVING SUM(seconds) >= 600 ORDER BY day
+        """)
+        points = growth_hundredths = streak = 0
+        previous = None
+        for row in focus_days:
+            day = date.fromisoformat(row["day"])
+            streak = streak + 1 if previous and day - previous == timedelta(days=1) else 1
+            previous = day
+            units = row["seconds"] // 600
+            points += units
+            sustained_bonus = 25 if units >= 3 else 0
+            streak_bonus = min(50, (streak - 1) * 5)
+            growth_hundredths += units * (100 + sustained_bonus + streak_bonus)
         review_days = store.db.execute("""
             SELECT COUNT(*) FROM (
               SELECT f.day FROM focus_sessions f JOIN focus_activities a ON a.id=f.id
               WHERE a.review=1 GROUP BY f.day HAVING SUM(f.seconds) >= 600
             )
         """).fetchone()[0]
-        days = store.db.execute("""
-            SELECT COUNT(*) FROM (
-              SELECT day FROM focus_sessions GROUP BY day HAVING SUM(seconds) >= 600
-              UNION SELECT day FROM focus_feeding
-            )
-        """).fetchone()[0]
-        day = datetime.now(KST).date().isoformat()
+        today = datetime.now(KST).date()
+        if previous is None or not 0 <= (today - previous).days <= 1:
+            streak = 0
+        day = today.isoformat()
         used = store.db.execute("SELECT free_used FROM focus_feeding WHERE day=?", (day,)).fetchone()
         fed, paid = store.db.execute("SELECT COALESCE(SUM(free_used + paid),0), COALESCE(SUM(paid),0) FROM focus_feeding").fetchone()
         free = 0 if used else 1
-        points = totals["points"]
-        growth = points + fed * 2
-        tier = max(i for i, (cost, minimum_days) in enumerate(FRUIT_TIERS) if growth >= cost and days >= minimum_days)
-        return dict(points=points, growth=growth, balance=free + max(0, points - paid), free=free, days=days,
-                    tier=tier, fed=fed, grape=store.get_meta("focus_grape") == "1",
+        growth_hundredths += fed * 200
+        tier = self.tier_override()
+        if tier is None:
+            tier = max(i for i, minimum in enumerate(FRUIT_TIERS) if growth_hundredths >= minimum * 100)
+        return dict(points=points, growth=growth_hundredths / 100, balance=free + max(0, points - paid),
+                    free=free, streak=streak, tier=tier, fed=fed, grape=store.get_meta("focus_grape") == "1",
                     fire=review_days >= 3, reviewDays=review_days,
                     next=FRUIT_TIERS[tier + 1] if tier + 1 < len(FRUIT_TIERS) else None)
 

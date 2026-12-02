@@ -39,7 +39,7 @@ def test_food_only_growth_and_free_daily_points(clock, monkeypatch):
     for _ in range(358):
         time.actual += timedelta(days=1)
         result = timer.feed()
-    assert (result["tier"], result["points"], result["growth"], result["days"]) == (7, 0, 730, 365)
+    assert (result["tier"], result["points"], result["growth"], result["fed"]) == (7, 0, 730, 365)
 
 
 def test_focus_only_growth_review_and_spending(clock):
@@ -71,22 +71,35 @@ def test_activity_tracks_wall_date_across_midnight(clock, monkeypatch):
     ]
 
 
-def test_growth_levels_require_both_cumulative_points_and_days(clock):
-    timer, time, store = clock
+def test_growth_levels_use_cumulative_score(clock):
+    timer, _, store = clock
     assert timer.rewards()["tier"] == 0
-    for index, (points, days) in enumerate(focus.FRUIT_TIERS[1:], 1):
+    for index, points in enumerate(focus.FRUIT_TIERS[1:], 1):
         with store.db:
-            store.db.execute("DELETE FROM focus_sessions")
-            for offset in range(days):
-                date = (time.actual.date() - timedelta(days=offset)).isoformat()
-                daily = points // days + int(offset < points % days)
-                seconds = (daily - int(offset == 0)) * 600
-                store.db.execute("INSERT INTO focus_sessions VALUES(?,?,?)", (date, date, seconds))
+            store.db.execute("INSERT OR REPLACE INTO focus_feeding VALUES (?,?,?)",
+                             ("2026-12-01", 1, points // 2 - 2))
         result = timer.rewards()
-        assert result["days"] == days and result["growth"] == points - 1
-        assert result["tier"] == index - 1
+        assert result["growth"] == points - 2 and result["tier"] == index - 1
         with store.db:
-            store.db.execute("UPDATE focus_sessions SET seconds=seconds+600 WHERE day=?", (time.actual.date().isoformat(),))
+            store.db.execute("UPDATE focus_feeding SET paid=paid+1")
         result = timer.rewards()
         assert result["growth"] == points and result["tier"] == index
-    assert result["days"] == 365 and result["growth"] == 730 and result["next"] is None
+    assert result["growth"] == 730 and result["next"] is None
+
+
+def test_sustained_focus_and_streak_multiply_growth(clock):
+    timer, _, store = clock
+    with store.db:
+        store.db.executemany("INSERT INTO focus_sessions VALUES (?,?,?)", [
+            ("first", "2026-11-29", 600),
+            ("second", "2026-11-30", 1800),
+            ("gap", "2026-12-02", 600),
+        ])
+    after_gap = timer.rewards()
+    assert after_gap["points"] == 5 and after_gap["streak"] == 1
+    assert after_gap["growth"] == 5.9
+    with store.db:
+        store.db.execute("INSERT INTO focus_sessions VALUES (?,?,?)", ("filled", "2026-12-01", 600))
+    continued = timer.rewards()
+    assert continued["points"] == 6 and continued["streak"] == 4
+    assert continued["growth"] == 7.15

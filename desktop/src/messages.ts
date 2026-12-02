@@ -633,7 +633,7 @@ export const messages: Readonly<Record<string, readonly [string, string]>> = {
   "누적 성장 {0} / {1}": ["Total growth {0} / {1}", "累計成長 {0} / {1}"],
   "다음 레벨, {0}": ["Next level, {0}", "次のレベル、{0}"],
   "성장 단계": ["Growth stages", "成長段階"],
-  "{0} / {1}일": ["{0} / {1} days", "{0} / {1}日"],
+  "{0}일 연속 집중": ["{0}-day focus streak", "{0}日連続集中"],
   "먹이": ["Food", "えさ"],
   "딸기": ["Strawberry", "いちご"],
   "당근": ["Carrot", "にんじん"],

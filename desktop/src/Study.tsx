@@ -98,8 +98,8 @@ const produce = [
   ["토마토", "🍅"], ["바나나", "🍌"], ["망고", "🥭"], ["키위", "🥝"],
   ["파인애플", "🍍"], ["마라탕", "🍲"], ["과일 탕후루", "🍡"], ["소요산", "🌿"],
 ] as const;
-type Rewards = { points: number; growth: number; balance: number; free: number; tier: number; days: number;
-  fed: number; grape: boolean; fire: boolean; next: [number, number] | null };
+type Rewards = { points: number; growth: number; balance: number; free: number; tier: number; streak: number;
+  fed: number; grape: boolean; fire: boolean; next: number | null };
 type History = { day: string; title: string; seconds: number };
 
 let rewardSnapshot: Rewards | null = null;
@@ -145,8 +145,9 @@ function FocusPet({ reward, onFeed }: { reward: Rewards | null; onFeed: () => Pr
       {reward.next && <div className="focus-level">
         <strong>{t("다음 레벨, {0}", [t(produce[reward.tier + 1][0])])}</strong>
         <progress aria-label={t("성장 단계")} max={1}
-          value={Math.min(1, reward.growth / reward.next[0], reward.days / reward.next[1])} />
-        <small>{t("누적 성장 {0} / {1}", [reward.growth, reward.next[0]])}, {t("{0} / {1}일", [reward.days, reward.next[1]])}</small>
+          value={Math.min(1, reward.growth / reward.next)} />
+        <small>{t("누적 성장 {0} / {1}", [reward.growth, reward.next])}
+          {reward.streak > 1 ? `, ${t("{0}일 연속 집중", [reward.streak])}` : ""}</small>
       </div>}
       <details className="focus-levels">
         <summary>{t("성장 단계")}</summary>
@@ -257,6 +258,10 @@ export function FocusDock() {
   useEffect(() => {
     let alive = true;
     void read().catch(() => {});
+    const refreshRewards = () => {
+      void rpc<Rewards>("focus.rewards").then(value => { if (alive) publishRewards(value); }).catch(() => {});
+    };
+    window.addEventListener("calix:focus-rewards-changed", refreshRewards);
     const off = subscribe((e) => {
       if (e.event === "data-changed") void read().catch(() => {});
     });
@@ -265,6 +270,7 @@ export function FocusDock() {
     }, 10000);
     return () => {
       alive = false;
+      window.removeEventListener("calix:focus-rewards-changed", refreshRewards);
       off();
       clearInterval(t);
     };

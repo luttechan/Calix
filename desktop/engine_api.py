@@ -23,6 +23,8 @@ class EngineAPI:
         from learning_calendar.app_security import AppSecurity
         self.security = AppSecurity(self.folder)
         self.vesper_transfer = None
+        from learning_calendar.focus_admin import FocusAdmin
+        self.focus_admin = FocusAdmin(self.folder)
         self._open_stores()
 
     def _open_stores(self):
@@ -378,6 +380,20 @@ class EngineAPI:
             from learning_calendar.attendance import read
 
             return read(self.store)
+        if method.startswith("focus.admin."):
+            from learning_calendar.focus import FRUIT_TIERS
+
+            if not (self.settings.get("developer_mode") and self.settings.get("developer_acknowledged")):
+                raise ValueError("Developer Mode is disabled.")
+            if method == "focus.admin.status":
+                return {"enabled": self.focus_admin.enabled(), "levels": len(FRUIT_TIERS),
+                        "override": self.focus.tier_override()}
+            if method == "focus.admin.set":
+                self.focus_admin.require(p.get("password"))
+                if "level" not in p:
+                    raise ValueError("Select a growth level.")
+                return self.focus.set_tier_override(p["level"])
+            raise ValueError("Unknown Growth Administrator request.")
         if method == "focus.state":
             return self.focus.state()
         if method == "focus.command":

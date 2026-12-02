@@ -4,6 +4,7 @@ import { ArrowUpRight, FlaskConical, Terminal, TriangleAlert } from "lucide-reac
 import { Modal, useCalix } from "./App";
 import { rpc } from "./bridge";
 import { DeveloperLab } from "./DeveloperLab";
+import { FocusAdmin } from "./FocusAdmin";
 
 type Metrics = { rss_mb: number; uptime_seconds: number };
 export function DevPanel({ active }: { active: boolean }) {
@@ -280,7 +281,10 @@ export function DevPanel({ active }: { active: boolean }) {
         </output>
       )}
       {message && <p role="status">{message}</p>}
-      {unlocked && active && <DeveloperLab />}
+      {unlocked && active && <>
+        <FocusAdmin />
+        <DeveloperLab />
+      </>}
       {unlocked && report && active && (
         <Modal
           title={"action" in report ? "Maintenance Report" : "Sync Inspector"}
