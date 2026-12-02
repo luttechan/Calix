@@ -310,6 +310,36 @@ def test_reopening_a_locked_app_rechecks_updates_without_overlapping(service):
     assert any(row.get("id") == 4 and "error" in row for row in output)
 
 
+def test_live_diagnostics_work_with_protected_sections_still_locked(developer_service):
+    instance, output = developer_service
+    instance.handle(dict(id=10, method="security.setup", params=dict(
+        password="Calix diagnostics fixture!", policy=dict(main=True, timetable=True, grades=True, idle_minutes=5),
+    )))
+    instance.handle(dict(id=11, method="security.lock", params={"scope": "grades"}))
+    instance.handle(dict(id=12, method="security.lock", params={"scope": "timetable"}))
+    for identifier, method, params in [
+        (13, "diagnostics.ping", {}),
+        (14, "diagnostics.enable", {"enabled": True}),
+        (15, "diagnostics.record", {"source": "ui", "message": "Protected-section diagnostics probe"}),
+        (16, "diagnostics.read", {}),
+        (17, "diagnostics.metrics", {}),
+        (18, "diagnostics.snapshot", {}),
+        (19, "grades.read", {}),
+        (20, "timetable.read", {}),
+        (21, "security.lock", {"scope": "main"}),
+        (22, "diagnostics.read", {}),
+        (23, "diagnostics.ping", {}),
+    ]:
+        instance.handle(dict(id=identifier, method=method, params=params))
+
+    replies = {row["id"]: row for row in output if "id" in row}
+    assert all("error" not in replies[id] for id in range(10, 18))
+    assert replies[13]["result"] is True
+    assert replies[16]["result"]["rows"][-1]["message"] == "Protected-section diagnostics probe"
+    assert replies[17]["result"]["rss_mb"] > 0
+    assert all("error" in replies[id] for id in (18, 19, 20, 22, 23))
+
+
 def test_developer_metrics_and_inspector_do_not_enable_logging(developer_service):
     instance, output = developer_service
     for request_id, method in enumerate(
@@ -386,6 +416,7 @@ def test_developer_sync_request_reports_busy_without_starting_another_run(
     "method",
     [
         "diagnostics.enable",
+        "diagnostics.ping",
         "diagnostics.snapshot",
         "diagnostics.metrics",
         "sync.force",

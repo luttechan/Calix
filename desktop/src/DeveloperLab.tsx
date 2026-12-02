@@ -39,15 +39,17 @@ export function DeveloperLab() {
       const samples: number[] = [];
       for (let index = 0; index < 5; index++) {
         const start = performance.now();
-        await rpc("diagnostics.metrics");
+        const pong = await rpc<boolean>("diagnostics.ping", {}, 2500);
+        if (pong !== true) throw new Error("Invalid engine reply.");
         if (id !== request.current) return;
         samples.push(performance.now() - start);
       }
       samples.sort((a, b) => a - b);
       setResult(`Median ${samples[2].toFixed(1)} ms, Max ${samples[4].toFixed(1)} ms`);
-    } catch {
+    } catch (error) {
       if (id === request.current) {
-        setResult("Engine unavailable.");
+        const detail = error instanceof Error ? error.message : String(error);
+        setResult(`Measurement failed. ${detail}`);
         soundError();
       }
     } finally {

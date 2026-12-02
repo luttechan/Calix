@@ -80,6 +80,9 @@ def check(exe):
             dict(id=2, method="vault.state", params={}),
             dict(id=3, method="vesper.pairing.preview", params={}),
             dict(id=5, method="vesper.transfer.addresses", params={}),
+            dict(id=6, method="preferences.save", params={"developer_mode": True, "developer_acknowledged": True}),
+            dict(id=7, method="diagnostics.ping", params={}),
+            dict(id=8, method="diagnostics.metrics", params={}),
             dict(id=4, method="quit", params={}),
         ]
         completed = subprocess.run(
@@ -103,6 +106,8 @@ def check(exe):
         )
         pairing = next(r for r in responses if r.get("id") == 3)["result"]
         assert isinstance(next(r for r in responses if r.get("id") == 5)["result"], list)
+        assert next(r for r in responses if r.get("id") == 7)["result"] is True
+        assert next(r for r in responses if r.get("id") == 8)["result"]["rss_mb"] > 0
         qr_rows = pairing["rows"]
         assert pairing["expiresAt"] > 0 and len(qr_rows) >= 21
         assert all(len(row) == len(qr_rows) and set(row) <= {"0", "1"} for row in qr_rows)

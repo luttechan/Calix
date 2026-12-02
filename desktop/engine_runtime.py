@@ -260,6 +260,8 @@ def main():
                     if type(after) is not int or after < 0:
                         raise ValueError("로그 위치를 확인하세요.")
                     result = diagnostics.read(after)
+                elif method == "diagnostics.ping":
+                    result = True
                 elif method == "diagnostics.metrics":
                     result = diagnostics.metrics()
                 elif method == "diagnostics.snapshot":

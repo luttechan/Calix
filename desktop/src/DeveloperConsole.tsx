@@ -101,14 +101,24 @@ export function DeveloperConsole({ allowed, onError, onOpenError }: {
             setRows((previous) => [...previous, ...update.rows].slice(-CAPACITY));
           }
         }
-      } catch {
+      } catch (reason) {
+        if (active && gen === revision.current) setError(errorMessage(reason));
         next = 1500;
       }
       if (active) timer = setTimeout(poll, next);
     };
+    const nativeListeners = native ? [
+      listen<ConsoleAction>("developer-console:action", (event) => {
+        if (active) actionHandler.current(event.payload);
+      }),
+      listen("developer-console:closed", () => { if (active) setOpen(false); }),
+    ] : [];
     const boot = async () => {
       try {
-        if (native) await setNativeOpen(true);
+        if (native) {
+          await Promise.all(nativeListeners);
+          if (active) await setNativeOpen(true);
+        }
         if (!active) return;
       } catch {
         if (active) {
@@ -119,8 +129,8 @@ export function DeveloperConsole({ allowed, onError, onOpenError }: {
       }
       try {
         await setLogging(true);
-      } catch {
-        if (active) setError("Unable to start log capture.");
+      } catch (reason) {
+        if (active) setError(errorMessage(reason));
       }
       if (!active) return;
       void rpc<{ busy: boolean }>("engine.state").then((state) => {
@@ -157,6 +167,7 @@ export function DeveloperConsole({ allowed, onError, onOpenError }: {
       active = false;
       clearTimeout(timer);
       addition();
+      for (const listener of nativeListeners) void listener.then(unlisten => unlisten()).catch(() => {});
       window.removeEventListener("error", record);
       window.removeEventListener("unhandledrejection", record);
       window.removeEventListener("calix:ui-error", record);
@@ -195,20 +206,6 @@ export function DeveloperConsole({ allowed, onError, onOpenError }: {
   }, [requesting, setLogging]);
   const actionHandler = useRef(act);
   useEffect(() => { actionHandler.current = act; }, [act]);
-
-  useEffect(() => {
-    if (!native || !open || !allowed) return;
-    let active = true;
-    const action = listen<ConsoleAction>("developer-console:action", (event) => {
-      if (active) actionHandler.current(event.payload);
-    });
-    const closed = listen("developer-console:closed", () => { if (active) setOpen(false); });
-    return () => {
-      active = false;
-      void action.then((off) => off()).catch(() => {});
-      void closed.then((off) => off()).catch(() => {});
-    };
-  }, [allowed, native, open]);
 
   useEffect(() => {
     if (!native || !open || !allowed || !ready) return;

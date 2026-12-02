@@ -228,7 +228,11 @@ class AppSecurity:
         scope = "timetable" if method.startswith("timetable.") else "grades" if method.startswith("grades.") else None
         if scope and self.material and self.policy[scope] and scope not in self.scopes:
             raise ValueError("비밀번호로 잠금을 해제하세요.")
-        if self.material and method.startswith(("developer.", "diagnostics.")):
+        live_diagnostics = method in (
+            "diagnostics.ping", "diagnostics.metrics", "diagnostics.enable",
+            "diagnostics.read", "diagnostics.record",
+        )
+        if self.material and method.startswith(("developer.", "diagnostics.")) and not live_diagnostics:
             if any(self.policy[name] and name not in self.scopes for name in ("timetable", "grades")):
                 raise ValueError("보호된 메뉴를 먼저 잠금 해제하세요.")
 

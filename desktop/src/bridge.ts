@@ -163,6 +163,7 @@ async function start() {
 export async function rpc<T = unknown>(
   method: string,
   params: Record<string, unknown> = {},
+  timeout = 120000,
 ): Promise<T> {
   if (stopping && method !== "quit") throw new Error("종료 중입니다.");
   const id = ++sequence;
@@ -171,6 +172,7 @@ export async function rpc<T = unknown>(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id, method, params }),
+      signal: AbortSignal.timeout(timeout),
     });
     if (!response.ok) throw new Error("일정 서비스에 연결하지 못했습니다.");
     const payload = await response.json();
@@ -187,7 +189,7 @@ export async function rpc<T = unknown>(
       pending.delete(id);
       if (!method.startsWith("diagnostics.")) transportFailure(`RPC timed out: ${method}`);
       reject(new Error("처리 시간이 초과되었습니다."));
-    }, 120000);
+    }, timeout);
     pending.set(id, {
       resolve: (value) => resolve(value as T),
       reject,
