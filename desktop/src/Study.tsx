@@ -140,9 +140,21 @@ function FocusPet({ reward, onFeed }: { reward: Rewards | null; onFeed: () => Pr
       {bite !== undefined && bite === reward?.fed && <span key={bite} className="focus-pet-bite" aria-hidden="true">{food}</span>}
     </div>
     {reward && <>
-      <strong>{t(name)}</strong>
+      <div className="focus-pet-title"><span>Lv. {reward.tier + 1}</span><strong>{t(name)}</strong></div>
       <div className="focus-pet-stats"><span>{t("{0} P", [reward.balance])}</span><span>{t("오늘 무료 {0} P", [reward.free])}</span></div>
-      {reward.next && <small>{t("성장 {0} / {1}", [reward.growth, reward.next[0]])}, {t("{0} / {1}일", [reward.days, reward.next[1]])}</small>}
+      {reward.next && <div className="focus-level">
+        <strong>{t("다음 레벨, {0}", [t(produce[reward.tier + 1][0])])}</strong>
+        <progress aria-label={t("성장 단계")} max={1}
+          value={Math.min(1, reward.growth / reward.next[0], reward.days / reward.next[1])} />
+        <small>{t("누적 성장 {0} / {1}", [reward.growth, reward.next[0]])}, {t("{0} / {1}일", [reward.days, reward.next[1]])}</small>
+      </div>}
+      <details className="focus-levels">
+        <summary>{t("성장 단계")}</summary>
+        <ol>{produce.map(([stage], index) => <li key={stage} aria-current={index === reward.tier ? "step" : undefined}
+          data-reached={index <= reward.tier}>
+          <span>Lv. {index + 1}</span>{t(stage)}
+        </li>)}</ol>
+      </details>
       <div className="focus-feed">
         <select aria-label={t("먹이")} value={food} onChange={e => setFood(e.target.value)}>
           <option value="🍓">🍓 {t("딸기")}</option><option value="🥕">🥕 {t("당근")}</option><option value="🍎">🍎 {t("사과")}</option>

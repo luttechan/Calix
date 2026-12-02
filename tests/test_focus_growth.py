@@ -65,3 +65,24 @@ def test_activity_tracks_wall_date_across_midnight(clock, monkeypatch):
         {"day": "2026-12-03", "title": "期末試験", "seconds": 20},
         {"day": "2026-12-02", "title": "期末試験", "seconds": 10},
     ]
+
+
+def test_growth_levels_require_both_cumulative_points_and_days(clock):
+    timer, time, store = clock
+    assert timer.rewards()["tier"] == 0
+    for index, (points, days) in enumerate(focus.FRUIT_TIERS[1:], 1):
+        with store.db:
+            store.db.execute("DELETE FROM focus_sessions")
+            for offset in range(days):
+                date = (time.actual.date() - timedelta(days=offset)).isoformat()
+                daily = points // days + int(offset < points % days)
+                seconds = (daily - int(offset == 0)) * 600
+                store.db.execute("INSERT INTO focus_sessions VALUES(?,?,?)", (date, date, seconds))
+        result = timer.rewards()
+        assert result["days"] == days and result["growth"] == points - 1
+        assert result["tier"] == index - 1
+        with store.db:
+            store.db.execute("UPDATE focus_sessions SET seconds=seconds+600 WHERE day=?", (time.actual.date().isoformat(),))
+        result = timer.rewards()
+        assert result["growth"] == points and result["tier"] == index
+    assert result["days"] == 120 and result["growth"] == 1600 and result["next"] is None

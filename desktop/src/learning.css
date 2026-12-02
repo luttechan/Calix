@@ -410,3 +410,18 @@
 .dock-avatar { display: grid; place-items: center; position: relative; min-width: 54px; }
 .dock-avatar .focus-food-avatar { font-size: 40px; }
 .dock-avatar .focus-review-fire { inset: -6px -7px auto auto; font-size: 15px; }
+
+.focus-pet-title { display: flex; align-items: baseline; gap: 7px; }
+.focus-pet-title > span { font-size: 12px; font-weight: 680; color: var(--accent); }
+.focus-level { display: grid; gap: 4px; justify-items: center; width: min(100%, 225px); text-align: center; }
+.focus-level > strong { font-size: 12px; }
+.focus-level progress { width: 100%; height: 5px; accent-color: var(--accent); border: 0; border-radius: 12px; overflow: hidden; }
+.focus-level progress::-webkit-progress-bar { background: var(--accent-soft); }
+.focus-level progress::-webkit-progress-value { background: var(--accent); }
+.focus-levels { width: min(100%, 225px); color: var(--muted); font-size: 12px; }
+.focus-levels summary { min-height: 28px; text-align: center; cursor: pointer; line-height: 28px; }
+.focus-levels ol { margin: 0 0 4px; list-style: none; padding: 4px 7px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 4px; }
+.focus-levels li { display: flex; align-items: baseline; gap: 5px; padding: 2px 4px; border-radius: 6px; overflow-wrap: anywhere; }
+.focus-levels li > span { white-space: nowrap; font-size: 10px; }
+.focus-levels li[data-reached=true] { color: var(--ink); }
+.focus-levels li[aria-current=step] { background: var(--accent-soft); color: var(--accent); }
