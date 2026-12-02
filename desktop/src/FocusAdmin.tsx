@@ -19,7 +19,6 @@ export function FocusAdmin() {
     }).catch(() => {});
     return () => { mounted = false; };
   }, []);
-  if (!status?.enabled) return null;
   const close = () => {
     if (pending) return;
     setOpen(false);
@@ -31,10 +30,14 @@ export function FocusAdmin() {
       <ShieldCheck aria-hidden="true" />
       <h2>Growth Administrator</h2>
     </div>
-    <button type="button" onClick={() => { setLevel(status.override == null ? "" : String(status.override)); setOpen(true); }}>
+    <button type="button" disabled={!status?.enabled} onClick={() => {
+      setLevel(status?.override == null ? "" : String(status.override));
+      setOpen(true);
+    }}>
       Set growth level
     </button>
-    {open && <Modal title="Growth Administrator" closeLabel="Close" onClose={close}>
+    {status && !status.enabled && <p className="muted">Administrator access is unregistered on this Windows account.</p>}
+    {open && status?.enabled && <Modal title="Growth Administrator" closeLabel="Close" onClose={close}>
       <form onSubmit={event => {
         event.preventDefault();
         if (pending || !password) return;
