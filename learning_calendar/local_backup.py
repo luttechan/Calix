@@ -30,6 +30,12 @@ def write_backup(path, store, folder):
         timetable=store.timetable(all_terms=True),
         timetable_config=store.timetable_config(),
         customizations=store.local_customizations(),
+        event_local_state=_rows(
+            store.db,
+            """SELECT l.event_key,l.manually_completed,l.hidden FROM event_local_state l
+               LEFT JOIN events e ON e.key=l.event_key
+               WHERE NOT e.manual OR e.active OR (e.key IS NULL AND l.event_key NOT LIKE 'manual:%')""",
+        ),
         events=_rows(
             store.db,
             "SELECT key,course_id,title,start_at,due_at,completed,note,starred,type_id,series_id FROM events WHERE manual=1 AND active=1",
@@ -309,6 +315,14 @@ def read_backup(path, owner="", password=None, *, diary_destination_key=None):
             for flag in ("completed", "starred"):
                 _integer(row[flag], 0, 1)
             validate_manual_period(row.get("start_at"), row["due_at"])
+        local_state_keys = set()
+        for row in _list(schedule.get("event_local_state", [])):
+            key = _string(row["event_key"], 160, False)
+            if key in local_state_keys or (key.startswith("manual:") and key not in keys):
+                raise ValueError("일정 번호를 확인하세요.")
+            local_state_keys.add(key)
+            _integer(row["manually_completed"], 0, 0 if key.startswith("manual:") else 1)
+            _integer(row["hidden"], 0, 1)
         term_names = None
         if value["version"] >= 5 or "timetable_config" in schedule:
             from .timetable_terms import validate as validate_terms
@@ -527,6 +541,14 @@ def restore_backup(value, store, folder):
                             "INSERT OR REPLACE INTO meta VALUES(?,?)",
                             ("canvas_user_id", schedule["owner"]),
                         )
+                    if "event_local_state" in schedule:
+                        db.execute("DELETE FROM event_local_state")
+                        db.executemany(
+                            "INSERT INTO event_local_state(event_key,manually_completed,hidden) VALUES(?,?,?)",
+                            ((r["event_key"], r["manually_completed"], r["hidden"]) for r in schedule["event_local_state"]),
+                        )
+                    else:
+                        db.execute("DELETE FROM event_local_state WHERE event_key IN (SELECT key FROM events WHERE manual=1)")
                     db.execute("DELETE FROM events WHERE manual=1")
                     if "focus_sessions" in value:
                         db.execute("DELETE FROM focus_activities")

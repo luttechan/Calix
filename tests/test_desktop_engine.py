@@ -126,7 +126,7 @@ def test_bootstrap_json_never_loads_qt_widgets_or_private_diary(engine):
     data = engine.dispatch("bootstrap", {})
     json.dumps(data, ensure_ascii=False)
     assert (
-        data["version"] == "1.9.2-beta.3"
+        data["version"] == "1.9.2-beta.4"
         and len(data["events"]) == 2
         and not data["tasks"]
         and engine.vault is None
@@ -155,6 +155,42 @@ def test_school_event_edits_do_not_change_authentic_completion(engine):
     with pytest.raises(ValueError):
         engine.dispatch("event.complete", {"key": "a", "completed": True})
     assert not engine.event("a").completed
+
+
+def test_school_event_local_state_survives_sync_and_reopen(engine):
+    future = "2030-11-03T23:59:00+09:00"
+    assignment = replace(engine.event("a"), due_at=future, lms_data={"status": "missing"})
+    movie = replace(engine.event("m"), due_at=future, completed=False, completion_verified=False)
+    incoming = [Course(1, "수업")], {(1, "assignment"): [assignment], (1, "movie"): [movie]}
+    engine.store.apply_batch(incoming[0], {**incoming[1], (1, "movie"): [replace(movie, completion_verified=True)]})
+    for key in ("a", "m"):
+        engine.dispatch("event.markLocal", {"key": key, "completed": True})
+    engine.dispatch("event.hide", {"key": "a", "hidden": True})
+
+    engine.store.apply_batch(*incoming)
+    engine.store.apply_batch(incoming[0], {(1, "assignment"): []})
+    rescheduled = replace(assignment, due_at="2030-11-04T23:59:00+09:00")
+    engine.store.apply_batch(incoming[0], {(1, "assignment"): [rescheduled]})
+    assert engine.event("a").due_at == rescheduled.due_at
+    assert not engine.event("a").completed
+    assert engine.event("a").lms_data["status"] == "missing"
+    reopened = EngineAPI(engine.folder)
+    try:
+        snapshot = reopened.bootstrap()
+        assert [row["key"] for row in snapshot["hiddenEvents"]] == ["a"]
+        watched, = snapshot["events"]
+        assert watched["completed"] and watched["manually_completed"] and not watched["source_completed"]
+
+        engine.dispatch("event.hide", {"key": "a", "hidden": False})
+        assert engine.event("a").manually_completed
+        engine.dispatch("event.markLocal", {"key": "a", "completed": False})
+        assert not engine.event("a").effectively_completed
+
+        engine.store.apply_batch([Course(1, "수업")], {(1, "movie"): [replace(movie, completed=True, completion_verified=True)]})
+        engine.dispatch("event.markLocal", {"key": "m", "completed": False})
+        assert engine.event("m").effectively_completed
+    finally:
+        reopened.close()
 
 
 def test_manual_event_timetable_and_preferences_validation(engine):
@@ -393,7 +429,7 @@ def test_stdio_round_trip_and_clean_exit_use_temporary_data(tmp_path):
     )
     assert result.returncode == 0, result.stderr
     messages = [json.loads(line) for line in result.stdout.splitlines()]
-    assert next(r for r in messages if r.get("id") == 1)["result"]["version"] == "1.9.2-beta.3"
+    assert next(r for r in messages if r.get("id") == 1)["result"]["version"] == "1.9.2-beta.4"
 
 
 def test_quit_exits_cleanly_while_host_keeps_stdin_open(tmp_path):
@@ -476,10 +512,16 @@ def test_backup_api_restores_edits_and_keeps_recovery_copy(engine, tmp_path):
         "event.add",
         {"title": "백업한 이름", "type_id": engine.bootstrap()["types"][0]["id"]},
     )
+    engine.dispatch("event.hide", {"key": key, "hidden": True})
+    engine.dispatch("event.markLocal", {"key": "a", "completed": True})
     assert engine.dispatch("backup.export", {"path": str(path)}) is True
     engine.dispatch("event.save", {"key": key, "title": "변경한 이름"})
+    engine.dispatch("event.hide", {"key": key, "hidden": False})
+    engine.dispatch("event.markLocal", {"key": "a", "completed": False})
     assert engine.dispatch("backup.restore", {"path": str(path)}) is True
     assert engine.event(key).title == "백업한 이름"
+    assert engine.event(key).hidden
+    assert engine.event("a").manually_completed
     assert list(engine.folder.glob("recovery-*.calix"))
 
 

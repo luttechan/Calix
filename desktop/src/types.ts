@@ -7,6 +7,8 @@ export type EventItem = {
   due_at: string | null;
   start_at?: string | null;
   completed: boolean;
+  manually_completed?: boolean;
+  source_completed?: boolean;
   url: string;
   note: string;
   type_id: number | null;
@@ -146,6 +148,7 @@ export type Snapshot = {
   security?: SecurityState;
   version: string;
   events: EventItem[];
+  hiddenEvents?: EventItem[];
   courses: Course[];
   types: { id: number; name: string; color: string }[];
   sessions: Session[];

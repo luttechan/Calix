@@ -63,7 +63,8 @@ def pending(events, settings, now):
     result = []
     for event in events:
         if (
-            event.completed
+            event.effectively_completed
+            or event.hidden
             or event.kind not in ("assignment", "movie")
             or not event.due_at
         ):

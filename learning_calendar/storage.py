@@ -91,6 +91,10 @@ class Store:
         self.db.execute(
             "CREATE TABLE IF NOT EXISTS event_customizations(event_key TEXT PRIMARY KEY,title TEXT,type_id INTEGER,note TEXT NOT NULL DEFAULT '')"
         )
+        self.db.execute(
+            "CREATE TABLE IF NOT EXISTS event_local_state(event_key TEXT PRIMARY KEY, "
+            "manually_completed INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0)"
+        )
         if not self.db.execute("SELECT 1 FROM event_types LIMIT 1").fetchone():
             self.db.executemany(
                 "INSERT INTO event_types(name,color) VALUES(?,?)",
@@ -115,8 +119,10 @@ class Store:
         rows = self.db.execute(
             f"""SELECT e.*, CASE WHEN e.manual=1 AND e.course_id=0 THEN '개인 일정' ELSE COALESCE(NULLIF(c.alias,''),c.name,'과목 '||e.course_id) END course_name,
                                   COALESCE(o.title,e.title) display_title,COALESCE(o.note,e.note) display_note,
-                                  COALESCE(o.type_id,e.type_id) display_type_id,t.name type_name,t.color type_color
+                                  COALESCE(o.type_id,e.type_id) display_type_id,t.name type_name,t.color type_color,
+                                  l.manually_completed,l.hidden
                                   FROM events e LEFT JOIN courses c ON c.id=e.course_id LEFT JOIN event_customizations o ON o.event_key=e.key
+                                  LEFT JOIN event_local_state l ON l.event_key=e.key
                                   LEFT JOIN event_types t ON t.id=COALESCE(o.type_id,e.type_id)
                                   {where} ORDER BY e.due_at IS NULL,e.due_at,e.title"""
         )
@@ -143,9 +149,25 @@ class Store:
                 start_at=r["start_at"],
                 lock_at=r["lock_at"],
                 lms_data=json.loads(r["lms_data"]),
+                manually_completed=bool(r["manually_completed"]),
+                hidden=bool(r["hidden"]),
             )
             for r in rows
         ]
+
+    def set_event_local_state(self, key: str, *, manually_completed=None, hidden=None):
+        with self.db:
+            self.db.execute(
+                """INSERT INTO event_local_state(event_key,manually_completed,hidden)
+                   VALUES(?,COALESCE(?,0),COALESCE(?,0))
+                   ON CONFLICT(event_key) DO UPDATE SET
+                   manually_completed=COALESCE(?,manually_completed),hidden=COALESCE(?,hidden)""",
+                (key, manually_completed, hidden, manually_completed, hidden),
+            )
+            self.db.execute(
+                "DELETE FROM event_local_state WHERE event_key=? AND NOT manually_completed AND NOT hidden",
+                (key,),
+            )
 
     def event_types(self):
         return [
@@ -490,6 +512,7 @@ class Store:
         keys = self.manual_keys(key, whole_series)
         with self.db:
             for value in keys:
+                self.db.execute("DELETE FROM event_local_state WHERE event_key=?", (value,))
                 self.db.execute(
                     "UPDATE events SET active=0,updated_at=? WHERE key=? AND manual=1",
                     (datetime.now(timezone.utc).isoformat(), value),

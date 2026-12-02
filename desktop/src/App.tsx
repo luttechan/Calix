@@ -47,6 +47,9 @@ import {
   Square,
   Pencil,
   Trash2,
+  Eye,
+  EyeOff,
+  Undo2,
 } from "lucide-react";
 import { getVersion } from "@tauri-apps/api/app";
 import { matchesEventFilter, type EventFilter } from "./eventFilters";
@@ -231,8 +234,10 @@ export function EventRows({
   limit?: number;
 }) {
   useLanguage();
-  const { openEvent } = useCalix(),
+  const { data, openEvent, mutate } = useCalix(),
     [index, setIndex] = useState(0);
+  const [context, setContext] = useState<(MenuPosition & { item: EventItem }) | null>(null);
+  useEffect(() => setContext(null), [data.events]);
   const count = Math.ceil(events.length / limit),
     page = Math.min(index, Math.max(0, count - 1)),
     start = limit < 50 ? 0 : page * limit;
@@ -250,6 +255,7 @@ export function EventRows({
           key={e.key}
           className={`event-row ${e.completed && !isExcusedMovie(e) ? "completed" : ""}`}
           onClick={() => openEvent(e.key)}
+          {...contextTrigger(e.title, position => setContext({ ...position, item: e }), context?.item.key === e.key)}
         >
           <TypeBadge event={e} />
           <span className="muted">{e.course_name || t("개인 일정")}</span>
@@ -270,6 +276,10 @@ export function EventRows({
           </span>
         </button>
       ))}
+      {context && <CalendarContextMenu menu={context} onClose={() => setContext(null)} actions={[
+        { label: "상세 일정", icon: <FileText size={15} />, run: () => openEvent(context.item.key) },
+        { label: "숨기기", icon: <EyeOff size={15} />, run: () => void mutate("event.hide", { key: context.item.key, hidden: true }).catch(() => {}) },
+      ]} />}
       {!events.length && <div className="empty">{t("일정 없음")}</div>}
       {limit >= 50 && count > 1 && (
         <div className="pagination">
@@ -1447,7 +1457,28 @@ type CalendarPreview = {
   event?: EventItem;
   bars: { x: number; y: number; width: number; continuesBefore: boolean; continuesAfter: boolean }[];
 };
-type CalendarMenu = { event: EventItem; day: string; anchorDay: string; x: number; y: number; anchor: HTMLButtonElement };
+type MenuPosition = { label: string; x: number; y: number; anchor: HTMLButtonElement };
+type CalendarMenu = MenuPosition & { event?: EventItem; day: string; anchorDay?: string };
+type ContextAction = { label: string; icon: ReactNode; run: () => void; danger?: boolean };
+
+function contextTrigger(label: string, open: (position: MenuPosition, byPointer: boolean) => void, expanded: boolean) {
+  return {
+    "aria-haspopup": "menu" as const,
+    "aria-expanded": expanded,
+    onContextMenu: (event: React.MouseEvent<HTMLButtonElement>) => {
+      event.preventDefault();
+      event.stopPropagation();
+      open({ label, x: event.clientX, y: event.clientY, anchor: event.currentTarget }, true);
+    },
+    onKeyDown: (event: React.KeyboardEvent<HTMLButtonElement>) => {
+      if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const box = event.currentTarget.getBoundingClientRect();
+      open({ label, x: box.left, y: box.bottom, anchor: event.currentTarget }, false);
+    },
+  };
+}
 
 function calendarCellAt(grid: HTMLDivElement, x: number, y: number) {
   return document.elementsFromPoint(x, y).find((element): element is HTMLElement =>
@@ -1496,11 +1527,10 @@ function calendarDragRange(current: CalendarDrag, target: string): CalendarRange
   return { start: shiftCalendarDay(grabbed.start, days), end: shiftCalendarDay(grabbed.end, days) };
 }
 
-function CalendarEventMenu({ menu, onClose, onEdit, onDelete }: {
-  menu: CalendarMenu;
+function CalendarContextMenu({ menu, onClose, actions }: {
+  menu: MenuPosition;
   onClose: () => void;
-  onEdit: () => void;
-  onDelete: () => void;
+  actions: ContextAction[];
 }) {
   const popup = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
@@ -1529,7 +1559,7 @@ function CalendarEventMenu({ menu, onClose, onEdit, onDelete }: {
     };
   }, []);
   return createPortal(
-    <div className="calendar-event-menu" ref={popup} role="menu" aria-label={menu.event.title}
+    <div className="calendar-event-menu" ref={popup} role="menu" aria-label={menu.label}
       onContextMenu={event => event.preventDefault()}
       onKeyDown={event => {
         if (event.key === "Escape" || event.key === "Tab") {
@@ -1540,12 +1570,19 @@ function CalendarEventMenu({ menu, onClose, onEdit, onDelete }: {
         } else if (["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) {
           event.preventDefault();
           const options = event.currentTarget.querySelectorAll("button");
-          const toggle = document.activeElement === options[0] ? 1 : 0;
-          options[event.key === "Home" ? 0 : event.key === "End" ? 1 : toggle]?.focus();
+          const index = Array.from(options).findIndex(option => option === document.activeElement);
+          const step = event.key === "ArrowUp" ? -1 : 1;
+          const next = event.key === "Home" ? 0 : event.key === "End" ? options.length - 1
+            : (index + step + options.length) % options.length;
+          options[next]?.focus();
         }
       }}>
-      <button type="button" role="menuitem" onClick={onEdit}><Pencil size={15} />{t("수정")}</button>
-      <button type="button" role="menuitem" className="danger" onClick={onDelete}><Trash2 size={15} />{t("삭제")}</button>
+      {actions.map(({ label, icon, run, danger }) => (
+        <button key={label} type="button" role="menuitem" tabIndex={-1} className={danger ? "danger" : undefined}
+          onClick={() => { onClose(); menu.anchor.focus({ preventScroll: true }); run(); }}>
+          {icon}{t(label)}
+        </button>
+      ))}
     </div>,
     document.body,
   );
@@ -1572,7 +1609,10 @@ function CalendarPage({
   const moving = useRef(false);
   const [preview, setPreview] = useState<CalendarPreview | null>(null);
   const [menu, setMenu] = useState<CalendarMenu | null>(null);
-  const [remove, setRemove] = useState<CalendarMenu | null>(null);
+  const [remove, setRemove] = useState<(MenuPosition & { event: EventItem }) | null>(null);
+  const [showHidden, setShowHidden] = useState(false);
+  const [restoring, setRestoring] = useState<string | null>(null);
+  const hiddenEvents = data.hiddenEvents ?? [];
   const finishDrag = useCallback(() => {
     const current = drag.current;
     drag.current = null;
@@ -1697,26 +1737,24 @@ function CalendarPage({
     setDay(day);
     openEvent(event.key);
   };
-  const contextActions = (event: EventItem, day: string) => {
-    if (!event.manual) return {};
-    return {
-      "aria-haspopup": "menu" as const,
-      "aria-expanded": menu?.event.key === event.key && menu.anchorDay === day,
-      onContextMenu: (click: React.MouseEvent<HTMLButtonElement>) => {
-        click.preventDefault();
-        finishDrag();
-        const target = calendarGrid.current &&
-          calendarCellAt(calendarGrid.current, click.clientX, click.clientY)?.dataset.calendarDate;
-        setMenu({ event, day: target || day, anchorDay: day, x: click.clientX, y: click.clientY, anchor: click.currentTarget });
-      },
-      onKeyDown: (press: React.KeyboardEvent<HTMLButtonElement>) => {
-        if (press.key !== "ContextMenu" && !(press.shiftKey && press.key === "F10")) return;
-        press.preventDefault();
-        const box = press.currentTarget.getBoundingClientRect();
-        setMenu({ event, day, anchorDay: day, x: box.left, y: box.bottom, anchor: press.currentTarget });
-      },
-    };
+  const contextActions = (event: EventItem, anchorDay: string) => contextTrigger(event.title, (position, byPointer) => {
+    finishDrag();
+    const pointedDay = byPointer && calendarGrid.current
+      ? calendarCellAt(calendarGrid.current, position.x, position.y)?.dataset.calendarDate
+      : undefined;
+    setMenu({ ...position, event, day: pointedDay ?? anchorDay, anchorDay });
+  }, menu?.event?.key === event.key && menu.anchorDay === anchorDay);
+
+  const dayContext = (key: string) => contextTrigger(t("{0} 일정", [key]), position => {
+    finishDrag();
+    setMenu({ ...position, day: key });
+  }, menu?.day === key && !menu.event);
+
+  const viewDay = (key: string) => {
+    setDay(key);
+    requestAnimationFrame(() => document.querySelector(".day-detail")?.scrollIntoView({ block: "nearest" }));
   };
+
   const beginDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || event.pointerType !== "mouse" || !event.isPrimary) return;
     ignoreClick.current = false;
@@ -1833,7 +1871,12 @@ function CalendarPage({
             </button>
           ))}
         </div>
-        <span className="muted">{count}{t("개 일정")}</span>
+        <div className="calendar-toolbar-meta">
+          <span className="muted">{count}{t("개 일정")}</span>
+          {!!hiddenEvents.length && <button className="text-button" onClick={() => setShowHidden(true)}>
+            <EyeOff size={16} />{t("숨긴 일정")} <span>{hiddenEvents.length}</span>
+          </button>}
+        </div>
       </div>
       <section className="glass calendar-panel">
         <div className="weekday-row">
@@ -1861,6 +1904,12 @@ function CalendarPage({
               data-calendar-date={key}
               className={`day-cell ${key.startsWith(month) ? "" : "outside"} ${key === day ? "day-selected" : ""}`}
               onClick={() => setDay(key)}
+              onContextMenu={event => {
+                const anchor = event.currentTarget.querySelector<HTMLButtonElement>("[data-calendar-add]");
+                if (!anchor) return;
+                finishDrag();
+                setMenu({ day: key, label: t("{0} 일정", [key]), anchor, x: event.clientX, y: event.clientY });
+              }}
               onDoubleClick={(e) => {
                 if (!e.target || !(e.target instanceof Element) || e.target.closest("button")) return;
                 onAdd(key);
@@ -1869,6 +1918,7 @@ function CalendarPage({
               <div className="day-heading">
                 <button
                   data-calendar-add=""
+                  {...dayContext(key)}
                   aria-label={t("{0} 일정 추가", [String(key)])}
                   className={key === dateKey() ? "date-today" : ""}
                   onClick={(e) => {
@@ -1962,9 +2012,33 @@ function CalendarPage({
         </div>
         <EventRows events={shownEvents} />
       </section>
-      {menu && <CalendarEventMenu menu={menu} onClose={() => setMenu(null)}
-        onEdit={() => { setMenu(null); open(menu.event, menu.day); }}
-        onDelete={() => { setRemove(menu); setMenu(null); }} />}
+      {menu && <CalendarContextMenu menu={menu} onClose={() => setMenu(null)} actions={(() => {
+        const item = menu.event;
+        if (!item) return [
+          { label: "일정 추가", icon: <Plus size={15} />, run: () => { setDay(menu.day); onAdd(menu.day); } },
+          { label: "하루 종일 일정 추가", icon: <CalendarDays size={15} />, run: () => { setDay(menu.day); onAdd(menu.day, menu.day); } },
+          { label: "이 날짜의 일정 보기", icon: <Eye size={15} />, run: () => viewDay(menu.day) },
+        ];
+        const actions: ContextAction[] = [
+          { label: item.manual ? "수정" : "상세 일정", icon: item.manual ? <Pencil size={15} /> : <FileText size={15} />, run: () => open(item, menu.day) },
+          { label: "숨기기", icon: <EyeOff size={15} />, run: () => void mutate("event.hide", { key: item.key, hidden: true }).catch(() => {}) },
+        ];
+        if (item.manual) actions.push({ label: "삭제", icon: <Trash2 size={15} />, danger: true, run: () => setRemove({ ...menu, event: item }) });
+        return actions;
+      })()} />}
+      {showHidden && <Modal title={t("숨긴 일정")} onClose={() => setShowHidden(false)}>
+        <div className="hidden-schedule-list">
+          {hiddenEvents.map(item => <div className="hidden-schedule-row" key={item.key}>
+            <TypeBadge event={item} />
+            <div><strong>{item.title}</strong><small>{item.course_name}</small></div>
+            <button type="button" disabled={restoring !== null} onClick={() => {
+              setRestoring(item.key);
+              void mutate("event.hide", { key: item.key, hidden: false }).catch(() => {}).finally(() => setRestoring(null));
+            }}><Eye size={15} />{t("다시 표시")}</button>
+          </div>)}
+          {!hiddenEvents.length && <div className="empty">{t("일정 없음")}</div>}
+        </div>
+      </Modal>}
       {remove && <DeleteEventDialog event={remove.event} onDeleted={() => setRemove(null)}
         onClose={() => {
           setRemove(null);
@@ -2029,6 +2103,9 @@ function EventDetails({
     [start, setStart] = useState(event.start_at ? dateKey(event.start_at) : ""),
     [due, setDue] = useState(localInput(event.due_at)),
     [remove, setRemove] = useState(false);
+  const [marking, setMarking] = useState(false);
+  const schoolCompletion = !event.manual && (event.kind === "assignment" || event.kind === "movie");
+  const canMark = schoolCompletion && (event.manually_completed || (!event.completed && !isExcusedMovie(event)));
   const added = data.tasks.some((t) => t.source_key === event.key);
   const pending = useRef<Promise<boolean> | null>(null),
     saveRef = useRef<() => Promise<void>>(async () => {});
@@ -2114,7 +2191,7 @@ function EventDetails({
             ) : (
               <div className="detail-due"><CalendarDays size={17} />{dueText(event.due_at)}</div>
             )}
-          {event.kind === "assignment" && event.completed && event.lms_data && (
+          {event.kind === "assignment" && (event.source_completed ?? event.completed) && event.lms_data && (
             <section className="submission-feedback">
               <h3>{status(event)}</h3>
               {event.lms_data.grade && (
@@ -2222,6 +2299,14 @@ function EventDetails({
                 {event.completed ? t("완료 취소") : t("완료")}
               </button>
             )}
+            {canMark && <button type="button" disabled={marking} onClick={() => {
+              setMarking(true);
+              void mutate("event.markLocal", { key: event.key, completed: !event.manually_completed })
+                .catch(() => {}).finally(() => setMarking(false));
+            }}>
+              {event.manually_completed ? <Undo2 size={15} /> : <Check size={15} />}
+              {t(event.manually_completed ? "수동 표시 해제" : event.kind === "movie" ? "시청 완료로 표시" : "제출 완료로 표시")}
+            </button>}
             <span />
             {dirty && <small>{t("수정 중")}</small>}
             <button type="submit" className="primary" disabled={saving}>

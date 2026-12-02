@@ -1051,6 +1051,33 @@ label textarea {
 .calendar-event-menu > button:hover, .calendar-event-menu > button:focus-visible {
   background: var(--accent-soft);
 }
+.calendar-toolbar-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px 14px;
+}
+.hidden-schedule-list {
+  display: grid;
+  gap: 8px;
+}
+.hidden-schedule-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.hidden-schedule-row strong {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.hidden-schedule-row small {
+  color: var(--muted);
+}
 .day-heading {
   display: flex;
   align-items: center;

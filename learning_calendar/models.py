@@ -61,6 +61,13 @@ class Event:
     lock_at: str | None = None
     lms_data: dict = field(default_factory=dict)
 
+    manually_completed: bool = False
+    hidden: bool = False
+
+    @property
+    def effectively_completed(self) -> bool:
+        return self.completed or self.manually_completed
+
     @property
     def due(self) -> datetime | None:
         return parse_datetime(self.due_at)

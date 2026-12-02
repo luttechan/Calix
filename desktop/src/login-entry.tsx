@@ -1,3 +1,4 @@
+import "./contextMenuPolicy";
 import { createRoot } from "react-dom/client";
 import { AuthWindow } from "./AuthWindow";
 import "./style.css";

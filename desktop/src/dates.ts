@@ -64,6 +64,8 @@ export function isExcusedMovie(event: EventItem) {
 }
 export function status(event: EventItem, now = Date.now()): string {
   if (isExcusedMovie(event)) return t("공결");
+  if (event.manually_completed && !event.source_completed)
+    return t(event.kind === "movie" ? "수동 시청" : "수동 제출");
   if (!event.completion_verified && !event.manual)
     return t(event.kind === "movie" ? "시청 미확인" : "제출 미확인");
   if (event.kind === "movie" && event.lms_data?.attendance_status === "late")

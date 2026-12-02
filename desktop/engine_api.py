@@ -127,7 +127,7 @@ class EngineAPI:
         palette = self.settings.get("theme_palettes", {}).get(theme, {})
         if state["locked"]:
             return dict(
-                version="1.9.2-beta.3", events=[], courses=[], types=[], sessions=[],
+                version="1.9.2-beta.4", events=[], hiddenEvents=[], courses=[], types=[], sessions=[],
                 timetableTerms=[], mainTerm="", timetableConfigured=False,
                 sections=[], statuses=[], tasks=[], offDays=[], journals=[],
                 holidays={}, specialDates={}, lastSync="", syncSummary="",
@@ -142,12 +142,17 @@ class EngineAPI:
                                  date_era=self.settings.get("date_era", "gregorian"),
                                  catholic=False, birthday=False, avatar=self.settings.get("avatar", "")),
             )
-        events = self.store.events()
+        all_events = self.store.events()
+        events = [e for e in all_events if not e.hidden]
         semesters = self.store.timetable_config()
         year = datetime.now(KST).year
         return dict(
-            version="1.9.2-beta.3",
-            events=[asdict(e) for e in events],
+            version="1.9.2-beta.4",
+            events=[
+                dict(asdict(e), source_completed=e.completed, completed=e.effectively_completed)
+                for e in events
+            ],
+            hiddenEvents=[asdict(e) for e in all_events if e.hidden],
             courses=[asdict(c) for c in self.store.courses()],
             types=self.store.event_types(),
             security=state,
@@ -161,7 +166,7 @@ class EngineAPI:
                 row
                 for section in self.checklist.sections()
                 for row in self.checklist.rows(
-                    section["id"], events, self.store.timetable()
+                    section["id"], all_events, self.store.timetable()
                 )
             ],
             offDays=self._off_days(),
@@ -517,6 +522,20 @@ class EngineAPI:
             if type(p["completed"]) is not bool:
                 raise ValueError("완료 상태를 확인하세요.")
             self.store.complete_manual_event(e.key, p["completed"])
+            return True
+        if method == "event.markLocal":
+            event = self.event(p["key"])
+            completed = p.get("completed")
+            if event.manual or event.kind not in ("assignment", "movie") or type(completed) is not bool:
+                raise ValueError("완료 상태를 확인하세요.")
+            self.store.set_event_local_state(event.key, manually_completed=completed)
+            return True
+        if method == "event.hide":
+            event = self.event(p["key"])
+            hidden = p.get("hidden")
+            if type(hidden) is not bool:
+                raise ValueError("일정 표시 상태를 확인하세요.")
+            self.store.set_event_local_state(event.key, hidden=hidden)
             return True
         if method == "event.add":
             return self.store.save_manual_event(
