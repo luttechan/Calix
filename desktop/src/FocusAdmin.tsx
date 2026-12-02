@@ -12,11 +12,12 @@ export function FocusAdmin() {
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [statusFailed, setStatusFailed] = useState(false);
   useEffect(() => {
     let mounted = true;
     void rpc<AdminStatus>("focus.admin.status").then(result => {
       if (mounted) setStatus(result);
-    }).catch(() => {});
+    }).catch(() => { if (mounted) setStatusFailed(true); });
     return () => { mounted = false; };
   }, []);
   const close = () => {
@@ -25,20 +26,21 @@ export function FocusAdmin() {
     setPassword("");
     setError("");
   };
-  return <section className="glass settings-panel">
+  return <section className="glass focus-admin">
     <div className="settings-heading">
       <ShieldCheck aria-hidden="true" />
       <h2>Growth Administrator</h2>
     </div>
-    <button type="button" disabled={!status?.enabled} onClick={() => {
+    {status?.enabled ? <button type="button" onClick={() => {
       setLevel(status?.override == null ? "" : String(status.override));
       setOpen(true);
     }}>
       Set growth level
-    </button>
-    {status && !status.enabled && <p className="muted">Administrator access is unregistered on this Windows account.</p>}
+    </button> : <span className="focus-admin-status" role="status">
+      {statusFailed ? "Unavailable" : status ? "Not registered" : "Checking…"}
+    </span>}
     {open && status?.enabled && <Modal title="Growth Administrator" closeLabel="Close" onClose={close}>
-      <form onSubmit={event => {
+      <form className="focus-admin-form" onSubmit={event => {
         event.preventDefault();
         if (pending || !password) return;
         setPending(true);

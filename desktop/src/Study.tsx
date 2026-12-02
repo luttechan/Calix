@@ -1,4 +1,4 @@
-import { t, useLanguage } from "./i18n";
+import { locale, t, useLanguage } from "./i18n";
 import { NumberField } from "./NumberField";
 import { AnkiReview } from "./AnkiReview";
 import { AnvStatus } from "./AnvStatus";
@@ -371,18 +371,36 @@ function FocusReadout({ state, editing, mode, work }: {
     : mode === "free" ? 0 : work * 60;
   return <div className="focus-clock" role="timer">{timerText(seconds)}</div>;
 }
-const dailyGoals = [10, 20, 30] as const;
+const goalFactors = { seconds: 1, minutes: 60, hours: 3600 } as const;
+type GoalUnit = keyof typeof goalFactors;
+type DailyGoal = { amount: number; unit: GoalUnit };
+const goalUnits = ["seconds", "minutes", "hours"] as const;
 const goalStorageKey = "calix:daily-focus-goal";
 
-function readDailyGoal() {
+function readDailyGoal(): DailyGoal {
   try {
-    const saved = Number(localStorage.getItem(goalStorageKey));
-    return dailyGoals.find(goal => goal === saved) ?? 10;
-  } catch {
-    return 10;
-  }
+    const saved: unknown = JSON.parse(localStorage.getItem(goalStorageKey) ?? "null");
+    if (typeof saved === "number" && Number.isFinite(saved) && saved >= 1 && saved <= 1440)
+      return { amount: saved, unit: "minutes" };
+    if (saved && typeof saved === "object" && "unit" in saved && "amount" in saved) {
+      const unit = goalUnits.find(choice => choice === saved.unit);
+      if (unit && typeof saved.amount === "number" && Number.isFinite(saved.amount) &&
+          saved.amount * goalFactors[unit] >= 1 && saved.amount * goalFactors[unit] <= 86400)
+        return { amount: saved.amount, unit };
+    }
+  } catch { /* The default applies if the saved preference is unreadable. */ }
+  return { amount: 10, unit: "minutes" };
 }
 
+function goalTime(seconds: number) {
+  const parts = [[Math.floor(seconds / 3600), "hours"], [Math.floor(seconds / 60) % 60, "minutes"], [seconds % 60, "seconds"]] as const;
+  return parts.filter(([amount]) => amount > 0).map(([amount, unit]) => goalUnitFormat(unit).format(amount)).join(" ") ||
+    goalUnitFormat("seconds").format(0);
+}
+
+function goalUnitFormat(unit: GoalUnit, unitDisplay: "short" | "long" = "short") {
+  return new Intl.NumberFormat(locale(), { style: "unit", unit: unit.slice(0, -1), unitDisplay });
+}
 export function StudyPage() {
   useLanguage();
   const { data, notify } = useCalix(),
@@ -406,6 +424,15 @@ export function StudyPage() {
   const [history, setHistory] = useState<History[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [goal, setGoal] = useState(readDailyGoal);
+  const [goalDraft, setGoalDraft] = useState(String(goal.amount));
+  const saveGoal = (value: DailyGoal) => {
+    setGoal(value);
+    try { localStorage.setItem(goalStorageKey, JSON.stringify(value)); } catch { /* Keep the session preference. */ }
+  };
+  const todaySeconds = totals.find(row => row.day === dateKey())?.seconds ?? 0;
+  const goalSeconds = Math.round(goal.amount * goalFactors[goal.unit]);
+  const untilGoal = goalSeconds - todaySeconds;
+  const goalReached = untilGoal <= 0;
   const comments = state?.comments ?? DEFAULT_FOCUS_COMMENTS;
   useEffect(() => {
     if (state) {
@@ -443,6 +470,16 @@ export function StudyPage() {
       window.removeEventListener("focus", readRecords);
     };
   }, [state?.running, state?.phase, state?.round]);
+  useEffect(() => {
+    if (!state?.running || state.phase !== "focus" || untilGoal <= 0 || untilGoal > 30) return;
+    let alive = true;
+    const timer = setTimeout(() => {
+      invalidateMenuReads("focus.totals");
+      void readMenu<{ day: string; seconds: number }[]>("focus.totals")
+        .then(value => { if (alive) setTotals(value); }).catch(() => {});
+    }, untilGoal * 1000 + 150);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [state?.running, state?.phase, untilGoal]);
   useEffect(() => {
     if (!historyOpen) return;
     let alive = true;
@@ -482,9 +519,6 @@ export function StudyPage() {
     setCategory("subject");
     setActivity("");
   };
-  const today = dateKey();
-  const todayMinutes = Math.floor((totals.find(row => row.day === today)?.seconds ?? 0) / 60);
-  const goalReached = todayMinutes >= goal;
   return (
     <section className="learning-page study-page">
       <PageHeading title={t("나의 학습")}>
@@ -509,18 +543,34 @@ export function StudyPage() {
           <div className="focus-goal-title">{goalReached ? <Check size={20} /> : <Target size={20} />}
             <h2>{t(goalReached ? "오늘 목표 달성" : "오늘의 집중 목표")}</h2>
           </div>
-          <progress max={goal} value={Math.min(todayMinutes, goal)} aria-label={t("오늘의 집중 목표")} />
-          <small>{t("{0} / {1}분", [Math.min(todayMinutes, goal), goal])}</small>
+          <progress max={goalSeconds} value={Math.min(todaySeconds, goalSeconds)} aria-label={t("오늘의 집중 목표")} />
+          <small>{goalTime(Math.min(todaySeconds, goalSeconds))} / {goalTime(goalSeconds)}</small>
         </div>
         <div className="focus-goal-actions">
-          <label>{t("목표 시간")}
-            <select aria-label={t("목표 시간")} value={goal} onChange={event => {
-              const selected = dailyGoals.find(value => value === Number(event.target.value));
-              if (!selected) return;
-              setGoal(selected);
-              try { localStorage.setItem(goalStorageKey, String(selected)); } catch { /* Session preference still applies. */ }
-            }}>{dailyGoals.map(value => <option value={value} key={value}>{value}{t("분")}</option>)}</select>
-          </label>
+          <label htmlFor="focus-goal-amount">{t("목표 시간")}</label>
+          <div className="focus-goal-fields">
+            <input id="focus-goal-amount" type="number" inputMode="decimal" step="any"
+              min={1 / goalFactors[goal.unit]} max={86400 / goalFactors[goal.unit]} value={goalDraft}
+              onChange={event => {
+                const value = event.target.value;
+                const amount = Number(value);
+                setGoalDraft(value);
+                if (Number.isFinite(amount) && amount * goalFactors[goal.unit] >= 1 &&
+                    amount * goalFactors[goal.unit] <= 86400) saveGoal({ ...goal, amount });
+              }}
+              onBlur={() => setGoalDraft(String(goal.amount))} />
+            <select aria-label={t("시간 단위")} value={goal.unit} onChange={event => {
+              const unit = goalUnits.find(choice => choice === event.target.value);
+              if (!unit) return;
+              const amount = Math.min(86400 / goalFactors[unit], Math.max(1 / goalFactors[unit], goal.amount));
+              saveGoal({ amount, unit });
+              setGoalDraft(String(amount));
+            }}>
+              {goalUnits.map(unit => <option key={unit} value={unit}>
+                {goalUnitFormat(unit, "long").formatToParts(2).find(part => part.type === "unit")?.value}
+              </option>)}
+            </select>
+          </div>
         </div>
       </section>
       <div className="study-columns">

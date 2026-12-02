@@ -142,7 +142,7 @@ export function ReminderCard({
           setMuting(true);
           void onSnooze().catch(() => { setMuteError(true); setMuting(false); });
         }} />
-        {t(payload.urgent ? "오늘 긴급 마감 알림 보지 않기" : "오늘 일반 마감 알림 보지 않기")}
+        <span>{t(payload.urgent ? "오늘 긴급 마감 알림 보지 않기" : "오늘 일반 마감 알림 보지 않기")}</span>
       </label>}
       {muteError && <small className="reminder-snooze-error" role="alert">{t("알림 설정을 저장하지 못했습니다.")}</small>}
       <footer>

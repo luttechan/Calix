@@ -172,6 +172,23 @@ html:has(body.reminder-surface), body.reminder-surface {
 .reminder-card > footer > span { flex: 1; }
 .reminder-card > footer button { min-height: 34px; font-size: 12px; }
 
-.reminder-snooze { display: flex; align-items: center; gap: 8px; padding: 3px 0; min-height: 26px; font-size: 12px; cursor: pointer; }
-.reminder-snooze input { inline-size: 16px; block-size: 16px; flex: none; accent-color: var(--accent); margin: 0; }
+.reminder-snooze {
+  display: flex;
+  flex: none;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+  padding-block: 3px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.reminder-snooze > span { min-width: 0; }
 .reminder-snooze-error { color: var(--ink); }
+
+@media (max-height: 260px) {
+  .reminder-card { padding-block: 9px; gap: 5px; }
+  .reminder-card > footer { padding-top: 4px; }
+}
