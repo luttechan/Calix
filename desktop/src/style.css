@@ -2,11 +2,13 @@
 @import "./motion.css";
 @import "./scrollbars.css";
 @font-face {
-  font-family: "Calix Japanese input";
+  font-family: "Pretendard JP CJK";
   src: url("/assets/fonts/PretendardJPVariable.woff2") format("woff2");
   font-weight: 100 900;
   font-display: swap;
-  unicode-range: U+3000-30FF, U+31F0-31FF, U+3400-4DBF, U+4E00-9FFF, U+FF61-FF9F, U+20000-2FA1F;
+  unicode-range: U+2E80-2FDF, U+3000-30FF, U+31C0-31FF, U+3400-4DBF,
+    U+4E00-9FFF, U+F900-FAFF, U+FE10-FE1F, U+FF01-FF9F, U+FFE0-FFE6,
+    U+1AFF0-1AFFF, U+1B000-1B16F, U+20000-2FA1F, U+30000-323AF;
 }
 @font-face {
   font-family: "Pretendard JP Variable";
@@ -37,7 +39,7 @@
   font-display: swap;
 }
 :root {
-  font-family: Calix, "Segoe UI", "Malgun Gothic", sans-serif;
+  font-family: "Pretendard JP CJK", Calix, "Segoe UI", "Malgun Gothic", sans-serif;
   font-synthesis: none;
   font-kerning: normal;
   font-size: 15px;
@@ -148,14 +150,11 @@
   color-scheme: dark;
 }
 :root[data-font="windows"] {
-  font-family: "Segoe UI", "Malgun Gothic", sans-serif;
+  font-family: "Pretendard JP CJK", "Segoe UI", "Malgun Gothic", sans-serif;
 }
 :root:lang(ja):not([data-font="windows"]) {
   font-family: "Pretendard JP Variable", Calix, "Segoe UI", Meiryo, sans-serif;
   font-synthesis: style;
-}
-:root:not([data-font="windows"]) :is(input, textarea, [contenteditable="true"]) {
-  font-family: "Calix Japanese input", Calix, "Pretendard JP Variable", "Yu Gothic UI", Meiryo, "Segoe UI", sans-serif;
 }
 .session-time {
   max-width: 100%;
