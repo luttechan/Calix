@@ -385,3 +385,24 @@
 :root:is([data-theme="dark"], [data-theme="aurora"], [data-theme="aurora-dusk"]) .attendance-status.absent { background:#5b2732; color:#ffb6c0; }
 :root:is([data-theme="dark"], [data-theme="aurora"], [data-theme="aurora-dusk"]) .attendance-summary > .attendance-total.absent strong { color:#ffb6c0; }
 .attendance-summary { grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); }
+.focus-pet { display: grid; justify-items: center; gap: 7px; }
+.focus-pet-figure { display: grid; place-items: center; position: relative; min-height: 125px; min-width: 145px; }
+.focus-pet-figure .tomato { width: 134px; height: 125px; }
+.focus-food-avatar, .focus-review-fire { font-family: "Segoe UI Emoji", "Apple Color Emoji", sans-serif; }
+.focus-food-avatar { font-size: 86px; line-height: 1.1; }
+.focus-review-fire { position: absolute; inset: 4px 0 auto auto; font-size: 27px; }
+.focus-pet-bite { position: absolute; inset: auto 8px 12px auto; opacity: 0; pointer-events: none; font-size: 26px; }
+:root:not([data-reduce-motion]) .focus-pet-bite { animation: focus-pet-bite 450ms ease-in-out; }
+@keyframes focus-pet-bite { 25% { opacity: 1; } 100% { opacity: 0; transform: translate(-38px, -28px) scale(.4); } }
+:root:not([data-reduce-motion]) .focus-pet-figure { animation: focus-pet-pop 330ms ease-out; }
+@keyframes focus-pet-pop { 0% { opacity: .55; transform: scale(.86); } 65% { transform: scale(1.06); } }
+.focus-pet-stats, .focus-feed { display: flex; flex-wrap: wrap; justify-content: center; gap: 9px; }
+.focus-pet-stats span { background: var(--accent-soft); color: var(--ink); border-radius: 8px; padding: 2px 9px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.focus-pet small, .focus-current-activity { color: var(--muted); }
+.focus-activity, .focus-records { width: 100%; min-width: 0; display: grid; gap: 8px; }
+.focus-activity input, .focus-activity select { width: 100%; min-width: 0; }
+.focus-current-activity { overflow-wrap: anywhere; }
+.focus-records > div { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: baseline; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.focus-records time, .focus-records strong { white-space: nowrap; font-size: 11px; }
+.focus-records time { color: var(--muted); }
+.focus-records span { overflow-wrap: anywhere; }

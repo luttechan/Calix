@@ -323,6 +323,7 @@ fn main() {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = position_main_window(&window);
                 window.show()?;
+                let _ = window.set_focus();
             }
             Ok(())
         })

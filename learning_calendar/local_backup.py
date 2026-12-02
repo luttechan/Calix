@@ -44,6 +44,9 @@ def write_backup(path, store, folder):
         grade_scales=_rows(store.db, "SELECT * FROM grade_scales"),
         grade_canvas_rosters=course_rosters(store),
         focus_sessions=_rows(store.db, "SELECT id,day,seconds FROM focus_sessions"),
+        focus_activities=_rows(store.db, "SELECT a.id,a.title,a.review FROM focus_activities a JOIN focus_sessions f ON a.id=f.id"),
+        focus_feeding=_rows(store.db, "SELECT day,free_used,paid FROM focus_feeding"),
+        focus_grape=int(store.get_meta("focus_grape") == "1"),
         focus_comments=read_comments(store),
         schedule=schedule,
         checklist=backup_state(store),
@@ -196,6 +199,24 @@ def read_backup(path, owner="", password=None, *, diary_destination_key=None):
             if date.fromisoformat(day).isoformat() != day:
                 raise ValueError("집중 기록의 날짜를 확인하세요.")
             _integer(row.get("seconds"), 0, 86400)
+        activity_ids = set()
+        for row in _list(value.get("focus_activities", []), 100000):
+            identifier = _string(row.get("id"), 64, False)
+            if identifier not in focus_ids or identifier in activity_ids:
+                raise ValueError("학습 기록을 확인하세요.")
+            activity_ids.add(identifier)
+            _string(row.get("title"), 160)
+            _integer(row.get("review"), 0, 1)
+        feeding_days = set()
+        for row in _list(value.get("focus_feeding", []), 100000):
+            day = _string(row.get("day"), 10, False)
+            if date.fromisoformat(day).isoformat() != day or day in feeding_days:
+                raise ValueError("먹이 기록을 확인하세요.")
+            feeding_days.add(day)
+            _integer(row.get("free_used"), 0, 1)
+            _integer(row.get("paid"), 0, 100000)
+        if "focus_grape" in value:
+            _integer(value["focus_grape"], 0, 1)
         if value["version"] >= 4 or "checklist" in value:
             from .checklist_store import validate_state
 
@@ -501,6 +522,7 @@ def restore_backup(value, store, folder):
                         )
                     db.execute("DELETE FROM events WHERE manual=1")
                     if "focus_sessions" in value:
+                        db.execute("DELETE FROM focus_activities")
                         db.execute("DELETE FROM focus_sessions")
                         db.executemany(
                             "INSERT INTO focus_sessions(id,day,seconds) VALUES(?,?,?)",
@@ -509,6 +531,14 @@ def restore_backup(value, store, folder):
                                 for r in value["focus_sessions"]
                             ],
                         )
+                        db.executemany("INSERT INTO focus_activities VALUES(?,?,?)",
+                                       [(r["id"], r["title"], r["review"]) for r in value.get("focus_activities", [])])
+                    if "focus_feeding" in value:
+                        db.execute("DELETE FROM focus_feeding")
+                        db.executemany("INSERT INTO focus_feeding VALUES(?,?,?)",
+                                       [(r["day"], r["free_used"], r["paid"]) for r in value["focus_feeding"]])
+                    if "focus_grape" in value:
+                        db.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", ("focus_grape", str(value["focus_grape"])))
                     if "focus_comments" in value:
                         db.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", ("focus_comments", json.dumps(value["focus_comments"], ensure_ascii=False)))
                     db.execute("DELETE FROM event_types")

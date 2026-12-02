@@ -393,7 +393,7 @@ export function TimetablePage({ onOpenHome, viewState }: {
                             onClick={() => choose(s)}
                           >
                             <strong>{name(s)}</strong>
-                            <small>
+                            <small className="session-time">
                               {s.start_time} – {s.end_time}
                             </small>
                             {(s.professor || s.room) && (

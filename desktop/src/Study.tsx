@@ -83,8 +83,8 @@ function Tomato() {
         opacity=".7"
       />
       <g aria-hidden="true">
-        <ellipse cx="37" cy="74" rx="7" ry="4" fill="#ffb6ae" />
-        <ellipse cx="83" cy="74" rx="7" ry="4" fill="#ffb6ae" />
+        <ellipse cx="35" cy="75" rx="11" ry="6" fill="#ffb6ae" />
+        <ellipse cx="85" cy="75" rx="11" ry="6" fill="#ffb6ae" />
         <ellipse cx="45" cy="64" rx="4.8" ry="6.1" fill="#432735" />
         <ellipse cx="75" cy="64" rx="4.8" ry="6.1" fill="#432735" />
         <circle cx="43.7" cy="62" r="1.35" fill="#fff7ef" />
@@ -93,6 +93,50 @@ function Tomato() {
       </g>
     </svg>
   );
+}
+const produce = [
+  ["토마토", "🍅"], ["바나나", "🍌"], ["망고", "🥭"], ["키위", "🥝"],
+  ["파인애플", "🍍"], ["마라탕", "🍲"], ["과일 탕후루", "🍡"], ["소요산", "🌿"],
+] as const;
+type Rewards = { points: number; growth: number; balance: number; free: number; tier: number; days: number;
+  fed: number; grape: boolean; fire: boolean; next: [number, number] | null };
+type History = { day: string; title: string; seconds: number };
+
+function FocusPet({ reward, onFeed }: { reward: Rewards | null; onFeed: () => Promise<void> }) {
+  const [food, setFood] = useState("🍓");
+  const [feeding, setFeeding] = useState(false);
+  const [bite, setBite] = useState<number>();
+  const [name, symbol] = produce[reward?.tier ?? 0] ?? produce[0];
+  const grapes = !!reward?.grape && reward.tier === 0;
+  return <div className="focus-pet">
+    <div className="focus-pet-figure" key={`${name}:${grapes}:${reward?.fed ?? 0}`}>
+      {grapes ? <svg role="img" aria-label={t("포도")} className="tomato" viewBox="0 0 120 112">
+        <path d="M59 30Q57 15 76 9M62 28Q40 11 34 25Q42 36 62 28" fill="#76bd89" stroke="#51966a" strokeWidth="4" strokeLinecap="round" />
+        {[[37, 42], [60, 39], [83, 42], [45, 63], [75, 63], [60, 82]].map(([x,y]) =>
+          <g key={x + ":" + y}><circle cx={x} cy={y} r="17" fill="#a07be3" stroke="#7959b9" strokeWidth="2" />
+            <ellipse cx={x-4} cy={y-5} rx="5" ry="3" fill="#d4baff" /></g>)}
+        <circle cx="46" cy="62" r="3" fill="#33234c" /><circle cx="74" cy="62" r="3" fill="#33234c" />
+        <path d="M55 71q5 5 10 0" fill="none" stroke="#33234c" strokeWidth="2.5" strokeLinecap="round" />
+      </svg> : name === "토마토" ? <Tomato /> : <span className="focus-food-avatar" role="img" aria-label={t(name)}>{symbol}</span>}
+      {reward?.fire && <span className="focus-review-fire" role="img" aria-label={t("복습 누적")}>🔥</span>}
+      {bite !== undefined && bite === reward?.fed && <span key={bite} className="focus-pet-bite" aria-hidden="true">{food}</span>}
+    </div>
+    {reward && <>
+      <strong>{t(grapes ? "포도" : name)}</strong>
+      <div className="focus-pet-stats"><span>{t("{0} P", [reward.balance])}</span><span>{t("오늘 무료 {0} P", [reward.free])}</span></div>
+      {reward.next && <small>{t("성장 {0} / {1}", [reward.growth, reward.next[0]])}, {t("{0} / {1}일", [reward.days, reward.next[1]])}</small>}
+      <div className="focus-feed">
+        <select aria-label={t("먹이")} value={food} onChange={e => setFood(e.target.value)}>
+          <option value="🍓">🍓 {t("딸기")}</option><option value="🥕">🥕 {t("당근")}</option><option value="🍎">🍎 {t("사과")}</option>
+        </select>
+        <button type="button" disabled={feeding || reward.balance < 1} onClick={() => {
+          setFeeding(true);
+          setBite(reward.fed + 1);
+          void onFeed().finally(() => setFeeding(false));
+        }}>{t("먹이 주기")}</button>
+      </div>
+    </>}
+  </div>;
 }
 function Controls({ state }: { state: FocusState }) {
   useLanguage();
@@ -277,6 +321,11 @@ export function StudyPage() {
     [totals, setTotals] = useState<{ day: string; seconds: number }[]>(() => peekMenuRead("focus.totals") ?? []),
     [offset, setOffset] = useState(0);
   const [commentSettings, setCommentSettings] = useState(false);
+  const [activity, setActivity] = useState("");
+  const [category, setCategory] = useState("task");
+  const [target, setTarget] = useState("");
+  const [rewards, setRewards] = useState<Rewards | null>(null);
+  const [history, setHistory] = useState<History[]>([]);
   const comments = state?.comments ?? DEFAULT_FOCUS_COMMENTS;
   useEffect(() => {
     if (state) {
@@ -294,11 +343,25 @@ export function StudyPage() {
           if (alive) setTotals(v);
         })
         .catch(() => {});
+    const readRecords = () => {
+      void rpc<History[]>("focus.history").then(value => { if (alive) setHistory(value); }).catch(() => {});
+      void rpc<Rewards>("focus.rewards").then(value => { if (alive) setRewards(value); }).catch(() => {});
+    };
     load();
-    const t = state?.running ? setInterval(load, 30000) : undefined;
+    readRecords();
+    const interval = state?.running ? setInterval(() => { load(); readRecords(); }, 30000) : undefined;
+    let midnight: ReturnType<typeof setTimeout>;
+    const scheduleRefresh = () => {
+      const nextDay = Date.parse(dateKey() + "T00:00:00+09:00") + 86400000;
+      midnight = setTimeout(() => { load(); readRecords(); scheduleRefresh(); }, Math.max(1000, nextDay - Date.now() + 100));
+    };
+    scheduleRefresh();
+    window.addEventListener("focus", readRecords);
     return () => {
       alive = false;
-      clearInterval(t);
+      clearInterval(interval);
+      clearTimeout(midnight);
+      window.removeEventListener("focus", readRecords);
     };
   }, [state?.running, state?.phase, state?.round]);
   // Use KST date arithmetic rather than the host time zone.
@@ -315,6 +378,9 @@ export function StudyPage() {
       60,
       ...days.map((d) => totals.find((t) => t.day === d)?.seconds || 0),
     );
+  const editingActivity = !state?.running && !state?.elapsed && !state?.round;
+  const chosen = category === "task" ? data.events.find(event => event.key === target)?.title ?? "" : activity.trim();
+  const activeTitle = category === "review" ? `${t("복습")}, ${chosen}` : category === "exam" ? `${t("시험")}, ${chosen}` : chosen;
   return (
     <section className="learning-page study-page">
       <PageHeading title={t("나의 학습")}>
@@ -375,7 +441,10 @@ export function StudyPage() {
             <span>FOCUS</span>
             <button className="icon-button focus-settings" type="button" title={t("집중 문구 설정")} aria-label={t("집중 문구 설정")} disabled={!state} onClick={() => setCommentSettings(true)}><Settings size={18} /></button>
           </div>
-          <Tomato />
+          <FocusPet reward={rewards} onFeed={async () => {
+            try { setRewards(await rpc<Rewards>("focus.command", {action:"feed"})); }
+            catch (error) { notify(String(error), true); }
+          }} />
           {comments.heading && <h2>{comments.heading}</h2>}
           <div className="segmented">
             <button
@@ -416,12 +485,27 @@ export function StudyPage() {
             <p className="muted">
               {(state.round % 4) + 1}{" "}{t("/ 4 세션")}{" "}</p>
           )}
+          {editingActivity && <div className="focus-activity">
+            <label>{t("학습 항목")}
+              <select value={category} onChange={e => setCategory(e.target.value)}>
+                <option value="task">{t("일정에서 선택")}</option><option value="exam">{t("시험")}</option>
+                <option value="review">{t("복습")}</option><option value="custom">{t("직접 입력")}</option>
+              </select>
+            </label>
+            {category === "task" ? <select value={target} aria-label={t("일정 선택")} onChange={e => setTarget(e.target.value)}>
+              <option value="">{t("일정 선택")}</option>
+              {data.events.filter(event => !event.completed && (event.kind === "assignment" || event.kind === "movie" || event.manual))
+                .map(event => <option key={event.key} value={event.key}>{event.title}</option>)}
+            </select> : <input value={activity} maxLength={140} onChange={e => setActivity(e.target.value)}
+              aria-label={t("학습 항목 이름")} placeholder={t("학습 항목 이름")} />}
+          </div>}
+          {!editingActivity && state?.activity && <p className="focus-current-activity">{state.activity}</p>}
           {(!state || (!state.running && !state.elapsed && !state.round)) && (
             <button
               className="primary"
-              disabled={state?.running || !!state?.elapsed}
+              disabled={!chosen || state?.running || !!state?.elapsed}
               onClick={() =>
-                void command("configure", { mode, work, short, long })
+                void command("configure", { mode, work, short, long, activity: [...activeTitle].slice(0, 160).join(""), review: category === "review" })
                   .then(() => command("start"))
                   .catch((e) => notify(String(e), true))
               }
@@ -447,6 +531,13 @@ export function StudyPage() {
                 </div>
               );
             })}
+          </div>
+          <h2>{t("학습 기록")}</h2>
+          <div className="focus-records">
+            {history.filter(row => days.includes(row.day)).map(row =>
+              <div key={row.day + ":" + row.title}><time>{row.day}</time><span>{row.title || t("집중")}</span>
+                <strong>{t("{0}분 {1}초", [Math.floor(row.seconds / 60), row.seconds % 60])}</strong></div>)}
+            {!history.some(row => days.includes(row.day)) && <span className="muted">{t("학습 기록 없음")}</span>}
           </div>
         </section>
       </div>

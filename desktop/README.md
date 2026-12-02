@@ -1,4 +1,4 @@
-# Calix 1.8.2-beta.2
+# Calix 1.9.0
 
 React + TypeScript / Tauri. Python 엔진은 표준 입출력으로 연결합니다.
 

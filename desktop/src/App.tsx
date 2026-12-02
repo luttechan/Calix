@@ -1565,6 +1565,8 @@ function CalendarPage({
     [kind, setKind] = useState("all");
   const [year, monthNumber] = month.split("-");
   const calendarGrid = useRef<HTMLDivElement>(null);
+  const lastMonthWheel = useRef(0);
+  const wheelDistance = useRef(0);
   const drag = useRef<CalendarDrag | null>(null);
   const ignoreClick = useRef(false);
   const moving = useRef(false);
@@ -1611,6 +1613,30 @@ function CalendarPage({
     setMonth(next);
     setDay(`${next}-${String(nextDay).padStart(2, "0")}`);
   };
+  useEffect(() => {
+    const panel = calendarGrid.current?.closest(".calendar-panel");
+    if (!panel) return;
+    const wheel = (event: Event) => {
+      if (!(event instanceof WheelEvent) || event.ctrlKey || drag.current) return;
+      const delta = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
+      if (!delta) return;
+      const previous = delta < 0;
+      if (previous ? month === `${firstCalendarYear}-01` : month === `${lastCalendarYear}-12`) return;
+      event.preventDefault();
+      const now = performance.now();
+      if (now - lastMonthWheel.current < 280) return;
+      if (event.deltaMode === 0) {
+        if (Math.sign(wheelDistance.current) !== Math.sign(delta)) wheelDistance.current = 0;
+        wheelDistance.current += delta;
+        if (Math.abs(wheelDistance.current) < 42) return;
+      }
+      lastMonthWheel.current = now;
+      wheelDistance.current = 0;
+      moveMonth(shiftMonth(month, previous ? -1 : 1));
+    };
+    panel.addEventListener("wheel", wheel, { passive: false });
+    return () => panel.removeEventListener("wheel", wheel);
+  }, [month, day, finishDrag]);
   const visibleYear = Number(year);
   const currentYear = Number(dateKey().slice(0, 4));
   const onSnapshot = visibleYear === currentYear || visibleYear === currentYear + 1;

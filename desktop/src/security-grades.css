@@ -157,3 +157,6 @@
   .grade-course > .grade-field-label { display: none; }
   .grade-summary { grid-template-columns: repeat(2, minmax(0,1fr)); }
 }
+.credential-methods { display: grid; gap: 8px; }
+.credential-methods button { justify-content: flex-start; min-height: 43px; gap: 10px; }
+.credential-methods button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--ink); }

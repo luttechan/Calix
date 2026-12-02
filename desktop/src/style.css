@@ -2,6 +2,13 @@
 @import "./motion.css";
 @import "./scrollbars.css";
 @font-face {
+  font-family: "Calix Japanese input";
+  src: url("/assets/fonts/PretendardJPVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+3000-30FF, U+31F0-31FF, U+3400-4DBF, U+4E00-9FFF, U+FF61-FF9F, U+20000-2FA1F;
+}
+@font-face {
   font-family: "Pretendard JP Variable";
   src: url("/assets/fonts/PretendardJPVariable.woff2") format("woff2");
   font-weight: 100 900;
@@ -146,6 +153,16 @@
 :root:lang(ja):not([data-font="windows"]) {
   font-family: "Pretendard JP Variable", Calix, "Segoe UI", Meiryo, sans-serif;
   font-synthesis: style;
+}
+:root:not([data-font="windows"]) :is(input, textarea, [contenteditable="true"]) {
+  font-family: "Calix Japanese input", Calix, "Pretendard JP Variable", "Yu Gothic UI", Meiryo, "Segoe UI", sans-serif;
+}
+.session-time {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 * {
   box-sizing: border-box;

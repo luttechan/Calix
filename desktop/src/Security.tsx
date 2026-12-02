@@ -27,8 +27,26 @@ function CredentialInput({ mode, value, onChange, label, required = true, curren
   label: string; required?: boolean; current?: boolean; autoFocus?: boolean;
 }) {
   const digits = pinLength(mode);
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!autoFocus || digits) return;
+    const focus = () => {
+      if (!field.current?.closest("[inert]") &&
+          (document.activeElement === document.body || !document.activeElement?.matches("input,textarea,[contenteditable]"))) {
+        field.current?.focus({ preventScroll: true });
+      }
+    };
+    const frame = requestAnimationFrame(focus);
+    document.addEventListener("calix:startup-ready", focus);
+    window.addEventListener("focus", focus);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("calix:startup-ready", focus);
+      window.removeEventListener("focus", focus);
+    };
+  }, [autoFocus, digits]);
   if (digits) return <PinField key={mode} title={t(label)} value={value} length={digits} onChange={onChange} />;
-  return <label>{t(label)}<input type="password" autoComplete={current ? "current-password" : "new-password"}
+  return <label>{t(label)}<input ref={field} type="password" autoComplete={current ? "current-password" : "new-password"}
     minLength={!current ? 6 : undefined} maxLength={1024}
     value={value} required={required} autoFocus={autoFocus} onChange={event => onChange(event.target.value)} /></label>;
 }
@@ -194,15 +212,6 @@ export function ProtectedSection({ scope, children }: { scope: "timetable" | "gr
   useLanguage();
   const { data } = useCalix();
   const security = data.security;
-  if (scope === "grades" && !security?.configured) {
-    return <>
-      <PageHeading title={t("학점 계산기")} />
-      <section className="grade-password-required">
-        <p className="muted">{t("학점 계산에는 비밀번호가 필요합니다.")}</p>
-        <SecuritySettings />
-      </section>
-    </>;
-  }
   if (security?.configured && security.policy[scope] && !security.unlocked.includes(scope)) {
     return <>
       <PageHeading title={t(scope === "grades" ? "학점 계산기" : "시간표")} />
@@ -272,7 +281,11 @@ function CredentialWizard({ action, policy, onClose }: {
   return <Modal title={t(step === "method" ? "잠금 방식" : label)} className="credential-wizard" onClose={() => { if (!pending) onClose(); }}>
     <div className="credential-wizard-step" key={step}>
       {step === "method" ? <>
-        <CredentialPicker mode={mode} onChange={setMode} pinSupported={current?.pin_supported} />
+        <div className="credential-methods" role="group" aria-label={t("잠금 방식")}>
+          {(["pin4", "pin6", "password"] as const).filter(key => current?.pin_supported || key === "password")
+            .map(key => <button key={key} type="button" aria-pressed={mode === key}
+              onClick={() => setMode(key)}><LockKeyhole size={17} />{t(credentials[key])}</button>)}
+        </div>
         <button className="primary" type="button" onClick={() => setStep("new")}>{t("다음")}</button>
       </> : <CredentialPrompt label={label} mode={step === "current" ? current?.credential_mode : mode}
         minimum={step === "current" || pin ? 1 : 6} pending={pending} error={error}

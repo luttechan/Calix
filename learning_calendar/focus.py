@@ -3,10 +3,12 @@
 import time
 import uuid
 import json
+from secrets import randbelow
 from datetime import datetime, timedelta, time as day_time
 from .models import KST
 
 DEFAULT_COMMENTS = dict(heading="집중 타이머", focus_end="집중 종료", break_end="휴식 종료")
+FRUIT_TIERS = ((0, 0), (30, 3), (90, 7), (180, 14), (320, 21), (500, 35), (750, 50), (1100, 75))
 
 
 def validate_comments(value):
@@ -41,6 +43,8 @@ class FocusClock:
         self.key = ""
         self.day = ""
         self.credited = {}
+        self.activity = ""
+        self.review = False
         try:
             config = json.loads(store().get_meta("focus_config", "{}"))
             if config.get("mode") in ("free", "pomodoro") and all(
@@ -53,10 +57,6 @@ class FocusClock:
                 )
         except (ValueError, TypeError, AttributeError):
             pass
-        store().db.execute(
-            "CREATE TABLE IF NOT EXISTS focus_sessions (id TEXT PRIMARY KEY, day TEXT NOT NULL, seconds INTEGER NOT NULL)"
-        )
-        store().db.commit()
 
     def tick(self):
         now = time.monotonic()
@@ -97,9 +97,15 @@ class FocusClock:
                     start = stop
                 with self.store().db:
                     for day, seconds in self.credited.items():
+                        if seconds < 1:
+                            continue
                         self.store().db.execute(
                             "INSERT INTO focus_sessions VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET seconds=excluded.seconds",
                             (self.key + day, day, int(seconds)),
+                        )
+                        self.store().db.execute(
+                            "INSERT OR IGNORE INTO focus_activities VALUES(?,?,?)",
+                            (self.key + day, self.activity, int(self.review)),
                         )
         self.mark = now
 
@@ -123,10 +129,13 @@ class FocusClock:
             long=self.long // 60,
             finished=self.mode != "free" and self.elapsed >= limit,
             comments=read_comments(self.store()),
+            activity=self.activity,
         )
 
     def command(self, p):
         action = p.get("action")
+        if action == "feed":
+            return self.feed()
         if action not in ("start", "pause", "reset", "next", "configure", "comments"):
             raise ValueError("집중 모드 명령을 확인하세요.")
         self.tick()
@@ -141,6 +150,11 @@ class FocusClock:
             for k in ("work", "short", "long"):
                 if type(p.get(k)) is not int or not 1 <= p[k] <= 180:
                     raise ValueError("집중 시간을 확인하세요.")
+            activity = p.get("activity", "")
+            review = p.get("review", False)
+            if not isinstance(activity, str) or len(activity) > 160 or (activity and not activity.isprintable()) or type(review) is not bool:
+                raise ValueError("학습 항목을 확인하세요.")
+            self.activity, self.review = activity.strip(), review
             self.mode = p["mode"]
             self.work, self.short, self.long = (
                 p[k] * 60 for k in ("work", "short", "long")
@@ -183,6 +197,63 @@ class FocusClock:
                 "SELECT day,SUM(seconds) seconds FROM focus_sessions GROUP BY day ORDER BY day DESC LIMIT 366"
             )
         ]
+
+    def history(self):
+        self.tick()
+        rows = self.store().db.execute("""
+            SELECT f.day, COALESCE(a.title,'') AS title, SUM(f.seconds) AS seconds
+            FROM focus_sessions f LEFT JOIN focus_activities a ON a.id=f.id
+            WHERE f.seconds > 0 GROUP BY f.day, COALESCE(a.title,'')
+            ORDER BY f.day DESC, seconds DESC, title LIMIT 2000
+        """)
+        return [dict(row) for row in rows]
+
+    def rewards(self):
+        self.tick()
+        store = self.store()
+        totals = store.db.execute("""
+            SELECT COALESCE(SUM(seconds / 600),0) AS points
+            FROM (SELECT SUM(seconds) AS seconds FROM focus_sessions GROUP BY day)
+        """).fetchone()
+        review_days = store.db.execute("""
+            SELECT COUNT(*) FROM (
+              SELECT f.day FROM focus_sessions f JOIN focus_activities a ON a.id=f.id
+              WHERE a.review=1 GROUP BY f.day HAVING SUM(f.seconds) >= 600
+            )
+        """).fetchone()[0]
+        days = store.db.execute("""
+            SELECT COUNT(*) FROM (
+              SELECT day FROM focus_sessions GROUP BY day HAVING SUM(seconds) >= 1800
+              UNION SELECT day FROM focus_feeding
+            )
+        """).fetchone()[0]
+        day = datetime.now(KST).date().isoformat()
+        used = store.db.execute("SELECT free_used FROM focus_feeding WHERE day=?", (day,)).fetchone()
+        fed, paid = store.db.execute("SELECT COALESCE(SUM(free_used + paid),0), COALESCE(SUM(paid),0) FROM focus_feeding").fetchone()
+        free = 0 if used else 1
+        points = totals["points"]
+        growth = points + fed
+        tier = max(i for i, (cost, minimum_days) in enumerate(FRUIT_TIERS) if growth >= cost and days >= minimum_days)
+        return dict(points=points, growth=growth, balance=free + max(0, points - paid), free=free, days=days,
+                    tier=tier, fed=fed, grape=store.get_meta("focus_grape") == "1",
+                    fire=review_days >= 3, reviewDays=review_days,
+                    next=FRUIT_TIERS[tier + 1] if tier + 1 < len(FRUIT_TIERS) else None)
+
+    def feed(self):
+        state = self.rewards()
+        if state["balance"] < 1:
+            raise ValueError("먹이를 주려면 1포인트가 필요합니다.")
+        grape = state["grape"] or (state["tier"] == 0 and randbelow(100) == 0)
+        store = self.store()
+        day = datetime.now(KST).date().isoformat()
+        with store.db:
+            store.db.execute("""
+                INSERT INTO focus_feeding VALUES(?,?,?) ON CONFLICT(day) DO UPDATE SET
+                free_used=free_used + excluded.free_used, paid=paid + excluded.paid
+            """, (day, state["free"], 1 - state["free"]))
+            if grape:
+                store.set_meta("focus_grape", "1", _commit=False)
+        return self.rewards()
 
     def close(self):
         self.tick()
