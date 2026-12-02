@@ -3,7 +3,7 @@ import { NumberField } from "./NumberField";
 import { AnkiReview } from "./AnkiReview";
 import { AnvStatus } from "./AnvStatus";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
-import { Check, Pause, Play, RotateCcw, Settings, SkipForward, Target, Timer, X } from "lucide-react";
+import { Check, Coffee, Moon, Pause, Play, RotateCcw, Settings, SkipForward, Target, Timer, X } from "lucide-react";
 import { rpc, subscribe } from "./bridge";
 import { Modal, useCalix } from "./App";
 import { dateKey } from "./dates";
@@ -535,25 +535,22 @@ export function StudyPage() {
             >{t("자유 집중")}{" "}</button>
           </div>
           <FocusReadout state={state} editing={editingActivity} mode={mode} work={work} />
-          {mode === "pomodoro" && editingActivity && <div className="focus-options">
-            {(
-              [
-                ["집중", work, setWork],
-                ["짧은 휴식", short, setShort],
-                ["긴 휴식", long, setLong],
-              ] as const
-            ).map(([label, value, set]) => (
-              <label key={t(label)}>
-                {t(label)}
-                <NumberField
-                  aria-label={t("{0} 분", [String(label)])}
-
-                  min={1}
-                  max={180}
-                  value={value}
-                  onValueChange={set}
-                /></label>
-            ))}
+          {mode === "pomodoro" && editingActivity && <div className="focus-cycle" role="group" aria-label={t("뽀모도로 순서")}>
+            {([
+              [Timer, "집중", "공부할 때", work, setWork],
+              [Coffee, "짧은 휴식", "집중 1회 뒤", short, setShort],
+              [Moon, "긴 휴식", "집중 4회째", long, setLong],
+            ] as const).map(([Icon, label, hint, value, set]) =>
+              <label className="focus-cycle-step" key={label}>
+                <Icon aria-hidden="true" size={18} />
+                <strong>{t(label)}</strong>
+                <small>{t(hint)}</small>
+                <span className="focus-cycle-duration">
+                  <NumberField aria-label={t("{0} 분", [t(label)])} min={1} max={180} value={value} onValueChange={set} />
+                  <span aria-hidden="true">{t("분")}</span>
+                </span>
+              </label>,
+            )}
           </div>}
           {mode === "pomodoro" && !!state?.round && (
             <p className="muted">

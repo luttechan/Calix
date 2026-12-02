@@ -184,26 +184,6 @@
 .focus-card h2 {
   margin: 0;
 }
-.focus-options {
-  display: flex;
-  gap: 16px;
-  width: 100%;
-}
-.focus-options label {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  flex-direction: column;
-  align-items: center;
-  font-size: 12px;
-  gap: 7px;
-  opacity: 0.8;
-}
-.focus-options input {
-  width: 100%;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
 .focus-controls {
   display: flex;
   align-items: center;
@@ -449,9 +429,13 @@
 .focus-clock { font-size: clamp(46px, 7vw, 92px); font-variant-numeric: tabular-nums; line-height: 1.05; letter-spacing: -.045em; font-weight: 740; }
 .focus-mode { max-width: 100%; }
 .focus-mode button[aria-pressed=true] { background: var(--accent-soft); color: var(--accent); font-weight: 720; box-shadow: inset 0 0 0 1px var(--accent); }
-.focus-options { gap: 8px; max-width: 380px; }
-.focus-options label { gap: 3px; text-align: center; opacity: 1; }
-.focus-options input { padding-block: 6px; }
+.focus-cycle { width: 100%; max-width: 510px; display: grid; gap: 7px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.focus-cycle-step { display: grid; justify-items: start; gap: 4px; min-width: 0; padding: 9px 10px; border: 1px solid var(--line); border-radius: 12px; }
+.focus-cycle-step > svg { color: var(--accent); margin-bottom: 2px; }
+.focus-cycle-step > strong { font-size: 13px; line-height: 1.25; }
+.focus-cycle-step > small { color: var(--muted); font-size: 11px; line-height: 1.25; }
+.focus-cycle-duration { width: 100%; max-width: 89px; display: flex; gap: 4px; align-items: center; color: var(--muted); font-size: 11px; }
+.focus-cycle-duration input { min-width: 0; width: 100%; padding: 4px 3px; text-align: center; font-variant-numeric: tabular-nums; }
 .focus-side { display: grid; gap: 12px; min-width: 0; }
 .focus-pet-panel { padding: 12px 18px 16px; }
 .focus-pet-panel .focus-pet-figure { min-height: 91px; }
