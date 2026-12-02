@@ -1288,6 +1288,14 @@ export function App() {
                 <dt lang="ja">日本語監修</dt>
                 <dd>Runo</dd>
               </div>
+              <div>
+                <dt lang="en">Calix Vesper Android Development Support</dt>
+                <dd lang="en">JUNWOO HWANG</dd>
+              </div>
+              <div>
+                <dt lang="en">Calix Vesper iOS Development Support</dt>
+                <dd lang="en">MINJAE KIM</dd>
+              </div>
             </dl>
           </section>
           <div className="credit-links">

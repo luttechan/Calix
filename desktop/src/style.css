@@ -3522,6 +3522,8 @@ label textarea {
 }
 .credit-thanks dl > div + div { border-block-start: 1px solid var(--line); }
 .credit-thanks dt {
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--muted);
   font-size: 13px;
   font-weight: 550;
