@@ -94,7 +94,7 @@ def check(exe):
         responses = [json.loads(line) for line in completed.stdout.splitlines()]
         assert (
             next(r for r in responses if r.get("id") == 1)["result"]["version"]
-            == "1.9.2-beta.2"
+            == "1.9.2-beta.3"
         )
         assert (
             next(r for r in responses if r.get("id") == 2)["result"]["initialized"]

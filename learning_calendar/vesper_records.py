@@ -382,13 +382,19 @@ def reconcile(api, offer):
     conflicts = []
     store = api.store
     owner = store.get_meta("canvas_user_id")
+    linked_revisions = type(offer.get("schoolRevision")) is int and offer["schoolRevision"] == 1
+    school_bases = offer.get("schoolDueBases", {}) if linked_revisions else {}
+    if not isinstance(school_bases, dict) or len(school_bases) > 5000 or any(
+        not SCHOOL_ID.fullmatch(key) or not stamp({"due": value}, "due") for key, value in school_bases.items()
+    ):
+        raise ValueError("학교 일정의 기준 버전을 확인하세요.")
     with ExitStack() as transaction:
         for connection in (store.db, api.diary.db, api.holidays.db):
             transaction.enter_context(connection)
             connection.execute("BEGIN IMMEDIATE")
         if offer.get("school"):
             if owner and offer.get("schoolOwner") == owner:
-                import_school(store, offer["school"])
+                import_school(store, offer["school"], bases=school_bases, conflicts=conflicts if linked_revisions else None)
             else:
                 conflicts.append("school/account")
         current, keys, aliases = scan(api, kinds)
@@ -438,6 +444,16 @@ def reconcile(api, offer):
         store.set_meta("vesper_record_aliases", json.dumps(aliases, ensure_ascii=False), _commit=False)
         remote_owner = offer.get("schoolOwner")
         snapshot = outgoing(api, kinds, conflicts, share_school=not remote_owner or remote_owner == owner)
+        snapshot["schoolRevision"] = 1
+        if not linked_revisions and owner and remote_owner == owner and offer.get("school"):
+            # Older Vesper clients overwrite their local LMS values with the snapshot.
+            peer = {row["id"]: row for row in offer["school"] if isinstance(row.get("id"), str)}
+            for row in snapshot["school"]:
+                prior = peer.get(row["id"], {})
+                if prior.get("due"):
+                    row["due"] = prior["due"]
+                if prior.get("done") is True:
+                    row["done"] = True
         if len(json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")).encode()) > LIMIT - 1024:
             raise ValueError("동기화 용량 한도를 초과했습니다.")
     api.holidays.reload()
@@ -445,7 +461,7 @@ def reconcile(api, offer):
     return snapshot
 
 
-def import_school(store, incoming):
+def import_school(store, incoming, *, bases=None, conflicts=None):
     """Merge verified school rows without retiring the desktop's own records."""
     from .parsers import CollectedEvents, safe_url
 
@@ -471,12 +487,29 @@ def import_school(store, incoming):
         title = text(row, "title", 500).strip()
         due = stamp(row, "due")
         done = flag(row, "done")
+        verified = bool(flag(row, "completionKnown", bool(done)))
         native = keys.get(key)
         if native:
-            store.db.execute("UPDATE events SET due_at=COALESCE(due_at,?),"
-                             "completed=CASE WHEN ? AND completion_verified=0 THEN 1 ELSE completed END,"
-                             "completion_verified=CASE WHEN ? THEN 1 ELSE completion_verified END WHERE key=? AND manual=0",
-                             (due, done, done, native))
+            current = store.db.execute(
+                "SELECT due_at,completed,completion_verified FROM events WHERE key=?", (native,)
+            ).fetchone()
+            local_due, offered_due = parse_datetime(current["due_at"]), parse_datetime(due)
+            base_due = parse_datetime((bases or {}).get(key))
+            change_due = offered_due is not None and (
+                local_due is None or (base_due is not None and local_due == base_due and offered_due != base_due)
+            )
+            if (conflicts is not None and local_due and offered_due and local_due != offered_due
+                    and local_due != base_due and offered_due != base_due):
+                conflicts.append("schoolDue/" + key)
+            adopt_completion = verified and not current["completion_verified"]
+            if conflicts is not None and verified and current["completion_verified"] and done != current["completed"]:
+                conflicts.append("schoolCompletion/" + key)
+            if change_due or adopt_completion:
+                store.db.execute(
+                    "UPDATE events SET due_at=?, completed=?, completion_verified=? WHERE key=? AND manual=0",
+                    (due if change_due else current["due_at"], done if adopt_completion else current["completed"],
+                     bool(current["completion_verified"]) or adopt_completion, native),
+                )
             continue
         url = safe_url(row.get("url")) if isinstance(row.get("url"), str) else None
         native = f"{kind}:{course}:{item}"
@@ -488,7 +521,7 @@ def import_school(store, incoming):
             continue
         events = additions.setdefault((owner_course.id, kind), CollectedEvents((), complete=False))
         events.append(Event(native, owner_course.id, owner_course.name, kind, title, due, done, url=url,
-                            completion_verified=done))
+                            completion_verified=verified))
     if additions:
         store.apply_batch([], additions, _commit=False)
 
@@ -504,7 +537,10 @@ def sync_nickname(api, change, conflicts):
             or (value and not value.isprintable()) or (base is not None and not isinstance(base, str))):
         conflicts.append("profile/nickname")
         return current
-    if value == current or (base is None and current):
+    if value == current:
+        return current
+    if base is None and current:
+        conflicts.append("profile/nickname")
         return current
     if base is not None and base != current:
         conflicts.append("profile/nickname")
@@ -549,7 +585,8 @@ def outgoing(api, kinds, conflicts, *, share_school=True):
             school[identifier] = dict(
                 id=identifier, title=event.title, course=event.course_name, kind=event.kind,
                 due=due.isoformat() if due else None,
-                done=event.completed, note=event.note, url=safe_url(event.url) if event.url else None,
+                done=event.completed, completionKnown=event.completion_verified,
+                note=event.note, url=safe_url(event.url) if event.url else None,
                 status=event.lms_data.get("status"),
                 feedback="\n\n".join(str(item.get("text", "")) for item in (event.lms_data.get("comments") or ())
                                      if isinstance(item, dict))[:20000] or None,

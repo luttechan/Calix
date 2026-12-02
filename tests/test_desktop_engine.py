@@ -126,7 +126,7 @@ def test_bootstrap_json_never_loads_qt_widgets_or_private_diary(engine):
     data = engine.dispatch("bootstrap", {})
     json.dumps(data, ensure_ascii=False)
     assert (
-        data["version"] == "1.9.2-beta.2"
+        data["version"] == "1.9.2-beta.3"
         and len(data["events"]) == 2
         and not data["tasks"]
         and engine.vault is None
@@ -393,7 +393,7 @@ def test_stdio_round_trip_and_clean_exit_use_temporary_data(tmp_path):
     )
     assert result.returncode == 0, result.stderr
     messages = [json.loads(line) for line in result.stdout.splitlines()]
-    assert next(r for r in messages if r.get("id") == 1)["result"]["version"] == "1.9.2-beta.2"
+    assert next(r for r in messages if r.get("id") == 1)["result"]["version"] == "1.9.2-beta.3"
 
 
 def test_quit_exits_cleanly_while_host_keeps_stdin_open(tmp_path):
@@ -570,3 +570,57 @@ def test_vesper_qr_preview_respects_app_lock(engine):
     engine.dispatch("security.lock", {"scope": "main"})
     with pytest.raises(ValueError, match="잠금을 해제"):
         engine.dispatch("vesper.pairing.preview", {})
+
+
+def test_vesper_school_revision_updates_in_both_directions_and_retains_conflicts(engine):
+    from learning_calendar.vesper_records import reconcile
+
+    old = "2026-12-01T09:00:00Z"
+    mobile = "2026-12-02T09:00:00Z"
+    desktop = "2026-12-03T09:00:00Z"
+    key = "canvas:1:assignment:10"
+    engine.store.set_meta("canvas_user_id", "42")
+
+    def source(due):
+        row = Event("assignment:1:10", 1, "Course", "assignment", "Assignment", due, True)
+        engine.store.apply_batch([Course(1, "Course")], {(1, "assignment"): [row]})
+
+    def exchange(due, base=None, modern=True):
+        offer = dict(changes={}, schoolOwner="42", school=[dict(id=key, title="Assignment", due=due, done=False)])
+        if modern:
+            offer.update(schoolRevision=1, schoolDueBases={key: base} if base else {})
+        snapshot = reconcile(engine, offer)
+        return next(row for row in snapshot["school"] if row["id"] == key), snapshot["conflicts"]
+
+    source(old)
+    snapshot, conflicts = exchange(mobile)
+    assert conflicts == ["schoolDue/" + key]
+    assert snapshot["done"] and snapshot["completionKnown"]
+    snapshot, conflicts = exchange(mobile, old)
+    assert not conflicts and snapshot["due"].startswith("2026-12-02T")
+    source(desktop)
+    snapshot, conflicts = exchange(mobile, mobile)
+    assert not conflicts and snapshot["due"].startswith("2026-12-03T")
+    snapshot, conflicts = exchange(old, mobile)
+    assert conflicts == ["schoolDue/" + key] and snapshot["due"].startswith("2026-12-03T")
+    snapshot, conflicts = exchange(old, modern=False)
+    assert not conflicts and snapshot["due"] == old
+    assert next(event for event in engine.store.events() if event.key == "assignment:1:10").due_at == desktop
+
+
+def test_vesper_deletion_checks_the_last_shared_revision(engine):
+    from learning_calendar.vesper_records import reconcile
+
+    key = "m:0123456789abcdef0123456789abcdef"
+    def send(base, value):
+        return reconcile(engine, {"changes": {"event": {key: {"base": base, "value": value}}}})
+
+    original = {"title": "Original", "course": "", "due": "2026-12-01T09:00:00Z"}
+    synced = send(None, original)["records"]["event"][key]["revision"]
+    updated = send(synced, dict(original, title="Edited"))["records"]["event"][key]
+    stale_delete = send(synced, None)
+    assert stale_delete["conflicts"] == ["event/" + key]
+    assert stale_delete["records"]["event"][key]["value"]["title"] == "Edited"
+    assert key not in send(updated["revision"], None)["records"]["event"]
+    stale_edit = send(updated["revision"], original)
+    assert stale_edit["conflicts"] == ["event/" + key] and key not in stale_edit["records"]["event"]
