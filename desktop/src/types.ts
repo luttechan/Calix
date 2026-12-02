@@ -127,6 +127,7 @@ export type SecurityState = {
   configured: boolean;
   credential_mode?: "legacy" | CredentialMode;
   pin_supported?: boolean;
+  recovery_question?: number | null;
   locked: boolean;
   policy: { main: boolean; timetable: boolean; grades: boolean; idle_minutes: number };
   unlocked: string[];

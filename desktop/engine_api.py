@@ -366,6 +366,14 @@ class EngineAPI:
                 if was_cold:
                     self._close_stores()
                     self._open_stores()
+            elif method == "security.recovery.save":
+                self.security.set_recovery(p.get("password"), p["question"], p.get("answer"))
+            elif method == "security.recover":
+                was_cold = self.security.key is None
+                self.security.recover(p.get("answer"), p.get("replacement"), p.get("mode"))
+                if was_cold:
+                    self._close_stores()
+                    self._open_stores()
             elif method == "security.configure":
                 self.security.configure(p.get("password"), p.get("policy"), p.get("replacement"), p.get("mode"))
                 self._lock_vault()

@@ -124,6 +124,90 @@ function LockedResetDialog({ onClose }: { onClose: () => void }) {
   </Modal>;
 }
 
+const recoveryQuestions = [
+  "첫 반려동물 이름은?", "어릴 때 별명은?", "다녔던 초등학교 이름은?",
+  "첫 담임 선생님 이름은?", "처음 살던 동네는?", "가장 친했던 친구 이름은?",
+  "처음 배운 악기는?", "첫 여행지는?", "처음 좋아한 책 제목은?", "처음 가입한 동아리 이름은?",
+];
+
+function RecoveryDialog({ configure, onClose, onReset }: {
+  configure?: boolean; onClose: () => void; onReset?: () => void;
+}) {
+  useLanguage();
+  const { data, mutate, notify } = useCalix();
+  const current = data.security?.recovery_question;
+  const [question, setQuestion] = useState(current ?? 1);
+  const [answer, setAnswer] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [password, setPassword] = useState("");
+  const [replacement, setReplacement] = useState("");
+  const [mode, setMode] = useState<CredentialMode>("password");
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  const close = () => { if (!pending) onClose(); };
+  const submit = async (remove = false) => {
+    if (pending) return;
+    if (configure ? !password : !validPin(mode, replacement) || replacement.length < (pinLength(mode) || 6)) return;
+    if (!remove && answer.trim().length < 2) {
+      setError("복구 답변은 2자 이상 입력하세요.");
+      return;
+    }
+    if (!configure && replacement !== confirmation) {
+      setError("새 비밀번호가 일치하지 않습니다.");
+      return;
+    }
+    setPending(true);
+    setError("");
+    try {
+      if (configure) {
+        await mutate("security.recovery.save", { password, question: remove ? null : question, ...(remove ? {} : { answer }) }, { inlineError: true });
+        notify(remove ? "복구 질문 삭제됨" : "복구 질문 저장됨");
+      } else {
+        await mutate("security.recover", { answer, replacement, mode }, { inlineError: true });
+        stopErrorCue();
+        const reminders = data.preferences.reminders;
+        playLogonCue(reminders?.enabled !== false && reminders?.sound !== false, reminders?.volume);
+      }
+      onClose();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setPending(false);
+    }
+  };
+  return <Modal title={t(configure ? "복구 질문 설정" : "비밀번호 재설정")} onClose={close}>
+    <form onSubmit={event => { event.preventDefault(); void submit(); }}>
+      <fieldset disabled={pending}>
+        {configure ? <>
+          <CredentialInput label="현재 비밀번호" mode={data.security?.credential_mode} value={password}
+            onChange={setPassword} current autoFocus />
+          <label>{t("복구 질문")}<select value={question} onChange={event => setQuestion(Number(event.target.value))}>
+            {recoveryQuestions.map((label, index) => <option key={label} value={index + 1}>{t(label)}</option>)}
+          </select></label>
+        </> : <p>{t(recoveryQuestions[question - 1])}</p>}
+        <label>{t("복구 답변")}<input type="password" autoComplete="off" minLength={2} maxLength={256} required
+          autoFocus={!configure} value={answer} onChange={event => setAnswer(event.target.value)} /></label>
+        {!configure && <>
+          <CredentialPicker mode={mode} onChange={next => { setMode(next); setReplacement(""); setConfirmation(""); }}
+            pinSupported={data.security?.pin_supported} />
+          <CredentialInput label={mode === "password" ? "새 비밀번호" : "새 PIN"} mode={mode}
+            value={replacement} onChange={setReplacement} />
+          <CredentialInput label={mode === "password" ? "비밀번호 확인" : "PIN 확인"} mode={mode}
+            value={confirmation} onChange={setConfirmation} />
+        </>}
+      </fieldset>
+      {error && <p role="alert" className="danger">{t(error)}</p>}
+      <div className="dialog-actions">
+        {configure && current && <button type="button" disabled={pending || !password} onClick={() => void submit(true)}>
+          {t("복구 질문 삭제")}
+        </button>}
+        {!configure && onReset && <button type="button" className="text-button" disabled={pending} onClick={onReset}>{t("데이터 초기화")}</button>}
+        <button type="submit" className="primary" disabled={pending}>{t(pending ? "확인 중" : configure ? "저장" : "재설정")}</button>
+      </div>
+    </form>
+  </Modal>;
+}
+
 export function UnlockView({ scope = "main", onExit }: {
   scope?: "main" | "timetable" | "grades";
   onExit?: () => void;
@@ -135,6 +219,7 @@ export function UnlockView({ scope = "main", onExit }: {
   const unlocking = useRef(false);
   const [error, setError] = useState("");
   const [reset, setReset] = useState(false);
+  const [recovery, setRecovery] = useState(false);
   const [mode, setMode] = useState<CredentialMode>("password");
   const [replacement, setReplacement] = useState("");
   const [confirmation, setConfirmation] = useState("");
@@ -200,10 +285,11 @@ export function UnlockView({ scope = "main", onExit }: {
           : <button className="button primary" disabled={pending}>{pending ? t("확인 중") : t(migrating ? "저장하고 잠금 해제" : "잠금 해제")}</button>}
       </form>
       {main && <div className="lock-actions">
-        <button type="button" className="text-button" disabled={pending} onClick={() => setReset(true)}>{t("비밀번호를 잊으셨나요?")}</button>
+        <button type="button" className="text-button" disabled={pending} onClick={() => data.security?.recovery_question ? setRecovery(true) : setReset(true)}>{t("비밀번호를 잊으셨나요?")}</button>
         {onExit && <button type="button" className="text-button" onClick={onExit}>{t("종료")}</button>}
       </div>}
     </section>
+    {recovery && <RecoveryDialog onClose={() => setRecovery(false)} onReset={() => { setRecovery(false); setReset(true); }} />}
     {reset && <LockedResetDialog onClose={() => setReset(false)} />}
   </>;
 }
@@ -300,6 +386,7 @@ export function SecuritySettings({ setupOnly = false }: { setupOnly?: boolean } 
   const current = data.security;
   const [policy, setPolicy] = useState(current?.policy ?? { main: false, timetable: false, grades: false, idle_minutes: 5 });
   const [action, setAction] = useState<CredentialAction | null>(null);
+  const [recovery, setRecovery] = useState(false);
   const configured = !!current?.configured;
   const [custom, setCustom] = useState(![1, 5, 10, 15, 30, 60].includes(policy.idle_minutes));
   const dirty = current?.policy && (policy.main !== current.policy.main || policy.timetable !== current.policy.timetable ||
@@ -310,6 +397,7 @@ export function SecuritySettings({ setupOnly = false }: { setupOnly?: boolean } 
       {configured ? <div className="security-credential-actions">
         <button type="button" onClick={() => setAction("change")}>{t(pinLength(current?.credential_mode) ? "PIN 변경" : "비밀번호 변경")}</button>
         <button type="button" onClick={() => setAction("method")}>{t("잠금 방식 변경")}</button>
+        {!setupOnly && current?.pin_supported && <button type="button" onClick={() => setRecovery(true)}>{t("복구 질문 설정")}</button>}
       </div> : <button className="primary" type="button" onClick={() => setAction("setup")}>{t("비밀번호 설정")}</button>}
       {!setupOnly && <form onSubmit={event => {
         event.preventDefault();
@@ -333,6 +421,7 @@ export function SecuritySettings({ setupOnly = false }: { setupOnly?: boolean } 
           {configured && <div className="dialog-actions security-actions"><button type="submit" disabled={!dirty} className="button primary">{t("설정 저장")}</button></div>}
         </fieldset>
       </form>}
+      {recovery && <RecoveryDialog configure onClose={() => setRecovery(false)} />}
       {action && <CredentialWizard action={action} policy={policy} onClose={() => setAction(null)} />}
     </section>
   );

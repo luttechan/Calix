@@ -4,6 +4,7 @@ import json
 import re
 import sys
 import time
+import unicodedata
 from .diary_crypto import new_material, unlock_material, wrap_key, wipe
 from .secure_session import _protect
 from . import secure_db
@@ -11,6 +12,17 @@ from . import secure_db
 DEFAULT_POLICY = dict(main=False, timetable=False, grades=False, idle_minutes=5)
 PIN_LENGTHS = {"pin4": 4, "pin6": 6}
 PIN_HEADER = b"Calix Windows PIN\0"
+
+
+def recovery_secret(question, answer):
+    if type(question) is not int or not 1 <= question <= 10:
+        raise ValueError("복구 질문을 선택하세요.")
+    if not isinstance(answer, str) or len(answer) > 256:
+        raise ValueError("복구 답변을 확인하세요.")
+    answer = " ".join(unicodedata.normalize("NFKC", answer).casefold().split())
+    if not 2 <= len(answer) <= 256:
+        raise ValueError("복구 답변은 2자 이상 입력하세요.")
+    return f"Calix recovery v1/{question}/{answer}"
 
 
 def credential_minimum(password, mode):
@@ -49,6 +61,7 @@ class AppSecurity:
         self.material = None
         self.mode = "legacy"
         self.key = None
+        self.recovery = None
         self.policy = DEFAULT_POLICY.copy()
         self.root_open = True
         self.scopes = set()
@@ -68,6 +81,13 @@ class AppSecurity:
                     raise ValueError()
                 self.policy = self.validate(value["policy"])
                 self.proof = bytes.fromhex(value["proof"])
+                recovery = value.get("recovery")
+                if (isinstance(recovery, dict) and type(recovery.get("question")) is int
+                        and 1 <= recovery["question"] <= 10
+                        and isinstance(recovery.get("header"), str)
+                        and re.fullmatch(r"[a-f0-9]{2,4096}", recovery["header"])
+                        and len(recovery["header"]) % 2 == 0):
+                    self.recovery = recovery
                 self.root_open = False
             except Exception:
                 raise ValueError("잠금 설정이 손상되었습니다. 자료를 보존한 뒤 복구하세요.") from None
@@ -87,13 +107,17 @@ class AppSecurity:
         result["idle_minutes"] = minutes
         return result
 
-    def save(self):
-        raw_policy = json.dumps(self.policy, sort_keys=True).encode()
-        self.proof = secure_db.seal(raw_policy, bytes(self.key))
+    def _write_settings(self, proof, recovery):
         secure_db.atomic_write(self.path, json.dumps(dict(
             version=1, header=self.material.hex(), policy=self.policy,
-            proof=self.proof.hex(), credential_mode=self.mode,
+            proof=proof.hex(), credential_mode=self.mode, recovery=recovery,
         )).encode())
+
+    def save(self):
+        raw_policy = json.dumps(self.policy, sort_keys=True).encode()
+        proof = secure_db.seal(raw_policy, bytes(self.key))
+        self._write_settings(proof, self.recovery)
+        self.proof = proof
 
     def expired(self):
         if self.material and self.policy["main"] and self.root_open:
@@ -106,17 +130,24 @@ class AppSecurity:
         return dict(configured=self.material is not None, locked=not self.root_open,
                     policy=self.policy, unlocked=sorted(self.scopes), credential_mode=self.mode,
                     pin_supported=sys.platform == "win32",
+                    recovery_question=self.recovery["question"] if self.recovery and sys.platform == "win32" else None,
                     retry_after=max(0, int(self.retry_at - time.monotonic()) + 1))
 
-    def authenticate(self, password):
+    def _check_retry(self):
         if time.monotonic() < self.retry_at:
             raise ValueError("잠시 후 다시 시도하세요.")
+
+    def _failed_authentication(self):
+        self.failures += 1
+        if self.failures >= 5:
+            self.retry_at = time.monotonic() + min(300, 30 * (self.failures - 4))
+
+    def authenticate(self, password):
+        self._check_retry()
         try:
             key = unlock_app_material(self.material, password)
         except (ValueError, OSError):
-            self.failures += 1
-            if self.failures >= 5:
-                self.retry_at = time.monotonic() + min(300, 30 * (self.failures - 4))
+            self._failed_authentication()
             raise ValueError("비밀번호를 확인하세요.") from None
         self.failures = 0
         return key
@@ -164,8 +195,7 @@ class AppSecurity:
             raise ValueError("잠금 범위를 확인하세요.")
         key = self.authenticate(password)
         try:
-            if secure_db.open_file(self.proof, bytes(key)) != json.dumps(self.policy, sort_keys=True).encode():
-                raise ValueError("잠금 설정이 변경되었습니다.")
+            self._verify_policy(key)
             if replacement is not None or mode is not None:
                 if scope != "main" or self.mode != "legacy" or mode in (None, "legacy"):
                     raise ValueError("잠금 요청을 확인하세요.")
@@ -189,10 +219,7 @@ class AppSecurity:
         self.policy = policy
         try:
             proof = secure_db.seal(json.dumps(policy, sort_keys=True).encode(), bytes(key))
-            secure_db.atomic_write(self.path, json.dumps(dict(
-                version=1, header=self.material.hex(), policy=policy,
-                proof=proof.hex(), credential_mode=self.mode,
-            )).encode())
+            self._write_settings(proof, self.recovery)
             self.proof = proof
         except Exception:
             self.material, self.mode, self.policy, self.proof = previous
@@ -206,6 +233,54 @@ class AppSecurity:
             policy = self.validate(policy)
             self.update_credentials(key, policy, replacement or None, mode or self.mode)
             self.scopes.clear()
+            self.activity = time.monotonic()
+        finally:
+            wipe(key)
+
+    def _verify_policy(self, key):
+        if secure_db.open_file(self.proof, bytes(key)) != json.dumps(self.policy, sort_keys=True).encode():
+            raise ValueError("잠금 설정이 변경되었습니다.")
+
+    def set_recovery(self, password, question, answer):
+        if self.expired() or self.key is None or sys.platform != "win32":
+            raise ValueError("먼저 잠금을 해제하세요.")
+        secret = recovery_secret(question, answer) if question is not None else None
+        key = self.authenticate(password)
+        try:
+            self._verify_policy(key)
+            recovery = None if secret is None else dict(
+                question=question, header=_protect(wrap_key(secret, key)).hex(),
+            )
+            self._write_settings(self.proof, recovery)
+            self.recovery = recovery
+            self.activity = time.monotonic()
+        finally:
+            wipe(key)
+
+    def recover(self, answer, replacement, mode):
+        if not self.expired() or not self.recovery or sys.platform != "win32":
+            raise ValueError("등록된 복구 질문이 없습니다.")
+        if mode == "legacy":
+            raise ValueError("잠금 방식을 확인하세요.")
+        credential_minimum(replacement, mode)
+        self._check_retry()
+        key = None
+        try:
+            try:
+                secret = recovery_secret(self.recovery["question"], answer)
+                header = _protect(bytes.fromhex(self.recovery["header"]), decrypt=True)
+                key = unlock_material(header, secret)
+            except (ValueError, OSError, RuntimeError):
+                self._failed_authentication()
+                raise ValueError("복구 답변을 확인하세요.") from None
+            self._verify_policy(key)
+            self.update_credentials(key, self.policy, replacement, mode)
+            if self.key is None:
+                self.key = bytearray(key)
+                self.activate()
+            self.root_open = True
+            self.scopes.clear()
+            self.failures = self.retry_at = 0
             self.activity = time.monotonic()
         finally:
             wipe(key)

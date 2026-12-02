@@ -147,6 +147,50 @@ def test_explicit_checklist_import_edits_survive_refresh(engine):
     assert not engine.bootstrap()["tasks"]
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Recovery uses Windows account protection")
+def test_recovery_changes_credentials_without_replacing_encrypted_data(tmp_path):
+    folder = tmp_path / "recover"
+    source = EngineAPI(folder)
+    initial = "Initial Calix password!"
+    replacement = "Replacement Calix password!"
+    answer = "A private answer fixture"
+    try:
+        kind = source.bootstrap()["types"][0]["id"]
+        key = source.dispatch("event.add", {"title": "Keep this event", "type_id": kind})
+        setup = dict(password=initial, mode="password",
+                     policy=dict(main=True, timetable=True, grades=True, idle_minutes=5))
+        source.dispatch("security.setup", setup)
+        with pytest.raises(ValueError):
+            source.dispatch("security.recovery.save", {"password": "incorrect", "question": 1, "answer": answer})
+        state = source.dispatch("security.recovery.save", {"password": initial, "question": 1, "answer": answer})
+        assert state["recovery_question"] == 1
+        assert answer not in (folder / "app-lock.json").read_text(encoding="utf-8")
+    finally:
+        source.close()
+
+    reopened = EngineAPI(folder)
+    try:
+        assert reopened.bootstrap()["security"]["locked"]
+        recover = dict(answer=answer, replacement=replacement, mode="password")
+        with pytest.raises(ValueError):
+            reopened.dispatch("security.recover", dict(recover, answer="incorrect"))
+        assert reopened.bootstrap()["security"]["locked"]
+        state = reopened.dispatch("security.recover", dict(recover, answer=f"  {answer.upper()}  "))
+        assert not state["locked"] and state["unlocked"] == []
+        assert reopened.event(key).title == "Keep this event"
+        reopened.dispatch("security.lock", {"scope": "main"})
+        with pytest.raises(ValueError):
+            reopened.dispatch("security.unlock", {"password": initial})
+        reopened.dispatch("security.unlock", {"password": replacement})
+        state = reopened.dispatch("security.recovery.save", {"password": replacement, "question": None})
+        assert state["recovery_question"] is None
+        reopened.dispatch("security.lock", {"scope": "main"})
+        with pytest.raises(ValueError):
+            reopened.dispatch("security.recover", recover)
+    finally:
+        reopened.close()
+
+
 def test_school_event_edits_do_not_change_authentic_completion(engine):
     engine.dispatch(
         "event.save", {"key": "a", "title": "새 이름", "note": "메모", "type_id": None}

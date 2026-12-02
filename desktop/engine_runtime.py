@@ -201,7 +201,7 @@ def main():
                     "session.logout",
                 ) and (self.task or self.collector):
                     raise ValueError("동기화가 끝난 뒤 로그인 상태를 변경하세요.")
-                if method in ("security.setup", "security.configure"):
+                if method in ("security.setup", "security.configure", "security.recover"):
                     if self.task or self.collector or self.maintenance or self.restore_token:
                         raise ValueError("진행 중인 작업을 마친 뒤 잠금을 설정하세요.")
                     result = api.dispatch(method, params)
