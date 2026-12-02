@@ -56,15 +56,19 @@ export function ReminderCard({
   shown,
   onClose,
   onOpen,
+  onSnooze,
 }: {
   payload: ReminderPayload;
   shown: boolean;
   onClose: () => void;
   onOpen: (key: string) => void;
+  onSnooze?: () => Promise<void>;
 }) {
   useLanguage();
   const { blocked, play } = useSound(shown ? payload.sound : "", payload.volume, payload);
   const [now, setNow] = useState(Date.now);
+  const [muting, setMuting] = useState(false);
+  const [muteError, setMuteError] = useState(false);
   useEffect(() => {
     if (!payload.urgent) return;
     setNow(Date.now());
@@ -132,6 +136,15 @@ export function ReminderCard({
           </p>
         )}
       </div>
+      {onSnooze && <label className="reminder-snooze">
+        <input type="checkbox" checked={muting} disabled={muting} onChange={() => {
+          setMuteError(false);
+          setMuting(true);
+          void onSnooze().catch(() => { setMuteError(true); setMuting(false); });
+        }} />
+        {t(payload.urgent ? "오늘 긴급 마감 알림 보지 않기" : "오늘 일반 마감 알림 보지 않기")}
+      </label>}
+      {muteError && <small className="reminder-snooze-error" role="alert">{t("알림 설정을 저장하지 못했습니다.")}</small>}
       <footer>
         {blocked && (
           <button className="quiet" onClick={play}>
@@ -222,9 +235,11 @@ export function ReminderWindow() {
   }, []);
   return state.payload ? (
     <ReminderCard
+      key={state.revision}
       payload={state.payload}
       shown={state.shown}
       onClose={close}
+      onSnooze={() => invoke<void>("reminder_snooze_today", { revision: state.revision })}
       onOpen={(key) =>
         void invoke("reminder_open_event", {
           key,

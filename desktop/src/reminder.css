@@ -171,3 +171,7 @@ html:has(body.reminder-surface), body.reminder-surface {
 }
 .reminder-card > footer > span { flex: 1; }
 .reminder-card > footer button { min-height: 34px; font-size: 12px; }
+
+.reminder-snooze { display: flex; align-items: center; gap: 8px; padding: 3px 0; min-height: 26px; font-size: 12px; cursor: pointer; }
+.reminder-snooze input { inline-size: 16px; block-size: 16px; flex: none; accent-color: var(--accent); margin: 0; }
+.reminder-snooze-error { color: var(--ink); }

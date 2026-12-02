@@ -1203,7 +1203,7 @@ export function App() {
                   onClose={() => setAddDate(null)}
                 />
               )}
-              <FocusDock />
+              <FocusDock hidden={page === "study"} />
             </Context.Provider>
           )}
         </main>

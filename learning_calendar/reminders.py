@@ -98,7 +98,16 @@ def check(api, trigger, now=None):
     if not settings["enabled"] or not api.settings.get("onboarding_complete"):
         return None
     now = now or datetime.now(KST)
-    rows = pending(api.store.events(), settings, now)
+    day = int((now.timestamp() + 9 * 3600) // 86400)
+    muted = set()
+    for stage in ("urgent", "general"):
+        try:
+            with (api.folder / f"reminder-muted-{stage}").open("rb") as marker:
+                if marker.read(24) == str(day).encode():
+                    muted.add(stage)
+        except (AttributeError, OSError):
+            pass
+    rows = [row for row in pending(api.store.events(), settings, now) if row[1] not in muted]
     try:
         history = json.loads(api.store.get_meta("reminder_history", "{}"))
         if not isinstance(history, dict):

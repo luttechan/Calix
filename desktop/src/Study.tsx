@@ -2,8 +2,8 @@ import { t, useLanguage } from "./i18n";
 import { NumberField } from "./NumberField";
 import { AnkiReview } from "./AnkiReview";
 import { AnvStatus } from "./AnvStatus";
-import { useEffect, useId, useState, useSyncExternalStore } from "react";
-import { Pause, Play, RotateCcw, Settings, SkipForward, Timer, X } from "lucide-react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { Check, Pause, Play, RotateCcw, Settings, SkipForward, Target, Timer, X } from "lucide-react";
 import { rpc, subscribe } from "./bridge";
 import { Modal, useCalix } from "./App";
 import { dateKey } from "./dates";
@@ -240,7 +240,7 @@ function FocusCommentSettings({ comments, onClose }: { comments: FocusComments; 
     </form>
   </Modal>;
 }
-export function FocusDock() {
+export function FocusDock({ hidden = false }: { hidden?: boolean }) {
   useLanguage();
   const state = useFocus(),
     [tick, setTick] = useState(0),
@@ -297,7 +297,7 @@ export function FocusDock() {
     if (message) notify(message);
   }, [state?.finished, state?.session_id, state?.phase, state?.round, state?.comments]);
   void tick;
-  if (!state || (!state.running && !state.elapsed && !state.round)) return null;
+  if (hidden || !state || (!state.running && !state.elapsed && !state.round)) return null;
   return (
     <aside
       className={`focus-dock glass ${collapsed ? "collapsed" : ""}`}
@@ -355,6 +355,34 @@ export function weeklyMetrics(events: EventItem[], start: string, end: string) {
     pending: rows.filter((e) => !e.completed || !e.completion_verified).length,
   };
 }
+function FocusReadout({ state, editing, mode, work }: {
+  state: FocusState | null;
+  editing: boolean;
+  mode: string;
+  work: number;
+}) {
+  const [, update] = useState(0);
+  useEffect(() => {
+    if (!state?.running) return;
+    const interval = setInterval(() => update(tick => tick + 1), 1000);
+    return () => clearInterval(interval);
+  }, [state?.running]);
+  const seconds = !editing && state ? focusSeconds(state, performance.now() - readAt)
+    : mode === "free" ? 0 : work * 60;
+  return <div className="focus-clock" role="timer">{timerText(seconds)}</div>;
+}
+const dailyGoals = [10, 20, 30] as const;
+const goalStorageKey = "calix:daily-focus-goal";
+
+function readDailyGoal() {
+  try {
+    const saved = Number(localStorage.getItem(goalStorageKey));
+    return dailyGoals.find(goal => goal === saved) ?? 10;
+  } catch {
+    return 10;
+  }
+}
+
 export function StudyPage() {
   useLanguage();
   const { data, notify } = useCalix(),
@@ -371,6 +399,9 @@ export function StudyPage() {
   const [target, setTarget] = useState("");
   const rewards = useRewards();
   const [history, setHistory] = useState<History[]>([]);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [goal, setGoal] = useState(readDailyGoal);
+  const startButton = useRef<HTMLButtonElement>(null);
   const comments = state?.comments ?? DEFAULT_FOCUS_COMMENTS;
   useEffect(() => {
     if (state) {
@@ -389,7 +420,6 @@ export function StudyPage() {
         })
         .catch(() => {});
     const readRecords = () => {
-      void rpc<History[]>("focus.history").then(value => { if (alive) setHistory(value); }).catch(() => {});
       void rpc<Rewards>("focus.rewards").then(value => { if (alive) publishRewards(value); }).catch(() => {});
     };
     load();
@@ -409,6 +439,12 @@ export function StudyPage() {
       window.removeEventListener("focus", readRecords);
     };
   }, [state?.running, state?.phase, state?.round]);
+  useEffect(() => {
+    if (!historyOpen) return;
+    let alive = true;
+    void rpc<History[]>("focus.history").then(value => { if (alive) setHistory(value); }).catch(() => {});
+    return () => { alive = false; };
+  }, [historyOpen, totals]);
   // Use KST date arithmetic rather than the host time zone.
   const kst = new Date(new Date(`${dateKey()}T00:00:00Z`).getTime());
   kst.setUTCDate(kst.getUTCDate() - ((kst.getUTCDay() + 6) % 7) + offset * 7);
@@ -416,15 +452,20 @@ export function StudyPage() {
     new Date(kst.getTime() + i * 86400000).toISOString().slice(0, 10),
   );
   const metrics = weeklyMetrics(data.events, days[0], days[6]),
-    seconds = totals
-      .filter((t) => days.includes(t.day))
-      .reduce((a, b) => a + b.seconds, 0),
+    studyDays = totals.filter(row => days.includes(row.day) && row.seconds >= 60).length,
     max = Math.max(
       60,
       ...days.map((d) => totals.find((t) => t.day === d)?.seconds || 0),
     );
   const editingActivity = !state?.running && !state?.elapsed && !state?.round;
   const chosen = category === "task" ? data.events.find(event => event.key === target)?.title ?? "" : activity.trim();
+  const today = dateKey();
+  const todayMinutes = Math.floor((totals.find(row => row.day === today)?.seconds ?? 0) / 60);
+  const goalReached = todayMinutes >= goal;
+  const next = data.events
+    .filter(event => !event.completed && (event.kind === "assignment" || event.kind === "movie") &&
+      event.due_at && Date.parse(event.due_at) >= Date.now())
+    .sort((a, b) => Date.parse(a.due_at!) - Date.parse(b.due_at!))[0];
   const activeTitle = category === "review" ? `${t("복습")}, ${chosen}` : category === "exam" ? `${t("시험")}, ${chosen}` : chosen;
   return (
     <section className="learning-page study-page">
@@ -445,6 +486,149 @@ export function StudyPage() {
           </button>
         </div>
       </PageHeading>
+      <section className="glass focus-goal" data-complete={goalReached}>
+        <div className="focus-goal-body">
+          <div className="focus-goal-title">{goalReached ? <Check size={20} /> : <Target size={20} />}
+            <h2>{t(goalReached ? "오늘 목표 달성" : "오늘의 집중 목표")}</h2>
+          </div>
+          <progress max={goal} value={Math.min(todayMinutes, goal)} aria-label={t("오늘의 집중 목표")} />
+          <small>{t("{0} / {1}분", [Math.min(todayMinutes, goal), goal])}</small>
+        </div>
+        <div className="focus-goal-actions">
+          <label>{t("목표 시간")}
+            <select aria-label={t("목표 시간")} value={goal} onChange={event => {
+              const selected = dailyGoals.find(value => value === Number(event.target.value));
+              if (!selected) return;
+              setGoal(selected);
+              try { localStorage.setItem(goalStorageKey, String(selected)); } catch { /* Session preference still applies. */ }
+            }}>{dailyGoals.map(value => <option value={value} key={value}>{value}{t("분")}</option>)}</select>
+          </label>
+          {next && <button type="button" className="focus-next-item" disabled={!editingActivity} onClick={() => {
+            setCategory("task");
+            setTarget(next.key);
+            requestAnimationFrame(() => startButton.current?.focus());
+          }}>
+            <span>{t("다음 마감으로 집중하기")}</span>
+            <strong title={next.title}>{next.title}</strong>
+          </button>}
+        </div>
+      </section>
+      <div className="study-columns">
+        <section className="glass focus-card">
+          <header className="focus-timer-heading">
+            <h2>{comments.heading || t("집중 타이머")}</h2>
+            <button className="icon-button focus-settings" type="button" title={t("집중 문구 설정")} aria-label={t("집중 문구 설정")} disabled={!state}
+              onClick={() => setCommentSettings(true)}><Settings size={18} /></button>
+          </header>
+          <div className="segmented focus-mode" role="group" aria-label={t("집중 타이머")}>
+            <button
+              className={mode === "pomodoro" ? "selected" : undefined}
+              aria-pressed={mode === "pomodoro"}
+              disabled={!!state?.elapsed || state?.running}
+              onClick={() => setMode("pomodoro")}
+            >{t("뽀모도로")}{" "}</button>
+            <button
+              className={mode === "free" ? "selected" : undefined}
+              aria-pressed={mode === "free"}
+              disabled={!!state?.elapsed || state?.running}
+              onClick={() => setMode("free")}
+            >{t("자유 집중")}{" "}</button>
+          </div>
+          <FocusReadout state={state} editing={editingActivity} mode={mode} work={work} />
+          {mode === "pomodoro" && editingActivity && <div className="focus-options">
+            {(
+              [
+                ["집중", work, setWork],
+                ["짧은 휴식", short, setShort],
+                ["긴 휴식", long, setLong],
+              ] as const
+            ).map(([label, value, set]) => (
+              <label key={t(label)}>
+                {t(label)}
+                <NumberField
+                  aria-label={t("{0} 분", [String(label)])}
+
+                  min={1}
+                  max={180}
+                  value={value}
+                  onValueChange={set}
+                /></label>
+            ))}
+          </div>}
+          {mode === "pomodoro" && !!state?.round && (
+            <p className="muted">
+              {(state.round % 4) + 1}{" "}{t("/ 4 세션")}{" "}</p>
+          )}
+          {editingActivity && <div className="focus-activity">
+            <label>{t("학습 항목")}
+              <select value={category} onChange={e => setCategory(e.target.value)}>
+                <option value="task">{t("일정에서 선택")}</option><option value="exam">{t("시험")}</option>
+                <option value="review">{t("복습")}</option><option value="custom">{t("직접 입력")}</option>
+              </select>
+            </label>
+            {category === "task" ? <select value={target} aria-label={t("일정 선택")} onChange={e => setTarget(e.target.value)}>
+              <option value="">{t("일정 선택")}</option>
+              {data.events.filter(event => !event.completed && (event.kind === "assignment" || event.kind === "movie" || event.manual))
+                .map(event => <option key={event.key} value={event.key}>{event.title}</option>)}
+            </select> : <input value={activity} maxLength={140} onChange={e => setActivity(e.target.value)}
+              aria-label={t("학습 항목 이름")} placeholder={t("학습 항목 이름")} />}
+          </div>}
+          {!editingActivity && state?.activity && <p className="focus-current-activity">{state.activity}</p>}
+          {(!state || (!state.running && !state.elapsed && !state.round)) && (
+            <button
+              className="primary"
+              ref={startButton}
+              disabled={!chosen || state?.running || !!state?.elapsed}
+              onClick={() =>
+                void command("configure", { mode, work, short, long, activity: [...activeTitle].slice(0, 160).join(""), review: category === "review" })
+                  .then(() => command("start"))
+                  .catch((e) => notify(String(e), true))
+              }
+            >
+              <Play size={18} />{t("집중 시작")}{" "}</button>
+          )}
+          {state && (state.running || state.elapsed > 0 || state.round > 0) && (
+            <Controls state={state} />
+          )}
+        </section>
+        <aside className="focus-side">
+          <section className="glass focus-pet-panel">
+          <FocusPet reward={rewards} onFeed={async () => {
+            try { publishRewards(await rpc<Rewards>("focus.command", { action: "feed" })); }
+            catch (error) { notify(String(error), true); }
+          }} />
+          </section>
+        <section className="glass focus-history">
+          <details className="focus-history-details" onToggle={event => setHistoryOpen(event.currentTarget.open)}>
+            <summary>{t("학습 기록 보기")}</summary>
+            {historyOpen && <>
+          <h2>{t("요일별 집중 시간")}</h2>
+          <div className="focus-bars">
+            {days.map((d, i) => {
+              const s = totals.find((t) => t.day === d)?.seconds || 0;
+              return (
+                <div key={d}>
+                  <small>{Math.floor(s / 60)}{t("분")}</small>
+                  <div className="focus-bar-track">
+                    <span style={{ height: `${(s / max) * 100}%` }} />
+                  </div>
+                  <span>{[t("월"), t("화"), t("수"), t("목"), t("금"), t("토"), t("일")][i]}</span>
+                </div>
+              );
+            })}
+          </div>
+          <h2>{t("학습 기록")}</h2>
+          <div className="focus-records">
+            {history.filter(row => days.includes(row.day)).map(row =>
+              <div key={row.day + ":" + row.title}><time>{row.day}</time><span>{row.title || t("집중")}</span>
+                <strong>{t("{0}분 {1}초", [Math.floor(row.seconds / 60), row.seconds % 60])}</strong></div>)}
+            {!history.some(row => days.includes(row.day)) && <span className="muted">{t("학습 기록 없음")}</span>}
+          </div>
+            </>}
+          </details>
+        </section>
+        </aside>
+      </div>
       <div className="study-metrics">
         {[
           ["영상 수강", metrics.videos],
@@ -470,122 +654,15 @@ export function StudyPage() {
           <small>{t("이번 주 마감 기준")}</small>
         </article>
         <article className="glass">
-          <span>{t("집중 시간")}</span>
+          <span>{t("집중한 날")}</span>
           <strong>
-            <ChangedNumber value={Math.floor(seconds / 60)} />
-            <small>{t("분")}</small>
+            <ChangedNumber value={studyDays} />
+            <small>{t("일")}</small>
           </strong>
         </article>
       </div>
       {data.preferences.anki_sync && <AnkiReview />}
       <AnvStatus />
-      <div className="study-columns">
-        <section className="glass focus-card">
-          <div className="focus-brand">
-            <img src="/assets/icons/calix.svg" alt="Calix" />
-            <span>FOCUS</span>
-            <button className="icon-button focus-settings" type="button" title={t("집중 문구 설정")} aria-label={t("집중 문구 설정")} disabled={!state} onClick={() => setCommentSettings(true)}><Settings size={18} /></button>
-          </div>
-          <FocusPet reward={rewards} onFeed={async () => {
-            try { publishRewards(await rpc<Rewards>("focus.command", { action: "feed" })); }
-            catch (error) { notify(String(error), true); }
-          }} />
-          {comments.heading && <h2>{comments.heading}</h2>}
-          <div className="segmented">
-            <button
-              aria-pressed={mode === "pomodoro"}
-              disabled={!!state?.elapsed || state?.running}
-              onClick={() => setMode("pomodoro")}
-            >{t("뽀모도로")}{" "}</button>
-            <button
-              aria-pressed={mode === "free"}
-              disabled={!!state?.elapsed || state?.running}
-              onClick={() => setMode("free")}
-            >{t("자유 집중")}{" "}</button>
-          </div>
-          <div className="focus-options">
-            {(
-              [
-                ["집중", work, setWork],
-                ["짧은 휴식", short, setShort],
-                ["긴 휴식", long, setLong],
-              ] as const
-            ).map(([label, value, set]) => (
-              <label key={t(label)}>
-                {t(label)}
-                <NumberField
-                  aria-label={t("{0} 분", [String(label)])}
-
-                  min={1}
-                  max={180}
-                  value={value}
-                  disabled={
-                    mode === "free" || !!state?.elapsed || state?.running
-                  }
-                  onValueChange={set}
-                />{t("분")}{" "}</label>
-            ))}
-          </div>
-          {mode === "pomodoro" && !!state?.round && (
-            <p className="muted">
-              {(state.round % 4) + 1}{" "}{t("/ 4 세션")}{" "}</p>
-          )}
-          {editingActivity && <div className="focus-activity">
-            <label>{t("학습 항목")}
-              <select value={category} onChange={e => setCategory(e.target.value)}>
-                <option value="task">{t("일정에서 선택")}</option><option value="exam">{t("시험")}</option>
-                <option value="review">{t("복습")}</option><option value="custom">{t("직접 입력")}</option>
-              </select>
-            </label>
-            {category === "task" ? <select value={target} aria-label={t("일정 선택")} onChange={e => setTarget(e.target.value)}>
-              <option value="">{t("일정 선택")}</option>
-              {data.events.filter(event => !event.completed && (event.kind === "assignment" || event.kind === "movie" || event.manual))
-                .map(event => <option key={event.key} value={event.key}>{event.title}</option>)}
-            </select> : <input value={activity} maxLength={140} onChange={e => setActivity(e.target.value)}
-              aria-label={t("학습 항목 이름")} placeholder={t("학습 항목 이름")} />}
-          </div>}
-          {!editingActivity && state?.activity && <p className="focus-current-activity">{state.activity}</p>}
-          {(!state || (!state.running && !state.elapsed && !state.round)) && (
-            <button
-              className="primary"
-              disabled={!chosen || state?.running || !!state?.elapsed}
-              onClick={() =>
-                void command("configure", { mode, work, short, long, activity: [...activeTitle].slice(0, 160).join(""), review: category === "review" })
-                  .then(() => command("start"))
-                  .catch((e) => notify(String(e), true))
-              }
-            >
-              <Play size={18} />{t("집중 시작")}{" "}</button>
-          )}
-          {state && (state.running || state.elapsed > 0 || state.round > 0) && (
-            <Controls state={state} />
-          )}
-        </section>
-        <section className="glass focus-history">
-          <h2>{t("요일별 집중 시간")}</h2>
-          <div className="focus-bars">
-            {days.map((d, i) => {
-              const s = totals.find((t) => t.day === d)?.seconds || 0;
-              return (
-                <div key={d}>
-                  <small>{Math.floor(s / 60)}{t("분")}</small>
-                  <div className="focus-bar-track">
-                    <span style={{ height: `${(s / max) * 100}%` }} />
-                  </div>
-                  <span>{[t("월"), t("화"), t("수"), t("목"), t("금"), t("토"), t("일")][i]}</span>
-                </div>
-              );
-            })}
-          </div>
-          <h2>{t("학습 기록")}</h2>
-          <div className="focus-records">
-            {history.filter(row => days.includes(row.day)).map(row =>
-              <div key={row.day + ":" + row.title}><time>{row.day}</time><span>{row.title || t("집중")}</span>
-                <strong>{t("{0}분 {1}초", [Math.floor(row.seconds / 60), row.seconds % 60])}</strong></div>)}
-            {!history.some(row => days.includes(row.day)) && <span className="muted">{t("학습 기록 없음")}</span>}
-          </div>
-        </section>
-      </div>
       {commentSettings && <FocusCommentSettings comments={comments} onClose={() => setCommentSettings(false)} />}
     </section>
   );

@@ -2,9 +2,9 @@
 
 <p align="center">부산외국어대학교 Canvas 일정 관리</p>
 
-<p align="center"><a href="https://github.com/luttechan/Calix/releases/tag/v1.9.0"><strong>Windows 다운로드</strong></a>　<a href="https://luttechan.github.io/calix/guide/">사용 설명서</a>　<a href="https://luttechan.github.io/calix/">공식 사이트</a></p>
+<p align="center"><a href="https://github.com/luttechan/Calix/releases/tag/v1.9.1"><strong>Windows 다운로드</strong></a>　<a href="https://luttechan.github.io/calix/guide/">사용 설명서</a>　<a href="https://luttechan.github.io/calix/">공식 사이트</a></p>
 
-<p align="center">Windows 10 / 11 x64　|　1.9.0</p>
+<p align="center">Windows 10 / 11 x64　|　1.9.1</p>
 
 <p align="center"><img src="docs/images/calendar.webp" alt="Calix 달력 화면. 예시 일정이 과제와 영상 색상으로 구분되어 있습니다." width="1040"></p>
 

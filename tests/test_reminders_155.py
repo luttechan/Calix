@@ -222,3 +222,25 @@ def test_seven_day_sync_includes_video_and_assignment(api):
     assert payload["total"]==2
     assert {row["key"] for row in payload["events"]}=={"video7", "assignment7"}
     assert not payload["urgent"]
+
+
+@pytest.mark.parametrize("muted,expected", [("urgent", "general"), ("general", "urgent")])
+def test_today_mute_filters_only_the_selected_stage(api, muted, expected):
+    save(api, [event("urgent", 30), event("general", 70)])
+    epoch_day = int((NOW.timestamp() + 9 * 3600) // 86400)
+    (api.folder / f"reminder-muted-{muted}").write_text(str(epoch_day), encoding="ascii")
+    for trigger in ("startup", "sync"):
+        payload = check(api, trigger, NOW)
+        assert [item["key"] for item in payload["events"]] == [expected]
+    history = api.store.get_meta("reminder_history")
+    assert all(not key.startswith(muted + "|") for key in json.loads(history))
+
+
+def test_today_mute_expires_at_korean_midnight(api):
+    midnight = NOW.replace(hour=0) + timedelta(days=1)
+    save(api, [event("after_midnight", 779)])
+    (api.folder / "reminder-muted-urgent").write_text(
+        str(int((NOW.timestamp() + 9 * 3600) // 86400)), encoding="ascii"
+    )
+    assert check(api, "timer", midnight - timedelta(seconds=1)) is None
+    assert check(api, "timer", midnight)["urgent"] is True

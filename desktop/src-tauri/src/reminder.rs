@@ -65,7 +65,7 @@ fn prepare(app:&AppHandle,payload:Value)->Result<u64,String>{
     let available = monitor.as_ref()
         .map_or(528.0, |m| (m.work_area().size.height as f64 / m.scale_factor() - 40.0).clamp(220.0, 528.0));
     let countdown = if payload["urgent"] == true { 46.0 } else { 0.0 };
-    let height = (174.0 + countdown + 63.0 * rows.clamp(1, 6) as f64).min(available);
+    let height = (211.0 + countdown + 63.0 * rows.clamp(1, 6) as f64).min(available);
     let position = monitor.as_ref().map(|m| {
         let scale = m.scale_factor();
         let area = m.work_area();
@@ -151,6 +151,29 @@ pub async fn reminder_close(app:AppHandle,webview:Webview,revision:Option<u64>)-
     let handle=app.clone();
     tauri::async_runtime::spawn_blocking(move ||dismiss(&handle,revision)).await.map_err(|_|"알림을 닫지 못했습니다.")?
 }
+#[tauri::command]
+pub async fn reminder_snooze_today(app: AppHandle, webview: Webview, revision: u64) -> Result<(), String> {
+    crate::auth::trusted(&webview, &["reminder"])?;
+    let state = app.state::<ReminderState>();
+    let _guard = state.gate.lock().await;
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let value = snapshot(&handle)?;
+        if value["revision"].as_u64() != Some(revision) || value["payload"].is_null() {
+            return Ok(());
+        }
+        let stage = if value["payload"]["urgent"] == true { "urgent" } else { "general" };
+        let profile = std::env::var_os("APPDATA").map(std::path::PathBuf::from)
+            .ok_or("알림 설정을 저장하지 못했습니다.")?.join("LutteLaurent/Calix");
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+            .map_err(|_| "현재 시각을 확인하지 못했습니다.")?;
+        let day = (now.as_secs() + 9 * 3600) / 86400;
+        std::fs::write(profile.join(format!("reminder-muted-{stage}")), day.to_string())
+            .map_err(|_| "알림 설정을 저장하지 못했습니다.")?;
+        dismiss(&handle, Some(revision))
+    }).await.map_err(|_| "알림 설정을 저장하지 못했습니다.")?
+}
+
 #[tauri::command]
 pub async fn reminder_open_event(app:AppHandle,webview:Webview,key:String,revision:u64)->Result<(),String>{
     crate::auth::trusted(&webview,&["reminder"])?;
