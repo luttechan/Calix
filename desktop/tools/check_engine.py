@@ -19,6 +19,7 @@ def signature(value):
 
 
 def check(exe):
+    version = json.loads((ROOT / "desktop/src-tauri/tauri.conf.json").read_text(encoding="utf-8"))["version"]
     exe = Path(exe)
     archive = CArchiveReader(str(exe))
     pyz = archive.open_embedded_archive(
@@ -94,7 +95,7 @@ def check(exe):
         responses = [json.loads(line) for line in completed.stdout.splitlines()]
         assert (
             next(r for r in responses if r.get("id") == 1)["result"]["version"]
-            == "1.9.2-beta.3"
+            == version
         )
         assert (
             next(r for r in responses if r.get("id") == 2)["result"]["initialized"]
