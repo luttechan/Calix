@@ -1,7 +1,8 @@
-import { Activity, FlaskConical, Palette, Zap } from "lucide-react";
+import { Activity, FlaskConical, Palette } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Modal, useCalix } from "./App";
 import { rpc } from "./bridge";
+import { DeveloperRow, DeveloperSection } from "./DeveloperSection";
 import { paletteTokens, paletteValues, validPaletteColor } from "./themePalette";
 import { ColorField } from "./ColorField";
 import type { PaletteColor, ThemePalette } from "./types";
@@ -55,40 +56,26 @@ export function DeveloperLab() {
   }
 
   return (
-    <section className="dev-lab" aria-labelledby="dev-lab-title">
-      <header>
-        <span className="dev-lab-icon"><FlaskConical size={19} aria-hidden="true" /></span>
-        <div><p className="eyebrow">Experimental</p><h3 id="dev-lab-title">Lab</h3></div>
-      </header>
-      <div className="dev-lab-grid">
-        <article>
-          <h4><Activity size={16} aria-hidden="true" /> Engine latency</h4>
-          <p>Five local round trips.</p>
-          <button type="button" className="dev-lab-action" disabled={running} onClick={() => void measure()}>
-            <Zap size={14} aria-hidden="true" /> {running ? "Sampling…" : "Measure"}
-          </button>
-          {result && <output className="dev-lab-result" aria-live="polite">{result}</output>}
-        </article>
-        <article>
-          <h4><Palette size={16} aria-hidden="true" /> Theme palette</h4>
-          <ul className="dev-lab-palette">
-            {paletteTokens.map(([, name, token]) => (
-              <li key={token}>
-                <span style={{ backgroundColor: `var(${token})` }} aria-hidden="true" />
-                {name}
-              </li>
-            ))}
-          </ul>
-          <button type="button" className="dev-lab-action" onClick={() => {
-            const colors = paletteValues(getComputedStyle(document.documentElement));
-            setSaveError("");
-            setEditor({ initial: colors, colors });
-          }}>Edit colors</button>
-        </article>
-      </div>
+    <DeveloperSection title="Experimental Lab" icon={FlaskConical}>
+      <DeveloperRow title="Engine latency" icon={Activity} action={
+        <button type="button" disabled={running} onClick={() => void measure()}>{running ? "Measuring…" : "Measure"}</button>
+      }>
+        <output aria-live="polite">{result ?? "Five local requests"}</output>
+      </DeveloperRow>
+      <DeveloperRow title="Theme palette" icon={Palette} action={
+        <button type="button" onClick={() => {
+          const colors = paletteValues(getComputedStyle(document.documentElement));
+          setSaveError("");
+          setEditor({ initial: colors, colors });
+        }}>Edit colors</button>
+      }>
+        <ul className="developer-palette-swatches" aria-label="Theme colors">
+          {paletteTokens.map(([, name, token]) => <li key={token} title={name} aria-label={name} style={{ backgroundColor: `var(${token})` }} />)}
+        </ul>
+      </DeveloperRow>
       {editor && (
         <Modal title="Theme palette" closeLabel="Close" onClose={() => { if (!saving) setEditor(null); }}>
-          <form onSubmit={(event) => {
+          <form className="developer-tool-form" onSubmit={(event) => {
             event.preventDefault();
             if (saving || !Object.values(editor.colors).every(validPaletteColor)) return;
             const overrides = { ...data.preferences.theme_palette };
@@ -116,6 +103,6 @@ export function DeveloperLab() {
           </form>
         </Modal>
       )}
-    </section>
+    </DeveloperSection>
   );
 }

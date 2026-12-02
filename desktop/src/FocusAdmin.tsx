@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { ShieldCheck } from "lucide-react";
+import { Gauge, ShieldCheck } from "lucide-react";
 import { Modal } from "./App";
 import { rpc } from "./bridge";
+import { DeveloperRow, DeveloperSection } from "./DeveloperSection";
 
 type AdminStatus = { enabled: boolean; levels: number; override: number | null };
 
@@ -26,21 +27,21 @@ export function FocusAdmin() {
     setPassword("");
     setError("");
   };
-  return <section className="glass focus-admin">
-    <div className="settings-heading">
-      <ShieldCheck aria-hidden="true" />
-      <h2>Growth Administrator</h2>
-    </div>
-    {status?.enabled ? <button type="button" onClick={() => {
-      setLevel(status?.override == null ? "" : String(status.override));
-      setOpen(true);
-    }}>
-      Set growth level
-    </button> : <span className="focus-admin-status" role="status">
-      {statusFailed ? "Unavailable" : status ? "Not registered" : "Checking…"}
-    </span>}
+  return <DeveloperSection title="Growth Administrator" icon={ShieldCheck}>
+    <DeveloperRow title="Growth level" icon={Gauge} action={status?.enabled
+      ? <button type="button" onClick={() => {
+        setLevel(status.override == null ? "" : String(status.override));
+        setOpen(true);
+      }}>Set growth level</button>
+      : <span className="developer-status" role="status">
+        {statusFailed ? "Unavailable" : status ? "Not registered" : "Checking…"}
+      </span>}>
+      {status?.enabled && <p className="developer-row-detail">
+        {status.override == null ? "Automatic" : `Level ${status.override + 1}`}
+      </p>}
+    </DeveloperRow>
     {open && status?.enabled && <Modal title="Growth Administrator" closeLabel="Close" onClose={close}>
-      <form className="focus-admin-form" onSubmit={event => {
+      <form className="developer-tool-form" onSubmit={event => {
         event.preventDefault();
         if (pending || !password) return;
         setPending(true);
@@ -73,5 +74,5 @@ export function FocusAdmin() {
         </div>
       </form>
     </Modal>}
-  </section>;
+  </DeveloperSection>;
 }

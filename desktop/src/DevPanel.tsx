@@ -281,10 +281,10 @@ export function DevPanel({ active }: { active: boolean }) {
         </output>
       )}
       {message && <p role="status">{message}</p>}
-      {unlocked && active && <>
+      {unlocked && active && <div className="developer-sections">
         <FocusAdmin />
         <DeveloperLab />
-      </>}
+      </div>}
       {unlocked && report && active && (
         <Modal
           title={"action" in report ? "Maintenance Report" : "Sync Inspector"}

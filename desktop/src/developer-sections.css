@@ -1,0 +1,80 @@
+.developer-sections {
+  display: grid;
+  gap: 14px;
+  margin-block-start: 16px;
+}
+.developer-section {
+  border: 1px solid var(--ui-border);
+  border-radius: 16px;
+  min-inline-size: 0;
+}
+.developer-section-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 15px;
+  border-block-end: 1px solid var(--line);
+}
+.developer-section-heading > span {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 33px;
+  block-size: 33px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.developer-section-heading h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 680;
+  overflow-wrap: anywhere;
+}
+.developer-row {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  min-block-size: 64px;
+  margin-inline: 15px;
+  padding-block: 10px;
+}
+.developer-row + .developer-row { border-block-start: 1px solid var(--line); }
+.developer-row-icon { color: var(--muted); }
+.developer-row-content { min-inline-size: 0; }
+.developer-row-content h3 { margin: 0; font-size: 14px; font-weight: 650; overflow-wrap: anywhere; }
+.developer-row-content output,
+.developer-row-detail {
+  display: block;
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.developer-row-action { justify-self: end; }
+.developer-row-action > button { min-block-size: 38px; padding-inline: 11px; font-size: 12px; }
+.developer-status {
+  display: inline-block;
+  border: 1px solid var(--ui-border);
+  border-radius: 99px;
+  padding: 4px 9px;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.developer-palette-swatches { display: flex; flex-wrap: wrap; gap: 5px; margin: 5px 0 0; padding: 0; list-style: none; }
+.developer-palette-swatches li {
+  inline-size: 19px;
+  block-size: 19px;
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+}
+.developer-tool-form { display: grid; gap: 13px; }
+.developer-tool-form label, .developer-tool-form p { margin: 0; }
+.developer-tool-form .dev-palette-editor { margin: 0; }
+@media (max-width: 540px) {
+  .developer-row { grid-template-columns: 20px minmax(0, 1fr); }
+  .developer-row-action { grid-column: 2; justify-self: start; }
+}
