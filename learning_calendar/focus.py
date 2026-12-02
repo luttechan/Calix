@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, time as day_time
 from .models import KST
 
 DEFAULT_COMMENTS = dict(heading="집중 타이머", focus_end="집중 종료", break_end="휴식 종료")
-FRUIT_TIERS = ((0, 0), (30, 3), (100, 10), (220, 21), (420, 35), (680, 56), (1050, 84), (1600, 365))
+FRUIT_TIERS = ((0, 0), (14, 7), (42, 21), (90, 45), (150, 75), (240, 120), (420, 210), (730, 365))
 
 
 def validate_comments(value):
@@ -223,7 +223,7 @@ class FocusClock:
         """).fetchone()[0]
         days = store.db.execute("""
             SELECT COUNT(*) FROM (
-              SELECT day FROM focus_sessions GROUP BY day HAVING SUM(seconds) >= 1800
+              SELECT day FROM focus_sessions GROUP BY day HAVING SUM(seconds) >= 600
               UNION SELECT day FROM focus_feeding
             )
         """).fetchone()[0]
@@ -232,7 +232,7 @@ class FocusClock:
         fed, paid = store.db.execute("SELECT COALESCE(SUM(free_used + paid),0), COALESCE(SUM(paid),0) FROM focus_feeding").fetchone()
         free = 0 if used else 1
         points = totals["points"]
-        growth = points + fed
+        growth = points + fed * 2
         tier = max(i for i, (cost, minimum_days) in enumerate(FRUIT_TIERS) if growth >= cost and days >= minimum_days)
         return dict(points=points, growth=growth, balance=free + max(0, points - paid), free=free, days=days,
                     tier=tier, fed=fed, grape=store.get_meta("focus_grape") == "1",

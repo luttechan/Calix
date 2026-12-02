@@ -31,24 +31,28 @@ def test_food_only_growth_and_free_daily_points(clock, monkeypatch):
         timer.feed()
     assert focus.FocusClock(lambda: store).rewards()["grape"] is True
 
-    for _ in range(29):
+    for _ in range(6):
         time.actual += timedelta(days=1)
         assert timer.rewards()["free"] == 1
         result = timer.feed()
-    assert (result["tier"], result["points"], result["growth"], result["balance"]) == (1, 0, 30, 0)
+    assert (result["tier"], result["points"], result["growth"], result["balance"]) == (1, 0, 14, 0)
+    for _ in range(358):
+        time.actual += timedelta(days=1)
+        result = timer.feed()
+    assert (result["tier"], result["points"], result["growth"], result["days"]) == (7, 0, 730, 365)
 
 
 def test_focus_only_growth_review_and_spending(clock):
     timer, time, store = clock
     with store.db:
-        for i in range(3):
+        for i in range(7):
             day = (time.actual.date() - timedelta(days=i)).isoformat()
-            store.db.execute("INSERT INTO focus_sessions VALUES (?,?,?)", (str(i), day, 6000))
+            store.db.execute("INSERT INTO focus_sessions VALUES (?,?,?)", (str(i), day, 1200))
             store.db.execute("INSERT INTO focus_activities VALUES (?,?,?)", (str(i), "Final exam", 1))
     before = timer.rewards()
     assert before["tier"] == 1 and before["fed"] == 0 and before["fire"]
-    assert timer.feed()["balance"] == 30
-    assert timer.feed()["balance"] == 29
+    assert timer.feed()["balance"] == 14
+    assert timer.feed()["balance"] == 13
 
 
 def test_activity_tracks_wall_date_across_midnight(clock, monkeypatch):
@@ -85,4 +89,4 @@ def test_growth_levels_require_both_cumulative_points_and_days(clock):
             store.db.execute("UPDATE focus_sessions SET seconds=seconds+600 WHERE day=?", (time.actual.date().isoformat(),))
         result = timer.rewards()
         assert result["growth"] == points and result["tier"] == index
-    assert result["days"] == 365 and result["growth"] == 1600 and result["next"] is None
+    assert result["days"] == 365 and result["growth"] == 730 and result["next"] is None
