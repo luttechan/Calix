@@ -3,7 +3,7 @@ import { NumberField } from "./NumberField";
 import { AnkiReview } from "./AnkiReview";
 import { AnvStatus } from "./AnvStatus";
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
-import { Check, Coffee, Moon, Pause, Play, Plus, RotateCcw, Settings, SkipForward, Target, Timer, X } from "lucide-react";
+import { Check, Coffee, Moon, Pause, Play, Plus, RotateCcw, Settings, SkipForward, Target, Timer, Trophy, X } from "lucide-react";
 import { rpc, subscribe } from "./bridge";
 import { Modal, useCalix } from "./App";
 import { dateKey } from "./dates";
@@ -101,6 +101,7 @@ const produce = [
 type Rewards = { points: number; growth: number; balance: number; free: number; tier: number; streak: number;
   fed: number; grape: boolean; fire: boolean; next: number | null };
 type History = { day: string; title: string; seconds: number };
+type Achievements = { total_seconds: number; active_days: number; best_day_seconds: number };
 
 let rewardSnapshot: Rewards | null = null;
 const publishRewards = (reward: Rewards) => {
@@ -422,6 +423,7 @@ export function StudyPage() {
   const [target, setTarget] = useState("");
   const rewards = useRewards();
   const [history, setHistory] = useState<History[]>([]);
+  const [achievements, setAchievements] = useState<Achievements>();
   const [historyOpen, setHistoryOpen] = useState(false);
   const [goal, setGoal] = useState(readDailyGoal);
   const [goalDraft, setGoalDraft] = useState(String(goal.amount));
@@ -452,6 +454,7 @@ export function StudyPage() {
         .catch(() => {});
     const readRecords = () => {
       void rpc<Rewards>("focus.rewards").then(value => { if (alive) publishRewards(value); }).catch(() => {});
+      void rpc<Achievements>("focus.achievements").then(value => { if (alive) setAchievements(value); }).catch(() => {});
     };
     load();
     readRecords();
@@ -670,6 +673,14 @@ export function StudyPage() {
             catch (error) { notify(String(error), true); }
           }} />
           </section>
+          {achievements && <section className="glass focus-achievements">
+            <h2><Trophy size={17} aria-hidden="true" />{t("나의 성취")}</h2>
+            {achievements.active_days ? <dl>
+              <div className="focus-achievements-total"><dt>{t("누적 집중")}</dt><dd>{goalTime(achievements.total_seconds)}</dd></div>
+              <div><dt>{t("공부한 날")}</dt><dd>{t("{0}일", [achievements.active_days])}</dd></div>
+              <div><dt>{t("하루 최고 기록")}</dt><dd>{goalTime(achievements.best_day_seconds)}</dd></div>
+            </dl> : <p>{t("첫 집중 기록 대기 중")}</p>}
+          </section>}
         <section className="glass focus-history">
           <details className="focus-history-details" onToggle={event => setHistoryOpen(event.currentTarget.open)}>
             <summary>{t("학습 기록 보기")}</summary>

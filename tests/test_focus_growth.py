@@ -124,3 +124,16 @@ def test_custom_subjects_survive_reload_and_backup(clock, tmp_path):
         assert focus.read_subjects(restored) == ["日本語会話", "English"]
     finally:
         restored.db.close()
+
+
+def test_achievements_add_sessions_and_keep_personal_daily_best(clock):
+    timer, _, store = clock
+    assert timer.achievements() == {"total_seconds": 0, "active_days": 0, "best_day_seconds": 0}
+    with store.db:
+        store.db.executemany("INSERT INTO focus_sessions VALUES (?,?,?)", [
+            ("study", "2026-12-02", 600),
+            ("review", "2026-12-02", 120),
+            ("older", "2025-01-01", 140),
+            ("empty", "2026-12-01", 0),
+        ])
+    assert timer.achievements() == {"total_seconds": 860, "active_days": 2, "best_day_seconds": 720}

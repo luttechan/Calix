@@ -455,6 +455,15 @@
 .focus-admin-status { flex: none; border: 1px solid var(--line); border-radius: 999px; padding: 4px 8px; color: var(--muted); font-size: 11px; }
 .focus-admin-form { display: grid; gap: 13px; }
 .focus-admin-form label, .focus-admin-form p { margin: 0; }
+.focus-achievements { padding: 14px 18px; }
+.focus-achievements h2 { display: flex; gap: 8px; align-items: center; margin: 0; font-size: 15px; }
+.focus-achievements h2 svg { color: var(--accent); flex: none; }
+.focus-achievements p { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
+.focus-achievements dl { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 10px 0 0; }
+.focus-achievements-total { grid-column: 1 / -1; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+.focus-achievements dt { color: var(--muted); font-size: 12px; }
+.focus-achievements dd { margin: 0; font-weight: 680; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.focus-achievements-total dd { font-size: 23px; }
 @media (max-width: 890px) {
   .study-columns { grid-template-columns: 1fr; }
 }

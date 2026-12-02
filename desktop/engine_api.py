@@ -407,6 +407,8 @@ class EngineAPI:
             return self.focus.totals()
         if method == "focus.history":
             return self.focus.history()
+        if method == "focus.achievements":
+            return self.focus.achievements()
         if method == "focus.rewards":
             return self.focus.rewards()
         if method == "bootstrap":

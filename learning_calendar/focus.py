@@ -216,6 +216,16 @@ class FocusClock:
         """)
         return [dict(row) for row in rows]
 
+    def achievements(self):
+        self.tick()
+        summary = self.store().db.execute("""
+            SELECT COALESCE(SUM(seconds), 0) AS total_seconds,
+                   COUNT(*) AS active_days,
+                   COALESCE(MAX(seconds), 0) AS best_day_seconds
+            FROM (SELECT SUM(seconds) AS seconds FROM focus_sessions GROUP BY day HAVING SUM(seconds) > 0)
+        """).fetchone()
+        return dict(summary)
+
     def subjects(self):
         return read_subjects(self.store())
 
