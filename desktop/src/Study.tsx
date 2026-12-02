@@ -508,8 +508,8 @@ export function StudyPage() {
             setTarget(next.key);
             requestAnimationFrame(() => startButton.current?.focus());
           }}>
-            <span>{t("다음 마감으로 집중하기")}</span>
             <strong title={next.title}>{next.title}</strong>
+            <span>{t("집중 항목으로 선택")}</span>
           </button>}
         </div>
       </section>

@@ -652,7 +652,7 @@ export const messages: Readonly<Record<string, readonly [string, string]>> = {
   "오늘의 집중 목표": ["Today's focus goal", "今日の集中目標"],
   "오늘 목표 달성": ["Today's goal reached", "今日の目標を達成"],
   "목표 시간": ["Goal duration", "目標時間"],
-  "다음 마감으로 집중하기": ["Focus on the next deadline", "次の締め切りに集中する"],
+  "집중 항목으로 선택": ["Select for focus", "集中項目に選ぶ"],
   "집중한 날": ["Focus days", "集中した日数"],
   "학습 기록 보기": ["View study history", "学習記録を見る"],
   "{0} / {1}분": ["{0} / {1} min", "{0} / {1} 分"],
