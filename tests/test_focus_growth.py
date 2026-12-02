@@ -85,4 +85,4 @@ def test_growth_levels_require_both_cumulative_points_and_days(clock):
             store.db.execute("UPDATE focus_sessions SET seconds=seconds+600 WHERE day=?", (time.actual.date().isoformat(),))
         result = timer.rewards()
         assert result["growth"] == points and result["tier"] == index
-    assert result["days"] == 120 and result["growth"] == 1600 and result["next"] is None
+    assert result["days"] == 365 and result["growth"] == 1600 and result["next"] is None

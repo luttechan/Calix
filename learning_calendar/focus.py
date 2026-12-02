@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, time as day_time
 from .models import KST
 
 DEFAULT_COMMENTS = dict(heading="집중 타이머", focus_end="집중 종료", break_end="휴식 종료")
-FRUIT_TIERS = ((0, 0), (30, 3), (100, 10), (220, 21), (420, 35), (680, 56), (1050, 84), (1600, 120))
+FRUIT_TIERS = ((0, 0), (30, 3), (100, 10), (220, 21), (420, 35), (680, 56), (1050, 84), (1600, 365))
 
 
 def validate_comments(value):
