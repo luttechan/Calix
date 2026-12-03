@@ -14,6 +14,8 @@ export function paintPixelFruit(ctx: CanvasRenderingContext2D, tier: number, gra
     ctx.fillStyle = color;
     ctx.fillRect(x, y, width, height);
   };
+  const rows = (top: number, spans: readonly (readonly [number, number])[], color: string) =>
+    spans.forEach(([left, right], index) => box(left, top + index, right - left + 1, 1, color));
   const oval = (x: number, y: number, rx: number, ry: number, color: string) => {
     for (let dy = -ry; dy <= ry; dy++) {
       const span = Math.floor(rx * Math.sqrt(1 - (dy / (ry + 0.5)) ** 2));
@@ -49,9 +51,11 @@ export function paintPixelFruit(ctx: CanvasRenderingContext2D, tier: number, gra
   switch (tier) {
     case 0:
       if (grape) {
-        for (const [x, y] of [[15, 13], [24, 13], [18, 20], [26, 20], [22, 25]]) fruit(x, y, 6, 5, colors.grape);
-        crown(21, 8);
-        face(21, 18, 3);
+        crown(20, 7);
+        for (const [x, y] of [[13, 12], [21, 10], [28, 13], [14, 19], [25, 19], [19, 24], [23, 25]]) {
+          fruit(x, y, 5, 5, colors.grape);
+        }
+        face(20, 18, 3);
       } else {
         fruit(20, 18, 12, 10, colors.tomato);
         crown(20, 9);
@@ -59,24 +63,33 @@ export function paintPixelFruit(ctx: CanvasRenderingContext2D, tier: number, gra
       }
       break;
     case 1:
-      fruit(21, 20, 12, 8, colors.banana);
-      fruit(11, 15, 5, 6, colors.banana);
-      fruit(29, 14, 5, 5, colors.banana);
-      box(8, 8, 3, 3, "#815b3b");
-      box(30, 8, 3, 3, "#815b3b");
-      face(20, 18);
+      // One curved banana with a clear inner arc and brown tips.
+      rows(8, [[29,32],[28,33],[28,33],[27,33],[27,33],[26,33],[25,33],[23,33],[20,33],[9,33],[6,32],[5,32],[5,31],[6,30],[7,29],[9,28],[11,26],[14,24]],
+        colors.banana[0]);
+      rows(9, [[29,31],[29,32],[28,32],[28,32],[27,32],[26,32],[24,32],[21,32],[10,32],[7,31],[6,31],[6,30],[7,29],[8,28],[10,27],[13,24],[15,22]],
+        colors.banana[1]);
+      rows(16, [[25,28],[22,26],[15,24],[9,20]], colors.banana[2]);
+      box(30, 7, 3, 2, "#815b3b");
+      box(5, 19, 2, 3, "#815b3b");
+      face(20, 20, 3);
       break;
     case 2:
-      fruit(20, 18, 11, 11, colors.mango);
-      fruit(25, 13, 6, 6, colors.tomato);
-      box(12, 13, 4, 2, colors.mango[2]);
-      crown(23, 7);
-      face(20, 17);
+      // One asymmetrical mango with a blush on the skin and a tapered lower tip.
+      rows(6, [[18,24],[15,27],[13,29],[12,30],[11,31],[10,31],[10,32],[9,32],[9,32],[8,32],[8,31],[8,31],[8,30],[8,29],[9,28],[9,27],[10,26],[10,24],[11,22],[12,20],[13,18],[14,16]],
+        colors.mango[0]);
+      rows(7, [[18,24],[15,27],[13,28],[12,29],[11,30],[11,30],[10,31],[10,31],[9,31],[9,30],[9,30],[9,29],[9,28],[10,27],[10,26],[11,25],[11,23],[12,21],[13,19],[14,17]],
+        "#f6b84f");
+      rows(8, [[22,26],[23,28],[25,29],[26,30],[27,30],[27,31],[28,31],[28,31],[28,30],[27,30],[27,29],[26,28]], "#ee8158");
+      rows(10, [[15,19],[14,19],[13,17],[13,15]], "#ffdc85");
+      rows(2, [[23,28],[22,29],[20,27],[19,24]], colors.leaf);
+      box(21, 5, 2, 2, "#875b3a");
+      face(19, 17);
       break;
     case 3:
       fruit(20, 18, 12, 10, ["#6d4537", "#85573d", "#c28b58"]);
-      oval(20, 17, 9, 8, colors.kiwi[1]);
-      oval(20, 17, 3, 4, colors.kiwi[2]);
+      oval(20, 17, 10, 8, "#c1d88b");
+      oval(20, 17, 9, 7, colors.kiwi[1]);
+      oval(20, 17, 4, 5, colors.kiwi[2]);
       for (const [x, y] of [[15, 13], [18, 11], [23, 12], [26, 14], [14, 19], [25, 20], [17, 23], [22, 23]]) {
         box(x, y, 1, 1, colors.ink);
       }
@@ -84,8 +97,8 @@ export function paintPixelFruit(ctx: CanvasRenderingContext2D, tier: number, gra
       break;
     case 4:
       fruit(20, 18, 9, 10, colors.pineapple);
-      crown(20, 8);
-      box(18, 3, 3, 5, colors.leafLight);
+      rows(1, [[19,20],[19,21],[16,22],[15,24],[13,26],[14,25],[15,24],[17,22]], colors.leaf);
+      rows(2, [[20,20],[19,21],[16,22],[17,22],[18,21]], colors.leafLight);
       for (const [x, y] of [[15, 12], [20, 11], [24, 13], [14, 23], [20, 25], [25, 23]]) {
         box(x, y, 2, 2, colors.pineapple[0]);
       }
@@ -96,20 +109,26 @@ export function paintPixelFruit(ctx: CanvasRenderingContext2D, tier: number, gra
       fruit(13, 18, 4, 3, colors.tomato);
       fruit(20, 17, 4, 4, colors.kiwi);
       fruit(27, 18, 4, 3, colors.mango);
+      rows(18, [[19,21],[20,24],[22,24]], "#f6ca8c");
+      rows(10, [[29,30],[28,29],[27,28],[26,27],[25,26],[24,25],[23,24]], "#bf805e");
+      rows(9, [[27,28],[26,27],[25,26],[24,25],[23,24],[22,23],[21,22]], "#e0a87b");
       box(16, 8, 1, 4, "#f9d6be");
       box(24, 6, 1, 5, "#f9d6be");
       box(17, 7, 1, 2, "#f9d6be");
       face(20, 21, 3);
       break;
     case 6:
-      box(19, 2, 2, 27, "#dcb693");
-      fruit(20, 7, 5, 4, colors.tomato);
-      fruit(25, 10, 5, 3, colors.banana);
-      fruit(16, 13, 5, 4, colors.mango);
-      fruit(24, 16, 5, 4, colors.kiwi);
+      rows(3, [[21,22],[21,22],[20,21],[20,21],[20,21],[19,20],[19,20],[19,20],
+        [18,19],[18,19],[18,19],[18,19],[17,18],[17,18],[17,18],[16,17],[16,17],[16,17],
+        [15,16],[15,16],[15,16],[14,15],[14,15],[14,15],[13,14],[13,14],[13,14]], "#dcb693");
+      fruit(22, 7, 5, 4, colors.tomato);
+      fruit(25, 11, 5, 3, colors.banana);
+      fruit(18, 13, 5, 4, colors.mango);
+      fruit(22, 17, 5, 4, colors.kiwi);
       fruit(16, 20, 5, 4, colors.pineapple);
-      bowl(22, 23, 5);
-      face(21, 14, 2);
+      bowl(16, 21, 4);
+      box(13, 28, 2, 3, "#dcb693");
+      face(21, 15, 3);
       break;
     default:
       for (let y = 0; y < 18; y++) {
@@ -121,6 +140,7 @@ export function paintPixelFruit(ctx: CanvasRenderingContext2D, tier: number, gra
         const half = Math.floor(y * 0.69) + 1;
         box(13 - half, 15 + y, half * 2 + 1, 1, y < 3 ? "#cbdfff" : "#86a4d8");
       }
+      rows(13, [[18,19],[18,20],[19,21],[21,23]], "#a6b9e7");
       face(22, 19);
       break;
   }
