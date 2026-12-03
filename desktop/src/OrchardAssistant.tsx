@@ -169,6 +169,67 @@ function paint(ctx: CanvasRenderingContext2D, skin: AssistantSkin, pose: Pose) {
   ctx.restore();
 }
 
+const SPRITE_WIDTH = 38;
+const SPRITE_HEIGHT = 48;
+const framesByAtlas = new WeakMap<HTMLImageElement, Map<Pose, ImageData>>();
+
+function spriteFrame(image: HTMLImageElement, pose: Pose) {
+  let frames = framesByAtlas.get(image);
+  if (!frames) {
+    frames = new Map();
+    framesByAtlas.set(image, frames);
+  }
+  const saved = frames.get(pose);
+  if (saved) return saved;
+
+  const raster = document.createElement("canvas");
+  raster.width = SPRITE_WIDTH;
+  raster.height = SPRITE_HEIGHT;
+  const ctx = raster.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return;
+  const cell = poseCells[pose];
+  const column = cell % 5;
+  const left = Math.floor(column * image.width / 5);
+  const right = Math.floor((column + 1) * image.width / 5);
+  const rowHeight = image.height / 2;
+  const height = rowHeight - 19;
+  const width = Math.round((right - left) * SPRITE_HEIGHT / height);
+  const top = cell < 5 ? 0 : rowHeight;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(image, left, top, right - left, height,
+    Math.floor((SPRITE_WIDTH - width) / 2), 0, width, SPRITE_HEIGHT);
+
+  const frame = ctx.getImageData(0, 0, SPRITE_WIDTH, SPRITE_HEIGHT);
+  const pixels = frame.data;
+  const original = new Uint8ClampedArray(pixels);
+  const rowStride = SPRITE_WIDTH * 4;
+  const opaque = new Uint8Array(SPRITE_WIDTH * SPRITE_HEIGHT);
+  for (let i = 0; i < opaque.length; i++) opaque[i] = pixels[i * 4 + 3] >= 176 ? 1 : 0;
+
+  // Ink the silhouette on the same lattice as the fruit and drop stray matte pixels.
+  for (let y = 0; y < SPRITE_HEIGHT; y++) {
+    for (let x = 0; x < SPRITE_WIDTH; x++) {
+      const index = y * SPRITE_WIDTH + x;
+      const offset = index * 4;
+      const neighbors = (x > 0 ? opaque[index - 1] : 0)
+        + (x + 1 < SPRITE_WIDTH ? opaque[index + 1] : 0)
+        + (y > 0 ? opaque[index - SPRITE_WIDTH] : 0)
+        + (y + 1 < SPRITE_HEIGHT ? opaque[index + SPRITE_WIDTH] : 0);
+      pixels[offset + 3] = opaque[index] && neighbors >= 2 ? 255 : 0;
+      for (let channel = 0; channel < 3; channel++) {
+        const color = offset + channel;
+        const center = original[color];
+        const detail = neighbors === 4
+          ? center - (original[color - 4] + original[color + 4] + original[color - rowStride] + original[color + rowStride]) / 4
+          : 0;
+        pixels[color] = Math.round((center + detail * 0.66) / 8) * 8;
+      }
+    }
+  }
+  frames.set(pose, frame);
+  return frame;
+}
+
 export function OrchardAssistant({ skin, artwork, reaction }: {
   skin: AssistantSkin;
   artwork?: string;
@@ -210,19 +271,10 @@ export function OrchardAssistant({ skin, artwork, reaction }: {
   useLayoutEffect(() => {
     const ctx = canvas.current?.getContext("2d");
     if (!ctx) return;
-    ctx.clearRect(0, 0, 38, 48);
-    ctx.imageSmoothingEnabled = false;
-    if (atlas && atlas.source === source) {
-      const cell = poseCells[pose];
-      const column = cell % 5;
-      const left = Math.floor(column * atlas.image.width / 5);
-      const right = Math.floor((column + 1) * atlas.image.width / 5);
-      const rowHeight = atlas.image.height / 2;
-      const top = cell < 5 ? 0 : rowHeight;
-      // Align the feet with the orchard ground before scaling the game pixels.
-      const visibleHeight = rowHeight - 19;
-      const width = (right - left) * 48 / visibleHeight;
-      ctx.drawImage(atlas.image, left, top, right - left, visibleHeight, (38 - width) / 2, 0, width, 48);
+    ctx.clearRect(0, 0, SPRITE_WIDTH, SPRITE_HEIGHT);
+    const frame = atlas && atlas.source === source ? spriteFrame(atlas.image, pose) : undefined;
+    if (frame) {
+      ctx.putImageData(frame, 0, 0);
     } else {
       ctx.save();
       ctx.translate(0, 8);
@@ -232,7 +284,7 @@ export function OrchardAssistant({ skin, artwork, reaction }: {
     }
   }, [skin, pose, atlas, source]);
   return <div className="focus-orchard-assistant" data-pose={pose} data-atlas={atlas && atlas.source === source ? "ready" : undefined}>
-    <canvas ref={canvas} width={38} height={48} role="img" aria-label={skin.name} />
+    <canvas ref={canvas} width={SPRITE_WIDTH} height={SPRITE_HEIGHT} role="img" aria-label={skin.name} />
     <span>{skin.name}</span>
   </div>;
 }

@@ -458,7 +458,7 @@
   align-content: end;
   justify-items: center;
   padding: 18px 14px clamp(48px, 16vh, 135px);
-  --orchard-pixel: clamp(2.25px, .44vw, 5px);
+  --orchard-pixel: 5px;
   border: 1px solid #5a688a;
   border-radius: 13px;
   background: linear-gradient(#172b4c 4%, #456f7a 60%, #234e47 60%, #183b43 100%);
@@ -565,18 +565,24 @@
 .focus-game-hud { display: grid; align-content: start; gap: 16px; min-width: 0; }
 .focus-game-hud > * { padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
 .focus-game-levels h3 { color: var(--ink); margin: 0 0 8px; font-size: 13px; }
+@media (max-width: 930px) {
+  .focus-game-field { --orchard-pixel: 4px; }
+}
 @media (max-width: 680px) {
   .focus-game-grid { min-height: 0; grid-template-columns: minmax(0, 1fr); }
-  .focus-game-field { min-height: min(48dvh, 370px); padding-bottom: clamp(24px, 8vh, 52px); }
+  .focus-game-field { --orchard-pixel: 3px; min-height: min(48dvh, 370px); padding-bottom: clamp(24px, 8vh, 52px); }
+}
+@media (max-width: 380px) {
+  .focus-game-field { --orchard-pixel: 2px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-reduce-motion]) .focus-game-field .focus-pet-figure { animation: focus-pixel-arrive 330ms steps(6, end); }
-  :root:not([data-reduce-motion]) .focus-pixel-idle:not(:has([data-pulling])) { animation: focus-pixel-idle-step 3.6s steps(5, end) infinite; }
+  :root:not([data-reduce-motion]) .focus-pixel-idle:not(:has([data-pulling])) { animation: focus-pixel-idle-step 3.6s steps(1, end) infinite; }
 }
 @keyframes focus-pixel-idle-step {
   0%, 16%, 72%, 100% { transform: none; }
-  39% { transform: translateY(-8px) rotate(-1deg); }
-  60% { transform: translateY(-2px) rotate(1deg); }
+  39% { transform: translateY(calc(-2 * var(--orchard-pixel))); }
+  60% { transform: translateY(calc(-1 * var(--orchard-pixel))); }
 }
 @keyframes focus-pixel-arrive {
   from { opacity: .3; transform: translateY(10px); }
