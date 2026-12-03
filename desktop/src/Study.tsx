@@ -120,7 +120,7 @@ function FocusPet({ reward, onFeed, onPet, onWater, onStretch }: {
   const stretching = useRef(false);
   const [expanded, setExpanded] = useState(false);
   const [assistant, setAssistant] = useState<AssistantSkin | null>(null);
-  const [customArtwork, setCustomArtwork] = useState<string>();
+  const [customArtwork, setCustomArtwork] = useState<{ owner: AssistantSkin; url: string }>();
   const [care, setCare] = useState<CareReaction>();
   const [selectedAssistant, setSelectedAssistant] = useState(() => {
     try { return localStorage.getItem("calix-orchard-assistant") === "clone" ? "clone" : "custom"; }
@@ -136,10 +136,7 @@ function FocusPet({ reward, onFeed, onPet, onWater, onStretch }: {
   }, [expanded]);
   useEffect(() => {
     const size = assistant?.atlasBytes;
-    if (!expanded || selectedAssistant !== "custom" || !size) {
-      setCustomArtwork(undefined);
-      return;
-    }
+    if (!expanded || selectedAssistant !== "custom" || !assistant || !size) return;
     let active = true;
     let url: string | undefined;
     void (async () => {
@@ -154,14 +151,14 @@ function FocusPet({ reward, onFeed, onPet, onWater, onStretch }: {
       }
       if (active) {
         url = URL.createObjectURL(new Blob([bytes], { type: "image/png" }));
-        setCustomArtwork(url);
+        setCustomArtwork({ owner: assistant, url });
       }
     })().catch(() => {});
     return () => {
       active = false;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [assistant?.atlasBytes, expanded, selectedAssistant]);
+  }, [assistant, expanded, selectedAssistant]);
   const careEffect = (action: CareAction) => setCare(previous => ({ action, revision: (previous?.revision ?? 0) + 1 }));
   const chosenAssistant = selectedAssistant === "custom" && assistant ? assistant : cloneAssistant;
   const name = petName(reward);
@@ -259,7 +256,7 @@ function FocusPet({ reward, onFeed, onPet, onWater, onStretch }: {
     </div>
     {actions}
     <details className="focus-levels"><summary>{t("성장 단계")}</summary>{stageList}</details>
-    {expanded && <Modal title={t("과일 키우기")} onClose={() => { setExpanded(false); setCare(undefined); }} className="focus-game">
+    {expanded && <Modal title={t("과일 키우기")} onClose={() => { setExpanded(false); setAssistant(null); setCustomArtwork(undefined); setCare(undefined); }} className="focus-game">
       <div className="focus-game-grid">
         <div className="focus-game-field">
           <div className="focus-game-scenery" aria-hidden="true">
@@ -270,7 +267,9 @@ function FocusPet({ reward, onFeed, onPet, onWater, onStretch }: {
             <span className="focus-orchard-tree right-front" />
           </div>
           <div className="focus-orchard-cast">
-            <OrchardAssistant skin={chosenAssistant} artwork={customArtwork} reaction={care} />
+            <OrchardAssistant key={chosenAssistant === cloneAssistant ? "clone" : "custom"}
+              skin={chosenAssistant} artwork={customArtwork?.owner === chosenAssistant ? customArtwork.url : undefined}
+              awaitingArtwork={Boolean(chosenAssistant.atlasBytes)} reaction={care} />
             <div className="focus-orchard-fruit">
               {figure(true)}
               <div className="focus-pet-title"><span>Lv. {level}</span><strong>{t(name)}</strong></div>
@@ -282,6 +281,8 @@ function FocusPet({ reward, onFeed, onPet, onWater, onStretch }: {
             <span>{t("학습 어시스턴트")}</span>
             <select value={selectedAssistant} onChange={event => {
               const choice = event.target.value;
+              setCustomArtwork(undefined);
+              setCare(undefined);
               setSelectedAssistant(choice);
               try { localStorage.setItem("calix-orchard-assistant", choice); } catch { /* Keep the current selection. */ }
             }}>

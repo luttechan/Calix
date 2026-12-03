@@ -1,3 +1,4 @@
+import cloneAtlas from "./assets/orchard-clone.png";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 export type AssistantSkin = {
@@ -292,15 +293,17 @@ function spriteFrame(image: HTMLImageElement, pose: Pose) {
   return frame;
 }
 
-export function OrchardAssistant({ skin, artwork, reaction }: {
+export function OrchardAssistant({ skin, artwork, awaitingArtwork = false, reaction }: {
   skin: AssistantSkin;
   artwork?: string;
+  awaitingArtwork?: boolean;
   reaction?: CareReaction;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [pose, setPose] = useState<Pose>("idle");
   const [atlas, setAtlas] = useState<{ source: string; image: HTMLImageElement }>();
-  const source = skin === cloneAssistant ? "/orchard-clone.png" : artwork;
+  const source = skin === cloneAssistant ? cloneAtlas : artwork;
+  const currentAtlas = atlas?.source === source ? atlas : undefined;
   useEffect(() => {
     if (!source) return;
     let active = true;
@@ -334,18 +337,18 @@ export function OrchardAssistant({ skin, artwork, reaction }: {
     const ctx = canvas.current?.getContext("2d");
     if (!ctx) return;
     ctx.clearRect(0, 0, SPRITE_WIDTH, SPRITE_HEIGHT);
-    const frame = atlas && atlas.source === source ? spriteFrame(atlas.image, pose) : undefined;
+    const frame = currentAtlas ? spriteFrame(currentAtlas.image, pose) : undefined;
     if (frame) {
       ctx.putImageData(frame, 0, 0);
-    } else {
+    } else if (!source && !awaitingArtwork) {
       ctx.save();
       ctx.translate(0, 12);
       ctx.scale(1.32, 1.41);
       paint(ctx, skin, pose);
       ctx.restore();
     }
-  }, [skin, pose, atlas, source]);
-  return <div className="focus-orchard-assistant" data-pose={pose} data-atlas={atlas && atlas.source === source ? "ready" : undefined}>
+  }, [skin, pose, currentAtlas, source, awaitingArtwork]);
+  return <div className="focus-orchard-assistant" data-pose={pose} data-atlas={currentAtlas ? "ready" : undefined}>
     <canvas ref={canvas} width={SPRITE_WIDTH} height={SPRITE_HEIGHT} role="img" aria-label={skin.name} />
     <span>{skin.name}</span>
   </div>;
