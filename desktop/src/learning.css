@@ -860,13 +860,7 @@
   background: radial-gradient(ellipse at 50% 51%, #232440, #0d0e21 50%, #060711 83%);
   color: #fff0cf;
 }
-.focus-finale-sky {
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(ellipse at 26% 27%, #a584cb35, transparent 52%),
-    radial-gradient(ellipse at 77% 60%, #4f7ca12e, transparent 44%);
-}
+.focus-finale-landscape { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; }
 .focus-finale-trail { position: absolute; inset: 16% 8%; opacity: .32; }
 .focus-finale-star {
   position: absolute;
@@ -876,16 +870,7 @@
   border-radius: 50%;
   box-shadow: 0 0 12px 3px #d1b6ffa0;
 }
-.focus-finale-star:not(:has(canvas)) { width: 3px; background: #c8c4fa; }
-.focus-finale-star canvas {
-  position: absolute;
-  bottom: 7px;
-  left: 50%;
-  width: clamp(42px, 12vmin, 96px);
-  max-width: none;
-  translate: -50% 0;
-  filter: drop-shadow(0 0 10px #ab99ef70);
-}
+.focus-finale-star:nth-child(odd) { width: 3px; background: #c8c4fa; }
 .focus-finale-end {
   position: relative;
   display: grid;
@@ -950,16 +935,6 @@
   border-block: clamp(18px, 7vh, 78px) solid #05050c;
   z-index: 3;
 }
-.focus-finale-episode {
-  position: absolute;
-  z-index: 2;
-  top: 16%;
-  left: 11%;
-  display: grid;
-  gap: 8px;
-}
-.focus-finale-episode span { color: #e3b5e8; font-size: 12px; letter-spacing: .25em; }
-.focus-finale-episode strong { font: 600 clamp(23px, 5vmin, 46px)/1.2 "Batang", Georgia, serif; }
 .focus-finale-orbit i {
   position: absolute;
   inset: -4%;
@@ -990,19 +965,10 @@
 .focus-finale-title strong { color: #ffe4b6; text-shadow: 0 0 25px #cf79db85, 0 2px 16px #080514; }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-reduce-motion]) .focus-finale-letterbox { animation: focus-finale-letterbox .45s ease-out both; }
-  :root:not([data-reduce-motion]) .focus-finale-episode { animation: focus-finale-episode 3.5s ease both; }
   :root:not([data-reduce-motion]) .focus-finale-ray { animation: focus-finale-ray 1.25s 4.05s ease-out both; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .focus-finale-episode { display: none; }
-}
-:root[data-reduce-motion] .focus-finale-episode { display: none; }
 @keyframes focus-finale-letterbox {
   from { border-block-width: 0; }
-}
-@keyframes focus-finale-episode {
-  0%, 100% { opacity: 0; transform: translateY(7px); }
-  17%, 70% { opacity: 1; transform: translateY(0); }
 }
 @keyframes focus-finale-ray {
   0% { transform: scaleX(.08); opacity: 0; }
@@ -1017,7 +983,7 @@
   display: grid;
   align-items: center;
   justify-items: end;
-  padding-inline: 12%;
+  padding-inline: 17%;
   opacity: 0;
   background: radial-gradient(ellipse at 70% 52%, #a648754f, transparent 55%);
 }
@@ -1040,7 +1006,16 @@
 }
 @keyframes focus-finale-memory {
   0% { opacity: 0; transform: scale(.94); }
-  37% { opacity: .52; }
-  63% { opacity: .40; }
+  37% { opacity: .96; }
+  63% { opacity: .82; }
   100% { opacity: 0; transform: scale(1.07); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion]) .focus-finale-landscape { animation: chalice-dusk 8s ease both; }
+}
+@keyframes chalice-dusk {
+  0% { transform: scale(1.08); opacity: .95; }
+  52% { opacity: .9; }
+  100% { transform: scale(1); opacity: .44; }
 }

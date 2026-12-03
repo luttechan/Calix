@@ -12,6 +12,7 @@ import { Modal, useCalix } from "./App";
 import { dateKey } from "./dates";
 import { OrchardAssistant, cloneAssistant, type AssistantSkin, type CareAction, type CareReaction } from "./OrchardAssistant";
 import { PixelFruit, StudyPixelSprite } from "./PixelFruit";
+import { ChaliceLandscape } from "./ChaliceLandscape";
 import "./focus-sprite.css";
 import { FocusMascot } from "./FocusMascot";
 import { syncCuePath } from "./syncCue";
@@ -104,11 +105,10 @@ const journeyRibbon = [
   ...journeyPath.map((height, index) => `${journeyX(index)}% ${height}%`),
   ...journeyPath.map((height, index) => `${journeyX(index)}% ${height + 0.7}%`).reverse(),
 ].join(", ");
-const journeyLandmarks = new Set([0, SOYO_TIER, LOTUS_TIER, CALIX_TIER - 1]);
 
 function CalixFinale() {
   return <div className="focus-finale">
-    <div className="focus-finale-sky" aria-hidden="true" />
+    <ChaliceLandscape />
     <div className="focus-finale-memories" aria-hidden="true">
       {[0, SOYO_TIER, LOTUS_TIER, CALIX_TIER - 1].map((tier, index) =>
         <div key={tier} className="focus-finale-memory" data-shot={index}
@@ -118,17 +118,11 @@ function CalixFinale() {
       )}
     </div>
     <div className="focus-finale-letterbox" aria-hidden="true" />
-    <div className="focus-finale-episode" aria-hidden="true">
-      <span>{t("최종화")}</span>
-      <strong>{t("별이 된 발자국")}</strong>
-    </div>
     <div className="focus-finale-trail" aria-hidden="true">
       <div className="focus-finale-connection"><span style={{ clipPath: `polygon(${journeyRibbon})` }} /></div>
       {journeyPath.map((height, index) => <div key={index} className="focus-finale-star"
         style={{ left: `${journeyX(index)}%`, top: `${height}%`,
-          "--arrival": `${0.55 + index * 0.19}s` } as CSSProperties}>
-        {journeyLandmarks.has(index) && <PixelFruit tier={index} grape={false} name={t(produce[index])} fire={false} />}
-      </div>)}
+          "--arrival": `${0.55 + index * 0.19}s` } as CSSProperties} />)}
     </div>
     <div className="focus-finale-end">
       <div className="focus-finale-orbit" aria-hidden="true">
