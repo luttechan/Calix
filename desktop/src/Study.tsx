@@ -5,7 +5,7 @@ import { locale, t, useLanguage } from "./i18n";
 import { NumberField } from "./NumberField";
 import { AnkiReview } from "./AnkiReview";
 import { AnvStatus } from "./AnvStatus";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { Check, Coffee, Droplet, Heart, Maximize2, Moon, Pin, Pause, Play, Plus, RotateCcw, Settings, SkipForward, Target, Timer, Trophy, X } from "lucide-react";
 import { rpc, subscribe } from "./bridge";
 import { Modal, useCalix } from "./App";
@@ -96,6 +96,40 @@ const lateStageDescriptions = [
   "영원성",
   "영원의 성배",
 ] as const;
+const CALIX_TIER = produce.length - 1;
+const CALIX_REVEAL_MS = 8000;
+const journeyPath = [72, 66, 70, 60, 64, 55, 59, 46, 50, 42, 47, 37, 42, 32, 36, 27, 31, 22, 26];
+const journeyX = (index: number) => 6 + index * 4.85;
+const journeyRibbon = [
+  ...journeyPath.map((height, index) => `${journeyX(index)}% ${height}%`),
+  ...journeyPath.map((height, index) => `${journeyX(index)}% ${height + 0.7}%`).reverse(),
+].join(", ");
+const journeyLandmarks = new Set([0, SOYO_TIER, LOTUS_TIER, CALIX_TIER - 1]);
+
+function CalixFinale() {
+  return <div className="focus-finale">
+    <div className="focus-finale-sky" aria-hidden="true" />
+    <div className="focus-finale-trail" aria-hidden="true">
+      <div className="focus-finale-connection"><span style={{ clipPath: `polygon(${journeyRibbon})` }} /></div>
+      {journeyPath.map((height, index) => <div key={index} className="focus-finale-star"
+        style={{ left: `${journeyX(index)}%`, top: `${height}%`,
+          "--arrival": `${0.55 + index * 0.19}s` } as CSSProperties}>
+        {journeyLandmarks.has(index) && <PixelFruit tier={index} grape={false} name={t(produce[index])} fire={false} />}
+      </div>)}
+    </div>
+    <div className="focus-finale-end">
+      <div className="focus-finale-orbit" aria-hidden="true" />
+      <div className="focus-finale-chalice" aria-hidden="true">
+        <PixelFruit tier={CALIX_TIER} grape={false} name={t(produce[CALIX_TIER])} fire={false} />
+      </div>
+      <div className="focus-finale-title" role="status">
+        <span>{t("영원의 성배")}</span>
+        <strong>{t(produce[CALIX_TIER])}</strong>
+      </div>
+    </div>
+  </div>;
+}
+
 type Rewards = { points: number; growth: number; balance: number; free: number; tier: number; streak: number;
   fed: number; pets_left?: number; grape: boolean; fire: boolean; current?: number; stress?: number; stress_limit?: number; growth_penalty?: number; watered_today?: boolean; next: number | null };
 type History = { day: string; title: string; seconds: number };
@@ -136,21 +170,22 @@ function FocusPet({ reward, onFeed, onPet, onWater, onStretch }: {
   const [bite, setBite] = useState<number>();
   const [petCount, setPetCount] = useState(0);
   const [reaction, setReaction] = useState(0);
-  const [unlocking, setUnlocking] = useState(false);
+  const [reveal, setReveal] = useState<"summit" | "calix" | null>(null);
   const previousTier = useRef<number | undefined>(undefined);
   const tier = reward?.tier;
   useEffect(() => {
     if (tier === undefined) return;
-    if (previousTier.current !== undefined && previousTier.current < LOTUS_TIER && tier >= LOTUS_TIER) {
-      setUnlocking(true);
+    if (previousTier.current !== undefined) {
+      if (previousTier.current < CALIX_TIER && tier >= CALIX_TIER) setReveal("calix");
+      else if (previousTier.current < LOTUS_TIER && tier >= LOTUS_TIER) setReveal("summit");
     }
     previousTier.current = tier;
   }, [tier]);
   useEffect(() => {
-    if (!unlocking) return;
-    const timeout = setTimeout(() => setUnlocking(false), SUMMIT_REVEAL_MS);
+    if (!reveal) return;
+    const timeout = setTimeout(() => setReveal(null), reveal === "calix" ? CALIX_REVEAL_MS : SUMMIT_REVEAL_MS);
     return () => clearTimeout(timeout);
-  }, [unlocking]);
+  }, [reveal]);
   const stretching = useRef(false);
   const [expanded, setExpanded] = useState(false);
   const [assistant, setAssistant] = useState<AssistantSkin | null>(null);
@@ -288,7 +323,8 @@ function FocusPet({ reward, onFeed, onPet, onWater, onStretch }: {
   </div>;
 
   return <div className="focus-pet">
-    {unlocking && createPortal(<div className="focus-summit-scene">
+    {reveal === "calix" && createPortal(<CalixFinale />, document.body)}
+    {reveal === "summit" && createPortal(<div className="focus-summit-scene">
       <div className="focus-summit-landscape" aria-hidden="true">
         <span className="focus-summit-stars" />
         <span className="focus-summit-moon" />

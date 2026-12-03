@@ -847,3 +847,99 @@
   from { transform: translateY(16px) scale(.94); opacity: 0; }
   to { transform: translateY(0) scale(1); opacity: 1; }
 }
+
+.focus-finale {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  isolation: isolate;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 51%, #232440, #0d0e21 50%, #060711 83%);
+  color: #fff0cf;
+}
+.focus-finale-sky {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 26% 27%, #a584cb35, transparent 52%),
+    radial-gradient(ellipse at 77% 60%, #4f7ca12e, transparent 44%);
+}
+.focus-finale-trail { position: absolute; inset: 16% 8%; opacity: .32; }
+.focus-finale-star {
+  position: absolute;
+  width: 5px;
+  aspect-ratio: 1;
+  background: #fdf1ce;
+  border-radius: 50%;
+  box-shadow: 0 0 12px 3px #d1b6ffa0;
+}
+.focus-finale-star:not(:has(canvas)) { width: 3px; background: #c8c4fa; }
+.focus-finale-star canvas {
+  position: absolute;
+  bottom: 7px;
+  left: 50%;
+  width: clamp(42px, 12vmin, 96px);
+  max-width: none;
+  translate: -50% 0;
+  filter: drop-shadow(0 0 10px #ab99ef70);
+}
+.focus-finale-end {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: clamp(15px, 4vh, 40px);
+}
+.focus-finale-orbit {
+  position: absolute;
+  top: 40%;
+  left: 50%;
+  width: clamp(210px, 49vmin, 460px);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  border: 1px solid #e9c99b65;
+  box-shadow: inset 0 0 60px #b9a0ff30, 0 0 70px #e4b77538;
+}
+.focus-finale-orbit::after {
+  position: absolute;
+  inset: 9%;
+  content: "";
+  border: 1px solid #e9c99b5e;
+  transform: rotate(45deg);
+}
+.focus-finale-chalice {
+  z-index: 1;
+  filter: drop-shadow(0 0 30px #e9b978a8);
+}
+.focus-finale-chalice canvas { width: clamp(138px, 31vmin, 270px); }
+.focus-finale-title { z-index: 1; display: grid; justify-items: center; gap: 6px; }
+.focus-finale-title span { color: #e6cda6; font-size: 12px; letter-spacing: .22em; }
+.focus-finale-title strong { font: 600 clamp(38px, 9vmin, 76px)/1.1 "Batang", Georgia, serif; letter-spacing: .14em; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion]) .focus-finale { animation: focus-finale-fade 8s ease both; }
+  :root:not([data-reduce-motion]) .focus-finale-trail { animation: focus-finale-distance 6.2s ease both; }
+  :root:not([data-reduce-motion]) .focus-finale-star { animation: focus-finale-light .65s var(--arrival) ease-out both; }
+  :root:not([data-reduce-motion]) .focus-finale-orbit { animation: focus-finale-open 2s 3.55s cubic-bezier(.12,.6,.19,1) both; }
+  :root:not([data-reduce-motion]) .focus-finale-chalice { animation: focus-finale-open 1.65s 4.15s cubic-bezier(.12,.6,.19,1) both; }
+  :root:not([data-reduce-motion]) .focus-finale-title { animation: focus-finale-light 1.3s 4.95s ease both; }
+}
+@keyframes focus-finale-fade { 0%, 100% { opacity: 0; } 6%, 89% { opacity: 1; } }
+@keyframes focus-finale-distance { 0%, 61% { opacity: 1; } 100% { opacity: .16; transform: scale(1.10); } }
+@keyframes focus-finale-light { from { opacity: 0; } to { opacity: 1; } }
+@keyframes focus-finale-open {
+  from { transform: scale(.62); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+.focus-finale-connection, .focus-finale-connection span { position: absolute; inset: 0; }
+.focus-finale-connection span { background: linear-gradient(90deg, #9c92c69e, #e8ca97af); }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion]) .focus-finale-connection { animation: focus-finale-connect 3.43s .55s linear both; }
+}
+@keyframes focus-finale-connect {
+  from { clip-path: inset(0 94% 0 0); }
+  to { clip-path: inset(0 6% 0 0); }
+}
