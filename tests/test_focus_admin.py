@@ -65,6 +65,17 @@ def test_growth_tester_requires_live_approved_token_and_explicit_enable(tmp_path
         assert tester.dispatch("focus.admin.set", {"level": 7})["tier"] == 7
         assert tester.dispatch("focus.admin.set", {"level": None})["tier"] == 0
 
+        def unlock(kind, days):
+            return tester.dispatch("focus.admin.unlocks", {"kind": kind, "days": days})
+
+        assert unlock("scenery", 365)["scenery_days"] == 365
+        assert unlock("hyper", 300)["hyper_days"] == 300
+        assert tester.dispatch("focus.achievements", {})["active_days"] == 0
+        with pytest.raises(ValueError, match="whole number"):
+            unlock("hyper", 301)
+        assert unlock("scenery", None)["scenery_days"] == 0
+        assert unlock("hyper", None)["hyper_days"] == 0
+
         executable.write_bytes(b"tampered-token")
         with pytest.raises(ValueError, match="select Enable"):
             points("set", 0)

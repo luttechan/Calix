@@ -403,6 +403,8 @@ class EngineAPI:
             if method in ("focus.admin.status", "focus.admin.enable"):
                 return {"enabled": self.focus_admin.enabled(), "levels": len(FRUIT_TIERS),
                         "override": self.focus.tier_override(),
+                        "sceneryOverride": self.focus.test_days_override("scenery"),
+                        "hyperOverride": self.focus.test_days_override("hyper"),
                         "paidBalance": self.focus.rewards()["paidBalance"]}
             if method == "focus.admin.set":
                 self.focus_admin.require()
@@ -412,6 +414,12 @@ class EngineAPI:
             if method == "focus.admin.points":
                 self.focus_admin.require()
                 return self.focus.adjust_test_points(p.get("operation"), p.get("amount"))
+            if method == "focus.admin.unlocks":
+                self.focus_admin.require()
+                if "days" not in p:
+                    raise ValueError("Choose an unlock day count or use actual records.")
+                self.focus.set_test_days(p.get("kind"), p["days"])
+                return self.focus.achievements()
             raise ValueError("Unknown Growth Tester request.")
         if method == "focus.subjects":
             return self.focus.subjects()

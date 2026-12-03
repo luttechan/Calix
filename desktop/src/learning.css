@@ -1164,3 +1164,15 @@ dialog.focus-ending {
   :root:not([data-reduce-motion]) .focus-pet-card[data-hyper]::before { animation: hyper-scenery-drift 9s ease-in-out infinite alternate; }
 }
 @keyframes hyper-scenery-drift { to { transform: translate(5%, -3%); opacity: .58; } }
+
+.focus-game > header:has(.focus-inventory-trigger) { gap: 8px; }
+.focus-game > header:has(.focus-inventory-trigger) h2 { margin-inline-end: auto; }
+dialog.focus-inventory-dialog { width: min(620px, calc(100vw - 32px)); }
+.focus-inventory-body { padding: 0 var(--dialog-gutter) var(--dialog-gutter); }
+.focus-inventory-body > p { color: var(--muted); font-size: 13px; margin: 12px 0 0; }
+.focus-inventory-body .focus-scene-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr)); }
+.focus-inventory-body .focus-scene-list button { min-height: 42px; height: 100%; }
+.focus-inventory-body .focus-scene-list small { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+
+.focus-pet-header h2 { display: inline-flex; align-items: center; gap: 7px; }
+.focus-levels li > .focus-stage-emoji { font-size: 13px; }

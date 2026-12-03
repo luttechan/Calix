@@ -1,4 +1,5 @@
-import { FocusScenery, focusScenes, hyperRewards, readFocusInventory, saveFocusInventory, type FocusScene } from "./FocusScenery";
+import { hyperRewards, readFocusInventory, saveFocusInventory } from "./FocusScenery";
+import { FocusInventory } from "./FocusInventory";
 import { calixCredit } from "./calixCredit";
 import { createPortal } from "react-dom";
 import { invoke, isTauri } from "@tauri-apps/api/core";
@@ -8,7 +9,7 @@ import { NumberField } from "./NumberField";
 import { AnkiReview } from "./AnkiReview";
 import { AnvStatus } from "./AnvStatus";
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
-import { Check, Coffee, Droplet, Heart, Maximize2, Moon, Pin, Pause, Play, Plus, RotateCcw, Settings, SkipForward, Target, Timer, Trophy, X } from "lucide-react";
+import { Backpack, Check, Coffee, Droplet, Heart, Maximize2, Moon, Pin, Pause, Play, Plus, RotateCcw, Settings, SkipForward, Target, Timer, Trophy, X } from "lucide-react";
 import { rpc, subscribe } from "./bridge";
 import { Modal, useCalix } from "./App";
 import { dateKey } from "./dates";
@@ -99,6 +100,8 @@ const lateStageDescriptions = [
   "영원성",
   "영원의 성배",
 ] as const;
+const stageEmoji = ["🍅", "🍌", "🥭", "🥝", "🍍", "🍲", "🍡", "⛰️", "🪷", "🍏",
+  "🌟", "🍯", "🧪", "🌳", "💧", "🔮", "🌌", "☀️", "∞", "🏆"] as const;
 const CALIX_TIER = produce.length - 1;
 const CALIX_REVEAL_MS = 8000;
 const journeyPath = [72, 66, 70, 60, 64, 55, 59, 46, 50, 42, 47, 37, 42, 32, 36, 27, 31, 22, 26];
@@ -217,8 +220,8 @@ function FocusAvatar({ reward, interactive, onStretch }: { reward: Rewards | nul
   </>;
 }
 
-function FocusPet({ reward, scene, hyper, onFeed, onPet, onWater, onStretch }: {
-  reward: Rewards | null; scene: FocusScene | undefined; hyper: number; onFeed: () => Promise<boolean>; onPet: () => Promise<boolean>; onWater: () => Promise<boolean>; onStretch: () => Promise<Rewards>;
+function FocusPet({ reward, hyper, sceneryDays, hyperDays, card, onCard, onFeed, onPet, onWater, onStretch }: {
+  reward: Rewards | null; hyper: number; sceneryDays: number; hyperDays: number; card: string; onCard: (value: string) => void; onFeed: () => Promise<boolean>; onPet: () => Promise<boolean>; onWater: () => Promise<boolean>; onStretch: () => Promise<Rewards>;
 }) {
   const [food, setFood] = useState("🍓");
   const [busy, setBusy] = useState(false);
@@ -243,6 +246,7 @@ function FocusPet({ reward, scene, hyper, onFeed, onPet, onWater, onStretch }: {
   }, [reveal]);
   const stretching = useRef(false);
   const [expanded, setExpanded] = useState(false);
+  const [inventory, setInventory] = useState(false);
   const [assistant, setAssistant] = useState<AssistantSkin | null>(null);
   const [customArtwork, setCustomArtwork] = useState<{ owner: AssistantSkin; url: string }>();
   const [care, setCare] = useState<CareReaction>();
@@ -330,14 +334,14 @@ function FocusPet({ reward, scene, hyper, onFeed, onPet, onWater, onStretch }: {
   const stageList = <>
     <ol>{produce.slice(0, SOYO_TIER + 1).map((stage, index) => <li key={stage}
       aria-current={index === level - 1 ? "step" : undefined} data-reached={index < level}>
-      <span>{index + 1}</span>{t(stage)}
+      <span className="focus-stage-emoji" aria-hidden="true">{stageEmoji[index]}</span><span>{index + 1}</span>{t(stage)}
     </li>)}</ol>
     {summitReached ? <details className="focus-late-levels">
       <summary>{t("소요산 너머")}</summary>
       <ol start={SOYO_TIER + 2}>{produce.slice(SOYO_TIER + 1).map((stage, index) => {
         const stageLevel = index + SOYO_TIER + 2;
         return <li key={stage} aria-current={stageLevel === level ? "step" : undefined} data-reached={stageLevel <= level}>
-          <span>{stageLevel}</span><div><span>{t(stage)}</span><small>{t(lateStageDescriptions[index])}</small></div>
+          <span className="focus-stage-emoji" aria-hidden="true">{stageEmoji[stageLevel - 1]}</span><span>{stageLevel}</span><div><span>{t(stage)}</span><small>{t(lateStageDescriptions[index])}</small></div>
         </li>;
       })}</ol>
     </details> : <div className="focus-locked-levels">{t("???")}</div>}
@@ -355,7 +359,7 @@ function FocusPet({ reward, scene, hyper, onFeed, onPet, onWater, onStretch }: {
 
   const actions = reward && <div className="focus-pet-care">
     <div className="focus-pet-wallet">
-      <span>{t("{0} P", [reward.balance])}</span>
+      <span><span aria-hidden="true">🪙 </span>{t("{0} P", [reward.balance])}</span>
       {reward.free > 0 && <span>{t("오늘 무료 {0} P", [reward.free])}</span>}
     </div>
     <div className="focus-feed">
@@ -399,9 +403,9 @@ function FocusPet({ reward, scene, hyper, onFeed, onPet, onWater, onStretch }: {
       </div>
     </div>, document.body)}
     <header className="focus-pet-header">
-      <h2>{t("과일 키우기")}</h2>
-      <button className="icon-button" type="button" title={t("과일 키우기 최대화")}
-        aria-label={t("과일 키우기 최대화")} onClick={() => setExpanded(true)}>
+      <h2><span aria-hidden="true">🌱</span>{t("별빛 과수원")}</h2>
+      <button className="icon-button" type="button" title={t("별빛 과수원 최대화")}
+        aria-label={t("별빛 과수원 최대화")} onClick={() => setExpanded(true)}>
         <Maximize2 size={16} aria-hidden="true" />
       </button>
     </header>
@@ -411,18 +415,21 @@ function FocusPet({ reward, scene, hyper, onFeed, onPet, onWater, onStretch }: {
       {progress}
     </div>
     {actions}
-    <details className="focus-levels"><summary>{t("성장 단계")}</summary>{stageList}</details>
-    {expanded && <Modal title={t("과일 키우기")} onClose={() => { setExpanded(false); setAssistant(null); setCustomArtwork(undefined); setCare(undefined); }} className="focus-game">
+    {expanded && <Modal title={t("별빛 과수원")} onClose={() => { setInventory(false); setExpanded(false); setAssistant(null); setCustomArtwork(undefined); setCare(undefined); }} className="focus-game" headerActions={
+      <button type="button" className="icon-button focus-inventory-trigger" title={t("인벤토리")} aria-label={t("인벤토리")}
+        onClick={() => setInventory(true)}>
+        <Backpack size={18} aria-hidden="true" />
+      </button>
+    }>
       <div className="focus-game-grid">
         <div className="focus-game-field">
-          {scene === "orchard" && <div className="focus-game-scenery" aria-hidden="true">
+          <div className="focus-game-scenery" aria-hidden="true">
             <span className="focus-orchard-path" />
             <span className="focus-orchard-tree left-back" />
             <span className="focus-orchard-tree right-back" />
             <span className="focus-orchard-tree left-front" />
             <span className="focus-orchard-tree right-front" />
-          </div>}
-          {scene && scene !== "orchard" && <FocusScenery scene={scene} />}
+          </div>
           <div className="focus-orchard-cast">
             <OrchardAssistant key={chosenAssistant === cloneAssistant ? "clone" : "custom"}
               skin={chosenAssistant} artwork={customArtwork?.owner === chosenAssistant ? customArtwork.url : undefined}
@@ -453,6 +460,7 @@ function FocusPet({ reward, scene, hyper, onFeed, onPet, onWater, onStretch }: {
           </div>
         </section>
       </div>
+      {inventory && <FocusInventory sceneryDays={sceneryDays} hyperDays={hyperDays} card={card} onCard={onCard} onClose={() => setInventory(false)} />}
     </Modal>}
   </div>;
 }
@@ -837,22 +845,12 @@ export function StudyPage() {
   const rewards = useRewards();
   const [history, setHistory] = useState<History[]>([]);
   const [achievements, setAchievements] = useState<Achievements>();
-  const [chosenScene, setChosenScene] = useState(() => readFocusInventory("game", readFocusInventory("scenery", "orchard")));
-  const [profileScene, setProfileScene] = useState(() => readFocusInventory("profile"));
   const [chosenHyper, setChosenHyper] = useState(() => readFocusInventory("card", "auto"));
-  const [inventorySlot, setInventorySlot] = useState<"game" | "profile" | "card">("game");
   const sceneryDays = achievements?.scenery_days ?? 0;
   const hyperDays = achievements?.hyper_days ?? 0;
-  const activeScene = focusScenes.find(scene => scene.id === chosenScene && sceneryDays >= scene.days)?.id;
   const highestHyper = hyperRewards.filter(reward => hyperDays >= reward.days).length;
   const activeHyper = chosenHyper === "auto" ? highestHyper
     : hyperRewards.find(reward => chosenHyper === String(reward.id) && hyperDays >= reward.days)?.id ?? 0;
-  function equip(slot: "game" | "profile" | "card", value: string) {
-    if (slot === "game") setChosenScene(value);
-    else if (slot === "profile") setProfileScene(value);
-    else setChosenHyper(value);
-    saveFocusInventory(slot, value);
-  }
   const [historyOpen, setHistoryOpen] = useState(false);
   const [goal, setGoal] = useState(readDailyGoal);
   const [goalDraft, setGoalDraft] = useState(String(goal.amount));
@@ -895,11 +893,13 @@ export function StudyPage() {
     };
     scheduleRefresh();
     window.addEventListener("focus", readRecords);
+    window.addEventListener("calix:focus-rewards-changed", readRecords);
     return () => {
       alive = false;
       clearInterval(interval);
       clearTimeout(midnight);
       window.removeEventListener("focus", readRecords);
+      window.removeEventListener("calix:focus-rewards-changed", readRecords);
     };
   }, [state?.running, state?.phase, state?.round]);
   useEffect(() => {
@@ -1104,7 +1104,9 @@ export function StudyPage() {
         </section>
         <aside className="focus-side">
           <section className="glass focus-pet-panel">
-          <FocusPet reward={rewards} scene={activeScene} hyper={activeHyper} onWater={async () => {
+          <FocusPet reward={rewards} hyper={activeHyper} sceneryDays={sceneryDays} hyperDays={hyperDays}
+            card={chosenHyper} onCard={value => { setChosenHyper(value); saveFocusInventory("card", value); }}
+            onWater={async () => {
             try {
               publishRewards(await rpc<Rewards>("focus.command", { action: "water" }));
               return true;
@@ -1141,35 +1143,6 @@ export function StudyPage() {
           {achievements && <section className="glass focus-achievements">
             <h2><Trophy size={17} aria-hidden="true" />{t("주간 목표")}</h2>
             <p>{t("이번 주 {0}일, 누적 {1}일", [thisWeekFocusDays, sceneryDays])}</p>
-            <details className="focus-inventory">
-              <summary>{t("인벤토리")}</summary>
-              <div className="focus-mode segmented" aria-label={t("인벤토리")}>
-                {([["game", "과수원 배경"], ["profile", "프로필 배경"], ["card", "성장 카드"]] as const).map(([slot, label]) =>
-                  <button key={slot} type="button" aria-pressed={inventorySlot === slot} onClick={() => setInventorySlot(slot)}>{t(label)}</button>)}
-              </div>
-              {inventorySlot === "card" && <p>{t("하루 4시간 집중 {0}일", [hyperDays])}</p>}
-              <ul className="focus-scene-list" aria-label={t("집중 배경")}>
-                <li><button type="button"
-                  aria-pressed={inventorySlot === "game" ? !chosenScene : inventorySlot === "profile" ? !profileScene : chosenHyper === "0"}
-                  onClick={() => equip(inventorySlot, inventorySlot === "card" ? "0" : "")}>
-                  <i aria-hidden="true" /><span>{t("기본")}</span>
-                </button></li>
-                {inventorySlot === "card" ? hyperRewards.map(item => <li key={item.id}>
-                  <button type="button" disabled={hyperDays < item.days} aria-pressed={activeHyper === item.id}
-                    onClick={() => equip("card", String(item.id))}>
-                    <i aria-hidden="true" style={{ backgroundColor: item.tint }} />
-                    <span>{item.name}</span><small>{t("{0}일", [item.days])}</small>
-                  </button>
-                </li>) : focusScenes.map(scene => <li key={scene.id}>
-                  <button type="button" disabled={sceneryDays < scene.days}
-                    aria-pressed={(inventorySlot === "game" ? activeScene : profileScene) === scene.id}
-                    onClick={() => equip(inventorySlot, scene.id)}>
-                    <i aria-hidden="true" style={{ backgroundColor: scene.tint }} />
-                    <span>{t(scene.name)}</span><small>{t("{0}일", [scene.days])}</small>
-                  </button>
-                </li>)}
-              </ul>
-            </details>
           </section>}
         <section className="glass focus-history">
           <details className="focus-history-details" onToggle={event => setHistoryOpen(event.currentTarget.open)}>

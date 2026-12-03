@@ -5,12 +5,14 @@ import { Modal } from "./App";
 import { rpc } from "./bridge";
 import { DeveloperRow, DeveloperSection } from "./DeveloperSection";
 
-type AdminStatus = { enabled: boolean; levels: number; override: number | null; paidBalance: number };
+type AdminStatus = { enabled: boolean; levels: number; override: number | null; sceneryOverride: number | null; hyperOverride: number | null; paidBalance: number };
 const actions = [
   { id: "add", label: "Add points" },
   { id: "remove", label: "Remove points" },
   { id: "set", label: "Set points" },
   { id: "level", label: "Set growth level" },
+  { id: "scenery", label: "Set background unlock days" },
+  { id: "hyper", label: "Set Hyper unlock days" },
 ] as const;
 type Action = typeof actions[number]["id"];
 
@@ -33,6 +35,7 @@ export function FocusAdmin() {
 
   useEffect(() => { void refresh().catch(() => setStatusFailed(true)); }, []);
 
+  const changingUnlocks = action === "scenery" || action === "hyper";
   const close = () => {
     if (pending) return;
     setOpen(false);
@@ -40,7 +43,7 @@ export function FocusAdmin() {
   };
 
   return <DeveloperSection title="Growth Tester" icon={FlaskConical}>
-    <DeveloperRow title="Points and levels" icon={Gauge} action={status?.enabled
+    <DeveloperRow title="Points, levels and unlocks" icon={Gauge} action={status?.enabled
       ? <button type="button" onClick={() => {
         setPending(true);
         setOpen(true);
@@ -73,10 +76,14 @@ export function FocusAdmin() {
         setError("");
         const override = level === "" ? null : Number(level);
         try {
-          const result = action === "level"
-            ? await rpc<{ paidBalance: number }>("focus.admin.set", { level: override })
-            : await rpc<{ paidBalance: number }>("focus.admin.points", { operation: action, amount: Number(amount) });
-          setStatus({ ...status, paidBalance: result.paidBalance, override: action === "level" ? override : status.override });
+          if (changingUnlocks) {
+            await rpc("focus.admin.unlocks", { kind: action, days: amount === "" ? null : Number(amount) });
+          } else if (action === "level") {
+            await rpc("focus.admin.set", { level: override });
+          } else {
+            await rpc("focus.admin.points", { operation: action, amount: Number(amount) });
+          }
+          await refresh().catch(() => {});
           setOpen(false);
           setAmount("");
           window.dispatchEvent(new Event("calix:focus-rewards-changed"));
@@ -90,8 +97,10 @@ export function FocusAdmin() {
         <p className="developer-row-detail">Spendable points <strong>{new Intl.NumberFormat().format(status.paidBalance)}</strong></p>
         <label>Action
           <select value={action} onChange={event => {
-            setAction(event.target.value as Action);
-            setAmount("");
+            const selected = event.target.value as Action;
+            setAction(selected);
+            const saved = selected === "scenery" ? status.sceneryOverride : selected === "hyper" ? status.hyperOverride : null;
+            setAmount(saved == null ? "" : String(saved));
             setError("");
           }} disabled={pending}>
             {actions.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
@@ -103,6 +112,9 @@ export function FocusAdmin() {
             {Array.from({ length: status.levels }, (_, index) =>
               <option key={index} value={index}>Level {index + 1}</option>)}
           </select>
+        </label> : changingUnlocks ? <label>Unlock days
+          <input type="number" inputMode="numeric" step="1" min={0} max={action === "scenery" ? 365 : 300}
+            placeholder="Use actual records" value={amount} onChange={event => setAmount(event.target.value)} disabled={pending} />
         </label> : <label>Points
           <input type="number" inputMode="numeric" step="1" min={action === "set" ? 0 : 1}
             max={action === "remove" ? status.paidBalance : 1_000_000} required
@@ -111,7 +123,7 @@ export function FocusAdmin() {
         <InlineError message={error} />
         <div className="dialog-actions">
           <button type="button" disabled={pending} onClick={close}>Cancel</button>
-          <button type="submit" className="primary" disabled={pending || (action !== "level" && amount === "")}>Apply</button>
+          <button type="submit" className="primary" disabled={pending || (action !== "level" && !changingUnlocks && amount === "")}>Apply</button>
         </div>
       </form>
     </Modal>}

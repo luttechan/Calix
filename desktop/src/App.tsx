@@ -128,12 +128,14 @@ export function Modal({
   wide = false,
   closeLabel = "닫기",
   className = "",
+  headerActions,
 }: {
   title: string;
   children: ReactNode;
   onClose: () => void;
   wide?: boolean;
   closeLabel?: string;
+  headerActions?: ReactNode;
   className?: string;
 }) {
   useLanguage();
@@ -190,6 +192,7 @@ export function Modal({
     >
       <header>
         <h2>{title}</h2>
+        {headerActions}
         <button
           className="icon-button"
           title={t(closeLabel)}

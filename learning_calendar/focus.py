@@ -240,7 +240,24 @@ class FocusClock:
                    COALESCE(MAX(seconds), 0) AS best_day_seconds
             FROM (SELECT SUM(seconds) AS seconds FROM focus_sessions GROUP BY day HAVING SUM(seconds) > 0)
         """).fetchone()
-        return dict(summary)
+        result = dict(summary)
+        for kind in ("scenery", "hyper"):
+            days = self.test_days_override(kind)
+            if days is not None:
+                result[f"{kind}_days"] = days
+        return result
+
+    def test_days_override(self, kind):
+        raw = self.store().get_meta(f"focus_test_{kind}_days")
+        return int(raw) if raw.isascii() and raw.isdecimal() and len(raw) <= 3 else None
+
+    def set_test_days(self, kind, days):
+        limits = {"scenery": 365, "hyper": 300}
+        if not isinstance(kind, str) or kind not in limits:
+            raise ValueError("Unknown unlock category.")
+        if days is not None and (type(days) is not int or not 0 <= days <= limits[kind]):
+            raise ValueError(f"Enter a whole number between 0 and {limits[kind]}.")
+        self.store().set_meta(f"focus_test_{kind}_days", "" if days is None else str(days))
 
     def subjects(self):
         return read_subjects(self.store())

@@ -8,9 +8,9 @@ from time import time
 
 from .secure_session import _protect
 
-GRANT_SHA256 = "9716805141c4e99742f2684d877bb86217d35ce27f58fa0b0db55fc33846f558"
-TOKEN_SHA256 = "9422f03ef76595b45bf4af0bc162f1ef5d1a03916d029f6bf0efae79a1b32a2c"
-TOKEN_SIZE = 13569099
+GRANT_SHA256 = "9f7d72c0866a2bfc0b2eab8cb63de8c4dd4421f0325eebb2060b7c38103b2e0a"
+TOKEN_SHA256 = "1f7358a3b19ad513cb85165bec2cf1af399bb1b435d47f7d5aab0a70d1a6dbc4"
+TOKEN_SIZE = 13571188
 
 
 def _process_image(pid):
