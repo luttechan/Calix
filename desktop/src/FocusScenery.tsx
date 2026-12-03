@@ -237,30 +237,66 @@ export function FocusScenery({ scene }: { scene: FocusScene }) {
     }
 
     if (scene === "exam") {
-      ctx.fillStyle = "#333145";
+      const polygon = (color: string, points: [number, number][]) => {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        points.forEach(([x, y], index) => index ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+        ctx.closePath();
+        ctx.fill();
+      };
+      const room = ctx.createLinearGradient(0, 0, 0, height);
+      room.addColorStop(0, "#25243a");
+      room.addColorStop(.58, "#554054");
+      room.addColorStop(1, "#302b42");
+      ctx.fillStyle = room;
       ctx.fillRect(0, 0, width, height);
-      ctx.fillStyle = "#605568";
-      ctx.fillRect(41, 32, 80, 82);
-      ctx.fillStyle = "#8d7478";
-      ctx.fillRect(46, 37, 70, 72);
-      ctx.fillStyle = "#323e45";
-      ctx.fillRect(142, 39, 122, 59);
-      ctx.fillStyle = "#beb0a8";
-      ctx.fillRect(153, 82, 98, 1);
-      for (const y of [121, 151, 181]) {
-        for (const x of [58, 142, 226, 310]) {
-          ctx.fillStyle = "#82645c";
-          ctx.fillRect(x, y, 57, 12);
-          ctx.fillStyle = "#af8f6e";
-          ctx.fillRect(x, y, 57, 2);
-          ctx.fillStyle = "#4d4151";
-          ctx.fillRect(x + 6, y + 12, 3, 13);
-          ctx.fillRect(x + 48, y + 12, 3, 13);
+      polygon("#393246", [[0, 82], [384, 93], [384, 216], [0, 216]]);
+      polygon("#4c3948", [[0, 120], [384, 106], [384, 216], [0, 216]]);
+      polygon("#735052", [[125, 216], [213, 117], [225, 117], [292, 216]]);
+      polygon("#b57259", [[184, 212], [281, 120], [299, 119], [245, 212]]);
+
+      // Sunset behind the high windows. The rectangular mullions keep the room legible.
+      const glass = ctx.createLinearGradient(0, 17, 0, 116);
+      glass.addColorStop(0, "#5b4c73");
+      glass.addColorStop(.47, "#b7707c");
+      glass.addColorStop(.83, "#e8a879");
+      glass.addColorStop(1, "#f7c98b");
+      for (const x of [176, 237, 298]) {
+        ctx.fillStyle = "#251f33";
+        ctx.fillRect(x - 5, 20, 59, 107);
+        ctx.fillStyle = glass;
+        ctx.fillRect(x, 26, 49, 94);
+        polygon("#7b566d", [[x, 111], [x + 14, 91], [x + 33, 111], [x + 49, 100], [x + 49, 120], [x, 120]]);
+        ctx.fillStyle = "#594052";
+        ctx.fillRect(x + 23, 26, 3, 94);
+        ctx.fillRect(x, 73, 49, 3);
+        ctx.fillStyle = "#d49a77";
+        ctx.fillRect(x - 4, 121, 57, 3);
+      }
+
+      polygon("#765a62", [[24, 44], [143, 53], [143, 102], [24, 103]]);
+      polygon("#2c373e", [[28, 49], [140, 56], [140, 98], [28, 98]]);
+      ctx.fillStyle = "#ad9c8b";
+      for (const [x, y, span] of [[48, 68, 14], [66, 70, 9], [79, 72, 25], [48, 77, 20], [72, 78, 17]]) {
+        ctx.fillRect(x, y, span, 1);
+      }
+      ctx.fillStyle = "#8a6667";
+      ctx.fillRect(37, 100, 101, 3);
+
+      // Off-centre rows leave a clear aisle for the two sprites.
+      for (const [y, size, left, right] of [[132, 29, 120, 240], [151, 38, 86, 262], [177, 53, 42, 292], [208, 70, -5, 333]]) {
+        for (const x of [left, right]) {
+          polygon("#87605b", [[x, y], [x + size, y], [x + size + 7, y + 7], [x - 6, y + 7]]);
+          ctx.fillStyle = "#be8b71";
+          ctx.fillRect(x - 6, y + 7, size + 13, 2);
+          ctx.fillStyle = "#30293b";
+          ctx.fillRect(x - 3, y + 9, 3, 13);
+          ctx.fillRect(x + size + 2, y + 9, 3, 13);
         }
       }
-      ctx.fillStyle = "#edd2a6";
-      ctx.fillRect(236, 119, 13, 3);
-      ctx.fillRect(238, 117, 10, 2);
+      polygon("#e4bd98", [[262, 149], [272, 149], [276, 152], [265, 152]]);
+      ctx.fillStyle = "#bd806c";
+      ctx.fillRect(267, 150, 5, 1);
     }
 
     if (scene === "lastclass") {
