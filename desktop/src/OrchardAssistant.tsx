@@ -211,8 +211,7 @@ export function OrchardAssistant({ skin, artwork, reaction }: {
     const ctx = canvas.current?.getContext("2d");
     if (!ctx) return;
     ctx.clearRect(0, 0, 38, 48);
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = "high";
+    ctx.imageSmoothingEnabled = false;
     if (atlas && atlas.source === source) {
       const cell = poseCells[pose];
       const column = cell % 5;
