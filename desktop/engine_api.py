@@ -422,6 +422,10 @@ class EngineAPI:
             return self.focus.history()
         if method == "focus.achievements":
             return self.focus.achievements()
+        if method == "focus.assistant":
+            from learning_calendar.focus_assistant import load_assistant
+
+            return load_assistant(self.folder)
         if method == "focus.rewards":
             return self.focus.rewards()
         if method == "bootstrap":

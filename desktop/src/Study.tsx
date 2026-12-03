@@ -5,11 +5,13 @@ import { NumberField } from "./NumberField";
 import { AnkiReview } from "./AnkiReview";
 import { AnvStatus } from "./AnvStatus";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Check, Coffee, Heart, Maximize2, Moon, Pin, Pause, Play, Plus, RotateCcw, Settings, SkipForward, Target, Timer, Trophy, X } from "lucide-react";
+import { Check, Coffee, Droplet, Heart, Maximize2, Moon, Pin, Pause, Play, Plus, RotateCcw, Settings, SkipForward, Target, Timer, Trophy, X } from "lucide-react";
 import { rpc, subscribe } from "./bridge";
 import { Modal, useCalix } from "./App";
 import { dateKey } from "./dates";
-import { PixelFruit } from "./PixelFruit";
+import { OrchardAssistant, cloneAssistant, type AssistantSkin, type CareAction, type CareReaction } from "./OrchardAssistant";
+import { PixelFruit, StudyPixelSprite } from "./PixelFruit";
+import "./focus-sprite.css";
 import { FocusMascot } from "./FocusMascot";
 import { syncCuePath } from "./syncCue";
 import { ChangedNumber } from "./ChangedNumber";
@@ -76,7 +78,7 @@ const produce = [
   "토마토", "바나나", "망고", "키위", "파인애플", "마라탕", "과일 탕후루", "소요산",
 ] as const;
 type Rewards = { points: number; growth: number; balance: number; free: number; tier: number; streak: number;
-  fed: number; pets_left?: number; grape: boolean; fire: boolean; current?: number; stress?: number; stress_limit?: number; growth_penalty?: number; next: number | null };
+  fed: number; pets_left?: number; grape: boolean; fire: boolean; current?: number; stress?: number; stress_limit?: number; growth_penalty?: number; watered_today?: boolean; next: number | null };
 type History = { day: string; title: string; seconds: number };
 type Achievements = { total_seconds: number; active_days: number; best_day_seconds: number };
 
@@ -107,8 +109,8 @@ function FocusAvatar({ reward, interactive, onStretch }: { reward: Rewards | nul
   </>;
 }
 
-function FocusPet({ reward, onFeed, onPet, onStretch }: {
-  reward: Rewards | null; onFeed: () => Promise<boolean>; onPet: () => Promise<boolean>; onStretch: () => Promise<Rewards>;
+function FocusPet({ reward, onFeed, onPet, onWater, onStretch }: {
+  reward: Rewards | null; onFeed: () => Promise<boolean>; onPet: () => Promise<boolean>; onWater: () => Promise<boolean>; onStretch: () => Promise<Rewards>;
 }) {
   const [food, setFood] = useState("🍓");
   const [busy, setBusy] = useState(false);
@@ -117,6 +119,22 @@ function FocusPet({ reward, onFeed, onPet, onStretch }: {
   const [reaction, setReaction] = useState(0);
   const stretching = useRef(false);
   const [expanded, setExpanded] = useState(false);
+  const [assistant, setAssistant] = useState<AssistantSkin | null>(null);
+  const [care, setCare] = useState<CareReaction>();
+  const [selectedAssistant, setSelectedAssistant] = useState(() => {
+    try { return localStorage.getItem("calix-orchard-assistant") === "clone" ? "clone" : "custom"; }
+    catch { return "custom"; }
+  });
+  useEffect(() => {
+    if (!expanded) return;
+    let active = true;
+    void rpc<AssistantSkin | null>("focus.assistant").then(result => {
+      if (active) setAssistant(result);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [expanded]);
+  const careEffect = (action: CareAction) => setCare(previous => ({ action, revision: (previous?.revision ?? 0) + 1 }));
+  const chosenAssistant = selectedAssistant === "custom" && assistant ? assistant : cloneAssistant;
   const name = petName(reward);
   const petsLeft = reward?.pets_left ?? 0;
   const nextName = reward && produce[reward.tier + 1];
@@ -130,7 +148,9 @@ function FocusPet({ reward, onFeed, onPet, onStretch }: {
   const stressLimit = reward?.stress_limit ?? 6;
   const penalty = reward?.growth_penalty ?? 0;
   const stretchCheek = () => {
-    if (!reward || stretching.current || busy || stress >= stressLimit) return;
+    if (!reward || stretching.current || busy) return;
+    if (expanded) careEffect("cheek");
+    if (stress >= stressLimit) return;
     stretching.current = true;
     void onStretch().then(publishRewards).catch(() => {}).finally(() => { stretching.current = false; });
   };
@@ -139,6 +159,7 @@ function FocusPet({ reward, onFeed, onPet, onStretch }: {
       <PixelFruit tier={level - 1} grape={name === "포도"} name={t(name)} fire={reward?.fire ?? false}
         reaction={reaction} onStretch={stretchCheek} />
     </div> : <FocusAvatar reward={reward} interactive onStretch={stretchCheek} />}
+    {pixel && care && <span key={care.revision} className="focus-caretaking-effect" data-care={care.action} aria-hidden="true" />}
     {petCount > 0 && <Heart key={petCount} className="focus-pet-heart" size={26} fill="currentColor" aria-hidden="true" />}
     {bite !== undefined && bite === reward?.fed && <span key={bite} className="focus-pet-bite" aria-hidden="true">{food}</span>}
   </div>;
@@ -156,11 +177,12 @@ function FocusPet({ reward, onFeed, onPet, onStretch }: {
     <span>{index + 1}</span>{t(stage)}
   </li>)}</ol>;
 
-  const interact = (action: () => Promise<boolean>, updated: () => void) => {
+  const interact = (kind: CareAction, action: () => Promise<boolean>, updated?: () => void) => {
     setBusy(true);
     void action().then(success => {
       if (!success) return;
-      updated();
+      updated?.();
+      if (expanded) careEffect(kind);
       setReaction(value => value + 1);
     }).finally(() => setBusy(false));
   };
@@ -174,15 +196,19 @@ function FocusPet({ reward, onFeed, onPet, onStretch }: {
       <select aria-label={t("먹이")} value={food} onChange={event => setFood(event.target.value)}>
         <option value="🍓">🍓 {t("딸기")}</option><option value="🥕">🥕 {t("당근")}</option><option value="🍎">🍎 {t("사과")}</option>
       </select>
-      <button type="button" disabled={busy || reward.balance < 1} onClick={() => interact(onFeed, () => setBite(reward.fed + 1))}>
+      <button type="button" disabled={busy || reward.balance < 1} onClick={() => interact("feed", onFeed, () => setBite(reward.fed + 1))}>
         {t("먹이 주기")}
       </button>
     </div>
     <button className="focus-pet-stroke" type="button" disabled={busy || petsLeft < 1}
-      onClick={() => interact(onPet, () => setPetCount(count => count + 1))}>
+      onClick={() => interact("pet", onPet, () => setPetCount(count => count + 1))}>
       <Heart size={16} aria-hidden="true" />{t("쓰다듬기")}
       <small>{t("오늘 {0}회 남음", [petsLeft])}</small>
     </button>
+    {expanded && <button className="focus-pet-water" type="button" disabled={busy || reward.watered_today}
+      onClick={() => interact("water", onWater)}>
+      <Droplet size={16} aria-hidden="true" />{reward.watered_today ? t("오늘 물 주기 완료") : t("물 주기")}
+    </button>}
     {stress > 0 && <div className="focus-pet-stress" aria-live="polite">
       <span>{t("스트레스 {0}/{1}", [stress, stressLimit])}</span>
       {penalty > 0 && <strong>{t("오늘 성장 −{0}", [new Intl.NumberFormat(locale()).format(penalty)])}</strong>}
@@ -204,7 +230,7 @@ function FocusPet({ reward, onFeed, onPet, onStretch }: {
     </div>
     {actions}
     <details className="focus-levels"><summary>{t("성장 단계")}</summary>{stageList}</details>
-    {expanded && <Modal title={t("과일 키우기")} onClose={() => setExpanded(false)} className="focus-game">
+    {expanded && <Modal title={t("과일 키우기")} onClose={() => { setExpanded(false); setCare(undefined); }} className="focus-game">
       <div className="focus-game-grid">
         <div className="focus-game-field">
           <div className="focus-game-scenery" aria-hidden="true">
@@ -214,10 +240,25 @@ function FocusPet({ reward, onFeed, onPet, onStretch }: {
             <span className="focus-orchard-tree left-front" />
             <span className="focus-orchard-tree right-front" />
           </div>
-          {figure(true)}
-          <div className="focus-pet-title"><span>Lv. {level}</span><strong>{t(name)}</strong></div>
+          <div className="focus-orchard-cast">
+            <OrchardAssistant skin={chosenAssistant} reaction={care} />
+            <div className="focus-orchard-fruit">
+              {figure(true)}
+              <div className="focus-pet-title"><span>Lv. {level}</span><strong>{t(name)}</strong></div>
+            </div>
+          </div>
         </div>
         <section className="focus-game-hud" aria-label={t("성장 단계")}>
+          {assistant && <label className="focus-assistant-picker">
+            <span>{t("학습 어시스턴트")}</span>
+            <select value={selectedAssistant} onChange={event => {
+              const choice = event.target.value;
+              setSelectedAssistant(choice);
+              try { localStorage.setItem("calix-orchard-assistant", choice); } catch { /* Keep the current selection. */ }
+            }}>
+              <option value="clone">{cloneAssistant.name}</option><option value="custom">{assistant.name}</option>
+            </select>
+          </label>}
           {progress}
           {actions}
           <div className="focus-levels focus-game-levels">
@@ -301,10 +342,15 @@ function alarmLabel(seconds: number) {
 
 function useFocusAlarms(state: FocusState | null, remaining: number) {
   const selected = useSyncExternalStore(watch, () => focusAlarms);
-  const { notify, data } = useCalix();
+  const { data } = useCalix();
+  const [alarm, setAlarm] = useState<number>();
+  const clearAlarm = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const player = useRef<HTMLAudioElement | null>(null);
   const settings = data.preferences.reminders;
-  useEffect(() => () => player.current?.pause(), []);
+  useEffect(() => () => {
+    clearTimeout(clearAlarm.current);
+    player.current?.pause();
+  }, []);
   useEffect(() => {
     if (!state?.session_id || state.mode !== "pomodoro" || state.phase !== "focus" || state.finished) return;
     const key = state.session_id + ":" + state.round;
@@ -318,14 +364,17 @@ function useFocusAlarms(state: FocusState | null, remaining: number) {
     alarmState.previous = remaining;
     if (alarm === undefined) return;
     alarmState.fired.add(alarm);
-    notify(t("집중 종료까지 {0} 남았습니다.", [alarmLabel(remaining)]));
+    setAlarm(remaining);
+    clearTimeout(clearAlarm.current);
+    clearAlarm.current = setTimeout(() => setAlarm(undefined), 4500);
     if (!settings.sound || settings.volume <= 0) return;
     player.current?.pause();
     const cue = new Audio(syncCuePath(settings.sync_track));
     player.current = cue;
     cue.volume = settings.volume;
     void cue.play().catch(() => {});
-  }, [state, remaining, selected, settings, notify]);
+  }, [state, remaining, selected, settings]);
+  return alarm;
 }
 
 function FocusCommentSettings({ comments, onClose }: { comments: FocusComments; onClose: () => void }) {
@@ -412,7 +461,15 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
   const sampledAt = readAt;
   const widgetVisible = floating && state?.mode === "pomodoro" && !state.finished
     && (state.running || (state.elapsed_ms ?? state.elapsed * 1000) > 0);
-  useFocusAlarms(state, seconds);
+  const alarm = useFocusAlarms(state, seconds);
+  const showAlarm = alarm !== undefined && state?.mode === "pomodoro" && state.phase === "focus" && !state.finished;
+  const currentTier = reward?.tier ?? 0;
+  const currentGrape = currentTier === 0 && Boolean(reward?.grape);
+  const alertNotice = showAlarm && !isTauri() ? <aside className="focus-countdown-notice"
+    aria-live="polite" aria-label={t("집중 종료까지 {0} 남았습니다.", [alarmLabel(seconds)])}>
+    <StudyPixelSprite tier={currentTier} grape={currentGrape} />
+    <output>{timerText(seconds)}</output>
+  </aside> : null;
   useEffect(() => {
     if (!isTauri()) return;
     let disposed = false;
@@ -433,12 +490,16 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
   useEffect(() => {
     if (!isTauri()) return;
     const since = performance.now() - sampledAt;
-    const snapshot = widgetVisible && sample ? {
+    const snapshot = (widgetVisible || showAlarm) && sample ? {
       seconds: focusSeconds(sample, since),
       nextTickAt: sample.running ? Date.now() + nextFocusTick(sample, since) : null,
       running: sample.running,
       phase: sample.phase,
       language,
+      tier: currentTier,
+      grape: currentGrape,
+      notice: showAlarm,
+      alertOnly: !widgetVisible,
     } : null;
     if (!snapshot && !widgetRequested.current) return;
     widgetRequested.current = Boolean(snapshot);
@@ -447,7 +508,7 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
       setFloatTimer(false);
       notify(String(error), true);
     });
-  }, [widgetVisible, sample, sampledAt, language]);
+  }, [widgetVisible, showAlarm, sample, sampledAt, language, currentTier, currentGrape]);
   useEffect(() => {
     if (state?.running && state.mode !== "free" && seconds === 0) {
       void read()
@@ -463,8 +524,8 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
     const message = state.phase === "focus" ? comments.focus_end : comments.break_end;
     if (message) notify(message);
   }, [state?.finished, state?.session_id, state?.phase, state?.round, state?.comments]);
-  if (hidden || !state || (!state.running && !state.elapsed && !state.round)) return null;
-  return (
+  if (hidden || !state || (!state.running && !state.elapsed && !state.round)) return alertNotice;
+  return (<>{alertNotice}
     <aside
       className={`focus-dock glass ${collapsed ? "collapsed" : ""}`}
       aria-label={t("집중 타이머")}
@@ -490,13 +551,15 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
           </div>
           <div className="dock-clock">
             <span className="dock-avatar"><FocusAvatar reward={reward} /></span>
-            <strong>{timerText(seconds)}</strong>
+            <strong data-hours={state.mode === "free" && seconds >= 3600 || undefined}>
+              {timerText(seconds, state.mode === "free")}
+            </strong>
           </div>
           <Controls state={state} />
         </>
       )}
     </aside>
-  );
+  </>);
 }
 export function weeklyMetrics(events: EventItem[], start: string, end: string) {
   const rows = events.filter(
@@ -529,7 +592,10 @@ function FocusReadout({ state, editing, mode, work }: {
 }) {
   const elapsed = useFocusClock();
   const seconds = !editing && state ? elapsed : mode === "free" ? 0 : work * 60;
-  return <div className="focus-clock" role="timer">{timerText(seconds)}</div>;
+  const free = editing ? mode === "free" : state?.mode === "free";
+  return <div className="focus-clock" role="timer" data-hours={free && seconds >= 3600 || undefined}>
+    {timerText(seconds, free)}
+  </div>;
 }
 const goalFactors = { seconds: 1, minutes: 60, hours: 3600 } as const;
 type GoalUnit = keyof typeof goalFactors;
@@ -833,7 +899,15 @@ export function StudyPage() {
         </section>
         <aside className="focus-side">
           <section className="glass focus-pet-panel">
-          <FocusPet reward={rewards} onStretch={() => rpc<Rewards>("focus.command", { action: "stretch_cheek" })} onFeed={async () => {
+          <FocusPet reward={rewards} onWater={async () => {
+            try {
+              publishRewards(await rpc<Rewards>("focus.command", { action: "water" }));
+              return true;
+            } catch (error) {
+              notify(String(error), true);
+              return false;
+            }
+          }} onStretch={() => rpc<Rewards>("focus.command", { action: "stretch_cheek" })} onFeed={async () => {
             try {
               publishRewards(await rpc<Rewards>("focus.command", { action: "feed" }));
               return true;

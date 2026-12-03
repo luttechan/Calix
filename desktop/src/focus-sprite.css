@@ -1,0 +1,23 @@
+.focus-study-sprite {
+  position: relative;
+  display: block;
+  width: 80px;
+  height: 64px;
+}
+.focus-study-sprite canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+.focus-study-sprite canvas + canvas { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion]) .focus-study-sprite canvas + canvas {
+    animation: focus-book-page 1.8s steps(1, end) infinite;
+  }
+}
+@keyframes focus-book-page {
+  0%, 58%, 100% { opacity: 0; }
+  59%, 79% { opacity: 1; }
+}

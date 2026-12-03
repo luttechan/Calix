@@ -35,11 +35,12 @@ export function sameRunningFocus(before: FocusState | null, after: FocusState) {
     && before.duration === after.duration);
 }
 
-export function timerText(seconds: number) {
+export function timerText(seconds: number, withHours = false) {
   const value = Math.max(0, Math.floor(seconds));
-  return `${Math.floor(value / 60)
-    .toString()
-    .padStart(2, "0")}:${(value % 60).toString().padStart(2, "0")}`;
+  const pad = (amount: number) => amount.toString().padStart(2, "0");
+  const hours = withHours ? Math.floor(value / 3600) : 0;
+  const minutes = Math.floor(value / 60) - hours * 60;
+  return hours > 0 ? `${hours}:${pad(minutes)}:${pad(value % 60)}` : `${pad(minutes)}:${pad(value % 60)}`;
 }
 
 export const focusAlarmThresholds = [300, 180, 60, 30, 10] as const;

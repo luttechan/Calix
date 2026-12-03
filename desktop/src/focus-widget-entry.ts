@@ -2,7 +2,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { setLanguage, t } from "./i18n";
 import { timerText } from "./focusState";
+import { paintPixelFruit } from "./pixelFruitArt";
+import { restoreMotionPreference } from "./motion";
+import "./focus-sprite.css";
 import "./focus-widget.css";
+restoreMotionPreference();
 
 type Snapshot = {
   seconds: number;
@@ -10,8 +14,14 @@ type Snapshot = {
   running: boolean;
   phase: "focus" | "break";
   language: string;
+  tier: number;
+  grape: boolean;
+  notice: boolean;
+  alertOnly: boolean;
 };
 
+const frames = Array.from(document.querySelectorAll<HTMLCanvasElement>(".focus-study-sprite canvas"));
+const card = document.querySelector<HTMLElement>("main")!;
 const phase = document.querySelector<HTMLElement>("#phase")!;
 const clock = document.querySelector<HTMLElement>("#clock")!;
 const toggle = document.querySelector<HTMLButtonElement>("#toggle")!;
@@ -37,7 +47,15 @@ function paintClock() {
 }
 
 function render(value: Snapshot) {
+  if (!snapshot || value.tier !== snapshot.tier || value.grape !== snapshot.grape) {
+    frames.forEach((frame, index) => {
+      const context = frame.getContext("2d");
+      if (context) paintPixelFruit(context, value.tier ?? 0, Boolean(value.grape), false, index === 0 ? 0 : 1);
+    });
+  }
   snapshot = value;
+  card.toggleAttribute("data-alert", value.notice);
+  toggle.hidden = value.alertOnly;
   setLanguage(value.language);
   phase.textContent = value.phase === "break" ? t("휴식") : t("뽀모도로");
   const action = value.running ? t("일시정지") : t("계속");

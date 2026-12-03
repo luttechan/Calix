@@ -4,7 +4,7 @@ use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, Webview, WebviewUrl, 
 
 pub const WINDOW: &str = "focus-widget";
 const WIDTH: f64 = 268.0;
-const HEIGHT: f64 = 96.0;
+const HEIGHT: f64 = 150.0;
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -14,6 +14,10 @@ pub struct FocusSnapshot {
     pub running: bool,
     pub phase: Phase,
     pub language: String,
+    pub tier: u8,
+    pub grape: bool,
+    pub notice: bool,
+    pub alert_only: bool,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -32,7 +36,7 @@ fn sample(app: &AppHandle) -> Result<Option<FocusSnapshot>, String> {
 
 fn update(app: &AppHandle, value: Option<FocusSnapshot>) -> Result<(), String> {
     if let Some(ref value) = value {
-        if value.seconds > 10800 || value.running != value.next_tick_at.is_some()
+        if value.seconds > 10800 || value.tier > 7 || value.running != value.next_tick_at.is_some()
             || !crate::LANGUAGES.contains(&value.language.as_str()) {
             return Err("Invalid focus widget state.".into());
         }
@@ -112,6 +116,7 @@ pub async fn focus_widget_action(app: AppHandle, webview: Webview, action: Strin
     crate::auth::trusted(&webview, &[WINDOW])?;
     if action == "hide" { return dismiss(app, true).await; }
     let current = sample(&app)?.ok_or("Focus widget is inactive.")?;
+    if current.alert_only { return Ok(()); }
     match (action.as_str(), current.running) {
         ("pause", true) | ("start", false) => app.emit_to("main", "focus-widget:action", action).map_err(|error| error.to_string()),
         _ => Ok(()),
@@ -121,15 +126,15 @@ pub async fn focus_widget_action(app: AppHandle, webview: Webview, action: Strin
 pub async fn self_check(app: AppHandle) -> Result<(), String> {
     use std::time::{Duration, Instant};
     update_safely(app.clone(), Some(FocusSnapshot {
-        seconds: 17, next_tick_at: None, running: false, phase: Phase::Focus, language: "ko".into(),
+        seconds: 17, next_tick_at: None, running: false, phase: Phase::Focus, language: "ko".into(), tier: 0, grape: false, notice: false, alert_only: false,
     })).await?;
     let window = app.get_webview_window(WINDOW).ok_or("FOCUS_WIDGET_WINDOW_MISSING")?;
     let result = async {
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
             let shown = window.is_visible().map_err(|error| error.to_string())?;
-            let clock = crate::campus::evaluate(&window, "document.querySelector('#clock')?.textContent ?? null".into()).await?;
-            if shown && clock == "00:17" {
+            let clock = crate::campus::evaluate(&window, "document.querySelector('#clock')?.textContent === '00:17' && Boolean(document.querySelector('.focus-study-sprite canvas')?.getContext('2d').getImageData(0,0,40,32).data.some((byte,index)=>index%4===3&&byte>0))".into()).await?;
+            if shown && clock == true {
                 #[cfg(windows)]
                 {
                     use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::{GetWindowLongPtrW, GWL_EXSTYLE, WS_EX_TOPMOST}};

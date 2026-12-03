@@ -2,15 +2,15 @@
 html { color-scheme: dark; font: 13px "Segoe UI", "Malgun Gothic", sans-serif; }
 body { margin: 0; min-width: 0; overflow: hidden; }
 main {
-  height: 96px;
+  position: relative;
+  isolation: isolate;
+  height: 150px;
   display: grid;
   grid-template-columns: 24px minmax(0, 1fr) 36px 32px;
+  grid-template-rows: 66px minmax(0, 1fr);
   align-items: center;
-  gap: 9px;
-  padding: 12px 10px 12px 14px;
-  border: 1px solid #476578;
-  border-radius: 16px;
-  background: linear-gradient(125deg, #1d3743, #182337 79%);
+  gap: 0 9px;
+  padding: 0 10px 8px 14px;
   color: #f1f8ff;
 }
 .app-mark { width: 24px; height: 24px; }
@@ -31,3 +31,18 @@ button {
 button:hover:not(:disabled) { background: #365767; }
 button:focus-visible { outline: 2px solid #a6ebd9; outline-offset: 2px; }
 button:disabled { opacity: .55; }
+
+main::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 59px 0 0;
+  border: 1px solid #476578;
+  border-radius: 16px;
+  background: linear-gradient(125deg, #1d3743, #182337 79%);
+}
+main[data-alert]::before { border-color: #a6e5ce; }
+main[data-alert] #phase { display: none; }
+main > .focus-study-sprite { grid-column: 1 / -1; place-self: center; align-self: end; z-index: 1; }
+main > #dismiss { grid-column: 4; }
+button[hidden] { display: none; }

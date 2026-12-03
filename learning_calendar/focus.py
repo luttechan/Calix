@@ -150,6 +150,8 @@ class FocusClock:
             return self.feed()
         if action == "pet":
             return self.pet()
+        if action == "water":
+            return self.water()
         if action == "stretch_cheek":
             return self.stretch_cheek()
         if action not in ("start", "pause", "reset", "next", "configure", "comments"):
@@ -301,6 +303,7 @@ class FocusClock:
         penalty = min(growth_hundredths, CHEEK_GROWTH_PENALTY) if stress >= CHEEK_STRESS_LIMIT else 0
         return dict(points=points, growth=(growth_hundredths - penalty) / 100, balance=free + max(0, points - paid),
                     stress=stress, stress_limit=CHEEK_STRESS_LIMIT, growth_penalty=penalty / 100,
+                    watered_today=store.get_meta("focus_watered_day") == day,
                     free=free, pets_left=PET_DAILY_LIMIT - (pets[0] if pets else 0), streak=streak, tier=tier, fed=fed, grape=store.get_meta("focus_grape") == "1",
                     fire=review_days >= 3, reviewDays=review_days,
                     current=FRUIT_TIERS[tier],
@@ -317,6 +320,18 @@ class FocusClock:
             self.store().set_meta("focus_cheek_stress", f"{day}:{reward['stress'] + 1}")
             return self.rewards()
         return reward
+
+    def water(self):
+        reward = self.rewards()
+        if reward["watered_today"]:
+            return reward
+        store = self.store()
+        day = datetime.now(KST).date().isoformat()
+        with store.db:
+            if store.get_meta("focus_watered_day") != day:
+                store.set_meta("focus_watered_day", day, _commit=False)
+                store.set_meta("focus_cheek_stress", f"{day}:{max(0, reward['stress'] - 2)}", _commit=False)
+        return self.rewards()
 
     def pet(self):
         day = datetime.now(KST).date().isoformat()

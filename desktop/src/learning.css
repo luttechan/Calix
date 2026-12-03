@@ -497,6 +497,7 @@
   clip-path: polygon(47% 0, 53% 0, 53% 16%, 57% 16%, 57% 34%, 62% 34%, 62% 60%, 70% 60%, 70% 78%, 78% 78%, 78% 100%, 20% 100%, 20% 78%, 28% 78%, 28% 60%, 36% 60%, 36% 34%, 42% 34%, 42% 16%, 47% 16%);
 }
 .focus-orchard-tree {
+  z-index: 1;
   position: absolute;
   width: var(--tree-size);
   aspect-ratio: 8 / 9;
@@ -606,6 +607,8 @@
 .study-columns { grid-template-columns: minmax(0, 1.65fr) minmax(240px, 1fr); align-items: start; }
 .focus-timer-heading { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .focus-timer-heading h2 { font-size: 18px; text-align: start; }
+.dock-clock strong[data-hours] { font-size: 22px; }
+.focus-clock[data-hours] { font-size: clamp(36px, 5.3vw, 72px); }
 .focus-clock { font-size: clamp(46px, 7vw, 92px); font-variant-numeric: tabular-nums; line-height: 1.05; letter-spacing: -.045em; font-weight: 740; }
 .focus-mode { max-width: 100%; }
 .focus-mode button[aria-pressed=true] { background: var(--accent-soft); color: var(--accent); font-weight: 720; box-shadow: inset 0 0 0 1px var(--accent); }
@@ -655,3 +658,76 @@
 }
 .focus-alarm-option:has(:checked) { background: var(--accent-soft); }
 .focus-alarm-option input[type=checkbox] { width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; }
+
+.focus-countdown-notice {
+  position: fixed;
+  z-index: 26;
+  inset: auto 18px 18px auto;
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+}
+.focus-countdown-notice output {
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  padding: 9px 22px;
+  font-size: 23px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 720;
+}
+
+.focus-orchard-cast {
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  gap: clamp(6px, 1.6vw, 20px);
+  width: min(100%, 520px);
+  min-width: 0;
+}
+.focus-orchard-fruit { display: grid; justify-items: center; min-width: 0; }
+.focus-orchard-assistant {
+  align-self: end;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  flex: 0 0 clamp(55px, 25%, 144px);
+  min-width: 0;
+}
+.focus-orchard-assistant canvas { width: 100%; height: auto; image-rendering: pixelated; }
+.focus-orchard-assistant > span {
+  padding: 4px 8px;
+  background: #14223a;
+  border: 1px solid #536b88;
+  border-radius: 6px;
+  font-size: 11px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+.focus-assistant-picker { display: grid; gap: 6px; color: var(--muted); font-size: 12px; }
+.focus-pet-water { justify-content: center; }
+.focus-caretaking-effect {
+  --effect-color: #a3e6ed;
+  position: absolute;
+  top: 36%;
+  left: 61%;
+  width: 5px;
+  height: 5px;
+  pointer-events: none;
+  opacity: 0;
+  background: var(--effect-color);
+  box-shadow: -12px 4px var(--effect-color), 6px 12px var(--effect-color), -3px 19px var(--effect-color);
+}
+.focus-caretaking-effect[data-care="feed"] { --effect-color: #ffcb83; }
+.focus-caretaking-effect[data-care="pet"] { --effect-color: #f9a7c3; }
+.focus-caretaking-effect[data-care="cheek"] { --effect-color: #ffe6aa; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion]) .focus-caretaking-effect { animation: focus-care-pixels 620ms 220ms steps(7, end); }
+}
+@keyframes focus-care-pixels {
+  0% { opacity: 0; transform: translate(-12px,-13px); }
+  20%, 65% { opacity: 1; }
+  100% { opacity: 0; transform: translate(6px,16px); }
+}

@@ -44,3 +44,10 @@ test("Pomodoro alerts use selected thresholds once and ignore stale marks", () =
   expect(crossedFocusAlarm(35, 26, selected, new Set())).toBeUndefined();
   expect(crossedFocusAlarm(12, 0, selected, new Set())).toBeUndefined();
 });
+
+test("free focus adds hours at 60 minutes without changing the Pomodoro countdown", () => {
+  expect(timerText(3599, true)).toBe("59:59");
+  expect(timerText(3600, true)).toBe("1:00:00");
+  expect(timerText(7325, true)).toBe("2:02:05");
+  expect(timerText(3600)).toBe("60:00");
+});

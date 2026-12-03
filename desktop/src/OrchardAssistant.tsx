@@ -1,0 +1,198 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+
+export type AssistantSkin = {
+  name: string;
+  style: "twintails" | "longhair";
+  hair: string;
+  shade: string;
+  highlight: string;
+  eyes: string;
+  jacket: string;
+  accent: string;
+};
+export const cloneAssistant: AssistantSkin = {
+  name: "Cloné", style: "twintails", hair: "#f49bc3", shade: "#b65c91", highlight: "#ffd0e0",
+  eyes: "#7b67db", jacket: "#372b49", accent: "#eb81ae",
+};
+
+export type CareAction = "water" | "feed" | "pet" | "cheek";
+export type CareReaction = { action: CareAction; revision: number };
+type Pose = "idle" | "wink" | "step" | "can" | "pour" | "basket" | "offer" | "pat" | "pull" | "cheer";
+const routines: Record<CareAction, readonly [Pose, number][]> = {
+  water: [["step",120],["can",220],["pour",530],["cheer",280]],
+  feed: [["step",120],["basket",250],["offer",420],["cheer",230]],
+  pet: [["step",120],["pat",180],["wink",200],["pat",220],["cheer",230]],
+  cheek: [["step",105],["pull",350],["wink",180],["cheer",220]],
+};
+
+function paint(ctx: CanvasRenderingContext2D, skin: AssistantSkin, pose: Pose) {
+  ctx.clearRect(0, 0, 43, 43);
+  const outline = "#302339", skinColor = "#ffe2d5", collar = "#fff2ed";
+  const box = (x: number, y: number, w: number, h: number, color: string) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, w, h);
+  };
+  const rows = (y: number, spans: readonly (readonly [number, number])[], fill: string) =>
+    spans.forEach(([left, right], offset) => box(left, y + offset, right - left + 1, 1, fill));
+  const step = pose === "step";
+  const reach = ["pour", "offer", "pat", "pull"].includes(pose);
+  const twintails = skin.style === "twintails";
+  const smile = pose === "cheer" || pose === "pat" || pose === "offer";
+  const wink = pose === "wink";
+  ctx.save();
+  ctx.translate(reach ? 2 : step ? 1 : 0, pose === "cheer" ? -1 : 0);
+
+  box(8, 40, 21, 2, "#172838");
+  const side = twintails
+    ? [[3,7],[2,8],[2,8],[1,8],[1,7],[1,7],[0,7],[0,6],[1,6],[2,5]]
+    : [[6,10],[5,11],[5,11],[4,11],[4,11],[4,10],[3,11],[3,10],[2,10],[2,9],[2,9],[3,8],[4,8]];
+  const sides: readonly (readonly [number, number])[] = side.map(([l,r]) => [l + 3,r + 3]);
+  const mirrored = sides.map(([l,r]) => [38-r,38-l] as const);
+  rows(twintails ? 12 : 17, sides, skin.shade);
+  rows(twintails ? 12 : 17, mirrored, skin.shade);
+  rows(twintails ? 11 : 16, sides.slice(0,-2), skin.hair);
+  rows(twintails ? 11 : 16, mirrored.slice(0,-2), skin.hair);
+  rows(twintails ? 12 : 19, [[8,9],[7,8],[7,8],[6,7],[6,7]], skin.highlight);
+  rows(twintails ? 12 : 19, [[29,30],[30,31],[30,31],[31,32],[31,32]], skin.highlight);
+
+  rows(28, [[15,23],[13,25],[12,26],[12,26],[11,27],[11,27],[10,28],[11,27]], outline);
+  rows(29, [[16,22],[14,24],[13,25],[13,25],[12,26],[12,26]], skin.jacket);
+  box(15, 35, 3, step ? 3 : 4, skin.shade);
+  box(22, 35, 3, step ? 5 : 4, skin.shade);
+  box(step ? 12 : 13, step ? 37 : 39, 6, 2, outline);
+  box(step ? 23 : 22, 39, 6, 2, outline);
+  box(12, 34, 15, 1, skin.accent);
+  box(16, 28, 7, 3, collar);
+  if (twintails) {
+    box(15, 30, 4, 2, outline);
+    box(21, 30, 4, 2, outline);
+    box(19, 30, 2, 2, skin.accent);
+    box(24, 34, 2, 3, collar);
+    box(23, 36, 4, 2, collar);
+    box(24, 35, 1, 1, skin.accent);
+  } else {
+    box(19, 30, 2, 4, skin.accent);
+    box(18, 30, 4, 1, skin.accent);
+    box(15, 32, 2, 1, skin.shade);
+    box(23, 33, 2, 1, skin.shade);
+  }
+
+  rows(3, [
+    [16,22],[13,25],[11,27],[10,28],[9,29],[8,30],[8,30],[7,31],[7,31],[7,31],[7,31],[8,31],
+    [8,31],[8,31],[8,30],[8,30],[9,29],[9,29],[10,28],[10,28],[11,27],[13,25],[15,23],
+  ], outline);
+  rows(4, [
+    [16,22],[13,25],[11,27],[10,28],[9,29],[9,29],[8,30],[8,30],[8,30],[8,30],[9,30],[9,30],
+    [9,30],[10,29],[10,29],[11,28],[11,28],[12,27],[13,26],[15,24],[17,22],
+  ], skin.hair);
+  rows(7, [[14,23],[12,25],[11,26],[13,23],[16,21]], skin.highlight);
+  rows(14, [
+    [14,23],[13,25],[12,26],[11,27],[11,27],[11,27],[11,27],[12,27],[12,26],[13,25],[14,24],[16,22],[17,21],
+  ], skinColor);
+  rows(13, [[12,16],[11,15],[10,14],[10,13],[10,12]], skin.hair);
+  rows(11, [[17,23],[17,24],[17,25],[18,25],[18,24],[19,23],[20,23],[21,23]], skin.hair);
+  rows(12, [[26,28],[26,29],[26,29],[27,29],[27,28]], skin.hair);
+  box(12, 22, 3, 1, "#efacaf");
+  box(24, 22, 3, 1, "#efacaf");
+  box(14, 18, 4, 1, outline);
+  box(22, 18, 4, 1, outline);
+  if (wink) {
+    box(14, 20, 4, 1, outline);
+  } else {
+    box(14, 19, 3, 3, skin.eyes);
+    box(14, 19, 1, 1, collar);
+  }
+  box(23, 19, 3, 3, skin.eyes);
+  box(23, 19, 1, 1, collar);
+  box(18, 23, 3, smile ? 2 : 1, smile ? "#ad507b" : outline);
+  if (smile) box(19, 24, 1, 1, "#eea1b2");
+  if (twintails) {
+    rows(8, [[6,9],[4,10],[4,11],[5,10],[6,10],[5,8],[5,7]], outline);
+    rows(8, [[28,31],[28,33],[27,34],[28,33],[28,32],[30,33],[31,33]], outline);
+    box(5, 10, 4, 1, skin.accent);
+    box(30, 10, 4, 1, skin.accent);
+    box(25, 11, 3, 2, outline);
+    box(25, 9, 1, 2, outline);
+    box(27, 9, 1, 2, outline);
+    box(26, 12, 1, 1, collar);
+  } else {
+    rows(8, [[12,15],[12,19],[14,22],[17,24]], skin.highlight);
+  }
+
+  const armY = pose === "pat" ? 21 : pose === "pull" ? 24 : 29;
+  box(11, 29, 3, 5, skin.jacket);
+  box(11, 33, 2, 2, skinColor);
+  if (reach) {
+    box(26, armY, 7, 3, skin.jacket);
+    box(32, armY, 3, 2, collar);
+    box(34, armY, 3, 2, skinColor);
+  } else {
+    box(26, 29, 3, 5, skin.jacket);
+    box(27, 33, 2, 2, skinColor);
+  }
+  if (pose === "can" || pose === "pour") {
+    const y = pose === "pour" ? 24 : 29;
+    box(29, y, 7, 5, "#5bacc0");
+    box(30, y, 6, 1, "#a9dfda");
+    box(33, y - 2, 4, 1, "#89cdcd");
+    box(36, y + 1, 4, 2, "#78c5d4");
+    box(39, y, 2, 2, "#a9dfda");
+    if (pose === "pour") {
+      box(38, y + 4, 1, 2, "#a5ebe6");
+      box(40, y + 6, 1, 2, "#a5ebe6");
+      box(38, y + 9, 1, 2, "#75c3d4");
+    }
+  }
+  if (pose === "basket" || pose === "offer") {
+    const x = pose === "offer" ? 32 : 28;
+    box(x, 30, 8, 4, "#b67f60");
+    box(x + 1, 29, 7, 2, "#e6b17b");
+    box(x + 2, 27, 4, 3, "#e56982");
+    box(x + 3, 26, 2, 1, "#82bc76");
+  }
+  if (pose === "pat") {
+    box(35, 17, 2, 1, "#f3a3bc");
+    box(38, 15, 2, 2, "#f3a3bc");
+  }
+  if (pose === "pull") {
+    box(37, 24, 1, 2, "#ffd78e");
+    box(39, 23, 2, 1, "#ffd78e");
+  }
+  if (pose === "cheer") {
+    box(33, 10, 1, 5, "#ffdb9e");
+    box(31, 12, 5, 1, "#ffdb9e");
+  }
+  ctx.restore();
+}
+
+export function OrchardAssistant({ skin, reaction }: { skin: AssistantSkin; reaction?: CareReaction }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [pose, setPose] = useState<Pose>("idle");
+  useEffect(() => {
+    if (!reaction) return;
+    const reduced = document.documentElement.hasAttribute("data-reduce-motion")
+      || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const frames = routines[reaction.action];
+    if (reduced) {
+      setPose(frames[frames.length - 2][0]);
+      const stop = setTimeout(() => setPose("idle"), 420);
+      return () => clearTimeout(stop);
+    }
+    let delay = 0;
+    const timers = frames.map(([frame, duration]) => {
+      const timer = setTimeout(() => setPose(frame), delay);
+      delay += duration;
+      return timer;
+    });
+    timers.push(setTimeout(() => setPose("idle"), delay));
+    return () => timers.forEach(clearTimeout);
+  }, [reaction]);
+  useLayoutEffect(() => {
+    const ctx = canvas.current?.getContext("2d");
+    if (ctx) paint(ctx, skin, pose);
+  }, [skin, pose]);
+  return <div className="focus-orchard-assistant" data-pose={pose}>
+    <canvas ref={canvas} width={43} height={43} role="img" aria-label={skin.name} />
+    <span>{skin.name}</span>
+  </div>;
+}

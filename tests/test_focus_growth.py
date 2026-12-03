@@ -63,6 +63,22 @@ def test_cheek_stress_only_reduces_daily_growth_and_does_not_spend_points(clock,
     assert restarted.rewards()["stress"] == 0
 
 
+def test_water_relaxes_stress_once_per_korean_day(clock, monkeypatch):
+    timer, time, _ = clock
+    monkeypatch.setattr(focus, "randbelow", lambda _: 1)
+    timer.feed()
+    for _ in range(focus.CHEEK_STRESS_LIMIT):
+        timer.stretch_cheek()
+    before = timer.rewards()
+    assert before["growth_penalty"] == 0.25 and not before["watered_today"]
+    after = timer.command({"action": "water"})
+    assert after["watered_today"] and after["stress"] == before["stress"] - 2
+    assert after["growth_penalty"] == 0 and after["balance"] == before["balance"]
+    assert timer.water()["stress"] == after["stress"]
+    time.actual += timedelta(days=1)
+    assert not timer.rewards()["watered_today"]
+
+
 def test_food_only_growth_and_free_daily_points(clock, monkeypatch):
     timer, time, store = clock
     monkeypatch.setattr(focus, "randbelow", lambda _: 0)
