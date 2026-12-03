@@ -454,11 +454,40 @@ def reconcile(api, offer):
                     row["due"] = prior["due"]
                 if prior.get("done") is True:
                     row["done"] = True
-        if len(json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")).encode()) > LIMIT - 1024:
+        # Reserve enough space for either avatar before committing record changes.
+        share_avatar = type(offer.get("avatarVersion")) is int and offer["avatarVersion"] == 1
+        reserve = 400_032 if share_avatar else 0
+        if len(json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")).encode()) > LIMIT - 1024 - reserve:
             raise ValueError("동기화 용량 한도를 초과했습니다.")
     api.holidays.reload()
     snapshot["nickname"] = sync_nickname(api, offer.get("nickname"), conflicts)
+    if share_avatar:
+        snapshot["avatar"] = sync_avatar(api, offer.get("avatar"), conflicts)
     return snapshot
+
+
+def sync_avatar(api, change, conflicts):
+    from .avatar import validate_avatar
+    from .preferences import write_settings
+
+    current = api.settings.get("avatar", "")
+    if change is None:
+        return current
+    expected = "photo:" + sha256(current.encode()).hexdigest() if current else ""
+    try:
+        if not isinstance(change, dict):
+            raise ValueError()
+        value = validate_avatar(change.get("value"))
+        if value == current:
+            return current
+        if change.get("base") != expected and not (change.get("base") is None and not current):
+            raise ValueError()
+        write_settings(api.settings_path, dict(api.settings, avatar=value))
+    except (ValueError, OSError):
+        conflicts.append("profile/avatar")
+        return current
+    api.settings["avatar"] = value
+    return value
 
 
 def import_school(store, incoming, *, bases=None, conflicts=None):
