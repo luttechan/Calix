@@ -171,6 +171,35 @@ function paint(ctx: CanvasRenderingContext2D, skin: AssistantSkin, pose: Pose) {
 
 const SPRITE_WIDTH = 38;
 const SPRITE_HEIGHT = 48;
+// Both characters use the same orchard shadows, with room for pink hair and red accents.
+const orchardColors = [
+  [25, 31, 47], [36, 39, 56], [49, 48, 67], [62, 55, 74], [76, 64, 83],
+  [93, 74, 94], [115, 89, 108], [140, 107, 121], [169, 133, 143], [200, 164, 166],
+  [218, 181, 179], [234, 199, 192], [246, 217, 207], [255, 234, 220], [255, 245, 232],
+  [94, 52, 80], [124, 62, 95], [152, 75, 111], [174, 94, 126], [202, 117, 145],
+  [222, 139, 162], [239, 165, 182], [250, 191, 199], [252, 212, 213],
+  [107, 49, 65], [143, 57, 74], [178, 67, 88], [202, 84, 103], [223, 110, 122],
+  [243, 139, 147], [245, 164, 164], [250, 187, 179],
+  [74, 64, 108], [94, 82, 141], [120, 103, 171], [151, 129, 197], [180, 164, 218],
+  [78, 102, 130], [104, 137, 157], [134, 169, 175], [171, 199, 196],
+  [83, 112, 94], [111, 143, 112], [150, 166, 126],
+  [170, 114, 80], [206, 149, 97], [232, 181, 119], [244, 209, 150],
+] as const;
+
+function orchardColor(red: number, green: number, blue: number) {
+  let result: (typeof orchardColors)[number] = orchardColors[0];
+  let nearest = Infinity;
+  for (const color of orchardColors) {
+    const distance = 0.29 * (red - color[0]) ** 2
+      + 0.5 * (green - color[1]) ** 2 + 0.21 * (blue - color[2]) ** 2;
+    if (distance < nearest) {
+      result = color;
+      nearest = distance;
+    }
+  }
+  return result;
+}
+
 const framesByAtlas = new WeakMap<HTMLImageElement, Map<Pose, ImageData>>();
 
 function spriteFrame(image: HTMLImageElement, pose: Pose) {
@@ -216,14 +245,18 @@ function spriteFrame(image: HTMLImageElement, pose: Pose) {
         + (y > 0 ? opaque[index - SPRITE_WIDTH] : 0)
         + (y + 1 < SPRITE_HEIGHT ? opaque[index + SPRITE_WIDTH] : 0);
       pixels[offset + 3] = opaque[index] && neighbors >= 2 ? 255 : 0;
-      for (let channel = 0; channel < 3; channel++) {
+      if (!pixels[offset + 3]) continue;
+      const value = (channel: number) => {
         const color = offset + channel;
         const center = original[color];
-        const detail = neighbors === 4
-          ? center - (original[color - 4] + original[color + 4] + original[color - rowStride] + original[color + rowStride]) / 4
-          : 0;
-        pixels[color] = Math.round((center + detail * 0.66) / 8) * 8;
-      }
+        if (neighbors !== 4) return center;
+        const adjacent = (original[color - 4] + original[color + 4] + original[color - rowStride] + original[color + rowStride]) / 4;
+        return Math.min(255, Math.max(0, center + (center - adjacent) * 0.4));
+      };
+      const [red, green, blue] = orchardColor(value(0), value(1), value(2));
+      pixels[offset] = red;
+      pixels[offset + 1] = green;
+      pixels[offset + 2] = blue;
     }
   }
   frames.set(pose, frame);
