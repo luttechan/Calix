@@ -455,9 +455,10 @@
   position: relative;
   overflow: hidden;
   min-height: min(65dvh, 580px);
-  align-content: center;
+  align-content: end;
   justify-items: center;
-  padding: 24px 14px;
+  padding: 18px 14px clamp(48px, 16vh, 135px);
+  --orchard-pixel: clamp(2.25px, .44vw, 5px);
   border: 1px solid #5a688a;
   border-radius: 13px;
   background: linear-gradient(#172b4c 4%, #456f7a 60%, #234e47 60%, #183b43 100%);
@@ -548,7 +549,7 @@
 .focus-pixel-fruit {
   display: block;
   image-rendering: pixelated;
-  width: min(320px, 52vw);
+  width: calc(40 * var(--orchard-pixel));
   max-width: 100%;
   height: auto;
   aspect-ratio: 5 / 4;
@@ -566,7 +567,7 @@
 .focus-game-levels h3 { color: var(--ink); margin: 0 0 8px; font-size: 13px; }
 @media (max-width: 680px) {
   .focus-game-grid { min-height: 0; grid-template-columns: minmax(0, 1fr); }
-  .focus-game-field { min-height: min(42dvh, 360px); }
+  .focus-game-field { min-height: min(48dvh, 370px); padding-bottom: clamp(24px, 8vh, 52px); }
 }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-reduce-motion]) .focus-game-field .focus-pet-figure { animation: focus-pixel-arrive 330ms steps(6, end); }
@@ -682,20 +683,41 @@
   display: flex;
   align-items: end;
   justify-content: center;
-  gap: clamp(6px, 1.6vw, 20px);
-  width: min(100%, 520px);
+  gap: calc(2 * var(--orchard-pixel));
+  max-width: 100%;
   min-width: 0;
 }
-.focus-orchard-fruit { display: grid; justify-items: center; min-width: 0; }
+.focus-orchard-fruit,
 .focus-orchard-assistant {
-  align-self: end;
+  position: relative;
   display: grid;
+  grid-template-rows: auto 32px;
+  align-items: end;
   justify-items: center;
-  gap: 3px;
-  flex: 0 0 clamp(65px, 33%, 175px);
   min-width: 0;
 }
-.focus-orchard-assistant canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+.focus-orchard-assistant {
+  flex: 0 1 calc(38 * var(--orchard-pixel));
+}
+.focus-orchard-assistant::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  bottom: 32px;
+  left: 50%;
+  width: calc(16 * var(--orchard-pixel));
+  height: calc(3 * var(--orchard-pixel));
+  transform: translateX(-50%);
+  background: #182d37;
+  clip-path: polygon(14% 0,86% 0,86% 30%,100% 30%,100% 70%,86% 70%,86% 100%,14% 100%,14% 70%,0 70%,0 30%,14% 30%);
+}
+.focus-orchard-assistant canvas {
+  display: block;
+  width: calc(38 * var(--orchard-pixel));
+  max-width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}
 .focus-orchard-assistant > span {
   padding: 4px 8px;
   background: #14223a;

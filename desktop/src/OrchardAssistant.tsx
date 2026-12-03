@@ -210,26 +210,30 @@ export function OrchardAssistant({ skin, artwork, reaction }: {
   useLayoutEffect(() => {
     const ctx = canvas.current?.getContext("2d");
     if (!ctx) return;
-    ctx.clearRect(0, 0, 180, 256);
-    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, 38, 48);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
     if (atlas && atlas.source === source) {
       const cell = poseCells[pose];
       const column = cell % 5;
       const left = Math.floor(column * atlas.image.width / 5);
       const right = Math.floor((column + 1) * atlas.image.width / 5);
-      const height = atlas.image.height / 2;
-      const top = cell < 5 ? 0 : height;
-      ctx.drawImage(atlas.image, left, top, right - left, height, 13, 0, (right - left) / 2, 256);
+      const rowHeight = atlas.image.height / 2;
+      const top = cell < 5 ? 0 : rowHeight;
+      // Align the feet with the orchard ground before scaling the game pixels.
+      const visibleHeight = rowHeight - 19;
+      const width = (right - left) * 48 / visibleHeight;
+      ctx.drawImage(atlas.image, left, top, right - left, visibleHeight, (38 - width) / 2, 0, width, 48);
     } else {
       ctx.save();
-      ctx.translate(4, 80);
-      ctx.scale(4, 4);
+      ctx.translate(0, 8);
+      ctx.scale(0.88, 0.94);
       paint(ctx, skin, pose);
       ctx.restore();
     }
   }, [skin, pose, atlas, source]);
   return <div className="focus-orchard-assistant" data-pose={pose} data-atlas={atlas && atlas.source === source ? "ready" : undefined}>
-    <canvas ref={canvas} width={180} height={256} role="img" aria-label={skin.name} />
+    <canvas ref={canvas} width={38} height={48} role="img" aria-label={skin.name} />
     <span>{skin.name}</span>
   </div>;
 }
