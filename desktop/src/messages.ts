@@ -721,6 +721,8 @@ export const messages: Readonly<Record<string, readonly [string, string]>> = {
   "영원성": ["Eternity made manifest.", "形を得た永遠"],
   "캘릭스": ["Calix", "カリクス"],
   "영원의 성배": ["The chalice of eternity.", "永遠の聖杯"],
+  "최종화": ["Final Episode", "最終話"],
+  "별이 된 발자국": ["Footsteps Among the Stars", "星になった足跡"],
   "오늘 긴급 마감 알림 보지 않기": ["Mute urgent reminders for today", "今日の緊急通知をオフにする"],
   "오늘 일반 마감 알림 보지 않기": ["Mute general reminders for today", "今日の通常通知をオフにする"],
   "알림 설정을 저장하지 못했습니다.": ["Couldn't save the reminder setting.", "通知設定を保存できませんでした。"],

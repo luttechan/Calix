@@ -109,6 +109,19 @@ const journeyLandmarks = new Set([0, SOYO_TIER, LOTUS_TIER, CALIX_TIER - 1]);
 function CalixFinale() {
   return <div className="focus-finale">
     <div className="focus-finale-sky" aria-hidden="true" />
+    <div className="focus-finale-memories" aria-hidden="true">
+      {[0, SOYO_TIER, LOTUS_TIER, CALIX_TIER - 1].map((tier, index) =>
+        <div key={tier} className="focus-finale-memory" data-shot={index}
+          style={{ "--shot-start": `${0.17 + index * 0.82}s` } as CSSProperties}>
+          <PixelFruit tier={tier} grape={false} name={t(produce[tier])} fire={false} />
+        </div>
+      )}
+    </div>
+    <div className="focus-finale-letterbox" aria-hidden="true" />
+    <div className="focus-finale-episode" aria-hidden="true">
+      <span>{t("최종화")}</span>
+      <strong>{t("별이 된 발자국")}</strong>
+    </div>
     <div className="focus-finale-trail" aria-hidden="true">
       <div className="focus-finale-connection"><span style={{ clipPath: `polygon(${journeyRibbon})` }} /></div>
       {journeyPath.map((height, index) => <div key={index} className="focus-finale-star"
@@ -118,7 +131,11 @@ function CalixFinale() {
       </div>)}
     </div>
     <div className="focus-finale-end">
-      <div className="focus-finale-orbit" aria-hidden="true" />
+      <div className="focus-finale-orbit" aria-hidden="true">
+        {Array.from({ length: 12 }, (_, index) => <i key={index}
+          style={{ rotate: `${index * 30}deg` }} />)}
+      </div>
+      <span className="focus-finale-ray" aria-hidden="true" />
       <div className="focus-finale-chalice" aria-hidden="true">
         <PixelFruit tier={CALIX_TIER} grape={false} name={t(produce[CALIX_TIER])} fire={false} />
       </div>
