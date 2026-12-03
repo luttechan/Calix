@@ -11,7 +11,11 @@ DEFAULT_COMMENTS = dict(heading="집중 타이머", focus_end="집중 종료", b
 PET_DAILY_LIMIT = 3
 CHEEK_STRESS_LIMIT = 6
 CHEEK_GROWTH_PENALTY = 25
-FRUIT_TIERS = (0, 14, 42, 90, 150, 240, 420, 730, 900, 1090, 1300, 1540, 1810, 2120, 2470, 2860, 3280, 3730, 4210, 4800)
+FRUIT_TIERS = (
+    0, 24, 70, 150, 276, 450, 620, 730,
+    2_100, 4_400, 7_700, 12_000, 17_300, 23_600,
+    30_900, 39_200, 48_500, 58_800, 70_100, 82_690,
+)
 
 
 def validate_comments(value):

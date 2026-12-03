@@ -88,12 +88,12 @@ def test_food_only_growth_and_free_daily_points(clock, monkeypatch):
         timer.feed()
     assert focus.FocusClock(lambda: store).rewards()["grape"] is True
 
-    for _ in range(6):
+    for _ in range(11):
         time.actual += timedelta(days=1)
         assert timer.rewards()["free"] == 1
         result = timer.feed()
-    assert (result["tier"], result["points"], result["growth"], result["balance"]) == (1, 0, 14, 0)
-    for _ in range(358):
+    assert (result["tier"], result["points"], result["growth"], result["balance"]) == (1, 0, 24, 0)
+    for _ in range(353):
         time.actual += timedelta(days=1)
         result = timer.feed()
     assert (result["tier"], result["points"], result["growth"], result["fed"]) == (7, 0, 730, 365)
@@ -107,7 +107,7 @@ def test_focus_only_growth_review_and_spending(clock):
             store.db.execute("INSERT INTO focus_sessions VALUES (?,?,?)", (str(i), day, 1200))
             store.db.execute("INSERT INTO focus_activities VALUES (?,?,?)", (str(i), "Final exam", 1))
     before = timer.rewards()
-    assert before["tier"] == 1 and before["fed"] == 0 and before["fire"]
+    assert before["tier"] == 0 and before["fed"] == 0 and before["fire"]
     assert timer.feed()["balance"] == 14
     assert timer.feed()["balance"] == 13
 
@@ -142,7 +142,27 @@ def test_growth_levels_use_cumulative_score(clock):
         result = timer.rewards()
         assert result["growth"] == points and result["tier"] == index
         assert result["current"] == points
-    assert result["growth"] == 4800 and result["next"] is None
+    assert result["growth"] == 82_690 and result["next"] is None
+
+
+def test_ten_hours_daily_reaches_lotus_on_day_ten_and_calix_on_day_365(clock):
+    timer, time, store = clock
+    checkpoints = {
+        1: (197, 3),
+        9: (1_881, 7),
+        10: (2_105, 8),
+        364: (82_463, 18),
+        365: (82_690, 19),
+    }
+    for day_number in range(1, 366):
+        day = time.actual.date().isoformat()
+        with store.db:
+            store.db.execute("INSERT INTO focus_sessions VALUES (?,?,?)", (day, day, 36_000))
+            store.db.execute("INSERT INTO focus_feeding VALUES (?,?,?)", (day, 1, 60))
+        if day_number in checkpoints:
+            rewards = timer.rewards()
+            assert (rewards["growth"], rewards["tier"]) == checkpoints[day_number]
+        time.actual += timedelta(days=1)
 
 
 def test_sustained_focus_and_streak_multiply_growth(clock):

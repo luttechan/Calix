@@ -314,12 +314,16 @@ function FocusPet({ reward, onFeed, onPet, onWater, onStretch }: {
     {bite !== undefined && bite === reward?.fed && <span key={bite} className="focus-pet-bite" aria-hidden="true">{food}</span>}
   </div>;
 
+  const growthFormat = new Intl.NumberFormat(locale(), { maximumFractionDigits: 2 });
   const progress = reward && <div className="focus-level">
     <div className="focus-level-readout">
       <strong>{nextName ? t("다음 레벨, {0}", [t(nextName)]) : t("최종 단계")}</strong>
-      {nextName && <span aria-live="polite">{t("성장 {0} 남음", [new Intl.NumberFormat(locale(), { maximumFractionDigits: 2 }).format(remaining)])}</span>}
+      {nextName && <span aria-live="polite">{t("성장 {0} 남음", [growthFormat.format(remaining)])}</span>}
     </div>
     <progress aria-label={t("성장 단계")} max={1} value={levelProgress} />
+    <div className="focus-level-readout">
+      <span>{t("누적 성장 {0} / {1}", [growthFormat.format(reward.growth), growthFormat.format(nextThreshold ?? reward.current ?? 0)])}</span>
+    </div>
   </div>;
 
   const stageList = <>
