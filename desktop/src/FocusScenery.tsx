@@ -2,21 +2,27 @@ import { useEffect, useRef } from "react";
 
 export const focusScenes = [
   { id: "orchard", days: 1, name: "과수원", tint: "#498677" },
-  { id: "city", days: 7, name: "별밤 도시", tint: "#8971ac" },
+  { id: "city", days: 7, name: "별빛 도시", tint: "#8971ac" },
+  { id: "commute", days: 14, name: "비 오는 통학길", tint: "#759aca" },
   { id: "river", days: 30, name: "달빛 강", tint: "#499ad0" },
-  { id: "forest", days: 90, name: "수정 숲", tint: "#54ae9b" },
-  { id: "islands", days: 180, name: "구름 위 정원", tint: "#d394a7" },
-  { id: "heaven", days: 365, name: "별의 바다", tint: "#a888d8" },
+  { id: "exam", days: 60, name: "기말 전날의 강의실", tint: "#cdac73" },
+  { id: "overlook", days: 90, name: "소요산에서 내려다본 마을", tint: "#54ae9b" },
+  { id: "library", days: 180, name: "해진 도서관", tint: "#d69d70" },
+  { id: "lastclass", days: 240, name: "마지막 수업 뒤", tint: "#d68c9f" },
+  { id: "temple", days: 365, name: "성배의 신전", tint: "#d8c38a" },
 ] as const;
 export type FocusScene = typeof focusScenes[number]["id"];
 
 const palettes = {
   orchard: ["#172b4c", "#76ab9c", "#234650", "#34675b", "#f1dba0"],
   city: ["#11182f", "#5f4f72", "#232944", "#323851", "#ffe1a2"],
+  commute: ["#111a34", "#577393", "#293d60", "#315271", "#c5e8ff"],
   river: ["#141e45", "#6ba4be", "#263c67", "#355776", "#cbf4fa"],
-  forest: ["#102942", "#438475", "#214b5a", "#2d635e", "#a4f6e3"],
-  islands: ["#35335b", "#dab0b9", "#554d79", "#936e94", "#ffe2c2"],
-  heaven: ["#100d2c", "#735d93", "#2e2857", "#50457e", "#f5d9ff"],
+  exam: ["#282d43", "#6b6679", "#343346", "#856b56", "#f0d18e"],
+  overlook: ["#112643", "#72838a", "#2d4659", "#333f55", "#ffda9a"],
+  library: ["#251829", "#684153", "#2f2339", "#7f4f44", "#ffd99e"],
+  lastclass: ["#392a52", "#d47778", "#644367", "#99616e", "#ffd3a1"],
+  temple: ["#131027", "#514875", "#28314d", "#78839d", "#ffe7b0"],
 } as const;
 
 export function FocusScenery({ scene }: { scene: FocusScene }) {
@@ -45,7 +51,7 @@ export function FocusScenery({ scene }: { scene: FocusScene }) {
     }
     ctx.globalAlpha = 1;
     ctx.beginPath();
-    ctx.arc(275, 55, scene === "heaven" ? 22 : 11, 0, Math.PI * 2);
+    ctx.arc(275, 55, scene === "temple" ? 22 : 11, 0, Math.PI * 2);
     ctx.fill();
 
     if (scene === "city") {
@@ -72,28 +78,13 @@ export function FocusScenery({ scene }: { scene: FocusScene }) {
       }
     }
 
-    if (scene === "islands" || scene === "forest" || scene === "orchard") {
-      for (let i = 0; i < 10; i++) {
-        const x = Math.floor(random() * width);
-        const y = 86 + Math.floor(random() * 58);
-        const size = 9 + Math.floor(random() * 19);
+    if (scene === "orchard") {
+      for (let x = 30; x < width; x += 48) {
         ctx.fillStyle = foreground;
-        if (scene === "islands") {
-          for (let depth = 0; depth < size; depth++) {
-            const span = Math.ceil(size * (1 - depth / size));
-            ctx.fillRect(x - span, y + depth, span * 2, 1);
-          }
-          ctx.fillStyle = light;
-          ctx.fillRect(x - size, y, size * 2, 2);
-        } else {
-          for (let layer = 0; layer < 4; layer++) {
-            const spread = 3 + layer * 3;
-            ctx.fillRect(x - spread, y - size + layer * 5, spread * 2, 5);
-          }
-          ctx.fillRect(x - 1, y - size + 18, 3, 12);
-          ctx.fillStyle = light;
-          ctx.fillRect(x + 4, y - size + 10, 2, 3);
-        }
+        ctx.fillRect(x - 12, 108, 24, 26);
+        ctx.fillRect(x - 3, 127, 6, 17);
+        ctx.fillStyle = light;
+        ctx.fillRect(x + 4, 113, 2, 2);
       }
     }
     ctx.fillStyle = night;
@@ -107,6 +98,190 @@ export function FocusScenery({ scene }: { scene: FocusScene }) {
       ctx.fillRect(x, y, 1 + Math.floor(random() * 12), 1);
     }
     ctx.globalAlpha = 1;
+
+    if (scene === "overlook") {
+      // Lanterns follow the valley roads. The foreground is the lookout.
+      ctx.fillStyle = "#273e50";
+      ctx.fillRect(0, 143, width, 29);
+      for (let i = 0; i < 86; i++) {
+        const x = 14 + Math.floor(random() * 358);
+        const y = 129 + Math.floor(random() * 37);
+        const span = 3 + i % 4;
+        ctx.fillStyle = i % 2 ? "#394b60" : "#664e54";
+        ctx.fillRect(x - 1, y - 2, span + 2, 2);
+        ctx.fillRect(x, y, span, 3);
+        ctx.fillStyle = light;
+        ctx.fillRect(x + 1, y + 1, 1, 1);
+      }
+      ctx.fillStyle = "#1b2637";
+      ctx.beginPath();
+      ctx.moveTo(0, 181);
+      ctx.lineTo(113, 164);
+      ctx.lineTo(261, 169);
+      ctx.lineTo(width, 187);
+      ctx.lineTo(width, height);
+      ctx.lineTo(0, height);
+      ctx.fill();
+      ctx.fillStyle = "#7f7482";
+      ctx.fillRect(54, 166, 276, 3);
+      for (let x = 59; x <= 324; x += 29) ctx.fillRect(x, 169, 3, 12);
+    }
+
+    if (scene === "library") {
+      ctx.fillStyle = "#271c2a";
+      ctx.fillRect(0, 0, width, height);
+      for (const x of [0, 48, 264, 312, 360]) {
+        ctx.fillStyle = "#805b59";
+        ctx.fillRect(x + 2, 20, 44, 125);
+        ctx.fillStyle = "#342334";
+        ctx.fillRect(x + 5, 24, 38, 118);
+        for (const y of [49, 77, 105, 133]) {
+          for (let offset = 5; offset < 40; offset += 4) {
+            const size = 7 + Math.floor(random() * 13);
+            ctx.fillStyle = ["#ad785c", "#866c82", "#63777a", "#c59264"][Math.floor(random() * 4)];
+            ctx.fillRect(x + offset, y - size, 3, size);
+          }
+          ctx.fillStyle = "#977065";
+          ctx.fillRect(x + 3, y, 42, 2);
+        }
+      }
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(192, 67, 50, Math.PI, 0);
+      ctx.lineTo(242, 137);
+      ctx.lineTo(142, 137);
+      ctx.closePath();
+      ctx.clip();
+      const sunset = ctx.createLinearGradient(0, 18, 0, 137);
+      sunset.addColorStop(0, "#574a83");
+      sunset.addColorStop(.78, "#d48877");
+      sunset.addColorStop(1, "#ffca8d");
+      ctx.fillStyle = sunset;
+      ctx.fillRect(141, 16, 102, 122);
+      ctx.fillStyle = "#574661";
+      ctx.fillRect(190, 15, 4, 124);
+      ctx.fillRect(140, 95, 105, 3);
+      ctx.restore();
+      ctx.fillStyle = "#46303d";
+      ctx.fillRect(0, 151, width, height - 151);
+      for (let y = 160; y < 216; y += 11) {
+        ctx.fillStyle = "#68483f";
+        ctx.fillRect(0, y, width, 1);
+      }
+      ctx.fillStyle = "#5e4052";
+      ctx.fillRect(116, 155, 152, 31);
+      ctx.fillStyle = "#bf8e6d";
+      ctx.fillRect(116, 155, 152, 3);
+      for (const x of [128, 253]) {
+        ctx.fillStyle = "#f2ca86";
+        ctx.fillRect(x, 144, 4, 10);
+        ctx.fillRect(x - 3, 146, 10, 4);
+      }
+    }
+
+    if (scene === "temple") {
+      // Concentric arches frame the carved cup above the sanctuary.
+      for (const [radius, color] of [[119, "#393451"], [97, "#595473"], [75, "#77718c"]] as const) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.moveTo(192 - radius, 153);
+        ctx.lineTo(192 - radius, 113);
+        ctx.arc(192, 113, radius, Math.PI, 0);
+        ctx.lineTo(192 + radius, 153);
+        ctx.stroke();
+      }
+      for (const x of [48, 96, 280, 328]) {
+        ctx.fillStyle = "#747b94";
+        ctx.fillRect(x, 66, 8, 92);
+        ctx.fillStyle = "#b5a7a5";
+        ctx.fillRect(x + 1, 66, 2, 92);
+        ctx.fillRect(x - 3, 61, 14, 5);
+        ctx.fillRect(x - 3, 154, 14, 4);
+      }
+      ctx.fillStyle = "#2d3049";
+      ctx.fillRect(0, 158, width, 58);
+      for (let step = 0; step < 7; step++) {
+        const half = 63 + step * 14;
+        ctx.fillStyle = step % 2 ? "#555772" : "#494b67";
+        ctx.fillRect(192 - half, 154 + step * 8, half * 2, 8);
+      }
+      ctx.fillStyle = light;
+      ctx.fillRect(182, 79, 20, 3);
+      ctx.fillRect(184, 82, 16, 5);
+      ctx.fillRect(187, 87, 10, 3);
+      ctx.fillRect(191, 90, 2, 9);
+      ctx.fillRect(186, 99, 12, 2);
+    }
+
+    if (scene === "commute") {
+      ctx.fillStyle = "#253750";
+      ctx.fillRect(93, 103, 196, 46);
+      ctx.fillStyle = "#526b83";
+      ctx.fillRect(90, 99, 202, 5);
+      ctx.fillStyle = "#7f9ba8";
+      ctx.fillRect(123, 103, 3, 45);
+      ctx.fillRect(251, 103, 3, 45);
+      ctx.fillRect(157, 133, 70, 3);
+      ctx.fillStyle = "#fee6a9";
+      ctx.fillRect(174, 113, 38, 6);
+      ctx.strokeStyle = "#c5e8ff80";
+      for (let i = 0; i < 120; i++) {
+        const x = Math.floor(random() * width);
+        const y = Math.floor(random() * height);
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - 2, y + 5);
+        ctx.stroke();
+      }
+    }
+
+    if (scene === "exam") {
+      ctx.fillStyle = "#333145";
+      ctx.fillRect(0, 0, width, height);
+      ctx.fillStyle = "#605568";
+      ctx.fillRect(41, 32, 80, 82);
+      ctx.fillStyle = "#8d7478";
+      ctx.fillRect(46, 37, 70, 72);
+      ctx.fillStyle = "#323e45";
+      ctx.fillRect(142, 39, 122, 59);
+      ctx.fillStyle = "#beb0a8";
+      ctx.fillRect(153, 82, 98, 1);
+      for (const y of [121, 151, 181]) {
+        for (const x of [58, 142, 226, 310]) {
+          ctx.fillStyle = "#82645c";
+          ctx.fillRect(x, y, 57, 12);
+          ctx.fillStyle = "#af8f6e";
+          ctx.fillRect(x, y, 57, 2);
+          ctx.fillStyle = "#4d4151";
+          ctx.fillRect(x + 6, y + 12, 3, 13);
+          ctx.fillRect(x + 48, y + 12, 3, 13);
+        }
+      }
+      ctx.fillStyle = "#edd2a6";
+      ctx.fillRect(236, 119, 13, 3);
+      ctx.fillRect(238, 117, 10, 2);
+    }
+
+    if (scene === "lastclass") {
+      ctx.fillStyle = "#54415f";
+      ctx.fillRect(0, 132, width, 84);
+      for (let x = 33; x < width; x += 53) {
+        ctx.fillStyle = "#40344e";
+        ctx.fillRect(x, 29, 7, 123);
+        ctx.fillStyle = "#8f5e71";
+        ctx.fillRect(x + 7, 31, 3, 121);
+      }
+      ctx.fillStyle = "#d88482";
+      ctx.fillRect(0, 129, width, 3);
+      for (let i = 0; i < 9; i++) {
+        const edge = Math.floor(i * 12);
+        ctx.fillStyle = i % 2 ? "#8c5d73" : "#76536e";
+        ctx.fillRect(122 - edge, 145 + i * 8, 138 + edge * 2, 7);
+      }
+      ctx.fillStyle = "#ffe3ae";
+      ctx.fillRect(181, 122, 22, 5);
+    }
   }, [scene]);
   return <canvas ref={canvas} width={384} height={216} className="focus-scene-canvas" aria-hidden="true" />;
 }
