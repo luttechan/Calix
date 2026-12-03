@@ -1,3 +1,4 @@
+import { calixCredit } from "./calixCredit";
 import { createPortal } from "react-dom";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -106,6 +107,48 @@ const journeyRibbon = [
   ...journeyPath.map((height, index) => `${journeyX(index)}% ${height + 0.7}%`).reverse(),
 ].join(", ");
 
+function CalixEnding({ onClose }: { onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const [showCredits, setShowCredits] = useState(false);
+
+  useEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    const timeout = setTimeout(() => setShowCredits(true), CALIX_REVEAL_MS);
+    return () => {
+      clearTimeout(timeout);
+      element?.close();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (showCredits) closeButton.current?.focus();
+  }, [showCredits]);
+
+  return <dialog className="focus-ending" ref={dialog} aria-label="Calix"
+    onCancel={event => {
+      event.preventDefault();
+      if (showCredits) onClose();
+    }}>
+    {showCredits ? <div className="focus-ending-credits" lang="en">
+      <img src="/assets/icons/calix.svg" alt="" />
+      <h2>Thank you for using Calix.</h2>
+      <p>{calixCredit.developer} / {calixCredit.studio}</p>
+      <section aria-labelledby="focus-ending-thanks">
+        <h3 id="focus-ending-thanks">Special Thanks</h3>
+        <dl>
+          {calixCredit.thanks.map(({ role, name, lang }) => <div key={role}>
+            <dt lang={lang}>{role}</dt>
+            <dd>{name}</dd>
+          </div>)}
+        </dl>
+      </section>
+      <button type="button" ref={closeButton} onClick={onClose}>Close</button>
+    </div> : <CalixFinale />}
+  </dialog>;
+}
+
 function CalixFinale() {
   return <div className="focus-finale">
     <ChaliceLandscape />
@@ -193,8 +236,8 @@ function FocusPet({ reward, onFeed, onPet, onWater, onStretch }: {
     previousTier.current = tier;
   }, [tier]);
   useEffect(() => {
-    if (!reveal) return;
-    const timeout = setTimeout(() => setReveal(null), reveal === "calix" ? CALIX_REVEAL_MS : SUMMIT_REVEAL_MS);
+    if (reveal !== "summit") return;
+    const timeout = setTimeout(() => setReveal(null), SUMMIT_REVEAL_MS);
     return () => clearTimeout(timeout);
   }, [reveal]);
   const stretching = useRef(false);
@@ -334,7 +377,7 @@ function FocusPet({ reward, onFeed, onPet, onWater, onStretch }: {
   </div>;
 
   return <div className="focus-pet">
-    {reveal === "calix" && createPortal(<CalixFinale />, document.body)}
+    {reveal === "calix" && createPortal(<CalixEnding onClose={() => setReveal(null)} />, document.body)}
     {reveal === "summit" && createPortal(<div className="focus-summit-scene">
       <div className="focus-summit-landscape" aria-hidden="true">
         <span className="focus-summit-stars" />

@@ -1,3 +1,4 @@
+import { calixCredit } from "./calixCredit";
 import {
   createContext,
   useContext,
@@ -1270,32 +1271,17 @@ export function App() {
               src="/assets/lutein-studio.png"
               alt=""
             />
-            <h2>Lutein Studio</h2>
+            <h2>{calixCredit.studio}</h2>
             <p>Calix {appVersion}</p>
           </div>
           <div className="credit-developer">
             <img src="/assets/profile-avatar.png" alt="" />
-            <span>Lutté Laurent</span>
+            <span>{calixCredit.developer}</span>
           </div>
           <section className="credit-thanks" aria-labelledby="credit-thanks-title">
             <h3 id="credit-thanks-title" lang="en">Special Thanks</h3>
             <dl>
-              <div>
-                <dt lang="en">Aurora QA</dt>
-                <dd lang="en">YELIN CHAE</dd>
-              </div>
-              <div>
-                <dt lang="ja">日本語監修</dt>
-                <dd>Runo</dd>
-              </div>
-              <div>
-                <dt lang="en">Calix Vesper Android Development Support</dt>
-                <dd lang="en">JUNWOO HWANG</dd>
-              </div>
-              <div>
-                <dt lang="en">Calix Vesper iOS Development Support</dt>
-                <dd lang="en">MINJAE KIM</dd>
-              </div>
+              {calixCredit.thanks.map(({ role, name, lang }) => <div key={role}><dt lang={lang}>{role}</dt><dd>{name}</dd></div>)}
             </dl>
           </section>
           <div className="credit-links">

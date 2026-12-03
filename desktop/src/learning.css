@@ -1019,3 +1019,54 @@
   52% { opacity: .9; }
   100% { transform: scale(1); opacity: .44; }
 }
+dialog.focus-ending {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: #05050a;
+  color: #f4efea;
+}
+.focus-ending::backdrop { background: #05050a; }
+.focus-ending-credits {
+  box-sizing: border-box;
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  padding: 30px 24px;
+  text-align: center;
+}
+.focus-ending-credits img { width: 42px; height: 42px; margin-bottom: 22px; }
+.focus-ending-credits h2 { margin: 0; font-size: clamp(24px, 4vw, 40px); letter-spacing: -.035em; }
+.focus-ending-credits p { margin: 12px 0 30px; color: #bdb7cb; }
+.focus-ending-credits h3 { margin: 0 0 15px; font-size: 13px; color: #e6cda6; }
+.focus-ending-credits dl { display: grid; gap: 10px; margin: 0; text-align: start; }
+.focus-ending-credits dl div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 20px; }
+.focus-ending-credits dt { color: #bdb7cb; }
+.focus-ending-credits dd { margin: 0; text-align: end; }
+.focus-ending-credits button {
+  margin-top: 32px;
+  min-height: 42px;
+  min-width: 108px;
+  border: 1px solid #6b6579;
+  border-radius: 10px;
+  background: #211d2a;
+  color: #f4efea;
+}
+.focus-ending-credits button:hover { background: #302939; }
+.focus-ending-credits button:focus-visible { outline: 2px solid #e6cda6; outline-offset: 4px; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion]) .focus-ending-credits { animation: focus-ending-credits .9s both; }
+}
+@keyframes focus-ending-credits {
+  0%, 30% { opacity: 0; }
+  100% { opacity: 1; }
+}
