@@ -442,12 +442,13 @@
 .focus-levels li[aria-current=step] { background: var(--accent-soft); color: var(--accent); font-weight: 680; }
 
 .modal.focus-game {
-  width: min(1360px, calc(100vw - 28px));
+  --dialog-gutter: clamp(12px, 2vw, 24px);
+  width: calc(100vw - 28px);
   max-height: calc(100dvh - 28px);
-  padding: clamp(12px, 2vw, 24px);
+  padding: 0 var(--dialog-gutter) var(--dialog-gutter);
 }
 .modal.focus-game > header { margin-bottom: 12px; }
-.focus-game-grid { display: grid; grid-template-columns: minmax(0, 1fr) clamp(220px, 30%, 330px); gap: 14px; }
+.focus-game-grid { display: grid; min-height: calc(100dvh - 115px); grid-template-columns: minmax(0, 1fr) clamp(220px, 30%, 330px); gap: 14px; }
 .focus-game-field {
   isolation: isolate;
   display: grid;
@@ -489,7 +490,7 @@
 .focus-pixel-fruit {
   display: block;
   image-rendering: pixelated;
-  width: min(280px, 52vw);
+  width: min(320px, 52vw);
   max-width: 100%;
   height: auto;
   aspect-ratio: 5 / 4;
@@ -505,8 +506,8 @@
 .focus-game-hud { display: grid; align-content: start; gap: 16px; min-width: 0; }
 .focus-game-hud > * { padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
 .focus-game-levels h3 { color: var(--ink); margin: 0 0 8px; font-size: 13px; }
-@media (max-width: 620px) {
-  .focus-game-grid { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 680px) {
+  .focus-game-grid { min-height: 0; grid-template-columns: minmax(0, 1fr); }
   .focus-game-field { min-height: min(42dvh, 360px); }
 }
 @media (prefers-reduced-motion: no-preference) {
