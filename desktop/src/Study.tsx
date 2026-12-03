@@ -1,3 +1,4 @@
+import { FocusScenery, focusScenes, hyperRewards, readFocusInventory, saveFocusInventory, type FocusScene } from "./FocusScenery";
 import { calixCredit } from "./calixCredit";
 import { createPortal } from "react-dom";
 import { invoke, isTauri } from "@tauri-apps/api/core";
@@ -187,7 +188,7 @@ function CalixFinale() {
 type Rewards = { points: number; growth: number; balance: number; free: number; tier: number; streak: number;
   fed: number; pets_left?: number; grape: boolean; fire: boolean; current?: number; stress?: number; stress_limit?: number; growth_penalty?: number; watered_today?: boolean; next: number | null };
 type History = { day: string; title: string; seconds: number };
-type Achievements = { total_seconds: number; active_days: number; best_day_seconds: number };
+type Achievements = { total_seconds: number; active_days: number; scenery_days: number; hyper_days: number; best_day_seconds: number };
 
 let rewardSnapshot: Rewards | null = null;
 const publishRewards = (reward: Rewards) => {
@@ -216,8 +217,8 @@ function FocusAvatar({ reward, interactive, onStretch }: { reward: Rewards | nul
   </>;
 }
 
-function FocusPet({ reward, onFeed, onPet, onWater, onStretch }: {
-  reward: Rewards | null; onFeed: () => Promise<boolean>; onPet: () => Promise<boolean>; onWater: () => Promise<boolean>; onStretch: () => Promise<Rewards>;
+function FocusPet({ reward, scene, hyper, onFeed, onPet, onWater, onStretch }: {
+  reward: Rewards | null; scene: FocusScene | undefined; hyper: number; onFeed: () => Promise<boolean>; onPet: () => Promise<boolean>; onWater: () => Promise<boolean>; onStretch: () => Promise<Rewards>;
 }) {
   const [food, setFood] = useState("🍓");
   const [busy, setBusy] = useState(false);
@@ -404,9 +405,9 @@ function FocusPet({ reward, onFeed, onPet, onWater, onStretch }: {
         <Maximize2 size={16} aria-hidden="true" />
       </button>
     </header>
-    <div className="focus-pet-card">
+    <div className="focus-pet-card" data-hyper={hyper || undefined}>
       {figure(false)}
-      <div className="focus-pet-title"><span>Lv. {level}</span><strong>{t(name)}</strong></div>
+      <div className="focus-pet-title"><span>Lv. {level}</span><strong>{t(name)}</strong>{hyper > 0 && <small className="focus-hyper-badge">{hyperRewards[hyper - 1].name}</small>}</div>
       {progress}
     </div>
     {actions}
@@ -414,13 +415,14 @@ function FocusPet({ reward, onFeed, onPet, onWater, onStretch }: {
     {expanded && <Modal title={t("과일 키우기")} onClose={() => { setExpanded(false); setAssistant(null); setCustomArtwork(undefined); setCare(undefined); }} className="focus-game">
       <div className="focus-game-grid">
         <div className="focus-game-field">
-          <div className="focus-game-scenery" aria-hidden="true">
+          {scene === "orchard" && <div className="focus-game-scenery" aria-hidden="true">
             <span className="focus-orchard-path" />
             <span className="focus-orchard-tree left-back" />
             <span className="focus-orchard-tree right-back" />
             <span className="focus-orchard-tree left-front" />
             <span className="focus-orchard-tree right-front" />
-          </div>
+          </div>}
+          {scene && scene !== "orchard" && <FocusScenery scene={scene} />}
           <div className="focus-orchard-cast">
             <OrchardAssistant key={chosenAssistant === cloneAssistant ? "clone" : "custom"}
               skin={chosenAssistant} artwork={customArtwork?.owner === chosenAssistant ? customArtwork.url : undefined}
@@ -835,6 +837,22 @@ export function StudyPage() {
   const rewards = useRewards();
   const [history, setHistory] = useState<History[]>([]);
   const [achievements, setAchievements] = useState<Achievements>();
+  const [chosenScene, setChosenScene] = useState(() => readFocusInventory("game", readFocusInventory("scenery", "orchard")));
+  const [profileScene, setProfileScene] = useState(() => readFocusInventory("profile"));
+  const [chosenHyper, setChosenHyper] = useState(() => readFocusInventory("card", "auto"));
+  const [inventorySlot, setInventorySlot] = useState<"game" | "profile" | "card">("game");
+  const sceneryDays = achievements?.scenery_days ?? 0;
+  const hyperDays = achievements?.hyper_days ?? 0;
+  const activeScene = focusScenes.find(scene => scene.id === chosenScene && sceneryDays >= scene.days)?.id;
+  const highestHyper = hyperRewards.filter(reward => hyperDays >= reward.days).length;
+  const activeHyper = chosenHyper === "auto" ? highestHyper
+    : hyperRewards.find(reward => chosenHyper === String(reward.id) && hyperDays >= reward.days)?.id ?? 0;
+  function equip(slot: "game" | "profile" | "card", value: string) {
+    if (slot === "game") setChosenScene(value);
+    else if (slot === "profile") setProfileScene(value);
+    else setChosenHyper(value);
+    saveFocusInventory(slot, value);
+  }
   const [historyOpen, setHistoryOpen] = useState(false);
   const [goal, setGoal] = useState(readDailyGoal);
   const [goalDraft, setGoalDraft] = useState(String(goal.amount));
@@ -911,6 +929,8 @@ export function StudyPage() {
   const days = Array.from({ length: 7 }, (_, i) =>
     new Date(kst.getTime() + i * 86400000).toISOString().slice(0, 10),
   );
+  const currentMonday = new Date(kst.getTime() + offset * 7 * 86400000).toISOString().slice(0, 10);
+  const thisWeekFocusDays = totals.filter(row => row.day >= currentMonday && row.day <= dateKey() && row.seconds >= 600).length;
   const metrics = weeklyMetrics(data.events, days[0], days[6]),
     studyDays = totals.filter(row => days.includes(row.day) && row.seconds >= 60).length,
     max = Math.max(
@@ -1084,7 +1104,7 @@ export function StudyPage() {
         </section>
         <aside className="focus-side">
           <section className="glass focus-pet-panel">
-          <FocusPet reward={rewards} onWater={async () => {
+          <FocusPet reward={rewards} scene={activeScene} hyper={activeHyper} onWater={async () => {
             try {
               publishRewards(await rpc<Rewards>("focus.command", { action: "water" }));
               return true;
@@ -1117,6 +1137,39 @@ export function StudyPage() {
               <div><dt>{t("공부한 날")}</dt><dd>{t("{0}일", [achievements.active_days])}</dd></div>
               <div><dt>{t("하루 최고 기록")}</dt><dd>{goalTime(achievements.best_day_seconds)}</dd></div>
             </dl> : <p>{t("첫 집중 기록 대기 중")}</p>}
+          </section>}
+          {achievements && <section className="glass focus-achievements">
+            <h2><Trophy size={17} aria-hidden="true" />{t("주간 목표")}</h2>
+            <p>{t("이번 주 {0}일, 누적 {1}일", [thisWeekFocusDays, sceneryDays])}</p>
+            <details className="focus-inventory">
+              <summary>{t("인벤토리")}</summary>
+              <div className="focus-mode segmented" aria-label={t("인벤토리")}>
+                {([["game", "과수원 배경"], ["profile", "프로필 배경"], ["card", "성장 카드"]] as const).map(([slot, label]) =>
+                  <button key={slot} type="button" aria-pressed={inventorySlot === slot} onClick={() => setInventorySlot(slot)}>{t(label)}</button>)}
+              </div>
+              {inventorySlot === "card" && <p>{t("하루 4시간 집중 {0}일", [hyperDays])}</p>}
+              <ul className="focus-scene-list" aria-label={t("집중 배경")}>
+                <li><button type="button"
+                  aria-pressed={inventorySlot === "game" ? !chosenScene : inventorySlot === "profile" ? !profileScene : chosenHyper === "0"}
+                  onClick={() => equip(inventorySlot, inventorySlot === "card" ? "0" : "")}>
+                  <i aria-hidden="true" /><span>{t("기본")}</span>
+                </button></li>
+                {inventorySlot === "card" ? hyperRewards.map(item => <li key={item.id}>
+                  <button type="button" disabled={hyperDays < item.days} aria-pressed={activeHyper === item.id}
+                    onClick={() => equip("card", String(item.id))}>
+                    <i aria-hidden="true" style={{ backgroundColor: item.tint }} />
+                    <span>{item.name}</span><small>{t("{0}일", [item.days])}</small>
+                  </button>
+                </li>) : focusScenes.map(scene => <li key={scene.id}>
+                  <button type="button" disabled={sceneryDays < scene.days}
+                    aria-pressed={(inventorySlot === "game" ? activeScene : profileScene) === scene.id}
+                    onClick={() => equip(inventorySlot, scene.id)}>
+                    <i aria-hidden="true" style={{ backgroundColor: scene.tint }} />
+                    <span>{t(scene.name)}</span><small>{t("{0}일", [scene.days])}</small>
+                  </button>
+                </li>)}
+              </ul>
+            </details>
           </section>}
         <section className="glass focus-history">
           <details className="focus-history-details" onToggle={event => setHistoryOpen(event.currentTarget.open)}>

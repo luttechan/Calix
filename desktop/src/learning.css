@@ -1070,3 +1070,97 @@ dialog.focus-ending {
   0%, 30% { opacity: 0; }
   100% { opacity: 1; }
 }
+
+.focus-scene-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+.focus-scene-list {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 0;
+}
+.focus-scene-list button {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 38px;
+  text-align: start;
+}
+.focus-scene-list button[aria-pressed=true] { border-color: var(--accent); background: var(--accent-soft); }
+.focus-scene-list button:disabled { opacity: .58; }
+.focus-scene-list i { width: 12px; height: 12px; border-radius: 50%; }
+.focus-scene-list small { color: var(--muted); }
+
+.focus-inventory { margin-top: 12px; }
+.focus-inventory > summary { cursor: pointer; font-weight: 650; padding: 6px 0; }
+.focus-inventory .focus-mode { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.focus-inventory .focus-mode button { flex: 1 1 auto; }
+.profile-photo-editor[data-focus-scene] {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--surface);
+}
+.profile-photo-editor[data-focus-scene] .focus-scene-canvas { opacity: .27; }
+.focus-pet-card[data-hyper] {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color: #f5f7ff;
+  border-color: var(--hyper-trim);
+  background:
+    radial-gradient(ellipse at 90% 120%, var(--hyper-fade), transparent 62%),
+    linear-gradient(125deg, var(--hyper-deep), #101425 70%);
+}
+.focus-pet-card[data-hyper="1"] { --hyper-deep: #103943; --hyper-fade: #217a7e; --hyper-trim: #73e7d2; --hyper-pattern: -18deg; }
+.focus-pet-card[data-hyper="2"] { --hyper-deep: #36264f; --hyper-fade: #7857a5; --hyper-trim: #d8b5ff; --hyper-pattern: -28deg; }
+.focus-pet-card[data-hyper="3"] { --hyper-deep: #503239; --hyper-fade: #8b5e41; --hyper-trim: #ffe091; --hyper-pattern: -38deg; }
+.focus-pet-card[data-hyper]::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -8%;
+  background:
+    radial-gradient(circle, var(--hyper-trim) 0 1px, transparent 2px) 0 0 / 44px 43px,
+    radial-gradient(circle, #fff8 0 1px, transparent 2px) 17px 9px / 67px 51px,
+    repeating-linear-gradient(var(--hyper-pattern), transparent 0 13px, #fff2 14px 15px, transparent 16px 31px);
+  opacity: .32;
+  mask-image: linear-gradient(90deg, #000, transparent 62%, #0008);
+}
+.focus-pet-card[data-hyper="3"]::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -100% -7% -100% 62%;
+  border-radius: 50%;
+  background: repeating-radial-gradient(ellipse, transparent 0 17px, #ffe09130 18px 19px);
+  rotate: -18deg;
+}
+.focus-pet-card[data-hyper] .focus-pet-title > span,
+.focus-pet-card[data-hyper] progress { color: var(--hyper-trim); accent-color: var(--hyper-trim); }
+.focus-pet-card[data-hyper] .focus-level-readout span { color: #e1def0; }
+.focus-hyper-badge {
+  margin-inline-start: auto;
+  padding: 2px 6px;
+  border-radius: 5px;
+  color: var(--hyper-trim);
+  border: 1px solid currentColor;
+  background: #121329b0;
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion]) .focus-pet-card[data-hyper]::before { animation: hyper-scenery-drift 9s ease-in-out infinite alternate; }
+}
+@keyframes hyper-scenery-drift { to { transform: translate(5%, -3%); opacity: .58; } }

@@ -1,3 +1,5 @@
+import { FocusScenery, focusScenes, readFocusInventory, type FocusScene } from "./FocusScenery";
+import { rpc } from "./bridge";
 import { t, useLanguage } from "./i18n";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -168,6 +170,17 @@ export function Onboarding() {
 }
 export function ProfileSettings() {
   useLanguage();
+  const [scene, setScene] = useState<FocusScene>();
+  useEffect(() => {
+    let active = true;
+    const selected = focusScenes.find(item => item.id === readFocusInventory("profile"));
+    if (selected) {
+      void rpc<{ scenery_days: number }>("focus.achievements").then(result => {
+        if (active && result.scenery_days >= selected.days) setScene(selected.id);
+      }).catch(() => {});
+    }
+    return () => { active = false; };
+  }, []);
   const photoInput = useRef<HTMLInputElement>(null);
   const photoRevision = useRef(0);
   const [avatar, setAvatar] = useState("");
@@ -219,7 +232,8 @@ export function ProfileSettings() {
     <>
       <section className="glass settings-panel profile-settings">
         <div className="settings-heading"><UserRound aria-hidden="true" /><h2>{t("내 프로필")}</h2></div>
-        <div className="profile-photo-editor">
+        <div className="profile-photo-editor" data-focus-scene={scene}>
+          {scene && <FocusScenery scene={scene} />}
           <span className="profile-photo-preview">
             {avatar ? (
               <img src={avatar} alt={t("내 프로필 사진")} />

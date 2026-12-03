@@ -206,7 +206,7 @@ def test_custom_subjects_survive_reload_and_backup(clock, tmp_path):
 
 def test_achievements_add_sessions_and_keep_personal_daily_best(clock):
     timer, _, store = clock
-    assert timer.achievements() == {"total_seconds": 0, "active_days": 0, "best_day_seconds": 0}
+    assert timer.achievements() == {"total_seconds": 0, "active_days": 0, "scenery_days": 0, "hyper_days": 0, "best_day_seconds": 0}
     with store.db:
         store.db.executemany("INSERT INTO focus_sessions VALUES (?,?,?)", [
             ("study", "2026-12-02", 600),
@@ -214,4 +214,25 @@ def test_achievements_add_sessions_and_keep_personal_daily_best(clock):
             ("older", "2025-01-01", 140),
             ("empty", "2026-12-01", 0),
         ])
-    assert timer.achievements() == {"total_seconds": 860, "active_days": 2, "best_day_seconds": 720}
+    assert timer.achievements() == {"total_seconds": 860, "active_days": 2, "scenery_days": 1, "hyper_days": 0, "best_day_seconds": 720}
+
+
+def test_scenery_days_sum_sessions_per_date_without_a_streak(clock):
+    timer, _, store = clock
+    with store.db:
+        store.db.executemany("INSERT INTO focus_sessions VALUES (?,?,?)", [
+            ("start", "2026-11-26", 350),
+            ("finish", "2026-11-26", 250),
+            ("short", "2026-11-30", 599),
+            ("before-midnight", "2026-12-01", 600),
+            ("after-midnight", "2026-12-02", 600),
+        ])
+    assert timer.achievements()["scenery_days"] == 3
+    with store.db:
+        store.db.executemany("INSERT INTO focus_sessions VALUES (?,?,?)", [
+            ("near-four-hours", "2026-11-28", 14_399),
+            ("four-hours-part-one", "2026-11-29", 7_200),
+            ("four-hours-part-two", "2026-11-29", 7_200),
+            ("another-four-hours", "2026-12-03", 14_400),
+        ])
+    assert timer.achievements()["hyper_days"] == 2

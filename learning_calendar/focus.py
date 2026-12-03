@@ -235,6 +235,8 @@ class FocusClock:
         summary = self.store().db.execute("""
             SELECT COALESCE(SUM(seconds), 0) AS total_seconds,
                    COUNT(*) AS active_days,
+                   COUNT(CASE WHEN seconds >= 600 THEN 1 END) AS scenery_days,
+                   COUNT(CASE WHEN seconds >= 14400 THEN 1 END) AS hyper_days,
                    COALESCE(MAX(seconds), 0) AS best_day_seconds
             FROM (SELECT SUM(seconds) AS seconds FROM focus_sessions GROUP BY day HAVING SUM(seconds) > 0)
         """).fetchone()
