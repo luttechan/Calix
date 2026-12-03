@@ -12,7 +12,7 @@ export type AssistantSkin = {
   atlasBytes?: number;
 };
 export const cloneAssistant: AssistantSkin = {
-  name: "Cloné", style: "twintails", hair: "#f49bc3", shade: "#b65c91", highlight: "#ffd0e0",
+  name: "클로네", style: "twintails", hair: "#f49bc3", shade: "#b65c91", highlight: "#ffd0e0",
   eyes: "#7b67db", jacket: "#372b49", accent: "#eb81ae",
 };
 
@@ -169,8 +169,8 @@ function paint(ctx: CanvasRenderingContext2D, skin: AssistantSkin, pose: Pose) {
   ctx.restore();
 }
 
-const SPRITE_WIDTH = 38;
-const SPRITE_HEIGHT = 48;
+const SPRITE_WIDTH = 57;
+const SPRITE_HEIGHT = 72;
 // Both characters use the same orchard shadows, with room for pink hair and red accents.
 const orchardColors = [
   [25, 31, 47], [36, 39, 56], [49, 48, 67], [62, 55, 74], [76, 64, 83],
@@ -201,6 +201,31 @@ function orchardColor(red: number, green: number, blue: number) {
 }
 
 const framesByAtlas = new WeakMap<HTMLImageElement, Map<Pose, ImageData>>();
+const baselinesByAtlas = new WeakMap<HTMLImageElement, number[]>();
+
+function baselineForRow(ctx: CanvasRenderingContext2D, image: HTMLImageElement, row: number) {
+  const baselines = baselinesByAtlas.get(image) ?? [];
+  if (baselines[row] !== undefined) return baselines[row];
+  const rowHeight = image.height / 2;
+  ctx.drawImage(image, 0, row * rowHeight, Math.floor(image.width / 5), rowHeight,
+    0, 0, SPRITE_WIDTH, SPRITE_HEIGHT);
+  const pixels = ctx.getImageData(0, 0, SPRITE_WIDTH, SPRITE_HEIGHT).data;
+  let baseline = 0;
+  for (let y = SPRITE_HEIGHT - 1; y > SPRITE_HEIGHT / 2; y--) {
+    let feet = 0;
+    for (let x = 15; x < SPRITE_WIDTH - 15; x++) {
+      if (pixels[(y * SPRITE_WIDTH + x) * 4 + 3] >= 195) feet++;
+    }
+    if (feet >= 4) {
+      baseline = (y + 1) / SPRITE_HEIGHT;
+      break;
+    }
+  }
+  baselines[row] = baseline || 0.95;
+  baselinesByAtlas.set(image, baselines);
+  ctx.clearRect(0, 0, SPRITE_WIDTH, SPRITE_HEIGHT);
+  return baselines[row];
+}
 
 function spriteFrame(image: HTMLImageElement, pose: Pose) {
   let frames = framesByAtlas.get(image);
@@ -221,12 +246,14 @@ function spriteFrame(image: HTMLImageElement, pose: Pose) {
   const left = Math.floor(column * image.width / 5);
   const right = Math.floor((column + 1) * image.width / 5);
   const rowHeight = image.height / 2;
-  const height = rowHeight - 19;
-  const width = Math.round((right - left) * SPRITE_HEIGHT / height);
-  const top = cell < 5 ? 0 : rowHeight;
+  const row = cell < 5 ? 0 : 1;
   ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(image, left, top, right - left, height,
-    Math.floor((SPRITE_WIDTH - width) / 2), 0, width, SPRITE_HEIGHT);
+  const baseline = baselineForRow(ctx, image, row);
+  const height = Math.round(SPRITE_HEIGHT * rowHeight / (rowHeight - 19));
+  const width = Math.round((right - left) * height / rowHeight);
+  const top = row * rowHeight;
+  ctx.drawImage(image, left, top, right - left, rowHeight,
+    Math.floor((SPRITE_WIDTH - width) / 2), SPRITE_HEIGHT - Math.round(height * baseline), width, height);
 
   const frame = ctx.getImageData(0, 0, SPRITE_WIDTH, SPRITE_HEIGHT);
   const pixels = frame.data;
@@ -246,12 +273,14 @@ function spriteFrame(image: HTMLImageElement, pose: Pose) {
         + (y + 1 < SPRITE_HEIGHT ? opaque[index + SPRITE_WIDTH] : 0);
       pixels[offset + 3] = opaque[index] && neighbors >= 2 ? 255 : 0;
       if (!pixels[offset + 3]) continue;
+      // Keep enough contrast around the reference character's eyes and expression.
+      const face = y >= 17 && y <= 39 && x >= 16 && x <= 47;
       const value = (channel: number) => {
         const color = offset + channel;
         const center = original[color];
         if (neighbors !== 4) return center;
         const adjacent = (original[color - 4] + original[color + 4] + original[color - rowStride] + original[color + rowStride]) / 4;
-        return Math.min(255, Math.max(0, center + (center - adjacent) * 0.4));
+        return Math.min(255, Math.max(0, center + (center - adjacent) * (face ? 0.66 : 0.36)));
       };
       const [red, green, blue] = orchardColor(value(0), value(1), value(2));
       pixels[offset] = red;
@@ -310,8 +339,8 @@ export function OrchardAssistant({ skin, artwork, reaction }: {
       ctx.putImageData(frame, 0, 0);
     } else {
       ctx.save();
-      ctx.translate(0, 8);
-      ctx.scale(0.88, 0.94);
+      ctx.translate(0, 12);
+      ctx.scale(1.32, 1.41);
       paint(ctx, skin, pose);
       ctx.restore();
     }
