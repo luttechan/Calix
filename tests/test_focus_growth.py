@@ -22,6 +22,29 @@ def clock(tmp_path, monkeypatch):
     store.db.close()
 
 
+def test_petting_is_capped_per_korean_day_and_does_not_spend_points(clock, tmp_path):
+    timer, time, _ = clock
+    before = timer.rewards()
+    assert before["pets_left"] == 3
+    for remaining in (2, 1, 0):
+        assert timer.command({"action": "pet"})["pets_left"] == remaining
+    with pytest.raises(ValueError, match="쓰다듬기"):
+        timer.command({"action": "pet"})
+
+    reopened = Store(tmp_path / "focus.sqlite")
+    try:
+        restarted = focus.FocusClock(lambda: reopened)
+        after = restarted.rewards()
+        assert after["pets_left"] == 0
+        assert (after["points"], after["growth"], after["balance"]) == (
+            before["points"], before["growth"], before["balance"]
+        )
+        time.actual = datetime(2026, 12, 3, 0, 0, tzinfo=KST)
+        assert restarted.rewards()["pets_left"] == 3
+    finally:
+        reopened.close()
+
+
 def test_food_only_growth_and_free_daily_points(clock, monkeypatch):
     timer, time, store = clock
     monkeypatch.setattr(focus, "randbelow", lambda _: 0)

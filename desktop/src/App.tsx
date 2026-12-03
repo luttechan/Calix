@@ -1332,6 +1332,7 @@ export function App() {
           </div>
           <p className="license-note">
             Pretendard © 2021 Kil Hyung-jin. SIL OFL 1.1.
+            <br />Noto Sans SC / TC © 2014–2021 Adobe. SIL OFL 1.1.
           </p>
         </Modal>
       )}

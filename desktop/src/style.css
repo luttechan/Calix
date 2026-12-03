@@ -152,11 +152,23 @@
 :root[data-font="windows"] {
   font-family: "Pretendard JP CJK", "Segoe UI", "Malgun Gothic", sans-serif;
 }
+@font-face {
+  font-family: "Calix Noto Sans SC";
+  src: url("/assets/fonts/NotoSansSC-UI.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Calix Noto Sans TC";
+  src: url("/assets/fonts/NotoSansTC-UI.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
 :root:lang(zh-Hans), [lang="zh-Hans"] {
-  font-family: "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Segoe UI", sans-serif;
+  font-family: "Calix Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", sans-serif;
 }
 :root:lang(zh-Hant), [lang="zh-Hant"] {
-  font-family: "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans CJK TC", "Segoe UI", sans-serif;
+  font-family: "Calix Noto Sans TC", "Microsoft JhengHei UI", "Microsoft JhengHei", "Segoe UI", sans-serif;
 }
 :root:lang(ja):not([data-font="windows"]) {
   font-family: "Pretendard JP Variable", Calix, "Segoe UI", Meiryo, sans-serif;

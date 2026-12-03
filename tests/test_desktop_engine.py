@@ -133,7 +133,7 @@ def test_bootstrap_json_never_loads_qt_widgets_or_private_diary(engine):
     data = engine.dispatch("bootstrap", {})
     json.dumps(data, ensure_ascii=False)
     assert (
-        data["version"] == "1.9.2-beta.5"
+        data["version"] == "1.9.2"
         and len(data["events"]) == 2
         and not data["tasks"]
         and engine.vault is None
@@ -217,7 +217,7 @@ def test_beta_updater_recovers_release_missing_from_feed(monkeypatch):
 
     listed = "v1.9.2-beta.3"
     missing = "v1.9.2-beta.4"
-    unpublished = "v1.9.2-beta.5"
+    unpublished = "v1.9.2"
     reply([dict(tag_name=listed, html_url=f"{RELEASES}/tag/{listed}", prerelease=True)])
     assert requests[-1] == TAGS_API
     reply([{"name": missing}, {"name": unpublished}, {"name": listed}, {"name": "../unexpected"}])
@@ -521,7 +521,7 @@ def test_stdio_round_trip_and_clean_exit_use_temporary_data(tmp_path):
     )
     assert result.returncode == 0, result.stderr
     messages = [json.loads(line) for line in result.stdout.splitlines()]
-    assert next(r for r in messages if r.get("id") == 1)["result"]["version"] == "1.9.2-beta.5"
+    assert next(r for r in messages if r.get("id") == 1)["result"]["version"] == "1.9.2"
 
 
 def test_quit_exits_cleanly_while_host_keeps_stdin_open(tmp_path):

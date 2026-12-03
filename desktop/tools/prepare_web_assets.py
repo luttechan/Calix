@@ -34,6 +34,9 @@ def main():
         ("asset/lutein-studio.png", "lutein-studio.png"),
         ("asset/style/Pretendard-OFL.txt", "fonts/Pretendard-OFL.txt"),
         ("asset/style/PretendardJP-OFL.txt", "fonts/PretendardJP-OFL.txt"),
+        ("asset/style/NotoSansSC-UI.woff2", "fonts/NotoSansSC-UI.woff2"),
+        ("asset/style/NotoSansTC-UI.woff2", "fonts/NotoSansTC-UI.woff2"),
+        ("asset/style/NotoSansCJK-OFL.txt", "fonts/NotoSansCJK-OFL.txt"),
     ]:
         shutil.copy2(ROOT / source, output / target)
     alarm = output / "alarm"

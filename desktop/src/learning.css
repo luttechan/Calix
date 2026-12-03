@@ -379,6 +379,17 @@
 }
 .focus-review-fire { font-family: "Segoe UI Emoji", "Apple Color Emoji", sans-serif; pointer-events: none; }
 .focus-review-fire { position: absolute; inset: 4px 0 auto auto; font-size: 27px; }
+.focus-pet-stroke { gap: 7px; }
+.focus-pet-stroke small { color: var(--muted); font-variant-numeric: tabular-nums; }
+.focus-pet-heart { position: absolute; inset: 5px 6px auto auto; pointer-events: none; color: var(--accent); opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion]) .focus-pet-heart { animation: focus-pet-heart 740ms ease-out; }
+}
+@keyframes focus-pet-heart {
+  0% { opacity: 0; transform: translateY(7px) scale(.6); }
+  24%, 55% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-22px) scale(1.18); }
+}
 .focus-pet-bite { position: absolute; inset: auto 8px 12px auto; opacity: 0; pointer-events: none; font-size: 26px; }
 :root:not([data-reduce-motion]) .focus-pet-bite { animation: focus-pet-bite 450ms ease-in-out; }
 @keyframes focus-pet-bite { 25% { opacity: 1; } 100% { opacity: 0; transform: translate(-38px, -28px) scale(.4); } }

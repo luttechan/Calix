@@ -3,7 +3,7 @@ import { NumberField } from "./NumberField";
 import { AnkiReview } from "./AnkiReview";
 import { AnvStatus } from "./AnvStatus";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { Check, Coffee, Moon, Pause, Play, Plus, RotateCcw, Settings, SkipForward, Target, Timer, Trophy, X } from "lucide-react";
+import { Check, Coffee, Heart, Moon, Pause, Play, Plus, RotateCcw, Settings, SkipForward, Target, Timer, Trophy, X } from "lucide-react";
 import { rpc, subscribe } from "./bridge";
 import { Modal, useCalix } from "./App";
 import { dateKey } from "./dates";
@@ -47,7 +47,7 @@ const produce = [
   "토마토", "바나나", "망고", "키위", "파인애플", "마라탕", "과일 탕후루", "소요산",
 ] as const;
 type Rewards = { points: number; growth: number; balance: number; free: number; tier: number; streak: number;
-  fed: number; grape: boolean; fire: boolean; next: number | null };
+  fed: number; pets_left?: number; grape: boolean; fire: boolean; next: number | null };
 type History = { day: string; title: string; seconds: number };
 type Achievements = { total_seconds: number; active_days: number; best_day_seconds: number };
 
@@ -78,14 +78,20 @@ function FocusAvatar({ reward, interactive }: { reward: Rewards | null; interact
   </>;
 }
 
-function FocusPet({ reward, onFeed }: { reward: Rewards | null; onFeed: () => Promise<void> }) {
+function FocusPet({ reward, onFeed, onPet }: {
+  reward: Rewards | null; onFeed: () => Promise<void>; onPet: () => Promise<boolean>;
+}) {
   const [food, setFood] = useState("🍓");
   const [feeding, setFeeding] = useState(false);
   const [bite, setBite] = useState<number>();
+  const [petting, setPetting] = useState(false);
+  const [petCount, setPetCount] = useState(0);
+  const petsLeft = reward?.pets_left ?? 0;
   const name = petName(reward);
   return <div className="focus-pet">
     <div className="focus-pet-figure" key={`${name}:${reward?.fed ?? 0}`}>
       <FocusAvatar reward={reward} interactive />
+      {petCount > 0 && <Heart key={petCount} className="focus-pet-heart" size={26} fill="currentColor" aria-hidden="true" />}
       {bite !== undefined && bite === reward?.fed && <span key={bite} className="focus-pet-bite" aria-hidden="true">{food}</span>}
     </div>
     {reward && <>
@@ -98,6 +104,13 @@ function FocusPet({ reward, onFeed }: { reward: Rewards | null; onFeed: () => Pr
         <small>{t("누적 성장 {0} / {1}", [reward.growth, reward.next])}
           {reward.streak > 1 ? `, ${t("{0}일 연속 집중", [reward.streak])}` : ""}</small>
       </div>}
+      <button className="focus-pet-stroke" type="button" disabled={feeding || petting || petsLeft < 1} onClick={() => {
+        setPetting(true);
+        void onPet().then(ok => { if (ok) setPetCount(count => count + 1); }).finally(() => setPetting(false));
+      }}>
+        <Heart size={16} aria-hidden="true" />{t("쓰다듬기")}
+        <small aria-live="polite">{t("오늘 {0}회 남음", [petsLeft])}</small>
+      </button>
       <details className="focus-levels">
         <summary>{t("성장 단계")}</summary>
         <ol>{produce.map((stage, index) => <li key={stage} aria-current={index === reward.tier ? "step" : undefined}
@@ -109,7 +122,7 @@ function FocusPet({ reward, onFeed }: { reward: Rewards | null; onFeed: () => Pr
         <select aria-label={t("먹이")} value={food} onChange={e => setFood(e.target.value)}>
           <option value="🍓">🍓 {t("딸기")}</option><option value="🥕">🥕 {t("당근")}</option><option value="🍎">🍎 {t("사과")}</option>
         </select>
-        <button type="button" disabled={feeding || reward.balance < 1} onClick={() => {
+        <button type="button" disabled={feeding || petting || reward.balance < 1} onClick={() => {
           setFeeding(true);
           setBite(reward.fed + 1);
           void onFeed().finally(() => setFeeding(false));
@@ -619,6 +632,14 @@ export function StudyPage() {
           <FocusPet reward={rewards} onFeed={async () => {
             try { publishRewards(await rpc<Rewards>("focus.command", { action: "feed" })); }
             catch (error) { notify(String(error), true); }
+          }} onPet={async () => {
+            try {
+              publishRewards(await rpc<Rewards>("focus.command", { action: "pet" }));
+              return true;
+            } catch (error) {
+              notify(error instanceof Error ? error.message : String(error), true);
+              return false;
+            }
           }} />
           </section>
           {achievements && <section className="glass focus-achievements">

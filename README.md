@@ -39,3 +39,5 @@ React 미리보기는 `.venv\Scripts\python main.py --preview`로 실행합니�
 Lutté Laurent, Lutein Studio
 
 Pretendard 기반 Calix Sans. © 2021 Kil Hyung-jin. [SIL OFL 1.1](asset/style/Pretendard-OFL.txt)
+
+Noto Sans SC / TC. © 2014–2021 Adobe. [SIL OFL 1.1](asset/style/NotoSansCJK-OFL.txt)

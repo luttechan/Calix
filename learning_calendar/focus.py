@@ -8,6 +8,7 @@ from datetime import date, datetime, timedelta, time as day_time
 from .models import KST
 
 DEFAULT_COMMENTS = dict(heading="집중 타이머", focus_end="집중 종료", break_end="휴식 종료")
+PET_DAILY_LIMIT = 3
 FRUIT_TIERS = (0, 14, 42, 90, 150, 240, 420, 730)
 
 
@@ -144,6 +145,8 @@ class FocusClock:
         action = p.get("action")
         if action == "feed":
             return self.feed()
+        if action == "pet":
+            return self.pet()
         if action not in ("start", "pause", "reset", "next", "configure", "comments"):
             raise ValueError("집중 모드 명령을 확인하세요.")
         self.tick()
@@ -283,15 +286,28 @@ class FocusClock:
         day = today.isoformat()
         used = store.db.execute("SELECT free_used FROM focus_feeding WHERE day=?", (day,)).fetchone()
         fed, paid = store.db.execute("SELECT COALESCE(SUM(free_used + paid),0), COALESCE(SUM(paid),0) FROM focus_feeding").fetchone()
+        pets = store.db.execute("SELECT count FROM focus_petting WHERE day=?", (day,)).fetchone()
         free = 0 if used else 1
         growth_hundredths += fed * 200
         tier = self.tier_override()
         if tier is None:
             tier = max(i for i, minimum in enumerate(FRUIT_TIERS) if growth_hundredths >= minimum * 100)
         return dict(points=points, growth=growth_hundredths / 100, balance=free + max(0, points - paid),
-                    free=free, streak=streak, tier=tier, fed=fed, grape=store.get_meta("focus_grape") == "1",
+                    free=free, pets_left=PET_DAILY_LIMIT - (pets[0] if pets else 0), streak=streak, tier=tier, fed=fed, grape=store.get_meta("focus_grape") == "1",
                     fire=review_days >= 3, reviewDays=review_days,
                     next=FRUIT_TIERS[tier + 1] if tier + 1 < len(FRUIT_TIERS) else None)
+
+    def pet(self):
+        day = datetime.now(KST).date().isoformat()
+        store = self.store()
+        with store.db:
+            result = store.db.execute("""
+                INSERT INTO focus_petting VALUES(?,1) ON CONFLICT(day) DO UPDATE SET
+                count=focus_petting.count + 1 WHERE focus_petting.count < ?
+            """, (day, PET_DAILY_LIMIT))
+            if not result.rowcount:
+                raise ValueError("오늘 쓰다듬기를 모두 사용했습니다.")
+        return self.rewards()
 
     def feed(self):
         state = self.rewards()

@@ -186,7 +186,7 @@ function RecoveryDialog({ configure, onClose, onReset }: {
             {recoveryQuestions.map((label, index) => <option key={label} value={index + 1}>{t(label)}</option>)}
           </select></label>
         </> : <p>{t(recoveryQuestions[question - 1])}</p>}
-        <label>{t("복구 답변")}<input type="password" autoComplete="off" minLength={2} maxLength={256} required
+        <label>{t("복구 답변")}<input type="text" autoComplete="off" autoCapitalize="none" spellCheck={false} minLength={2} maxLength={256} required
           autoFocus={!configure} value={answer} onChange={event => setAnswer(event.target.value)} /></label>
         {!configure && <>
           <CredentialPicker mode={mode} onChange={next => { setMode(next); setReplacement(""); setConfirmation(""); }}
