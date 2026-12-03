@@ -1,17 +1,20 @@
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { locale, t, useLanguage } from "./i18n";
 import { NumberField } from "./NumberField";
 import { AnkiReview } from "./AnkiReview";
 import { AnvStatus } from "./AnvStatus";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Check, Coffee, Heart, Maximize2, Moon, Pause, Play, Plus, RotateCcw, Settings, SkipForward, Target, Timer, Trophy, X } from "lucide-react";
+import { Check, Coffee, Heart, Maximize2, Moon, Pin, Pause, Play, Plus, RotateCcw, Settings, SkipForward, Target, Timer, Trophy, X } from "lucide-react";
 import { rpc, subscribe } from "./bridge";
 import { Modal, useCalix } from "./App";
 import { dateKey } from "./dates";
 import { PixelFruit } from "./PixelFruit";
 import { FocusMascot } from "./FocusMascot";
+import { syncCuePath } from "./syncCue";
 import { ChangedNumber } from "./ChangedNumber";
 import { invalidateMenuReads, peekMenuRead, readMenu } from "./menuReads";
-import { DEFAULT_FOCUS_COMMENTS, focusSeconds, nextFocusTick, sameRunningFocus, timerText, type FocusComments, type FocusState } from "./focusState";
+import { DEFAULT_FOCUS_COMMENTS, crossedFocusAlarm, focusAlarmThresholds, focusSeconds, nextFocusTick, sameRunningFocus, timerText, type FocusComments, type FocusState } from "./focusState";
 import type { EventItem } from "./types";
 
 let current: FocusState | null = null,
@@ -273,23 +276,90 @@ function Controls({ state }: { state: FocusState }) {
     </div>
   );
 }
+let floatTimer = false;
+const setFloatTimer = (value: boolean) => {
+  if (floatTimer === value) return;
+  floatTimer = value;
+  for (const watcher of watchers) watcher();
+};
+const useFloatTimer = () => useSyncExternalStore(watch, () => floatTimer);
+const alarmStorageKey = "calix-focus-alarms";
+
+function readFocusAlarms(): number[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(alarmStorageKey) ?? "[]");
+    return Array.isArray(saved) ? focusAlarmThresholds.filter(seconds => saved.includes(seconds)) : [];
+  } catch { return []; }
+}
+
+let focusAlarms = readFocusAlarms();
+const alarmState = { key: "", previous: Infinity, fired: new Set<number>() };
+
+function alarmLabel(seconds: number) {
+  return seconds >= 60 ? t("{0}분", [seconds / 60]) : t("{0}초", [seconds]);
+}
+
+function useFocusAlarms(state: FocusState | null, remaining: number) {
+  const selected = useSyncExternalStore(watch, () => focusAlarms);
+  const { notify, data } = useCalix();
+  const player = useRef<HTMLAudioElement | null>(null);
+  const settings = data.preferences.reminders;
+  useEffect(() => () => player.current?.pause(), []);
+  useEffect(() => {
+    if (!state?.session_id || state.mode !== "pomodoro" || state.phase !== "focus" || state.finished) return;
+    const key = state.session_id + ":" + state.round;
+    if (alarmState.key !== key) {
+      alarmState.key = key;
+      alarmState.previous = remaining;
+      alarmState.fired.clear();
+    }
+    if (!state.running) return;
+    const alarm = crossedFocusAlarm(alarmState.previous, remaining, selected, alarmState.fired);
+    alarmState.previous = remaining;
+    if (alarm === undefined) return;
+    alarmState.fired.add(alarm);
+    notify(t("집중 종료까지 {0} 남았습니다.", [alarmLabel(remaining)]));
+    if (!settings.sound || settings.volume <= 0) return;
+    player.current?.pause();
+    const cue = new Audio(syncCuePath(settings.sync_track));
+    player.current = cue;
+    cue.volume = settings.volume;
+    void cue.play().catch(() => {});
+  }, [state, remaining, selected, settings, notify]);
+}
+
 function FocusCommentSettings({ comments, onClose }: { comments: FocusComments; onClose: () => void }) {
   useLanguage();
   const { notify } = useCalix();
   const [draft, setDraft] = useState({ ...comments });
+  const [alarms, setAlarms] = useState(focusAlarms);
   const [pending, setPending] = useState(false);
-  return <Modal title={t("집중 문구")} onClose={onClose}>
+  return <Modal title={t("집중 설정")} onClose={onClose}>
     <form className="focus-comment-form" onSubmit={event => {
       event.preventDefault();
       if (pending) return;
       setPending(true);
-      void command("comments", { comments: draft }).then(() => { notify("저장됨"); onClose(); })
+      void command("comments", { comments: draft }).then(() => {
+        focusAlarms = alarms;
+        try { localStorage.setItem(alarmStorageKey, JSON.stringify(alarms)); } catch { /* Keep the current selection. */ }
+        for (const watcher of watchers) watcher();
+        notify("저장됨");
+        onClose();
+      })
         .catch(error => notify(String(error), true)).finally(() => setPending(false));
     }}>
       {([['heading', '집중 문구'], ['focus_end', '집중 완료'], ['break_end', '휴식 완료']] as const).map(([key, title]) =>
         <label key={key}>{title}<input value={draft[key]} maxLength={key === 'heading' ? 80 : 120} onChange={event => setDraft(previous => ({ ...previous, [key]: event.target.value }))} /></label>)}
+      <fieldset className="focus-alarm-settings">
+        <legend>{t("뽀모도로 남은 시간 알람")}</legend>
+        {focusAlarmThresholds.map(seconds => <label key={seconds} className="focus-alarm-option">
+          <input type="checkbox" checked={alarms.includes(seconds)}
+            onChange={event => setAlarms(event.target.checked ? [...alarms, seconds] : alarms.filter(value => value !== seconds))} />
+          <span>{alarmLabel(seconds)}</span>
+        </label>)}
+      </fieldset>
       <div className="dialog-actions">
-        <button type="button" disabled={pending} onClick={() => setDraft({ ...DEFAULT_FOCUS_COMMENTS })}>{t("기본값")}</button>
+        <button type="button" disabled={pending} onClick={() => { setDraft({ ...DEFAULT_FOCUS_COMMENTS }); setAlarms([]); }}>{t("기본값")}</button>
         <button type="button" onClick={onClose}>{t("취소")}</button>
         <button type="submit" className="primary" disabled={pending}>{t("저장")}</button>
       </div>
@@ -297,7 +367,9 @@ function FocusCommentSettings({ comments, onClose }: { comments: FocusComments; 
   </Modal>;
 }
 export function FocusDock({ hidden = false }: { hidden?: boolean }) {
-  useLanguage();
+  const language = useLanguage();
+  const floating = useFloatTimer();
+  const widgetRequested = useRef(false);
   const state = useFocus(),
     [collapsed, setCollapsed] = useState(false);
   const { notify } = useCalix();
@@ -336,6 +408,46 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
     };
   }, []);
   const seconds = useFocusClock();
+  const sample = clockSample;
+  const sampledAt = readAt;
+  const widgetVisible = floating && state?.mode === "pomodoro" && !state.finished
+    && (state.running || (state.elapsed_ms ?? state.elapsed * 1000) > 0);
+  useFocusAlarms(state, seconds);
+  useEffect(() => {
+    if (!isTauri()) return;
+    let disposed = false;
+    const controls = listen<string>("focus-widget:action", event => {
+      if (disposed) return;
+      const action = event.payload;
+      if (action === "hide") setFloatTimer(false);
+      else if (current?.mode === "pomodoro" && !current.finished
+        && ((action === "pause" && current.running) || (action === "start" && !current.running && (current.elapsed_ms ?? current.elapsed * 1000) > 0))) {
+        void command(action).catch(error => notify(String(error), true));
+      }
+    });
+    return () => {
+      disposed = true;
+      void controls.then(stop => stop()).catch(() => {});
+    };
+  }, [notify]);
+  useEffect(() => {
+    if (!isTauri()) return;
+    const since = performance.now() - sampledAt;
+    const snapshot = widgetVisible && sample ? {
+      seconds: focusSeconds(sample, since),
+      nextTickAt: sample.running ? Date.now() + nextFocusTick(sample, since) : null,
+      running: sample.running,
+      phase: sample.phase,
+      language,
+    } : null;
+    if (!snapshot && !widgetRequested.current) return;
+    widgetRequested.current = Boolean(snapshot);
+    void invoke("focus_widget_update", { snapshot }).catch(error => {
+      if (!snapshot) return;
+      setFloatTimer(false);
+      notify(String(error), true);
+    });
+  }, [widgetVisible, sample, sampledAt, language]);
   useEffect(() => {
     if (state?.running && state.mode !== "free" && seconds === 0) {
       void read()
@@ -453,6 +565,7 @@ export function StudyPage() {
   useLanguage();
   const { data, notify } = useCalix(),
     state = useFocus();
+  const floating = useFloatTimer();
   const [mode, setMode] = useState("pomodoro"),
     [work, setWork] = useState(25),
     [short, setShort] = useState(5),
@@ -627,8 +740,13 @@ export function StudyPage() {
         <section className="glass focus-card">
           <header className="focus-timer-heading">
             <h2>{comments.heading || t("집중 타이머")}</h2>
-            <button className="icon-button focus-settings" type="button" title={t("집중 문구 설정")} aria-label={t("집중 문구 설정")} disabled={!state}
-              onClick={() => setCommentSettings(true)}><Settings size={18} /></button>
+            <div className="focus-timer-actions">
+              {isTauri() && <button className="icon-button" type="button" title={t("타이머 항상 위에 표시")}
+                aria-label={t("타이머 항상 위에 표시")} aria-pressed={floating} disabled={mode !== "pomodoro"}
+                onClick={() => setFloatTimer(!floating)}><Pin size={17} aria-hidden="true" /></button>}
+              <button className="icon-button focus-settings" type="button" title={t("집중 설정")} aria-label={t("집중 설정")} disabled={!state}
+                onClick={() => setCommentSettings(true)}><Settings size={18} /></button>
+            </div>
           </header>
           <div className="segmented focus-mode" role="group" aria-label={t("집중 타이머")}>
             <button

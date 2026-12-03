@@ -631,3 +631,27 @@
 @media (max-width: 890px) {
   .study-columns { grid-template-columns: 1fr; }
 }
+
+.focus-timer-actions { display: flex; align-items: center; gap: 5px; }
+.focus-timer-actions .icon-button[aria-pressed=true] { color: var(--accent); background: var(--accent-soft); }
+.focus-alarm-settings {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 4px 0 0;
+  padding: 8px 0 0;
+  border: 0;
+}
+.focus-alarm-settings legend { padding: 0; color: var(--muted); font-size: 12px; font-weight: 650; }
+.focus-comment-form .focus-alarm-option {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.focus-alarm-option:has(:checked) { background: var(--accent-soft); }
+.focus-alarm-option input[type=checkbox] { width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; }

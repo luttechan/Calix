@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod reminder;
+mod focus_widget;
 use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{TrayIconBuilder, TrayIconEvent, MouseButton, MouseButtonState};
@@ -247,6 +248,7 @@ async fn privacy_lock(app: tauri::AppHandle) {
     close_developer_console(&app);
     if let Some(window) = app.get_webview_window("main") { window.close_devtools(); }
     if let Some(window) = app.get_webview_window("login") { let _ = window.hide(); }
+    let _ = focus_widget::dismiss(app.clone(), false).await;
     let _ = reminder::dismiss_window(app).await;
 }
 
@@ -271,10 +273,11 @@ fn main() {
         .manage(campus::CampusState::default())
         .manage(DeveloperState::default())
         .manage(reminder::ReminderState::default())
+        .manage(focus_widget::FocusWidget::default())
         .manage(auth::AuthGate(std::sync::Mutex::new(())))
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![privacy_lock, reminder::reminder_show, reminder::reminder_payload, reminder::reminder_ready, reminder::reminder_close, reminder::reminder_snooze_today, reminder::reminder_open_event, developer_console, developer_console_publish, developer_console_action, developer_disable, developer_devtools, developer_export, campus::campus_identity, campus::campus_collect, campus::campus_cancel, campus::campus_debug, quit_app, restart_app, app_ready, auth::auth_open, auth::auth_mount, auth::auth_complete, auth::auth_status, auth::auth_reload, auth::auth_logout, auth::backup_file])
+        .invoke_handler(tauri::generate_handler![privacy_lock, focus_widget::focus_widget_update, focus_widget::focus_widget_ready, focus_widget::focus_widget_payload, focus_widget::focus_widget_action, reminder::reminder_show, reminder::reminder_payload, reminder::reminder_ready, reminder::reminder_close, reminder::reminder_snooze_today, reminder::reminder_open_event, developer_console, developer_console_publish, developer_console_action, developer_disable, developer_devtools, developer_export, campus::campus_identity, campus::campus_collect, campus::campus_cancel, campus::campus_debug, quit_app, restart_app, app_ready, auth::auth_open, auth::auth_mount, auth::auth_complete, auth::auth_status, auth::auth_reload, auth::auth_logout, auth::backup_file])
         .setup(move |app| {
             if let Some(path) = check.clone() {
                 #[cfg(windows)]
@@ -334,6 +337,11 @@ fn main() {
             }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() == "main" { api.prevent_close();let _ = window.emit("app:hidden", ());let _ = window.hide(); }
+                else if window.label() == focus_widget::WINDOW {
+                    api.prevent_close();
+                    let app = window.app_handle().clone();
+                    tauri::async_runtime::spawn(async move { let _ = focus_widget::dismiss(app, true).await; });
+                }
                 else if window.label() == "reminder" {
                     api.prevent_close();
                     let app=window.app_handle().clone();

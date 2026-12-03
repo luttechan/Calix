@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { focusSeconds, nextFocusTick, sameRunningFocus, timerText, type FocusState } from "./focusState";
+import { crossedFocusAlarm, focusSeconds, nextFocusTick, sameRunningFocus, timerText, type FocusState } from "./focusState";
 const state: FocusState = {
   running: true,
   mode: "pomodoro",
@@ -31,4 +31,16 @@ test("free timer keeps the 6 and 7 second boundary across a fractional sample", 
   expect(sameRunningFocus(sampled, { ...sampled, elapsed_ms: 7125 })).toBe(true);
   expect(sameRunningFocus(sampled, { ...sampled, running: false })).toBe(false);
   expect(sameRunningFocus(sampled, { ...sampled, session_id: "new" })).toBe(false);
+});
+
+test("Pomodoro alerts use selected thresholds once and ignore stale marks", () => {
+  const selected = [300, 180, 60, 30, 10];
+  for (const seconds of selected) {
+    expect(crossedFocusAlarm(seconds + 1, seconds, selected, new Set())).toBe(seconds);
+    expect(crossedFocusAlarm(seconds + 1, seconds, selected, new Set([seconds]))).toBeUndefined();
+    expect(crossedFocusAlarm(seconds + 1, seconds, [], new Set())).toBeUndefined();
+  }
+  expect(crossedFocusAlarm(35, 29, selected, new Set())).toBe(30);
+  expect(crossedFocusAlarm(35, 26, selected, new Set())).toBeUndefined();
+  expect(crossedFocusAlarm(12, 0, selected, new Set())).toBeUndefined();
 });

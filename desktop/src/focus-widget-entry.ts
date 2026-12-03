@@ -1,0 +1,66 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { setLanguage, t } from "./i18n";
+import { timerText } from "./focusState";
+import "./focus-widget.css";
+
+type Snapshot = {
+  seconds: number;
+  nextTickAt: number | null;
+  running: boolean;
+  phase: "focus" | "break";
+  language: string;
+};
+
+const phase = document.querySelector<HTMLElement>("#phase")!;
+const clock = document.querySelector<HTMLElement>("#clock")!;
+const toggle = document.querySelector<HTMLButtonElement>("#toggle")!;
+const dismiss = document.querySelector<HTMLButtonElement>("#dismiss")!;
+const icon = (path: string) => '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + path + '"/></svg>';
+const closeIcon = icon("m18 6-12 12M6 6l12 12");
+const pauseIcon = icon("M9 5v14m6-14v14");
+const playIcon = icon("m8 5 11 7-11 7V5z");
+
+let snapshot: Snapshot | null = null;
+let tick: ReturnType<typeof setTimeout> | undefined;
+
+function paintClock() {
+  clearTimeout(tick);
+  const current = snapshot;
+  if (!current) return;
+  const untilTick = current.nextTickAt === null ? null : current.nextTickAt - Date.now();
+  const elapsed = untilTick !== null && untilTick <= 0 ? 1 + Math.floor(-untilTick / 1000) : 0;
+  const seconds = Math.max(0, current.seconds - elapsed);
+  clock.textContent = timerText(seconds);
+  if (untilTick === null || seconds <= 0) return;
+  tick = setTimeout(paintClock, untilTick > 0 ? untilTick : 1000 + untilTick % 1000);
+}
+
+function render(value: Snapshot) {
+  snapshot = value;
+  setLanguage(value.language);
+  phase.textContent = value.phase === "break" ? t("휴식") : t("뽀모도로");
+  const action = value.running ? t("일시정지") : t("계속");
+  toggle.title = action;
+  toggle.setAttribute("aria-label", action);
+  toggle.innerHTML = value.running ? pauseIcon : playIcon;
+  toggle.disabled = false;
+  dismiss.title = t("닫기");
+  dismiss.setAttribute("aria-label", dismiss.title);
+  dismiss.innerHTML = closeIcon;
+  paintClock();
+}
+toggle.onclick = () => {
+  if (!snapshot) return;
+  toggle.disabled = true;
+  void invoke("focus_widget_action", { action: snapshot.running ? "pause" : "start" })
+    .finally(() => { toggle.disabled = false; }).catch(() => {});
+};
+const close = () => void invoke("focus_widget_action", { action: "hide" }).catch(() => {});
+dismiss.onclick = close;
+window.addEventListener("keydown", event => { if (event.key === "Escape") close(); });
+void listen<Snapshot>("focus-widget:update", event => render(event.payload)).then(async () => {
+  const initial = await invoke<Snapshot | null>("focus_widget_payload");
+  if (initial && !snapshot) render(initial);
+  if (snapshot) await invoke("focus_widget_ready");
+}).catch(() => {});

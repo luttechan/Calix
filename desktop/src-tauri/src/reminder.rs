@@ -242,7 +242,8 @@ pub async fn self_check(app:AppHandle)->Result<Value,String>{
                 if value["passed"]!=true {return Err(value.to_string());}
                 let window_count=app.webview_windows().len();
                 check_developer_console(&app,&profile).await?;
-                return Ok(json!({"passed":true,"imageDecoded":value["imageDecoded"],"sounds":value["sounds"],"logonDecoded":value["logonDecoded"],"consoleWindow":true,"ipc":ipc,"windowCount":window_count}));
+                crate::focus_widget::self_check(app.clone()).await?;
+                return Ok(json!({"passed":true,"imageDecoded":value["imageDecoded"],"sounds":value["sounds"],"logonDecoded":value["logonDecoded"],"consoleWindow":true,"focusWidget":true,"ipc":ipc,"windowCount":window_count}));
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }

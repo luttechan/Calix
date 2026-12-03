@@ -41,3 +41,12 @@ export function timerText(seconds: number) {
     .toString()
     .padStart(2, "0")}:${(value % 60).toString().padStart(2, "0")}`;
 }
+
+export const focusAlarmThresholds = [300, 180, 60, 30, 10] as const;
+
+export function crossedFocusAlarm(previous: number, remaining: number, selected: readonly number[], fired: ReadonlySet<number>) {
+  if (remaining <= 0 || remaining > previous) return undefined;
+  // Do not announce stale marks if the display was briefly suspended.
+  return focusAlarmThresholds.find(seconds => selected.includes(seconds) && !fired.has(seconds)
+    && seconds <= previous && seconds >= remaining && seconds - remaining <= 2);
+}

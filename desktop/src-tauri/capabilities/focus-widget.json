@@ -1,0 +1,6 @@
+{
+  "identifier": "focus-widget",
+  "description": "Calix floating Pomodoro timer",
+  "windows": ["focus-widget"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}
