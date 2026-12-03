@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { locale, t, useLanguage } from "./i18n";
@@ -75,6 +76,8 @@ function useFocusClock() {
 }
 
 const SOYO_TIER = 7;
+const LOTUS_TIER = SOYO_TIER + 1;
+const SUMMIT_REVEAL_MS = 4500;
 const produce = [
   "토마토", "바나나", "망고", "키위", "파인애플", "마라탕", "과일 탕후루", "소요산",
   "월하백련", "황금사과", "별의 열매", "암브로시아", "엘릭서", "이그드라실", "천상의 이슬", "퀸테센스", "아스트룸", "엠피레움", "아에테르니타스", "캘릭스",
@@ -138,14 +141,14 @@ function FocusPet({ reward, onFeed, onPet, onWater, onStretch }: {
   const tier = reward?.tier;
   useEffect(() => {
     if (tier === undefined) return;
-    if (previousTier.current !== undefined && previousTier.current < SOYO_TIER && tier >= SOYO_TIER) {
+    if (previousTier.current !== undefined && previousTier.current < LOTUS_TIER && tier >= LOTUS_TIER) {
       setUnlocking(true);
     }
     previousTier.current = tier;
   }, [tier]);
   useEffect(() => {
     if (!unlocking) return;
-    const timeout = setTimeout(() => setUnlocking(false), 3200);
+    const timeout = setTimeout(() => setUnlocking(false), SUMMIT_REVEAL_MS);
     return () => clearTimeout(timeout);
   }, [unlocking]);
   const stretching = useRef(false);
@@ -194,8 +197,8 @@ function FocusPet({ reward, onFeed, onPet, onWater, onStretch }: {
   const chosenAssistant = selectedAssistant === "custom" && assistant ? assistant : cloneAssistant;
   const name = petName(reward);
   const petsLeft = reward?.pets_left ?? 0;
-  const summitReached = reward != null && reward.tier >= SOYO_TIER;
-  const nextName = reward && produce[reward.tier + 1];
+  const summitReached = reward != null && reward.tier >= LOTUS_TIER;
+  const nextName = reward && (reward.tier === SOYO_TIER ? "???" : produce[reward.tier + 1]);
   const nextThreshold = reward?.next ?? null;
   const remaining = reward && nextThreshold !== null
     ? Math.max(0, Math.round((nextThreshold - reward.growth) * 100) / 100) : 0;
@@ -213,9 +216,6 @@ function FocusPet({ reward, onFeed, onPet, onWater, onStretch }: {
     void onStretch().then(publishRewards).catch(() => {}).finally(() => { stretching.current = false; });
   };
   const figure = (pixel: boolean) => <div className="focus-pet-figure" key={name}>
-    {unlocking && <div className="focus-summit-unlock" role="status">
-      <i aria-hidden="true" /><strong>{t("소요산 너머 해금")}</strong>
-    </div>}
     {pixel ? <div className="focus-pixel-idle">
       <PixelFruit tier={level - 1} grape={name === "포도"} name={t(name)} fire={reward?.fire ?? false}
         reaction={reaction} onStretch={stretchCheek} />
@@ -288,6 +288,21 @@ function FocusPet({ reward, onFeed, onPet, onWater, onStretch }: {
   </div>;
 
   return <div className="focus-pet">
+    {unlocking && createPortal(<div className="focus-summit-scene">
+      <div className="focus-summit-landscape" aria-hidden="true">
+        <span className="focus-summit-stars" />
+        <span className="focus-summit-moon" />
+        <span className="focus-summit-ridge" />
+        <span className="focus-summit-mist" />
+        <div className="focus-summit-lotus">
+          <PixelFruit tier={LOTUS_TIER} grape={false} name={t(produce[LOTUS_TIER])} fire={false} scene />
+        </div>
+      </div>
+      <div className="focus-summit-title" role="status">
+        <span>{t("소요산 너머 해금")}</span>
+        <strong>{t(produce[LOTUS_TIER])}</strong>
+      </div>
+    </div>, document.body)}
     <header className="focus-pet-header">
       <h2>{t("과일 키우기")}</h2>
       <button className="icon-button" type="button" title={t("과일 키우기 최대화")}

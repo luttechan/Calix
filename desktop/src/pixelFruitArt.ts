@@ -8,7 +8,7 @@ const colors = {
   grape: ["#614c97", "#a484d9", "#c5b0ef"],
 } as const;
 
-export function paintPixelFruit(ctx: CanvasRenderingContext2D, tier: number, grape: boolean, fire: boolean, studyFrame?: 0 | 1) {
+export function paintPixelFruit(ctx: CanvasRenderingContext2D, tier: number, grape: boolean, fire: boolean, studyFrame?: 0 | 1, scene = false) {
   ctx.clearRect(0, 0, 40, 32);
   const box = (x: number, y: number, width: number, height: number, color: string) => {
     ctx.fillStyle = color;
@@ -165,8 +165,10 @@ export function paintPixelFruit(ctx: CanvasRenderingContext2D, tier: number, gra
       face(22, 19);
       break;
     case 8: // Moonlit Lotus
-      oval(21, 10, 7, 7, "#e2e7fb");
-      oval(24, 8, 6, 6, "#31416f");
+      if (!scene) {
+        oval(21, 10, 7, 7, "#e2e7fb");
+        oval(24, 8, 6, 6, "#31416f");
+      }
       oval(20, 26, 13, 3, "#478685");
       polygon([[7,15],[14,17],[20,23],[26,17],[33,15],[29,24],[23,27],[16,27],[11,23]], "#b6acd8");
       polygon([[11,11],[18,16],[20,12],[22,16],[29,11],[29,19],[25,24],[16,24],[11,19]], "#fcf1fc");
