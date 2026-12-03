@@ -202,32 +202,6 @@ function orchardColor(red: number, green: number, blue: number) {
 }
 
 const framesByAtlas = new WeakMap<HTMLImageElement, Map<Pose, ImageData>>();
-const baselinesByAtlas = new WeakMap<HTMLImageElement, number[]>();
-
-function baselineForRow(ctx: CanvasRenderingContext2D, image: HTMLImageElement, row: number) {
-  const baselines = baselinesByAtlas.get(image) ?? [];
-  if (baselines[row] !== undefined) return baselines[row];
-  const rowHeight = image.height / 2;
-  ctx.drawImage(image, 0, row * rowHeight, Math.floor(image.width / 5), rowHeight,
-    0, 0, SPRITE_WIDTH, SPRITE_HEIGHT);
-  const pixels = ctx.getImageData(0, 0, SPRITE_WIDTH, SPRITE_HEIGHT).data;
-  let baseline = 0;
-  for (let y = SPRITE_HEIGHT - 1; y > SPRITE_HEIGHT / 2; y--) {
-    let feet = 0;
-    for (let x = 15; x < SPRITE_WIDTH - 15; x++) {
-      if (pixels[(y * SPRITE_WIDTH + x) * 4 + 3] >= 195) feet++;
-    }
-    if (feet >= 4) {
-      baseline = (y + 1) / SPRITE_HEIGHT;
-      break;
-    }
-  }
-  baselines[row] = baseline || 0.95;
-  baselinesByAtlas.set(image, baselines);
-  ctx.clearRect(0, 0, SPRITE_WIDTH, SPRITE_HEIGHT);
-  return baselines[row];
-}
-
 function spriteFrame(image: HTMLImageElement, pose: Pose) {
   let frames = framesByAtlas.get(image);
   if (!frames) {
@@ -249,12 +223,14 @@ function spriteFrame(image: HTMLImageElement, pose: Pose) {
   const rowHeight = image.height / 2;
   const row = cell < 5 ? 0 : 1;
   ctx.imageSmoothingQuality = "high";
-  const baseline = baselineForRow(ctx, image, row);
-  const height = Math.round(SPRITE_HEIGHT * rowHeight / (rowHeight - 19));
-  const width = Math.round((right - left) * height / rowHeight);
-  const top = row * rowHeight;
-  ctx.drawImage(image, left, top, right - left, rowHeight,
-    Math.floor((SPRITE_WIDTH - width) / 2), SPRITE_HEIGHT - Math.round(height * baseline), width, height);
+
+  const margin = 2;
+  const cellWidth = right - left;
+  const scale = Math.min((SPRITE_WIDTH - 2 * margin) / cellWidth, (SPRITE_HEIGHT - 2 * margin) / rowHeight);
+  const width = Math.floor(cellWidth * scale);
+  const height = Math.floor(rowHeight * scale);
+  ctx.drawImage(image, left, row * rowHeight, cellWidth, rowHeight,
+    Math.floor((SPRITE_WIDTH - width) / 2), SPRITE_HEIGHT - margin - height, width, height);
 
   const frame = ctx.getImageData(0, 0, SPRITE_WIDTH, SPRITE_HEIGHT);
   const pixels = frame.data;
@@ -342,8 +318,8 @@ export function OrchardAssistant({ skin, artwork, awaitingArtwork = false, react
       ctx.putImageData(frame, 0, 0);
     } else if (!source && !awaitingArtwork) {
       ctx.save();
-      ctx.translate(0, 12);
-      ctx.scale(1.32, 1.41);
+      ctx.translate(2, 12);
+      ctx.scale(1.21, 1.35);
       paint(ctx, skin, pose);
       ctx.restore();
     }

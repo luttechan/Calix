@@ -127,7 +127,7 @@ class EngineAPI:
         palette = self.settings.get("theme_palettes", {}).get(theme, {})
         if state["locked"]:
             return dict(
-                version="1.9.3-beta.3", events=[], hiddenEvents=[], courses=[], types=[], sessions=[],
+                version="1.9.3-beta.4", events=[], hiddenEvents=[], courses=[], types=[], sessions=[],
                 timetableTerms=[], mainTerm="", timetableConfigured=False,
                 sections=[], statuses=[], tasks=[], offDays=[], journals=[],
                 holidays={}, specialDates={}, lastSync="", syncSummary="",
@@ -147,7 +147,7 @@ class EngineAPI:
         semesters = self.store.timetable_config()
         year = datetime.now(KST).year
         return dict(
-            version="1.9.3-beta.3",
+            version="1.9.3-beta.4",
             events=[
                 dict(asdict(e), source_completed=e.completed, completed=e.effectively_completed)
                 for e in events
@@ -398,15 +398,21 @@ class EngineAPI:
 
             if not (self.settings.get("developer_mode") and self.settings.get("developer_acknowledged")):
                 raise ValueError("Developer Mode is disabled.")
-            if method == "focus.admin.status":
+            if method == "focus.admin.enable":
+                self.focus_admin.enable()
+            if method in ("focus.admin.status", "focus.admin.enable"):
                 return {"enabled": self.focus_admin.enabled(), "levels": len(FRUIT_TIERS),
-                        "override": self.focus.tier_override()}
+                        "override": self.focus.tier_override(),
+                        "paidBalance": self.focus.rewards()["paidBalance"]}
             if method == "focus.admin.set":
-                self.focus_admin.require(p.get("password"))
+                self.focus_admin.require()
                 if "level" not in p:
                     raise ValueError("Select a growth level.")
                 return self.focus.set_tier_override(p["level"])
-            raise ValueError("Unknown Growth Administrator request.")
+            if method == "focus.admin.points":
+                self.focus_admin.require()
+                return self.focus.adjust_test_points(p.get("operation"), p.get("amount"))
+            raise ValueError("Unknown Growth Tester request.")
         if method == "focus.subjects":
             return self.focus.subjects()
         if method == "focus.subjects.add":

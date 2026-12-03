@@ -1,66 +1,82 @@
-"""Local opt-in administrator credential for focus levels."""
-
-from hashlib import scrypt
+"""Windows process-bound access to the local Growth Tester."""
+from hashlib import file_digest, sha256
+import json
 from pathlib import Path
-from secrets import compare_digest, token_bytes
-from time import monotonic
+from secrets import compare_digest
+import sys
+from time import time
 
-from .secure_db import atomic_write
 from .secure_session import _protect
 
-FILENAME = "focus-admin.dpapi"
-SALT_BYTES = 16
-DIGEST_BYTES = 32
+GRANT_SHA256 = "9716805141c4e99742f2684d877bb86217d35ce27f58fa0b0db55fc33846f558"
+TOKEN_SHA256 = "9422f03ef76595b45bf4af0bc162f1ef5d1a03916d029f6bf0efae79a1b32a2c"
+TOKEN_SIZE = 13569099
 
 
-def _derive(password, salt):
-    return scrypt(password.encode(), salt=salt, n=2**16, r=8, p=1, dklen=DIGEST_BYTES, maxmem=128 * 1024 * 1024)
+def _process_image(pid):
+    if sys.platform != "win32" or not 0 < pid <= 0xFFFFFFFF:
+        return None
+    from ctypes import POINTER, WinDLL, byref, create_unicode_buffer, wintypes
 
-
-def provision(folder, password):
-    if not isinstance(password, str) or not 10 <= len(password) <= 128:
-        raise ValueError("Use an administrator password of 10–128 characters.")
-    path = Path(folder) / FILENAME
-    if path.exists():
-        raise ValueError("An administrator password is already registered.")
-    salt = token_bytes(SALT_BYTES)
-    atomic_write(path, _protect(salt + _derive(password, salt)))
+    kernel = WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel.QueryFullProcessImageNameW.argtypes = [
+        wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, POINTER(wintypes.DWORD),
+    ]
+    kernel.QueryFullProcessImageNameW.restype = wintypes.BOOL
+    handle = kernel.OpenProcess(0x1000, False, pid)
+    if not handle:
+        return None
+    try:
+        buffer = create_unicode_buffer(32768)
+        length = wintypes.DWORD(len(buffer))
+        if kernel.QueryFullProcessImageNameW(handle, 0, buffer, byref(length)):
+            return Path(buffer.value)
+    finally:
+        kernel.CloseHandle(handle)
+    return None
 
 
 class FocusAdmin:
     def __init__(self, folder):
-        self.path = Path(folder) / FILENAME
-        self.failures = 0
-        self.retry_at = 0.0
+        self.folder = Path(folder)
+        self.ticket = None
 
-    def _verifier(self):
+    def _valid(self, ticket):
         try:
-            with self.path.open("rb") as file:
-                protected = file.read(1025)
-            if not 0 < len(protected) <= 1024:
-                return None
-            verifier = _protect(protected, decrypt=True)
-            if len(verifier) == SALT_BYTES + DIGEST_BYTES:
-                return verifier
-        except (OSError, RuntimeError, ValueError):
-            pass
-        return None
+            with ticket.open("rb") as file:
+                encrypted = file.read(4097)
+            if not 0 < len(encrypted) <= 4096:
+                return False
+            record = json.loads(_protect(encrypted, decrypt=True))
+            if not 0 <= time() - record["time"] <= 4:
+                return False
+            grant = bytes.fromhex(record["grant"])
+            if not compare_digest(sha256(grant).hexdigest(), GRANT_SHA256):
+                return False
+            pid = int(ticket.stem.removeprefix("focus-tester-"))
+            image = _process_image(pid)
+            if image is None or image != Path(record["exe"]) or not image.is_absolute():
+                return False
+            if image.stat().st_size != TOKEN_SIZE:
+                return False
+            with image.open("rb") as executable:
+                return compare_digest(file_digest(executable, "sha256").hexdigest(), TOKEN_SHA256)
+        except (KeyError, OSError, RuntimeError, TypeError, ValueError):
+            return False
+
+    def enable(self):
+        self.ticket = next((path for path in self.folder.glob("focus-tester-*.dpapi") if self._valid(path)), None)
+        self.require()
 
     def enabled(self):
-        return self._verifier() is not None
+        if self.ticket is not None and self._valid(self.ticket):
+            return True
+        self.ticket = None
+        return False
 
-    def require(self, password):
-        verifier = self._verifier()
-        if verifier is None:
-            raise ValueError("Growth Administrator is unavailable on this device.")
-        now = monotonic()
-        if now < self.retry_at:
-            raise ValueError("Wait before trying again.")
-        salt, expected = verifier[:SALT_BYTES], verifier[SALT_BYTES:]
-        if isinstance(password, str) and 10 <= len(password) <= 128 and compare_digest(_derive(password, salt), expected):
-            self.failures = 0
-            self.retry_at = 0.0
-            return
-        self.failures += 1
-        self.retry_at = now + min(60, 2 ** min(6, self.failures - 1))
-        raise ValueError("Incorrect administrator password.")
+    def require(self):
+        if not self.enabled():
+            raise ValueError("Open the Calix Growth Tester Token and select Enable.")

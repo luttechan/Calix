@@ -263,6 +263,30 @@ class FocusClock:
         self.store().set_meta("focus_admin_tier", "" if level is None else str(level))
         return self.rewards()
 
+    def adjust_test_points(self, operation, amount):
+        if operation not in ("add", "remove", "set"):
+            raise ValueError("Select a point operation.")
+        if type(amount) is not int or not (0 if operation == "set" else 1) <= amount <= 1_000_000:
+            raise ValueError("Enter a valid whole point amount.")
+
+        rewards = self.rewards()
+        store = self.store()
+        paid = store.db.execute("SELECT COALESCE(SUM(paid), 0) FROM focus_feeding").fetchone()[0]
+        balance = rewards["paidBalance"]
+        if operation == "remove" and amount > balance:
+            raise ValueError("The amount exceeds the spendable balance.")
+        if operation == "add":
+            balance += amount
+        elif operation == "remove":
+            balance -= amount
+        else:
+            balance = amount
+        if balance > 1_000_000:
+            raise ValueError("Spendable points cannot exceed 1,000,000.")
+        store.set_meta("focus_test_point_adjustment", str(balance - rewards["points"] + paid))
+        return self.rewards()
+
+
     def rewards(self):
         self.tick()
         store = self.store()
@@ -301,7 +325,12 @@ class FocusClock:
             tier = max(i for i, minimum in enumerate(FRUIT_TIERS) if growth_hundredths >= minimum * 100)
         stress = self.cheek_stress(day)
         penalty = min(growth_hundredths, CHEEK_GROWTH_PENALTY) if stress >= CHEEK_STRESS_LIMIT else 0
-        return dict(points=points, growth=(growth_hundredths - penalty) / 100, balance=free + max(0, points - paid),
+        adjustment = store.get_meta("focus_test_point_adjustment")
+        digits = adjustment.removeprefix("-")
+        offset = int(adjustment) if digits.isascii() and digits.isdecimal() and len(digits) <= 18 else 0
+        paid_balance = max(0, points - paid + offset)
+        return dict(points=points, growth=(growth_hundredths - penalty) / 100, balance=free + paid_balance,
+                    paidBalance=paid_balance,
                     stress=stress, stress_limit=CHEEK_STRESS_LIMIT, growth_penalty=penalty / 100,
                     watered_today=store.get_meta("focus_watered_day") == day,
                     free=free, pets_left=PET_DAILY_LIMIT - (pets[0] if pets else 0), streak=streak, tier=tier, fed=fed, grape=store.get_meta("focus_grape") == "1",
