@@ -107,6 +107,7 @@ def test_growth_levels_use_cumulative_score(clock):
             store.db.execute("UPDATE focus_feeding SET paid=paid+1")
         result = timer.rewards()
         assert result["growth"] == points and result["tier"] == index
+        assert result["current"] == points
     assert result["growth"] == 730 and result["next"] is None
 
 

@@ -295,6 +295,7 @@ class FocusClock:
         return dict(points=points, growth=growth_hundredths / 100, balance=free + max(0, points - paid),
                     free=free, pets_left=PET_DAILY_LIMIT - (pets[0] if pets else 0), streak=streak, tier=tier, fed=fed, grape=store.get_meta("focus_grape") == "1",
                     fire=review_days >= 3, reviewDays=review_days,
+                    current=FRUIT_TIERS[tier],
                     next=FRUIT_TIERS[tier + 1] if tier + 1 < len(FRUIT_TIERS) else None)
 
     def pet(self):

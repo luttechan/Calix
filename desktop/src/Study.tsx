@@ -3,10 +3,11 @@ import { NumberField } from "./NumberField";
 import { AnkiReview } from "./AnkiReview";
 import { AnvStatus } from "./AnvStatus";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { Check, Coffee, Heart, Moon, Pause, Play, Plus, RotateCcw, Settings, SkipForward, Target, Timer, Trophy, X } from "lucide-react";
+import { Check, Coffee, Heart, Maximize2, Moon, Pause, Play, Plus, RotateCcw, Settings, SkipForward, Target, Timer, Trophy, X } from "lucide-react";
 import { rpc, subscribe } from "./bridge";
 import { Modal, useCalix } from "./App";
 import { dateKey } from "./dates";
+import { PixelFruit } from "./PixelFruit";
 import { FocusMascot } from "./FocusMascot";
 import { ChangedNumber } from "./ChangedNumber";
 import { invalidateMenuReads, peekMenuRead, readMenu } from "./menuReads";
@@ -47,7 +48,7 @@ const produce = [
   "토마토", "바나나", "망고", "키위", "파인애플", "마라탕", "과일 탕후루", "소요산",
 ] as const;
 type Rewards = { points: number; growth: number; balance: number; free: number; tier: number; streak: number;
-  fed: number; pets_left?: number; grape: boolean; fire: boolean; next: number | null };
+  fed: number; pets_left?: number; grape: boolean; fire: boolean; current?: number; next: number | null };
 type History = { day: string; title: string; seconds: number };
 type Achievements = { total_seconds: number; active_days: number; best_day_seconds: number };
 
@@ -79,56 +80,98 @@ function FocusAvatar({ reward, interactive }: { reward: Rewards | null; interact
 }
 
 function FocusPet({ reward, onFeed, onPet }: {
-  reward: Rewards | null; onFeed: () => Promise<void>; onPet: () => Promise<boolean>;
+  reward: Rewards | null; onFeed: () => Promise<boolean>; onPet: () => Promise<boolean>;
 }) {
   const [food, setFood] = useState("🍓");
-  const [feeding, setFeeding] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [bite, setBite] = useState<number>();
-  const [petting, setPetting] = useState(false);
   const [petCount, setPetCount] = useState(0);
-  const petsLeft = reward?.pets_left ?? 0;
+  const [expanded, setExpanded] = useState(false);
   const name = petName(reward);
-  return <div className="focus-pet">
-    <div className="focus-pet-figure" key={`${name}:${reward?.fed ?? 0}`}>
-      <FocusAvatar reward={reward} interactive />
-      {petCount > 0 && <Heart key={petCount} className="focus-pet-heart" size={26} fill="currentColor" aria-hidden="true" />}
-      {bite !== undefined && bite === reward?.fed && <span key={bite} className="focus-pet-bite" aria-hidden="true">{food}</span>}
+  const petsLeft = reward?.pets_left ?? 0;
+  const nextName = reward && produce[reward.tier + 1];
+  const nextThreshold = reward?.next ?? null;
+  const remaining = reward && nextThreshold !== null
+    ? Math.max(0, Math.round((nextThreshold - reward.growth) * 100) / 100) : 0;
+  const levelProgress = reward && nextThreshold !== null
+    ? Math.max(0, 1 - remaining / Math.max(1, nextThreshold - (reward.current ?? 0))) : 1;
+  const level = reward ? reward.tier + 1 : 1;
+  const figure = (pixel: boolean) => <div className="focus-pet-figure" key={name}>
+    {pixel ? <PixelFruit tier={level - 1} grape={name === "포도"} name={t(name)} fire={reward?.fire ?? false} />
+      : <FocusAvatar reward={reward} interactive />}
+    {petCount > 0 && <Heart key={petCount} className="focus-pet-heart" size={26} fill="currentColor" aria-hidden="true" />}
+    {bite !== undefined && bite === reward?.fed && <span key={bite} className="focus-pet-bite" aria-hidden="true">{food}</span>}
+  </div>;
+
+  const progress = reward && <div className="focus-level">
+    <div className="focus-level-readout">
+      <strong>{nextName ? t("다음 레벨, {0}", [t(nextName)]) : t("최종 단계")}</strong>
+      {nextName && <span aria-live="polite">{t("성장 {0} 남음", [new Intl.NumberFormat(locale(), { maximumFractionDigits: 2 }).format(remaining)])}</span>}
     </div>
-    {reward && <>
-      <div className="focus-pet-title"><span>Lv. {reward.tier + 1}</span><strong>{t(name)}</strong></div>
-      <div className="focus-pet-stats"><span>{t("{0} P", [reward.balance])}</span><span>{t("오늘 무료 {0} P", [reward.free])}</span></div>
-      {reward.next && <div className="focus-level">
-        <strong>{t("다음 레벨, {0}", [t(produce[reward.tier + 1])])}</strong>
-        <progress aria-label={t("성장 단계")} max={1}
-          value={Math.min(1, reward.growth / reward.next)} />
-        <small>{t("누적 성장 {0} / {1}", [reward.growth, reward.next])}
-          {reward.streak > 1 ? `, ${t("{0}일 연속 집중", [reward.streak])}` : ""}</small>
-      </div>}
-      <button className="focus-pet-stroke" type="button" disabled={feeding || petting || petsLeft < 1} onClick={() => {
-        setPetting(true);
-        void onPet().then(ok => { if (ok) setPetCount(count => count + 1); }).finally(() => setPetting(false));
-      }}>
-        <Heart size={16} aria-hidden="true" />{t("쓰다듬기")}
-        <small aria-live="polite">{t("오늘 {0}회 남음", [petsLeft])}</small>
+    <progress aria-label={t("성장 단계")} max={1} value={levelProgress} />
+  </div>;
+
+  const stageList = <ol>{produce.map((stage, index) => <li key={stage}
+    aria-current={index === level - 1 ? "step" : undefined} data-reached={index < level}>
+    <span>{index + 1}</span>{t(stage)}
+  </li>)}</ol>;
+
+  const interact = (action: () => Promise<boolean>, updated: () => void) => {
+    setBusy(true);
+    void action().then(success => { if (success) updated(); }).finally(() => setBusy(false));
+  };
+
+  const actions = reward && <div className="focus-pet-care">
+    <div className="focus-pet-wallet">
+      <span>{t("{0} P", [reward.balance])}</span>
+      {reward.free > 0 && <span>{t("오늘 무료 {0} P", [reward.free])}</span>}
+    </div>
+    <div className="focus-feed">
+      <select aria-label={t("먹이")} value={food} onChange={event => setFood(event.target.value)}>
+        <option value="🍓">🍓 {t("딸기")}</option><option value="🥕">🥕 {t("당근")}</option><option value="🍎">🍎 {t("사과")}</option>
+      </select>
+      <button type="button" disabled={busy || reward.balance < 1} onClick={() => interact(onFeed, () => setBite(reward.fed + 1))}>
+        {t("먹이 주기")}
       </button>
-      <details className="focus-levels">
-        <summary>{t("성장 단계")}</summary>
-        <ol>{produce.map((stage, index) => <li key={stage} aria-current={index === reward.tier ? "step" : undefined}
-          data-reached={index <= reward.tier}>
-          <span>Lv. {index + 1}</span>{t(stage)}
-        </li>)}</ol>
-      </details>
-      <div className="focus-feed">
-        <select aria-label={t("먹이")} value={food} onChange={e => setFood(e.target.value)}>
-          <option value="🍓">🍓 {t("딸기")}</option><option value="🥕">🥕 {t("당근")}</option><option value="🍎">🍎 {t("사과")}</option>
-        </select>
-        <button type="button" disabled={feeding || petting || reward.balance < 1} onClick={() => {
-          setFeeding(true);
-          setBite(reward.fed + 1);
-          void onFeed().finally(() => setFeeding(false));
-        }}>{t("먹이 주기")}</button>
+    </div>
+    <button className="focus-pet-stroke" type="button" disabled={busy || petsLeft < 1}
+      onClick={() => interact(onPet, () => setPetCount(count => count + 1))}>
+      <Heart size={16} aria-hidden="true" />{t("쓰다듬기")}
+      <small>{t("오늘 {0}회 남음", [petsLeft])}</small>
+    </button>
+  </div>;
+
+  return <div className="focus-pet">
+    <header className="focus-pet-header">
+      <h2>{t("과일 키우기")}</h2>
+      <button className="icon-button" type="button" title={t("과일 키우기 최대화")}
+        aria-label={t("과일 키우기 최대화")} onClick={() => setExpanded(true)}>
+        <Maximize2 size={16} aria-hidden="true" />
+      </button>
+    </header>
+    <div className="focus-pet-card">
+      {figure(false)}
+      <div className="focus-pet-title"><span>Lv. {level}</span><strong>{t(name)}</strong></div>
+      {progress}
+    </div>
+    {actions}
+    <details className="focus-levels"><summary>{t("성장 단계")}</summary>{stageList}</details>
+    {expanded && <Modal title={t("과일 키우기")} onClose={() => setExpanded(false)} className="focus-game">
+      <div className="focus-game-grid">
+        <div className="focus-game-field">
+          <div className="focus-game-scenery" aria-hidden="true" />
+          {figure(true)}
+          <div className="focus-pet-title"><span>Lv. {level}</span><strong>{t(name)}</strong></div>
+        </div>
+        <section className="focus-game-hud" aria-label={t("성장 단계")}>
+          {progress}
+          {actions}
+          <div className="focus-levels focus-game-levels">
+            <h3>{t("성장 단계")}</h3>{stageList}
+          </div>
+        </section>
       </div>
-    </>}
+    </Modal>}
   </div>;
 }
 function Controls({ state }: { state: FocusState }) {
@@ -630,8 +673,13 @@ export function StudyPage() {
         <aside className="focus-side">
           <section className="glass focus-pet-panel">
           <FocusPet reward={rewards} onFeed={async () => {
-            try { publishRewards(await rpc<Rewards>("focus.command", { action: "feed" })); }
-            catch (error) { notify(String(error), true); }
+            try {
+              publishRewards(await rpc<Rewards>("focus.command", { action: "feed" }));
+              return true;
+            } catch (error) {
+              notify(String(error), true);
+              return false;
+            }
           }} onPet={async () => {
             try {
               publishRewards(await rpc<Rewards>("focus.command", { action: "pet" }));
