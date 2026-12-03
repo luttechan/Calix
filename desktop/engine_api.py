@@ -433,7 +433,7 @@ class EngineAPI:
         if method == "focus.totals":
             return self.focus.totals()
         if method == "focus.history":
-            return self.focus.history()
+            return self.focus.history(p.get("start"), p.get("end"))
         if method == "focus.achievements":
             return self.focus.achievements()
         if method == "focus.assistant":

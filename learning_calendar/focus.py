@@ -220,14 +220,22 @@ class FocusClock:
             )
         ]
 
-    def history(self):
+    def history(self, start=None, end=None):
         self.tick()
+        if start is not None or end is not None:
+            if not isinstance(start, str) or not isinstance(end, str):
+                raise ValueError("학습 기록의 시작일과 종료일을 확인하세요.")
+            start_day, end_day = date.fromisoformat(start), date.fromisoformat(end)
+            if not 0 <= (end_day - start_day).days <= 6:
+                raise ValueError("학습 기록은 한 주 단위로 조회할 수 있습니다.")
+            start, end = start_day.isoformat(), end_day.isoformat()
         rows = self.store().db.execute("""
             SELECT f.day, COALESCE(a.title,'') AS title, SUM(f.seconds) AS seconds
             FROM focus_sessions f LEFT JOIN focus_activities a ON a.id=f.id
-            WHERE f.seconds > 0 GROUP BY f.day, COALESCE(a.title,'')
+            WHERE f.seconds > 0 AND (? IS NULL OR f.day BETWEEN ? AND ?)
+            GROUP BY f.day, COALESCE(a.title,'')
             ORDER BY f.day DESC, seconds DESC, title LIMIT 2000
-        """)
+        """, (start, start, end))
         return [dict(row) for row in rows]
 
     def achievements(self):

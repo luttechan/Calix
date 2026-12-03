@@ -1,4 +1,4 @@
-import { hyperRewards, readFocusInventory, saveFocusInventory } from "./FocusScenery";
+import { FocusScenery, focusScenes, hyperRewards, readFocusInventory, saveFocusInventory, type FocusScene } from "./FocusScenery";
 import { FocusInventory } from "./FocusInventory";
 import { calixCredit } from "./calixCredit";
 import { createPortal } from "react-dom";
@@ -9,7 +9,7 @@ import { NumberField } from "./NumberField";
 import { AnkiReview } from "./AnkiReview";
 import { AnvStatus } from "./AnvStatus";
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
-import { Backpack, Check, Coffee, Droplet, Heart, Maximize2, Moon, Pin, Pause, Play, Plus, RotateCcw, Settings, SkipForward, Target, Timer, Trophy, X } from "lucide-react";
+import { Backpack, CalendarDays, Check, ChevronLeft, ChevronRight, Coffee, Droplet, Heart, Maximize2, Moon, Pin, Pause, Play, Plus, RotateCcw, Settings, SkipForward, Target, Timer, Trophy, X } from "lucide-react";
 import { rpc, subscribe } from "./bridge";
 import { Modal, useCalix } from "./App";
 import { dateKey } from "./dates";
@@ -20,6 +20,7 @@ import "./focus-sprite.css";
 import { FocusMascot } from "./FocusMascot";
 import { syncCuePath } from "./syncCue";
 import { ChangedNumber } from "./ChangedNumber";
+import { PageHeading } from "./PageHeading";
 import { invalidateMenuReads, peekMenuRead, readMenu } from "./menuReads";
 import { DEFAULT_FOCUS_COMMENTS, crossedFocusAlarm, focusAlarmThresholds, focusSeconds, nextFocusTick, sameRunningFocus, timerText, type FocusComments, type FocusState } from "./focusState";
 import type { EventItem } from "./types";
@@ -220,8 +221,9 @@ function FocusAvatar({ reward, interactive, onStretch }: { reward: Rewards | nul
   </>;
 }
 
-function FocusPet({ reward, hyper, sceneryDays, hyperDays, card, onCard, onFeed, onPet, onWater, onStretch }: {
+function FocusPet({ reward, hyper, sceneryDays, hyperDays, card, onCard, orchard, scene, onOrchard, onFeed, onPet, onWater, onStretch }: {
   reward: Rewards | null; hyper: number; sceneryDays: number; hyperDays: number; card: string; onCard: (value: string) => void; onFeed: () => Promise<boolean>; onPet: () => Promise<boolean>; onWater: () => Promise<boolean>; onStretch: () => Promise<Rewards>;
+  orchard: string; scene?: FocusScene; onOrchard: (value: string) => void;
 }) {
   const [food, setFood] = useState("🍓");
   const [busy, setBusy] = useState(false);
@@ -379,10 +381,14 @@ function FocusPet({ reward, hyper, sceneryDays, hyperDays, card, onCard, onFeed,
       onClick={() => interact("water", onWater)}>
       <Droplet size={16} aria-hidden="true" />{reward.watered_today ? t("오늘 물 주기 완료") : t("물 주기")}
     </button>}
-    {stress > 0 && <div className="focus-pet-stress" aria-live="polite">
-      <span>{t("스트레스 {0}/{1}", [stress, stressLimit])}</span>
-      {penalty > 0 && <strong>{t("오늘 성장 −{0}", [new Intl.NumberFormat(locale()).format(penalty)])}</strong>}
-    </div>}
+    <div className="focus-pet-stress" data-high={stress >= stressLimit}>
+      <div>
+        <span>{t("스트레스")}</span>
+        <meter min={0} max={stressLimit} value={stress} high={stressLimit - 1} optimum={0} aria-label={t("스트레스")} />
+        <span>{stress} / {stressLimit}</span>
+      </div>
+      {penalty > 0 && <small role="status">{t("오늘 성장 점수 −{0}", [new Intl.NumberFormat(locale()).format(penalty)])}</small>}
+    </div>
   </div>;
 
   return <div className="focus-pet">
@@ -403,8 +409,8 @@ function FocusPet({ reward, hyper, sceneryDays, hyperDays, card, onCard, onFeed,
       </div>
     </div>, document.body)}
     <header className="focus-pet-header">
-      <h2><span aria-hidden="true">🌱</span>{t("별빛 과수원")}</h2>
-      <button className="icon-button" type="button" title={t("별빛 과수원 최대화")}
+      <h2>{t("성장 단계")}</h2>
+      <button className="icon-button focus-tooltip" type="button" data-tooltip={t("별빛 과수원 최대화")}
         aria-label={t("별빛 과수원 최대화")} onClick={() => setExpanded(true)}>
         <Maximize2 size={16} aria-hidden="true" />
       </button>
@@ -416,20 +422,21 @@ function FocusPet({ reward, hyper, sceneryDays, hyperDays, card, onCard, onFeed,
     </div>
     {actions}
     {expanded && <Modal title={t("별빛 과수원")} onClose={() => { setInventory(false); setExpanded(false); setAssistant(null); setCustomArtwork(undefined); setCare(undefined); }} className="focus-game" headerActions={
-      <button type="button" className="icon-button focus-inventory-trigger" title={t("인벤토리")} aria-label={t("인벤토리")}
+      <button type="button" className="icon-button focus-inventory-trigger focus-tooltip" data-tooltip={t("인벤토리")} aria-label={t("인벤토리")}
         onClick={() => setInventory(true)}>
         <Backpack size={18} aria-hidden="true" />
       </button>
     }>
       <div className="focus-game-grid">
         <div className="focus-game-field">
-          <div className="focus-game-scenery" aria-hidden="true">
+          {!scene && <div className="focus-game-scenery" aria-hidden="true">
             <span className="focus-orchard-path" />
             <span className="focus-orchard-tree left-back" />
             <span className="focus-orchard-tree right-back" />
             <span className="focus-orchard-tree left-front" />
             <span className="focus-orchard-tree right-front" />
-          </div>
+          </div>}
+          {scene && <FocusScenery scene={scene} />}
           <div className="focus-orchard-cast">
             <OrchardAssistant key={chosenAssistant === cloneAssistant ? "clone" : "custom"}
               skin={chosenAssistant} artwork={customArtwork?.owner === chosenAssistant ? customArtwork.url : undefined}
@@ -460,7 +467,8 @@ function FocusPet({ reward, hyper, sceneryDays, hyperDays, card, onCard, onFeed,
           </div>
         </section>
       </div>
-      {inventory && <FocusInventory sceneryDays={sceneryDays} hyperDays={hyperDays} card={card} onCard={onCard} onClose={() => setInventory(false)} />}
+      {inventory && <FocusInventory sceneryDays={sceneryDays} hyperDays={hyperDays}
+        orchard={orchard} onOrchard={onOrchard} card={card} onCard={onCard} onClose={() => setInventory(false)} />}
     </Modal>}
   </div>;
 }
@@ -822,6 +830,81 @@ function goalTime(seconds: number) {
 function goalUnitFormat(unit: GoalUnit, unitDisplay: "short" | "long" = "short") {
   return new Intl.NumberFormat(locale(), { style: "unit", unit: unit.slice(0, -1), unitDisplay });
 }
+export function OrchardPage() {
+  useLanguage();
+  const { notify } = useCalix();
+  const state = useFocus();
+  const rewards = useRewards();
+  const [achievements, setAchievements] = useState<Achievements>();
+  const [orchard, setOrchard] = useState(() => readFocusInventory("orchard"));
+  const [card, setCard] = useState(() => readFocusInventory("card", "auto"));
+  const sceneryDays = achievements?.scenery_days ?? 0;
+  const hyperDays = achievements?.hyper_days ?? 0;
+  const scenery = focusScenes.find(item => item.id === orchard && sceneryDays >= item.days);
+  const nextScene = focusScenes.find(item => sceneryDays < item.days);
+  const highestHyper = hyperRewards.filter(item => hyperDays >= item.days).length;
+  const nextHyper = hyperRewards[highestHyper];
+  const hyper = card === "auto" ? highestHyper
+    : hyperRewards.find(item => card === String(item.id) && hyperDays >= item.days)?.id ?? 0;
+
+  useEffect(() => {
+    let active = true;
+    const refresh = () => {
+      void rpc<Rewards>("focus.rewards").then(result => { if (active) publishRewards(result); }).catch(() => {});
+      void rpc<Achievements>("focus.achievements").then(result => { if (active) setAchievements(result); }).catch(() => {});
+    };
+    refresh();
+    window.addEventListener("focus", refresh);
+    window.addEventListener("calix:focus-rewards-changed", refresh);
+    const interval = state?.running ? setInterval(refresh, 30_000) : undefined;
+    return () => {
+      active = false;
+      clearInterval(interval);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("calix:focus-rewards-changed", refresh);
+    };
+  }, [state?.running, state?.round, state?.phase]);
+
+  async function care(action: "water" | "feed" | "pet") {
+    try {
+      publishRewards(await rpc<Rewards>("focus.command", { action }));
+      return true;
+    } catch (error) {
+      notify(error instanceof Error ? error.message : String(error), true);
+      return false;
+    }
+  }
+
+  return <section className="learning-page orchard-page">
+    <PageHeading title={t("별빛 과수원")} />
+    <div className="orchard-overview">
+      <section className="glass focus-pet-panel">
+        <FocusPet reward={rewards} hyper={hyper} sceneryDays={sceneryDays} hyperDays={hyperDays}
+          orchard={orchard} scene={scenery?.id}
+          onOrchard={value => { setOrchard(value); saveFocusInventory("orchard", value); }}
+          card={card} onCard={value => { setCard(value); saveFocusInventory("card", value); }}
+          onWater={() => care("water")} onFeed={() => care("feed")} onPet={() => care("pet")}
+          onStretch={() => rpc<Rewards>("focus.command", { action: "stretch_cheek" })} />
+      </section>
+      {achievements && <section className="glass focus-achievements orchard-rewards">
+        <h2><Trophy size={17} aria-hidden="true" />{t("해금 진행")}</h2>
+        <dl>
+          <div>
+            <dt>{t("집중 배경")}</dt>
+            <dd>{nextScene ? t(nextScene.name) : t("모두 해금")}</dd>
+            <small>{t("공부한 날 {0}일", [sceneryDays])}{nextScene && ` / ${t("{0}일", [nextScene.days])}`}</small>
+          </div>
+          <div>
+            <dt>{t("성장 카드")}</dt>
+            <dd>{nextHyper?.name ?? t("모두 해금")}</dd>
+            <small>{t("하루 4시간 집중 {0}일", [hyperDays])}{nextHyper && ` / ${t("{0}일", [nextHyper.days])}`}</small>
+          </div>
+        </dl>
+      </section>}
+    </div>
+  </section>;
+}
+
 export function StudyPage() {
   useLanguage();
   const { data, notify } = useCalix(),
@@ -842,16 +925,9 @@ export function StudyPage() {
   const [newSubject, setNewSubject] = useState("");
   const [addingSubject, setAddingSubject] = useState(false);
   const [target, setTarget] = useState("");
-  const rewards = useRewards();
-  const [history, setHistory] = useState<History[]>([]);
+  const [history, setHistory] = useState<{ week: string; rows: History[]; failed?: boolean }>();
   const [achievements, setAchievements] = useState<Achievements>();
-  const [chosenHyper, setChosenHyper] = useState(() => readFocusInventory("card", "auto"));
-  const sceneryDays = achievements?.scenery_days ?? 0;
-  const hyperDays = achievements?.hyper_days ?? 0;
-  const highestHyper = hyperRewards.filter(reward => hyperDays >= reward.days).length;
-  const activeHyper = chosenHyper === "auto" ? highestHyper
-    : hyperRewards.find(reward => chosenHyper === String(reward.id) && hyperDays >= reward.days)?.id ?? 0;
-  const [historyOpen, setHistoryOpen] = useState(false);
+
   const [goal, setGoal] = useState(readDailyGoal);
   const [goalDraft, setGoalDraft] = useState(String(goal.amount));
   const saveGoal = (value: DailyGoal) => {
@@ -880,7 +956,6 @@ export function StudyPage() {
         })
         .catch(() => {});
     const readRecords = () => {
-      void rpc<Rewards>("focus.rewards").then(value => { if (alive) publishRewards(value); }).catch(() => {});
       void rpc<Achievements>("focus.achievements").then(value => { if (alive) setAchievements(value); }).catch(() => {});
     };
     load();
@@ -893,13 +968,11 @@ export function StudyPage() {
     };
     scheduleRefresh();
     window.addEventListener("focus", readRecords);
-    window.addEventListener("calix:focus-rewards-changed", readRecords);
     return () => {
       alive = false;
       clearInterval(interval);
       clearTimeout(midnight);
       window.removeEventListener("focus", readRecords);
-      window.removeEventListener("calix:focus-rewards-changed", readRecords);
     };
   }, [state?.running, state?.phase, state?.round]);
   useEffect(() => {
@@ -913,12 +986,6 @@ export function StudyPage() {
     return () => { alive = false; clearTimeout(timer); };
   }, [state?.running, state?.phase, untilGoal]);
   useEffect(() => {
-    if (!historyOpen) return;
-    let alive = true;
-    void rpc<History[]>("focus.history").then(value => { if (alive) setHistory(value); }).catch(() => {});
-    return () => { alive = false; };
-  }, [historyOpen, totals]);
-  useEffect(() => {
     let alive = true;
     void rpc<string[]>("focus.subjects").then(value => { if (alive) setCustomSubjects(value); }).catch(() => {});
     return () => { alive = false; };
@@ -929,14 +996,29 @@ export function StudyPage() {
   const days = Array.from({ length: 7 }, (_, i) =>
     new Date(kst.getTime() + i * 86400000).toISOString().slice(0, 10),
   );
-  const currentMonday = new Date(kst.getTime() + offset * 7 * 86400000).toISOString().slice(0, 10);
-  const thisWeekFocusDays = totals.filter(row => row.day >= currentMonday && row.day <= dateKey() && row.seconds >= 600).length;
-  const metrics = weeklyMetrics(data.events, days[0], days[6]),
-    studyDays = totals.filter(row => days.includes(row.day) && row.seconds >= 60).length,
-    max = Math.max(
-      60,
-      ...days.map((d) => totals.find((t) => t.day === d)?.seconds || 0),
-    );
+  const weekStart = days[0];
+  const weekEnd = days[6];
+  useEffect(() => {
+    let alive = true;
+    void rpc<History[]>("focus.history", { start: weekStart, end: weekEnd }).then(rows => {
+      if (alive) setHistory({ week: weekStart, rows });
+    }).catch(() => { if (alive) setHistory({ week: weekStart, rows: [], failed: true }); });
+    return () => { alive = false; };
+  }, [weekStart, weekEnd, totals]);
+  const weekRecord = history?.week === weekStart ? history : undefined;
+  const weekDays = days.map(day => {
+    const activities = weekRecord?.rows.filter(row => row.day === day) ?? [];
+    const seconds = weekRecord && !weekRecord.failed
+      ? activities.reduce((sum, row) => sum + row.seconds, 0)
+      : totals.find(row => row.day === day)?.seconds ?? 0;
+    return { day, activities, seconds };
+  });
+  const metrics = weeklyMetrics(data.events, weekStart, weekEnd);
+  const studyDays = weekDays.filter(row => row.seconds >= 600).length;
+  const weekSeconds = weekDays.reduce((sum, row) => sum + row.seconds, 0);
+  const dateFormatter = new Intl.DateTimeFormat(locale(), { timeZone: "UTC", month: "short", day: "numeric", weekday: "short" });
+  const formatDay = (day: string) => dateFormatter.format(new Date(day + "T00:00:00Z"));
+
   const editingActivity = !state?.running && !state?.elapsed && !state?.round;
   const canvasCourse = data.courses.find(course => subject === `course:${course.id}`);
   const customSubject = customSubjects.find(name => subject === `custom:${name}`);
@@ -957,19 +1039,22 @@ export function StudyPage() {
     <section className="learning-page study-page">
       <PageHeading title={t("나의 학습")}>
         <div className="study-week-actions">
-          <button onClick={() => setOffset(offset - 1)} aria-label={t("이전 주")}>
-            ←
+          <button className="icon-button focus-tooltip" type="button" onClick={() => setOffset(value => value - 1)}
+            aria-label={t("이전 주")} data-tooltip={t("이전 주")}>
+            <ChevronLeft size={17} aria-hidden="true" />
           </button>
           <span className="week-range">
-            {days[0]} — {days[6]}
+            {formatDay(weekStart)} ~ {formatDay(weekEnd)}
           </span>
-          <button
-            onClick={() => setOffset(offset + 1)}
+          <button className="icon-button focus-tooltip" type="button"
+            onClick={() => setOffset(value => Math.min(0, value + 1))}
             disabled={offset >= 0}
-            aria-label={t("다음 주")}
+            aria-label={t("다음 주")} data-tooltip={t("다음 주")}
           >
-            →
+            <ChevronRight size={17} aria-hidden="true" />
           </button>
+          {offset < 0 && <button className="icon-button focus-tooltip" type="button" onClick={() => setOffset(0)}
+            aria-label={t("이번 주")} data-tooltip={t("이번 주")}><CalendarDays size={17} aria-hidden="true" /></button>}
         </div>
       </PageHeading>
       <section className="glass focus-goal" data-complete={goalReached}>
@@ -1012,10 +1097,10 @@ export function StudyPage() {
           <header className="focus-timer-heading">
             <h2>{comments.heading || t("집중 타이머")}</h2>
             <div className="focus-timer-actions">
-              {isTauri() && <button className="icon-button" type="button" title={t("타이머 항상 위에 표시")}
+              {isTauri() && <button className="icon-button focus-tooltip" type="button" data-tooltip={t("타이머 항상 위에 표시")}
                 aria-label={t("타이머 항상 위에 표시")} aria-pressed={floating} disabled={mode !== "pomodoro"}
                 onClick={() => setFloatTimer(!floating)}><Pin size={17} aria-hidden="true" /></button>}
-              <button className="icon-button focus-settings" type="button" title={t("집중 설정")} aria-label={t("집중 설정")} disabled={!state}
+              <button className="icon-button focus-settings focus-tooltip" type="button" data-tooltip={t("집중 설정")} aria-label={t("집중 설정")} disabled={!state}
                 onClick={() => setCommentSettings(true)}><Settings size={18} /></button>
             </div>
           </header>
@@ -1103,78 +1188,49 @@ export function StudyPage() {
           )}
         </section>
         <aside className="focus-side">
-          <section className="glass focus-pet-panel">
-          <FocusPet reward={rewards} hyper={activeHyper} sceneryDays={sceneryDays} hyperDays={hyperDays}
-            card={chosenHyper} onCard={value => { setChosenHyper(value); saveFocusInventory("card", value); }}
-            onWater={async () => {
-            try {
-              publishRewards(await rpc<Rewards>("focus.command", { action: "water" }));
-              return true;
-            } catch (error) {
-              notify(String(error), true);
-              return false;
-            }
-          }} onStretch={() => rpc<Rewards>("focus.command", { action: "stretch_cheek" })} onFeed={async () => {
-            try {
-              publishRewards(await rpc<Rewards>("focus.command", { action: "feed" }));
-              return true;
-            } catch (error) {
-              notify(String(error), true);
-              return false;
-            }
-          }} onPet={async () => {
-            try {
-              publishRewards(await rpc<Rewards>("focus.command", { action: "pet" }));
-              return true;
-            } catch (error) {
-              notify(error instanceof Error ? error.message : String(error), true);
-              return false;
-            }
-          }} />
+          <section className="glass focus-achievements focus-weekly">
+            <div className="focus-weekly-heading">
+              <h2><Target size={17} aria-hidden="true" />{t("주간 목표")}</h2>
+              <strong>{t("{0}일", [studyDays])} / 7</strong>
+            </div>
+            <p>{t("하루 10분 집중 기준")}</p>
+            <ol className="focus-weekly-days">
+              {weekDays.map(({ day, seconds }) => <li key={day} data-today={day === dateKey()} data-complete={seconds >= 600}>
+                <time dateTime={day}>{formatDay(day)}</time>
+                <span>{seconds > 0 ? goalTime(seconds) : "—"}</span>
+                {seconds >= 600 && <Check size={15} aria-label={t("달성")} />}
+              </li>)}
+            </ol>
           </section>
           {achievements && <section className="glass focus-achievements">
             <h2><Trophy size={17} aria-hidden="true" />{t("나의 성취")}</h2>
-            {achievements.active_days ? <dl>
+            <dl>
               <div className="focus-achievements-total"><dt>{t("누적 집중")}</dt><dd>{goalTime(achievements.total_seconds)}</dd></div>
               <div><dt>{t("공부한 날")}</dt><dd>{t("{0}일", [achievements.active_days])}</dd></div>
               <div><dt>{t("하루 최고 기록")}</dt><dd>{goalTime(achievements.best_day_seconds)}</dd></div>
-            </dl> : <p>{t("첫 집중 기록 대기 중")}</p>}
+            </dl>
           </section>}
-          {achievements && <section className="glass focus-achievements">
-            <h2><Trophy size={17} aria-hidden="true" />{t("주간 목표")}</h2>
-            <p>{t("이번 주 {0}일, 누적 {1}일", [thisWeekFocusDays, sceneryDays])}</p>
-          </section>}
-        <section className="glass focus-history">
-          <details className="focus-history-details" onToggle={event => setHistoryOpen(event.currentTarget.open)}>
-            <summary>{t("학습 기록 보기")}</summary>
-            {historyOpen && <>
-          <h2>{t("요일별 집중 시간")}</h2>
-          <div className="focus-bars">
-            {days.map((d, i) => {
-              const s = totals.find((t) => t.day === d)?.seconds || 0;
-              return (
-                <div key={d}>
-                  <small>{Math.floor(s / 60)}{t("분")}</small>
-                  <div className="focus-bar-track">
-                    <span style={{ height: `${(s / max) * 100}%` }} />
-                  </div>
-                  <span>{[t("월"), t("화"), t("수"), t("목"), t("금"), t("토"), t("일")][i]}</span>
-                </div>
-              );
-            })}
-          </div>
-          <h2>{t("학습 기록")}</h2>
-          <div className="focus-records">
-            {history.filter(row => days.includes(row.day)).map(row =>
-              <div key={row.day + ":" + row.title}><time>{row.day}</time><span>{row.title || t("집중")}</span>
-                <strong>{t("{0}분 {1}초", [Math.floor(row.seconds / 60), row.seconds % 60])}</strong></div>)}
-            {!history.some(row => days.includes(row.day)) && <span className="muted">{t("학습 기록 없음")}</span>}
-          </div>
-            </>}
-          </details>
-        </section>
         </aside>
       </div>
+      <section className="glass focus-history focus-week-history">
+        <header>
+          <h2>{t("학습 기록")}</h2>
+          <span>{formatDay(weekStart)} ~ {formatDay(weekEnd)}</span>
+        </header>
+        {!weekRecord ? <p className="muted">{t("불러오는 중")}</p>
+          : weekRecord.failed ? <p role="status">{t("학습 기록을 불러오지 못했습니다.")}</p>
+          : weekRecord.rows.length === 0 ? <p className="muted">{t("학습 기록 없음")}</p>
+          : weekDays.filter(row => row.activities.length > 0).reverse().map(({ day, activities, seconds }) =>
+            <section className="focus-history-day" key={day}>
+              <header><h3><time dateTime={day}>{formatDay(day)}</time></h3><strong>{goalTime(seconds)}</strong></header>
+              <ul>
+                {activities.map(row => <li key={row.title}>
+                  <span>{row.title || t("집중")}</span><span>{goalTime(row.seconds)}</span>
+                </li>)}
+              </ul>
+            </section>)}
+      </section>
+
       <div className="study-metrics">
         {[
           ["영상 수강", metrics.videos],
@@ -1200,11 +1256,8 @@ export function StudyPage() {
           <small>{t("이번 주 마감 기준")}</small>
         </article>
         <article className="glass">
-          <span>{t("집중한 날")}</span>
-          <strong>
-            <ChangedNumber value={studyDays} />
-            <small>{t("일")}</small>
-          </strong>
+          <span>{t("주간 집중 시간")}</span>
+          <strong><ChangedNumber value={goalTime(weekSeconds)} /></strong>
         </article>
       </div>
       {data.preferences.anki_sync && <AnkiReview />}
@@ -1231,4 +1284,3 @@ export function StudyPage() {
     </section>
   );
 }
-import { PageHeading } from "./PageHeading";

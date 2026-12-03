@@ -4,21 +4,25 @@ import { Modal } from "./App";
 import { focusScenes, hyperRewards, readFocusInventory, saveFocusInventory } from "./FocusScenery";
 import { t } from "./i18n";
 
-export function FocusInventory({ sceneryDays, hyperDays, card, onCard, onClose }: {
+export function FocusInventory({ sceneryDays, hyperDays, orchard, onOrchard, card, onCard, onClose }: {
   sceneryDays: number;
   hyperDays: number;
+  orchard: string;
+  onOrchard: (value: string) => void;
   card: string;
   onCard: (value: string) => void;
   onClose: () => void;
 }) {
-  const [slot, setSlot] = useState<"profile" | "card">("profile");
+  const [slot, setSlot] = useState<"profile" | "orchard" | "card">("profile");
   const [profile, setProfile] = useState(() => readFocusInventory("profile"));
   const isCard = slot === "card";
-  const selected = isCard ? card : profile;
+  const selected = isCard ? card : slot === "orchard" ? orchard : profile;
+  const label = isCard ? "성장 카드" : slot === "orchard" ? "과수원 배경" : "프로필 배경";
   const progressDays = isCard ? hyperDays : sceneryDays;
   const items = isCard ? hyperRewards : focusScenes;
   function equip(value: string) {
     if (isCard) onCard(value);
+    else if (slot === "orchard") onOrchard(value);
     else {
       setProfile(value);
       saveFocusInventory("profile", value);
@@ -28,11 +32,12 @@ export function FocusInventory({ sceneryDays, hyperDays, card, onCard, onClose }
   return <Modal title={t("인벤토리")} className="focus-inventory-dialog" onClose={onClose}>
     <div className="focus-inventory-body">
       <div className="focus-mode segmented" aria-label={t("인벤토리")}>
-        <button type="button" aria-pressed={!isCard} onClick={() => setSlot("profile")}>{t("프로필 배경")}</button>
+        <button type="button" aria-pressed={slot === "profile"} onClick={() => setSlot("profile")}>{t("프로필 배경")}</button>
+        <button type="button" aria-pressed={slot === "orchard"} onClick={() => setSlot("orchard")}>{t("과수원 배경")}</button>
         <button type="button" aria-pressed={isCard} onClick={() => setSlot("card")}>{t("성장 카드")}</button>
       </div>
       <p>{isCard ? t("하루 4시간 집중 {0}일", [hyperDays]) : t("공부한 날 {0}일", [sceneryDays])}</p>
-      <ul className="focus-scene-list" aria-label={isCard ? t("성장 카드") : t("프로필 배경")}>
+      <ul className="focus-scene-list" aria-label={t(label)}>
         <li><button type="button" aria-pressed={selected === (isCard ? "0" : "")} onClick={() => equip(isCard ? "0" : "")}>
           <i aria-hidden="true" /><span>{t("기본")}</span>
         </button></li>

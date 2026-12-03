@@ -126,6 +126,10 @@ def test_activity_tracks_wall_date_across_midnight(clock, monkeypatch):
         {"day": "2026-12-03", "title": "期末試験", "seconds": 20},
         {"day": "2026-12-02", "title": "期末試験", "seconds": 10},
     ]
+    assert timer.history("2026-11-26", "2026-12-02") == [
+        {"day": "2026-12-02", "title": "期末試験", "seconds": 10},
+    ]
+    assert timer.history("2026-12-04", "2026-12-10") == []
 
 
 def test_growth_levels_use_cumulative_score(clock):

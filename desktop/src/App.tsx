@@ -28,6 +28,7 @@ import {
   NotebookPen,
   LayoutGrid,
   BookOpen,
+  Sprout,
   Settings,
   Video,
   FileText,
@@ -58,7 +59,7 @@ import { groupByCourse } from "./eventGroups";
 import { isTauri, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { AttendancePage } from "./Attendance";
-import { StudyPage, FocusDock } from "./Study";
+import { StudyPage, OrchardPage, FocusDock } from "./Study";
 import { SyncNotice } from "./SyncNotice";
 import { animateCalendarMonth, motionReduced, saveMotionPreference } from "./motion";
 import { PageHeading } from "./PageHeading";
@@ -321,6 +322,7 @@ const navigation: [Page, string, typeof Home][] = [
   ["grades", "학점", Calculator],
   ["attendance", "출결", ClipboardCheck],
   ["study", "학습", BookOpen],
+  ["orchard", "별빛 과수원", Sprout],
   ["checklist", "체크리스트", ListChecks],
   ["diary", "일기장", NotebookPen],
   ["deadlines", "마감 보드", ListTodo],
@@ -1195,6 +1197,7 @@ export function App() {
               {page === "grades" && <ProtectedSection scope="grades"><GradesPage /></ProtectedSection>}
               {page === "attendance" && <AttendancePage />}
               {page === "study" && <StudyPage />}
+              {page === "orchard" && <OrchardPage />}
               {page === "deadlines" && <DeadlinePage />}
               {page === "courses" && <CourseOverviewPage />}
               {openedDiary && <div hidden={page !== "diary"}>

@@ -174,6 +174,7 @@ export type Page =
   | "grades"
   | "attendance"
   | "study"
+  | "orchard"
   | "home"
   | "calendar"
   | "assignments"

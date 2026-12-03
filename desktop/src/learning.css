@@ -1176,3 +1176,98 @@ dialog.focus-inventory-dialog { width: min(620px, calc(100vw - 32px)); }
 
 .focus-pet-header h2 { display: inline-flex; align-items: center; gap: 7px; }
 .focus-levels li > .focus-stage-emoji { font-size: 13px; }
+
+.orchard-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.orchard-overview .focus-pet-panel { padding: 18px; }
+.orchard-overview .focus-pet-header h2 { font-size: 16px; }
+.orchard-rewards dl { grid-template-columns: minmax(0, 1fr); }
+.orchard-rewards dl > div + div { padding-top: 12px; border-top: 1px solid var(--line); }
+.orchard-rewards dd { margin: 2px 0; }
+.orchard-rewards small { color: var(--muted); }
+.focus-pet-stress { display: grid; justify-content: stretch; }
+.focus-pet-stress > div {
+  display: grid;
+  grid-template-columns: auto minmax(30px, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+}
+.focus-pet-stress meter { width: 100%; accent-color: var(--accent); }
+.focus-pet-stress[data-high="true"] { color: var(--ink); }
+.focus-pet-stress[data-high="true"] meter::-webkit-meter-bar { background: var(--line); height: 7px; border: 0; }
+.focus-pet-stress[data-high="true"] meter::-webkit-meter-optimum-value,
+.focus-pet-stress[data-high="true"] meter::-webkit-meter-suboptimum-value,
+.focus-pet-stress[data-high="true"] meter::-webkit-meter-even-less-good-value { background: #c96b50; }
+.focus-pet-stress small { font-size: 11px; color: var(--muted); }
+
+.focus-weekly-heading, .focus-week-history > header, .focus-history-day > header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+}
+.focus-weekly-heading > strong { font-size: 13px; white-space: nowrap; color: var(--accent); }
+.focus-weekly-days, .focus-history-day ul { list-style: none; padding: 0; margin: 10px 0 0; }
+.focus-weekly-days { display: grid; gap: 2px; }
+.focus-weekly-days li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 16px;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 8px;
+  font-size: 13px;
+  border-radius: 7px;
+}
+.focus-weekly-days li[data-today="true"] { background: var(--accent-soft); }
+.focus-weekly-days li span, .focus-week-history > header > span { color: var(--muted); }
+.focus-weekly-days li svg { color: var(--accent); }
+.focus-week-history { margin-top: 16px; }
+.focus-week-history h2, .focus-week-history h3 { margin: 0; }
+.focus-week-history h2 { font-size: 16px; }
+.focus-week-history header > span, .focus-history-day header > strong { font-size: 13px; }
+.focus-history-day { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.focus-history-day h3 { font-size: 14px; }
+.focus-history-day ul { margin-top: 5px; }
+.focus-history-day li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  padding: 5px 0;
+  font-size: 13px;
+}
+.focus-history-day li span:first-child { overflow-wrap: anywhere; }
+.focus-history-day li span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.study-page .study-metrics > article:last-child strong { font-size: clamp(18px, 2.1vw, 30px); }
+
+.focus-tooltip[data-tooltip] { position: relative; }
+.focus-tooltip[data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  z-index: 30;
+  inset-block-start: calc(100% + 5px);
+  inset-inline-end: 0;
+  width: max-content;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  opacity: 0;
+  pointer-events: none;
+}
+.focus-tooltip[data-tooltip]:is(:hover, :focus-visible)::after { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion]) .focus-tooltip[data-tooltip]::after { transition: opacity .15s ease; }
+}
+@media (max-width: 760px) {
+  .orchard-overview { grid-template-columns: minmax(0, 1fr); }
+}
