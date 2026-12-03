@@ -74,8 +74,24 @@ function useFocusClock() {
   return sample ? focusSeconds(sample, performance.now() - anchor) : 0;
 }
 
+const SOYO_TIER = 7;
 const produce = [
   "토마토", "바나나", "망고", "키위", "파인애플", "마라탕", "과일 탕후루", "소요산",
+  "월하백련", "황금사과", "별의 열매", "암브로시아", "엘릭서", "이그드라실", "천상의 이슬", "퀸테센스", "아스트룸", "엠피레움", "아에테르니타스", "캘릭스",
+] as const;
+const lateStageDescriptions = [
+  "달빛 아래 피어나는 백련",
+  "그리스 신화의 황금 과실",
+  "별빛을 응축한 과실",
+  "신들의 음식",
+  "연금술의 궁극적 영약",
+  "세계수의 생명력",
+  "백금빛으로 빛나는 액체",
+  "만물을 구성하는 제5원소",
+  "천체의 근원적 에너지",
+  "가장 높은 천상의 영역",
+  "영원성",
+  "영원의 성배",
 ] as const;
 type Rewards = { points: number; growth: number; balance: number; free: number; tier: number; streak: number;
   fed: number; pets_left?: number; grape: boolean; fire: boolean; current?: number; stress?: number; stress_limit?: number; growth_penalty?: number; watered_today?: boolean; next: number | null };
@@ -97,7 +113,7 @@ function FocusAvatar({ reward, interactive, onStretch }: { reward: Rewards | nul
   const name = petName(reward);
   const grapes = name === "포도";
   const tier = reward && produce[reward.tier] ? reward.tier : 0;
-  return <>{grapes ? <svg role="img" aria-label={t("포도")} className="tomato" viewBox="0 0 120 112">
+  return <>{tier >= 8 ? <PixelFruit tier={tier} grape={false} name={t(name)} fire={false} /> : grapes ? <svg role="img" aria-label={t("포도")} className="tomato" viewBox="0 0 120 112">
         <path d="M59 30Q57 15 76 9M62 28Q40 11 34 25Q42 36 62 28" fill="#76bd89" stroke="#51966a" strokeWidth="4" strokeLinecap="round" />
         {[[37, 42], [60, 39], [83, 42], [45, 63], [75, 63], [60, 82]].map(([x,y]) =>
           <g key={x + ":" + y}><circle cx={x} cy={y} r="17" fill="#a07be3" stroke="#7959b9" strokeWidth="2" />
@@ -117,6 +133,21 @@ function FocusPet({ reward, onFeed, onPet, onWater, onStretch }: {
   const [bite, setBite] = useState<number>();
   const [petCount, setPetCount] = useState(0);
   const [reaction, setReaction] = useState(0);
+  const [unlocking, setUnlocking] = useState(false);
+  const previousTier = useRef<number | undefined>(undefined);
+  const tier = reward?.tier;
+  useEffect(() => {
+    if (tier === undefined) return;
+    if (previousTier.current !== undefined && previousTier.current < SOYO_TIER && tier >= SOYO_TIER) {
+      setUnlocking(true);
+    }
+    previousTier.current = tier;
+  }, [tier]);
+  useEffect(() => {
+    if (!unlocking) return;
+    const timeout = setTimeout(() => setUnlocking(false), 3200);
+    return () => clearTimeout(timeout);
+  }, [unlocking]);
   const stretching = useRef(false);
   const [expanded, setExpanded] = useState(false);
   const [assistant, setAssistant] = useState<AssistantSkin | null>(null);
@@ -163,6 +194,7 @@ function FocusPet({ reward, onFeed, onPet, onWater, onStretch }: {
   const chosenAssistant = selectedAssistant === "custom" && assistant ? assistant : cloneAssistant;
   const name = petName(reward);
   const petsLeft = reward?.pets_left ?? 0;
+  const summitReached = reward != null && reward.tier >= SOYO_TIER;
   const nextName = reward && produce[reward.tier + 1];
   const nextThreshold = reward?.next ?? null;
   const remaining = reward && nextThreshold !== null
@@ -181,6 +213,9 @@ function FocusPet({ reward, onFeed, onPet, onWater, onStretch }: {
     void onStretch().then(publishRewards).catch(() => {}).finally(() => { stretching.current = false; });
   };
   const figure = (pixel: boolean) => <div className="focus-pet-figure" key={name}>
+    {unlocking && <div className="focus-summit-unlock" role="status">
+      <i aria-hidden="true" /><strong>{t("소요산 너머 해금")}</strong>
+    </div>}
     {pixel ? <div className="focus-pixel-idle">
       <PixelFruit tier={level - 1} grape={name === "포도"} name={t(name)} fire={reward?.fire ?? false}
         reaction={reaction} onStretch={stretchCheek} />
@@ -198,10 +233,21 @@ function FocusPet({ reward, onFeed, onPet, onWater, onStretch }: {
     <progress aria-label={t("성장 단계")} max={1} value={levelProgress} />
   </div>;
 
-  const stageList = <ol>{produce.map((stage, index) => <li key={stage}
-    aria-current={index === level - 1 ? "step" : undefined} data-reached={index < level}>
-    <span>{index + 1}</span>{t(stage)}
-  </li>)}</ol>;
+  const stageList = <>
+    <ol>{produce.slice(0, SOYO_TIER + 1).map((stage, index) => <li key={stage}
+      aria-current={index === level - 1 ? "step" : undefined} data-reached={index < level}>
+      <span>{index + 1}</span>{t(stage)}
+    </li>)}</ol>
+    {summitReached ? <details className="focus-late-levels">
+      <summary>{t("소요산 너머")}</summary>
+      <ol start={SOYO_TIER + 2}>{produce.slice(SOYO_TIER + 1).map((stage, index) => {
+        const stageLevel = index + SOYO_TIER + 2;
+        return <li key={stage} aria-current={stageLevel === level ? "step" : undefined} data-reached={stageLevel <= level}>
+          <span>{stageLevel}</span><div><span>{t(stage)}</span><small>{t(lateStageDescriptions[index])}</small></div>
+        </li>;
+      })}</ol>
+    </details> : <div className="focus-locked-levels">{t("???")}</div>}
+  </>;
 
   const interact = (kind: CareAction, action: () => Promise<boolean>, updated?: () => void) => {
     setBusy(true);

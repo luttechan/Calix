@@ -3,13 +3,13 @@ import { paintPixelFruit } from "./pixelFruitArt";
 
 
 export function PixelFruit({ tier, grape, name, fire, reaction, onStretch }: {
-  tier: number; grape: boolean; name: string; fire: boolean; reaction: number; onStretch: () => void;
+  tier: number; grape: boolean; name: string; fire: boolean; reaction?: number; onStretch?: () => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const drag = useRef<{ pointer: number; start: number; side: number; pulled: boolean } | null>(null);
   const previousReaction = useRef(reaction);
   const [pull, setPull] = useState(0);
-  const stretchable = tier === 0 && !grape;
+  const stretchable = tier === 0 && !grape && Boolean(onStretch);
   useEffect(() => {
     if (previousReaction.current === reaction) return;
     previousReaction.current = reaction;
@@ -45,7 +45,7 @@ export function PixelFruit({ tier, grape, name, fire, reaction, onStretch }: {
     if (event.pointerId !== active?.pointer) return;
     drag.current = null;
     setPull(0);
-    if (event.type === "pointerup" && active.pulled) onStretch();
+    if (event.type === "pointerup" && active.pulled) onStretch?.();
   }
 
   useLayoutEffect(() => {

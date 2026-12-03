@@ -759,3 +759,43 @@
   20%, 65% { opacity: 1; }
   100% { opacity: 0; transform: translate(6px,16px); }
 }
+
+.focus-pet-card .focus-pet-figure > .focus-pixel-fruit { width: 100px; margin-inline: auto; }
+.focus-locked-levels, .focus-late-levels > summary { padding: 6px 7px; color: var(--muted); }
+.focus-late-levels small { display: block; font-size: 10px; color: var(--muted); font-weight: 400; }
+.focus-summit-unlock {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: end center;
+  isolation: isolate;
+  pointer-events: none;
+  z-index: 2;
+}
+.focus-summit-unlock i {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(ellipse, #ece2fa75, #a0aff534 50%, transparent 72%);
+}
+.focus-summit-unlock strong {
+  padding: 5px 10px;
+  border: 1px solid #c5b7f0;
+  border-radius: 8px;
+  background: #292542;
+  color: #fff1ce;
+  font-size: 11px;
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion]) .focus-summit-unlock { animation: focus-summit-reveal 3.2s ease both; }
+  :root:not([data-reduce-motion]) .focus-summit-unlock i { animation: focus-summit-halo 1.4s steps(10, end) both; }
+}
+@keyframes focus-summit-reveal {
+  0%, 100% { opacity: 0; }
+  14%, 80% { opacity: 1; }
+}
+@keyframes focus-summit-halo {
+  from { transform: scale(.42); }
+  to { transform: scale(1.35); }
+}

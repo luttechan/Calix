@@ -47,6 +47,27 @@ export function paintPixelFruit(ctx: CanvasRenderingContext2D, tier: number, gra
     box(x - halfWidth + 1, y + 2, halfWidth * 2 - 1, 3, "#b45d6b");
     box(x - halfWidth + 3, y + 5, halfWidth * 2 - 5, 2, "#814358");
   };
+  const polygon = (vertices: readonly (readonly [number, number])[], color: string) => {
+    const top = Math.min(...vertices.map(([, y]) => y));
+    const bottom = Math.max(...vertices.map(([, y]) => y));
+    for (let y = top; y < bottom; y++) {
+      const scan = y + 0.5;
+      const intersections = vertices.flatMap(([x, start], index) => {
+        const [endX, end] = vertices[(index + 1) % vertices.length];
+        return (start <= scan && scan < end) || (end <= scan && scan < start)
+          ? [x + (endX - x) * (scan - start) / (end - start)] : [];
+      }).sort((a, b) => a - b);
+      for (let index = 0; index + 1 < intersections.length; index += 2) {
+        const left = Math.ceil(intersections[index] - 0.5);
+        const right = Math.ceil(intersections[index + 1] - 0.5);
+        box(left, y, right - left, 1, color);
+      }
+    }
+  };
+  const spark = (x: number, y: number, color: string) => {
+    box(x, y - 2, 1, 5, color);
+    box(x - 2, y, 5, 1, color);
+  };
   oval(20, 29, 13, 2, "#121f36");
   switch (tier) {
     case 0:
@@ -130,7 +151,7 @@ export function paintPixelFruit(ctx: CanvasRenderingContext2D, tier: number, gra
       box(13, 28, 2, 3, "#dcb693");
       face(21, 15, 3);
       break;
-    default:
+    case 7:
       for (let y = 0; y < 18; y++) {
         const half = Math.floor(y * 0.76) + 1;
         box(22 - half, 8 + y, half * 2 + 1, 1, y < 5 ? "#dce2ff" : "#7189c7");
@@ -142,6 +163,109 @@ export function paintPixelFruit(ctx: CanvasRenderingContext2D, tier: number, gra
       }
       rows(13, [[18,19],[18,20],[19,21],[21,23]], "#a6b9e7");
       face(22, 19);
+      break;
+    case 8: // Moonlit Lotus
+      oval(21, 10, 7, 7, "#e2e7fb");
+      oval(24, 8, 6, 6, "#31416f");
+      oval(20, 26, 13, 3, "#478685");
+      polygon([[7,15],[14,17],[20,23],[26,17],[33,15],[29,24],[23,27],[16,27],[11,23]], "#b6acd8");
+      polygon([[11,11],[18,16],[20,12],[22,16],[29,11],[29,19],[25,24],[16,24],[11,19]], "#fcf1fc");
+      polygon([[15,18],[20,12],[25,18],[23,24],[17,24]], "#ddd8f6");
+      face(20, 19, 3);
+      break;
+    case 9: // Golden Apple
+      fruit(15, 18, 8, 9, ["#975523","#e8a734","#fff08c"]);
+      fruit(24, 18, 8, 9, ["#975523","#edab37","#ffe17a"]);
+      oval(20, 19, 9, 7, "#f2bb45");
+      box(18, 6, 3, 5, "#805234");
+      polygon([[20,9],[22,5],[28,4],[26,8]], "#85b985");
+      spark(31, 9, "#fff7b7");
+      face(20, 17);
+      break;
+    case 10: // Astral fruit
+      polygon([[20,3],[24,12],[35,13],[27,20],[29,28],[20,24],[11,28],[13,20],[5,13],[16,12]], "#7764b4");
+      polygon([[20,5],[23,14],[31,14],[25,19],[27,25],[20,22],[13,25],[15,19],[9,14],[17,14]], "#cbb0f4");
+      polygon([[20,5],[23,14],[31,14],[22,17],[17,14]], "#f1dfff");
+      face(20, 16, 3);
+      spark(7, 7, "#caf8ff");
+      break;
+    case 11: // Ambrosia
+      oval(20, 23, 13, 4, "#92727e");
+      oval(20, 22, 12, 3, "#e9bbad");
+      polygon([[10,21],[11,15],[15,10],[22,9],[28,12],[31,20],[27,23],[14,23]], "#edc888");
+      polygon([[14,14],[17,10],[25,10],[28,14],[26,17],[22,16],[19,18],[15,17]], "#fff0ce");
+      fruit(22, 8, 3, 3, colors.tomato);
+      spark(31, 8, "#ffdc9d");
+      face(21, 17, 3);
+      break;
+    case 12: // Elixir
+      polygon([[15,7],[25,7],[25,13],[31,21],[29,26],[11,26],[9,21],[15,13]], "#737fba");
+      polygon([[17,8],[23,8],[23,14],[29,21],[27,25],[13,25],[11,21],[17,14]], "#c9e8fb");
+      polygon([[12,19],[20,17],[28,19],[28,23],[25,25],[15,25],[12,23]], "#a880df");
+      box(15, 4, 10, 4, "#be8766");
+      box(14, 19, 2, 2, "#ebd7ff");
+      face(21, 19, 3);
+      break;
+    case 13: // Yggdrasil
+      polygon([[17,13],[22,13],[23,23],[28,27],[20,25],[13,28],[16,23]], "#9f6954");
+      box(20, 14, 2, 10, "#db9f6d");
+      fruit(13, 13, 7, 6, ["#376d68","#539c79","#99d399"]);
+      fruit(26, 12, 7, 6, ["#376d68","#539c79","#99d399"]);
+      fruit(20, 8, 8, 6, ["#3a7969","#6bb68a","#c4e4a3"]);
+      face(20, 12, 3);
+      break;
+    case 14: // Celestial Dew
+      polygon([[20,3],[24,10],[30,18],[31,22],[28,27],[23,29],[16,28],[11,25],[9,20],[12,15]], "#728bab");
+      polygon([[20,5],[23,11],[28,18],[29,22],[25,27],[18,27],[13,25],[11,21],[13,16]], "#c4e7ed");
+      polygon([[20,6],[18,13],[14,18],[13,23],[12,20],[14,15]], "#f6ffff");
+      spark(30, 10, "#f2f6ff");
+      face(21, 19, 3);
+      break;
+    case 15: // Quintessence
+      polygon([[20,3],[31,9],[34,20],[25,27],[15,27],[6,20],[9,9]], "#56539b");
+      polygon([[20,5],[29,11],[25,25],[15,25],[11,11]], "#a6b5fa");
+      polygon([[20,5],[29,11],[20,16],[11,11]], "#f0dafa");
+      polygon([[20,16],[29,11],[32,19],[25,25],[20,24]], "#7788d6");
+      face(20, 17, 3);
+      break;
+    case 16: // Astrum
+      oval(20, 15, 11, 11, "#456e9e");
+      oval(20, 14, 9, 9, "#84d7ef");
+      polygon([[21,7],[17,15],[21,13],[19,20],[26,11],[21,12]], "#e8faff");
+      rows(17, [[30,34],[26,34],[23,31],[18,28],[12,24],[8,18],[5,14],[5,10]], "#8ac2e9");
+      spark(8, 10, "#d2efff");
+      face(18, 15, 3);
+      break;
+    case 17: // Empyreum
+      oval(20, 23, 15, 5, "#b19cc9");
+      oval(11, 22, 6, 3, "#e4d6ef");
+      oval(29, 21, 6, 3, "#e4d6ef");
+      polygon([[8,19],[11,15],[14,15],[14,10],[20,4],[26,10],[26,15],[29,15],[32,19],[28,23],[12,23]], "#f7e5d4");
+      box(17, 11, 6, 10, "#bd99ae");
+      box(18, 11, 4, 9, "#efd2c5");
+      face(20, 16, 3);
+      break;
+    case 18: // Aeternitas
+      oval(13, 17, 9, 7, "#8c70bb");
+      oval(27, 17, 9, 7, "#8c70bb");
+      oval(13, 16, 8, 5, "#e3b7ed");
+      oval(27, 16, 8, 5, "#ccacfa");
+      oval(12, 16, 4, 3, "#584170");
+      oval(28, 16, 4, 3, "#584170");
+      polygon([[12,12],[17,12],[27,22],[23,23]], "#f4d6fa");
+      polygon([[25,12],[29,12],[17,23],[13,21]], "#b69bec");
+      spark(20, 7, "#f6e5ff");
+      face(20, 17, 3);
+      break;
+    case 19: // Calix
+      polygon([[6,9],[34,9],[33,17],[27,21],[24,21],[24,24],[29,26],[29,29],[11,29],[11,26],[16,24],[16,21],[13,21],[7,17]], "#9c713d");
+      polygon([[8,11],[12,11],[13,18],[10,17]], "#fff1b1");
+      polygon([[28,11],[32,11],[30,17],[27,18]], "#fff1b1");
+      polygon([[11,8],[29,8],[27,18],[22,22],[22,25],[27,27],[13,27],[18,25],[18,22],[13,18]], "#f8d781");
+      box(12, 8, 16, 3, "#fff3bf");
+      polygon([[20,2],[22,5],[20,8],[18,5]], "#a5ebea");
+      spark(33, 5, "#fff4c1");
+      face(20, 14, 3);
       break;
   }
   if (fire) {

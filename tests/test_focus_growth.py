@@ -142,7 +142,7 @@ def test_growth_levels_use_cumulative_score(clock):
         result = timer.rewards()
         assert result["growth"] == points and result["tier"] == index
         assert result["current"] == points
-    assert result["growth"] == 730 and result["next"] is None
+    assert result["growth"] == 4800 and result["next"] is None
 
 
 def test_sustained_focus_and_streak_multiply_growth(clock):
