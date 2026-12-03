@@ -9,6 +9,7 @@ export type AssistantSkin = {
   eyes: string;
   jacket: string;
   accent: string;
+  atlasBytes?: number;
 };
 export const cloneAssistant: AssistantSkin = {
   name: "Cloné", style: "twintails", hair: "#f49bc3", shade: "#b65c91", highlight: "#ffd0e0",
@@ -17,6 +18,9 @@ export const cloneAssistant: AssistantSkin = {
 
 export type CareAction = "water" | "feed" | "pet" | "cheek";
 export type CareReaction = { action: CareAction; revision: number };
+const poseCells = {
+  idle: 0, wink: 1, step: 2, can: 3, pour: 4, basket: 5, offer: 6, pat: 7, pull: 8, cheer: 9,
+} as const;
 type Pose = "idle" | "wink" | "step" | "can" | "pour" | "basket" | "offer" | "pat" | "pull" | "cheer";
 const routines: Record<CareAction, readonly [Pose, number][]> = {
   water: [["step",120],["can",220],["pour",530],["cheer",280]],
@@ -165,9 +169,25 @@ function paint(ctx: CanvasRenderingContext2D, skin: AssistantSkin, pose: Pose) {
   ctx.restore();
 }
 
-export function OrchardAssistant({ skin, reaction }: { skin: AssistantSkin; reaction?: CareReaction }) {
+export function OrchardAssistant({ skin, artwork, reaction }: {
+  skin: AssistantSkin;
+  artwork?: string;
+  reaction?: CareReaction;
+}) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [pose, setPose] = useState<Pose>("idle");
+  const [atlas, setAtlas] = useState<{ source: string; image: HTMLImageElement }>();
+  const source = skin === cloneAssistant ? "/orchard-clone.png" : artwork;
+  useEffect(() => {
+    if (!source) return;
+    let active = true;
+    const image = new Image();
+    image.src = source;
+    void image.decode().then(() => {
+      if (active && image.naturalWidth === 1536 && image.naturalHeight === 1024) setAtlas({ source, image });
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [source]);
   useEffect(() => {
     if (!reaction) return;
     const reduced = document.documentElement.hasAttribute("data-reduce-motion")
@@ -189,10 +209,27 @@ export function OrchardAssistant({ skin, reaction }: { skin: AssistantSkin; reac
   }, [reaction]);
   useLayoutEffect(() => {
     const ctx = canvas.current?.getContext("2d");
-    if (ctx) paint(ctx, skin, pose);
-  }, [skin, pose]);
-  return <div className="focus-orchard-assistant" data-pose={pose}>
-    <canvas ref={canvas} width={43} height={43} role="img" aria-label={skin.name} />
+    if (!ctx) return;
+    ctx.clearRect(0, 0, 180, 256);
+    ctx.imageSmoothingEnabled = false;
+    if (atlas && atlas.source === source) {
+      const cell = poseCells[pose];
+      const column = cell % 5;
+      const left = Math.floor(column * atlas.image.width / 5);
+      const right = Math.floor((column + 1) * atlas.image.width / 5);
+      const height = atlas.image.height / 2;
+      const top = cell < 5 ? 0 : height;
+      ctx.drawImage(atlas.image, left, top, right - left, height, 13, 0, (right - left) / 2, 256);
+    } else {
+      ctx.save();
+      ctx.translate(4, 80);
+      ctx.scale(4, 4);
+      paint(ctx, skin, pose);
+      ctx.restore();
+    }
+  }, [skin, pose, atlas, source]);
+  return <div className="focus-orchard-assistant" data-pose={pose} data-atlas={atlas && atlas.source === source ? "ready" : undefined}>
+    <canvas ref={canvas} width={180} height={256} role="img" aria-label={skin.name} />
     <span>{skin.name}</span>
   </div>;
 }

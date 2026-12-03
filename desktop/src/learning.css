@@ -692,10 +692,10 @@
   display: grid;
   justify-items: center;
   gap: 3px;
-  flex: 0 0 clamp(55px, 25%, 144px);
+  flex: 0 0 clamp(65px, 33%, 175px);
   min-width: 0;
 }
-.focus-orchard-assistant canvas { width: 100%; height: auto; image-rendering: pixelated; }
+.focus-orchard-assistant canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; }
 .focus-orchard-assistant > span {
   padding: 4px 8px;
   background: #14223a;

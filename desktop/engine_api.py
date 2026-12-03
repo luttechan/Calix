@@ -426,6 +426,10 @@ class EngineAPI:
             from learning_calendar.focus_assistant import load_assistant
 
             return load_assistant(self.folder)
+        if method == "focus.assistant.art":
+            from learning_calendar.focus_assistant import read_assistant_art
+
+            return read_assistant_art(self.folder, p.get("offset"))
         if method == "focus.rewards":
             return self.focus.rewards()
         if method == "bootstrap":

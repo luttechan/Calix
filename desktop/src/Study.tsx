@@ -120,6 +120,7 @@ function FocusPet({ reward, onFeed, onPet, onWater, onStretch }: {
   const stretching = useRef(false);
   const [expanded, setExpanded] = useState(false);
   const [assistant, setAssistant] = useState<AssistantSkin | null>(null);
+  const [customArtwork, setCustomArtwork] = useState<string>();
   const [care, setCare] = useState<CareReaction>();
   const [selectedAssistant, setSelectedAssistant] = useState(() => {
     try { return localStorage.getItem("calix-orchard-assistant") === "clone" ? "clone" : "custom"; }
@@ -133,6 +134,34 @@ function FocusPet({ reward, onFeed, onPet, onWater, onStretch }: {
     }).catch(() => {});
     return () => { active = false; };
   }, [expanded]);
+  useEffect(() => {
+    const size = assistant?.atlasBytes;
+    if (!expanded || selectedAssistant !== "custom" || !size) {
+      setCustomArtwork(undefined);
+      return;
+    }
+    let active = true;
+    let url: string | undefined;
+    void (async () => {
+      const bytes = new Uint8Array(size);
+      const partSize = 256 * 1024;
+      for (let offset = 0; offset < size && active; offset += partSize) {
+        const part = await rpc<string | null>("focus.assistant.art", { offset });
+        if (!part || !active) return;
+        const decoded = Uint8Array.from(atob(part), byte => byte.charCodeAt(0));
+        if (decoded.length !== Math.min(partSize, size - offset)) return;
+        bytes.set(decoded, offset);
+      }
+      if (active) {
+        url = URL.createObjectURL(new Blob([bytes], { type: "image/png" }));
+        setCustomArtwork(url);
+      }
+    })().catch(() => {});
+    return () => {
+      active = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [assistant?.atlasBytes, expanded, selectedAssistant]);
   const careEffect = (action: CareAction) => setCare(previous => ({ action, revision: (previous?.revision ?? 0) + 1 }));
   const chosenAssistant = selectedAssistant === "custom" && assistant ? assistant : cloneAssistant;
   const name = petName(reward);
@@ -241,7 +270,7 @@ function FocusPet({ reward, onFeed, onPet, onWater, onStretch }: {
             <span className="focus-orchard-tree right-front" />
           </div>
           <div className="focus-orchard-cast">
-            <OrchardAssistant skin={chosenAssistant} reaction={care} />
+            <OrchardAssistant skin={chosenAssistant} artwork={customArtwork} reaction={care} />
             <div className="focus-orchard-fruit">
               {figure(true)}
               <div className="focus-pet-title"><span>Lv. {level}</span><strong>{t(name)}</strong></div>
