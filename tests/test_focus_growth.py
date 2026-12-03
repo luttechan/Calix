@@ -45,6 +45,24 @@ def test_petting_is_capped_per_korean_day_and_does_not_spend_points(clock, tmp_p
         reopened.close()
 
 
+def test_cheek_stress_only_reduces_daily_growth_and_does_not_spend_points(clock, monkeypatch):
+    timer, time, store = clock
+    monkeypatch.setattr(focus, "randbelow", lambda _: 1)
+    assert timer.feed()["growth"] == 2
+    before = timer.rewards()
+    for count in range(1, 10):
+        after = timer.command({"action": "stretch_cheek"})
+        assert after["stress"] == min(count, focus.CHEEK_STRESS_LIMIT)
+        assert after["balance"] == before["balance"]
+        assert after["growth"] == (2 if count < focus.CHEEK_STRESS_LIMIT else 1.75)
+        assert after["pets_left"] == before["pets_left"]
+    restarted = focus.FocusClock(lambda: store)
+    assert restarted.rewards()["growth_penalty"] == 0.25
+    time.actual += timedelta(days=1)
+    assert restarted.rewards()["growth"] == 2
+    assert restarted.rewards()["stress"] == 0
+
+
 def test_food_only_growth_and_free_daily_points(clock, monkeypatch):
     timer, time, store = clock
     monkeypatch.setattr(focus, "randbelow", lambda _: 0)

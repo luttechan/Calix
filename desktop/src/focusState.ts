@@ -9,20 +9,32 @@ export type FocusState = {
   phase: "focus" | "break";
   round: number;
   elapsed: number;
+  elapsed_ms?: number;
   duration: number;
   work: number;
   short: number;
   long: number;
   finished: boolean;
 };
-export function focusSeconds(state: FocusState, elapsedSinceRead: number) {
-  const elapsed =
-    state.elapsed +
-    (state.running ? Math.max(0, Math.floor(elapsedSinceRead / 1000)) : 0);
-  return state.mode === "free"
-    ? elapsed
-    : Math.max(0, state.duration - elapsed);
+function elapsedMilliseconds(state: FocusState, elapsedSinceRead: number) {
+  return (state.elapsed_ms ?? state.elapsed * 1000) + (state.running ? Math.max(0, elapsedSinceRead) : 0);
 }
+
+export function focusSeconds(state: FocusState, elapsedSinceRead: number) {
+  const elapsed = Math.floor(elapsedMilliseconds(state, elapsedSinceRead) / 1000);
+  return state.mode === "free" ? elapsed : Math.max(0, state.duration - elapsed);
+}
+
+export function nextFocusTick(state: FocusState, elapsedSinceRead: number) {
+  return Math.ceil(1000 - elapsedMilliseconds(state, elapsedSinceRead) % 1000);
+}
+
+export function sameRunningFocus(before: FocusState | null, after: FocusState) {
+  return Boolean(before?.running && after.running && before.session_id === after.session_id
+    && before.phase === after.phase && before.round === after.round && before.mode === after.mode
+    && before.duration === after.duration);
+}
+
 export function timerText(seconds: number) {
   const value = Math.max(0, Math.floor(seconds));
   return `${Math.floor(value / 60)

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { focusSeconds, timerText, type FocusState } from "./focusState";
+import { focusSeconds, nextFocusTick, sameRunningFocus, timerText, type FocusState } from "./focusState";
 const state: FocusState = {
   running: true,
   mode: "pomodoro",
@@ -18,4 +18,17 @@ test("timer uses elapsed time instead of number of ticks", () => {
   expect(focusSeconds({ ...state, running: false }, 120000)).toBe(1470);
   expect(focusSeconds({ ...state, mode: "free" }, 120000)).toBe(150);
   expect(timerText(1350)).toBe("22:30");
+});
+
+test("free timer keeps the 6 and 7 second boundary across a fractional sample", () => {
+  const sampled: FocusState = { ...state, mode: "free", elapsed: 6, elapsed_ms: 6500, session_id: "sample" };
+  expect(focusSeconds(sampled, 499)).toBe(6);
+  expect(nextFocusTick(sampled, 0)).toBe(500);
+  expect(focusSeconds(sampled, 500)).toBe(7);
+  expect(nextFocusTick(sampled, 500)).toBe(1000);
+  expect(focusSeconds(sampled, 1499)).toBe(7);
+  expect(focusSeconds(sampled, 1500)).toBe(8);
+  expect(sameRunningFocus(sampled, { ...sampled, elapsed_ms: 7125 })).toBe(true);
+  expect(sameRunningFocus(sampled, { ...sampled, running: false })).toBe(false);
+  expect(sameRunningFocus(sampled, { ...sampled, session_id: "new" })).toBe(false);
 });

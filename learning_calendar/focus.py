@@ -9,6 +9,8 @@ from .models import KST
 
 DEFAULT_COMMENTS = dict(heading="집중 타이머", focus_end="집중 종료", break_end="휴식 종료")
 PET_DAILY_LIMIT = 3
+CHEEK_STRESS_LIMIT = 6
+CHEEK_GROWTH_PENALTY = 25
 FRUIT_TIERS = (0, 14, 42, 90, 150, 240, 420, 730)
 
 
@@ -132,6 +134,7 @@ class FocusClock:
             phase=self.phase,
             round=self.round,
             elapsed=int(self.elapsed),
+            elapsed_ms=int(self.elapsed * 1000),
             duration=limit,
             work=self.work // 60,
             short=self.short // 60,
@@ -147,6 +150,8 @@ class FocusClock:
             return self.feed()
         if action == "pet":
             return self.pet()
+        if action == "stretch_cheek":
+            return self.stretch_cheek()
         if action not in ("start", "pause", "reset", "next", "configure", "comments"):
             raise ValueError("집중 모드 명령을 확인하세요.")
         self.tick()
@@ -292,11 +297,26 @@ class FocusClock:
         tier = self.tier_override()
         if tier is None:
             tier = max(i for i, minimum in enumerate(FRUIT_TIERS) if growth_hundredths >= minimum * 100)
-        return dict(points=points, growth=growth_hundredths / 100, balance=free + max(0, points - paid),
+        stress = self.cheek_stress(day)
+        penalty = min(growth_hundredths, CHEEK_GROWTH_PENALTY) if stress >= CHEEK_STRESS_LIMIT else 0
+        return dict(points=points, growth=(growth_hundredths - penalty) / 100, balance=free + max(0, points - paid),
+                    stress=stress, stress_limit=CHEEK_STRESS_LIMIT, growth_penalty=penalty / 100,
                     free=free, pets_left=PET_DAILY_LIMIT - (pets[0] if pets else 0), streak=streak, tier=tier, fed=fed, grape=store.get_meta("focus_grape") == "1",
                     fire=review_days >= 3, reviewDays=review_days,
                     current=FRUIT_TIERS[tier],
                     next=FRUIT_TIERS[tier + 1] if tier + 1 < len(FRUIT_TIERS) else None)
+
+    def cheek_stress(self, day):
+        saved_day, _, count = self.store().get_meta("focus_cheek_stress").partition(":")
+        return int(count) if saved_day == day and count.isascii() and count.isdigit() and len(count) == 1 else 0
+
+    def stretch_cheek(self):
+        day = datetime.now(KST).date().isoformat()
+        reward = self.rewards()
+        if reward["tier"] == 0 and not reward["grape"] and reward["stress"] < CHEEK_STRESS_LIMIT:
+            self.store().set_meta("focus_cheek_stress", f"{day}:{reward['stress'] + 1}")
+            return self.rewards()
+        return reward
 
     def pet(self):
         day = datetime.now(KST).date().isoformat()

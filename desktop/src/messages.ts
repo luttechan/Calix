@@ -669,6 +669,8 @@ export const messages: Readonly<Record<string, readonly [string, string]>> = {
   "누적 성장 {0} / {1}": ["Total growth {0} / {1}", "累計成長 {0} / {1}"],
   "과일 키우기": ["Fruit garden", "フルーツ育成"],
   "과일 키우기 최대화": ["Expand fruit garden", "フルーツ育成を最大化"],
+  "스트레스 {0}/{1}": ["Stress {0}/{1}", "ストレス {0}/{1}"],
+  "오늘 성장 −{0}": ["Today’s growth −{0}", "今日の成長 −{0}"],
   "최종 단계": ["Final stage", "最終段階"],
   "성장 {0} 남음": ["{0} growth to go", "あと成長 {0}"],
   "다음 레벨, {0}": ["Next level, {0}", "次のレベル、{0}"],
