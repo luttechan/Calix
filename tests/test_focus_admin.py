@@ -19,8 +19,7 @@ def test_growth_tester_requires_live_token_and_processes_only_its_requests(tmp_p
     executable.write_bytes(binary)
     grant = bytes(range(32))
     monkeypatch.setattr(focus_admin, "GRANT_SHA256", sha256(grant).hexdigest())
-    monkeypatch.setattr(focus_admin, "TOKEN_SHA256", sha256(binary).hexdigest())
-    monkeypatch.setattr(focus_admin, "TOKEN_SIZE", len(binary))
+    monkeypatch.setattr(focus_admin, "APPROVED_TOKENS", {len(binary): sha256(binary).hexdigest()})
     monkeypatch.setattr(focus_admin, "_process_image", lambda pid: executable if pid == 17 else None)
     monkeypatch.setattr(focus_admin, "time", lambda: 100.0)
     ticket = tmp_path / "focus-tester-17.dpapi"
@@ -73,6 +72,18 @@ def test_growth_tester_requires_live_token_and_processes_only_its_requests(tmp_p
         assert send("level", None)["status"]["level"] is None
         assert send("scenery", 365)["status"]["scenery"] == 365
         assert send("hyper", 300)["status"]["hyper"] == 300
+        assert "oath" not in tester.dispatch("focus.achievements", {})
+        assert send("oath", 1000)["status"]["oath"] == 1000
+        assert tester.dispatch("focus.achievements", {})["oath"]["rank"] == 1
+        assert send("oath", 2500)["status"]["oath"] == 2500
+        assert tester.dispatch("focus.achievements", {})["oath"]["rank"] == 2
+        assert send("oath", 5000)["status"]["oath"] == 5000
+        progress = tester.dispatch("focus.achievements", {})
+        assert progress["oath"]["rank"] == 3 and progress["oath"]["preview"]
+        assert progress["total_seconds"] == 0
+        assert "whole number" in send("oath", 5001)["error"]
+        assert send("oath", None)["status"]["oath"] is None
+        assert "oath" not in tester.dispatch("focus.achievements", {})
         assert tester.dispatch("focus.achievements", {})["active_days"] == 0
         assert "whole number" in send("hyper", 301)["error"]
         assert send("scenery", None)["status"]["scenery"] is None

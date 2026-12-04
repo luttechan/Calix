@@ -456,6 +456,8 @@
   overflow: hidden;
 }
 .modal.focus-game > header { flex: none; margin-bottom: 12px; }
+.modal > .modal-window-drag { cursor: grab; user-select: none; }
+.modal > .modal-window-drag:active { cursor: grabbing; }
 .focus-game-grid {
   flex: 1;
   display: grid;

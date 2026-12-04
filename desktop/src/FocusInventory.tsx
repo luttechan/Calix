@@ -29,7 +29,7 @@ export function FocusInventory({ sceneryDays, hyperDays, oathRank, orchard, onOr
     }
   }
 
-  return <Modal title={t("인벤토리")} className="focus-inventory-dialog" onClose={onClose}>
+  return <Modal title={t("인벤토리")} className="focus-inventory-dialog" onClose={onClose} windowDrag>
     <div className="focus-inventory-body">
       <div className="focus-mode segmented" aria-label={t("인벤토리")}>
         <button type="button" aria-pressed={slot === "profile"} onClick={() => setSlot("profile")}>{t("프로필 배경")}</button>

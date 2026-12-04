@@ -549,7 +549,6 @@ export const messages: Readonly<Record<string, readonly [string, string]>> = {
   "이동할 학기": ["Destination semester", "移動先の学期"],
   "이름": ["Name", "名前"],
   "성배의 두 번째 서약": ["The Chalice’s Second Oath", "聖杯の第二の誓い"],
-  "캘릭스 달성 후 집중": ["Focus after attaining Calix", "カリックス到達後の集中"],
   "봉인된 서고": ["Sealed Archive", "封印された書庫"],
   "별의 회랑": ["Hall of Stars", "星の回廊"],
   "영원의 신전": ["Eternal Sanctuary", "永遠の神殿"],

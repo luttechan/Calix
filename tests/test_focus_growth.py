@@ -137,6 +137,20 @@ def test_batch_feeding_spends_free_points_first_and_preserves_tomato_odds(clock,
     assert rolls == [100]
 
 
+def test_batch_feeding_passes_tester_level_and_restores_earned_progress_on_restart(clock):
+    timer, _, store = clock
+    assert timer.set_tier_override(1)["tier"] == 1
+    timer.adjust_test_points("set", 80)
+
+    fed = timer.command({"action": "feed", "count": 81})
+    assert (fed["growth"], fed["tier"], fed["current"], fed["next"], fed["balance"]) == (162, 3, 150, 276, 0)
+
+    restarted = focus.FocusClock(lambda: store)
+    assert restarted.tier_override() == 1
+    assert restarted.rewards() == fed
+    assert restarted.set_tier_override(None) == fed
+
+
 def test_activity_tracks_wall_date_across_midnight(clock, monkeypatch):
     timer, time, _ = clock
     monotonic = [0.]
@@ -280,7 +294,7 @@ def test_study_history_paginates_all_records(clock):
     assert first["rows"][-1]["day"] > last["rows"][0]["day"]
 
 
-def test_oath_requires_natural_calix_then_additional_time_and_earned_hyper(clock):
+def test_oath_requires_natural_calix_and_counts_existing_focus_and_earned_hyper(clock):
     timer, time, store = clock
     timer.set_tier_override(19)
     timer.set_test_days("hyper", 300)
@@ -290,7 +304,7 @@ def test_oath_requires_natural_calix_then_additional_time_and_earned_hyper(clock
         store.db.execute("INSERT INTO focus_sessions VALUES (?,?,?)", ("prior", "2026-11-29", 600))
         store.db.execute("INSERT INTO focus_feeding VALUES (?,?,?)", ("2026-12-01", 1, 41_344))
     assert timer.rewards()["tier"] == 19
-    assert timer.achievements()["oath"]["seconds"] == 0
+    assert timer.achievements()["oath"]["seconds"] == 600
     with store.db:
         store.db.execute("INSERT INTO focus_sessions VALUES (?,?,?)", ("hours", "2026-12-02", 3_600_000))
     assert timer.achievements()["oath"]["rank"] == 0
@@ -328,6 +342,6 @@ def test_backup_preserves_focus_records_petting_and_oath_baseline(clock, tmp_pat
         assert result.history() == [{"day": day, "title": "복습", "seconds": 14_400}]
         assert result.rewards()["fed"] == 5
         assert result.rewards()["pets_left"] == 2
-        assert result.achievements()["oath"]["seconds"] == 7200
+        assert result.achievements()["oath"]["seconds"] == 14_400
     finally:
         restored.db.close()

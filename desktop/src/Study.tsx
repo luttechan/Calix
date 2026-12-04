@@ -201,7 +201,7 @@ function CalixFinale() {
 type Rewards = { points: number; growth: number; balance: number; free: number; tier: number; streak: number;
   fed: number; pets_left?: number; grape: boolean; fire: boolean; current?: number; stress?: number; stress_limit?: number; growth_penalty?: number; watered_today?: boolean; next: number | null };
 type History = { day: string; title: string; seconds: number };
-type Oath = { seconds: number; hyper_days: number; rank: number; trials: { hours: number; days: number; unlocked: boolean }[] };
+type Oath = { seconds: number; hyper_days: number; rank: number; preview?: boolean; trials: { hours: number; days: number; unlocked: boolean }[] };
 type Achievements = { total_seconds: number; active_days: number; scenery_days: number; hyper_days: number; best_day_seconds: number; oath?: Oath };
 
 let rewardSnapshot: Rewards | null = null;
@@ -439,7 +439,7 @@ function FocusPet({ reward, hyper, sceneryDays, hyperDays, oathRank, card, onCar
       {progress}
     </div>
     {actions}
-    {expanded && <Modal title={t("별빛 과수원")} onClose={() => { setInventory(false); setExpanded(false); setAssistant(null); setCustomArtwork(undefined); setCare(undefined); }} className="focus-game" headerActions={
+    {expanded && <Modal title={t("별빛 과수원")} onClose={() => { setInventory(false); setExpanded(false); setAssistant(null); setCustomArtwork(undefined); setCare(undefined); }} className="focus-game" windowDrag headerActions={
       <button type="button" className="icon-button focus-inventory-trigger focus-tooltip" data-tooltip={t("인벤토리")} aria-label={t("인벤토리")}
         onClick={() => setInventory(true)}>
         <Backpack size={18} aria-hidden="true" />
@@ -1058,8 +1058,8 @@ export function OrchardPage() {
       </section>}
     </div>
     {oath && <section className="glass focus-achievements orchard-oath">
-      <h2><Trophy size={17} aria-hidden="true" />{t("성배의 두 번째 서약")}</h2>
-      <p>{t("캘릭스 달성 후 집중")} <strong>{goalTime(oath.seconds)}</strong></p>
+      <h2><Trophy size={17} aria-hidden="true" />{t("성배의 두 번째 서약")}{oath.preview && <small>Growth Tester</small>}</h2>
+      <p>{t("누적 집중")} <strong>{goalTime(oath.seconds)}</strong></p>
       <ol>
         {oath.trials.map((trial, index) => <li key={trial.hours} data-unlocked={trial.unlocked}>
           <strong>{t(oathScenes[index].name)}</strong>

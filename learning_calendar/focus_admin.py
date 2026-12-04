@@ -10,8 +10,10 @@ from .secure_db import atomic_write
 from .secure_session import _protect
 
 GRANT_SHA256 = "244e592c9af0af2d8855760ca343f4aa0a032f8f848b910032c8e3e24b26b748"
-TOKEN_SHA256 = "a2cbce200828b76d194fb61e1315230f8144388bb0658ef12fff52d276071c98"
-TOKEN_SIZE = 13578577
+APPROVED_TOKENS = {
+    13_578_577: "a2cbce200828b76d194fb61e1315230f8144388bb0658ef12fff52d276071c98",
+    13580358: "ebb832c18c61e183eea9a3b6d5958ddc47c1f2dde0c601b805debf5fd127fe0a",
+}
 
 
 def _process_image(pid):
@@ -61,11 +63,12 @@ class FocusAdmin:
             image = _process_image(pid)
             if image is None or image != Path(record["exe"]) or not image.is_absolute():
                 return False
-            if image.stat().st_size != TOKEN_SIZE:
+            approved_hash = APPROVED_TOKENS.get(image.stat().st_size)
+            if approved_hash is None:
                 return False
             if verify_file:
                 with image.open("rb") as executable:
-                    return compare_digest(file_digest(executable, "sha256").hexdigest(), TOKEN_SHA256)
+                    return compare_digest(file_digest(executable, "sha256").hexdigest(), approved_hash)
             return True
         except (KeyError, OSError, RuntimeError, TypeError, ValueError):
             return False
@@ -120,6 +123,8 @@ class FocusAdmin:
                 focus.set_tier_override(value)
             elif action in ("scenery", "hyper"):
                 focus.set_test_days(action, value)
+            elif action == "oath":
+                focus.set_test_oath_hours(value)
             elif action != "status":
                 raise ValueError("Unknown tester action.")
             rewards = focus.rewards()
@@ -127,6 +132,7 @@ class FocusAdmin:
             response["status"] = {
                 "balance": rewards["paidBalance"], "level": focus.tier_override(),
                 "scenery": focus.test_days_override("scenery"), "hyper": focus.test_days_override("hyper"),
+                "oath": focus.test_oath_hours(),
             }
         except (KeyError, OSError, RuntimeError, TypeError, ValueError) as error:
             response["error"] = str(error)

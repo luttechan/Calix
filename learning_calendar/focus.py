@@ -250,16 +250,21 @@ class FocusClock:
             FROM (SELECT SUM(seconds) AS seconds FROM focus_sessions GROUP BY day HAVING SUM(seconds) > 0)
         """).fetchone()
         result = dict(summary)
-        baseline = self.store().get_meta("focus_oath_baseline_seconds")
-        if baseline.isascii() and baseline.isdecimal() and len(baseline) <= 18:
-            oath_seconds = max(0, summary["total_seconds"] - int(baseline))
-            earned_hyper_days = summary["hyper_days"]
+        reached_at = self.store().get_meta("focus_oath_baseline_seconds")
+        reached_calix = reached_at.isascii() and reached_at.isdecimal() and len(reached_at) <= 18
+        preview_hours = self.test_oath_hours()
+        if reached_calix or preview_hours is not None:
+            oath_seconds = summary["total_seconds"]
+            hyper_days = summary["hyper_days"]
+            if preview_hours is not None:
+                oath_seconds = max(oath_seconds, preview_hours * 3600)
+                hyper_days = max(hyper_days, self.test_days_override("hyper") or 0)
             trials = [
-                {"hours": hours, "days": days, "unlocked": oath_seconds >= hours * 3600 and earned_hyper_days >= days}
+                {"hours": hours, "days": days, "unlocked": oath_seconds >= hours * 3600 and hyper_days >= days}
                 for hours, days in OATH_TIERS
             ]
             result["oath"] = {
-                "seconds": oath_seconds, "hyper_days": earned_hyper_days,
+                "seconds": oath_seconds, "hyper_days": hyper_days, "preview": preview_hours is not None,
                 "rank": sum(trial["unlocked"] for trial in trials), "trials": trials,
             }
         for kind in ("scenery", "hyper"):
@@ -290,6 +295,18 @@ class FocusClock:
     def test_days_override(self, kind):
         raw = self.store().get_meta(f"focus_test_{kind}_days")
         return int(raw) if raw.isascii() and raw.isdecimal() and len(raw) <= 3 else None
+
+    def test_oath_hours(self):
+        raw = self.store().get_meta("focus_test_oath_hours")
+        if raw.isascii() and raw.isdecimal() and len(raw) <= 4 and int(raw) <= OATH_TIERS[-1][0]:
+            return int(raw)
+        return None
+
+    def set_test_oath_hours(self, hours):
+        limit = OATH_TIERS[-1][0]
+        if hours is not None and (type(hours) is not int or not 0 <= hours <= limit):
+            raise ValueError(f"Enter a whole number between 0 and {limit:,}.")
+        self.store().set_meta("focus_test_oath_hours", "" if hours is None else str(hours))
 
     def set_test_days(self, kind, days):
         limits = {"scenery": 365, "hyper": 300}
@@ -386,9 +403,8 @@ class FocusClock:
         if growth_hundredths >= FRUIT_TIERS[-1] * 100 and not store.get_meta("focus_oath_baseline_seconds"):
             focus_seconds = store.db.execute("SELECT COALESCE(SUM(seconds), 0) FROM focus_sessions").fetchone()[0]
             store.set_meta("focus_oath_baseline_seconds", str(focus_seconds))
-        tier = self.tier_override()
-        if tier is None:
-            tier = max(i for i, minimum in enumerate(FRUIT_TIERS) if growth_hundredths >= minimum * 100)
+        earned_tier = max(i for i, minimum in enumerate(FRUIT_TIERS) if growth_hundredths >= minimum * 100)
+        tier = max(earned_tier, self.tier_override() or 0)
         stress = self.cheek_stress(day)
         penalty = min(growth_hundredths, CHEEK_GROWTH_PENALTY) if stress >= CHEEK_STRESS_LIMIT else 0
         adjustment = store.get_meta("focus_test_point_adjustment")
@@ -452,12 +468,9 @@ class FocusClock:
         free = min(count, state["free"])
         grape = state["grape"]
         if not grape and state["tier"] == 0:
-            rolls = count
-            if self.tier_override() is None:
-                raw_growth = round((state["growth"] + state["growth_penalty"]) * 100)
-                until_next_tier = (FRUIT_TIERS[1] * 100 - raw_growth + 199) // 200
-                rolls = min(count, until_next_tier)
-            grape = any(randbelow(100) == 0 for _ in range(rolls))
+            raw_growth = round((state["growth"] + state["growth_penalty"]) * 100)
+            until_next_tier = (FRUIT_TIERS[1] * 100 - raw_growth + 199) // 200
+            grape = any(randbelow(100) == 0 for _ in range(min(count, until_next_tier)))
         store = self.store()
         with store.db:
             store.db.execute("""

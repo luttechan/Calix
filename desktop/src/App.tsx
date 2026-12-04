@@ -130,6 +130,7 @@ export function Modal({
   closeLabel = "닫기",
   className = "",
   headerActions,
+  windowDrag = false,
 }: {
   title: string;
   children: ReactNode;
@@ -137,6 +138,7 @@ export function Modal({
   wide?: boolean;
   closeLabel?: string;
   headerActions?: ReactNode;
+  windowDrag?: boolean;
   className?: string;
 }) {
   useLanguage();
@@ -191,7 +193,7 @@ export function Modal({
         requestClose();
       }}
     >
-      <header>
+      <header className={windowDrag ? "modal-window-drag" : undefined} onMouseDown={windowDrag ? dragWindow : undefined}>
         <h2>{title}</h2>
         {headerActions}
         <button
