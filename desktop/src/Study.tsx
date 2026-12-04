@@ -1,5 +1,6 @@
 import { FocusScenery, canEquipScene, focusScenes, hyperRewards, inventoryScenes, oathScenes, readFocusInventory, saveFocusInventory, type FocusScene } from "./FocusScenery";
 import { FocusInventory } from "./FocusInventory";
+import launchCampus from "./assets/orchard-launch-campus.png";
 import { calixCredit } from "./calixCredit";
 import { createPortal } from "react-dom";
 import { invoke, isTauri } from "@tauri-apps/api/core";
@@ -446,14 +447,8 @@ function FocusPet({ reward, hyper, sceneryDays, hyperDays, oathRank, card, onCar
     }>
       <div className="focus-game-grid">
         <div className="focus-game-field">
-          {!scene && <div className="focus-game-scenery" aria-hidden="true">
-            <span className="focus-orchard-path" />
-            <span className="focus-orchard-tree left-back" />
-            <span className="focus-orchard-tree right-back" />
-            <span className="focus-orchard-tree left-front" />
-            <span className="focus-orchard-tree right-front" />
-          </div>}
-          {scene && <FocusScenery scene={scene} />}
+          {scene ? <FocusScenery scene={scene} />
+            : <img className="focus-scene-canvas" src={launchCampus} alt="" draggable={false} decoding="async" />}
           <div className="focus-orchard-cast">
             <OrchardAssistant key={chosenAssistant === cloneAssistant ? "clone" : "custom"}
               skin={chosenAssistant} artwork={customArtwork?.owner === chosenAssistant ? customArtwork.url : undefined}
