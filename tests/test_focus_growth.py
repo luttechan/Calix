@@ -146,9 +146,30 @@ def test_batch_feeding_passes_tester_level_and_restores_earned_progress_on_resta
     assert (fed["growth"], fed["tier"], fed["current"], fed["next"], fed["balance"]) == (162, 3, 150, 276, 0)
 
     restarted = focus.FocusClock(lambda: store)
-    assert restarted.tier_override() == 1
+    assert restarted.tier_override() is None
     assert restarted.rewards() == fed
     assert restarted.set_tier_override(None) == fed
+
+
+def test_tester_can_display_level_one_over_earned_level_fourteen(clock, monkeypatch):
+    timer, _, store = clock
+    levels = focus.FRUIT_TIERS
+    previous = levels[13] // 2
+    with store.db:
+        store.db.execute("INSERT INTO focus_feeding VALUES (?,?,?)", ("2026-12-01", 0, previous))
+    assert timer.rewards()["tier"] == 13
+    assert timer.set_tier_override(0)["tier"] == 0
+    assert focus.FocusClock(lambda: store).rewards()["tier"] == 0
+    assert timer.set_tier_override(None)["tier"] == 13
+    assert timer.set_tier_override(0)["tier"] == 0
+
+    def unexpected_roll(_):
+        pytest.fail("previewing a tomato cannot unlock a grape at level fourteen")
+
+    monkeypatch.setattr(focus, "randbelow", unexpected_roll)
+    after = timer.feed()
+    assert (after["growth"], after["tier"], after["fed"]) == (levels[13] + 2, 13, previous + 1)
+    assert timer.tier_override() is None
 
 
 def test_activity_tracks_wall_date_across_midnight(clock, monkeypatch):

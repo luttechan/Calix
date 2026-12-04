@@ -340,7 +340,14 @@ class FocusClock:
     def set_tier_override(self, level):
         if level is not None and (type(level) is not int or not 0 <= level < len(FRUIT_TIERS)):
             raise ValueError("Invalid growth level.")
-        self.store().set_meta("focus_admin_tier", "" if level is None else str(level))
+        anchor = ""
+        if level is not None:
+            reward = self.rewards()
+            anchor = str(round((reward["growth"] + reward["growth_penalty"]) * 100))
+        store = self.store()
+        with store.db:
+            store.set_meta("focus_admin_tier", "" if level is None else str(level), _commit=False)
+            store.set_meta("focus_admin_tier_anchor", anchor, _commit=False)
         return self.rewards()
 
     def adjust_test_points(self, operation, amount):
@@ -404,7 +411,20 @@ class FocusClock:
             focus_seconds = store.db.execute("SELECT COALESCE(SUM(seconds), 0) FROM focus_sessions").fetchone()[0]
             store.set_meta("focus_oath_baseline_seconds", str(focus_seconds))
         earned_tier = max(i for i, minimum in enumerate(FRUIT_TIERS) if growth_hundredths >= minimum * 100)
-        tier = max(earned_tier, self.tier_override() or 0)
+        tier = earned_tier
+        override = self.tier_override()
+        if override is not None:
+            anchor = store.get_meta("focus_admin_tier_anchor")
+            anchored = anchor.isascii() and anchor.isdecimal() and len(anchor) <= 24
+            # Keep an explicit preview until growth advances past the selected level.
+            if anchored and (growth_hundredths <= int(anchor) or earned_tier <= override):
+                tier = override
+            elif anchored:
+                with store.db:
+                    store.set_meta("focus_admin_tier", "", _commit=False)
+                    store.set_meta("focus_admin_tier_anchor", "", _commit=False)
+            else:
+                tier = max(earned_tier, override)
         stress = self.cheek_stress(day)
         penalty = min(growth_hundredths, CHEEK_GROWTH_PENALTY) if stress >= CHEEK_STRESS_LIMIT else 0
         adjustment = store.get_meta("focus_test_point_adjustment")

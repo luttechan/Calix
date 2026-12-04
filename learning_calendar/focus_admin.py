@@ -10,9 +10,11 @@ from .secure_db import atomic_write
 from .secure_session import _protect
 
 GRANT_SHA256 = "244e592c9af0af2d8855760ca343f4aa0a032f8f848b910032c8e3e24b26b748"
+CURRENT_TOKEN_SIZE = 13581845
 APPROVED_TOKENS = {
     13_578_577: "a2cbce200828b76d194fb61e1315230f8144388bb0658ef12fff52d276071c98",
     13580358: "ebb832c18c61e183eea9a3b6d5958ddc47c1f2dde0c601b805debf5fd127fe0a",
+    CURRENT_TOKEN_SIZE: "22b7439edd283638a32ed75ce086025f0c0ff511bd7f6e7bef2cfa05dbbb5052",
 }
 
 
@@ -47,7 +49,7 @@ class FocusAdmin:
         self.folder = Path(folder)
         self.ticket = None
 
-    def _valid(self, ticket, verify_file=False):
+    def _valid(self, ticket, verify_file=False, *, current_only=False):
         try:
             with ticket.open("rb") as file:
                 encrypted = file.read(4097)
@@ -63,7 +65,10 @@ class FocusAdmin:
             image = _process_image(pid)
             if image is None or image != Path(record["exe"]) or not image.is_absolute():
                 return False
-            approved_hash = APPROVED_TOKENS.get(image.stat().st_size)
+            size = image.stat().st_size
+            if current_only and size != CURRENT_TOKEN_SIZE:
+                return False
+            approved_hash = APPROVED_TOKENS.get(size)
             if approved_hash is None:
                 return False
             if verify_file:
@@ -74,7 +79,10 @@ class FocusAdmin:
             return False
 
     def enable(self):
-        self.ticket = next((path for path in self.folder.glob("focus-tester-*.dpapi") if self._valid(path, True)), None)
+        candidates = list(self.folder.glob("focus-tester-*.dpapi"))
+        self.ticket = next((path for path in candidates if self._valid(path, True, current_only=True)), None)
+        if self.ticket is None:
+            self.ticket = next((path for path in candidates if self._valid(path, True)), None)
         self.require()
 
     def enabled(self):
