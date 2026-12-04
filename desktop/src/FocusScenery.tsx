@@ -27,8 +27,6 @@ export function canEquipScene(scene: Scene, days: number, oathRank: number) {
 const palettes = {
   orchard: ["#172b4c", "#76ab9c", "#234650", "#34675b", "#f1dba0"],
   city: ["#11182f", "#5f4f72", "#232944", "#323851", "#ffe1a2"],
-  commute: ["#111a34", "#577393", "#293d60", "#315271", "#c5e8ff"],
-  river: ["#141e45", "#6ba4be", "#263c67", "#355776", "#cbf4fa"],
   exam: ["#282d43", "#6b6679", "#343346", "#856b56", "#f0d18e"],
   overlook: ["#112643", "#72838a", "#2d4659", "#333f55", "#ffda9a"],
   library: ["#251829", "#684153", "#2f2339", "#7f4f44", "#ffd99e"],
@@ -39,12 +37,148 @@ const palettes = {
   eternalTemple: ["#1d152a", "#b58b7d", "#543c55", "#8e789d", "#ffe4a5"],
 } as const;
 
+type Point = [number, number];
+
+function paintTransitScene(ctx: CanvasRenderingContext2D, scene: "commute" | "river", random: () => number) {
+  const { width, height } = ctx.canvas;
+  const rect = (color: string, x: number, y: number, width: number, height: number) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, width, height);
+  };
+  const polygon = (color: string, points: Point[]) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    points.forEach(([x, y], index) => index ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+    ctx.closePath();
+    ctx.fill();
+  };
+  const sky = ctx.createLinearGradient(0, 0, 0, height);
+  const bands = scene === "commute" ? ["#192534", "#52676c", "#18212b"] : ["#19182f", "#454869", "#142837"];
+  sky.addColorStop(0, bands[0]);
+  sky.addColorStop(.61, bands[1]);
+  sky.addColorStop(1, bands[2]);
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, width, height);
+
+  if (scene === "commute") {
+    for (let x = -3; x < width;) {
+      const size = 13 + Math.floor(random() * 21);
+      const roof = 63 + Math.floor(random() * 38);
+      rect(x % 2 ? "#2c4148" : "#334a50", x, roof, size, 120 - roof);
+      for (let y = roof + 8; y < 112; y += 7) {
+        for (let col = x + 3; col < x + size - 1; col += 5) {
+          if (random() < .23) rect(col % 3 ? "#79807a" : "#b59d77", col, y, 2, 2);
+        }
+      }
+      x += size + 3;
+    }
+    polygon("#252d37", [[0, 113], [384, 113], [384, 216], [0, 216]]);
+    polygon("#39494e", [[0, 138], [315, 119], [356, 121], [196, 216], [0, 216]]);
+    polygon("#798680", [[0, 169], [330, 119], [339, 119], [0, 175]]);
+    polygon("#777364", [[231, 216], [250, 216], [327, 155], [321, 156]]);
+    polygon("#777364", [[339, 143], [344, 142], [357, 130], [354, 131]]);
+    for (let i = 0; i < 92; i++) {
+      const x = Math.floor(random() * width);
+      const y = 124 + Math.floor(random() * 92);
+      const sidewalk = x < 122 && y < 178;
+      rect(sidewalk && i % 4 === 0 ? "#a78665" : i % 2 ? "#405359" : "#323d47",
+        x, y, 2 + Math.floor(random() * (y - 110) / 8), 1);
+    }
+    // The light and shelter anchor the left sidewalk; the road opens to the right.
+    polygon("#967c5460", [[81, 70], [104, 70], [151, 152], [28, 167]]);
+    polygon("#a8834a40", [[83, 73], [100, 73], [129, 148], [54, 155]]);
+    rect("#161f28", 27, 71, 112, 74);
+    rect("#556d6c", 33, 78, 99, 53);
+    rect("#496063", 36, 83, 93, 44);
+    rect("#a58259", 39, 79, 89, 2);
+    rect("#e9c58a", 43, 79, 28, 2);
+    rect("#394d51", 82, 83, 4, 48);
+    rect("#293b40", 33, 121, 99, 3);
+    rect("#a48c69", 45, 121, 47, 2);
+    rect("#233037", 48, 124, 3, 10);
+    rect("#233037", 87, 124, 3, 10);
+    rect("#d3bc92", 110, 92, 14, 23);
+    rect("#506663", 112, 95, 10, 4);
+    for (let y = 101; y <= 109; y += 3) rect("#7c8176", 112, y, 9, 1);
+    rect("#738884", 23, 69, 120, 3);
+    rect("#26363d", 23, 72, 120, 5);
+    rect("#aeb8a4", 30, 76, 3, 69);
+    rect("#aeb8a4", 132, 76, 3, 69);
+    rect("#25343f", 160, 91, 2, 49);
+    rect("#547475", 156, 85, 11, 11);
+    rect("#b6bba1", 159, 88, 5, 2);
+    for (const [x, y, color] of [[313, 115, "#dc976d"], [303, 116, "#dc976d"], [349, 112, "#e5c9a2"]] as const) {
+      rect(color, x, y, 4, 2);
+      rect("#9d775e", x - 1, y + 6, 3, 1);
+      rect("#6d534c", x - 3, y + 9, 7, 1);
+    }
+    for (let i = 0; i < 95; i++) {
+      const x = Math.floor(random() * width);
+      const y = Math.floor(random() * height);
+      const length = 2 + i % 5;
+      const color = i % 5 ? "#a0bac34f" : "#c0d8d16b";
+      if (x >= 24 && x <= 142 && y >= 73 && y <= 145) continue;
+      for (let dy = 0; dy < length; dy++) rect(color, x - Math.floor(dy / 3), y + dy, 1, 1);
+    }
+    return;
+  }
+
+  for (let i = 0; i < 78; i++) {
+    rect(i % 8 ? "#8589b1a0" : "#dad5ed", Math.floor(random() * width), 5 + Math.floor(random() * 94), 1, 1);
+  }
+  for (let y = -15; y <= 15; y++) {
+    for (let x = -15; x <= 15; x++) {
+      if (x * x + y * y <= 225 && (x - 7) ** 2 + (y + 5) ** 2 > 156) {
+        rect(y > 8 ? "#aabddd" : "#e1edf1", 104 + x, 43 + y, 1, 1);
+      }
+    }
+  }
+  // Far willow banks frame the river, with the stone bridge entering from the right.
+  polygon("#29384c", [[0, 92], [39, 92], [84, 106], [120, 111], [193, 112], [240, 109], [281, 96], [384, 100], [384, 120], [0, 118]]);
+  polygon("#394861", [[0, 112], [62, 116], [126, 121], [221, 116], [312, 115], [384, 112], [384, 216], [0, 216]]);
+  polygon("#233a4d", [[0, 131], [77, 130], [193, 138], [298, 128], [384, 136], [384, 216], [0, 216]]);
+  for (let i = 0; i < 170; i++) {
+    const y = 122 + Math.floor(random() * 94);
+    const x = Math.floor(random() * width);
+    const mirroredMoon = Math.abs(x - 105) < 8 + (y - 122) * .45;
+    rect(mirroredMoon && i % 3 !== 0 ? (i % 4 ? "#7396ae" : "#a9bdce") : i % 2 ? "#425b72" : "#324d60",
+      x, y, 1 + Math.floor(random() * (5 + (y - 122) / 6)), 1);
+  }
+  for (let x = 185; x < width; x++) {
+    const arch = 28 * Math.sin((x - 185) / 199 * Math.PI);
+    const top = Math.floor(139 - arch);
+    const thickness = 8 + Math.floor(arch / 5);
+    rect("#30354a", x, top, 1, thickness);
+    rect("#73708a", x, top - 2, 1, 2);
+    rect("#555671", x, top + 3, 1, 2);
+    if (x % 8 === 0) rect("#42465e", x, top + 5, 1, 3);
+    if (x % 17 === 0) {
+      rect("#666780", x, top - 9, 2, 9);
+      rect("#9693a2", x, top - 9, 3, 1);
+    }
+  }
+  for (const [x, y] of [[218, 113], [351, 111]]) {
+    rect("#9d9a9f", x, y, 2, 8);
+    rect("#b9a582", x - 1, y - 4, 4, 4);
+    rect("#f1dcb0", x, y - 3, 2, 3);
+  }
+  polygon("#1d3442", [[0, 166], [42, 164], [122, 186], [242, 193], [320, 170], [384, 169], [384, 216], [0, 216]]);
+  polygon("#304858", [[0, 166], [42, 164], [122, 186], [242, 193], [320, 170], [384, 169], [384, 175], [320, 175], [243, 198], [122, 191], [42, 169], [0, 170]]);
+  for (const [left, top] of [[11, 171], [48, 174], [323, 179], [356, 173]]) {
+    for (let i = 0; i < 12; i++) {
+      const x = left + Math.floor(random() * 20);
+      const height = 3 + Math.floor(random() * 12);
+      rect(i % 2 ? "#567975" : "#355c5e", x, top - height + i % 5, 1, height);
+      if (i % 3 === 0) rect("#7a8d7b", x, top - height + i % 5 - 2, 2, 3);
+    }
+  }
+}
+
 export function FocusScenery({ scene }: { scene: FocusScene }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const ctx = canvas.current?.getContext("2d");
     if (!ctx) return;
-    const [night, horizon, ridge, foreground, light] = palettes[scene];
     const width = 384;
     const height = 216;
     let seed = 319;
@@ -52,6 +186,11 @@ export function FocusScenery({ scene }: { scene: FocusScene }) {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
       return seed / 4294967296;
     };
+    if (scene === "commute" || scene === "river") {
+      paintTransitScene(ctx, scene, random);
+      return;
+    }
+    const [night, horizon, ridge, foreground, light] = palettes[scene];
     const sky = ctx.createLinearGradient(0, 0, 0, height);
     sky.addColorStop(0, night);
     sky.addColorStop(.64, horizon);
@@ -257,28 +396,6 @@ export function FocusScenery({ scene }: { scene: FocusScene }) {
           ctx.fillRect(x - 2, y, 5, 1);
           ctx.fillRect(x, y - 2, 1, 5);
         }
-      }
-    }
-
-    if (scene === "commute") {
-      ctx.fillStyle = "#253750";
-      ctx.fillRect(93, 103, 196, 46);
-      ctx.fillStyle = "#526b83";
-      ctx.fillRect(90, 99, 202, 5);
-      ctx.fillStyle = "#7f9ba8";
-      ctx.fillRect(123, 103, 3, 45);
-      ctx.fillRect(251, 103, 3, 45);
-      ctx.fillRect(157, 133, 70, 3);
-      ctx.fillStyle = "#fee6a9";
-      ctx.fillRect(174, 113, 38, 6);
-      ctx.strokeStyle = "#c5e8ff80";
-      for (let i = 0; i < 120; i++) {
-        const x = Math.floor(random() * width);
-        const y = Math.floor(random() * height);
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x - 2, y + 5);
-        ctx.stroke();
       }
     }
 

@@ -409,8 +409,10 @@
 :root:not([data-reduce-motion]) .focus-pet-figure { animation: focus-pet-pop 330ms ease-out; }
 @keyframes focus-pet-pop { 0% { opacity: .55; transform: scale(.86); } 65% { transform: scale(1.06); } }
 .focus-pet-care { display: grid; gap: 8px; min-width: 0; }
-.focus-feed { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; min-width: 0; }
-.focus-feed select { min-width: 0; }
+.focus-feed { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; min-width: 0; }
+.focus-feed select { grid-column: 1 / -1; min-width: 0; }
+.focus-feed button { justify-content: center; min-width: 0; flex-wrap: wrap; }
+.focus-feed-count { font-variant-numeric: tabular-nums; color: var(--muted); }
 .focus-pet-wallet { display: flex; flex-wrap: wrap; gap: 8px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .focus-pet-wallet span:first-child { color: var(--ink); font-weight: 680; }
 .focus-pet small, .focus-current-activity { color: var(--muted); }

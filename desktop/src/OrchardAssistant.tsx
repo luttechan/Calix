@@ -202,6 +202,38 @@ function orchardColor(red: number, green: number, blue: number) {
 }
 
 const framesByAtlas = new WeakMap<HTMLImageElement, Map<Pose, ImageData>>();
+
+function removeDetachedPixels(pixels: Uint8ClampedArray) {
+  const visited = new Uint8Array(SPRITE_WIDTH * SPRITE_HEIGHT);
+  let largest: number[] = [];
+  for (let start = 0; start < visited.length; start++) {
+    if (visited[start] || !pixels[start * 4 + 3]) continue;
+    const region = [start];
+    visited[start] = 1;
+    for (let cursor = 0; cursor < region.length; cursor++) {
+      const index = region[cursor];
+      const x = index % SPRITE_WIDTH;
+      const y = Math.floor(index / SPRITE_WIDTH);
+      for (let dy = -1; dy <= 1; dy++) {
+        if (y + dy < 0 || y + dy >= SPRITE_HEIGHT) continue;
+        for (let dx = -1; dx <= 1; dx++) {
+          if (x + dx < 0 || x + dx >= SPRITE_WIDTH) continue;
+          const next = index + dy * SPRITE_WIDTH + dx;
+          if (visited[next] || !pixels[next * 4 + 3]) continue;
+          visited[next] = 1;
+          region.push(next);
+        }
+      }
+    }
+    if (region.length > largest.length) largest = region;
+  }
+  const silhouette = new Uint8Array(visited.length);
+  for (const index of largest) silhouette[index] = 1;
+  for (let i = 0; i < silhouette.length; i++) {
+    if (!silhouette[i]) pixels[i * 4 + 3] = 0;
+  }
+}
+
 function spriteFrame(image: HTMLImageElement, pose: Pose) {
   let frames = framesByAtlas.get(image);
   if (!frames) {
@@ -265,6 +297,7 @@ function spriteFrame(image: HTMLImageElement, pose: Pose) {
       pixels[offset + 2] = blue;
     }
   }
+  removeDetachedPixels(pixels);
   frames.set(pose, frame);
   return frame;
 }

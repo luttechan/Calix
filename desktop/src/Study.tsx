@@ -231,7 +231,7 @@ function FocusAvatar({ reward, interactive, onStretch }: { reward: Rewards | nul
 }
 
 function FocusPet({ reward, hyper, sceneryDays, hyperDays, oathRank, card, onCard, orchard, scene, onOrchard, onFeed, onPet, onWater, onStretch }: {
-  reward: Rewards | null; hyper: number; sceneryDays: number; hyperDays: number; card: string; onCard: (value: string) => void; onFeed: () => Promise<boolean>; onPet: () => Promise<boolean>; onWater: () => Promise<boolean>; onStretch: () => Promise<Rewards>;
+  reward: Rewards | null; hyper: number; sceneryDays: number; hyperDays: number; card: string; onCard: (value: string) => void; onFeed: (count: number) => Promise<boolean>; onPet: () => Promise<boolean>; onWater: () => Promise<boolean>; onStretch: () => Promise<Rewards>;
   oathRank?: number;
   orchard: string; scene?: FocusScene; onOrchard: (value: string) => void;
 }) {
@@ -309,7 +309,7 @@ function FocusPet({ reward, hyper, sceneryDays, hyperDays, oathRank, card, onCar
   const remaining = reward && nextThreshold !== null
     ? Math.max(0, Math.round((nextThreshold - reward.growth) * 100) / 100) : 0;
   const levelProgress = reward && nextThreshold !== null
-    ? Math.max(0, 1 - remaining / Math.max(1, nextThreshold - (reward.current ?? 0))) : 1;
+    ? Math.max(0, Math.min(1, reward.growth / nextThreshold)) : 1;
   const level = reward ? reward.tier + 1 : 1;
   const stress = reward?.stress ?? 0;
   const stressLimit = reward?.stress_limit ?? 6;
@@ -378,8 +378,12 @@ function FocusPet({ reward, hyper, sceneryDays, hyperDays, oathRank, card, onCar
       <select aria-label={t("먹이")} value={food} onChange={event => setFood(event.target.value)}>
         <option value="🍓">🍓 {t("딸기")}</option><option value="🥕">🥕 {t("당근")}</option><option value="🍎">🍎 {t("사과")}</option>
       </select>
-      <button type="button" disabled={busy || reward.balance < 1} onClick={() => interact("feed", onFeed, () => setBite(reward.fed + 1))}>
+      <button type="button" disabled={busy || reward.balance < 1} onClick={() => interact("feed", () => onFeed(1), () => setBite(reward.fed + 1))}>
         {t("먹이 주기")}
+      </button>
+      <button type="button" disabled={busy || reward.balance < 2}
+        onClick={() => interact("feed", () => onFeed(reward.balance), () => setBite(reward.fed + reward.balance))}>
+        {t("한 번에 주기")} <span className="focus-feed-count">{growthFormat.format(reward.balance)}</span>
       </button>
     </div>
     <button className="focus-pet-stroke" type="button" disabled={busy || petsLeft < 1}
@@ -1021,9 +1025,9 @@ export function OrchardPage() {
     };
   }, [state?.running, state?.round, state?.phase]);
 
-  async function care(action: "water" | "feed" | "pet") {
+  async function care(action: "water" | "feed" | "pet", count?: number) {
     try {
-      publishRewards(await rpc<Rewards>("focus.command", { action }));
+      publishRewards(await rpc<Rewards>("focus.command", { action, count }));
       return true;
     } catch (error) {
       notify(error instanceof Error ? error.message : String(error), true);
@@ -1039,7 +1043,7 @@ export function OrchardPage() {
           orchard={orchard} scene={scenery?.id}
           onOrchard={value => { setOrchard(value); saveFocusInventory("orchard", value); }}
           card={card} onCard={value => { setCard(value); saveFocusInventory("card", value); }}
-          onWater={() => care("water")} onFeed={() => care("feed")} onPet={() => care("pet")}
+          onWater={() => care("water")} onFeed={count => care("feed", count)} onPet={() => care("pet")}
           onStretch={() => rpc<Rewards>("focus.command", { action: "stretch_cheek" })} />
       </section>
       {achievements && <section className="glass focus-achievements orchard-rewards">

@@ -729,6 +729,7 @@ export const messages: Readonly<Record<string, readonly [string, string]>> = {
   "당근": ["Carrot", "にんじん"],
   "사과": ["Apple", "りんご"],
   "먹이 주기": ["Feed", "えさをあげる"],
+  "한 번에 주기": ["Feed all", "まとめてあげる"],
   "바나나": ["Banana", "バナナ"],
   "망고": ["Mango", "マンゴー"],
   "키위": ["Kiwi", "キウイ"],

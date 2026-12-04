@@ -152,7 +152,7 @@ class FocusClock:
     def command(self, p):
         action = p.get("action")
         if action == "feed":
-            return self.feed()
+            return self.feed(p.get("count", 1))
         if action == "pet":
             return self.pet()
         if action == "water":
@@ -350,7 +350,7 @@ class FocusClock:
         return self.rewards()
 
 
-    def rewards(self):
+    def rewards(self, *, today=None):
         self.tick()
         store = self.store()
         focus_days = store.db.execute("""
@@ -374,7 +374,7 @@ class FocusClock:
               WHERE a.review=1 GROUP BY f.day HAVING SUM(f.seconds) >= 600
             )
         """).fetchone()[0]
-        today = datetime.now(KST).date()
+        today = today or datetime.now(KST).date()
         if previous is None or not 0 <= (today - previous).days <= 1:
             streak = 0
         day = today.isoformat()
@@ -440,18 +440,30 @@ class FocusClock:
                 raise ValueError("오늘 쓰다듬기를 모두 사용했습니다.")
         return self.rewards()
 
-    def feed(self):
-        state = self.rewards()
+    def feed(self, count=1):
+        if type(count) is not int or count < 1:
+            raise ValueError("먹이 수량을 확인하세요.")
+        today = datetime.now(KST).date()
+        state = self.rewards(today=today)
         if state["balance"] < 1:
             raise ValueError("먹이를 주려면 1포인트가 필요합니다.")
-        grape = state["grape"] or (state["tier"] == 0 and randbelow(100) == 0)
+        if count > state["balance"]:
+            raise ValueError("먹이를 줄 포인트가 부족합니다.")
+        free = min(count, state["free"])
+        grape = state["grape"]
+        if not grape and state["tier"] == 0:
+            rolls = count
+            if self.tier_override() is None:
+                raw_growth = round((state["growth"] + state["growth_penalty"]) * 100)
+                until_next_tier = (FRUIT_TIERS[1] * 100 - raw_growth + 199) // 200
+                rolls = min(count, until_next_tier)
+            grape = any(randbelow(100) == 0 for _ in range(rolls))
         store = self.store()
-        day = datetime.now(KST).date().isoformat()
         with store.db:
             store.db.execute("""
                 INSERT INTO focus_feeding VALUES(?,?,?) ON CONFLICT(day) DO UPDATE SET
                 free_used=free_used + excluded.free_used, paid=paid + excluded.paid
-            """, (day, state["free"], 1 - state["free"]))
+            """, (today.isoformat(), free, count - free))
             if grape:
                 store.set_meta("focus_grape", "1", _commit=False)
         return self.rewards()

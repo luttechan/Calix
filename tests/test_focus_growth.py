@@ -112,6 +112,31 @@ def test_focus_only_growth_review_and_spending(clock):
     assert timer.feed()["balance"] == 13
 
 
+def test_batch_feeding_spends_free_points_first_and_preserves_tomato_odds(clock, monkeypatch):
+    timer, time, store = clock
+    rolls = []
+    monkeypatch.setattr(focus, "randbelow", lambda limit: rolls.append(limit) or 1)
+    with store.db:
+        store.db.execute("INSERT INTO focus_sessions VALUES (?,?,?)", ("study", "2026-12-02", 10_800))
+    before = timer.rewards()
+    assert (before["growth"], before["balance"], before["free"]) == (22.5, 19, 1)
+
+    for invalid in (True, 0, 1.5, 20):
+        with pytest.raises(ValueError):
+            timer.command({"action": "feed", "count": invalid})
+    assert timer.rewards() == before
+
+    after = timer.command({"action": "feed", "count": 19})
+    assert (after["growth"], after["balance"], after["fed"]) == (60.5, 0, 19)
+    assert rolls == [100]
+    assert tuple(store.db.execute("SELECT free_used, paid FROM focus_feeding").fetchone()) == (1, 18)
+    assert focus.FocusClock(lambda: store).rewards() == after
+
+    time.actual += timedelta(days=1)
+    assert timer.feed()["balance"] == 0
+    assert rolls == [100]
+
+
 def test_activity_tracks_wall_date_across_midnight(clock, monkeypatch):
     timer, time, _ = clock
     monotonic = [0.]
