@@ -12,7 +12,7 @@ from engine_api import EngineAPI
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Uses Windows DPAPI")
-def test_growth_tester_requires_live_approved_token_and_explicit_enable(tmp_path, monkeypatch):
+def test_growth_tester_requires_live_token_and_processes_only_its_requests(tmp_path, monkeypatch):
     tester = EngineAPI(tmp_path)
     executable = tmp_path / "token.exe"
     binary = b"approved-token"
@@ -24,13 +24,21 @@ def test_growth_tester_requires_live_approved_token_and_explicit_enable(tmp_path
     monkeypatch.setattr(focus_admin, "_process_image", lambda pid: executable if pid == 17 else None)
     monkeypatch.setattr(focus_admin, "time", lambda: 100.0)
     ticket = tmp_path / "focus-tester-17.dpapi"
+    request = ticket.with_suffix(".request")
+    reply = ticket.with_suffix(".response")
 
     def pulse(at=100, proof=grant):
         record = json.dumps({"exe": str(executable), "grant": proof.hex(), "time": at})
         ticket.write_bytes(focus_admin._protect(record.encode()))
 
-    def points(operation, amount):
-        return tester.dispatch("focus.admin.points", {"operation": operation, "amount": amount})
+    def send(action, value):
+        record = {"id": "f" * 32, "grant": grant.hex(), "time": 100, "action": action, "value": value}
+        request.write_bytes(focus_admin._protect(json.dumps(record).encode()))
+        outcome = tester.dispatch("focus.admin.poll", {})
+        assert outcome["enabled"] and not request.exists()
+        result = json.loads(focus_admin._protect(reply.read_bytes(), decrypt=True))
+        assert result["id"] == record["id"]
+        return result
 
     try:
         with pytest.raises(ValueError, match="Developer Mode"):
@@ -47,38 +55,31 @@ def test_growth_tester_requires_live_approved_token_and_explicit_enable(tmp_path
             tester.dispatch("focus.admin.enable", {})
         pulse()
         assert not tester.dispatch("focus.admin.status", {})["enabled"]
-        with pytest.raises(ValueError, match="select Enable"):
-            points("add", 20)
         assert tester.dispatch("focus.admin.enable", {})["enabled"]
+        with pytest.raises(ValueError, match="Unknown Growth Tester"):
+            tester.dispatch("focus.admin.points", {"operation": "set", "amount": 999})
 
         initial = tester.dispatch("focus.rewards", {})
-        assert points("add", 20)["paidBalance"] == 20
-        assert points("remove", 3)["paidBalance"] == 17
-        with pytest.raises(ValueError, match="exceeds"):
-            points("remove", 18)
-        with pytest.raises(ValueError, match="whole point"):
-            points("set", True)
-        adjusted = points("set", 4)
+        assert send("add", 20)["status"]["balance"] == 20
+        assert send("remove", 3)["status"]["balance"] == 17
+        assert "exceeds" in send("remove", 18)["error"]
+        assert "whole point" in send("set", True)["error"]
+        assert send("set", 4)["status"]["balance"] == 4
+        adjusted = tester.dispatch("focus.rewards", {})
         assert (adjusted["points"], adjusted["growth"], adjusted["free"]) == (
             initial["points"], initial["growth"], initial["free"]
         )
-        assert tester.dispatch("focus.admin.set", {"level": 7})["tier"] == 7
-        assert tester.dispatch("focus.admin.set", {"level": None})["tier"] == 0
-
-        def unlock(kind, days):
-            return tester.dispatch("focus.admin.unlocks", {"kind": kind, "days": days})
-
-        assert unlock("scenery", 365)["scenery_days"] == 365
-        assert unlock("hyper", 300)["hyper_days"] == 300
+        assert send("level", 7)["status"]["level"] == 7
+        assert send("level", None)["status"]["level"] is None
+        assert send("scenery", 365)["status"]["scenery"] == 365
+        assert send("hyper", 300)["status"]["hyper"] == 300
         assert tester.dispatch("focus.achievements", {})["active_days"] == 0
-        with pytest.raises(ValueError, match="whole number"):
-            unlock("hyper", 301)
-        assert unlock("scenery", None)["scenery_days"] == 0
-        assert unlock("hyper", None)["hyper_days"] == 0
-
+        assert "whole number" in send("hyper", 301)["error"]
+        assert send("scenery", None)["status"]["scenery"] is None
+        assert send("hyper", None)["status"]["hyper"] is None
         executable.write_bytes(b"tampered-token")
-        with pytest.raises(ValueError, match="select Enable"):
-            points("set", 0)
+        request.write_bytes(b"untrusted")
+        assert not tester.dispatch("focus.admin.poll", {})["enabled"]
         executable.write_bytes(binary)
         assert tester.dispatch("focus.admin.enable", {})["enabled"]
         ticket.unlink()

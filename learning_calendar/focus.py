@@ -16,6 +16,7 @@ FRUIT_TIERS = (
     2_100, 4_400, 7_700, 12_000, 17_300, 23_600,
     30_900, 39_200, 48_500, 58_800, 70_100, 82_690,
 )
+OATH_TIERS = ((1_000, 100), (2_500, 200), (5_000, 300))
 
 
 def validate_comments(value):
@@ -249,11 +250,42 @@ class FocusClock:
             FROM (SELECT SUM(seconds) AS seconds FROM focus_sessions GROUP BY day HAVING SUM(seconds) > 0)
         """).fetchone()
         result = dict(summary)
+        baseline = self.store().get_meta("focus_oath_baseline_seconds")
+        if baseline.isascii() and baseline.isdecimal() and len(baseline) <= 18:
+            oath_seconds = max(0, summary["total_seconds"] - int(baseline))
+            earned_hyper_days = summary["hyper_days"]
+            trials = [
+                {"hours": hours, "days": days, "unlocked": oath_seconds >= hours * 3600 and earned_hyper_days >= days}
+                for hours, days in OATH_TIERS
+            ]
+            result["oath"] = {
+                "seconds": oath_seconds, "hyper_days": earned_hyper_days,
+                "rank": sum(trial["unlocked"] for trial in trials), "trials": trials,
+            }
         for kind in ("scenery", "hyper"):
             days = self.test_days_override(kind)
             if days is not None:
                 result[f"{kind}_days"] = days
         return result
+
+    def history_page(self, page):
+        if type(page) is not int or page < 1:
+            raise ValueError("올바른 학습 기록 페이지를 선택하세요.")
+        self.tick()
+        db = self.store().db
+        grouped = """
+            SELECT f.day, COALESCE(a.title, '') AS title, SUM(f.seconds) AS seconds
+            FROM focus_sessions f LEFT JOIN focus_activities a ON a.id = f.id
+            WHERE f.seconds > 0
+            GROUP BY f.day, COALESCE(a.title, '')
+        """
+        count = db.execute(f"SELECT COUNT(*) FROM ({grouped})").fetchone()[0]
+        size = 20
+        pages = max(1, (count + size - 1) // size)
+        page = min(page, pages)
+        rows = db.execute(f"{grouped} ORDER BY day DESC, seconds DESC, title LIMIT ? OFFSET ?",
+                          (size, (page - 1) * size))
+        return {"page": page, "pages": pages, "rows": [dict(row) for row in rows]}
 
     def test_days_override(self, kind):
         raw = self.store().get_meta(f"focus_test_{kind}_days")
@@ -351,6 +383,9 @@ class FocusClock:
         pets = store.db.execute("SELECT count FROM focus_petting WHERE day=?", (day,)).fetchone()
         free = 0 if used else 1
         growth_hundredths += fed * 200
+        if growth_hundredths >= FRUIT_TIERS[-1] * 100 and not store.get_meta("focus_oath_baseline_seconds"):
+            focus_seconds = store.db.execute("SELECT COALESCE(SUM(seconds), 0) FROM focus_sessions").fetchone()[0]
+            store.set_meta("focus_oath_baseline_seconds", str(focus_seconds))
         tier = self.tier_override()
         if tier is None:
             tier = max(i for i, minimum in enumerate(FRUIT_TIERS) if growth_hundredths >= minimum * 100)

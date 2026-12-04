@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { Lock } from "lucide-react";
 import { Modal } from "./App";
-import { focusScenes, hyperRewards, readFocusInventory, saveFocusInventory } from "./FocusScenery";
+import { focusScenes, hyperRewards, inventoryScenes, readFocusInventory, saveFocusInventory } from "./FocusScenery";
 import { t } from "./i18n";
 
-export function FocusInventory({ sceneryDays, hyperDays, orchard, onOrchard, card, onCard, onClose }: {
+export function FocusInventory({ sceneryDays, hyperDays, oathRank, orchard, onOrchard, card, onCard, onClose }: {
   sceneryDays: number;
   hyperDays: number;
+  oathRank?: number;
   orchard: string;
   onOrchard: (value: string) => void;
   card: string;
@@ -18,8 +19,7 @@ export function FocusInventory({ sceneryDays, hyperDays, orchard, onOrchard, car
   const isCard = slot === "card";
   const selected = isCard ? card : slot === "orchard" ? orchard : profile;
   const label = isCard ? "성장 카드" : slot === "orchard" ? "과수원 배경" : "프로필 배경";
-  const progressDays = isCard ? hyperDays : sceneryDays;
-  const items = isCard ? hyperRewards : focusScenes;
+  const items = isCard ? hyperRewards : oathRank === undefined ? focusScenes : inventoryScenes;
   function equip(value: string) {
     if (isCard) onCard(value);
     else if (slot === "orchard") onOrchard(value);
@@ -44,14 +44,18 @@ export function FocusInventory({ sceneryDays, hyperDays, orchard, onOrchard, car
         {isCard && <li><button type="button" aria-pressed={selected === "auto"} onClick={() => equip("auto")}>
           <i aria-hidden="true" /><span>{t("자동")}</span>
         </button></li>}
-        {items.map(item => <li key={item.id}>
-          <button type="button" disabled={progressDays < item.days} aria-pressed={selected === String(item.id)}
+        {items.map(item => {
+          const locked = "rank" in item ? (oathRank ?? 0) < item.rank
+            : (isCard ? hyperDays : sceneryDays) < item.days;
+          return <li key={item.id}>
+          <button type="button" disabled={locked} aria-pressed={selected === String(item.id)}
             onClick={() => equip(String(item.id))}>
             <i aria-hidden="true" style={{ backgroundColor: item.tint }} />
             <span>{isCard ? item.name : t(item.name)}</span>
-            <small>{progressDays < item.days && <Lock size={12} aria-hidden="true" />}{t("{0}일", [item.days])}</small>
+            <small>{locked && <Lock size={12} aria-hidden="true" />}{"rank" in item ? t("서약") : t("{0}일", [item.days])}</small>
           </button>
-        </li>)}
+        </li>;
+        })}
       </ul>
     </div>
   </Modal>;

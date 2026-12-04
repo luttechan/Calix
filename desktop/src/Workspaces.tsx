@@ -28,6 +28,7 @@ import { useChecklistWidths } from "./checklistWidths";
 import { isTauri, invoke } from "@tauri-apps/api/core";
 import { UpdateDialog } from "./UpdateDialog";
 import { ProfileSettings, ResetSettings } from "./Profile";
+import { FocusGrowthRecords, FocusHistoryList } from "./Study";
 import { ReminderSettingsPanel } from "./Reminders";
 import { DevPanel } from "./DevPanel";
 import { SecuritySettings } from "./Security";
@@ -523,7 +524,8 @@ export function SettingsPage() {
     [fileBusy, setFileBusy] = useState(false),
     [languageSaving, setLanguageSaving] = useState<Language | null>(null),
     [dateEraSaving, setDateEraSaving] = useState<DateEra | null>(null),
-    [ankiSelection, setAnkiSelection] = useState<boolean | null>(null);
+    [ankiSelection, setAnkiSelection] = useState<boolean | null>(null),
+    [focusRecords, setFocusRecords] = useState<"study" | "growth" | null>(null);
   const categories = [
     ["profile", "내 프로필", UserRound],
     ["appearance", "화면", Palette],
@@ -825,6 +827,8 @@ export function SettingsPage() {
             ["updates", "업데이트 확인"],
             ["backup", "개인 자료 백업"],
             ["restore", "백업 복원"],
+            ["focus-study", "학습 기록"],
+            ["focus-growth", "육성 기록"],
             ["credits", "앱 정보"],
           ].map(([mode, label]) => (
             <button
@@ -834,6 +838,7 @@ export function SettingsPage() {
               onClick={() => {
                 if (mode === "credits") openCredits();
                 else if (mode === "updates") setUpdates(true);
+                else if (mode === "focus-study" || mode === "focus-growth") setFocusRecords(mode === "focus-study" ? "study" : "growth");
                 else void requestFile(mode);
               }}
             >
@@ -885,6 +890,13 @@ export function SettingsPage() {
         </section>
         <ResetSettings />
       </div>
+      {focusRecords && <Modal className="focus-record-settings" title={t(focusRecords === "study" ? "학습 기록" : "육성 기록")}
+        onClose={() => setFocusRecords(null)}>
+        {focusRecords === "study" ? <FocusHistoryList hideTitle /> : <FocusGrowthRecords />}
+        <div className="dialog-actions">
+          <button type="button" disabled={fileBusy} onClick={() => void requestFile("backup")}>{t("개인 자료 백업")}</button>
+        </div>
+      </Modal>}
       {type && (
         <Modal title={t("내 일정 카테고리")} onClose={() => setType(false)}>
           <div className="type-list">

@@ -127,7 +127,7 @@ class EngineAPI:
         palette = self.settings.get("theme_palettes", {}).get(theme, {})
         if state["locked"]:
             return dict(
-                version="1.9.3", events=[], hiddenEvents=[], courses=[], types=[], sessions=[],
+                version="1.9.4", events=[], hiddenEvents=[], courses=[], types=[], sessions=[],
                 timetableTerms=[], mainTerm="", timetableConfigured=False,
                 sections=[], statuses=[], tasks=[], offDays=[], journals=[],
                 holidays={}, specialDates={}, lastSync="", syncSummary="",
@@ -147,7 +147,7 @@ class EngineAPI:
         semesters = self.store.timetable_config()
         year = datetime.now(KST).year
         return dict(
-            version="1.9.3",
+            version="1.9.4",
             events=[
                 dict(asdict(e), source_completed=e.completed, completed=e.effectively_completed)
                 for e in events
@@ -394,32 +394,18 @@ class EngineAPI:
 
             return read(self.store)
         if method.startswith("focus.admin."):
-            from learning_calendar.focus import FRUIT_TIERS
-
-            if not (self.settings.get("developer_mode") and self.settings.get("developer_acknowledged")):
+            developer = self.settings.get("developer_mode") and self.settings.get("developer_acknowledged")
+            if method == "focus.admin.poll":
+                return self.focus_admin.poll(self.focus, developer)
+            if not developer:
                 raise ValueError("Developer Mode is disabled.")
             if method == "focus.admin.enable":
                 self.focus_admin.enable()
             if method in ("focus.admin.status", "focus.admin.enable"):
-                return {"enabled": self.focus_admin.enabled(), "levels": len(FRUIT_TIERS),
-                        "override": self.focus.tier_override(),
-                        "sceneryOverride": self.focus.test_days_override("scenery"),
-                        "hyperOverride": self.focus.test_days_override("hyper"),
-                        "paidBalance": self.focus.rewards()["paidBalance"]}
-            if method == "focus.admin.set":
-                self.focus_admin.require()
-                if "level" not in p:
-                    raise ValueError("Select a growth level.")
-                return self.focus.set_tier_override(p["level"])
-            if method == "focus.admin.points":
-                self.focus_admin.require()
-                return self.focus.adjust_test_points(p.get("operation"), p.get("amount"))
-            if method == "focus.admin.unlocks":
-                self.focus_admin.require()
-                if "days" not in p:
-                    raise ValueError("Choose an unlock day count or use actual records.")
-                self.focus.set_test_days(p.get("kind"), p["days"])
-                return self.focus.achievements()
+                return {"enabled": self.focus_admin.enabled()}
+            if method == "focus.admin.disable":
+                self.focus_admin.ticket = None
+                return {"enabled": False}
             raise ValueError("Unknown Growth Tester request.")
         if method == "focus.subjects":
             return self.focus.subjects()
@@ -434,6 +420,8 @@ class EngineAPI:
             return self.focus.totals()
         if method == "focus.history":
             return self.focus.history(p.get("start"), p.get("end"))
+        if method == "focus.history.page":
+            return self.focus.history_page(p.get("page", 1))
         if method == "focus.achievements":
             return self.focus.achievements()
         if method == "focus.assistant":

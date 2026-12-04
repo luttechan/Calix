@@ -1,9 +1,10 @@
-import { FocusScenery, focusScenes, hyperRewards, readFocusInventory, saveFocusInventory, type FocusScene } from "./FocusScenery";
+import { FocusScenery, canEquipScene, focusScenes, hyperRewards, inventoryScenes, oathScenes, readFocusInventory, saveFocusInventory, type FocusScene } from "./FocusScenery";
 import { FocusInventory } from "./FocusInventory";
 import { calixCredit } from "./calixCredit";
 import { createPortal } from "react-dom";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { locale, t, useLanguage } from "./i18n";
 import { NumberField } from "./NumberField";
 import { AnkiReview } from "./AnkiReview";
@@ -112,7 +113,7 @@ const journeyRibbon = [
   ...journeyPath.map((height, index) => `${journeyX(index)}% ${height + 0.7}%`).reverse(),
 ].join(", ");
 
-function CalixEnding({ onClose }: { onClose: () => void }) {
+function CalixEnding({ onClose, oath = false }: { onClose: () => void; oath?: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const [showCredits, setShowCredits] = useState(false);
@@ -150,6 +151,13 @@ function CalixEnding({ onClose }: { onClose: () => void }) {
         </dl>
       </section>
       <button type="button" ref={closeButton} onClick={onClose}>Close</button>
+    </div> : oath ? <div className="focus-finale focus-oath-finale">
+      <FocusScenery scene="eternalTemple" />
+      <div className="focus-finale-end">
+        <span className="focus-finale-ray" aria-hidden="true" />
+        <div className="focus-finale-chalice"><PixelFruit tier={CALIX_TIER} grape={false} name={t("캘릭스")} fire /></div>
+        <div className="focus-finale-title" role="status"><strong>{t("영원의 신전")}</strong></div>
+      </div>
     </div> : <CalixFinale />}
   </dialog>;
 }
@@ -192,7 +200,8 @@ function CalixFinale() {
 type Rewards = { points: number; growth: number; balance: number; free: number; tier: number; streak: number;
   fed: number; pets_left?: number; grape: boolean; fire: boolean; current?: number; stress?: number; stress_limit?: number; growth_penalty?: number; watered_today?: boolean; next: number | null };
 type History = { day: string; title: string; seconds: number };
-type Achievements = { total_seconds: number; active_days: number; scenery_days: number; hyper_days: number; best_day_seconds: number };
+type Oath = { seconds: number; hyper_days: number; rank: number; trials: { hours: number; days: number; unlocked: boolean }[] };
+type Achievements = { total_seconds: number; active_days: number; scenery_days: number; hyper_days: number; best_day_seconds: number; oath?: Oath };
 
 let rewardSnapshot: Rewards | null = null;
 const publishRewards = (reward: Rewards) => {
@@ -221,8 +230,9 @@ function FocusAvatar({ reward, interactive, onStretch }: { reward: Rewards | nul
   </>;
 }
 
-function FocusPet({ reward, hyper, sceneryDays, hyperDays, card, onCard, orchard, scene, onOrchard, onFeed, onPet, onWater, onStretch }: {
+function FocusPet({ reward, hyper, sceneryDays, hyperDays, oathRank, card, onCard, orchard, scene, onOrchard, onFeed, onPet, onWater, onStretch }: {
   reward: Rewards | null; hyper: number; sceneryDays: number; hyperDays: number; card: string; onCard: (value: string) => void; onFeed: () => Promise<boolean>; onPet: () => Promise<boolean>; onWater: () => Promise<boolean>; onStretch: () => Promise<Rewards>;
+  oathRank?: number;
   orchard: string; scene?: FocusScene; onOrchard: (value: string) => void;
 }) {
   const [food, setFood] = useState("🍓");
@@ -417,7 +427,10 @@ function FocusPet({ reward, hyper, sceneryDays, hyperDays, card, onCard, orchard
     </header>
     <div className="focus-pet-card" data-hyper={hyper || undefined}>
       {figure(false)}
-      <div className="focus-pet-title"><span>Lv. {level}</span><strong>{t(name)}</strong>{hyper > 0 && <small className="focus-hyper-badge">{hyperRewards[hyper - 1].name}</small>}</div>
+      <div className="focus-pet-title">
+        <span>Lv. {level}</span><strong>{t(name)}</strong>
+        <small className="focus-hyper-badge">{hyper > 0 ? hyperRewards[hyper - 1].name : "Hyper Challenger"}</small>
+      </div>
       {progress}
     </div>
     {actions}
@@ -467,7 +480,7 @@ function FocusPet({ reward, hyper, sceneryDays, hyperDays, card, onCard, orchard
           </div>
         </section>
       </div>
-      {inventory && <FocusInventory sceneryDays={sceneryDays} hyperDays={hyperDays}
+      {inventory && <FocusInventory sceneryDays={sceneryDays} hyperDays={hyperDays} oathRank={oathRank}
         orchard={orchard} onOrchard={onOrchard} card={card} onCard={onCard} onClose={() => setInventory(false)} />}
     </Modal>}
   </div>;
@@ -622,12 +635,47 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
   const language = useLanguage();
   const floating = useFloatTimer();
   const widgetRequested = useRef(false);
+  const [minimized, setMinimized] = useState(false);
+  const [dismissedWhileMinimized, setDismissedWhileMinimized] = useState(false);
   const state = useFocus(),
     [collapsed, setCollapsed] = useState(false);
   const { notify } = useCalix();
   const reward = useRewards();
   const session = state?.session_id;
   const rewardInterval = Math.floor((state?.elapsed ?? 0) / 60);
+  useEffect(() => {
+    let active = true;
+    let connected = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const stop = () => { connected = false; clearTimeout(timer); };
+    const poll = async () => {
+      try {
+        const result = await rpc<{ enabled: boolean; changed: boolean }>("focus.admin.poll");
+        if (!active || !connected) return;
+        if (result.changed) window.dispatchEvent(new Event("calix:focus-rewards-changed"));
+        if (result.enabled) {
+          timer = setTimeout(poll, 500);
+          return;
+        }
+      } catch {
+        if (!active || !connected) return;
+      }
+      window.dispatchEvent(new Event("calix:tester-disconnected"));
+    };
+    const start = () => {
+      if (connected) return;
+      connected = true;
+      void poll();
+    };
+    window.addEventListener("calix:tester-connected", start);
+    window.addEventListener("calix:tester-disconnected", stop);
+    return () => {
+      active = false;
+      stop();
+      window.removeEventListener("calix:tester-connected", start);
+      window.removeEventListener("calix:tester-disconnected", stop);
+    };
+  }, []);
   useEffect(() => {
     if (!session) return;
     let alive = true;
@@ -662,8 +710,36 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
   const seconds = useFocusClock();
   const sample = clockSample;
   const sampledAt = readAt;
-  const widgetVisible = floating && state?.mode === "pomodoro" && !state.finished
-    && (state.running || (state.elapsed_ms ?? state.elapsed * 1000) > 0);
+  const inSession = Boolean(state && !state.finished && (state.running || (state.elapsed_ms ?? state.elapsed * 1000) > 0));
+  useEffect(() => {
+    if (!isTauri() || !inSession) return;
+    const window = getCurrentWindow();
+    let active = true;
+    let generation = 0;
+    const refresh = () => {
+      const token = ++generation;
+      void window.isMinimized().then(value => {
+        if (!active || token !== generation) return;
+        setMinimized(value);
+        if (!value) setDismissedWhileMinimized(false);
+      }).catch(() => {});
+    };
+    const resized = window.onResized(refresh).catch(() => undefined);
+    const focused = window.onFocusChanged(refresh).catch(() => undefined);
+    globalThis.addEventListener("calix:window-minimized", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    refresh();
+    const fallback = setInterval(refresh, 1500);
+    return () => {
+      active = false;
+      clearInterval(fallback);
+      globalThis.removeEventListener("calix:window-minimized", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+      void resized.then(stop => stop?.());
+      void focused.then(stop => stop?.());
+    };
+  }, [inSession]);
+  const widgetVisible = inSession && (floating || (minimized && !dismissedWhileMinimized));
   const alarm = useFocusAlarms(state, seconds);
   const showAlarm = alarm !== undefined && state?.mode === "pomodoro" && state.phase === "focus" && !state.finished;
   const currentTier = reward?.tier ?? 0;
@@ -679,8 +755,10 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
     const controls = listen<string>("focus-widget:action", event => {
       if (disposed) return;
       const action = event.payload;
-      if (action === "hide") setFloatTimer(false);
-      else if (current?.mode === "pomodoro" && !current.finished
+      if (action === "hide") {
+        setFloatTimer(false);
+        setDismissedWhileMinimized(true);
+      } else if (current && !current.finished
         && ((action === "pause" && current.running) || (action === "start" && !current.running && (current.elapsed_ms ?? current.elapsed * 1000) > 0))) {
         void command(action).catch(error => notify(String(error), true));
       }
@@ -703,6 +781,7 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
       grape: currentGrape,
       notice: showAlarm,
       alertOnly: !widgetVisible,
+      countUp: sample.mode === "free",
     } : null;
     if (!snapshot && !widgetRequested.current) return;
     widgetRequested.current = Boolean(snapshot);
@@ -830,17 +909,94 @@ function goalTime(seconds: number) {
 function goalUnitFormat(unit: GoalUnit, unitDisplay: "short" | "long" = "short") {
   return new Intl.NumberFormat(locale(), { style: "unit", unit: unit.slice(0, -1), unitDisplay });
 }
+
+export function FocusHistoryList({ hideTitle = false }: { hideTitle?: boolean }) {
+  useLanguage();
+  const state = useFocus();
+  const [page, setPage] = useState(1);
+  const [result, setResult] = useState<{ request: number; pages: number; page: number; rows: History[] }>();
+  const [failed, setFailed] = useState(false);
+  const visible = result?.request === page ? result : undefined;
+  const formatDate = new Intl.DateTimeFormat(locale(), { timeZone: "UTC", year: "numeric", month: "short", day: "numeric" });
+  useEffect(() => {
+    let active = true;
+    const load = () => {
+      void rpc<{ pages: number; page: number; rows: History[] }>("focus.history.page", { page })
+        .then(value => {
+          if (active) {
+            setResult({ ...value, request: page });
+            setFailed(false);
+          }
+        }).catch(() => { if (active) setFailed(true); });
+    };
+    load();
+    const interval = state?.running && page === 1 ? setInterval(load, 30_000) : undefined;
+    window.addEventListener("calix:focus-rewards-changed", load);
+    return () => {
+      active = false;
+      clearInterval(interval);
+      window.removeEventListener("calix:focus-rewards-changed", load);
+    };
+  }, [page, state?.running, state?.phase, state?.round]);
+  const activePage = visible?.page ?? page;
+  const pages = visible?.pages ?? result?.pages ?? 1;
+  return <>
+    <header className="focus-history-pager">
+      {!hideTitle && <h2>{t("학습 기록")}</h2>}
+      <div aria-label={t("학습 기록 페이지")}>
+        <button type="button" className="icon-button focus-tooltip" aria-label={t("이전 페이지")} data-tooltip={t("이전 페이지")}
+          disabled={activePage <= 1 || !visible} onClick={() => setPage(activePage - 1)}><ChevronLeft size={16} aria-hidden="true" /></button>
+        <span aria-live="polite">{activePage} / {pages}</span>
+        <button type="button" className="icon-button focus-tooltip" aria-label={t("다음 페이지")} data-tooltip={t("다음 페이지")}
+          disabled={activePage >= pages || !visible} onClick={() => setPage(activePage + 1)}><ChevronRight size={16} aria-hidden="true" /></button>
+      </div>
+    </header>
+    {failed ? <p role="status">{t("학습 기록을 불러오지 못했습니다.")}</p>
+      : !visible ? <p className="muted">{t("불러오는 중")}</p>
+      : visible.rows.length === 0 ? <p className="muted">{t("학습 기록 없음")}</p>
+      : <ol className="focus-record-page">
+        {visible.rows.map(row => <li key={row.day + ":" + row.title}>
+          <time dateTime={row.day}>{formatDate.format(new Date(row.day + "T00:00:00Z"))}</time>
+          <span>{row.title || t("집중")}</span><strong>{goalTime(row.seconds)}</strong>
+        </li>)}
+      </ol>}
+  </>;
+}
+
+export function FocusGrowthRecords() {
+  useLanguage();
+  const [data, setData] = useState<{ rewards: Rewards; achievements: Achievements }>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    void rpc<Rewards>("focus.rewards").then(async rewards => {
+      const achievements = await rpc<Achievements>("focus.achievements");
+      if (alive) setData({ rewards, achievements });
+    }).catch(() => { if (alive) setFailed(true); });
+    return () => { alive = false; };
+  }, []);
+  if (!data) return <p role="status">{t(failed ? "학습 기록을 불러오지 못했습니다." : "불러오는 중")}</p>;
+  const format = new Intl.NumberFormat(locale(), { maximumFractionDigits: 2 });
+  return <dl className="focus-growth-records">
+    <div><dt>{t("성장 단계")}</dt><dd>Lv. {data.rewards.tier + 1} {t(petName(data.rewards))}</dd></div>
+    <div><dt>{t("성장 점수")}</dt><dd>{format.format(data.rewards.growth)}</dd></div>
+    <div><dt>{t("먹이 준 횟수")}</dt><dd>{format.format(data.rewards.fed)}</dd></div>
+    <div><dt>{t("공부한 날")}</dt><dd>{t("{0}일", [data.achievements.scenery_days])}</dd></div>
+  </dl>;
+}
 export function OrchardPage() {
   useLanguage();
   const { notify } = useCalix();
   const state = useFocus();
   const rewards = useRewards();
   const [achievements, setAchievements] = useState<Achievements>();
+  const [oathEnding, setOathEnding] = useState(false);
   const [orchard, setOrchard] = useState(() => readFocusInventory("orchard"));
   const [card, setCard] = useState(() => readFocusInventory("card", "auto"));
   const sceneryDays = achievements?.scenery_days ?? 0;
   const hyperDays = achievements?.hyper_days ?? 0;
-  const scenery = focusScenes.find(item => item.id === orchard && sceneryDays >= item.days);
+  const oath = achievements?.oath;
+  const scenery = inventoryScenes.find(item => item.id === orchard && canEquipScene(item, sceneryDays, oath?.rank ?? 0));
   const nextScene = focusScenes.find(item => sceneryDays < item.days);
   const highestHyper = hyperRewards.filter(item => hyperDays >= item.days).length;
   const nextHyper = hyperRewards[highestHyper];
@@ -879,7 +1035,7 @@ export function OrchardPage() {
     <PageHeading title={t("별빛 과수원")} />
     <div className="orchard-overview">
       <section className="glass focus-pet-panel">
-        <FocusPet reward={rewards} hyper={hyper} sceneryDays={sceneryDays} hyperDays={hyperDays}
+        <FocusPet reward={rewards} hyper={hyper} sceneryDays={sceneryDays} hyperDays={hyperDays} oathRank={oath?.rank}
           orchard={orchard} scene={scenery?.id}
           onOrchard={value => { setOrchard(value); saveFocusInventory("orchard", value); }}
           card={card} onCard={value => { setCard(value); saveFocusInventory("card", value); }}
@@ -902,6 +1058,20 @@ export function OrchardPage() {
         </dl>
       </section>}
     </div>
+    {oath && <section className="glass focus-achievements orchard-oath">
+      <h2><Trophy size={17} aria-hidden="true" />{t("성배의 두 번째 서약")}</h2>
+      <p>{t("캘릭스 달성 후 집중")} <strong>{goalTime(oath.seconds)}</strong></p>
+      <ol>
+        {oath.trials.map((trial, index) => <li key={trial.hours} data-unlocked={trial.unlocked}>
+          <strong>{t(oathScenes[index].name)}</strong>
+          <span>{goalTime(trial.hours * 3600)} + {hyperRewards[index].name}</span>
+          <progress max={trial.hours * 3600} value={Math.min(oath.seconds, trial.hours * 3600)} aria-label={t(oathScenes[index].name)} />
+          <small>{trial.unlocked ? t("해금됨") : t("하루 4시간 집중 {0}일", [oath.hyper_days]) + ` / ${t("{0}일", [trial.days])}`}</small>
+        </li>)}
+      </ol>
+      {oath.rank === 3 && <button type="button" onClick={() => setOathEnding(true)}>{t("서약 엔딩 보기")}</button>}
+    </section>}
+    {oathEnding && createPortal(<CalixEnding oath onClose={() => setOathEnding(false)} />, document.body)}
   </section>;
 }
 
@@ -1011,7 +1181,7 @@ export function StudyPage() {
     const seconds = weekRecord && !weekRecord.failed
       ? activities.reduce((sum, row) => sum + row.seconds, 0)
       : totals.find(row => row.day === day)?.seconds ?? 0;
-    return { day, activities, seconds };
+    return { day, seconds };
   });
   const metrics = weeklyMetrics(data.events, weekStart, weekEnd);
   const studyDays = weekDays.filter(row => row.seconds >= 600).length;
@@ -1098,7 +1268,7 @@ export function StudyPage() {
             <h2>{comments.heading || t("집중 타이머")}</h2>
             <div className="focus-timer-actions">
               {isTauri() && <button className="icon-button focus-tooltip" type="button" data-tooltip={t("타이머 항상 위에 표시")}
-                aria-label={t("타이머 항상 위에 표시")} aria-pressed={floating} disabled={mode !== "pomodoro"}
+                aria-label={t("타이머 항상 위에 표시")} aria-pressed={floating}
                 onClick={() => setFloatTimer(!floating)}><Pin size={17} aria-hidden="true" /></button>}
               <button className="icon-button focus-settings focus-tooltip" type="button" data-tooltip={t("집중 설정")} aria-label={t("집중 설정")} disabled={!state}
                 onClick={() => setCommentSettings(true)}><Settings size={18} /></button>
@@ -1212,24 +1382,7 @@ export function StudyPage() {
           </section>}
         </aside>
       </div>
-      <section className="glass focus-history focus-week-history">
-        <header>
-          <h2>{t("학습 기록")}</h2>
-          <span>{formatDay(weekStart)} ~ {formatDay(weekEnd)}</span>
-        </header>
-        {!weekRecord ? <p className="muted">{t("불러오는 중")}</p>
-          : weekRecord.failed ? <p role="status">{t("학습 기록을 불러오지 못했습니다.")}</p>
-          : weekRecord.rows.length === 0 ? <p className="muted">{t("학습 기록 없음")}</p>
-          : weekDays.filter(row => row.activities.length > 0).reverse().map(({ day, activities, seconds }) =>
-            <section className="focus-history-day" key={day}>
-              <header><h3><time dateTime={day}>{formatDay(day)}</time></h3><strong>{goalTime(seconds)}</strong></header>
-              <ul>
-                {activities.map(row => <li key={row.title}>
-                  <span>{row.title || t("집중")}</span><span>{goalTime(row.seconds)}</span>
-                </li>)}
-              </ul>
-            </section>)}
-      </section>
+      <section className="glass focus-history focus-week-history"><FocusHistoryList /></section>
 
       <div className="study-metrics">
         {[

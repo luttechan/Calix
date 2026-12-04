@@ -18,6 +18,8 @@ pub struct FocusSnapshot {
     pub grape: bool,
     pub notice: bool,
     pub alert_only: bool,
+    #[serde(default)]
+    pub count_up: bool,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -36,7 +38,7 @@ fn sample(app: &AppHandle) -> Result<Option<FocusSnapshot>, String> {
 
 fn update(app: &AppHandle, value: Option<FocusSnapshot>) -> Result<(), String> {
     if let Some(ref value) = value {
-        if value.seconds > 10800 || value.tier > 7 || value.running != value.next_tick_at.is_some()
+        if (!value.count_up && value.seconds > 10800) || value.tier > 19 || value.running != value.next_tick_at.is_some()
             || !crate::LANGUAGES.contains(&value.language.as_str()) {
             return Err("Invalid focus widget state.".into());
         }
@@ -126,7 +128,7 @@ pub async fn focus_widget_action(app: AppHandle, webview: Webview, action: Strin
 pub async fn self_check(app: AppHandle) -> Result<(), String> {
     use std::time::{Duration, Instant};
     update_safely(app.clone(), Some(FocusSnapshot {
-        seconds: 17, next_tick_at: None, running: false, phase: Phase::Focus, language: "ko".into(), tier: 0, grape: false, notice: false, alert_only: false,
+        seconds: 17, next_tick_at: None, running: false, phase: Phase::Focus, language: "ko".into(), tier: 19, grape: false, notice: false, alert_only: false, count_up: false,
     })).await?;
     let window = app.get_webview_window(WINDOW).ok_or("FOCUS_WIDGET_WINDOW_MISSING")?;
     let result = async {

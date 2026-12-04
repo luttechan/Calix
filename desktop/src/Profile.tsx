@@ -1,4 +1,4 @@
-import { FocusScenery, focusScenes, readFocusInventory, type FocusScene } from "./FocusScenery";
+import { FocusScenery, canEquipScene, inventoryScenes, readFocusInventory, type FocusScene } from "./FocusScenery";
 import { rpc } from "./bridge";
 import { t, useLanguage } from "./i18n";
 import { useEffect, useRef, useState } from "react";
@@ -173,10 +173,11 @@ export function ProfileSettings() {
   const [scene, setScene] = useState<FocusScene>();
   useEffect(() => {
     let active = true;
-    const selected = focusScenes.find(item => item.id === readFocusInventory("profile"));
+    const saved = readFocusInventory("profile");
+    const selected = inventoryScenes.find(item => item.id === saved);
     if (selected) {
-      void rpc<{ scenery_days: number }>("focus.achievements").then(result => {
-        if (active && result.scenery_days >= selected.days) setScene(selected.id);
+      void rpc<{ scenery_days: number; oath?: { rank: number } }>("focus.achievements").then(result => {
+        if (active && canEquipScene(selected, result.scenery_days, result.oath?.rank ?? 0)) setScene(selected.id);
       }).catch(() => {});
     }
     return () => { active = false; };
@@ -317,12 +318,13 @@ export function ResetSettings() {
   const { mutate, resetView, notify } = useCalix();
   const [reset, setReset] = useState(false),
     [confirmed, setConfirmed] = useState(false),
+    [confirmation, setConfirmation] = useState(""),
     [resetting, setResetting] = useState(false);
   const erase = async () => {
     setResetting(true);
     try {
       if (isTauri()) await invoke("auth_logout");
-      await mutate("data.reset", { confirmation: "초기화" });
+      await mutate("data.reset", { confirmation });
       resetView();
       setReset(false);
     } catch (error) {
@@ -342,6 +344,7 @@ export function ResetSettings() {
           className="danger-button"
           onClick={() => {
             setConfirmed(false);
+            setConfirmation("");
             setReset(true);
           }}
         >
@@ -357,6 +360,7 @@ export function ResetSettings() {
           <div className="reset-warning">
             <Trash2 size={30} />
             <strong>{t("초기화 후 복구할 수 없습니다.")}</strong>
+            <p>{t("학습 기록과 육성 기록도 모두 삭제됩니다. 먼저 개인 자료를 백업하세요.")}</p>
             <p>{t("모든 계정의 앱 자료와 로그인 정보가 삭제됩니다. 별도로 내보낸 백업 파일은 유지됩니다.")}{" "}</p>
           </div>
           <label className="reset-confirm">
@@ -366,12 +370,17 @@ export function ResetSettings() {
               disabled={resetting}
               onChange={(event) => setConfirmed(event.target.checked)}
             />{t("복구할 수 없음을 확인했습니다.")}{" "}</label>
+          <label className="reset-confirm-field">
+            {t("계속하려면 ‘초기화’를 입력하세요.")}
+            <input value={confirmation} disabled={!confirmed || resetting} autoComplete="off"
+              onChange={event => setConfirmation(event.target.value)} />
+          </label>
           <div className="dialog-actions">
             <span />
             <button disabled={resetting} onClick={() => setReset(false)}>{t("취소")}{" "}</button>
             <button
               className="danger-button"
-              disabled={!confirmed || resetting}
+              disabled={!confirmed || confirmation !== "초기화" || resetting}
               onClick={() => void erase()}
             >
               {resetting ? t("초기화 중") : t("DB 초기화")}

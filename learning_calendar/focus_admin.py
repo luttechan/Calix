@@ -6,11 +6,12 @@ from secrets import compare_digest
 import sys
 from time import time
 
+from .secure_db import atomic_write
 from .secure_session import _protect
 
-GRANT_SHA256 = "9f7d72c0866a2bfc0b2eab8cb63de8c4dd4421f0325eebb2060b7c38103b2e0a"
-TOKEN_SHA256 = "1f7358a3b19ad513cb85165bec2cf1af399bb1b435d47f7d5aab0a70d1a6dbc4"
-TOKEN_SIZE = 13571188
+GRANT_SHA256 = "244e592c9af0af2d8855760ca343f4aa0a032f8f848b910032c8e3e24b26b748"
+TOKEN_SHA256 = "a2cbce200828b76d194fb61e1315230f8144388bb0658ef12fff52d276071c98"
+TOKEN_SIZE = 13578577
 
 
 def _process_image(pid):
@@ -44,7 +45,7 @@ class FocusAdmin:
         self.folder = Path(folder)
         self.ticket = None
 
-    def _valid(self, ticket):
+    def _valid(self, ticket, verify_file=False):
         try:
             with ticket.open("rb") as file:
                 encrypted = file.read(4097)
@@ -62,13 +63,15 @@ class FocusAdmin:
                 return False
             if image.stat().st_size != TOKEN_SIZE:
                 return False
-            with image.open("rb") as executable:
-                return compare_digest(file_digest(executable, "sha256").hexdigest(), TOKEN_SHA256)
+            if verify_file:
+                with image.open("rb") as executable:
+                    return compare_digest(file_digest(executable, "sha256").hexdigest(), TOKEN_SHA256)
+            return True
         except (KeyError, OSError, RuntimeError, TypeError, ValueError):
             return False
 
     def enable(self):
-        self.ticket = next((path for path in self.folder.glob("focus-tester-*.dpapi") if self._valid(path)), None)
+        self.ticket = next((path for path in self.folder.glob("focus-tester-*.dpapi") if self._valid(path, True)), None)
         self.require()
 
     def enabled(self):
@@ -80,3 +83,56 @@ class FocusAdmin:
     def require(self):
         if not self.enabled():
             raise ValueError("Open the Calix Growth Tester Token and select Enable.")
+
+    def poll(self, focus, enabled):
+        if not enabled:
+            self.ticket = None
+        if not self.enabled():
+            return {"enabled": False, "changed": False}
+        ticket = self.ticket
+        request = ticket.with_suffix(".request")
+        try:
+            with request.open("rb") as file:
+                raw = file.read(4097)
+        except OSError:
+            return {"enabled": True, "changed": False}
+        if not self._valid(ticket, True):
+            self.ticket = None
+            return {"enabled": False, "changed": False}
+        request.unlink(missing_ok=True)
+        identifier = None
+        response = {}
+        changed = False
+        try:
+            if not 0 < len(raw) <= 4096:
+                raise ValueError("Invalid tester request.")
+            record = json.loads(_protect(raw, decrypt=True))
+            grant = bytes.fromhex(record["grant"])
+            if not compare_digest(sha256(grant).hexdigest(), GRANT_SHA256) or not 0 <= time() - record["time"] <= 8:
+                raise ValueError("Tester request expired. Try again.")
+            identifier = record["id"]
+            if not isinstance(identifier, str) or len(identifier) != 32:
+                return {"enabled": True, "changed": False}
+            action, value = record["action"], record["value"]
+            if action in ("add", "remove", "set"):
+                focus.adjust_test_points(action, value)
+            elif action == "level":
+                focus.set_tier_override(value)
+            elif action in ("scenery", "hyper"):
+                focus.set_test_days(action, value)
+            elif action != "status":
+                raise ValueError("Unknown tester action.")
+            rewards = focus.rewards()
+            changed = action != "status"
+            response["status"] = {
+                "balance": rewards["paidBalance"], "level": focus.tier_override(),
+                "scenery": focus.test_days_override("scenery"), "hyper": focus.test_days_override("hyper"),
+            }
+        except (KeyError, OSError, RuntimeError, TypeError, ValueError) as error:
+            response["error"] = str(error)
+        if identifier is not None:
+            try:
+                atomic_write(ticket.with_suffix(".response"), _protect(json.dumps({"id": identifier, **response}).encode()))
+            except (OSError, RuntimeError, ValueError):
+                pass
+        return {"enabled": True, "changed": changed}

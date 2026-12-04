@@ -11,7 +11,18 @@ export const focusScenes = [
   { id: "lastclass", days: 240, name: "마지막 수업 뒤", tint: "#d68c9f" },
   { id: "temple", days: 365, name: "성배의 신전", tint: "#d8c38a" },
 ] as const;
-export type FocusScene = typeof focusScenes[number]["id"];
+export const oathScenes = [
+  { id: "sealedArchive", rank: 1, name: "봉인된 서고", tint: "#b49cff" },
+  { id: "starHall", rank: 2, name: "별의 회랑", tint: "#6ad7e5" },
+  { id: "eternalTemple", rank: 3, name: "영원의 신전", tint: "#ffdfa1" },
+] as const;
+export const inventoryScenes = [...focusScenes, ...oathScenes];
+type Scene = typeof inventoryScenes[number];
+export type FocusScene = Scene["id"];
+
+export function canEquipScene(scene: Scene, days: number, oathRank: number) {
+  return "rank" in scene ? oathRank >= scene.rank : days >= scene.days;
+}
 
 const palettes = {
   orchard: ["#172b4c", "#76ab9c", "#234650", "#34675b", "#f1dba0"],
@@ -23,6 +34,9 @@ const palettes = {
   library: ["#251829", "#684153", "#2f2339", "#7f4f44", "#ffd99e"],
   lastclass: ["#392a52", "#d47778", "#644367", "#99616e", "#ffd3a1"],
   temple: ["#131027", "#514875", "#28314d", "#78839d", "#ffe7b0"],
+  sealedArchive: ["#171127", "#694e8b", "#322344", "#654b81", "#d7b9ff"],
+  starHall: ["#11152f", "#36527d", "#223d62", "#6488b1", "#99f1ed"],
+  eternalTemple: ["#1d152a", "#b58b7d", "#543c55", "#8e789d", "#ffe4a5"],
 } as const;
 
 export function FocusScenery({ scene }: { scene: FocusScene }) {
@@ -127,8 +141,9 @@ export function FocusScenery({ scene }: { scene: FocusScene }) {
       for (let x = 59; x <= 324; x += 29) ctx.fillRect(x, 169, 3, 12);
     }
 
-    if (scene === "library") {
-      ctx.fillStyle = "#271c2a";
+    if (scene === "library" || scene === "sealedArchive") {
+      const sealed = scene === "sealedArchive";
+      ctx.fillStyle = sealed ? night : "#271c2a";
       ctx.fillRect(0, 0, width, height);
       for (const x of [0, 48, 264, 312, 360]) {
         ctx.fillStyle = "#805b59";
@@ -153,9 +168,9 @@ export function FocusScenery({ scene }: { scene: FocusScene }) {
       ctx.closePath();
       ctx.clip();
       const sunset = ctx.createLinearGradient(0, 18, 0, 137);
-      sunset.addColorStop(0, "#574a83");
-      sunset.addColorStop(.78, "#d48877");
-      sunset.addColorStop(1, "#ffca8d");
+      sunset.addColorStop(0, sealed ? "#30214f" : "#574a83");
+      sunset.addColorStop(.78, sealed ? "#9e7dba" : "#d48877");
+      sunset.addColorStop(1, sealed ? "#d5bfff" : "#ffca8d");
       ctx.fillStyle = sunset;
       ctx.fillRect(141, 16, 102, 122);
       ctx.fillStyle = "#574661";
@@ -177,11 +192,28 @@ export function FocusScenery({ scene }: { scene: FocusScene }) {
         ctx.fillRect(x, 144, 4, 10);
         ctx.fillRect(x - 3, 146, 10, 4);
       }
+      if (sealed) {
+        ctx.strokeStyle = light;
+        ctx.beginPath();
+        ctx.arc(192, 80, 23, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(192, 61);
+        ctx.lineTo(209, 80);
+        ctx.lineTo(192, 99);
+        ctx.lineTo(175, 80);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.fillStyle = light;
+        ctx.fillRect(189, 77, 6, 6);
+      }
     }
 
-    if (scene === "temple") {
+    if (scene === "temple" || scene === "starHall" || scene === "eternalTemple") {
       // Concentric arches frame the carved cup above the sanctuary.
-      for (const [radius, color] of [[119, "#393451"], [97, "#595473"], [75, "#77718c"]] as const) {
+      const accents = scene === "temple" ? ["#393451", "#595473", "#77718c"] : [ridge, foreground, light];
+      for (const [index, radius] of [119, 97, 75].entries()) {
+        const color = accents[index];
         ctx.strokeStyle = color;
         ctx.lineWidth = 7;
         ctx.beginPath();
@@ -212,6 +244,20 @@ export function FocusScenery({ scene }: { scene: FocusScene }) {
       ctx.fillRect(187, 87, 10, 3);
       ctx.fillRect(191, 90, 2, 9);
       ctx.fillRect(186, 99, 12, 2);
+      if (scene !== "temple") {
+        ctx.strokeStyle = light;
+        const stars = [[127, 71], [145, 86], [171, 61], [192, 75], [219, 53], [242, 63], [259, 82]];
+        ctx.beginPath();
+        stars.forEach(([x, y], index) => index ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+        ctx.globalAlpha = .58;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = light;
+        for (const [x, y] of stars) {
+          ctx.fillRect(x - 2, y, 5, 1);
+          ctx.fillRect(x, y - 2, 1, 5);
+        }
+      }
     }
 
     if (scene === "commute") {

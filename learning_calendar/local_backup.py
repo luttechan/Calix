@@ -52,6 +52,8 @@ def write_backup(path, store, folder):
         focus_sessions=_rows(store.db, "SELECT id,day,seconds FROM focus_sessions"),
         focus_activities=_rows(store.db, "SELECT a.id,a.title,a.review FROM focus_activities a JOIN focus_sessions f ON a.id=f.id"),
         focus_feeding=_rows(store.db, "SELECT day,free_used,paid FROM focus_feeding"),
+        focus_petting=_rows(store.db, "SELECT day,count FROM focus_petting"),
+        focus_oath_baseline_seconds=store.get_meta("focus_oath_baseline_seconds"),
         focus_grape=int(store.get_meta("focus_grape") == "1"),
         focus_comments=read_comments(store),
         focus_subjects=read_subjects(store),
@@ -230,6 +232,17 @@ def read_backup(path, owner="", password=None, *, diary_destination_key=None):
             _integer(row.get("paid"), 0, 100000)
         if "focus_grape" in value:
             _integer(value["focus_grape"], 0, 1)
+        petting_days = set()
+        for row in _list(value.get("focus_petting", []), 100000):
+            day = _string(row.get("day"), 10, False)
+            if date.fromisoformat(day).isoformat() != day or day in petting_days:
+                raise ValueError("육성 기록을 확인하세요.")
+            petting_days.add(day)
+            _integer(row.get("count"), 1, 3)
+        if "focus_oath_baseline_seconds" in value:
+            baseline = value["focus_oath_baseline_seconds"]
+            if not isinstance(baseline, str) or (baseline and re.fullmatch(r"[0-9]{1,18}", baseline) is None):
+                raise ValueError("서약 기록을 확인하세요.")
         if value["version"] >= 4 or "checklist" in value:
             from .checklist_store import validate_state
 
@@ -568,6 +581,13 @@ def restore_backup(value, store, folder):
                                        [(r["day"], r["free_used"], r["paid"]) for r in value["focus_feeding"]])
                     if "focus_grape" in value:
                         db.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", ("focus_grape", str(value["focus_grape"])))
+                    if "focus_petting" in value:
+                        db.execute("DELETE FROM focus_petting")
+                        db.executemany("INSERT INTO focus_petting VALUES(?,?)",
+                                       [(r["day"], r["count"]) for r in value["focus_petting"]])
+                    if "focus_sessions" in value:
+                        db.execute("INSERT OR REPLACE INTO meta VALUES(?,?)",
+                                   ("focus_oath_baseline_seconds", value.get("focus_oath_baseline_seconds", "")))
                     if "focus_subjects" in value:
                         db.execute("INSERT OR REPLACE INTO meta VALUES(?,?)",
                                    ("focus_subjects", json.dumps(value["focus_subjects"], ensure_ascii=False)))

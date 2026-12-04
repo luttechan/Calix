@@ -11,7 +11,9 @@ export function WindowControls() {
       <button
         aria-label={t("최소화")}
         title={t("최소화")}
-        onClick={() => void window.minimize()}
+        onClick={() => void window.minimize().then(() => {
+          if (window.label === "main") globalThis.dispatchEvent(new Event("calix:window-minimized"));
+        }).catch(() => {})}
       >
         <Minus size={15} />
       </button>

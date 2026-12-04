@@ -240,3 +240,69 @@ def test_scenery_days_sum_sessions_per_date_without_a_streak(clock):
             ("another-four-hours", "2026-12-03", 14_400),
         ])
     assert timer.achievements()["hyper_days"] == 2
+
+
+def test_study_history_paginates_all_records(clock):
+    timer, time, store = clock
+    with store.db:
+        store.db.executemany("INSERT INTO focus_sessions VALUES (?,?,?)", [
+            (str(i), (time.actual.date() - timedelta(days=i)).isoformat(), 600) for i in range(43)
+        ])
+    first = timer.history_page(1)
+    last = timer.history_page(55)
+    assert first["page"] == 1 and first["pages"] == 3 and len(first["rows"]) == 20
+    assert last["page"] == 3 and len(last["rows"]) == 3
+    assert first["rows"][-1]["day"] > last["rows"][0]["day"]
+
+
+def test_oath_requires_natural_calix_then_additional_time_and_earned_hyper(clock):
+    timer, time, store = clock
+    timer.set_tier_override(19)
+    timer.set_test_days("hyper", 300)
+    assert "oath" not in timer.achievements()
+    timer.set_tier_override(None)
+    with store.db:
+        store.db.execute("INSERT INTO focus_sessions VALUES (?,?,?)", ("prior", "2026-11-29", 600))
+        store.db.execute("INSERT INTO focus_feeding VALUES (?,?,?)", ("2026-12-01", 1, 41_344))
+    assert timer.rewards()["tier"] == 19
+    assert timer.achievements()["oath"]["seconds"] == 0
+    with store.db:
+        store.db.execute("INSERT INTO focus_sessions VALUES (?,?,?)", ("hours", "2026-12-02", 3_600_000))
+    assert timer.achievements()["oath"]["rank"] == 0
+    for index in range(1, 300):
+        day = (time.actual.date() + timedelta(days=index)).isoformat()
+        with store.db:
+            store.db.execute("INSERT INTO focus_sessions VALUES (?,?,?)", (str(index), day, 14_400))
+    assert timer.achievements()["oath"]["hyper_days"] == 300
+    assert timer.achievements()["oath"]["rank"] == 1
+    with store.db:
+        store.db.execute("UPDATE focus_sessions SET seconds = ? WHERE id = 'hours'", (18_000_000,))
+    assert timer.achievements()["oath"]["rank"] == 3
+
+
+def test_backup_preserves_focus_records_petting_and_oath_baseline(clock, tmp_path):
+    from learning_calendar.local_backup import read_backup, restore_backup, write_backup
+
+    timer, _, store = clock
+    day = "2026-12-02"
+    key = "a" * 32
+    with store.db:
+        store.db.execute("INSERT INTO focus_sessions VALUES (?,?,?)", (key, day, 14_400))
+        store.db.execute("INSERT INTO focus_activities VALUES (?,?,?)", (key, "복습", 1))
+        store.db.execute("INSERT INTO focus_feeding VALUES (?,?,?)", (day, 1, 4))
+    timer.pet()
+    store.set_meta("focus_oath_baseline_seconds", "7200")
+    archive = tmp_path / "study.calix"
+    write_backup(archive, store, tmp_path)
+    destination = tmp_path / "restored"
+    destination.mkdir()
+    restored = Store(destination / "learning.db")
+    try:
+        restore_backup(read_backup(archive), restored, destination)
+        result = focus.FocusClock(lambda: restored)
+        assert result.history() == [{"day": day, "title": "복습", "seconds": 14_400}]
+        assert result.rewards()["fed"] == 5
+        assert result.rewards()["pets_left"] == 2
+        assert result.achievements()["oath"]["seconds"] == 7200
+    finally:
+        restored.db.close()

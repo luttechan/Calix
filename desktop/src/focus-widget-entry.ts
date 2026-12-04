@@ -18,6 +18,7 @@ type Snapshot = {
   grape: boolean;
   notice: boolean;
   alertOnly: boolean;
+  countUp: boolean;
 };
 
 const frames = Array.from(document.querySelectorAll<HTMLCanvasElement>(".focus-study-sprite canvas"));
@@ -40,9 +41,9 @@ function paintClock() {
   if (!current) return;
   const untilTick = current.nextTickAt === null ? null : current.nextTickAt - Date.now();
   const elapsed = untilTick !== null && untilTick <= 0 ? 1 + Math.floor(-untilTick / 1000) : 0;
-  const seconds = Math.max(0, current.seconds - elapsed);
+  const seconds = current.countUp ? current.seconds + elapsed : Math.max(0, current.seconds - elapsed);
   clock.textContent = timerText(seconds);
-  if (untilTick === null || seconds <= 0) return;
+  if (untilTick === null || (!current.countUp && seconds <= 0)) return;
   tick = setTimeout(paintClock, untilTick > 0 ? untilTick : 1000 + untilTick % 1000);
 }
 
@@ -57,7 +58,7 @@ function render(value: Snapshot) {
   card.toggleAttribute("data-alert", value.notice);
   toggle.hidden = value.alertOnly;
   setLanguage(value.language);
-  phase.textContent = value.phase === "break" ? t("휴식") : t("뽀모도로");
+  phase.textContent = value.countUp ? t("자유 집중") : value.phase === "break" ? t("휴식") : t("뽀모도로");
   const action = value.running ? t("일시정지") : t("계속");
   toggle.title = action;
   toggle.setAttribute("aria-label", action);

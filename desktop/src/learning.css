@@ -447,14 +447,26 @@
   max-height: calc(100dvh - 28px);
   padding: 0 var(--dialog-gutter) var(--dialog-gutter);
 }
-.modal.focus-game > header { margin-bottom: 12px; }
-.focus-game-grid { display: grid; min-height: calc(100dvh - 115px); grid-template-columns: minmax(0, 1fr) clamp(220px, 30%, 330px); gap: 14px; }
+.modal.focus-game[open] {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - 28px);
+  overflow: hidden;
+}
+.modal.focus-game > header { flex: none; margin-bottom: 12px; }
+.focus-game-grid {
+  flex: 1;
+  display: grid;
+  min-height: 0;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr) clamp(220px, 30%, 330px);
+  gap: 14px;
+}
 .focus-game-field {
   isolation: isolate;
   display: grid;
   position: relative;
   overflow: hidden;
-  min-height: min(65dvh, 580px);
+  min-height: 0;
   align-content: end;
   justify-items: center;
   padding: 18px 14px clamp(48px, 16vh, 135px);
@@ -562,15 +574,24 @@
 }
 .focus-game-field .focus-pet-title > span { color: #a6e5d3; }
 .focus-game-field .focus-pet-heart { color: #f8a8bd; right: 14%; top: 9%; }
-.focus-game-hud { display: grid; align-content: start; gap: 16px; min-width: 0; }
+.focus-game-hud {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  min-height: 0;
+  gap: 16px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
 .focus-game-hud > * { padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
 .focus-game-levels h3 { color: var(--ink); margin: 0 0 8px; font-size: 13px; }
 @media (max-width: 930px) {
   .focus-game-field { --orchard-pixel: 4px; }
 }
 @media (max-width: 680px) {
-  .focus-game-grid { min-height: 0; grid-template-columns: minmax(0, 1fr); }
-  .focus-game-field { --orchard-pixel: 3px; min-height: min(48dvh, 370px); padding-bottom: clamp(24px, 8vh, 52px); }
+  .focus-game-grid { grid-template: min(48dvh, 370px) auto / minmax(0, 1fr); overflow-y: auto; scrollbar-gutter: stable; }
+  .focus-game-field { --orchard-pixel: 3px; padding-bottom: clamp(24px, 8vh, 52px); }
+  .focus-game-hud { overflow-y: visible; }
 }
 @media (max-width: 380px) {
   .focus-game-field { --orchard-pixel: 2px; }
@@ -723,6 +744,15 @@
   max-width: 100%;
   height: auto;
   image-rendering: pixelated;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion]) .focus-orchard-assistant[data-pose="idle"] canvas {
+    animation: focus-assistant-breathe 3.6s ease-in-out infinite;
+  }
+}
+@keyframes focus-assistant-breathe {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
 }
 .focus-orchard-assistant > span {
   padding: 4px 8px;
@@ -1155,11 +1185,12 @@ dialog.focus-ending {
   margin-inline-start: auto;
   padding: 2px 6px;
   border-radius: 5px;
-  color: var(--hyper-trim);
+  color: var(--hyper-trim, var(--muted));
   border: 1px solid currentColor;
-  background: #121329b0;
+  background: var(--hyper-badge-surface, var(--surface));
   white-space: nowrap;
 }
+.focus-pet-card[data-hyper] { --hyper-badge-surface: #121329b0; }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-reduce-motion]) .focus-pet-card[data-hyper]::before { animation: hyper-scenery-drift 9s ease-in-out infinite alternate; }
 }
@@ -1271,3 +1302,37 @@ dialog.focus-inventory-dialog { width: min(620px, calc(100vw - 32px)); }
 @media (max-width: 760px) {
   .orchard-overview { grid-template-columns: minmax(0, 1fr); }
 }
+
+.focus-week-history { align-self: stretch; width: 100%; }
+.focus-history-pager, .focus-history-pager > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.focus-history-pager > div { margin-inline-start: auto; }
+.focus-history-pager span { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.focus-record-page { list-style: none; margin: 12px 0 0; padding: 0; }
+.focus-record-page li {
+  display: grid;
+  grid-template-columns: minmax(94px, auto) minmax(0, 1fr) auto;
+  gap: 8px 14px;
+  align-items: baseline;
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+  font-size: 13px;
+}
+.focus-record-page time { color: var(--muted); }
+.focus-record-page li > span { overflow-wrap: anywhere; }
+.focus-record-page li > strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.focus-growth-records { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
+.focus-growth-records dt { color: var(--muted); font-size: 12px; }
+.focus-growth-records dd { margin: 4px 0 0; font-weight: 700; }
+.reset-confirm-field { display: grid; gap: 8px; margin-block: 12px; }
+.orchard-oath ol { display: grid; list-style: none; gap: 10px; padding: 0; }
+.orchard-oath li { display: grid; gap: 5px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.orchard-oath li[data-unlocked="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.orchard-oath li > span, .orchard-oath li > small { color: var(--muted); }
+.orchard-oath progress { width: 100%; accent-color: var(--accent); }
+.focus-oath-finale .focus-scene-canvas { opacity: .52; }
+.focus-oath-finale .focus-finale-end { text-align: center; }
