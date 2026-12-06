@@ -680,15 +680,6 @@
   height: auto;
   image-rendering: pixelated;
 }
-@media (prefers-reduced-motion: no-preference) {
-  :root:not([data-reduce-motion]) .focus-orchard-assistant[data-pose="idle"] canvas {
-    animation: focus-assistant-breathe 3.6s ease-in-out infinite;
-  }
-}
-@keyframes focus-assistant-breathe {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-2px); }
-}
 .focus-orchard-assistant > span {
   padding: 4px 8px;
   background: #14223a;

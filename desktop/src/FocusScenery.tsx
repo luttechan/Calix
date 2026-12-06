@@ -1,4 +1,6 @@
+import { paintPixelTile } from "./PixelScene";
 import { useEffect, useRef } from "react";
+import launchCampus from "./assets/orchard-launch-campus.png";
 import outdoors from "./assets/orchard-scenery-outdoors.png";
 import campus from "./assets/orchard-scenery-campus.png";
 import oath from "./assets/orchard-scenery-oath.png";
@@ -33,25 +35,20 @@ const art: Record<FocusScene, readonly [string, number]> = {
   temple: [oath, 0], sealedArchive: [oath, 1], starHall: [oath, 2], eternalTemple: [oath, 3],
 };
 
-export function FocusScenery({ scene }: { scene: FocusScene }) {
+export function FocusScenery({ scene }: { scene?: FocusScene }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const frame = canvas.current;
     if (!frame) return;
-    const [source, tile] = art[scene];
+    const [source, tile] = scene ? art[scene] : [launchCampus, 0] as const;
     const image = new Image();
     image.onload = () => {
-      const width = Math.floor(image.naturalWidth / 2);
-      const height = Math.floor(image.naturalHeight / 2);
-      frame.width = width;
-      frame.height = height;
-      frame.getContext("2d")?.drawImage(image, tile % 2 * width, Math.floor(tile / 2) * height,
-        width, height, 0, 0, width, height);
+      paintPixelTile(frame, image, scene ? tile : undefined);
     };
     image.src = source;
     return () => { image.onload = null; };
   }, [scene]);
-  return <canvas key={scene} ref={canvas} width={836} height={470} className="focus-scene-canvas" aria-hidden="true" />;
+  return <canvas key={scene} ref={canvas} width={256} height={144} className="focus-scene-canvas" aria-hidden="true" />;
 }
 
 export const hyperRewards = [

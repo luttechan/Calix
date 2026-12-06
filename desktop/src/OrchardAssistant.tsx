@@ -1,4 +1,7 @@
-import cloneAtlas from "./assets/orchard-clone.png";
+import cloneAtlas from "./assets/orchard-clone-motion.png";
+import cloneCare from "./assets/orchard-clone-care.png";
+import motionPack from "./assets/orchard-pack-motion.bin?url";
+import carePack from "./assets/orchard-pack-care.bin?url";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 export type AssistantSkin = {
@@ -24,13 +27,6 @@ const poseCells = {
   idle: 0, wink: 1, step: 2, can: 3, pour: 4, basket: 5, offer: 6, pat: 7, pull: 8, cheer: 9,
 } as const;
 type Pose = "idle" | "wink" | "step" | "can" | "pour" | "basket" | "offer" | "pat" | "pull" | "cheer";
-const routines: Record<CareAction, readonly [Pose, number][]> = {
-  water: [["step",120],["can",220],["pour",530],["cheer",280]],
-  feed: [["step",120],["basket",250],["offer",420],["cheer",230]],
-  pet: [["step",120],["pat",180],["wink",200],["pat",220],["cheer",230]],
-  cheek: [["step",105],["pull",350],["wink",180],["cheer",220]],
-};
-
 function paint(ctx: CanvasRenderingContext2D, skin: AssistantSkin, pose: Pose) {
   ctx.clearRect(0, 0, 43, 43);
   const outline = "#302339", skinColor = "#ffe2d5", collar = "#fff2ed";
@@ -202,7 +198,7 @@ function orchardColor(red: number, green: number, blue: number) {
   return result;
 }
 
-const framesByAtlas = new WeakMap<HTMLImageElement, Map<Pose, ImageData>>();
+const framesByAtlas = new WeakMap<HTMLImageElement, Map<number, ImageData>>();
 
 function removeDetachedPixels(pixels: Uint8ClampedArray) {
   const visited = new Uint8Array(SPRITE_WIDTH * SPRITE_HEIGHT);
@@ -235,13 +231,13 @@ function removeDetachedPixels(pixels: Uint8ClampedArray) {
   }
 }
 
-function spriteFrame(image: HTMLImageElement, pose: Pose) {
+function spriteFrame(image: HTMLImageElement, cell: number, legacy = false) {
   let frames = framesByAtlas.get(image);
   if (!frames) {
     frames = new Map();
     framesByAtlas.set(image, frames);
   }
-  const saved = frames.get(pose);
+  const saved = frames.get(cell);
   if (saved) return saved;
 
   const raster = document.createElement("canvas");
@@ -249,12 +245,12 @@ function spriteFrame(image: HTMLImageElement, pose: Pose) {
   raster.height = SPRITE_HEIGHT;
   const ctx = raster.getContext("2d", { willReadFrequently: true });
   if (!ctx) return;
-  const cell = poseCells[pose];
+
   const column = cell % 5;
   const left = Math.floor(column * image.width / 5);
   const right = Math.floor((column + 1) * image.width / 5);
-  const rowHeight = image.height / 2;
-  const row = cell < 5 ? 0 : 1;
+  const rowHeight = image.height / (legacy ? 2 : 4);
+  const row = Math.floor(cell / 5);
   ctx.imageSmoothingQuality = "high";
 
   const margin = 2;
@@ -299,66 +295,142 @@ function spriteFrame(image: HTMLImageElement, pose: Pose) {
     }
   }
   removeDetachedPixels(pixels);
-  frames.set(pose, frame);
+  if (!legacy) {
+    // Anchor each separately drawn cel at the soles, keeping hair and props in bounds.
+    let bottom = -1, leftEdge = SPRITE_WIDTH, rightEdge = 0;
+    let heel = SPRITE_WIDTH, toe = 0;
+    for (let y = SPRITE_HEIGHT - 1; y >= 0; y--) {
+      for (let x = 0; x < SPRITE_WIDTH; x++) {
+        if (!pixels[y * rowStride + x * 4 + 3]) continue;
+        if (bottom < 0) bottom = y;
+        leftEdge = Math.min(leftEdge, x);
+        rightEdge = Math.max(rightEdge, x);
+        if (bottom - y < 4) {
+          heel = Math.min(heel, x);
+          toe = Math.max(toe, x);
+        }
+      }
+    }
+    if (bottom >= 0) {
+      const dx = Math.max(-leftEdge, Math.min(SPRITE_WIDTH - 1 - rightEdge,
+        Math.round((SPRITE_WIDTH - 1 - heel - toe) / 2)));
+      const dy = SPRITE_HEIGHT - margin - 1 - bottom;
+      const source = pixels.slice();
+      pixels.fill(0);
+      for (let y = 0; y <= bottom; y++) {
+        pixels.set(source.subarray(y * rowStride + leftEdge * 4, y * rowStride + (rightEdge + 1) * 4),
+          (y + dy) * rowStride + (leftEdge + dx) * 4);
+      }
+    }
+  }
+  frames.set(cell, frame);
   return frame;
 }
 
-export function OrchardAssistant({ skin, artwork, awaitingArtwork = false, reaction }: {
+
+export type AssistantFrames = { images: HTMLImageElement[]; legacy: boolean };
+
+async function decode(source: string | Blob) {
+  const image = new Image();
+  image.src = typeof source === "string" ? source : URL.createObjectURL(source);
+  try {
+    await image.decode();
+    return image;
+  } finally {
+    if (typeof source !== "string") URL.revokeObjectURL(image.src);
+  }
+}
+
+let defaults: Promise<AssistantFrames> | undefined;
+export function preloadClone() {
+  return defaults ??= Promise.all([decode(cloneAtlas), decode(cloneCare)]).then(images => {
+    spriteFrame(images[0], 0);
+    return { images, legacy: false };
+  });
+}
+
+export async function preloadPack(original: Blob): Promise<AssistantFrames> {
+  try {
+    const hash = await crypto.subtle.digest("SHA-256", await original.arrayBuffer());
+    const key = await crypto.subtle.importKey("raw", hash, "AES-GCM", false, ["decrypt"]);
+    const images = await Promise.all([motionPack, carePack].map(async path => {
+      const data = await (await fetch(path)).arrayBuffer();
+      const png = await crypto.subtle.decrypt({name:"AES-GCM", iv:data.slice(0,12)}, key, data.slice(12));
+      return decode(new Blob([png], { type: "image/png" }));
+    }));
+    spriteFrame(images[0], 0);
+    return { images, legacy: false };
+  } catch {
+    return { images: [await decode(original)], legacy: true };
+  }
+}
+
+// Sheet A: blink, watering, food, gestures. Sheet B: breathing, pats, pinch, celebration.
+const actions: Record<CareAction, number[]> = {
+  water: [5,6,7,8,8,8,7,6,9,35,36,37,38,39],
+  feed: [10,11,12,12,13,13,14,35,36,37,38,39],
+  pet: [25,26,15,27,28,29,16,28,27,28,29,28,27,26,25],
+  cheek: [30,17,31,32,33,18,34,35,36,19,37,38,39],
+};
+const idle = [0,20,21,22,23,24,23,22,21,20,0,1,2,3,4];
+const idleMs = [570,240,230,240,240,550,240,230,230,220,380,55,92,65,300];
+const legacyPose: Pose[] = ["idle","idle","idle","idle","idle","can","can","pour","pour","can",
+  "basket","basket","offer","offer","cheer","pat","pat","pull","pull","cheer"];
+
+export function OrchardAssistant({ skin, artwork, reaction }: {
   skin: AssistantSkin;
-  artwork?: string;
-  awaitingArtwork?: boolean;
+  artwork?: AssistantFrames;
   reaction?: CareReaction;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [pose, setPose] = useState<Pose>("idle");
-  const [atlas, setAtlas] = useState<{ source: string; image: HTMLImageElement }>();
-  const source = skin === cloneAssistant ? cloneAtlas : artwork;
-  const currentAtlas = atlas?.source === source ? atlas : undefined;
+  const [index,setIndex] = useState(0);
   useEffect(() => {
-    if (!source) return;
-    let active = true;
-    const image = new Image();
-    image.src = source;
-    void image.decode().then(() => {
-      if (active && image.naturalWidth === 1536 && image.naturalHeight === 1024) setAtlas({ source, image });
-    }).catch(() => {});
-    return () => { active = false; };
-  }, [source]);
-  useEffect(() => {
-    if (!reaction) return;
-    const reduced = document.documentElement.hasAttribute("data-reduce-motion")
-      || matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const frames = routines[reaction.action];
-    if (reduced) {
-      setPose(frames[frames.length - 2][0]);
-      const stop = setTimeout(() => setPose("idle"), 420);
-      return () => clearTimeout(stop);
+    let timer: ReturnType<typeof setTimeout>;
+    const media = matchMedia("(prefers-reduced-motion: reduce)");
+    function reset() {
+      clearTimeout(timer);
+      setIndex(0);
+      if (!document.hidden && !media.matches && !document.documentElement.hasAttribute("data-reduce-motion")) {
+        timer = setTimeout(()=>play(1),idleMs[0]);
+      }
     }
-    let delay = 0;
-    const timers = frames.map(([frame, duration]) => {
-      const timer = setTimeout(() => setPose(frame), delay);
-      delay += duration;
-      return timer;
-    });
-    timers.push(setTimeout(() => setPose("idle"), delay));
-    return () => timers.forEach(clearTimeout);
-  }, [reaction]);
-  useLayoutEffect(() => {
+    function play(i: number, sequence?: number[]) {
+      if (sequence && i >= sequence.length) return reset();
+      setIndex((sequence ?? idle)[i]);
+      timer = setTimeout(()=>play(sequence ? i+1 : (i+1)%idle.length, sequence),sequence ? 82 : idleMs[i]);
+    }
+    if (reaction && !media.matches && !document.documentElement.hasAttribute("data-reduce-motion")) {
+      play(0,actions[reaction.action]);
+    } else reset();
+    const observer = new MutationObserver(reset);
+    observer.observe(document.documentElement,{attributes:true,attributeFilter:["data-reduce-motion"]});
+    media.addEventListener("change",reset);
+    document.addEventListener("visibilitychange",reset);
+    return () => {
+      clearTimeout(timer);
+      observer.disconnect();
+      media.removeEventListener("change",reset);
+      document.removeEventListener("visibilitychange",reset);
+    };
+  },[reaction]);
+  const pose = legacyPose[index] ?? (index < 25 ? "idle" : index < 30 ? "pat" : index < 35 ? "pull" : "cheer");
+  useLayoutEffect(()=>{
     const ctx = canvas.current?.getContext("2d");
     if (!ctx) return;
-    ctx.clearRect(0, 0, SPRITE_WIDTH, SPRITE_HEIGHT);
-    const frame = currentAtlas ? spriteFrame(currentAtlas.image, pose) : undefined;
-    if (frame) {
-      ctx.putImageData(frame, 0, 0);
-    } else if (!source && !awaitingArtwork) {
-      ctx.save();
-      ctx.translate(2, 12);
-      ctx.scale(1.21, 1.35);
-      paint(ctx, skin, pose);
-      ctx.restore();
+    ctx.clearRect(0,0,SPRITE_WIDTH,SPRITE_HEIGHT);
+    if (!artwork) {
+      if (!skin.atlasBytes && skin !== cloneAssistant) {
+        ctx.save(); ctx.translate(2,12); ctx.scale(1.21,1.35); paint(ctx,skin,pose); ctx.restore();
+      }
+      return;
     }
-  }, [skin, pose, currentAtlas, source, awaitingArtwork]);
-  return <div className="focus-orchard-assistant" data-pose={pose} data-atlas={currentAtlas ? "ready" : undefined}>
+    const frame = artwork.legacy ? spriteFrame(artwork.images[0],poseCells[pose],true)
+      : spriteFrame(artwork.images[Math.floor(index/20)],index%20);
+    if (frame) ctx.putImageData(frame,0,0);
+  },[index,artwork,pose,skin]);
+  return <div className="focus-orchard-assistant" data-pose={pose} data-frame={index}
+    data-blink={!artwork?.legacy && index>0 && index<4 ? index : undefined}
+    data-atlas={artwork ? "ready" : undefined}>
     <canvas ref={canvas} width={SPRITE_WIDTH} height={SPRITE_HEIGHT} role="img" aria-label={skin.name} />
     <span>{skin.name}</span>
   </div>;

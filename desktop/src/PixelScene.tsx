@@ -8,6 +8,8 @@ export function paintPixelTile(canvas: HTMLCanvasElement, image: HTMLImageElemen
   const sourceHeight = Math.floor(image.naturalHeight / divisions);
   const x = (tile ?? 0) % divisions * sourceWidth;
   const y = Math.floor((tile ?? 0) / divisions) * sourceHeight;
+  canvas.width = sourceWidth;
+  canvas.height = sourceHeight;
   context.imageSmoothingEnabled = false;
   context.drawImage(image, x, y, sourceWidth, sourceHeight, 0, 0, canvas.width, canvas.height);
 }
@@ -30,5 +32,5 @@ export function PixelScene({ src, tile, className, onReady }: {
     image.src = src;
     return () => { image.onload = image.onerror = null; };
   }, [src, tile]);
-  return <canvas key={src + ":" + tile} ref={ref} width={320} height={180} className={className} aria-hidden="true" />;
+  return <canvas key={src + ":" + tile} ref={ref} width={256} height={144} className={className} aria-hidden="true" />;
 }

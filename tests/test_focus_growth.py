@@ -198,14 +198,10 @@ def test_growth_levels_use_cumulative_score(clock):
     timer, _, store = clock
     assert timer.rewards()["tier"] == 0
     for index, points in enumerate(focus.FRUIT_TIERS[1:], 1):
-        with store.db:
-            store.db.execute("INSERT OR REPLACE INTO focus_feeding VALUES (?,?,?)",
-                             ("2026-12-01", 1, points // 2 - 2))
-        result = timer.rewards()
+        timer.adjust_test_points("set", points)
+        result = timer.feed((points - 2 - int(timer.rewards()["growth"])) // 2)
         assert result["growth"] == points - 2 and result["tier"] == index - 1
-        with store.db:
-            store.db.execute("UPDATE focus_feeding SET paid=paid+1")
-        result = timer.rewards()
+        result = timer.feed()
         assert result["growth"] == points and result["tier"] == index
         assert result["current"] == points
     assert result["growth"] == 78_000 and result["next"] is None
@@ -227,7 +223,7 @@ def test_ten_hours_daily_reaches_lotus_in_two_weeks_and_calix_in_about_a_year(cl
         day = time.actual.date().isoformat()
         with store.db:
             store.db.execute("INSERT INTO focus_sessions VALUES (?,?,?)", (day, day, 36_000))
-            store.db.execute("INSERT INTO focus_feeding VALUES (?,?,?)", (day, 1, 60))
+        timer.feed(61)
         if day_number in checkpoints:
             rewards = timer.rewards()
             assert (rewards["growth"], rewards["tier"]) == checkpoints[day_number]
@@ -353,7 +349,8 @@ def test_oath_requires_natural_calix_and_counts_existing_focus_and_earned_hyper(
     timer.set_tier_override(None)
     with store.db:
         store.db.execute("INSERT INTO focus_sessions VALUES (?,?,?)", ("prior", "2026-11-29", 600))
-        store.db.execute("INSERT INTO focus_feeding VALUES (?,?,?)", ("2026-12-01", 1, 41_344))
+    timer.adjust_test_points("set", 41344)
+    timer.feed(41345)
     assert timer.rewards()["tier"] == 19
     assert timer.achievements()["oath"]["seconds"] == 600
     with store.db:
@@ -406,6 +403,7 @@ def test_growth_threshold_to_cent_and_restart(clock, tier):
     timer, _, store = clock
     target = focus.FRUIT_TIERS[tier] * 100
     for delta in (-1, 0, 1):
+        store.set_meta("focus_stage", "")  # Simulate migration at each historical score.
         store.set_meta("focus_growth_baseline", f"[0,0,{target + delta}]")
         state = timer.rewards()
         assert state["tier"] == (tier - 1 if delta < 0 else tier)
@@ -442,3 +440,42 @@ def test_backup_preserves_daily_stress(clock, tmp_path, monkeypatch):
     timer.water()
     restore_backup(read_backup(archive), store, tmp_path)
     assert timer.rewards() == before
+
+def test_advance_only_on_successful_manual_feed(clock, tmp_path):
+    from learning_calendar.local_backup import read_backup, restore_backup, write_backup
+    timer, time, store = clock
+    store.set_meta("focus_growth_baseline", "[0,0,2200]")
+    assert timer.pet()["tier"] == 0
+    assert timer.water()["tier"] == 0
+    with store.db:
+        store.db.execute("INSERT INTO focus_sessions VALUES (?,?,?)", ("a"*32, "2026-12-02", 36000))
+    assert timer.rewards()["growth"] > 70
+    assert timer.rewards()["tier"] == 0
+    with pytest.raises(ValueError):
+        timer.feed(1000)
+    time.actual += timedelta(days=1)
+    assert focus.FocusClock(lambda: store).rewards()["tier"] == 0
+    archive = tmp_path / "pending.calix"
+    write_backup(archive, store, tmp_path)
+    assert timer.feed()["tier"] == 2
+    restore_backup(read_backup(archive), store, tmp_path)
+    assert timer.rewards()["tier"] == 0
+    assert timer.feed()["tier"] == 2
+
+
+def test_oath_waits_for_feeding(clock):
+    timer, _, store = clock
+    store.set_meta("focus_growth_baseline", "[0,0,7799900]")
+    assert timer.water()["tier"] == 18
+    assert "oath" not in timer.achievements()
+    assert timer.feed()["tier"] == 19
+    assert "oath" in timer.achievements()
+
+
+def test_single_meal_visible_above_natural_level(clock):
+    timer, _, store = clock
+    start = timer.set_tier_override(7)
+    after = timer.feed()
+    assert after["stageGrowth"] == start["current"] + 2
+    assert after["growth"] == start["growth"] + 2
+    assert focus.FocusClock(lambda: store).rewards() == after

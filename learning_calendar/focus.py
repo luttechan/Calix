@@ -228,7 +228,7 @@ class FocusClock:
             if not self.key:
                 self.key = uuid.uuid4().hex
                 self.day = datetime.now(KST).date().isoformat()
-            if growth_baseline(self.store().get_meta("focus_growth_baseline")) is None:
+            if not self.store().get_meta("focus_stage") or growth_baseline(self.store().get_meta("focus_growth_baseline")) is None:
                 self.rewards()
             self.running = True
             self.mark = time.monotonic()
@@ -440,31 +440,31 @@ class FocusClock:
         points = initial_points + max(0, units - initial_units)
         growth_hundredths = initial_growth + max(0, cumulative_focus_growth(units) - cumulative_focus_growth(initial_units))
         growth_hundredths += fed * FEED_GROWTH + self.care_growth()
-        if growth_hundredths >= FRUIT_TIERS[-1] * 100 and not store.get_meta("focus_oath_baseline_seconds"):
+        # Capture the existing level once. Only a committed meal can advance it.
+        recorded = store.get_meta("focus_stage")
+        if recorded in {str(i) for i in range(len(FRUIT_TIERS))}:
+            earned_tier = int(recorded)
+        else:
+            earned_tier = max(i for i, threshold in enumerate(FRUIT_TIERS) if growth_hundredths >= threshold * 100)
+            store.set_meta("focus_stage", str(earned_tier))
+        if earned_tier == len(FRUIT_TIERS) - 1 and not store.get_meta("focus_oath_baseline_seconds"):
             focus_seconds = store.db.execute("SELECT COALESCE(SUM(seconds), 0) FROM focus_sessions").fetchone()[0]
             store.set_meta("focus_oath_baseline_seconds", str(focus_seconds))
-        earned_tier = max(i for i, minimum in enumerate(FRUIT_TIERS) if growth_hundredths >= minimum * 100)
         tier = earned_tier
         override = self.tier_override()
         if override is not None:
-            anchor = store.get_meta("focus_admin_tier_anchor")
-            anchored = anchor.isascii() and anchor.isdecimal() and len(anchor) <= 24
-            # Keep an explicit preview until growth advances past the selected level.
-            if anchored and (growth_hundredths <= int(anchor) or earned_tier <= override):
-                tier = override
-            elif anchored:
-                with store.db:
-                    store.set_meta("focus_admin_tier", "", _commit=False)
-                    store.set_meta("focus_admin_tier_anchor", "", _commit=False)
-            else:
-                tier = max(earned_tier, override)
+            tier = override if store.get_meta("focus_admin_tier_anchor") else max(override, earned_tier)
         stress = self.cheek_stress(day) if earned_tier == 0 and store.get_meta("focus_grape") != "1" else 0
         penalty = min(growth_hundredths, CHEEK_GROWTH_PENALTY) if stress >= CHEEK_STRESS_LIMIT else 0
         adjustment = store.get_meta("focus_test_point_adjustment")
         digits = adjustment.removeprefix("-")
         offset = int(adjustment) if digits.isascii() and digits.isdecimal() and len(digits) <= 18 else 0
         paid_balance = max(0, points - paid + offset)
-        return dict(points=points, growth=(growth_hundredths - penalty) / 100, balance=free + paid_balance,
+        anchor = store.get_meta("focus_admin_tier_anchor")
+        display = growth_hundredths - penalty
+        if override is not None and anchor.isascii() and anchor.isdecimal() and int(anchor) < FRUIT_TIERS[tier] * 100:
+            display = FRUIT_TIERS[tier] * 100 + max(0, display - int(anchor))
+        return dict(stageGrowth=display / 100, points=points, growth=(growth_hundredths - penalty) / 100, balance=free + paid_balance,
                     paidBalance=paid_balance,
                     stress=stress, stress_limit=CHEEK_STRESS_LIMIT, growth_penalty=penalty / 100,
                     watered_today=store.get_meta("focus_watered_day") == day,
@@ -503,6 +503,8 @@ class FocusClock:
         return self.rewards()
 
     def pet(self):
+        if not self.store().get_meta("focus_stage"):
+            self.rewards()
         day = datetime.now(KST).date().isoformat()
         store = self.store()
         with store.db:
@@ -526,8 +528,8 @@ class FocusClock:
             raise ValueError("먹이를 줄 포인트가 부족합니다.")
         free = min(count, state["free"])
         grape = state["grape"]
+        raw_growth = round((state["growth"] + state["growth_penalty"]) * 100)
         if not grape and state["tier"] == 0:
-            raw_growth = round((state["growth"] + state["growth_penalty"]) * 100)
             until_next_tier = max(0, (FRUIT_TIERS[1] * 100 - raw_growth + FEED_GROWTH - 1) // FEED_GROWTH)
             grape = any(randbelow(100) == 0 for _ in range(min(count, until_next_tier)))
         store = self.store()
@@ -536,6 +538,13 @@ class FocusClock:
                 INSERT INTO focus_feeding VALUES(?,?,?) ON CONFLICT(day) DO UPDATE SET
                 free_used=free_used + excluded.free_used, paid=paid + excluded.paid
             """, (today.isoformat(), free, count - free))
+            score = raw_growth + count * FEED_GROWTH
+            unlocked = max(i for i, threshold in enumerate(FRUIT_TIERS) if score >= threshold * 100)
+            store.set_meta("focus_stage", str(unlocked), _commit=False)
+            override = self.tier_override()
+            if override is not None and unlocked > override:
+                store.set_meta("focus_admin_tier", "", _commit=False)
+                store.set_meta("focus_admin_tier_anchor", "", _commit=False)
             if grape:
                 store.set_meta("focus_grape", "1", _commit=False)
         return self.rewards()

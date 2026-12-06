@@ -58,7 +58,7 @@ fn update(app: &AppHandle, value: Option<FocusSnapshot>) -> Result<(), String> {
         .and_then(|window| window.current_monitor().ok().flatten())
         .or_else(|| app.primary_monitor().ok().flatten());
     let mut builder = WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::App("focus-widget.html".into()))
-        .title("Calix Focus").inner_size(WIDTH, HEIGHT).decorations(false).resizable(false)
+        .title("Calix Focus").inner_size(WIDTH, HEIGHT).decorations(false).shadow(false).resizable(false)
         .visible(false).focused(false).skip_taskbar(true).always_on_top(true)
         .transparent(true).background_color(tauri::window::Color(0, 0, 0, 0))
         .additional_browser_args(crate::reminder::UI_ARGS);

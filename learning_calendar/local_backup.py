@@ -54,6 +54,7 @@ def write_backup(path, store, folder):
         focus_feeding=_rows(store.db, "SELECT day,free_used,paid FROM focus_feeding"),
         focus_petting=_rows(store.db, "SELECT day,count FROM focus_petting"),
         focus_oath_baseline_seconds=store.get_meta("focus_oath_baseline_seconds"),
+        focus_stage=store.get_meta("focus_stage"),
         focus_growth_baseline=store.get_meta("focus_growth_baseline"),
         focus_care_growth=store.get_meta("focus_care_growth"),
         focus_cheek_stress=store.get_meta("focus_cheek_stress"),
@@ -247,7 +248,9 @@ def read_backup(path, owner="", password=None, *, diary_destination_key=None):
             baseline = value["focus_oath_baseline_seconds"]
             if not isinstance(baseline, str) or (baseline and re.fullmatch(r"[0-9]{1,18}", baseline) is None):
                 raise ValueError("서약 기록을 확인하세요.")
-        from .focus import growth_baseline
+        from .focus import growth_baseline, FRUIT_TIERS
+        if value.get("focus_stage", "") not in ("", *(str(i) for i in range(len(FRUIT_TIERS)))):
+            raise ValueError("성장 단계를 확인하세요.")
 
         baseline = value.get("focus_growth_baseline", "")
         if not isinstance(baseline, str) or (baseline and (len(baseline) > 80 or growth_baseline(baseline) is None)):
@@ -607,7 +610,7 @@ def restore_backup(value, store, folder):
                         db.executemany("INSERT INTO focus_petting VALUES(?,?)",
                                        [(r["day"], r["count"]) for r in value["focus_petting"]])
                     if "focus_sessions" in value:
-                        keys = ("focus_oath_baseline_seconds", "focus_growth_baseline", "focus_care_growth", "focus_watered_day", "focus_cheek_stress")
+                        keys = ("focus_stage", "focus_oath_baseline_seconds", "focus_growth_baseline", "focus_care_growth", "focus_watered_day", "focus_cheek_stress")
                         db.executemany("INSERT OR REPLACE INTO meta VALUES(?,?)", [(key, value.get(key, "")) for key in keys])
                     if "focus_subjects" in value:
                         db.execute("INSERT OR REPLACE INTO meta VALUES(?,?)",

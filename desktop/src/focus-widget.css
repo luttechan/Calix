@@ -1,5 +1,6 @@
+@font-face { font-family: "Calix Widget"; src: url("/assets/fonts/PretendardJPVariable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 * { box-sizing: border-box; }
-html { color-scheme: dark; font: 13px "Segoe UI", "Malgun Gothic", sans-serif; }
+html { color-scheme: dark; font: 12px "Calix Widget", "Segoe UI", "Malgun Gothic", sans-serif; }
 body { margin: 0; min-width: 0; overflow: hidden; }
 main {
   position: relative;
@@ -15,15 +16,15 @@ main {
 }
 .app-mark { width: 24px; height: 24px; }
 .readout { display: grid; gap: 2px; min-width: 0; }
-#phase { color: #adccc9; font-weight: 600; white-space: nowrap; }
-#clock { font-size: 28px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#phase { color: #b9d8d5; font-weight: 520; letter-spacing: -.015em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#clock { font-size: 27px; line-height: 1.1; letter-spacing: -.035em; font-weight: 620; font-variant-numeric: tabular-nums; white-space: nowrap; }
 button {
   display: grid;
   place-items: center;
   height: 36px;
   padding: 0;
   border-radius: 9px;
-  border: 1px solid #476578;
+  border: 0;
   background: #244252;
   color: inherit;
 }
@@ -37,11 +38,11 @@ main::before {
   position: absolute;
   z-index: -1;
   inset: 59px 1px 1px;
-  border: 1px solid #476578;
+  border: 0;
   border-radius: 16px;
   background: linear-gradient(125deg, #1d3743, #182337 79%);
 }
-main[data-alert]::before { border-color: #a6e5ce; }
+main[data-alert] #clock { color: #a6e5ce; }
 main[data-alert] #phase { display: none; }
 main > .focus-study-sprite { grid-column: 1 / -1; place-self: center; align-self: end; z-index: 1; }
 main > #dismiss { grid-column: 4; }

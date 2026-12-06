@@ -1,7 +1,6 @@
 import { stageProgress } from "./stageProgress";
 import { FocusScenery, canEquipScene, focusScenes, hyperRewards, inventoryScenes, oathScenes, readFocusInventory, saveFocusInventory, type FocusScene } from "./FocusScenery";
 import { FocusInventory } from "./FocusInventory";
-import launchCampus from "./assets/orchard-launch-campus.png";
 import soyosanTrain from "./assets/orchard-soyosan-train.png";
 import { GrowthArtwork, GrowthStageScene, GrowthTitle } from "./GrowthStageScene";
 import { calixCredit } from "./calixCredit";
@@ -18,7 +17,7 @@ import { Backpack, CalendarDays, Check, ChevronLeft, ChevronRight, Coffee, Dropl
 import { rpc, subscribe } from "./bridge";
 import { Modal, useCalix } from "./App";
 import { dateKey } from "./dates";
-import { OrchardAssistant, cloneAssistant, type AssistantSkin, type CareAction, type CareReaction } from "./OrchardAssistant";
+import { OrchardAssistant, cloneAssistant, preloadClone, preloadPack, type AssistantFrames, type AssistantSkin, type CareAction, type CareReaction } from "./OrchardAssistant";
 import { PixelFruit, StudyPixelSprite } from "./PixelFruit";
 import { ChaliceLandscape } from "./ChaliceLandscape";
 import "./focus-sprite.css";
@@ -97,9 +96,9 @@ async function assistantArtwork(size: number, asset: "orchard" | "arrival", acti
   for (let offset = 0; offset < size && active(); offset += partSize) {
     const part = await rpc<string | null>("focus.assistant.art", { offset, asset });
     if (!part || !active()) return;
-    const decoded = Uint8Array.from(atob(part), byte => byte.charCodeAt(0));
+    const decoded = atob(part);
     if (decoded.length !== Math.min(partSize, size - offset)) return;
-    bytes.set(decoded, offset);
+    for (let i = 0; i < decoded.length; i++) bytes[offset + i] = decoded.charCodeAt(i);
   }
   if (active()) return new Blob([bytes], { type: "image/png" });
 }
@@ -350,37 +349,30 @@ function FocusPet({ stars, reward, hyper, sceneryDays, hyperDays, oathRank, card
   const [expanded, setExpanded] = useState(false);
   const [inventory, setInventory] = useState(false);
   const [assistant, setAssistant] = useState<AssistantSkin | null>(null);
-  const [customArtwork, setCustomArtwork] = useState<{ owner: AssistantSkin; url: string }>();
+  const [customArtwork, setCustomArtwork] = useState<AssistantFrames>();
+  const [cloneFrames, setCloneFrames] = useState<AssistantFrames>();
   const [care, setCare] = useState<CareReaction>();
   const [selectedAssistant, setSelectedAssistant] = useState(() => {
     try { return localStorage.getItem("calix-orchard-assistant") === "clone" ? "clone" : "custom"; }
     catch { return "custom"; }
   });
   useEffect(() => {
-    if (!expanded) return;
     let active = true;
-    void rpc<AssistantSkin | null>("focus.assistant").then(result => {
-      if (active) setAssistant(result);
-    }).catch(() => {});
-    return () => { active = false; };
-  }, [expanded]);
-  useEffect(() => {
-    const size = assistant?.atlasBytes;
-    if (!expanded || selectedAssistant !== "custom" || !assistant || !size) return;
-    let active = true;
-    let url: string | undefined;
+    void preloadClone().then(frames => { if (active) setCloneFrames(frames); }).catch(() => {});
     void (async () => {
-      const imageData = await assistantArtwork(size, "orchard", () => active);
-      if (imageData && active) {
-        url = URL.createObjectURL(imageData);
-        setCustomArtwork({ owner: assistant, url });
+      const pack = await rpc<AssistantSkin | null>("focus.assistant");
+      if (!active || !pack) return;
+      if (pack.atlasBytes) {
+        const blob = await assistantArtwork(pack.atlasBytes, "orchard", () => active);
+        if (!active || !blob) return;
+        const frames = await preloadPack(blob);
+        if (!active) return;
+        setCustomArtwork(frames);
       }
+      setAssistant(pack);
     })().catch(() => {});
-    return () => {
-      active = false;
-      if (url) URL.revokeObjectURL(url);
-    };
-  }, [assistant, expanded, selectedAssistant]);
+    return () => { active = false; };
+  }, []);
   const careEffect = (action: CareAction) => setCare(previous => ({ action, revision: (previous?.revision ?? 0) + 1 }));
   const chosenAssistant = selectedAssistant === "custom" && assistant ? assistant : cloneAssistant;
   const name = petName(reward);
@@ -413,7 +405,7 @@ function FocusPet({ stars, reward, hyper, sceneryDays, hyperDays, oathRank, card
   const progress = reward && <div className="focus-level">
     <div className="focus-level-readout">
       <strong>{nextName ? t("다음 레벨, {0}", [t(nextName)]) : t("최종 단계")}</strong>
-      {nextName && <span aria-live="polite">{t("성장 {0} 남음", [growthFormat.format(remaining)])}</span>}
+      {nextName && <span aria-live="polite">{remaining === 0 ? t("먹이를 주면 레벨업") : t("성장 {0} 남음", [growthFormat.format(remaining)])}</span>}
     </div>
     <progress key={level} aria-label={t("성장 단계")} max={1} value={levelProgress} />
     <div className="focus-level-readout">
@@ -511,7 +503,7 @@ function FocusPet({ stars, reward, hyper, sceneryDays, hyperDays, oathRank, card
       {progress}
     </div>
     {actions}
-    {expanded && <Modal title={t("별빛 과수원")} onClose={() => { setInventory(false); setExpanded(false); setAssistant(null); setCustomArtwork(undefined); setCare(undefined); }} className="focus-game" windowDrag headerActions={
+    {expanded && <Modal title={t("별빛 과수원")} onClose={() => { setInventory(false); setExpanded(false); setCare(undefined); }} className="focus-game" windowDrag headerActions={
       <button type="button" className="icon-button focus-inventory-trigger focus-tooltip" data-tooltip={t("인벤토리")} aria-label={t("인벤토리")}
         onClick={() => setInventory(true)}>
         <Backpack size={18} aria-hidden="true" />
@@ -519,12 +511,11 @@ function FocusPet({ stars, reward, hyper, sceneryDays, hyperDays, oathRank, card
     }>
       <div className="focus-game-grid">
         <div className="focus-game-field">
-          {scene ? <FocusScenery scene={scene} />
-            : <img className="focus-scene-canvas" src={launchCampus} alt="" draggable={false} decoding="async" />}
+          <FocusScenery scene={scene} />
           <div className="focus-orchard-cast">
             <OrchardAssistant key={chosenAssistant === cloneAssistant ? "clone" : "custom"}
-              skin={chosenAssistant} artwork={customArtwork?.owner === chosenAssistant ? customArtwork.url : undefined}
-              awaitingArtwork={Boolean(chosenAssistant.atlasBytes)} reaction={care} />
+              skin={chosenAssistant} artwork={chosenAssistant === cloneAssistant ? cloneFrames : customArtwork}
+              reaction={care} />
             <div className="focus-orchard-fruit">
               {figure(true)}
               <div className="focus-pet-title"><span>Lv. {level}</span><strong>{t(name)}</strong></div>
@@ -536,7 +527,6 @@ function FocusPet({ stars, reward, hyper, sceneryDays, hyperDays, oathRank, card
             <span>{t("학습 어시스턴트")}</span>
             <select value={selectedAssistant} onChange={event => {
               const choice = event.target.value;
-              setCustomArtwork(undefined);
               setCare(undefined);
               setSelectedAssistant(choice);
               try { localStorage.setItem("calix-orchard-assistant", choice); } catch { /* Keep the current selection. */ }
@@ -1106,6 +1096,7 @@ export function OrchardPage() {
     try {
       const updated = await rpc<Rewards>("focus.command", { action, count });
       publishRewards(updated);
+      if (action === "feed" && count) notify(t("성장 점수") + " +" + (count * 2).toLocaleString());
       if (updated.tier === CALIX_TIER) window.dispatchEvent(new Event("calix:focus-rewards-changed"));
       return true;
     } catch (error) {
