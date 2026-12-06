@@ -707,6 +707,7 @@ export const messages: Readonly<Record<string, readonly [string, string]>> = {
   "복습 누적": ["Review streak", "復習の積み重ね"],
   "{0} P": ["{0} P", "{0} P"],
   "오늘 무료 {0} P": ["Free today {0} P", "今日の無料分 {0} P"],
+  "단계 성장 {0} / {1}": ["Level progress {0} / {1}", "レベル進捗 {0} / {1}"],
   "누적 성장 {0} / {1}": ["Total growth {0} / {1}", "累計成長 {0} / {1}"],
   "별빛 과수원": ["Starlit Orchard", "星明かりの果樹園"],
   "별빛 과수원 최대화": ["Expand Starlit Orchard", "星明かりの果樹園を最大化"],

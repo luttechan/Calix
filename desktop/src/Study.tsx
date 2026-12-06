@@ -1,3 +1,4 @@
+import { stageProgress } from "./stageProgress";
 import { FocusScenery, canEquipScene, focusScenes, hyperRewards, inventoryScenes, oathScenes, readFocusInventory, saveFocusInventory, type FocusScene } from "./FocusScenery";
 import { FocusInventory } from "./FocusInventory";
 import launchCampus from "./assets/orchard-launch-campus.png";
@@ -386,11 +387,7 @@ function FocusPet({ stars, reward, hyper, sceneryDays, hyperDays, oathRank, card
   const petsLeft = reward?.pets_left ?? 0;
   const summitReached = reward != null && reward.tier >= LOTUS_TIER;
   const nextName = reward && (reward.tier === SOYO_TIER ? "???" : produce[reward.tier + 1]);
-  const nextThreshold = reward?.next ?? null;
-  const remaining = reward && nextThreshold !== null
-    ? Math.max(0, Math.round((nextThreshold - reward.growth) * 100) / 100) : 0;
-  const levelProgress = reward && nextThreshold !== null
-    ? Math.max(0, Math.min(1, reward.growth / nextThreshold)) : 1;
+  const { earned, required, remaining, ratio: levelProgress } = stageProgress(reward);
   const level = reward ? reward.tier + 1 : 1;
   const stress = reward?.stress ?? 0;
   const stressLimit = reward?.stress_limit ?? 6;
@@ -418,9 +415,9 @@ function FocusPet({ stars, reward, hyper, sceneryDays, hyperDays, oathRank, card
       <strong>{nextName ? t("다음 레벨, {0}", [t(nextName)]) : t("최종 단계")}</strong>
       {nextName && <span aria-live="polite">{t("성장 {0} 남음", [growthFormat.format(remaining)])}</span>}
     </div>
-    <progress aria-label={t("성장 단계")} max={1} value={levelProgress} />
+    <progress key={level} aria-label={t("성장 단계")} max={1} value={levelProgress} />
     <div className="focus-level-readout">
-      <span>{t("누적 성장 {0} / {1}", [growthFormat.format(reward.growth), growthFormat.format(nextThreshold ?? reward.current ?? 0)])}</span>
+      <span>{required === null ? t("성장 점수") + " " + growthFormat.format(reward.growth) : t("단계 성장 {0} / {1}", [growthFormat.format(earned), growthFormat.format(required)])}</span>
     </div>
   </div>;
 
