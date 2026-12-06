@@ -4,7 +4,7 @@ use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, Webview, WebviewUrl, 
 
 pub const WINDOW: &str = "focus-widget";
 const WIDTH: f64 = 268.0;
-const HEIGHT: f64 = 150.0;
+const HEIGHT: f64 = 202.0;
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -149,7 +149,7 @@ pub async fn self_check(app: AppHandle) -> Result<(), String> {
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
             let shown = window.is_visible().map_err(|error| error.to_string())?;
-            let clock = crate::campus::evaluate(&window, "document.querySelector('#clock')?.textContent === '00:17' && document.querySelector('#speech')?.textContent === '계속 집중' && Boolean(document.querySelector('.focus-study-sprite canvas')?.getContext('2d').getImageData(0,0,40,32).data.some((byte,index)=>index%4===3&&byte>0))".into()).await?;
+            let clock = crate::campus::evaluate(&window, "document.querySelector('#clock')?.textContent === '00:17' && document.querySelector('#speech')?.textContent === '계속 집중' && document.querySelector('#speech').getBoundingClientRect().bottom + 5 <= document.querySelector('.focus-study-sprite').getBoundingClientRect().top && Boolean(document.querySelector('.focus-study-sprite canvas')?.getContext('2d').getImageData(0,0,40,32).data.some((byte,index)=>index%4===3&&byte>0))".into()).await?;
             if shown && clock == true {
                 #[cfg(windows)]
                 {

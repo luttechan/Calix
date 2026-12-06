@@ -28,6 +28,7 @@ type Snapshot = {
 const frames = Array.from(document.querySelectorAll<HTMLCanvasElement>(".focus-study-sprite canvas"));
 const card = document.querySelector<HTMLElement>("main")!;
 const speech = document.querySelector<HTMLElement>("#speech")!;
+const speechText = speech.querySelector<HTMLElement>("span")!;
 const phase = document.querySelector<HTMLElement>("#phase")!;
 const nap = document.querySelector<HTMLElement>("#nap")!;
 const clock = document.querySelector<HTMLElement>("#clock")!;
@@ -77,7 +78,8 @@ function render(value: Snapshot) {
   card.toggleAttribute("data-napping", Boolean(value.napping));
   nextTick = value.nextTickAt === null ? null : performance.now() + value.nextTickAt - Date.now();
   const message = value.alertOnly ? "" : value.speech?.trim() ?? "";
-  speech.textContent = message;
+  speechText.textContent = message;
+  speech.title = message;
   speech.hidden = !message;
   card.toggleAttribute("data-alert", value.notice);
   toggle.hidden = value.alertOnly;
