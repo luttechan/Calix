@@ -1,7 +1,6 @@
 import { paintPixelTile } from "./PixelScene";
 import { useEffect, useRef } from "react";
 import launchCampus from "./assets/orchard-launch-campus.png";
-import gwangalli from "./assets/orchard-gwangalli.png";
 import outdoors from "./assets/orchard-scenery-outdoors.png";
 import campus from "./assets/orchard-scenery-campus.png";
 import oath from "./assets/orchard-scenery-oath.png";
@@ -31,7 +30,7 @@ export function canEquipScene(scene: Scene, days: number, oathRank: number) {
 }
 
 const art: Record<FocusScene, readonly [string, number]> = {
-  orchard: [outdoors, 0], city: [gwangalli, 0], commute: [outdoors, 2], river: [outdoors, 3],
+  orchard: [outdoors, 0], city: [outdoors, 1], commute: [outdoors, 2], river: [outdoors, 3],
   exam: [campus, 0], overlook: [campus, 1], library: [campus, 2], lastclass: [campus, 3],
   temple: [oath, 0], sealedArchive: [oath, 1], starHall: [oath, 2], eternalTemple: [oath, 3],
 };
@@ -44,7 +43,7 @@ export function FocusScenery({ scene }: { scene?: FocusScene }) {
     const [source, tile] = scene ? art[scene] : [launchCampus, 0] as const;
     const image = new Image();
     image.onload = () => {
-      paintPixelTile(frame, image, scene && scene !== "city" ? tile : undefined);
+      paintPixelTile(frame, image, scene ? tile : undefined);
     };
     image.src = source;
     return () => { image.onload = null; };
