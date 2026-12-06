@@ -36,6 +36,35 @@ const art: Record<FocusScene, readonly [string, number]> = {
   temple: [oath, 0], sealedArchive: [oath, 1], starHall: [oath, 2], eternalTemple: [oath, 3],
 };
 
+// Stable sky coordinates keep the same constellations across inventory and game views.
+function drawCityStars(canvas: HTMLCanvasElement) {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  let seed = 1953;
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  ctx.save();
+  for (let i = 0; i < 300; i++) {
+    const x = Math.floor(random() * canvas.width);
+    const y = Math.floor((0.012 + random() * 0.36) * canvas.height);
+    ctx.globalAlpha = (0.45 + random() * 0.55) * (1 - y / canvas.height);
+    ctx.fillStyle = i % 3 ? "#d6ebff" : "#fff5df";
+    const size = i % 6 === 0 ? 3 : 2;
+    ctx.fillRect(x, y, size, size);
+  }
+  for (const [u,v] of [[.12,.21],[.265,.098],[.35,.26],[.413,.153],[.453,.18],
+    [.51,.085],[.57,.303],[.62,.195],[.68,.128],[.71,.26],[.86,.174]]) {
+    const x = Math.round(u*canvas.width), y = Math.round(v*canvas.height);
+    ctx.fillStyle = "#c2daff";
+    ctx.globalAlpha = .42;
+    ctx.fillRect(x-5,y-1,12,3);
+    ctx.fillRect(x-1,y-5,3,12);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(x-1,y-1,4,4);
+  }
+  ctx.restore();
+}
+
 export function FocusScenery({ scene }: { scene?: FocusScene }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -45,6 +74,7 @@ export function FocusScenery({ scene }: { scene?: FocusScene }) {
     const image = new Image();
     image.onload = () => {
       paintPixelTile(frame, image, scene && scene !== "city" ? tile : undefined);
+      if (scene === "city") drawCityStars(frame);
     };
     image.src = source;
     return () => { image.onload = null; };
