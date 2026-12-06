@@ -208,16 +208,19 @@ def test_growth_levels_use_cumulative_score(clock):
         result = timer.rewards()
         assert result["growth"] == points and result["tier"] == index
         assert result["current"] == points
-    assert result["growth"] == 82_690 and result["next"] is None
+    assert result["growth"] == 78_000 and result["next"] is None
 
 
 def test_ten_hours_daily_reaches_lotus_in_two_weeks_and_calix_in_about_a_year(clock):
     timer, time, store = clock
     checkpoints = {
         1: (197, 3),
-        11: (2_044, 7),
+        9: (1_671, 7),
+        10: (1_857.28, 8),
+        11: (2_044, 8),
         12: (2_231.18, 8),
-        374: (82_662.78, 18),
+        353: (77_895.78, 18),
+        354: (78_122.78, 19),
         375: (82_889.78, 19),
     }
     for day_number in range(1, 376):
