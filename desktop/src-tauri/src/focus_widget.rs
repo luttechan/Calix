@@ -20,6 +20,8 @@ pub struct FocusSnapshot {
     pub alert_only: bool,
     #[serde(default)]
     pub count_up: bool,
+    #[serde(default)]
+    pub speech: String,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -128,14 +130,14 @@ pub async fn focus_widget_action(app: AppHandle, webview: Webview, action: Strin
 pub async fn self_check(app: AppHandle) -> Result<(), String> {
     use std::time::{Duration, Instant};
     update_safely(app.clone(), Some(FocusSnapshot {
-        seconds: 17, next_tick_at: None, running: false, phase: Phase::Focus, language: "ko".into(), tier: 19, grape: false, notice: false, alert_only: false, count_up: false,
+        seconds: 17, next_tick_at: None, running: false, phase: Phase::Focus, language: "ko".into(), tier: 19, grape: false, notice: false, alert_only: false, count_up: false, speech: "계속 집중".into(),
     })).await?;
     let window = app.get_webview_window(WINDOW).ok_or("FOCUS_WIDGET_WINDOW_MISSING")?;
     let result = async {
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
             let shown = window.is_visible().map_err(|error| error.to_string())?;
-            let clock = crate::campus::evaluate(&window, "document.querySelector('#clock')?.textContent === '00:17' && Boolean(document.querySelector('.focus-study-sprite canvas')?.getContext('2d').getImageData(0,0,40,32).data.some((byte,index)=>index%4===3&&byte>0))".into()).await?;
+            let clock = crate::campus::evaluate(&window, "document.querySelector('#clock')?.textContent === '00:17' && document.querySelector('#speech')?.textContent === '계속 집중' && Boolean(document.querySelector('.focus-study-sprite canvas')?.getContext('2d').getImageData(0,0,40,32).data.some((byte,index)=>index%4===3&&byte>0))".into()).await?;
             if shown && clock == true {
                 #[cfg(windows)]
                 {

@@ -1,10 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { X } from "lucide-react";
-import { PixelScene } from "./PixelScene";
+import { GrowthPixelBackdrop } from "./GrowthPixelBackdrop";
 import { t } from "./i18n";
-import garden from "./assets/growth-myth-garden.png";
-import forge from "./assets/growth-myth-forge.png";
-import sky from "./assets/growth-myth-sky.png";
 
 const stages = [
   { original: "月下白蓮", script: "han", effect: "ripple", tone: "#c4e0fa" },
@@ -21,19 +18,21 @@ const stages = [
   { original: "Calix", script: "latin", effect: "chalice", tone: "#ffd084" },
 ] as const;
 
-export function GrowthArtwork({ tier, onReady }: { tier: number; onReady?: () => void }) {
-  const index = tier - 8;
-  return <PixelScene src={[garden, forge, sky][Math.floor(index / 4)]}
-    tile={index % 4} className="growth-stage-art" onReady={onReady} />;
+const endingTitles = import.meta.glob<string>("./assets/ending-titles/*.svg", {
+  query: "?url", import: "default", eager: true,
+});
+
+export function EndingLettering({ index, name, className = "" }: { index: number; name: string; className?: string }) {
+  return <img className={`ending-lettering ${className}`}
+    src={endingTitles[`./assets/ending-titles/title-${index}.svg`]} alt={name} draggable={false} />;
 }
 
 export function GrowthTitle({ tier, name }: { tier: number; name: string }) {
   const stage = stages[tier - 8];
   const original = "original" in stage ? stage.original : null;
-  const script = "script" in stage ? stage.script : undefined;
   return <div className="growth-stage-title">
-    <strong data-script={script} lang={script === "latin" ? "en" : "ko"}>{original ?? name}</strong>
-    {original && <span>{name}</span>}
+    <EndingLettering index={tier - 8} name={name} />
+    {(original || document.documentElement.lang !== "ko") && <span>{name}</span>}
   </div>;
 }
 
@@ -56,7 +55,7 @@ export function GrowthStageScene({ tier, name, onClose }: { tier: number; name: 
   return <dialog ref={dialog} className="growth-stage-scene" aria-label={name}
     onCancel={event => { event.preventDefault(); onClose(); }}
     data-effect={stage.effect} data-ready={ready} style={{ "--growth-light": stage.tone } as CSSProperties}>
-    <GrowthArtwork tier={tier} onReady={() => setReady(true)} />
+    <GrowthPixelBackdrop tier={tier} onReady={() => setReady(true)} />
     <div className="growth-stage-effects" aria-hidden="true">
       <i /><i /><i />
       {Array.from({ length: 12 }, (_, index) => <span key={index}

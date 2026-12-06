@@ -129,7 +129,7 @@ class EngineAPI:
         palette = self.settings.get("theme_palettes", {}).get(theme, {})
         if state["locked"]:
             return dict(
-                version="1.9.5-beta.3", events=[], hiddenEvents=[], courses=[], types=[], sessions=[],
+                version="1.9.5", events=[], hiddenEvents=[], courses=[], types=[], sessions=[],
                 timetableTerms=[], mainTerm="", timetableConfigured=False,
                 sections=[], statuses=[], tasks=[], offDays=[], journals=[],
                 holidays={}, specialDates={}, lastSync="", syncSummary="",
@@ -149,7 +149,7 @@ class EngineAPI:
         semesters = self.store.timetable_config()
         year = datetime.now(KST).year
         return dict(
-            version="1.9.5-beta.3",
+            version="1.9.5",
             events=[
                 dict(asdict(e), source_completed=e.completed, completed=e.effectively_completed)
                 for e in events
@@ -381,10 +381,8 @@ class EngineAPI:
                 self._lock_vault()
             elif method == "security.lock":
                 scope = p.get("scope", "main")
-                if scope == "main" and self.focus.running:
-                    if p.get("idle") is True:
-                        return self.security.state()
-                    self.focus.command({"action": "pause"})
+                if scope == "main" and self.focus.running and p.get("idle") is True:
+                    return self.security.state()
                 self.security.lock(scope)
                 self._stop_vesper()
                 if scope in ("main", "diary"):

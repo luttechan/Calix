@@ -52,7 +52,15 @@ def test_idle_app_lock_waits_while_focus_is_running(engine):
     assert not engine.dispatch("security.lock", {"scope": "main", "idle": True})["locked"]
     assert engine.dispatch("focus.state", {})["running"]
     assert engine.dispatch("security.lock", {"scope": "main"})["locked"]
-    assert not engine.focus.running
+    assert engine.focus.running
+    with pytest.raises(ValueError, match="잠금을 해제"):
+        engine.dispatch("focus.state", {})
+    before = engine.focus.elapsed
+    engine.focus.mark -= 5
+    engine.focus.tick()
+    assert engine.focus.elapsed >= before + 5
+    engine.dispatch("security.unlock", {"password": "test-passphrase", "scope": "main"})
+    assert engine.dispatch("focus.state", {})["running"]
 
 
 def test_sync_completion_sound_preferences(engine):
@@ -145,7 +153,7 @@ def test_bootstrap_json_never_loads_qt_widgets_or_private_diary(engine):
     data = engine.dispatch("bootstrap", {})
     json.dumps(data, ensure_ascii=False)
     assert (
-        data["version"] == "1.9.5-beta.3"
+        data["version"] == "1.9.5"
         and len(data["events"]) == 2
         and not data["tasks"]
         and engine.vault is None
@@ -533,7 +541,7 @@ def test_stdio_round_trip_and_clean_exit_use_temporary_data(tmp_path):
     )
     assert result.returncode == 0, result.stderr
     messages = [json.loads(line) for line in result.stdout.splitlines()]
-    assert next(r for r in messages if r.get("id") == 1)["result"]["version"] == "1.9.5-beta.3"
+    assert next(r for r in messages if r.get("id") == 1)["result"]["version"] == "1.9.5"
 
 
 def test_quit_exits_cleanly_while_host_keeps_stdin_open(tmp_path):

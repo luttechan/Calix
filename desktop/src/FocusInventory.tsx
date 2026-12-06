@@ -1,10 +1,26 @@
 import { useState } from "react";
-import { Lock } from "lucide-react";
+import { Frame, Image, Lock, Sparkles, Sprout, Star } from "lucide-react";
 import { Modal } from "./App";
-import { focusScenes, hyperRewards, inventoryScenes, readFocusInventory, saveFocusInventory } from "./FocusScenery";
+import { focusScenes, hyperRewards, inventoryScenes, oathScenes, readFocusInventory, saveFocusInventory } from "./FocusScenery";
 import { t } from "./i18n";
 
-export function FocusInventory({ sceneryDays, hyperDays, oathRank, orchard, onOrchard, card, onCard, onClose }: {
+export const oathTitles = ["Custos Arcani", "Viator Stellarum", "Heres Aeternitatis"] as const;
+export const growthFrames = [
+  { id: "summit", level: 8, name: "소요산 테두리", tint: "#64bf9e" },
+  { id: "nectar", level: 12, name: "신들의 테두리", tint: "#fbb477" },
+  { id: "quintessence", level: 16, name: "제5원소 테두리", tint: "#c7a4f8" },
+  { id: "chalice", level: 20, name: "성배 테두리", tint: "#ffe497" },
+] as const;
+
+const tabs = [
+  { id: "orchard", name: "과수원 배경", icon: Sprout },
+  { id: "profile", name: "프로필 배경", icon: Image },
+  { id: "card", name: "Hyper", icon: Sparkles },
+  { id: "seal", name: "기록의 성좌", icon: Star },
+  { id: "frame", name: "성장 테두리", icon: Frame },
+] as const;
+
+export function FocusInventory({ sceneryDays, hyperDays, oathRank, orchard, onOrchard, card, onCard, level, frame, onFrame, seal, claimed, onSeal, onClose }: {
   sceneryDays: number;
   hyperDays: number;
   oathRank?: number;
@@ -12,9 +28,15 @@ export function FocusInventory({ sceneryDays, hyperDays, oathRank, orchard, onOr
   onOrchard: (value: string) => void;
   card: string;
   onCard: (value: string) => void;
+  level: number;
+  frame: string;
+  onFrame: (id: string) => void;
+  seal: number;
+  claimed: readonly number[];
+  onSeal: (rank: number) => void;
   onClose: () => void;
 }) {
-  const [slot, setSlot] = useState<"profile" | "orchard" | "card">("orchard");
+  const [slot, setSlot] = useState<typeof tabs[number]["id"]>("orchard");
   const [profile, setProfile] = useState(() => readFocusInventory("profile"));
   const isCard = slot === "card";
   const selected = isCard ? card : slot === "orchard" ? orchard : profile;
@@ -31,11 +53,29 @@ export function FocusInventory({ sceneryDays, hyperDays, oathRank, orchard, onOr
 
   return <Modal title={t("인벤토리")} className="focus-inventory-dialog" onClose={onClose} windowDrag>
     <div className="focus-inventory-body">
-      <div className="focus-mode segmented" aria-label={t("인벤토리")}>
-        <button type="button" aria-pressed={slot === "orchard"} onClick={() => setSlot("orchard")}>{t("과수원 배경")}</button>
-        <button type="button" aria-pressed={slot === "profile"} onClick={() => setSlot("profile")}>{t("프로필 배경")}</button>
-        <button type="button" aria-pressed={isCard} onClick={() => setSlot("card")}>Hyper</button>
+      <div className="focus-mode segmented focus-inventory-tabs" aria-label={t("인벤토리")}>
+        {tabs.map(({ id, name, icon: Icon }) => <button type="button" key={id} aria-pressed={slot === id} onClick={() => setSlot(id)}>
+          <Icon size={15} aria-hidden="true" />{t(name)}
+        </button>)}
       </div>
+      {slot === "seal" ? <ul className="focus-scene-list" aria-label={t("기록의 성좌")}>
+        <li><button type="button" aria-pressed={seal === 0} onClick={() => onSeal(0)}><Star size={15} /><span>{t("기본")}</span></button></li>
+        {oathScenes.map(({rank, name, tint}) => {
+          const locked = rank > (oathRank ?? 0);
+          const owned = claimed.includes(rank);
+          return <li key={rank}><button type="button" disabled={locked} aria-pressed={seal === rank} onClick={() => onSeal(rank)}>
+            <Star size={15} style={{color: tint}} aria-hidden="true" />
+            <span>{t(name)} <small lang="la">{oathTitles[rank - 1]}</small></span>
+            <small>{locked ? <Lock size={12} aria-label={t("잠김")} /> : owned ? t(seal === rank ? "장착 중" : "장착") : t("받기")}</small>
+          </button></li>;
+        })}
+      </ul> : slot === "frame" ? <ul className="focus-scene-list" aria-label={t("성장 테두리")}>
+        <li><button type="button" aria-pressed={!frame} onClick={() => onFrame("")}><Frame size={15} /><span>{t("기본")}</span></button></li>
+        {growthFrames.map(item => <li key={item.id}><button type="button" disabled={level < item.level} aria-pressed={frame === item.id} onClick={() => onFrame(item.id)}>
+          <Frame size={16} style={{color: item.tint}} aria-hidden="true" /><span>{t(item.name)}</span>
+          <small>{level < item.level && <Lock size={12} aria-hidden="true" />}Lv. {item.level}</small>
+        </button></li>)}
+      </ul> : <>
       <p>{isCard ? t("하루 4시간 집중 {0}일", [hyperDays]) : t("공부한 날 {0}일", [sceneryDays])}</p>
       <ul className="focus-scene-list" aria-label={t(label)}>
         <li><button type="button" aria-pressed={selected === (isCard ? "0" : "")} onClick={() => equip(isCard ? "0" : "")}>
@@ -56,7 +96,7 @@ export function FocusInventory({ sceneryDays, hyperDays, oathRank, orchard, onOr
           </button>
         </li>;
         })}
-      </ul>
+      </ul></>}
     </div>
   </Modal>;
 }

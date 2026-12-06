@@ -99,7 +99,7 @@ export const hyperRewards = [
   { id: 3, days: 300, name: "Hyper III", tint: "#ffd685" },
 ] as const;
 
-export function readFocusInventory(key: "profile" | "orchard" | "card" | "stars", fallback = "") {
+export function readFocusInventory(key: "profile" | "orchard" | "card" | "stars" | "claimed-seals" | "frame", fallback = "") {
   try {
     const saved = localStorage.getItem("calix-focus-" + key);
     if (saved !== null) return saved;
@@ -110,7 +110,7 @@ export function readFocusInventory(key: "profile" | "orchard" | "card" | "stars"
   return fallback;
 }
 
-export function saveFocusInventory(key: "profile" | "orchard" | "card" | "stars", value: string) {
+export function saveFocusInventory(key: "profile" | "orchard" | "card" | "stars" | "claimed-seals" | "frame", value: string) {
   try { localStorage.setItem("calix-focus-" + key, value); }
   catch { /* Keep in-memory selection. */ }
 }

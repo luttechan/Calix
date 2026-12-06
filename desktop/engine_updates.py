@@ -20,7 +20,7 @@ from learning_calendar.updates import (
     MAX_INSTALLER,
 )
 
-VERSION = "1.9.5-beta.3"
+VERSION = "1.9.5"
 
 
 class UpdateService(QObject):

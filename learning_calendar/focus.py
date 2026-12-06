@@ -7,7 +7,7 @@ from secrets import randbelow
 from datetime import date, datetime, timedelta, time as day_time
 from .models import KST
 
-DEFAULT_COMMENTS = dict(heading="집중 타이머", focus_end="집중 종료", break_end="휴식 종료")
+DEFAULT_COMMENTS = dict(heading="집중 타이머", focus_end="집중 종료", break_end="휴식 종료", widget="")
 PET_DAILY_LIMIT = 3
 FEED_GROWTH = 200
 WATER_GROWTH = 400
@@ -37,12 +37,13 @@ def growth_baseline(raw):
 
 
 def validate_comments(value):
-    if not isinstance(value, dict) or set(value) != set(DEFAULT_COMMENTS):
+    if not isinstance(value, dict) or set(value) - set(DEFAULT_COMMENTS) or not {"heading", "focus_end", "break_end"}.issubset(value):
         raise ValueError("집중 문구를 확인하세요.")
+    limits = {"heading": 80, "focus_end": 120, "break_end": 120, "widget": 56}
     result = {}
-    for name in DEFAULT_COMMENTS:
-        text = value[name]
-        if not isinstance(text, str) or len(text) > (80 if name == "heading" else 120) or any(ord(c) < 32 or 0xD800 <= ord(c) <= 0xDFFF for c in text):
+    for name, limit in limits.items():
+        text = value.get(name, DEFAULT_COMMENTS[name])
+        if not isinstance(text, str) or len(text) > limit or any(ord(c) < 32 or 0xD800 <= ord(c) <= 0xDFFF for c in text):
             raise ValueError("집중 문구를 확인하세요.")
         result[name] = text.strip()
     return result

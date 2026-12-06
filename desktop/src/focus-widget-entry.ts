@@ -19,10 +19,12 @@ type Snapshot = {
   notice: boolean;
   alertOnly: boolean;
   countUp: boolean;
+  speech?: string;
 };
 
 const frames = Array.from(document.querySelectorAll<HTMLCanvasElement>(".focus-study-sprite canvas"));
 const card = document.querySelector<HTMLElement>("main")!;
+const speech = document.querySelector<HTMLElement>("#speech")!;
 const phase = document.querySelector<HTMLElement>("#phase")!;
 const clock = document.querySelector<HTMLElement>("#clock")!;
 const toggle = document.querySelector<HTMLButtonElement>("#toggle")!;
@@ -33,13 +35,14 @@ const pauseIcon = icon("M9 5v14m6-14v14");
 const playIcon = icon("m8 5 11 7-11 7V5z");
 
 let snapshot: Snapshot | null = null;
+let nextTick: number | null = null;
 let tick: ReturnType<typeof setTimeout> | undefined;
 
 function paintClock() {
   clearTimeout(tick);
   const current = snapshot;
   if (!current) return;
-  const untilTick = current.nextTickAt === null ? null : current.nextTickAt - Date.now();
+  const untilTick = nextTick === null ? null : nextTick - performance.now();
   const elapsed = untilTick !== null && untilTick <= 0 ? 1 + Math.floor(-untilTick / 1000) : 0;
   const seconds = current.countUp ? current.seconds + elapsed : Math.max(0, current.seconds - elapsed);
   clock.textContent = timerText(seconds, true);
@@ -55,6 +58,10 @@ function render(value: Snapshot) {
     });
   }
   snapshot = value;
+  nextTick = value.nextTickAt === null ? null : performance.now() + value.nextTickAt - Date.now();
+  const message = value.alertOnly ? "" : value.speech?.trim() ?? "";
+  speech.textContent = message;
+  speech.hidden = !message;
   card.toggleAttribute("data-alert", value.notice);
   toggle.hidden = value.alertOnly;
   setLanguage(value.language);
