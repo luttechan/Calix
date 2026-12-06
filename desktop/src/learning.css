@@ -545,14 +545,7 @@
   to { opacity: 1; transform: none; }
 }
 
-.focus-goal { display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: center; padding: 16px 20px; }
-.focus-goal-body { min-inline-size: min(100%, 205px); flex: 1; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px 12px; }
-.focus-goal-title { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; }
-.focus-goal-title h2 { font-size: 16px; margin: 0; }
-.focus-goal-title svg { color: var(--accent); flex: none; }
 .focus-goal[data-complete=true] { border-color: var(--accent); }
-.focus-goal progress { width: 100%; height: 7px; accent-color: var(--accent); }
-.focus-goal-body small { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .focus-goal-actions { display: grid; gap: 3px; align-content: center; min-width: 0; }
 .focus-goal-actions > label { margin: 0; }
 .focus-goal-fields { display: grid; grid-template-columns: 85px minmax(70px, 1fr); gap: 7px; }
@@ -1092,10 +1085,6 @@ dialog.focus-inventory-dialog { width: min(620px, calc(100vw - 32px)); }
 }
 .orchard-overview .focus-pet-panel { padding: 18px; }
 .orchard-overview .focus-pet-header h2 { font-size: 16px; }
-.orchard-rewards dl { grid-template-columns: minmax(0, 1fr); }
-.orchard-rewards dl > div + div { padding-top: 12px; border-top: 1px solid var(--line); }
-.orchard-rewards dd { margin: 2px 0; }
-.orchard-rewards small { color: var(--muted); }
 .focus-pet-stress { display: grid; justify-content: stretch; }
 .focus-pet-stress > div {
   display: grid;
@@ -1208,8 +1197,6 @@ dialog.focus-inventory-dialog { width: min(620px, calc(100vw - 32px)); }
 .orchard-oath ol { display: grid; list-style: none; gap: 10px; padding: 0; }
 .orchard-oath li { display: grid; gap: 5px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
 .orchard-oath li[data-unlocked="true"] { border-color: var(--accent); background: var(--accent-soft); }
-.orchard-oath li > span, .orchard-oath li > small { color: var(--muted); }
-.orchard-oath progress { width: 100%; accent-color: var(--accent); }
 
 .focus-pet-card { position: relative; isolation:isolate; }
 .focus-pet-card > .star-seal { position:absolute; inset:0 auto 0 0; width:30%; height:100%; pointer-events:none; opacity:.85; z-index:-1 }
@@ -1345,8 +1332,6 @@ dialog.focus-inventory-dialog { width: min(620px, calc(100vw - 32px)); }
 .focus-nap-readout { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; align-self: center; gap: 6px; color: var(--muted); font-size: 12px; }
 .focus-nap-readout strong { color: var(--text); font-variant-numeric: tabular-nums; }
 .focus-pixel-fruit[data-pulling] { cursor: grabbing; }
-.focus-goal-fields button { grid-column: 1 / -1; white-space: normal; }
-.focus-goal-quota { display: block; margin-top: 6px; }
 .focus-finale svg.focus-finale-trail { position: absolute; inset: 3% 0 auto; margin: 0 auto; width: min(85vw, 67vmin); height: min(85vw, 67vmin); overflow: visible; }
 .focus-finale-trail polyline { fill: none; stroke: #f4ce92; stroke-width: .33px; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 1.5px #ffce7d); }
 .focus-finale-trail path.focus-finale-star { fill: #fff1ca; filter: drop-shadow(0 0 1.5px #ffcc7c); }
@@ -1378,3 +1363,59 @@ dialog.focus-inventory-dialog { width: min(620px, calc(100vw - 32px)); }
 @keyframes finale-materialize { 0% { clip-path: inset(50% 0); opacity: 0; scale: .94; } 82%,100% { clip-path: inset(0); opacity: 1; scale: 1; } }
 @keyframes finale-pulse { 0%,100% { opacity: 0; scale: .3; } 30% { opacity: 1; scale: .86; } 100% { scale: 1.4; } }
 @keyframes finale-ember { 0% { opacity: 0; } 23% { opacity: .95; } 100% { opacity: 0; transform: translate(var(--scatter-x),var(--scatter-y)); } }
+.study-progress-stack { display: grid; gap: 16px; }
+.study-progress { display: grid; gap: 7px; min-width: 0; }
+.study-progress-label { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap: 3px 10px; font-size: 13px; }
+.study-progress-label span { font-weight: 650; }
+.study-progress-label small { color: var(--muted); font-size: 12px; }
+.study-progress progress {
+  appearance: none; width: 100%; height: 7px; border: 0; border-radius: 20px;
+  background: color-mix(in srgb, var(--accent) 13%, var(--surface)); overflow: hidden;
+}
+.study-progress progress::-webkit-progress-bar { background: transparent; }
+.study-progress progress::-webkit-progress-value { background: var(--accent); border-radius: inherit; }
+.study-progress progress::-moz-progress-bar { background: var(--accent); border-radius: inherit; }
+.orchard-rewards h2 { margin-bottom: 16px; }
+.orchard-oath-header, .focus-goal-header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+.orchard-oath-header h2, .focus-goal-header h2 { display:flex; align-items:center; gap:8px; margin:0; font-size:16px; }
+.orchard-oath ol { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px),1fr)); margin: 14px 0 0; }
+.orchard-oath li { gap: 13px; padding: 14px; align-content: start; }
+.orchard-oath li > header { display:flex; align-items:center; justify-content:space-between; gap:5px; }
+.orchard-oath li > header strong { display:inline-flex; align-items:center; gap:7px; font-size:14px; }
+.orchard-oath li > header svg { flex: none; color: var(--accent); }
+.focus-goal { display:grid; gap: 10px; padding: 14px 18px; }
+.focus-goal-header h2 svg { color:var(--accent); flex:none; }
+.focus-goal-header > button { width:32px; height:32px; padding:0; }
+.focus-goal-actions { padding: 6px var(--dialog-gutter) var(--dialog-gutter); gap: 12px; }
+.focus-goal-fields { grid-template-columns:minmax(0, 1fr) minmax(72px, .7fr); }
+.focus-goal-fields input, .focus-goal-fields select { min-width: 0; width: 100%; }
+.focus-goal-footer { display:flex; flex-wrap:wrap; gap: 8px; align-items:center; justify-content:end; }
+.focus-goal-footer small { color:var(--muted); margin-inline-end:auto; }
+.study-presets.segmented { width: min(100%, 410px); display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
+.study-presets.segmented button { display:flex; align-items:center; justify-content:center; min-width:0; min-height:35px; padding:4px 8px; gap:6px; white-space:normal; text-align:center; }
+.study-presets button svg { flex:none; }
+.study-task-label { align-self:stretch; display:grid; gap:6px; text-align:start; font-size:13px; font-weight:650; }
+.study-task-label select { width:100%; min-width:0; }
+.focus-scene-ambience { position:absolute; inset:0; overflow:hidden; z-index:-1; pointer-events:none; display:none; }
+.focus-scene-ambience i {
+  position:absolute; inset:var(--scene-y) auto auto var(--scene-x);
+  width:var(--scene-size); height:var(--scene-size); background:#ffe0a4;
+  animation:scene-pollen var(--scene-duration) var(--scene-delay) linear infinite both;
+}
+.focus-scene-ambience[data-motion="rain"] i { background:#b5cef0; height:clamp(12px,3vh,24px); width:1px; opacity:.55; animation-name:scene-rain; }
+.focus-scene-ambience[data-motion="stars"] i { background:#d7e8ff; animation-name:scene-star; }
+.focus-scene-ambience[data-motion="ripples"] i { background:#c0d8e7; width:clamp(9px,2vw,30px); height:1px; animation-name:scene-ripple; }
+.focus-scene-ambience[data-motion="embers"] i { background:#f5b472; animation-name:scene-ember; }
+.focus-scene-ambience[data-motion="wind"] i { background:#e5cde3; animation-name:scene-wind; }
+.focus-scene-ambience[data-motion="dust"] i { background:#ffe0b6; animation-name:scene-wind; opacity:.56; }
+.profile-photo-editor .focus-scene-ambience, .profile-photo-editor .city-evening { opacity:.25; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion]) .focus-scene-ambience { display:block; }
+}
+@keyframes scene-rain { 0% { transform:translate(30px,-72px) rotate(16deg); opacity:0; } 18%,72% {opacity:.55;} 100% {transform:translate(-25px,104px) rotate(16deg);opacity:0;} }
+@keyframes scene-star { 0%,100% {opacity:.05;} 50% {opacity:.85;} }
+@keyframes scene-ripple { 0%,100% {transform:scaleX(.6);opacity:0;} 45% {transform:scaleX(1.65);opacity:.64;} }
+@keyframes scene-ember { 0% {transform:translate(0,22px);opacity:0;} 30% {opacity:.7;} 100% {transform:translate(20px,-75px);opacity:0;} }
+@keyframes scene-wind { 0% {transform:translate(-45px,10px);opacity:0;} 48% {opacity:.55;} 100% {transform:translate(54px,-15px);opacity:0;} }
+@keyframes scene-pollen { 0% {transform:translate(-11px,14px);opacity:0;} 40% {opacity:.7;} 100% {transform:translate(24px,-37px);opacity:0;} }
+.study-timer-buttons { display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:8px; }

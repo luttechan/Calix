@@ -113,6 +113,7 @@ export type Preferences = {
   timetable_colors?: TimetableColors;
   glass: boolean;
   reduce_motion: boolean;
+  autosave_minutes?: number;
   font_mode: string;
   language?: import("./i18n").Language;
   date_era?: import("./dateEra").DateEra;

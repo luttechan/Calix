@@ -153,7 +153,7 @@ def test_bootstrap_json_never_loads_qt_widgets_or_private_diary(engine):
     data = engine.dispatch("bootstrap", {})
     json.dumps(data, ensure_ascii=False)
     assert (
-        data["version"] == "1.9.5"
+        data["version"] == "1.9.6-beta.1"
         and len(data["events"]) == 2
         and not data["tasks"]
         and engine.vault is None
@@ -541,7 +541,7 @@ def test_stdio_round_trip_and_clean_exit_use_temporary_data(tmp_path):
     )
     assert result.returncode == 0, result.stderr
     messages = [json.loads(line) for line in result.stdout.splitlines()]
-    assert next(r for r in messages if r.get("id") == 1)["result"]["version"] == "1.9.5"
+    assert next(r for r in messages if r.get("id") == 1)["result"]["version"] == "1.9.6-beta.1"
 
 
 def test_quit_exits_cleanly_while_host_keeps_stdin_open(tmp_path):
@@ -778,3 +778,16 @@ def test_vesper_deletion_checks_the_last_shared_revision(engine):
     assert key not in send(updated["revision"], None)["records"]["event"]
     stale_edit = send(updated["revision"], original)
     assert stale_edit["conflicts"] == ["event/" + key] and key not in stale_edit["records"]["event"]
+
+
+def test_autosave_interval_is_saved_and_validated(engine):
+    assert engine.bootstrap()["preferences"]["autosave_minutes"] == 5
+    engine.dispatch("preferences.save", {"autosave_minutes": 3})
+    assert read_settings(engine.settings_path)["autosave_minutes"] == 3
+    assert engine.bootstrap()["preferences"]["autosave_minutes"] == 3
+    for invalid in (True, -1, 6, "5", None):
+        with pytest.raises(ValueError, match="자동 저장"):
+            engine.dispatch("preferences.save", {"autosave_minutes": invalid})
+    assert engine.bootstrap()["preferences"]["autosave_minutes"] == 3
+    engine.dispatch("preferences.save", {"autosave_minutes": 0})
+    assert read_settings(engine.settings_path)["autosave_minutes"] == 0

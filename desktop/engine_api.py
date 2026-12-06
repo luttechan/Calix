@@ -129,13 +129,14 @@ class EngineAPI:
         palette = self.settings.get("theme_palettes", {}).get(theme, {})
         if state["locked"]:
             return dict(
-                version="1.9.5", events=[], hiddenEvents=[], courses=[], types=[], sessions=[],
+                version="1.9.6-beta.1", events=[], hiddenEvents=[], courses=[], types=[], sessions=[],
                 timetableTerms=[], mainTerm="", timetableConfigured=False,
                 sections=[], statuses=[], tasks=[], offDays=[], journals=[],
                 holidays={}, specialDates={}, lastSync="", syncSummary="",
                 security=state,
                 preferences=dict(theme=theme, theme_palette=palette, glass=True,
                                  reduce_motion=self.settings.get("reduce_motion", False),
+                                 autosave_minutes=self.settings.get("autosave_minutes", 5),
                                  reminders=self.settings.get("reminders", {}), nickname=self.settings.get("nickname", ""), greeting="{닉네임}님, 오셨군요!",
                                  onboarding_complete=True, attendance_visible=False, attendance_sync=False,
                                  developer_mode=False, font_mode=self.settings.get("font_mode", "pretendard"),
@@ -149,7 +150,7 @@ class EngineAPI:
         semesters = self.store.timetable_config()
         year = datetime.now(KST).year
         return dict(
-            version="1.9.5",
+            version="1.9.6-beta.1",
             events=[
                 dict(asdict(e), source_completed=e.completed, completed=e.effectively_completed)
                 for e in events
@@ -184,6 +185,7 @@ class EngineAPI:
                         ("anki_sync", False),
                         ("glass", True),
                         ("reduce_motion", False),
+                        ("autosave_minutes", 5),
                         ("developer_mode", False),
                         ("beta_updates", False),
                         ("font_mode", "pretendard"),
@@ -748,6 +750,11 @@ class EngineAPI:
             self.settings["theme_palettes"] = palettes
             return palette
         if method == "preferences.save":
+            from learning_calendar.preferences import AUTOSAVE_MINUTES
+
+            autosave_minutes = p.get("autosave_minutes", self.settings.get("autosave_minutes", 5))
+            if type(autosave_minutes) is not int or autosave_minutes not in AUTOSAVE_MINUTES:
+                raise ValueError("자동 저장 주기를 확인하세요.")
             developer_mode = p.get(
                 "developer_mode", self.settings.get("developer_mode", False)
             )
@@ -794,6 +801,7 @@ class EngineAPI:
                 theme=theme,
                 glass=glass,
                 reduce_motion=reduce_motion,
+                autosave_minutes=autosave_minutes,
                 font_mode=mode,
                 language=language,
                 date_era=date_era,

@@ -20,6 +20,7 @@ type Snapshot = {
   alertOnly: boolean;
   countUp: boolean;
   speech?: string;
+  studyLabel?: "pomodoro" | "personal" | "task";
   napping?: boolean;
   napSeconds?: number;
   napTickAt?: number | null;
@@ -33,8 +34,10 @@ const phase = document.querySelector<HTMLElement>("#phase")!;
 const nap = document.querySelector<HTMLElement>("#nap")!;
 const clock = document.querySelector<HTMLElement>("#clock")!;
 const toggle = document.querySelector<HTMLButtonElement>("#toggle")!;
+const rest = document.querySelector<HTMLButtonElement>("#rest")!;
 const dismiss = document.querySelector<HTMLButtonElement>("#dismiss")!;
 const icon = (path: string) => '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + path + '"/></svg>';
+const moonIcon = icon("M20.8 15.1A9 9 0 0 1 8.9 3.2 9 9 0 1 0 20.8 15.1Z");
 const closeIcon = icon("m18 6-12 12M6 6l12 12");
 const pauseIcon = icon("M9 5v14m6-14v14");
 const playIcon = icon("m8 5 11 7-11 7V5z");
@@ -83,23 +86,35 @@ function render(value: Snapshot) {
   speech.hidden = !message;
   card.toggleAttribute("data-alert", value.notice);
   toggle.hidden = value.alertOnly;
+  rest.hidden = value.alertOnly;
+  rest.setAttribute("aria-pressed", String(Boolean(value.napping)));
+  rest.title = t(value.napping ? "휴식 끝내기" : "잠시 휴식");
+  rest.setAttribute("aria-label", rest.title);
+  rest.innerHTML = moonIcon;
   setLanguage(value.language);
-  phase.textContent = value.countUp ? t("자유 집중") : value.phase === "break" ? t("휴식") : t("뽀모도로");
-  const action = value.napping ? t("낮잠 끝내기") : value.running ? t("일시정지") : t("계속");
+  phase.textContent = t(value.phase === "break" ? "휴식"
+    : value.studyLabel === "task" ? "과제" : value.countUp ? "개인 학습" : "뽀모도로");
+  const action = value.running ? t("일시정지") : t("계속");
   toggle.title = action;
   toggle.setAttribute("aria-label", action);
   toggle.innerHTML = value.running ? pauseIcon : playIcon;
-  toggle.disabled = false;
+  toggle.disabled = Boolean(value.napping);
   dismiss.title = t("닫기");
   dismiss.setAttribute("aria-label", dismiss.title);
   dismiss.innerHTML = closeIcon;
   paintClock();
 }
 toggle.onclick = () => {
-  if (!snapshot) return;
+  if (!snapshot || snapshot.napping) return;
   toggle.disabled = true;
-  void invoke("focus_widget_action", { action: snapshot.napping ? "nap_end" : snapshot.running ? "pause" : "start" })
-    .finally(() => { toggle.disabled = false; }).catch(() => {});
+  void invoke("focus_widget_action", { action: snapshot.running ? "pause" : "start" })
+    .finally(() => { toggle.disabled = Boolean(snapshot?.napping); }).catch(() => {});
+};
+rest.onclick = () => {
+  if (!snapshot || rest.disabled) return;
+  rest.disabled = true;
+  void invoke("focus_widget_action", { action: snapshot.napping ? "nap_end" : "nap_start" })
+    .finally(() => { rest.disabled = false; }).catch(() => {});
 };
 const close = () => void invoke("focus_widget_action", { action: "hide" }).catch(() => {});
 dismiss.onclick = close;

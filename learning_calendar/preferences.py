@@ -91,6 +91,9 @@ def prepare_credentials():
     _credential_backend_ready = True
 
 
+AUTOSAVE_MINUTES = (0, 1, 3, 5, 10, 15)
+
+
 def read_settings(path: str | Path) -> dict:
     from .reminders import DEFAULTS, validate as validate_reminders
 
@@ -108,6 +111,7 @@ def read_settings(path: str | Path) -> dict:
         "notifications": False,
         "glass": True,
         "reduce_motion": False,
+        "autosave_minutes": 5,
         "developer_mode": False,
         "developer_acknowledged": False,
         "beta_updates": False,
@@ -132,6 +136,9 @@ def read_settings(path: str | Path) -> dict:
                 defaults["reminders"] = reminders
             except (ValueError, TypeError):
                 pass
+            minutes = settings.get("autosave_minutes")
+            if type(minutes) is int and minutes in AUTOSAVE_MINUTES:
+                defaults["autosave_minutes"] = minutes
             for key in ("window_width", "window_height"):
                 value = settings.get(key)
                 if type(value) is int and 240 <= value <= 16384:
@@ -234,6 +241,7 @@ def write_settings(path: str | Path, settings: dict):
             "anki_sync",
             "glass",
             "reduce_motion",
+            "autosave_minutes",
             "developer_mode",
             "developer_acknowledged",
             "beta_updates",

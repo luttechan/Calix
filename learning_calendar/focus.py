@@ -95,6 +95,7 @@ class FocusClock:
         self.session_locked = session_locked
         self.running = False
         self.mode = "pomodoro"
+        self.preset = "pomodoro"
         self.phase = "focus"
         self.round = 0
         self.work, self.short, self.long = 25 * 60, 5 * 60, 15 * 60
@@ -115,6 +116,8 @@ class FocusClock:
                 for k in ("work", "short", "long")
             ):
                 self.mode = config["mode"]
+                if self.mode == "free":
+                    self.preset = "task" if config.get("preset") == "task" else "personal"
                 self.work, self.short, self.long = (
                     config[k] * 60 for k in ("work", "short", "long")
                 )
@@ -198,6 +201,7 @@ class FocusClock:
             nap_elapsed_ms=int(self.nap_elapsed * 1000),
             session_id=self.key,
             mode=self.mode,
+            preset=self.preset,
             phase=self.phase,
             round=self.round,
             elapsed=int(self.elapsed),
@@ -297,12 +301,13 @@ class FocusClock:
                 raise ValueError("학습 항목을 확인하세요.")
             self.activity, self.review = activity.strip(), review
             self.mode = p["mode"]
+            self.preset = "pomodoro" if self.mode == "pomodoro" else "task" if p.get("preset") == "task" else "personal"
             self.work, self.short, self.long = (
                 p[k] * 60 for k in ("work", "short", "long")
             )
             self.store().set_meta(
                 "focus_config",
-                json.dumps({k: p[k] for k in ("mode", "work", "short", "long")}),
+                json.dumps({**{k: p[k] for k in ("mode", "work", "short", "long")}, "preset": self.preset}),
             )
         elif action in ("reset", "next"):
             self.running = False

@@ -13,7 +13,7 @@ import { NumberField } from "./NumberField";
 import { AnkiReview } from "./AnkiReview";
 import { AnvStatus } from "./AnvStatus";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
-import { Backpack, CalendarDays, Check, ChevronLeft, ChevronRight, Coffee, Droplet, Frame, Heart, Maximize2, Moon, Pin, Pause, Play, Plus, RotateCcw, Settings, SkipForward, Star, Target, Timer, Trophy, X } from "lucide-react";
+import { Backpack, BookOpen, CalendarDays, Check, ClipboardList, ChevronLeft, ChevronRight, Coffee, Droplet, Frame, Heart, Maximize2, Moon, Pin, Pause, Play, Plus, RotateCcw, Settings, SkipForward, Star, Target, Timer, Trophy, X } from "lucide-react";
 import { rpc, subscribe } from "./bridge";
 import { Modal, useCalix } from "./App";
 import { dateKey } from "./dates";
@@ -637,7 +637,7 @@ function NapButton({ state }: { state: FocusState }) {
   return <button type="button" className={state.napping ? "primary" : undefined}
     aria-pressed={Boolean(state.napping)}
     onClick={() => void command(state.napping ? "nap_end" : "nap_start").catch(error => notify(String(error), true))}>
-    <Moon size={16} aria-hidden="true" />{t(state.napping ? "낮잠 끝내기" : "잠깐 낮잠")}
+    <Moon size={16} aria-hidden="true" />{t(state.napping ? "휴식 끝내기" : "잠시 휴식")}
   </button>;
 }
 
@@ -879,7 +879,8 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
       if (action === "hide") {
         setFloatTimer(false);
         setDismissedWhileMinimized(true);
-      } else if (action === "nap_end" && current?.napping) {
+      } else if ((action === "nap_end" && current?.napping)
+        || (action === "nap_start" && current && !current.napping && !current.finished)) {
         void command(action).catch(error => notify(String(error), true));
       } else if (current && !current.finished
         && ((action === "pause" && current.running) || (action === "start" && !current.running && (current.elapsed_ms ?? current.elapsed * 1000) > 0))) {
@@ -905,6 +906,7 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
       notice: showAlarm,
       alertOnly: !widgetVisible,
       countUp: sample.mode === "free",
+      studyLabel: sample.preset === "task" ? "task" : sample.mode === "free" ? "personal" : "pomodoro",
       napping: Boolean(sample.napping),
       napSeconds: napSeconds(sample, since),
       napTickAt: sample.napping ? Date.now() + Math.ceil(1000 - ((sample.nap_elapsed_ms ?? 0) + since) % 1000) : null,
@@ -954,8 +956,8 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
               {state.phase === "break"
                 ? t("휴식")
                 : state.mode === "free"
-                  ? t("자유 집중")
-                  : "POMODORO"}
+                  ? t(state.preset === "task" ? "과제" : "개인 학습")
+                  : t("뽀모도로")}
             </span>
           </div>
           <div className="dock-clock">
@@ -1112,6 +1114,15 @@ export function FocusGrowthRecords() {
     <div><dt>{t("공부한 날")}</dt><dd>{t("{0}일", [data.achievements.scenery_days])}</dd></div>
   </dl>;
 }
+function StudyProgress({ value, target, label, remaining }: {
+  value: number; target: number; label: string; remaining?: string;
+}) {
+  return <div className="study-progress">
+    {remaining && <div className="study-progress-label"><span>{label}</span><small>{remaining}</small></div>}
+    <progress value={Math.min(value, target)} max={target} aria-label={label} />
+  </div>;
+}
+
 export function OrchardPage() {
   useLanguage();
   const { notify } = useCalix();
@@ -1199,44 +1210,49 @@ export function OrchardPage() {
       </section>
       {achievements && <section className="glass focus-achievements orchard-rewards">
         <h2><Trophy size={17} aria-hidden="true" />{t("해금 진행")}</h2>
-        <dl>
-          <div>
-            <dt>{t("집중 배경")}</dt>
-            <dd>{nextScene ? t(nextScene.name) : t("모두 해금")}</dd>
-            <small>{t("공부한 날 {0}일", [sceneryDays])}{nextScene && ` / ${t("{0}일", [nextScene.days])}`}</small>
-          </div>
-          <div>
-            <dt>{t("성장 카드")}</dt>
-            <dd>{nextHyper?.name ?? t("모두 해금")}</dd>
-            <small>{t("하루 4시간 집중 {0}일", [hyperDays])}{nextHyper && ` / ${t("{0}일", [nextHyper.days])}`}</small>
-          </div>
-        </dl>
+        <div className="study-progress-stack">
+          <StudyProgress label={t("과수원 배경")} value={sceneryDays} target={nextScene?.days ?? 365}
+            remaining={nextScene ? t("{0}까지 {1}일 남음", [t(nextScene.name), nextScene.days - sceneryDays]) : t("모두 해금")} />
+          <StudyProgress label={t("성장 카드")} value={hyperDays} target={nextHyper?.days ?? 300}
+            remaining={nextHyper ? t("{0}까지 {1}일 남음", [nextHyper.name, nextHyper.days - hyperDays]) : t("모두 해금")} />
+        </div>
       </section>}
     </div>
     {oath && <section className="glass focus-achievements orchard-oath">
-      <h2><Trophy size={17} aria-hidden="true" />{t("성배의 두 번째 서약")}{oath.preview && <small>Growth Tester</small>}</h2>
-      <p>{t("누적 집중")} <strong>{goalTime(oath.seconds)}</strong></p>
+      <header className="orchard-oath-header">
+        <h2><Trophy size={17} aria-hidden="true" />{t("성배의 두 번째 서약")}</h2>
+        {oath.rank === 3 && <button type="button" onClick={() => setOathEnding(true)}>{t("서약 엔딩 보기")}</button>}
+      </header>
       <ol>
         {oath.trials.map((trial, index) => <li key={trial.hours} data-unlocked={trial.unlocked}>
-          <strong><Star size={14} aria-hidden="true" />{t(oathScenes[index].name)}</strong>
-          <span>{goalTime(trial.hours * 3600)} + {hyperRewards[index].name}</span>
-          <progress max={trial.hours * 3600} value={Math.min(oath.seconds, trial.hours * 3600)} aria-label={t(oathScenes[index].name)} />
-          <small>{trial.unlocked ? t("해금됨") : t("하루 4시간 집중 {0}일", [oath.hyper_days]) + ` / ${t("{0}일", [trial.days])}`}</small>
+          <header><strong><Star size={15} aria-hidden="true" />{t(oathScenes[index].name)}</strong>
+            {trial.unlocked && <Check size={16} aria-label={t("해금됨")} />}</header>
+          <StudyProgress label={t("누적 집중")} value={oath.seconds} target={trial.hours * 3600}
+            remaining={oath.seconds >= trial.hours * 3600 ? t("달성") : t("달성까지 {0} 남음", [goalTime(trial.hours * 3600 - oath.seconds)])} />
+          <StudyProgress label={hyperRewards[index].name} value={oath.hyper_days} target={trial.days}
+            remaining={oath.hyper_days >= trial.days ? t("달성") : t("{0}까지 {1}일 남음", [hyperRewards[index].name, trial.days - oath.hyper_days])} />
         </li>)}
       </ol>
-      {oath.rank === 3 && <button type="button" onClick={() => setOathEnding(true)}>{t("서약 엔딩 보기")}</button>}
     </section>}
     {oathEnding && createPortal(<CalixEnding oath onClose={() => setOathEnding(false)} />, document.body)}
   </section>;
 }
+
+const studyPresets = [
+  { id: "pomodoro", label: "뽀모도로", icon: Timer },
+  { id: "personal", label: "개인 학습", icon: BookOpen },
+  { id: "task", label: "과제", icon: ClipboardList },
+] as const;
+type StudyPreset = typeof studyPresets[number]["id"];
 
 export function StudyPage() {
   useLanguage();
   const { data, notify } = useCalix(),
     state = useFocus();
   const floating = useFloatTimer();
-  const [mode, setMode] = useState("pomodoro"),
-    [work, setWork] = useState(25),
+  const [preset, setPreset] = useState<StudyPreset>("pomodoro");
+  const mode = preset === "pomodoro" ? "pomodoro" : "free";
+  const [work, setWork] = useState(25),
     [short, setShort] = useState(5),
     [long, setLong] = useState(15),
     [totals, setTotals] = useState<{ day: string; seconds: number }[]>(() => peekMenuRead("focus.totals") ?? []),
@@ -1259,6 +1275,7 @@ export function StudyPage() {
   const [goalStatus, setGoalStatus] = useState<GoalState>();
   const goalSaving = useRef(false);
   const [savingGoal, setSavingGoal] = useState(false);
+  const [editingGoal, setEditingGoal] = useState(false);
   useEffect(() => {
     let live = true;
     let initial: DailyGoal | undefined;
@@ -1304,6 +1321,7 @@ export function StudyPage() {
         setGoalUnit(result.goal.unit);
       }
       window.dispatchEvent(new Event("calix:focus-rewards-changed"));
+      setEditingGoal(false);
     } catch (error) {
       notify(String(error), true);
       void rpc<GoalState>("focus.goal.read").then(setGoalStatus).catch(() => {});
@@ -1319,12 +1337,12 @@ export function StudyPage() {
   const comments = state?.comments ?? DEFAULT_FOCUS_COMMENTS;
   useEffect(() => {
     if (state) {
-      setMode(state.mode);
+      setPreset(state.preset ?? (state.mode === "pomodoro" ? "pomodoro" : "personal"));
       setWork(state.work);
       setShort(state.short);
       setLong(state.long);
     }
-  }, [state?.mode, state?.work, state?.short, state?.long]);
+  }, [state?.mode, state?.preset, state?.work, state?.short, state?.long]);
   useEffect(() => {
     let alive = true;
     const load = () =>
@@ -1401,12 +1419,13 @@ export function StudyPage() {
   const canvasCourse = data.courses.find(course => subject === `course:${course.id}`);
   const customSubject = customSubjects.find(name => subject === `custom:${name}`);
   const subjectName = canvasCourse?.name ?? customSubject ?? "";
-  const courseEvents = canvasCourse ? data.events.filter(event => !event.completed && event.course_id === canvasCourse.id &&
-    (event.kind === "assignment" || event.kind === "movie")) : [];
-  const activityName = category === "task" ? courseEvents.find(event => event.key === target)?.title ?? "" : activity.trim();
-  const activeTitle = category === "subject" ? subjectName :
-    [subjectName, ...category === "review" ? [t("복습")] : category === "exam" ? [t("시험")] : [], activityName].join(", ");
-  const canStart = !!subjectName && (category === "subject" || !!activityName);
+  const assignments = data.events.filter(event => !event.completed && event.kind === "assignment");
+  const chosenTask = assignments.find(event => event.key === target);
+  const activityName = activity.trim();
+  const activeTitle = preset === "task" ? [chosenTask?.course_name, chosenTask?.title].filter(Boolean).join(", ")
+    : category === "subject" ? subjectName || t("개인 학습")
+    : [subjectName, category === "review" ? t("복습") : category === "exam" ? t("시험") : "", activityName].filter(Boolean).join(", ");
+  const canStart = preset === "task" ? Boolean(chosenTask) : category === "subject" ? true : Boolean(activityName);
   const selectSubject = (value: string) => {
     setSubject(value);
     setTarget("");
@@ -1436,13 +1455,17 @@ export function StudyPage() {
         </div>
       </PageHeading>
       <section className="glass focus-goal" data-complete={goalReached}>
-        <div className="focus-goal-body">
-          <div className="focus-goal-title">{goalReached ? <Check size={20} /> : <Target size={20} />}
-            <h2>{t(goalReached ? "오늘 목표 달성" : "오늘의 집중 목표")}</h2>
-          </div>
-          <progress max={goalSeconds} value={Math.min(todaySeconds, goalSeconds)} aria-label={t("오늘의 집중 목표")} />
-          <small>{goalTime(Math.min(todaySeconds, goalSeconds))} / {goalTime(goalSeconds)}</small>
-        </div>
+        <header className="focus-goal-header">
+          <h2>{goalReached ? <Check size={18} /> : <Target size={18} />}{t(goalReached ? "오늘 목표 달성" : "오늘의 집중 목표")}</h2>
+          <button type="button" className="icon-button focus-tooltip" data-tooltip={t("목표 변경")} aria-label={t("목표 변경")}
+            disabled={!goalStatus} onClick={() => { setGoalDraft(String(goal.amount)); setGoalUnit(goal.unit); setEditingGoal(true); }}>
+            <Settings size={17} aria-hidden="true" />
+          </button>
+        </header>
+        <StudyProgress label={goalTime(Math.min(todaySeconds, goalSeconds)) + " / " + goalTime(goalSeconds)}
+          remaining={goalReached ? t("달성") : t("달성까지 {0} 남음", [goalTime(untilGoal)])} value={todaySeconds} target={goalSeconds} />
+      </section>
+      {editingGoal && <Modal title={t("목표 변경")} onClose={() => { if (!savingGoal) setEditingGoal(false); }}>
         <form className="focus-goal-actions" onSubmit={event => { event.preventDefault(); void saveGoal(); }}>
           <label htmlFor="focus-goal-amount">{t("목표 시간")}</label>
           <div className="focus-goal-fields">
@@ -1457,13 +1480,15 @@ export function StudyPage() {
                 {goalUnitFormat(unit, "long").formatToParts(2).find(part => part.type === "unit")?.value}
               </option>)}
             </select>
-            <button type="submit" disabled={!goalStatus || !validGoal || savingGoal || (draftAmount === goal.amount && goalUnit === goal.unit)}>
+          </div>
+          <div className="focus-goal-footer">
+            {goalStatus?.goal && <small>{t("오늘 무료 변경 {0}회 남음", [goalStatus.free])}</small>}
+            <button type="submit" className="primary" disabled={!goalStatus || !validGoal || savingGoal || (draftAmount === goal.amount && goalUnit === goal.unit)}>
               {paidGoalChange ? t("저장 · {0}P 차감", [goalStatus?.fee ?? 2]) : t("저장")}
             </button>
           </div>
-          {goalStatus?.goal && <small className="focus-goal-quota">{t("오늘 무료 변경 {0}회 남음", [goalStatus.free])}</small>}
         </form>
-      </section>
+      </Modal>}
       <div className="study-columns">
         <section className="glass focus-card">
           <header className="focus-timer-heading">
@@ -1476,19 +1501,12 @@ export function StudyPage() {
                 onClick={() => setCommentSettings(true)}><Settings size={18} /></button>
             </div>
           </header>
-          <div className="segmented focus-mode" role="group" aria-label={t("집중 타이머")}>
-            <button
-              className={mode === "pomodoro" ? "selected" : undefined}
-              aria-pressed={mode === "pomodoro"}
-              disabled={!!state?.elapsed || state?.running}
-              onClick={() => setMode("pomodoro")}
-            >{t("뽀모도로")}{" "}</button>
-            <button
-              className={mode === "free" ? "selected" : undefined}
-              aria-pressed={mode === "free"}
-              disabled={!!state?.elapsed || state?.running}
-              onClick={() => setMode("free")}
-            >{t("자유 집중")}{" "}</button>
+          <div className="segmented focus-mode study-presets" role="group" aria-label={t("학습 모드")}>
+            {studyPresets.map(({ id, label, icon: Icon }) => <button type="button" key={id}
+              aria-pressed={preset === id} className={preset === id ? "selected" : undefined}
+              disabled={!editingActivity && preset !== id} onClick={() => setPreset(id)}>
+              <Icon size={15} aria-hidden="true" />{t(label)}
+            </button>)}
           </div>
           <div className="focus-readouts"><FocusReadout state={state} editing={editingActivity} mode={mode} work={work} /><NapReadout /></div>
           {mode === "pomodoro" && editingActivity && <div className="focus-cycle" role="group" aria-label={t("뽀모도로 순서")}>
@@ -1512,7 +1530,13 @@ export function StudyPage() {
             <p className="muted">
               {(state.round % 4) + 1}{" "}{t("/ 4 세션")}{" "}</p>
           )}
-          {editingActivity && <div className="focus-activity">
+          {editingActivity && preset === "task" && <label className="study-task-label">{t("과제")}
+            <select value={target} onChange={event => setTarget(event.target.value)} aria-label={t("과제 선택")}>
+              <option value="">{t(assignments.length ? "과제 선택" : "미완료 과제 없음")}</option>
+              {assignments.map(event => <option key={event.key} value={event.key}>{[event.course_name, event.title].filter(Boolean).join(" · ")}</option>)}
+            </select>
+          </label>}
+          {editingActivity && preset !== "task" && <div className="focus-activity">
             <div className="focus-subject">
               <label>{t("과목")}
                 <select aria-label={t("과목 선택")} value={subject} onChange={event => selectSubject(event.target.value)}>
@@ -1530,25 +1554,21 @@ export function StudyPage() {
             {subjectName && <div className="focus-activity-choice">
               <select aria-label={t("학습 항목")} value={category} onChange={event => setCategory(event.target.value)}>
                 <option value="subject">{t("과목만 기록")}</option>
-                {!!courseEvents.length && <option value="task">{t("과제·영상 선택")}</option>}
                 <option value="exam">{t("시험")}</option><option value="review">{t("복습")}</option>
                 <option value="custom">{t("직접 입력")}</option>
               </select>
-              {category === "task" && <select value={target} aria-label={t("일정 선택")} onChange={event => setTarget(event.target.value)}>
-                <option value="">{t("일정 선택")}</option>
-                {courseEvents.map(event => <option key={event.key} value={event.key}>{event.title}</option>)}
-              </select>}
-              {category !== "subject" && category !== "task" && <input value={activity} maxLength={140}
+              {category !== "subject" && <input value={activity} maxLength={140}
                 onChange={event => setActivity(event.target.value)} aria-label={t("학습 항목 이름")} placeholder={t("학습 항목 이름")} />}
             </div>}
           </div>}
           {!editingActivity && state?.activity && <p className="focus-current-activity">{state.activity}</p>}
+          <div className="study-timer-buttons">
           {(!state || (!state.running && !state.napping && !state.elapsed && !state.round)) && (
             <button
               className="primary"
               disabled={!canStart || state?.running || !!state?.elapsed}
               onClick={() =>
-                void command("configure", { mode, work, short, long, activity: [...activeTitle].slice(0, 160).join(""), review: category === "review" })
+                void command("configure", { mode, preset, work, short, long, activity: [...activeTitle].slice(0, 160).join(""), review: preset !== "task" && category === "review" })
                   .then(() => command("start"))
                   .catch((e) => notify(String(e), true))
               }
@@ -1559,6 +1579,7 @@ export function StudyPage() {
             <Controls state={state} />
           )}
           {state && !state.napping && <NapButton state={state} />}
+          </div>
         </section>
         <aside className="focus-side">
           <section className="glass focus-achievements focus-weekly">
@@ -1566,7 +1587,8 @@ export function StudyPage() {
               <h2><Target size={17} aria-hidden="true" />{t("주간 목표")}</h2>
               <strong>{t("{0}일", [studyDays])} / 7</strong>
             </div>
-            <p>{t("하루 10분 집중 기준")}</p>
+            <StudyProgress label={t("하루 10분 집중 기준")} value={studyDays} target={7}
+              remaining={studyDays >= 7 ? t("달성") : t("{0}까지 {1}일 남음", [t("주간 목표"), 7 - studyDays])} />
             <ol className="focus-weekly-days">
               {weekDays.map(({ day, seconds }) => <li key={day} data-today={day === dateKey()} data-complete={seconds >= 600}>
                 <time dateTime={day}>{formatDay(day)}</time>

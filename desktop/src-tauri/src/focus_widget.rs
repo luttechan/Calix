@@ -3,7 +3,7 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, Webview, WebviewUrl, WebviewWindowBuilder};
 
 pub const WINDOW: &str = "focus-widget";
-const WIDTH: f64 = 268.0;
+const WIDTH: f64 = 306.0;
 const HEIGHT: f64 = 202.0;
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -23,6 +23,8 @@ pub struct FocusSnapshot {
     #[serde(default)]
     pub speech: String,
     #[serde(default)]
+    pub study_label: Option<StudyLabel>,
+    #[serde(default)]
     pub napping: bool,
     #[serde(default)]
     pub nap_seconds: u32,
@@ -33,6 +35,10 @@ pub struct FocusSnapshot {
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Phase { Focus, Break }
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StudyLabel { Pomodoro, Personal, Task }
 
 #[derive(Default)]
 pub struct FocusWidget {
@@ -134,7 +140,7 @@ pub async fn focus_widget_action(app: AppHandle, webview: Webview, action: Strin
         } else { Ok(()) };
     }
     match (action.as_str(), current.running) {
-        ("pause", true) | ("start", false) => app.emit_to("main", "focus-widget:action", action).map_err(|error| error.to_string()),
+        ("pause", true) | ("start", false) | ("nap_start", _) => app.emit_to("main", "focus-widget:action", action).map_err(|error| error.to_string()),
         _ => Ok(()),
     }
 }
@@ -142,14 +148,14 @@ pub async fn focus_widget_action(app: AppHandle, webview: Webview, action: Strin
 pub async fn self_check(app: AppHandle) -> Result<(), String> {
     use std::time::{Duration, Instant};
     update_safely(app.clone(), Some(FocusSnapshot {
-        seconds: 17, next_tick_at: None, running: false, phase: Phase::Focus, language: "ko".into(), tier: 19, grape: false, notice: false, alert_only: false, count_up: false, speech: "계속 집중".into(), napping: false, nap_seconds: 0, nap_tick_at: None,
+        seconds: 17, next_tick_at: None, running: false, phase: Phase::Focus, language: "ko".into(), tier: 19, grape: false, notice: false, alert_only: false, count_up: false, speech: "계속 집중".into(), study_label: Some(StudyLabel::Pomodoro), napping: false, nap_seconds: 0, nap_tick_at: None,
     })).await?;
     let window = app.get_webview_window(WINDOW).ok_or("FOCUS_WIDGET_WINDOW_MISSING")?;
     let result = async {
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
             let shown = window.is_visible().map_err(|error| error.to_string())?;
-            let clock = crate::campus::evaluate(&window, "document.querySelector('#clock')?.textContent === '00:17' && document.querySelector('#speech')?.textContent === '계속 집중' && document.querySelector('#speech').getBoundingClientRect().bottom + 5 <= document.querySelector('.focus-study-sprite').getBoundingClientRect().top && Boolean(document.querySelector('.focus-study-sprite canvas')?.getContext('2d').getImageData(0,0,40,32).data.some((byte,index)=>index%4===3&&byte>0))".into()).await?;
+            let clock = crate::campus::evaluate(&window, "document.querySelector('#clock')?.textContent === '00:17' && !document.querySelector('#rest')?.hidden && document.querySelector('#speech')?.textContent === '계속 집중' && document.querySelector('#speech').getBoundingClientRect().bottom + 5 <= document.querySelector('.focus-study-sprite').getBoundingClientRect().top && Boolean(document.querySelector('.focus-study-sprite canvas')?.getContext('2d').getImageData(0,0,40,32).data.some((byte,index)=>index%4===3&&byte>0))".into()).await?;
             if shown && clock == true {
                 #[cfg(windows)]
                 {

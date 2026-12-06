@@ -1,10 +1,11 @@
 import { paintPixelTile } from "./PixelScene";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type CSSProperties } from "react";
 import launchCampus from "./assets/orchard-launch-campus.png";
 import starlight from "./assets/orchard-starlight.png";
 import outdoors from "./assets/orchard-scenery-outdoors.png";
 import campus from "./assets/orchard-scenery-campus.png";
 import oath from "./assets/orchard-scenery-oath.png";
+import { paintSanctuary, type Sanctuary } from "./SanctuaryArt";
 
 export const focusScenes = [
   { id: "orchard", days: 1, name: "과수원", tint: "#498677" },
@@ -30,10 +31,10 @@ export function canEquipScene(scene: Scene, days: number, oathRank: number) {
   return "rank" in scene ? oathRank >= scene.rank : days >= scene.days;
 }
 
-const art: Record<FocusScene, readonly [string, number]> = {
+const art: Record<Exclude<FocusScene, Sanctuary>, readonly [string, number]> = {
   orchard: [outdoors, 0], city: [starlight, 0], commute: [outdoors, 2], river: [outdoors, 3],
   exam: [campus, 0], overlook: [campus, 1], library: [campus, 2], lastclass: [campus, 3],
-  temple: [oath, 0], sealedArchive: [oath, 1], starHall: [oath, 2], eternalTemple: [oath, 3],
+  starHall: [oath, 2],
 };
 
 // Stable sky coordinates keep the same constellations across inventory and game views.
@@ -65,11 +66,35 @@ function drawCityStars(canvas: HTMLCanvasElement) {
   ctx.restore();
 }
 
+const sceneMotion = {
+  orchard: "pollen", city: "stars", commute: "rain", river: "ripples",
+  exam: "dust", overlook: "wind", library: "dust", lastclass: "dust",
+  temple: "embers", sealedArchive: "embers", starHall: "stars", eternalTemple: "embers",
+} as const;
+
+function SceneAmbience({ scene }: { scene?: FocusScene }) {
+  const motion = scene ? sceneMotion[scene] : "wind";
+  const count = motion === "rain" ? 32 : 12;
+  return <span className="focus-scene-ambience" data-motion={motion} aria-hidden="true">
+    {Array.from({length: count}, (_, index) => <i key={index} style={{
+      "--scene-x": `${(index * 67 + 3) % 101}%`,
+      "--scene-y": `${motion === "ripples" ? 58 + (index * 23) % 42 : (index * 31 + 7) % (motion === "stars" ? 45 : 100)}%`,
+      "--scene-size": `${2 + index % 3}px`,
+      "--scene-delay": `-${index * .68}s`,
+      "--scene-duration": `${motion === "rain" ? .65 + (index % 6) * .12 : 4.2 + (index % 6) * 1.38}s`,
+    } as CSSProperties} />)}
+  </span>;
+}
+
 export function FocusScenery({ scene }: { scene?: FocusScene }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const frame = canvas.current;
     if (!frame) return;
+    if (scene === "temple" || scene === "sealedArchive" || scene === "eternalTemple") {
+      paintSanctuary(frame, scene);
+      return;
+    }
     const [source, tile] = scene ? art[scene] : [launchCampus, 0] as const;
     const image = new Image();
     image.onload = () => {
@@ -80,6 +105,7 @@ export function FocusScenery({ scene }: { scene?: FocusScene }) {
     return () => { image.onload = null; };
   }, [scene]);
   return <><canvas key={scene} ref={canvas} width={256} height={144} className="focus-scene-canvas" aria-hidden="true" />
+    <SceneAmbience scene={scene} />
     {scene === "city" && <svg className="city-evening" viewBox="0 0 1672 941" preserveAspectRatio="xMidYMid slice" aria-hidden="true" shapeRendering="crispEdges">
       {[[438,505],[463,546],[633,498],[673,534],[762,423],[788,446],[806,496],[771,541],[920,466],[954,489],[971,532],[1124,516],[1278,475],[1380,554],[541,571],[1019,563],[867,589],[598,578]].map(([x,y],i) =>
         <rect key={x} x={x} y={y} width={i%3 ? 7 : 12} height="5" fill={i%4 ? "#ffe3a0" : "#d6fbff"}

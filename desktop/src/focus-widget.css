@@ -7,7 +7,7 @@ main {
   isolation: isolate;
   height: 100dvh;
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) 36px 32px;
+  grid-template-columns: 24px minmax(0, 1fr) 36px 36px 32px;
   grid-template-rows: 58px 64px minmax(0, 1fr);
   align-items: center;
   gap: 0 9px;
@@ -53,7 +53,10 @@ main > .focus-study-sprite {
 main > .app-mark { grid-area: 3 / 1; }
 main > .readout { grid-area: 3 / 2; }
 main > #toggle { grid-area: 3 / 3; }
-main > #dismiss { grid-area: 3 / 4; }
+main > #rest { grid-area: 3 / 4; }
+main > #dismiss { grid-area: 3 / 5; }
+#rest { background: #1b2e43; }
+#rest[aria-pressed="true"] { color: #15182b; background: #bfb6ee; }
 button[hidden] { display: none; }
 #speech {
   position: relative;

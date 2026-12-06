@@ -106,12 +106,13 @@ type ContextValue = {
   mutate: (
     method: string,
     params?: Record<string, unknown>,
-    options?: { inlineError?: boolean },
+    options?: { inlineError?: boolean; quiet?: boolean },
   ) => Promise<unknown>;
   notify: (message: string, error?: boolean) => void;
   soundError: () => void;
   openEvent: (key: string) => void;
   leave: RefObject<(() => Promise<void>) | null>;
+  autosaves: Set<() => Promise<void>>;
   draft: RefObject<(() => Promise<void>) | null>;
   requestInstall: () => void;
   requestRestart: () => void;
@@ -122,6 +123,18 @@ const Context = createContext<ContextValue | null>(null);
 export function useCalix() {
   return useContext(Context)!;
 }
+export function useAutoSave(save: () => Promise<void>, enabled = true) {
+  const { autosaves } = useCalix();
+  const latest = useRef(save);
+  latest.current = save;
+  useEffect(() => {
+    if (!enabled) return;
+    const run = () => latest.current();
+    autosaves.add(run);
+    return () => { autosaves.delete(run); };
+  }, [autosaves, enabled]);
+}
+
 export function Modal({
   title,
   children,
@@ -378,6 +391,47 @@ export function App() {
   const [diaryMigrationDismissed, setDiaryMigrationDismissed] = useState(false);
   const [stateGeneration, setStateGeneration] = useState(0);
   const timetableView = useRef<TimetableViewState | null>(null);
+  const [autosaves] = useState(() => new Set<() => Promise<void>>());
+  const autosaveMinutes = data?.preferences.autosave_minutes ?? 5;
+  const canAutosave = Boolean(data && !data.security?.locked);
+  useEffect(() => {
+    if (!canAutosave || !autosaveMinutes) return;
+    let active = true, working = false, lastInput = -Infinity;
+    let compositionTarget: EventTarget | null = null;
+    const changed = () => { lastInput = performance.now(); };
+    const compositionStart = (event: Event) => { compositionTarget = event.target; changed(); };
+    const compositionEnd = () => { compositionTarget = null; changed(); };
+    window.addEventListener("input", changed, true);
+    window.addEventListener("compositionstart", compositionStart, true);
+    window.addEventListener("compositionend", compositionEnd, true);
+    let retry: ReturnType<typeof setTimeout>;
+    const save = async () => {
+      if (!active || working || lockRequest.current || privacyLocked.current || exitLock.current || !autosaves.size) return;
+      if ((compositionTarget instanceof Node && document.activeElement?.contains(compositionTarget))
+          || performance.now() - lastInput < 1800) {
+        clearTimeout(retry);
+        retry = setTimeout(() => { void save(); }, 1800);
+        return;
+      }
+      working = true;
+      try {
+        for (const handler of [...autosaves]) {
+          if (!active || lockRequest.current || privacyLocked.current || exitLock.current) break;
+          if (!autosaves.has(handler)) continue;
+          try { await handler(); } catch { /* Leave the draft available for the next attempt. */ }
+        }
+      } finally { working = false; }
+    };
+    const tick = setInterval(() => { void save(); }, autosaveMinutes * 60000);
+    return () => {
+      active = false;
+      clearInterval(tick);
+      clearTimeout(retry);
+      window.removeEventListener("input", changed, true);
+      window.removeEventListener("compositionstart", compositionStart, true);
+      window.removeEventListener("compositionend", compositionEnd, true);
+    };
+  }, [autosaves, autosaveMinutes, canAutosave]);
   const draft = useRef<(() => Promise<void>) | null>(null),
     leave = useRef<(() => Promise<void>) | null>(null),
     searchRef = useRef<HTMLInputElement>(null),
@@ -442,13 +496,13 @@ export function App() {
     setError("");
   }, []);
   const mutate = useCallback(
-    async (method: string, params: Record<string, unknown> = {}, options?: { inlineError?: boolean }) => {
+    async (method: string, params: Record<string, unknown> = {}, options?: { inlineError?: boolean; quiet?: boolean }) => {
       let result;
       try {
         result = await rpc(method, params);
       } catch (e) {
         if (options?.inlineError) soundError();
-        else notify((e as Error).message, true);
+        else if (!options?.quiet) notify((e as Error).message, true);
         throw e;
       }
       if (method === "data.reset" || method === "backup.restore" || method === "security.setup" ||
@@ -460,7 +514,7 @@ export function App() {
       try {
         await refresh();
       } catch {
-        notify("저장됨 / 목록을 다시 불러오지 못했습니다.", true);
+        if (!options?.quiet) notify("저장됨 / 목록을 다시 불러오지 못했습니다.", true);
       }
       return result;
     },
@@ -790,6 +844,7 @@ export function App() {
             openEvent,
             leave,
             draft,
+            autosaves,
             requestRestart: () => {
               setRestart(true);
               setExit(true);
@@ -812,7 +867,7 @@ export function App() {
             },
           }
         : null,
-    [data, appVersion, mutate, notify, openEvent, soundError],
+    [data, appVersion, mutate, notify, openEvent, soundError, autosaves],
   );
   const locked = data?.security?.locked === true;
   const exitAction = !locked && restart ? "restart" : !locked && install ? "install" : "quit";
@@ -2086,7 +2141,7 @@ function EventDetails({
   const added = data.tasks.some((t) => t.source_key === event.key);
   const pending = useRef<Promise<boolean> | null>(null),
     saveRef = useRef<() => Promise<void>>(async () => {});
-  const save = () => {
+  const save = (quiet = false) => {
     if (pending.current) return pending.current;
     const task = (async () => {
       setSaving(true);
@@ -2098,9 +2153,9 @@ function EventDetails({
           type_id: type ? Number(type) : null,
           ...(event.manual ? { start_at: start ? `${start}T00:00:00+09:00` : null,
             due_at: due ? due + ":00+09:00" : null } : {}),
-        });
+        }, { quiet });
         setDirty(false);
-        notify("저장됨");
+        if (!quiet) notify("저장됨");
         return true;
       } catch {
         return false;
@@ -2114,6 +2169,11 @@ function EventDetails({
     });
     return task;
   };
+  useAutoSave(async () => {
+    if (!dirty || pending.current || remove || marking || !title.trim() ||
+        (start && (!due || due.slice(0, 10) < start))) return;
+    await save(true);
+  });
   saveRef.current = async () => {
     if ((dirty || pending.current) && !(await save()))
       throw new Error("일정을 저장하지 못했습니다.");

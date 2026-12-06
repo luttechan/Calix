@@ -13,7 +13,7 @@ import {
   Trash2,
   Undo2,
 } from "lucide-react";
-import { Modal, useCalix } from "./App";
+import { Modal, useAutoSave, useCalix } from "./App";
 import { rpc } from "./bridge";
 import {
   changeCount,
@@ -334,6 +334,12 @@ export function GradesPage() {
     job.current = task;
     return task;
   };
+  useAutoSave(async () => {
+    const current = latest.current;
+    if (!current || job.current || document.querySelector("dialog[open]") || current.deleted.length ||
+        !changeCount(current) || Object.keys(validateSheet(current)).length) return;
+    await save(true);
+  });
   saveRef.current = save;
   const changeCourses = async (operation: "import" | "reset") => {
     if (job.current || !latest.current) return;

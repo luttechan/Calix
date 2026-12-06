@@ -522,6 +522,7 @@ export function SettingsPage() {
     [restore, setRestore] = useState<string | null>(null),
     [backupPassword, setBackupPassword] = useState(""),
     [fileBusy, setFileBusy] = useState(false),
+    [autosaveSaving, setAutosaveSaving] = useState(false),
     [languageSaving, setLanguageSaving] = useState<Language | null>(null),
     [dateEraSaving, setDateEraSaving] = useState<DateEra | null>(null),
     [ankiSelection, setAnkiSelection] = useState<boolean | null>(null),
@@ -823,6 +824,19 @@ export function SettingsPage() {
             <Download aria-hidden="true" />
             <h2>{t("앱 관리")}</h2>
           </div>
+          <label className="settings-autosave">
+            <span>{t("자동 저장 주기")}</span>
+            <select value={data.preferences.autosave_minutes ?? 5} disabled={autosaveSaving}
+              onChange={event => {
+                const minutes = Number(event.target.value);
+                setAutosaveSaving(true);
+                void mutate("preferences.save", { autosave_minutes: minutes }).catch(() => {}).finally(() => setAutosaveSaving(false));
+              }}>
+              {[0, 1, 3, 5, 10, 15].map(minutes => <option key={minutes} value={minutes}>
+                {minutes ? t("{0}분마다", [minutes]) : t("끄기")}
+              </option>)}
+            </select>
+          </label>
           {[
             ["updates", "업데이트 확인"],
             ["backup", "개인 자료 백업"],

@@ -704,3 +704,5 @@ body:has(.auth-shell),
     min-height: 65px;
   }
 }
+.settings-autosave { display:flex; align-items:center; justify-content:space-between; gap:12px; padding: 9px 0 14px; border-bottom:1px solid var(--line); }
+.settings-autosave select { width:min(10.5rem,58%); min-width:0; }

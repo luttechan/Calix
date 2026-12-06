@@ -20,7 +20,7 @@ import {
   Check,
   BookOpen,
 } from "lucide-react";
-import { Modal, useCalix } from "./App";
+import { Modal, useAutoSave, useCalix } from "./App";
 import { rpc } from "./bridge";
 import { dateKey } from "./dates";
 import { DateField } from "./ChecklistDeadline";
@@ -74,7 +74,7 @@ export function DiaryPage({ active = true }: { active?: boolean }) {
     setDirty(false);
     dirtyRef.current = false;
   };
-  const saveEntry = async () => {
+  const saveEntry = async (quiet: boolean) => {
     if (!editor || !dirtyRef.current) return;
     const value = {
       date,
@@ -87,7 +87,7 @@ export function DiaryPage({ active = true }: { active?: boolean }) {
     };
     setBusy(true);
     try {
-      const key = (await mutate("diary.save", { secret, value, id })) as string;
+      const key = (await mutate("diary.save", { secret, value, id }, { quiet })) as string;
       setId(key);
       setDirty(false);
       dirtyRef.current = false;
@@ -96,9 +96,9 @@ export function DiaryPage({ active = true }: { active?: boolean }) {
       setBusy(false);
     }
   };
-  const save = () => {
+  const save = (quiet = false) => {
     if (saving.current) return saving.current;
-    const task = saveEntry();
+    const task = saveEntry(quiet);
     saving.current = task;
     void task
       .finally(() => {
@@ -110,6 +110,7 @@ export function DiaryPage({ active = true }: { active?: boolean }) {
   useEffect(() => {
     editor?.setEditable(!busy, false);
   }, [editor, busy]);
+  useAutoSave(() => busy || remove ? Promise.resolve() : save(true), active && (!secret || unlocked));
   saveRef.current = save;
   secretRef.current = secret;
   useEffect(() => {

@@ -8,6 +8,7 @@ export type FocusState = {
   napping?: boolean;
   nap_elapsed_ms?: number;
   mode: "pomodoro" | "free";
+  preset?: "pomodoro" | "personal" | "task";
   phase: "focus" | "break";
   round: number;
   elapsed: number;
