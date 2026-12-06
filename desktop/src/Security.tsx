@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { LockKeyhole, ShieldCheck, TriangleAlert, UserRound } from "lucide-react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Modal, useCalix } from "./App";
+import { isFocusRunning } from "./Study";
 import { rpc } from "./bridge";
 import { NumberField } from "./NumberField";
 import { InlineError } from "./InlineError";
@@ -476,10 +477,12 @@ export function SecurityMonitor({ state, beforeLock, refresh }: {
       if (checking) return;
       checking = true;
       try {
+        if (isFocusRunning()) lastActivity = performance.now();
         if (state.policy.main && performance.now() - lastActivity >= Math.max(1000, state.policy.idle_minutes * 60000 - 4000)) {
           await callbacks.current.beforeLock();
           if (!active) return;
-          await rpc("security.lock", { scope: "main" });
+          const result = await rpc<SecurityState>("security.lock", { scope: "main", idle: true });
+          if (!result.locked) lastActivity = performance.now();
         }
         const current = await rpc<SecurityState>("security.state");
         if (current.locked && active) {

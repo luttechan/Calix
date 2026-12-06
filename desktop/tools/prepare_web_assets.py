@@ -13,6 +13,7 @@ def main():
     output = ROOT / "desktop/public/assets"
     fonts = output / "fonts"
     fonts.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(ROOT / "asset/style/growth", fonts / "growth", dirs_exist_ok=True)
     for source, name in [
         ("PretendardVariable.ttf", "CalixVariable.woff2"),
         ("PretendardJPVariable.ttf", "PretendardJPVariable.woff2"),

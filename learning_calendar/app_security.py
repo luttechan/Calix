@@ -66,6 +66,7 @@ class AppSecurity:
         self.root_open = True
         self.scopes = set()
         self.activity = time.monotonic()
+        self.keep_open = lambda: False
         self.failures = 0
         self.retry_at = 0
         if self.path.exists():
@@ -121,7 +122,9 @@ class AppSecurity:
 
     def expired(self):
         if self.material and self.policy["main"] and self.root_open:
-            if time.monotonic() - self.activity >= self.policy["idle_minutes"] * 60:
+            if self.keep_open():
+                self.activity = time.monotonic()
+            elif time.monotonic() - self.activity >= self.policy["idle_minutes"] * 60:
                 self.lock("main")
         return not self.root_open
 

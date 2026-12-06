@@ -36,3 +36,5 @@ pnpm tauri dev
 빌드: `pnpm tauri build`.
 
 Pretendard © 2021 Kil Hyung-jin. [SIL OFL 1.1](../asset/style/Pretendard-OFL.txt).
+
+Growth scenes use Noto Serif KR and Allura. [Noto Serif KR OFL](../asset/style/growth/NotoSerifKR-OFL.txt) · [Allura OFL](../asset/style/growth/Allura-OFL.txt).

@@ -43,6 +43,18 @@ def test_developer_palette_validation_theme_switch_and_reload(engine):
     assert not read_settings(engine.settings_path)["theme_palettes"]
 
 
+def test_idle_app_lock_waits_while_focus_is_running(engine):
+    policy = dict(engine.security.policy, main=True)
+    engine.dispatch("security.setup", {"password": "test-passphrase", "mode": "password", "policy": policy})
+    engine.dispatch("focus.command", {"action": "start"})
+    engine.security.activity -= 3600
+    assert not engine.dispatch("security.state", {})["locked"]
+    assert not engine.dispatch("security.lock", {"scope": "main", "idle": True})["locked"]
+    assert engine.dispatch("focus.state", {})["running"]
+    assert engine.dispatch("security.lock", {"scope": "main"})["locked"]
+    assert not engine.focus.running
+
+
 def test_sync_completion_sound_preferences(engine):
     assert engine.bootstrap()["preferences"]["reminders"]["sync_track"] == "1"
     engine.dispatch("reminders.save", {"sync_track": "10"})
@@ -133,7 +145,7 @@ def test_bootstrap_json_never_loads_qt_widgets_or_private_diary(engine):
     data = engine.dispatch("bootstrap", {})
     json.dumps(data, ensure_ascii=False)
     assert (
-        data["version"] == "1.9.4"
+        data["version"] == "1.9.5-beta.1"
         and len(data["events"]) == 2
         and not data["tasks"]
         and engine.vault is None
@@ -521,7 +533,7 @@ def test_stdio_round_trip_and_clean_exit_use_temporary_data(tmp_path):
     )
     assert result.returncode == 0, result.stderr
     messages = [json.loads(line) for line in result.stdout.splitlines()]
-    assert next(r for r in messages if r.get("id") == 1)["result"]["version"] == "1.9.4"
+    assert next(r for r in messages if r.get("id") == 1)["result"]["version"] == "1.9.5-beta.1"
 
 
 def test_quit_exits_cleanly_while_host_keeps_stdin_open(tmp_path):

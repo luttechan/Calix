@@ -42,7 +42,7 @@ function paintClock() {
   const untilTick = current.nextTickAt === null ? null : current.nextTickAt - Date.now();
   const elapsed = untilTick !== null && untilTick <= 0 ? 1 + Math.floor(-untilTick / 1000) : 0;
   const seconds = current.countUp ? current.seconds + elapsed : Math.max(0, current.seconds - elapsed);
-  clock.textContent = timerText(seconds);
+  clock.textContent = timerText(seconds, true);
   if (untilTick === null || (!current.countUp && seconds <= 0)) return;
   tick = setTimeout(paintClock, untilTick > 0 ? untilTick : 1000 + untilTick % 1000);
 }

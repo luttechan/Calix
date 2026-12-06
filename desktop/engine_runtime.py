@@ -49,6 +49,7 @@ def main():
     )
     from engine_api import EngineAPI
     from engine_transport import StdioInput
+    from engine_windows_session import make_session_lock_check
 
     app = QCoreApplication([])
     app.setApplicationName("Calix")
@@ -65,7 +66,7 @@ def main():
     diagnostics = Diagnostics()
     logging.getLogger().addHandler(diagnostics)
     restore_trace = diagnostics.install_http_trace()
-    api = EngineAPI(folder)
+    api = EngineAPI(folder, session_locked=make_session_lock_check())
     if args.demo:
         if not args.data_dir:
             raise ValueError("Demo requires an isolated data directory")
@@ -126,6 +127,9 @@ def main():
             self.reminder_timer.setInterval(30000)
             self.reminder_timer.timeout.connect(self.check_reminders)
             self.reminder_timer.start()
+            self.focus_timer = QTimer(self)
+            self.focus_timer.setInterval(1000)
+            self.focus_timer.timeout.connect(self.tick_focus)
             self.collection_timer = QTimer(self)
             self.collection_timer.setSingleShot(True)
             self.collection_timer.timeout.connect(
@@ -133,6 +137,15 @@ def main():
                     {"runId": self.collector, "message": "수집 시간이 초과됐습니다."}
                 )
             )
+
+        def tick_focus(self):
+            if not api.focus.running:
+                self.focus_timer.stop()
+                return
+            api.focus.tick()
+            if not api.focus.running:
+                self.focus_timer.stop()
+                self.notify("focus-paused", state=api.focus.state())
 
         def publish_busy(self):
             if self.closing:
@@ -468,6 +481,8 @@ def main():
                     ):
                         raise ValueError("동기화가 끝난 뒤 다시 시도하세요.")
                     result = api.dispatch(method, params)
+                if api.focus.running and not self.focus_timer.isActive():
+                    self.focus_timer.start()
                 response = dict(id=request["id"], result=result)
             except (KeyError, TypeError, ValueError) as error:
                 response = dict(

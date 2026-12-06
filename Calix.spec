@@ -42,6 +42,9 @@ for module in (_ssl,_hashlib):
     python_tls.update(item.dll.decode('ascii').lower() for item in pe.DIRECTORY_ENTRY_IMPORT)
     pe.close()
 a.datas=[item for item in a.datas if keep_entry(item[0])]
+sealed = root / 'desktop/.build/arrival.enc'
+if sealed.is_file():
+    a.datas.append(('learning_calendar/arrival.enc', str(sealed), 'DATA'))
 a.binaries = [item for item in a.binaries
               if keep_entry(item[0]) and keep_tls_library(item[0],python_tls) and Path(item[0]).name.lower() not in system_dlls
               and not Path(item[0]).name.lower().startswith(('icudt', 'api-ms-win-'))]

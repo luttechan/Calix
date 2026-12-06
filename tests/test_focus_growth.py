@@ -37,7 +37,7 @@ def test_petting_is_capped_per_korean_day_and_does_not_spend_points(clock, tmp_p
         after = restarted.rewards()
         assert after["pets_left"] == 0
         assert (after["points"], after["growth"], after["balance"]) == (
-            before["points"], before["growth"], before["balance"]
+            before["points"], before["growth"] + 6, before["balance"]
         )
         time.actual = datetime(2026, 12, 3, 0, 0, tzinfo=KST)
         assert restarted.rewards()["pets_left"] == 3
@@ -74,7 +74,9 @@ def test_water_relaxes_stress_once_per_korean_day(clock, monkeypatch):
     after = timer.command({"action": "water"})
     assert after["watered_today"] and after["stress"] == before["stress"] - 2
     assert after["growth_penalty"] == 0 and after["balance"] == before["balance"]
+    assert after["growth"] == 6
     assert timer.water()["stress"] == after["stress"]
+    assert timer.water()["growth"] == after["growth"]
     time.actual += timedelta(days=1)
     assert not timer.rewards()["watered_today"]
 
@@ -209,16 +211,16 @@ def test_growth_levels_use_cumulative_score(clock):
     assert result["growth"] == 82_690 and result["next"] is None
 
 
-def test_ten_hours_daily_reaches_lotus_on_day_ten_and_calix_on_day_365(clock):
+def test_ten_hours_daily_reaches_lotus_in_two_weeks_and_calix_in_about_a_year(clock):
     timer, time, store = clock
     checkpoints = {
         1: (197, 3),
-        9: (1_881, 7),
-        10: (2_105, 8),
-        364: (82_463, 18),
-        365: (82_690, 19),
+        11: (2_044, 7),
+        12: (2_231.18, 8),
+        374: (82_662.78, 18),
+        375: (82_889.78, 19),
     }
-    for day_number in range(1, 366):
+    for day_number in range(1, 376):
         day = time.actual.date().isoformat()
         with store.db:
             store.db.execute("INSERT INTO focus_sessions VALUES (?,?,?)", (day, day, 36_000))
@@ -229,7 +231,7 @@ def test_ten_hours_daily_reaches_lotus_on_day_ten_and_calix_on_day_365(clock):
         time.actual += timedelta(days=1)
 
 
-def test_sustained_focus_and_streak_multiply_growth(clock):
+def test_growth_migration_keeps_existing_score_then_uses_cumulative_time(clock):
     timer, _, store = clock
     with store.db:
         store.db.executemany("INSERT INTO focus_sessions VALUES (?,?,?)", [
@@ -244,7 +246,32 @@ def test_sustained_focus_and_streak_multiply_growth(clock):
         store.db.execute("INSERT INTO focus_sessions VALUES (?,?,?)", ("filled", "2026-12-01", 600))
     continued = timer.rewards()
     assert continued["points"] == 6 and continued["streak"] == 4
-    assert continued["growth"] == 7.15
+    assert continued["growth"] == 6.9
+    marginal = lambda units: focus.cumulative_focus_growth(units + 100) - focus.cumulative_focus_growth(units)
+    assert marginal(0) < marginal(3000) < marginal(6000) == marginal(16_000)
+
+
+def test_locked_windows_session_pauses_without_crediting_locked_time(clock, monkeypatch):
+    timer, time, _ = clock
+    monotonic = [100.]
+    locked = [False]
+    monkeypatch.setattr(focus.time, "monotonic", lambda: monotonic[0])
+    timer.session_locked = lambda: locked[0]
+    timer.command({"action": "start"})
+    monotonic[0] += 10
+    time.actual += timedelta(seconds=10)
+    assert timer.state()["elapsed"] == 10
+    locked[0] = True
+    monotonic[0] += 1
+    time.actual += timedelta(seconds=1)
+    assert not timer.state()["running"]
+    with pytest.raises(ValueError, match="Windows 잠금"):
+        timer.command({"action": "start"})
+    locked[0] = False
+    monotonic[0] += 90
+    time.actual += timedelta(seconds=90)
+    assert timer.state()["elapsed"] == 10
+    assert timer.totals()[0]["seconds"] == 10
 
 
 def test_custom_subjects_survive_reload_and_backup(clock, tmp_path):
@@ -351,6 +378,7 @@ def test_backup_preserves_focus_records_petting_and_oath_baseline(clock, tmp_pat
         store.db.execute("INSERT INTO focus_activities VALUES (?,?,?)", (key, "복습", 1))
         store.db.execute("INSERT INTO focus_feeding VALUES (?,?,?)", (day, 1, 4))
     timer.pet()
+    timer.water()
     store.set_meta("focus_oath_baseline_seconds", "7200")
     archive = tmp_path / "study.calix"
     write_backup(archive, store, tmp_path)
@@ -363,6 +391,51 @@ def test_backup_preserves_focus_records_petting_and_oath_baseline(clock, tmp_pat
         assert result.history() == [{"day": day, "title": "복습", "seconds": 14_400}]
         assert result.rewards()["fed"] == 5
         assert result.rewards()["pets_left"] == 2
+        assert result.rewards()["watered_today"]
+        assert result.rewards()["growth"] == timer.rewards()["growth"]
         assert result.achievements()["oath"]["seconds"] == 14_400
     finally:
         restored.db.close()
+
+
+@pytest.mark.parametrize("tier", range(1, len(focus.FRUIT_TIERS)))
+def test_growth_threshold_to_cent_and_restart(clock, tier):
+    timer, _, store = clock
+    target = focus.FRUIT_TIERS[tier] * 100
+    for delta in (-1, 0, 1):
+        store.set_meta("focus_growth_baseline", f"[0,0,{target + delta}]")
+        state = timer.rewards()
+        assert state["tier"] == (tier - 1 if delta < 0 else tier)
+        assert state == focus.FocusClock(lambda: store).rewards()
+        assert state["current"] <= state["growth"]
+        assert state["next"] is None or state["growth"] < state["next"]
+
+
+def test_batch_crossing_all_stages_and_stress_recovery(clock, monkeypatch):
+    timer, _, store = clock
+    monkeypatch.setattr(focus, "randbelow", lambda _: 1)
+    timer.adjust_test_points("set", 50000)
+    timer.feed(11)
+    for _ in range(6):
+        timer.stretch_cheek()
+    assert timer.rewards()["growth"] == 21.75
+    banana = timer.feed()
+    assert (banana["tier"], banana["growth"], banana["stress"]) == (1, 24, 0)
+    final = timer.feed(banana["balance"])
+    assert (final["tier"], final["growth"], final["balance"]) == (19, 100002, 0)
+    assert final == focus.FocusClock(lambda: store).rewards()
+
+
+def test_backup_preserves_daily_stress(clock, tmp_path, monkeypatch):
+    from learning_calendar.local_backup import read_backup, restore_backup, write_backup
+    timer, _, store = clock
+    monkeypatch.setattr(focus, "randbelow", lambda _: 1)
+    timer.feed()
+    for _ in range(6):
+        timer.stretch_cheek()
+    before = timer.rewards()
+    archive = tmp_path / "stress.calix"
+    write_backup(archive, store, tmp_path)
+    timer.water()
+    restore_backup(read_backup(archive), store, tmp_path)
+    assert timer.rewards() == before

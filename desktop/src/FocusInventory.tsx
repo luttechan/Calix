@@ -14,7 +14,7 @@ export function FocusInventory({ sceneryDays, hyperDays, oathRank, orchard, onOr
   onCard: (value: string) => void;
   onClose: () => void;
 }) {
-  const [slot, setSlot] = useState<"profile" | "orchard" | "card">("profile");
+  const [slot, setSlot] = useState<"profile" | "orchard" | "card">("orchard");
   const [profile, setProfile] = useState(() => readFocusInventory("profile"));
   const isCard = slot === "card";
   const selected = isCard ? card : slot === "orchard" ? orchard : profile;
@@ -32,9 +32,9 @@ export function FocusInventory({ sceneryDays, hyperDays, oathRank, orchard, onOr
   return <Modal title={t("인벤토리")} className="focus-inventory-dialog" onClose={onClose} windowDrag>
     <div className="focus-inventory-body">
       <div className="focus-mode segmented" aria-label={t("인벤토리")}>
-        <button type="button" aria-pressed={slot === "profile"} onClick={() => setSlot("profile")}>{t("프로필 배경")}</button>
         <button type="button" aria-pressed={slot === "orchard"} onClick={() => setSlot("orchard")}>{t("과수원 배경")}</button>
-        <button type="button" aria-pressed={isCard} onClick={() => setSlot("card")}>{t("성장 카드")}</button>
+        <button type="button" aria-pressed={slot === "profile"} onClick={() => setSlot("profile")}>{t("프로필 배경")}</button>
+        <button type="button" aria-pressed={isCard} onClick={() => setSlot("card")}>Hyper</button>
       </div>
       <p>{isCard ? t("하루 4시간 집중 {0}일", [hyperDays]) : t("공부한 날 {0}일", [sceneryDays])}</p>
       <ul className="focus-scene-list" aria-label={t(label)}>

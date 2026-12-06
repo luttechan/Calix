@@ -11,6 +11,7 @@ export type AssistantSkin = {
   jacket: string;
   accent: string;
   atlasBytes?: number;
+  arrivalBytes?: number;
 };
 export const cloneAssistant: AssistantSkin = {
   name: "클로네", style: "twintails", hair: "#f49bc3", shade: "#b65c91", highlight: "#ffd0e0",

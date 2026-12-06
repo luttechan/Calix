@@ -1,6 +1,8 @@
 import { FocusScenery, canEquipScene, focusScenes, hyperRewards, inventoryScenes, oathScenes, readFocusInventory, saveFocusInventory, type FocusScene } from "./FocusScenery";
 import { FocusInventory } from "./FocusInventory";
 import launchCampus from "./assets/orchard-launch-campus.png";
+import soyosanTrain from "./assets/orchard-soyosan-train.png";
+import { GrowthArtwork, GrowthStageScene, GrowthTitle } from "./GrowthStageScene";
 import { calixCredit } from "./calixCredit";
 import { createPortal } from "react-dom";
 import { invoke, isTauri } from "@tauri-apps/api/core";
@@ -10,7 +12,7 @@ import { locale, t, useLanguage } from "./i18n";
 import { NumberField } from "./NumberField";
 import { AnkiReview } from "./AnkiReview";
 import { AnvStatus } from "./AnvStatus";
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { Backpack, CalendarDays, Check, ChevronLeft, ChevronRight, Coffee, Droplet, Heart, Maximize2, Moon, Pin, Pause, Play, Plus, RotateCcw, Settings, SkipForward, Target, Timer, Trophy, X } from "lucide-react";
 import { rpc, subscribe } from "./bridge";
 import { Modal, useCalix } from "./App";
@@ -61,6 +63,9 @@ async function command(action: string, extra: Record<string, unknown> = {}) {
 function useFocus() {
   return useSyncExternalStore(watch, () => current);
 }
+export function isFocusRunning() {
+  return current?.running === true;
+}
 function useFocusClock() {
   const [, render] = useState(0);
   const sample = clockSample;
@@ -84,7 +89,88 @@ function useFocusClock() {
 
 const SOYO_TIER = 7;
 const LOTUS_TIER = SOYO_TIER + 1;
-const SUMMIT_REVEAL_MS = 4500;
+
+async function assistantArtwork(size: number, asset: "orchard" | "arrival", active: () => boolean) {
+  const bytes = new Uint8Array(size);
+  const partSize = 256 * 1024;
+  for (let offset = 0; offset < size && active(); offset += partSize) {
+    const part = await rpc<string | null>("focus.assistant.art", { offset, asset });
+    if (!part || !active()) return;
+    const decoded = Uint8Array.from(atob(part), byte => byte.charCodeAt(0));
+    if (decoded.length !== Math.min(partSize, size - offset)) return;
+    bytes.set(decoded, offset);
+  }
+  if (active()) return new Blob([bytes], { type: "image/png" });
+}
+
+function SoyosanArrival({ onClose }: { onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const art = useRef<HTMLCanvasElement>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [story, setStory] = useState<HTMLImageElement | null>();
+  const [shot, setShot] = useState(0);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    return () => element?.close();
+  }, []);
+  useEffect(() => {
+    let active = true;
+    let url: string | undefined;
+    void (async () => {
+      try {
+        const pack = await rpc<AssistantSkin | null>("focus.assistant");
+        if (!pack?.arrivalBytes || !active) return;
+        const imageData = await assistantArtwork(pack.arrivalBytes, "arrival", () => active);
+        if (!imageData) return;
+        const image = new Image();
+        url = URL.createObjectURL(imageData);
+        image.src = url;
+        await image.decode();
+        if (active) setStory(image);
+      } catch { /* Use the standard arrival if the expansion could not be read. */ }
+      finally { if (active) setStory(current => current ?? null); }
+    })();
+    return () => { active = false; if (url) URL.revokeObjectURL(url); };
+  }, []);
+  useEffect(() => {
+    if (!loaded || story === undefined) return;
+    if (story) {
+      const timers = [1750, 3500, 5150, 6900].map((time, index) => setTimeout(() => setShot(index + 1), time));
+      timers.push(setTimeout(() => close.current(), 8750));
+      return () => timers.forEach(clearTimeout);
+    }
+    const timer = setTimeout(() => close.current(), 6100);
+    return () => clearTimeout(timer);
+  }, [loaded, story]);
+  useLayoutEffect(() => {
+    const canvas = art.current;
+    if (!story || !canvas || shot === 1) return;
+    const tile = shot === 0 ? 0 : shot - 1;
+    const width = Math.floor(story.naturalWidth / 2), height = Math.floor(story.naturalHeight / 2);
+    canvas.width = width;
+    canvas.height = height;
+    canvas.getContext("2d")?.drawImage(story, tile % 2 * width, Math.floor(tile / 2) * height,
+      width, height, 0, 0, width, height);
+  }, [story, shot]);
+  const showTrain = !story || shot === 1;
+  return <dialog ref={dialog} className="soyosan-arrival" aria-label="소요산역"
+    onCancel={event => { event.preventDefault(); onClose(); }}>
+    <div className="soyosan-train" data-loaded={loaded && story !== undefined} data-private={Boolean(story)}>
+      <img src={soyosanTrain} alt="" hidden={!showTrain} onLoad={() => setLoaded(true)} onError={() => setLoaded(true)} />
+      {story && !showTrain && <canvas key={shot} ref={art} className="soyosan-private-frame" data-shot={shot} aria-hidden="true" />}
+      {showTrain && <>
+        <span className="soyosan-window soyosan-window-left" aria-hidden="true" />
+        <span className="soyosan-window soyosan-window-right" aria-hidden="true" />
+        <div key={shot} className="soyosan-display" role="status" lang="ko"><span>이번 역</span><strong>소요산역</strong></div>
+      </>}
+    </div>
+    <button className="icon-button soyosan-close" type="button" aria-label={t("닫기")} onClick={onClose}><X size={19} /></button>
+  </dialog>;
+}
+
 const produce = [
   "토마토", "바나나", "망고", "키위", "파인애플", "마라탕", "과일 탕후루", "소요산",
   "월하백련", "황금사과", "별의 열매", "암브로시아", "엘릭서", "이그드라실", "천상의 이슬", "퀸테센스", "아스트룸", "엠피레움", "아에테르니타스", "캘릭스",
@@ -166,6 +252,7 @@ function CalixEnding({ onClose, oath = false }: { onClose: () => void; oath?: bo
 function CalixFinale() {
   return <div className="focus-finale">
     <ChaliceLandscape />
+    <GrowthArtwork tier={CALIX_TIER} />
     <div className="focus-finale-memories" aria-hidden="true">
       {[0, SOYO_TIER, LOTUS_TIER, CALIX_TIER - 1].map((tier, index) =>
         <div key={tier} className="focus-finale-memory" data-shot={index}
@@ -192,7 +279,7 @@ function CalixFinale() {
       </div>
       <div className="focus-finale-title" role="status">
         <span>{t("영원의 성배")}</span>
-        <strong>{t(produce[CALIX_TIER])}</strong>
+        <GrowthTitle tier={CALIX_TIER} name={t(produce[CALIX_TIER])} />
       </div>
     </div>
   </div>;
@@ -231,9 +318,18 @@ function FocusAvatar({ reward, interactive, onStretch }: { reward: Rewards | nul
   </>;
 }
 
-function FocusPet({ reward, hyper, sceneryDays, hyperDays, oathRank, card, onCard, orchard, scene, onOrchard, onFeed, onPet, onWater, onStretch }: {
+function StarSeal({ rank }: { rank: number }) {
+  const stars = [[7,26],[25,10],[44,29],[65,8],[83,24],[58,47],[30,46],[44,60]].slice(0,[0,4,6,8][rank]);
+  return <svg className="star-seal" viewBox="0 0 90 68" aria-hidden="true" style={{color:oathScenes[rank-1].tint}}>
+    <polyline fill="none" stroke="currentColor" strokeWidth="1.4" points={stars.map(p=>p.join(",")).join(" ")} />
+    {rank===3 && <path fill="none" stroke="currentColor" d="M7 26L30 46L44 29L58 47L44 60"/>}
+    {stars.map(([x,y],i)=><path key={x} transform={`translate(${x} ${y})`} style={{animationDelay:i*0.31+"s"}} fill="currentColor" d="M0 -6L2 -1L5 0L2 1L0 6L-2 1L-5 0L-2 -1Z"/>)}
+  </svg>;
+}
+
+function FocusPet({ stars, reward, hyper, sceneryDays, hyperDays, oathRank, card, onCard, orchard, scene, onOrchard, onFeed, onPet, onWater, onStretch }: {
   reward: Rewards | null; hyper: number; sceneryDays: number; hyperDays: number; card: string; onCard: (value: string) => void; onFeed: (count: number) => Promise<boolean>; onPet: () => Promise<boolean>; onWater: () => Promise<boolean>; onStretch: () => Promise<Rewards>;
-  oathRank?: number;
+  stars: number; oathRank?: number;
   orchard: string; scene?: FocusScene; onOrchard: (value: string) => void;
 }) {
   const [food, setFood] = useState("🍓");
@@ -241,22 +337,14 @@ function FocusPet({ reward, hyper, sceneryDays, hyperDays, oathRank, card, onCar
   const [bite, setBite] = useState<number>();
   const [petCount, setPetCount] = useState(0);
   const [reaction, setReaction] = useState(0);
-  const [reveal, setReveal] = useState<"summit" | "calix" | null>(null);
+  const [reveal, setReveal] = useState<number | null>(null);
   const previousTier = useRef<number | undefined>(undefined);
   const tier = reward?.tier;
   useEffect(() => {
     if (tier === undefined) return;
-    if (previousTier.current !== undefined) {
-      if (previousTier.current < CALIX_TIER && tier >= CALIX_TIER) setReveal("calix");
-      else if (previousTier.current < LOTUS_TIER && tier >= LOTUS_TIER) setReveal("summit");
-    }
+    if (previousTier.current !== undefined && tier >= SOYO_TIER && tier > previousTier.current) setReveal(tier);
     previousTier.current = tier;
   }, [tier]);
-  useEffect(() => {
-    if (reveal !== "summit") return;
-    const timeout = setTimeout(() => setReveal(null), SUMMIT_REVEAL_MS);
-    return () => clearTimeout(timeout);
-  }, [reveal]);
   const stretching = useRef(false);
   const [expanded, setExpanded] = useState(false);
   const [inventory, setInventory] = useState(false);
@@ -281,17 +369,9 @@ function FocusPet({ reward, hyper, sceneryDays, hyperDays, oathRank, card, onCar
     let active = true;
     let url: string | undefined;
     void (async () => {
-      const bytes = new Uint8Array(size);
-      const partSize = 256 * 1024;
-      for (let offset = 0; offset < size && active; offset += partSize) {
-        const part = await rpc<string | null>("focus.assistant.art", { offset });
-        if (!part || !active) return;
-        const decoded = Uint8Array.from(atob(part), byte => byte.charCodeAt(0));
-        if (decoded.length !== Math.min(partSize, size - offset)) return;
-        bytes.set(decoded, offset);
-      }
-      if (active) {
-        url = URL.createObjectURL(new Blob([bytes], { type: "image/png" }));
+      const imageData = await assistantArtwork(size, "orchard", () => active);
+      if (imageData && active) {
+        url = URL.createObjectURL(imageData);
         setCustomArtwork({ owner: assistant, url });
       }
     })().catch(() => {});
@@ -348,6 +428,8 @@ function FocusPet({ reward, hyper, sceneryDays, hyperDays, oathRank, card, onCar
     <ol>{produce.slice(0, SOYO_TIER + 1).map((stage, index) => <li key={stage}
       aria-current={index === level - 1 ? "step" : undefined} data-reached={index < level}>
       <span className="focus-stage-emoji" aria-hidden="true">{stageEmoji[index]}</span><span>{index + 1}</span>{t(stage)}
+      {index === SOYO_TIER && index < level && <button type="button" className="icon-button focus-stage-replay"
+        title={t("다시 보기")} aria-label={t(stage)+" "+t("다시 보기")} onClick={() => setReveal(index)}><Play size={14}/></button>}
     </li>)}</ol>
     {summitReached ? <details className="focus-late-levels">
       <summary>{t("소요산 너머")}</summary>
@@ -355,6 +437,10 @@ function FocusPet({ reward, hyper, sceneryDays, hyperDays, oathRank, card, onCar
         const stageLevel = index + SOYO_TIER + 2;
         return <li key={stage} aria-current={stageLevel === level ? "step" : undefined} data-reached={stageLevel <= level}>
           <span className="focus-stage-emoji" aria-hidden="true">{stageEmoji[stageLevel - 1]}</span><span>{stageLevel}</span><div><span>{t(stage)}</span><small>{t(lateStageDescriptions[index])}</small></div>
+          {stageLevel <= level && <button className="icon-button focus-stage-replay" type="button"
+            title={t("다시 보기")} aria-label={`${t(stage)} ${t("다시 보기")}`} onClick={() => setReveal(stageLevel - 1)}>
+            <Play size={14} aria-hidden="true" />
+          </button>}
         </li>;
       })}</ol>
     </details> : <div className="focus-locked-levels">{t("???")}</div>}
@@ -372,7 +458,7 @@ function FocusPet({ reward, hyper, sceneryDays, hyperDays, oathRank, card, onCar
 
   const actions = reward && <div className="focus-pet-care">
     <div className="focus-pet-wallet">
-      <span><span aria-hidden="true">🪙 </span>{t("{0} P", [reward.balance])}</span>
+      <span><span aria-hidden="true">🪙 </span>{t("{0} P", [reward.balance - reward.free])}</span>
       {reward.free > 0 && <span>{t("오늘 무료 {0} P", [reward.free])}</span>}
     </div>
     <div className="focus-feed">
@@ -392,37 +478,25 @@ function FocusPet({ reward, hyper, sceneryDays, hyperDays, oathRank, card, onCar
       <Heart size={16} aria-hidden="true" />{t("쓰다듬기")}
       <small>{t("오늘 {0}회 남음", [petsLeft])}</small>
     </button>
-    {expanded && <button className="focus-pet-water" type="button" disabled={busy || reward.watered_today}
+    {<button className="focus-pet-water" type="button" disabled={busy || reward.watered_today}
       onClick={() => interact("water", onWater)}>
       <Droplet size={16} aria-hidden="true" />{reward.watered_today ? t("오늘 물 주기 완료") : t("물 주기")}
     </button>}
-    <div className="focus-pet-stress" data-high={stress >= stressLimit}>
+    {reward.tier === 0 && !reward.grape && <div className="focus-pet-stress" data-high={stress >= stressLimit}>
       <div>
         <span>{t("스트레스")}</span>
         <meter min={0} max={stressLimit} value={stress} high={stressLimit - 1} optimum={0} aria-label={t("스트레스")} />
         <span>{stress} / {stressLimit}</span>
       </div>
       {penalty > 0 && <small role="status">{t("오늘 성장 점수 −{0}", [new Intl.NumberFormat(locale()).format(penalty)])}</small>}
-    </div>
+    </div>}
   </div>;
 
   return <div className="focus-pet">
-    {reveal === "calix" && createPortal(<CalixEnding onClose={() => setReveal(null)} />, document.body)}
-    {reveal === "summit" && createPortal(<div className="focus-summit-scene">
-      <div className="focus-summit-landscape" aria-hidden="true">
-        <span className="focus-summit-stars" />
-        <span className="focus-summit-moon" />
-        <span className="focus-summit-ridge" />
-        <span className="focus-summit-mist" />
-        <div className="focus-summit-lotus">
-          <PixelFruit tier={LOTUS_TIER} grape={false} name={t(produce[LOTUS_TIER])} fire={false} scene />
-        </div>
-      </div>
-      <div className="focus-summit-title" role="status">
-        <span>{t("소요산 너머 해금")}</span>
-        <strong>{t(produce[LOTUS_TIER])}</strong>
-      </div>
-    </div>, document.body)}
+    {reveal === CALIX_TIER && createPortal(<CalixEnding onClose={() => setReveal(null)} />, document.body)}
+    {reveal === SOYO_TIER && createPortal(<SoyosanArrival onClose={() => setReveal(null)} />, document.body)}
+    {reveal !== null && reveal >= LOTUS_TIER && reveal < CALIX_TIER && createPortal(
+      <GrowthStageScene key={reveal} tier={reveal} name={t(produce[reveal])} onClose={() => setReveal(null)} />, document.body)}
     <header className="focus-pet-header">
       <h2>{t("성장 단계")}</h2>
       <button className="icon-button focus-tooltip" type="button" data-tooltip={t("별빛 과수원 최대화")}
@@ -431,6 +505,7 @@ function FocusPet({ reward, hyper, sceneryDays, hyperDays, oathRank, card, onCar
       </button>
     </header>
     <div className="focus-pet-card" data-hyper={hyper || undefined}>
+      {stars > 0 && <StarSeal rank={stars} />}
       {figure(false)}
       <div className="focus-pet-title">
         <span>Lv. {level}</span><strong>{t(name)}</strong>
@@ -694,6 +769,7 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
     document.addEventListener("visibilitychange", refreshClock);
     const off = subscribe((e) => {
       if (e.event === "data-changed") void read().catch(() => {});
+      if (e.event === "focus-paused" && e.state) publish(e.state as FocusState, true);
     });
     const t = setInterval(() => {
       if (alive && current?.running) void read().catch(() => {});
@@ -740,13 +816,13 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
   }, [inSession]);
   const widgetVisible = inSession && (floating || (minimized && !dismissedWhileMinimized));
   const alarm = useFocusAlarms(state, seconds);
-  const showAlarm = alarm !== undefined && state?.mode === "pomodoro" && state.phase === "focus" && !state.finished;
+  const showAlarm = alarm !== undefined && state?.running && state.mode === "pomodoro" && state.phase === "focus" && !state.finished;
   const currentTier = reward?.tier ?? 0;
   const currentGrape = currentTier === 0 && Boolean(reward?.grape);
   const alertNotice = showAlarm && !isTauri() ? <aside className="focus-countdown-notice"
     aria-live="polite" aria-label={t("집중 종료까지 {0} 남았습니다.", [alarmLabel(seconds)])}>
     <StudyPixelSprite tier={currentTier} grape={currentGrape} />
-    <output>{timerText(seconds)}</output>
+    <output>{timerText(seconds, true)}</output>
   </aside> : null;
   useEffect(() => {
     if (!isTauri()) return;
@@ -995,6 +1071,8 @@ export function OrchardPage() {
   const sceneryDays = achievements?.scenery_days ?? 0;
   const hyperDays = achievements?.hyper_days ?? 0;
   const oath = achievements?.oath;
+  const [seal,setSeal] = useState(()=>readFocusInventory("stars","auto"));
+  const stars = seal==="auto" ? oath?.rank ?? 0 : [1,2,3].includes(Number(seal)) && Number(seal) <= (oath?.rank ?? 0) ? Number(seal) : 0;
   const scenery = inventoryScenes.find(item => item.id === orchard && canEquipScene(item, sceneryDays, oath?.rank ?? 0));
   const nextScene = focusScenes.find(item => sceneryDays < item.days);
   const highestHyper = hyperRewards.filter(item => hyperDays >= item.days).length;
@@ -1011,10 +1089,17 @@ export function OrchardPage() {
     refresh();
     window.addEventListener("focus", refresh);
     window.addEventListener("calix:focus-rewards-changed", refresh);
+    let rollover: ReturnType<typeof setTimeout>;
+    const scheduleRollover = () => {
+      const day = 86400000;
+      rollover = setTimeout(() => { if (active) { refresh(); scheduleRollover(); } }, day - (Date.now()+9*3600000)%day + 100);
+    };
+    scheduleRollover();
     const interval = state?.running ? setInterval(refresh, 30_000) : undefined;
     return () => {
       active = false;
       clearInterval(interval);
+      clearTimeout(rollover);
       window.removeEventListener("focus", refresh);
       window.removeEventListener("calix:focus-rewards-changed", refresh);
     };
@@ -1022,7 +1107,9 @@ export function OrchardPage() {
 
   async function care(action: "water" | "feed" | "pet", count?: number) {
     try {
-      publishRewards(await rpc<Rewards>("focus.command", { action, count }));
+      const updated = await rpc<Rewards>("focus.command", { action, count });
+      publishRewards(updated);
+      if (updated.tier === CALIX_TIER) window.dispatchEvent(new Event("calix:focus-rewards-changed"));
       return true;
     } catch (error) {
       notify(error instanceof Error ? error.message : String(error), true);
@@ -1034,7 +1121,7 @@ export function OrchardPage() {
     <PageHeading title={t("별빛 과수원")} />
     <div className="orchard-overview">
       <section className="glass focus-pet-panel">
-        <FocusPet reward={rewards} hyper={hyper} sceneryDays={sceneryDays} hyperDays={hyperDays} oathRank={oath?.rank}
+        <FocusPet stars={stars} reward={rewards} hyper={hyper} sceneryDays={sceneryDays} hyperDays={hyperDays} oathRank={oath?.rank}
           orchard={orchard} scene={scenery?.id}
           onOrchard={value => { setOrchard(value); saveFocusInventory("orchard", value); }}
           card={card} onCard={value => { setCard(value); saveFocusInventory("card", value); }}
@@ -1068,6 +1155,12 @@ export function OrchardPage() {
           <small>{trial.unlocked ? t("해금됨") : t("하루 4시간 집중 {0}일", [oath.hyper_days]) + ` / ${t("{0}일", [trial.days])}`}</small>
         </li>)}
       </ol>
+      {oath.rank > 0 && <fieldset className="seal-picker"><legend>{t("기록의 성좌")}</legend>
+        {["0","auto",...oathScenes.slice(0,oath.rank).map(scene=>String(scene.rank))].map(id=>
+          <button type="button" key={id} aria-pressed={seal===id} onClick={()=>{setSeal(id);saveFocusInventory("stars",id);}}>
+            {Number(id)>0 && <StarSeal rank={Number(id)}/>}{id==="0"?t("기본"):id==="auto"?t("자동"):t(oathScenes[Number(id)-1].name)}
+          </button>)}
+      </fieldset>}
       {oath.rank === 3 && <button type="button" onClick={() => setOathEnding(true)}>{t("서약 엔딩 보기")}</button>}
     </section>}
     {oathEnding && createPortal(<CalixEnding oath onClose={() => setOathEnding(false)} />, document.body)}

@@ -9,6 +9,9 @@ from .models import KST
 
 DEFAULT_COMMENTS = dict(heading="집중 타이머", focus_end="집중 종료", break_end="휴식 종료")
 PET_DAILY_LIMIT = 3
+FEED_GROWTH = 200
+WATER_GROWTH = 400
+PET_GROWTH = 200
 CHEEK_STRESS_LIMIT = 6
 CHEEK_GROWTH_PENALTY = 25
 FRUIT_TIERS = (
@@ -17,6 +20,20 @@ FRUIT_TIERS = (
     30_900, 39_200, 48_500, 58_800, 70_100, 82_690,
 )
 OATH_TIERS = ((1_000, 100), (2_500, 200), (5_000, 300))
+
+def cumulative_focus_growth(units):
+    # The marginal bonus rises smoothly to 75% over the first 1,000 hours.
+    ramp = min(units, 6000)
+    return units * 100 + ramp * ramp * 75 // 12000 + (units - ramp) * 75
+
+def growth_baseline(raw):
+    try:
+        value = json.loads(raw)
+        if isinstance(value, list) and len(value) == 3 and all(type(n) is int and 0 <= n < 2**63 for n in value):
+            return value
+    except (TypeError, ValueError):
+        pass
+    return None
 
 
 def validate_comments(value):
@@ -47,8 +64,9 @@ def read_subjects(store):
 
 
 class FocusClock:
-    def __init__(self, store):
+    def __init__(self, store, *, session_locked=lambda: False):
         self.store = store
+        self.session_locked = session_locked
         self.running = False
         self.mode = "pomodoro"
         self.phase = "focus"
@@ -78,7 +96,7 @@ class FocusClock:
         now = time.monotonic()
         if self.running:
             delta = max(0, now - self.mark)
-            if delta > 120:
+            if self.session_locked() or delta > 120:
                 # No clock heartbeat means suspension or a stalled process. Do not
                 # record the entire sleep interval as study time.
                 self.running = False
@@ -203,11 +221,15 @@ class FocusClock:
         elif action == "pause":
             self.running = False
         else:
+            if self.session_locked():
+                raise ValueError("Windows 잠금을 해제한 뒤 집중을 계속하세요.")
             if self.state()["finished"]:
                 raise ValueError("다음 세션을 선택하세요.")
             if not self.key:
                 self.key = uuid.uuid4().hex
                 self.day = datetime.now(KST).date().isoformat()
+            if growth_baseline(self.store().get_meta("focus_growth_baseline")) is None:
+                self.rewards()
             self.running = True
             self.mark = time.monotonic()
         return self.state()
@@ -379,11 +401,14 @@ class FocusClock:
         store = self.store()
         focus_days = store.db.execute("""
             SELECT day, SUM(seconds) AS seconds FROM focus_sessions
-            GROUP BY day HAVING SUM(seconds) >= 600 ORDER BY day
+            GROUP BY day HAVING SUM(seconds) > 0 ORDER BY day
         """)
-        points = growth_hundredths = streak = 0
+        points = growth_hundredths = streak = total_seconds = 0
         previous = None
         for row in focus_days:
+            total_seconds += row["seconds"]
+            if row["seconds"] < 600:
+                continue
             day = date.fromisoformat(row["day"])
             streak = streak + 1 if previous and day - previous == timedelta(days=1) else 1
             previous = day
@@ -406,7 +431,15 @@ class FocusClock:
         fed, paid = store.db.execute("SELECT COALESCE(SUM(free_used + paid),0), COALESCE(SUM(paid),0) FROM focus_feeding").fetchone()
         pets = store.db.execute("SELECT count FROM focus_petting WHERE day=?", (day,)).fetchone()
         free = 0 if used else 1
-        growth_hundredths += fed * 200
+        units = total_seconds // 600
+        baseline = growth_baseline(store.get_meta("focus_growth_baseline"))
+        if baseline is None:
+            baseline = [units, points, growth_hundredths]
+            store.set_meta("focus_growth_baseline", json.dumps(baseline))
+        initial_units, initial_points, initial_growth = baseline
+        points = initial_points + max(0, units - initial_units)
+        growth_hundredths = initial_growth + max(0, cumulative_focus_growth(units) - cumulative_focus_growth(initial_units))
+        growth_hundredths += fed * FEED_GROWTH + self.care_growth()
         if growth_hundredths >= FRUIT_TIERS[-1] * 100 and not store.get_meta("focus_oath_baseline_seconds"):
             focus_seconds = store.db.execute("SELECT COALESCE(SUM(seconds), 0) FROM focus_sessions").fetchone()[0]
             store.set_meta("focus_oath_baseline_seconds", str(focus_seconds))
@@ -425,7 +458,7 @@ class FocusClock:
                     store.set_meta("focus_admin_tier_anchor", "", _commit=False)
             else:
                 tier = max(earned_tier, override)
-        stress = self.cheek_stress(day)
+        stress = self.cheek_stress(day) if earned_tier == 0 and store.get_meta("focus_grape") != "1" else 0
         penalty = min(growth_hundredths, CHEEK_GROWTH_PENALTY) if stress >= CHEEK_STRESS_LIMIT else 0
         adjustment = store.get_meta("focus_test_point_adjustment")
         digits = adjustment.removeprefix("-")
@@ -443,6 +476,10 @@ class FocusClock:
     def cheek_stress(self, day):
         saved_day, _, count = self.store().get_meta("focus_cheek_stress").partition(":")
         return int(count) if saved_day == day and count.isascii() and count.isdigit() and len(count) == 1 else 0
+
+    def care_growth(self):
+        raw = self.store().get_meta("focus_care_growth")
+        return int(raw) if raw.isascii() and raw.isdecimal() and len(raw) <= 18 else 0
 
     def stretch_cheek(self):
         day = datetime.now(KST).date().isoformat()
@@ -462,6 +499,7 @@ class FocusClock:
             if store.get_meta("focus_watered_day") != day:
                 store.set_meta("focus_watered_day", day, _commit=False)
                 store.set_meta("focus_cheek_stress", f"{day}:{max(0, reward['stress'] - 2)}", _commit=False)
+                store.set_meta("focus_care_growth", str(self.care_growth() + WATER_GROWTH), _commit=False)
         return self.rewards()
 
     def pet(self):
@@ -474,6 +512,7 @@ class FocusClock:
             """, (day, PET_DAILY_LIMIT))
             if not result.rowcount:
                 raise ValueError("오늘 쓰다듬기를 모두 사용했습니다.")
+            store.set_meta("focus_care_growth", str(self.care_growth() + PET_GROWTH), _commit=False)
         return self.rewards()
 
     def feed(self, count=1):
@@ -489,7 +528,7 @@ class FocusClock:
         grape = state["grape"]
         if not grape and state["tier"] == 0:
             raw_growth = round((state["growth"] + state["growth_penalty"]) * 100)
-            until_next_tier = (FRUIT_TIERS[1] * 100 - raw_growth + 199) // 200
+            until_next_tier = max(0, (FRUIT_TIERS[1] * 100 - raw_growth + FEED_GROWTH - 1) // FEED_GROWTH)
             grape = any(randbelow(100) == 0 for _ in range(min(count, until_next_tier)))
         store = self.store()
         with store.db:

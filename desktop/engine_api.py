@@ -17,11 +17,12 @@ from learning_calendar.holidays import HolidayCalendar
 
 
 class EngineAPI:
-    def __init__(self, folder):
+    def __init__(self, folder, *, session_locked=lambda: False):
         self.folder = Path(folder)
         self.folder.mkdir(parents=True, exist_ok=True)
         from learning_calendar.app_security import AppSecurity
         self.security = AppSecurity(self.folder)
+        self.session_locked = session_locked
         self.vesper_transfer = None
         from learning_calendar.focus_admin import FocusAdmin
         self.focus_admin = FocusAdmin(self.folder)
@@ -48,7 +49,8 @@ class EngineAPI:
         self.vault = None
         from learning_calendar.focus import FocusClock
 
-        self.focus = FocusClock(lambda: self.store)
+        self.focus = FocusClock(lambda: self.store, session_locked=self.session_locked)
+        self.security.keep_open = lambda: self.focus.running
         self.holidays = HolidayCalendar(destination("holidays.db"))
 
     def close(self):
@@ -88,7 +90,7 @@ class EngineAPI:
         if changed_account:
             from learning_calendar.focus import FocusClock
 
-            self.focus = FocusClock(lambda: self.store)
+            self.focus = FocusClock(lambda: self.store, session_locked=self.session_locked)
 
     def activate_account(self, owner):
         if (
@@ -127,7 +129,7 @@ class EngineAPI:
         palette = self.settings.get("theme_palettes", {}).get(theme, {})
         if state["locked"]:
             return dict(
-                version="1.9.4", events=[], hiddenEvents=[], courses=[], types=[], sessions=[],
+                version="1.9.5-beta.1", events=[], hiddenEvents=[], courses=[], types=[], sessions=[],
                 timetableTerms=[], mainTerm="", timetableConfigured=False,
                 sections=[], statuses=[], tasks=[], offDays=[], journals=[],
                 holidays={}, specialDates={}, lastSync="", syncSummary="",
@@ -147,7 +149,7 @@ class EngineAPI:
         semesters = self.store.timetable_config()
         year = datetime.now(KST).year
         return dict(
-            version="1.9.4",
+            version="1.9.5-beta.1",
             events=[
                 dict(asdict(e), source_completed=e.completed, completed=e.effectively_completed)
                 for e in events
@@ -379,6 +381,10 @@ class EngineAPI:
                 self._lock_vault()
             elif method == "security.lock":
                 scope = p.get("scope", "main")
+                if scope == "main" and self.focus.running:
+                    if p.get("idle") is True:
+                        return self.security.state()
+                    self.focus.command({"action": "pause"})
                 self.security.lock(scope)
                 self._stop_vesper()
                 if scope in ("main", "diary"):
@@ -431,7 +437,7 @@ class EngineAPI:
         if method == "focus.assistant.art":
             from learning_calendar.focus_assistant import read_assistant_art
 
-            return read_assistant_art(self.folder, p.get("offset"))
+            return read_assistant_art(self.folder, p.get("offset"), p.get("asset", "orchard"))
         if method == "focus.rewards":
             return self.focus.rewards()
         if method == "bootstrap":
