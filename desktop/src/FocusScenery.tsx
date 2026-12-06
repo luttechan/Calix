@@ -79,7 +79,18 @@ export function FocusScenery({ scene }: { scene?: FocusScene }) {
     image.src = source;
     return () => { image.onload = null; };
   }, [scene]);
-  return <canvas key={scene} ref={canvas} width={256} height={144} className="focus-scene-canvas" aria-hidden="true" />;
+  return <><canvas key={scene} ref={canvas} width={256} height={144} className="focus-scene-canvas" aria-hidden="true" />
+    {scene === "city" && <svg className="city-evening" viewBox="0 0 1672 941" preserveAspectRatio="xMidYMid slice" aria-hidden="true" shapeRendering="crispEdges">
+      {[[438,505],[463,546],[633,498],[673,534],[762,423],[788,446],[806,496],[771,541],[920,466],[954,489],[971,532],[1124,516],[1278,475],[1380,554],[541,571],[1019,563],[867,589],[598,578]].map(([x,y],i) =>
+        <rect key={x} x={x} y={y} width={i%3 ? 7 : 12} height="5" fill={i%4 ? "#ffe3a0" : "#d6fbff"}
+          style={{animationDelay: '-' + (i*7.31) + 's', animationDuration: (13+i%7*3)+'s'}} />)}
+      <g className="city-flight">
+        <path fill="#bed9ff" d="M0 0h13v2H0zM4-3h3v8H4z" />
+        <rect x="10" width="3" height="2" fill="#fff" />
+        <rect className="city-beacon" x="-1" y="-1" width="3" height="3" fill="#ff877a" />
+      </g>
+    </svg>}
+  </>;
 }
 
 export const hyperRewards = [
