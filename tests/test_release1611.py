@@ -11,6 +11,7 @@ def test_comments_preserve_running_clock_restart_and_backup(tmp_path, monkeypatc
     now = [100.0]
     monkeypatch.setattr("learning_calendar.focus.time.monotonic", lambda: now[0])
     api = EngineAPI(tmp_path)
+    assert api.dispatch("focus.state", {})["comments"]["widget"] == "기본 메시지를 바꿔주세요"
     api.dispatch("focus.command", dict(action="start"))
     now[0] += 30
     comments = dict(heading="오직 지금", focus_end="집중 완료", break_end="다시 시작", widget="한 문제씩")

@@ -873,7 +873,7 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
       notice: showAlarm,
       alertOnly: !widgetVisible,
       countUp: sample.mode === "free",
-      speech: state?.comments?.widget ?? "",
+      speech: state?.comments?.widget ?? DEFAULT_FOCUS_COMMENTS.widget,
     } : null;
     if (!snapshot && !widgetRequested.current) return;
     widgetRequested.current = Boolean(snapshot);

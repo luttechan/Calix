@@ -7,7 +7,7 @@ from secrets import randbelow
 from datetime import date, datetime, timedelta, time as day_time
 from .models import KST
 
-DEFAULT_COMMENTS = dict(heading="집중 타이머", focus_end="집중 종료", break_end="휴식 종료", widget="")
+DEFAULT_COMMENTS = dict(heading="집중 타이머", focus_end="집중 종료", break_end="휴식 종료", widget="기본 메시지를 바꿔주세요")
 PET_DAILY_LIMIT = 3
 FEED_GROWTH = 200
 WATER_GROWTH = 400

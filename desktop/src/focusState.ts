@@ -1,4 +1,4 @@
-export const DEFAULT_FOCUS_COMMENTS = { heading: "집중 타이머", focus_end: "집중 종료", break_end: "휴식 종료", widget: "" };
+export const DEFAULT_FOCUS_COMMENTS = { heading: "집중 타이머", focus_end: "집중 종료", break_end: "휴식 종료", widget: "기본 메시지를 바꿔주세요" };
 export type FocusComments = typeof DEFAULT_FOCUS_COMMENTS;
 export type FocusState = {
   activity?: string;
