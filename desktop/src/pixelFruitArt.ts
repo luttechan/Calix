@@ -8,7 +8,15 @@ const colors = {
   grape: ["#614c97", "#a484d9", "#c5b0ef"],
 } as const;
 
-export function paintPixelFruit(ctx: CanvasRenderingContext2D, tier: number, grape: boolean, fire: boolean, studyFrame?: 0 | 1, scene = false) {
+const fruitFaces = [
+  [20, 17, 4], [20, 20, 3], [19, 17, 4], [20, 16, 4], [20, 17, 4], [20, 21, 3], [21, 15, 3], [22, 19, 4], [20, 19, 3], [20, 17, 4], [20, 16, 3], [21, 17, 3], [21, 19, 3], [20, 12, 3], [21, 19, 3], [20, 17, 3], [18, 15, 3], [20, 16, 3], [20, 17, 3], [20, 14, 3]
+] as const;
+
+export function fruitFace(tier: number, grape: boolean) {
+  return tier === 0 && grape ? [20, 18, 3] as const : fruitFaces[tier] ?? fruitFaces[0];
+}
+
+export function paintPixelFruit(ctx: CanvasRenderingContext2D, tier: number, grape: boolean, fire: boolean, studyFrame?: 0 | 1, scene = false, angry = false, sleeping = false) {
   ctx.clearRect(0, 0, 40, 32);
   const box = (x: number, y: number, width: number, height: number, color: string) => {
     ctx.fillStyle = color;
@@ -27,8 +35,23 @@ export function paintPixelFruit(ctx: CanvasRenderingContext2D, tier: number, gra
     oval(x, y - 1, rx - 1, ry - 1, palette[1]);
     box(x - Math.floor(rx / 2), y - Math.floor(ry / 2) - 1, Math.max(2, Math.floor(rx / 2)), 2, palette[2]);
   };
-  const face = (x: number, y: number, spacing = 4) => {
-    const blink = studyFrame === 1;
+  const face = () => {
+    const [x, y, spacing] = fruitFace(tier, grape);
+    if (angry) {
+      box(x - spacing - 1, y - 1, 2, 1, colors.ink);
+      box(x - spacing + 1, y, 2, 1, colors.ink);
+      box(x + spacing, y - 1, 2, 1, colors.ink);
+      box(x + spacing - 2, y, 2, 1, colors.ink);
+      box(x - spacing, y + 1, 2, 2, colors.ink);
+      box(x + spacing - 1, y + 1, 2, 2, colors.ink);
+      box(x - spacing - 3, y + 3, 3, 1, "#ff7e9a");
+      box(x + spacing + 1, y + 3, 3, 1, "#ff7e9a");
+      box(x - 1, y + 3, 3, 1, colors.ink);
+      box(x - 2, y + 4, 1, 1, colors.ink);
+      box(x + 2, y + 4, 1, 1, colors.ink);
+      return;
+    }
+    const blink = studyFrame === 1 || sleeping;
     box(x - spacing, y + (blink ? 1 : 0), 2, blink ? 1 : 3, colors.ink);
     box(x + spacing - 1, y + (blink ? 1 : 0), 2, blink ? 1 : 3, colors.ink);
     box(x - spacing - 2, y + 3, 3, 1, colors.blush);
@@ -76,11 +99,11 @@ export function paintPixelFruit(ctx: CanvasRenderingContext2D, tier: number, gra
         for (const [x, y] of [[13, 12], [21, 10], [28, 13], [14, 19], [25, 19], [19, 24], [23, 25]]) {
           fruit(x, y, 5, 5, colors.grape);
         }
-        face(20, 18, 3);
+        face();
       } else {
         fruit(20, 18, 12, 10, colors.tomato);
         crown(20, 9);
-        face(20, 17);
+        face();
       }
       break;
     case 1:
@@ -92,7 +115,7 @@ export function paintPixelFruit(ctx: CanvasRenderingContext2D, tier: number, gra
       rows(16, [[25,28],[22,26],[15,24],[9,20]], colors.banana[2]);
       box(30, 7, 3, 2, "#815b3b");
       box(5, 19, 2, 3, "#815b3b");
-      face(20, 20, 3);
+      face();
       break;
     case 2:
       // One asymmetrical mango with a blush on the skin and a tapered lower tip.
@@ -104,7 +127,7 @@ export function paintPixelFruit(ctx: CanvasRenderingContext2D, tier: number, gra
       rows(10, [[15,19],[14,19],[13,17],[13,15]], "#ffdc85");
       rows(2, [[23,28],[22,29],[20,27],[19,24]], colors.leaf);
       box(21, 5, 2, 2, "#875b3a");
-      face(19, 17);
+      face();
       break;
     case 3:
       fruit(20, 18, 12, 10, ["#6d4537", "#85573d", "#c28b58"]);
@@ -114,7 +137,7 @@ export function paintPixelFruit(ctx: CanvasRenderingContext2D, tier: number, gra
       for (const [x, y] of [[15, 13], [18, 11], [23, 12], [26, 14], [14, 19], [25, 20], [17, 23], [22, 23]]) {
         box(x, y, 1, 1, colors.ink);
       }
-      face(20, 16);
+      face();
       break;
     case 4:
       fruit(20, 18, 9, 10, colors.pineapple);
@@ -123,7 +146,7 @@ export function paintPixelFruit(ctx: CanvasRenderingContext2D, tier: number, gra
       for (const [x, y] of [[15, 12], [20, 11], [24, 13], [14, 23], [20, 25], [25, 23]]) {
         box(x, y, 2, 2, colors.pineapple[0]);
       }
-      face(20, 17);
+      face();
       break;
     case 5:
       bowl(20, 20, 13);
@@ -136,7 +159,7 @@ export function paintPixelFruit(ctx: CanvasRenderingContext2D, tier: number, gra
       box(16, 8, 1, 4, "#f9d6be");
       box(24, 6, 1, 5, "#f9d6be");
       box(17, 7, 1, 2, "#f9d6be");
-      face(20, 21, 3);
+      face();
       break;
     case 6:
       rows(3, [[21,22],[21,22],[20,21],[20,21],[20,21],[19,20],[19,20],[19,20],
@@ -149,7 +172,7 @@ export function paintPixelFruit(ctx: CanvasRenderingContext2D, tier: number, gra
       fruit(16, 20, 5, 4, colors.pineapple);
       bowl(16, 21, 4);
       box(13, 28, 2, 3, "#dcb693");
-      face(21, 15, 3);
+      face();
       break;
     case 7:
       for (let y = 0; y < 18; y++) {
@@ -162,7 +185,7 @@ export function paintPixelFruit(ctx: CanvasRenderingContext2D, tier: number, gra
         box(13 - half, 15 + y, half * 2 + 1, 1, y < 3 ? "#cbdfff" : "#86a4d8");
       }
       rows(13, [[18,19],[18,20],[19,21],[21,23]], "#a6b9e7");
-      face(22, 19);
+      face();
       break;
     case 8: // Moonlit Lotus
       if (!scene) {
@@ -173,7 +196,7 @@ export function paintPixelFruit(ctx: CanvasRenderingContext2D, tier: number, gra
       polygon([[7,15],[14,17],[20,23],[26,17],[33,15],[29,24],[23,27],[16,27],[11,23]], "#b6acd8");
       polygon([[11,11],[18,16],[20,12],[22,16],[29,11],[29,19],[25,24],[16,24],[11,19]], "#fcf1fc");
       polygon([[15,18],[20,12],[25,18],[23,24],[17,24]], "#ddd8f6");
-      face(20, 19, 3);
+      face();
       break;
     case 9: // Golden Apple
       fruit(15, 18, 8, 9, ["#975523","#e8a734","#fff08c"]);
@@ -182,13 +205,13 @@ export function paintPixelFruit(ctx: CanvasRenderingContext2D, tier: number, gra
       box(18, 6, 3, 5, "#805234");
       polygon([[20,9],[22,5],[28,4],[26,8]], "#85b985");
       spark(31, 9, "#fff7b7");
-      face(20, 17);
+      face();
       break;
     case 10: // Astral fruit
       polygon([[20,3],[24,12],[35,13],[27,20],[29,28],[20,24],[11,28],[13,20],[5,13],[16,12]], "#7764b4");
       polygon([[20,5],[23,14],[31,14],[25,19],[27,25],[20,22],[13,25],[15,19],[9,14],[17,14]], "#cbb0f4");
       polygon([[20,5],[23,14],[31,14],[22,17],[17,14]], "#f1dfff");
-      face(20, 16, 3);
+      face();
       spark(7, 7, "#caf8ff");
       break;
     case 11: // Ambrosia
@@ -198,7 +221,7 @@ export function paintPixelFruit(ctx: CanvasRenderingContext2D, tier: number, gra
       polygon([[14,14],[17,10],[25,10],[28,14],[26,17],[22,16],[19,18],[15,17]], "#fff0ce");
       fruit(22, 8, 3, 3, colors.tomato);
       spark(31, 8, "#ffdc9d");
-      face(21, 17, 3);
+      face();
       break;
     case 12: // Elixir
       polygon([[15,7],[25,7],[25,13],[31,21],[29,26],[11,26],[9,21],[15,13]], "#737fba");
@@ -206,7 +229,7 @@ export function paintPixelFruit(ctx: CanvasRenderingContext2D, tier: number, gra
       polygon([[12,19],[20,17],[28,19],[28,23],[25,25],[15,25],[12,23]], "#a880df");
       box(15, 4, 10, 4, "#be8766");
       box(14, 19, 2, 2, "#ebd7ff");
-      face(21, 19, 3);
+      face();
       break;
     case 13: // Yggdrasil
       polygon([[17,13],[22,13],[23,23],[28,27],[20,25],[13,28],[16,23]], "#9f6954");
@@ -214,21 +237,21 @@ export function paintPixelFruit(ctx: CanvasRenderingContext2D, tier: number, gra
       fruit(13, 13, 7, 6, ["#376d68","#539c79","#99d399"]);
       fruit(26, 12, 7, 6, ["#376d68","#539c79","#99d399"]);
       fruit(20, 8, 8, 6, ["#3a7969","#6bb68a","#c4e4a3"]);
-      face(20, 12, 3);
+      face();
       break;
     case 14: // Celestial Dew
       polygon([[20,3],[24,10],[30,18],[31,22],[28,27],[23,29],[16,28],[11,25],[9,20],[12,15]], "#728bab");
       polygon([[20,5],[23,11],[28,18],[29,22],[25,27],[18,27],[13,25],[11,21],[13,16]], "#c4e7ed");
       polygon([[20,6],[18,13],[14,18],[13,23],[12,20],[14,15]], "#f6ffff");
       spark(30, 10, "#f2f6ff");
-      face(21, 19, 3);
+      face();
       break;
     case 15: // Quintessence
       polygon([[20,3],[31,9],[34,20],[25,27],[15,27],[6,20],[9,9]], "#56539b");
       polygon([[20,5],[29,11],[25,25],[15,25],[11,11]], "#a6b5fa");
       polygon([[20,5],[29,11],[20,16],[11,11]], "#f0dafa");
       polygon([[20,16],[29,11],[32,19],[25,25],[20,24]], "#7788d6");
-      face(20, 17, 3);
+      face();
       break;
     case 16: // Astrum
       oval(20, 15, 11, 11, "#456e9e");
@@ -236,7 +259,7 @@ export function paintPixelFruit(ctx: CanvasRenderingContext2D, tier: number, gra
       polygon([[21,7],[17,15],[21,13],[19,20],[26,11],[21,12]], "#e8faff");
       rows(17, [[30,34],[26,34],[23,31],[18,28],[12,24],[8,18],[5,14],[5,10]], "#8ac2e9");
       spark(8, 10, "#d2efff");
-      face(18, 15, 3);
+      face();
       break;
     case 17: // Empyreum
       oval(20, 23, 15, 5, "#b19cc9");
@@ -245,7 +268,7 @@ export function paintPixelFruit(ctx: CanvasRenderingContext2D, tier: number, gra
       polygon([[8,19],[11,15],[14,15],[14,10],[20,4],[26,10],[26,15],[29,15],[32,19],[28,23],[12,23]], "#f7e5d4");
       box(17, 11, 6, 10, "#bd99ae");
       box(18, 11, 4, 9, "#efd2c5");
-      face(20, 16, 3);
+      face();
       break;
     case 18: // Aeternitas
       oval(13, 17, 9, 7, "#8c70bb");
@@ -257,7 +280,7 @@ export function paintPixelFruit(ctx: CanvasRenderingContext2D, tier: number, gra
       polygon([[12,12],[17,12],[27,22],[23,23]], "#f4d6fa");
       polygon([[25,12],[29,12],[17,23],[13,21]], "#b69bec");
       spark(20, 7, "#f6e5ff");
-      face(20, 17, 3);
+      face();
       break;
     case 19: // Calix
       polygon([[6,9],[34,9],[33,17],[27,21],[24,21],[24,24],[29,26],[29,29],[11,29],[11,26],[16,24],[16,21],[13,21],[7,17]], "#9c713d");
@@ -267,7 +290,7 @@ export function paintPixelFruit(ctx: CanvasRenderingContext2D, tier: number, gra
       box(12, 8, 16, 3, "#fff3bf");
       polygon([[20,2],[22,5],[20,8],[18,5]], "#a5ebea");
       spark(33, 5, "#fff4c1");
-      face(20, 14, 3);
+      face();
       break;
   }
   if (fire) {
@@ -275,7 +298,19 @@ export function paintPixelFruit(ctx: CanvasRenderingContext2D, tier: number, gra
     box(32, 15, 6, 4, "#eb785b");
     box(34, 15, 2, 4, "#facc66");
   }
-  if (studyFrame !== undefined) {
+  if (sleeping) {
+    box(3, 29, 34, 3, "#62485d");
+    box(9, 25, 21, 4, "#7589b5");
+    box(11, 24, 17, 2, "#acbae0");
+    box(28, 10, 4, 1, "#dce8ff");
+    box(30, 11, 1, 1, "#dce8ff");
+    box(28, 12, 4, 1, "#dce8ff");
+    if (studyFrame === 1) {
+      box(33, 4, 4, 1, "#a9c9ef");
+      box(35, 5, 1, 1, "#a9c9ef");
+      box(33, 6, 4, 1, "#a9c9ef");
+    }
+  } else if (studyFrame !== undefined) {
     box(3, 29, 34, 3, "#62485d");
     box(8, 28, 24, 2, "#986b69");
     box(11, 25, 8, 4, "#405c99");
@@ -291,4 +326,14 @@ export function paintPixelFruit(ctx: CanvasRenderingContext2D, tier: number, gra
       box(21, 26, 5, 1, "#ba9b7a");
     }
   }
+  if (angry) {
+    const [x, y] = fruitFace(tier, grape);
+    const px = x + 9;
+    const py = y - 10;
+    const anger = "#f65379";
+    for (const [dx, dy] of [[0,0],[1,1],[1,2],[3,1],[4,0],[1,4],[0,5],[3,3],[3,4],[4,5]]) {
+      box(px + dx, py + dy, 1, 1, anger);
+    }
+  }
+
 }

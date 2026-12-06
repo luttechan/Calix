@@ -50,7 +50,7 @@ class EngineAPI:
         from learning_calendar.focus import FocusClock
 
         self.focus = FocusClock(lambda: self.store, session_locked=self.session_locked)
-        self.security.keep_open = lambda: self.focus.running
+        self.security.keep_open = lambda: self.focus.active
         self.holidays = HolidayCalendar(destination("holidays.db"))
 
     def close(self):
@@ -381,7 +381,7 @@ class EngineAPI:
                 self._lock_vault()
             elif method == "security.lock":
                 scope = p.get("scope", "main")
-                if scope == "main" and self.focus.running and p.get("idle") is True:
+                if scope == "main" and self.focus.active and p.get("idle") is True:
                     return self.security.state()
                 self.security.lock(scope)
                 self._stop_vesper()
@@ -416,6 +416,10 @@ class EngineAPI:
         if method == "focus.subjects.add":
             subjects, selected = self.focus.add_subject(p.get("name"))
             return {"subjects": subjects, "selected": selected}
+        if method == "focus.goal.read":
+            return self.focus.goal_state(p.get("initial"))
+        if method == "focus.goal.save":
+            return self.focus.save_goal(p.get("goal"), p.get("allow_charge"))
         if method == "focus.state":
             return self.focus.state()
         if method == "focus.command":

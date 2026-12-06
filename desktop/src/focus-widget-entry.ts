@@ -20,12 +20,16 @@ type Snapshot = {
   alertOnly: boolean;
   countUp: boolean;
   speech?: string;
+  napping?: boolean;
+  napSeconds?: number;
+  napTickAt?: number | null;
 };
 
 const frames = Array.from(document.querySelectorAll<HTMLCanvasElement>(".focus-study-sprite canvas"));
 const card = document.querySelector<HTMLElement>("main")!;
 const speech = document.querySelector<HTMLElement>("#speech")!;
 const phase = document.querySelector<HTMLElement>("#phase")!;
+const nap = document.querySelector<HTMLElement>("#nap")!;
 const clock = document.querySelector<HTMLElement>("#clock")!;
 const toggle = document.querySelector<HTMLButtonElement>("#toggle")!;
 const dismiss = document.querySelector<HTMLButtonElement>("#dismiss")!;
@@ -35,6 +39,7 @@ const pauseIcon = icon("M9 5v14m6-14v14");
 const playIcon = icon("m8 5 11 7-11 7V5z");
 
 let snapshot: Snapshot | null = null;
+let napNextTick: number | null = null;
 let nextTick: number | null = null;
 let tick: ReturnType<typeof setTimeout> | undefined;
 
@@ -46,18 +51,30 @@ function paintClock() {
   const elapsed = untilTick !== null && untilTick <= 0 ? 1 + Math.floor(-untilTick / 1000) : 0;
   const seconds = current.countUp ? current.seconds + elapsed : Math.max(0, current.seconds - elapsed);
   clock.textContent = timerText(seconds, true);
+  if (!nap.hidden) {
+    const left = napNextTick === null ? null : napNextTick - performance.now();
+    const extra = left !== null && left <= 0 ? 1 + Math.floor(-left / 1000) : 0;
+    nap.textContent = t("수면 시간") + " " + timerText((current.napSeconds ?? 0) + extra, true);
+    if (left !== null) {
+      tick = setTimeout(paintClock, left > 0 ? left : 1000 + left % 1000);
+      return;
+    }
+  }
   if (untilTick === null || (!current.countUp && seconds <= 0)) return;
   tick = setTimeout(paintClock, untilTick > 0 ? untilTick : 1000 + untilTick % 1000);
 }
 
 function render(value: Snapshot) {
-  if (!snapshot || value.tier !== snapshot.tier || value.grape !== snapshot.grape) {
+  if (!snapshot || value.tier !== snapshot.tier || value.grape !== snapshot.grape || value.napping !== snapshot.napping) {
     frames.forEach((frame, index) => {
       const context = frame.getContext("2d");
-      if (context) paintPixelFruit(context, value.tier ?? 0, Boolean(value.grape), false, index === 0 ? 0 : 1);
+      if (context) paintPixelFruit(context, value.tier ?? 0, Boolean(value.grape), false, index === 0 ? 0 : 1, false, false, Boolean(value.napping));
     });
   }
   snapshot = value;
+  napNextTick = value.napTickAt == null ? null : performance.now() + value.napTickAt - Date.now();
+  nap.hidden = !value.napping && !value.napSeconds;
+  card.toggleAttribute("data-napping", Boolean(value.napping));
   nextTick = value.nextTickAt === null ? null : performance.now() + value.nextTickAt - Date.now();
   const message = value.alertOnly ? "" : value.speech?.trim() ?? "";
   speech.textContent = message;
@@ -66,7 +83,7 @@ function render(value: Snapshot) {
   toggle.hidden = value.alertOnly;
   setLanguage(value.language);
   phase.textContent = value.countUp ? t("자유 집중") : value.phase === "break" ? t("휴식") : t("뽀모도로");
-  const action = value.running ? t("일시정지") : t("계속");
+  const action = value.napping ? t("낮잠 끝내기") : value.running ? t("일시정지") : t("계속");
   toggle.title = action;
   toggle.setAttribute("aria-label", action);
   toggle.innerHTML = value.running ? pauseIcon : playIcon;
@@ -79,7 +96,7 @@ function render(value: Snapshot) {
 toggle.onclick = () => {
   if (!snapshot) return;
   toggle.disabled = true;
-  void invoke("focus_widget_action", { action: snapshot.running ? "pause" : "start" })
+  void invoke("focus_widget_action", { action: snapshot.napping ? "nap_end" : snapshot.running ? "pause" : "start" })
     .finally(() => { toggle.disabled = false; }).catch(() => {});
 };
 const close = () => void invoke("focus_widget_action", { action: "hide" }).catch(() => {});

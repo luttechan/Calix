@@ -22,6 +22,12 @@ pub struct FocusSnapshot {
     pub count_up: bool,
     #[serde(default)]
     pub speech: String,
+    #[serde(default)]
+    pub napping: bool,
+    #[serde(default)]
+    pub nap_seconds: u32,
+    #[serde(default)]
+    pub nap_tick_at: Option<u64>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -41,6 +47,7 @@ fn sample(app: &AppHandle) -> Result<Option<FocusSnapshot>, String> {
 fn update(app: &AppHandle, value: Option<FocusSnapshot>) -> Result<(), String> {
     if let Some(ref value) = value {
         if (!value.count_up && value.seconds > 10800) || value.tier > 19 || value.running != value.next_tick_at.is_some()
+            || value.napping != value.nap_tick_at.is_some() || (value.napping && value.running)
             || !crate::LANGUAGES.contains(&value.language.as_str()) {
             return Err("Invalid focus widget state.".into());
         }
@@ -121,6 +128,11 @@ pub async fn focus_widget_action(app: AppHandle, webview: Webview, action: Strin
     if action == "hide" { return dismiss(app, true).await; }
     let current = sample(&app)?.ok_or("Focus widget is inactive.")?;
     if current.alert_only { return Ok(()); }
+    if current.napping {
+        return if action == "nap_end" {
+            app.emit_to("main", "focus-widget:action", action).map_err(|error| error.to_string())
+        } else { Ok(()) };
+    }
     match (action.as_str(), current.running) {
         ("pause", true) | ("start", false) => app.emit_to("main", "focus-widget:action", action).map_err(|error| error.to_string()),
         _ => Ok(()),
@@ -130,7 +142,7 @@ pub async fn focus_widget_action(app: AppHandle, webview: Webview, action: Strin
 pub async fn self_check(app: AppHandle) -> Result<(), String> {
     use std::time::{Duration, Instant};
     update_safely(app.clone(), Some(FocusSnapshot {
-        seconds: 17, next_tick_at: None, running: false, phase: Phase::Focus, language: "ko".into(), tier: 19, grape: false, notice: false, alert_only: false, count_up: false, speech: "계속 집중".into(),
+        seconds: 17, next_tick_at: None, running: false, phase: Phase::Focus, language: "ko".into(), tier: 19, grape: false, notice: false, alert_only: false, count_up: false, speech: "계속 집중".into(), napping: false, nap_seconds: 0, nap_tick_at: None,
     })).await?;
     let window = app.get_webview_window(WINDOW).ok_or("FOCUS_WIDGET_WINDOW_MISSING")?;
     let result = async {

@@ -479,3 +479,66 @@ def test_single_meal_visible_above_natural_level(clock):
     assert after["stageGrowth"] == start["current"] + 2
     assert after["growth"] == start["growth"] + 2
     assert focus.FocusClock(lambda: store).rewards() == after
+
+
+def test_nap_stops_focus_credit_then_resumes(clock, monkeypatch):
+    timer, clock_date, _ = clock
+    ticks = [100.]
+    monkeypatch.setattr(focus.time, "monotonic", lambda: ticks[0])
+    def advance(seconds):
+        ticks[0] += seconds
+        clock_date.actual += timedelta(seconds=seconds)
+
+    timer.command({"action": "start"})
+    advance(12)
+    asleep = timer.command({"action": "nap_start"})
+    assert asleep["napping"] and not asleep["running"] and asleep["elapsed"] == 12
+    advance(20)
+    assert timer.state()["nap_elapsed_ms"] == 20000
+    assert timer.totals()[0]["seconds"] == 12
+    assert timer.command({"action": "nap_end"})["running"]
+    advance(5)
+    assert timer.state()["elapsed"] == 17
+    assert timer.state()["nap_elapsed_ms"] == 20000
+    assert timer.totals()[0]["seconds"] == 17
+    assert timer.command({"action": "reset"})["nap_elapsed_ms"] == 0
+
+
+def test_nap_can_start_without_focus_and_pauses_when_windows_locks(clock, monkeypatch):
+    timer, _, _ = clock
+    ticks, locked = [100.], [False]
+    monkeypatch.setattr(focus.time, "monotonic", lambda: ticks[0])
+    timer.session_locked = lambda: locked[0]
+    timer.command({"action": "nap_start"})
+    ticks[0] += 4
+    assert timer.state()["nap_elapsed_ms"] == 4000
+    locked[0] = True
+    ticks[0] += 10
+    locked_state = timer.state()
+    assert not locked_state["napping"] and locked_state["nap_elapsed_ms"] == 4000
+    assert not timer.totals()
+
+
+def test_goal_limit_cost_and_korean_midnight(clock):
+    timer, current_date, store = clock
+    def save(minutes, allow=False):
+        return timer.save_goal({"amount": minutes, "unit": "minutes"}, allow)
+    assert save(10)["free"] == 3
+    for amount, remaining in [(11,2),(12,1),(13,0)]:
+        assert save(amount)["free"] == remaining
+    with pytest.raises(ValueError, match="2개"):
+        save(14)
+    with pytest.raises(ValueError, match="부족"):
+        save(14, True)
+    assert timer.goal_state()["goal"]["amount"] == 13
+    timer.adjust_test_points("set", 5)
+    assert save(14, True)["free"] == 0
+    assert timer.rewards()["paidBalance"] == 3
+    assert timer.rewards()["free"] == 1
+    timer.save_goal({"amount": 840, "unit": "seconds"}, True)
+    assert timer.rewards()["paidBalance"] == 3
+    assert focus.FocusClock(lambda: store).goal_state()["free"] == 0
+    current_date.actual += timedelta(days=1)
+    assert save(15)["free"] == 2
+    assert timer.rewards()["paidBalance"] == 3
+    assert timer.adjust_test_points("set", 1)["paidBalance"] == 1

@@ -27,7 +27,7 @@ import { syncCuePath } from "./syncCue";
 import { ChangedNumber } from "./ChangedNumber";
 import { PageHeading } from "./PageHeading";
 import { invalidateMenuReads, peekMenuRead, readMenu } from "./menuReads";
-import { DEFAULT_FOCUS_COMMENTS, crossedFocusAlarm, focusAlarmThresholds, focusSeconds, nextFocusTick, sameRunningFocus, timerText, type FocusComments, type FocusState } from "./focusState";
+import { DEFAULT_FOCUS_COMMENTS, crossedFocusAlarm, focusAlarmThresholds, focusSeconds, napSeconds, nextFocusTick, sameRunningFocus, timerText, type FocusComments, type FocusState } from "./focusState";
 import type { EventItem } from "./types";
 
 let current: FocusState | null = null,
@@ -65,22 +65,22 @@ function useFocus() {
   return useSyncExternalStore(watch, () => current);
 }
 export function isFocusRunning() {
-  return current?.running === true;
+  return Boolean(current?.running || current?.napping);
 }
 function useFocusClock() {
   const [, render] = useState(0);
   const sample = clockSample;
   const anchor = readAt;
   useEffect(() => {
-    if (!sample?.running) return;
+    if (!sample?.running && !sample?.napping) return;
     let timeout: ReturnType<typeof setTimeout>;
     const schedule = () => {
       const sinceSample = performance.now() - anchor;
-      if (sample.mode !== "free" && focusSeconds(sample, sinceSample) === 0) return;
+      if (!sample.napping && sample.mode !== "free" && focusSeconds(sample, sinceSample) === 0) return;
       timeout = setTimeout(() => {
         render(tick => tick + 1);
         schedule();
-      }, nextFocusTick(sample, sinceSample));
+      }, sample.napping ? Math.ceil(1000 - ((sample.nap_elapsed_ms ?? 0) + sinceSample) % 1000) : nextFocusTick(sample, sinceSample));
     };
     schedule();
     return () => clearTimeout(timeout);
@@ -194,12 +194,12 @@ const stageEmoji = ["🍅", "🍌", "🥭", "🥝", "🍍", "🍲", "🍡", "⛰
   "🌟", "🍯", "🧪", "🌳", "💧", "🔮", "🌌", "☀️", "∞", "🏆"] as const;
 const CALIX_TIER = produce.length - 1;
 const CALIX_REVEAL_MS = 8000;
-const journeyPath = [72, 66, 70, 60, 64, 55, 59, 46, 50, 42, 47, 37, 42, 32, 36, 27, 31, 22, 26];
-const journeyX = (index: number) => 6 + index * 4.85;
-const journeyRibbon = [
-  ...journeyPath.map((height, index) => `${journeyX(index)}% ${height}%`),
-  ...journeyPath.map((height, index) => `${journeyX(index)}% ${height + 0.7}%`).reverse(),
-].join(", ");
+const chaliceStars = [
+  [6,9], [11,8], [20,8], [29,8], [34,9], [33,17], [27,21], [24,21],
+  [24,24], [29,26], [29,29], [11,29], [11,26], [16,24], [16,21],
+  [13,21], [7,17], [20,3], [17.5,15], [22.5,15], [33,5],
+] as const;
+const chaliceOutline = chaliceStars.slice(0, 17).map(point => point.join(",")).join(" ");
 
 function CalixEnding({ onClose, oath = false }: { onClose: () => void; oath?: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -283,14 +283,23 @@ function CalixFinale() {
       )}
     </div>
     <div className="focus-finale-letterbox" aria-hidden="true" />
-    <div className="focus-finale-trail" aria-hidden="true">
-      <div className="focus-finale-connection"><span style={{ clipPath: `polygon(${journeyRibbon})` }} /></div>
-      {journeyPath.map((height, index) => <div key={index} className="focus-finale-star"
-        style={{ left: `${journeyX(index)}%`, top: `${height}%`,
-          "--arrival": `${0.55 + index * 0.19}s` } as CSSProperties} />)}
+    <div className="finale-formation" aria-hidden="true">
+      <svg className="focus-finale-trail" viewBox="0 0 40 32">
+        <polygon pathLength={1} points={chaliceOutline} />
+        {chaliceStars.map(([x, y], index) => <path key={index} className="focus-finale-star"
+          transform={`translate(${x} ${y})`} d="M 0 -.62 L .16 -.16 .62 0 .16 .16 0 .62 -.16 .16 -.62 0 -.16 -.16 Z"
+          style={{ "--arrival": `${0.5 + index * 0.14}s` } as CSSProperties} />)}
+      </svg>
+      <div className="finale-pulse" />
+      <div className="finale-incarnation">
+        <PixelFruit tier={CALIX_TIER} grape={false} name="" fire={false} />
+      </div>
+      {chaliceStars.filter((_, index) => index % 2 === 0).map(([x,y],index) => <i key={index} className="finale-ember" style={{
+        left: `${x*2.5}%`, top: `${y*3.125}%`, "--scatter-x": `${(x-20)*4}px`,
+        "--scatter-y": `${(y-16)*3}px`, "--scatter-delay": `${4.61 + index*.03}s`,
+      } as CSSProperties} />)}
     </div>
     <div className="focus-finale-end">
-      <div className="focus-finale-icon" aria-hidden="true"><PixelFruit tier={CALIX_TIER} grape={false} name="" fire={false} /></div>
       <div className="focus-finale-title" role="status">
         <span>{t("영원의 성배")}</span>
         <GrowthTitle tier={CALIX_TIER} name={t(produce[CALIX_TIER])} />
@@ -406,8 +415,7 @@ function FocusPet({ stars, claimed, onSeal, frame, onFrame, reward, hyper, scene
   const penalty = reward?.growth_penalty ?? 0;
   const stretchCheek = () => {
     if (!reward || stretching.current || busy) return;
-    if (expanded) careEffect("cheek");
-    if (stress >= stressLimit) return;
+    if (reward.tier > 0 || reward.grape || stress >= stressLimit) return;
     stretching.current = true;
     void onStretch().then(publishRewards).catch(() => {}).finally(() => { stretching.current = false; });
   };
@@ -415,7 +423,7 @@ function FocusPet({ stars, claimed, onSeal, frame, onFrame, reward, hyper, scene
     {pixel ? <div className="focus-pixel-idle">
       <PixelFruit tier={level - 1} grape={name === "포도"} name={t(name)} fire={reward?.fire ?? false}
         reaction={reaction} onStretch={stretchCheek} />
-    </div> : <FocusAvatar reward={reward} interactive onStretch={stretchCheek} />}
+    </div> : <PixelFruit tier={level - 1} grape={name === "포도"} name={t(name)} fire={reward?.fire ?? false} onStretch={stretchCheek} />}
     {pixel && care && <span key={care.revision} className="focus-caretaking-effect" data-care={care.action} aria-hidden="true" />}
     {petCount > 0 && <Heart key={petCount} className="focus-pet-heart" size={26} fill="currentColor" aria-hidden="true" />}
     {bite !== undefined && bite === reward?.fed && <span key={bite} className="focus-pet-bite" aria-hidden="true">{food}</span>}
@@ -579,6 +587,7 @@ function Controls({ state }: { state: FocusState }) {
   useLanguage();
   const { notify } = useCalix();
   const run = (a: string) => void command(a).catch((e) => notify(String(e), true));
+  if (state.napping) return <div className="focus-controls"><NapButton state={state} /></div>;
   return (
     <div className="focus-controls">
       <button
@@ -623,6 +632,27 @@ function Controls({ state }: { state: FocusState }) {
     </div>
   );
 }
+function NapButton({ state }: { state: FocusState }) {
+  const { notify } = useCalix();
+  return <button type="button" className={state.napping ? "primary" : undefined}
+    aria-pressed={Boolean(state.napping)}
+    onClick={() => void command(state.napping ? "nap_end" : "nap_start").catch(error => notify(String(error), true))}>
+    <Moon size={16} aria-hidden="true" />{t(state.napping ? "낮잠 끝내기" : "잠깐 낮잠")}
+  </button>;
+}
+
+function NapReadout() {
+  const reward = useRewards();
+  useFocusClock();
+  const sample = clockSample;
+  if (!sample?.napping && !sample?.nap_elapsed_ms) return null;
+  const seconds = napSeconds(sample, performance.now() - readAt);
+  return <div className="focus-nap-readout" role="timer" aria-label={t("수면 시간")}>
+    {sample.napping ? <StudyPixelSprite tier={reward?.tier ?? 0} grape={Boolean(reward?.grape)} sleeping /> : <Moon size={15} aria-hidden="true" />}
+    <span>{t("수면 시간")}</span><strong>{timerText(seconds, true)}</strong>
+  </div>;
+}
+
 let floatTimer = false;
 const setFloatTimer = (value: boolean) => {
   if (floatTimer === value) return;
@@ -780,7 +810,7 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
     };
     window.addEventListener("calix:focus-rewards-changed", refreshRewards);
     const refreshClock = () => {
-      if (document.visibilityState === "visible" && current?.running) void read(true).catch(() => {});
+      if (document.visibilityState === "visible" && (current?.running || current?.napping)) void read(true).catch(() => {});
     };
     document.addEventListener("visibilitychange", refreshClock);
     const off = subscribe((e) => {
@@ -788,7 +818,7 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
       if (e.event === "focus-paused" && e.state) publish(e.state as FocusState, true);
     });
     const t = setInterval(() => {
-      if (alive && current?.running) void read(true).catch(() => {});
+      if (alive && (current?.running || current?.napping)) void read(true).catch(() => {});
     }, 10000);
     return () => {
       alive = false;
@@ -801,7 +831,7 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
   const seconds = useFocusClock();
   const sample = clockSample;
   const sampledAt = readAt;
-  const inSession = Boolean(state && !state.finished && (state.running || (state.elapsed_ms ?? state.elapsed * 1000) > 0));
+  const inSession = Boolean(state && (state.napping || !state.finished && (state.running || (state.elapsed_ms ?? state.elapsed * 1000) > 0)));
   useEffect(() => {
     if (!isTauri() || !inSession) return;
     const window = getCurrentWindow();
@@ -849,6 +879,8 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
       if (action === "hide") {
         setFloatTimer(false);
         setDismissedWhileMinimized(true);
+      } else if (action === "nap_end" && current?.napping) {
+        void command(action).catch(error => notify(String(error), true));
       } else if (current && !current.finished
         && ((action === "pause" && current.running) || (action === "start" && !current.running && (current.elapsed_ms ?? current.elapsed * 1000) > 0))) {
         void command(action).catch(error => notify(String(error), true));
@@ -873,6 +905,9 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
       notice: showAlarm,
       alertOnly: !widgetVisible,
       countUp: sample.mode === "free",
+      napping: Boolean(sample.napping),
+      napSeconds: napSeconds(sample, since),
+      napTickAt: sample.napping ? Date.now() + Math.ceil(1000 - ((sample.nap_elapsed_ms ?? 0) + since) % 1000) : null,
       speech: state?.comments?.widget ?? DEFAULT_FOCUS_COMMENTS.widget,
     } : null;
     if (!snapshot && !widgetRequested.current) return;
@@ -898,7 +933,7 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
     const message = state.phase === "focus" ? comments.focus_end : comments.break_end;
     if (message) notify(message);
   }, [state?.finished, state?.session_id, state?.phase, state?.round, state?.comments]);
-  if (hidden || !state || (!state.running && !state.elapsed && !state.round)) return alertNotice;
+  if (hidden || !state || (!state.running && !state.napping && !state.elapsed && !state.round)) return alertNotice;
   return (<>{alertNotice}
     <aside
       className={`focus-dock glass ${collapsed ? "collapsed" : ""}`}
@@ -929,7 +964,7 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
               {timerText(seconds, state.mode === "free")}
             </strong>
           </div>
-          <Controls state={state} />
+          <Controls state={state} />{!state.napping && <NapButton state={state} />}<NapReadout />
         </>
       )}
     </aside>
@@ -974,6 +1009,7 @@ function FocusReadout({ state, editing, mode, work }: {
 const goalFactors = { seconds: 1, minutes: 60, hours: 3600 } as const;
 type GoalUnit = keyof typeof goalFactors;
 type DailyGoal = { amount: number; unit: GoalUnit };
+type GoalState = { goal: DailyGoal | null; day: string; free: number; fee: number };
 const goalUnits = ["seconds", "minutes", "hours"] as const;
 const goalStorageKey = "calix:daily-focus-goal";
 
@@ -1219,10 +1255,63 @@ export function StudyPage() {
 
   const [goal, setGoal] = useState(readDailyGoal);
   const [goalDraft, setGoalDraft] = useState(String(goal.amount));
-  const saveGoal = (value: DailyGoal) => {
-    setGoal(value);
-    try { localStorage.setItem(goalStorageKey, JSON.stringify(value)); } catch { /* Keep the session preference. */ }
-  };
+  const [goalUnit, setGoalUnit] = useState<GoalUnit>(goal.unit);
+  const [goalStatus, setGoalStatus] = useState<GoalState>();
+  const goalSaving = useRef(false);
+  const [savingGoal, setSavingGoal] = useState(false);
+  useEffect(() => {
+    let live = true;
+    let initial: DailyGoal | undefined;
+    try {
+      if (localStorage.getItem(goalStorageKey) !== null) initial = readDailyGoal();
+    } catch { /* Leave the database unchanged. */ }
+    void rpc<GoalState>("focus.goal.read", { initial }).then(value => {
+      if (!live) return;
+      setGoalStatus(value);
+      if (value.goal) {
+        setGoal(value.goal);
+        setGoalDraft(String(value.goal.amount));
+        setGoalUnit(value.goal.unit);
+      }
+      if (initial) try { localStorage.removeItem(goalStorageKey); } catch { /* Already migrated. */ }
+    }).catch(error => { if (live) notify(String(error), true); });
+    return () => { live = false; };
+  }, [notify]);
+  useEffect(() => {
+    if (!goalStatus) return;
+    const timer = setInterval(() => {
+      if (dateKey() !== goalStatus.day) void rpc<GoalState>("focus.goal.read").then(setGoalStatus).catch(() => {});
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [goalStatus]);
+  const draftAmount = Number(goalDraft);
+  const draftSeconds = draftAmount * goalFactors[goalUnit];
+  const validGoal = draftSeconds >= 1 && draftSeconds <= 86400;
+  const changedTime = Math.round(draftSeconds) !== Math.round(goal.amount * goalFactors[goal.unit]);
+  const paidGoalChange = Boolean(goalStatus?.goal && !goalStatus.free && changedTime);
+  async function saveGoal() {
+    if (!goalStatus || !validGoal || goalSaving.current) return;
+    goalSaving.current = true;
+    setSavingGoal(true);
+    try {
+      const result = await rpc<GoalState>("focus.goal.save", {
+        goal: { amount: draftAmount, unit: goalUnit }, allow_charge: paidGoalChange,
+      });
+      setGoalStatus(result);
+      if (result.goal) {
+        setGoal(result.goal);
+        setGoalDraft(String(result.goal.amount));
+        setGoalUnit(result.goal.unit);
+      }
+      window.dispatchEvent(new Event("calix:focus-rewards-changed"));
+    } catch (error) {
+      notify(String(error), true);
+      void rpc<GoalState>("focus.goal.read").then(setGoalStatus).catch(() => {});
+    } finally {
+      goalSaving.current = false;
+      setSavingGoal(false);
+    }
+  }
   const todaySeconds = totals.find(row => row.day === dateKey())?.seconds ?? 0;
   const goalSeconds = Math.round(goal.amount * goalFactors[goal.unit]);
   const untilGoal = goalSeconds - todaySeconds;
@@ -1308,7 +1397,7 @@ export function StudyPage() {
   const dateFormatter = new Intl.DateTimeFormat(locale(), { timeZone: "UTC", month: "short", day: "numeric", weekday: "short" });
   const formatDay = (day: string) => dateFormatter.format(new Date(day + "T00:00:00Z"));
 
-  const editingActivity = !state?.running && !state?.elapsed && !state?.round;
+  const editingActivity = !state?.running && !state?.napping && !state?.elapsed && !state?.round;
   const canvasCourse = data.courses.find(course => subject === `course:${course.id}`);
   const customSubject = customSubjects.find(name => subject === `custom:${name}`);
   const subjectName = canvasCourse?.name ?? customSubject ?? "";
@@ -1354,32 +1443,26 @@ export function StudyPage() {
           <progress max={goalSeconds} value={Math.min(todaySeconds, goalSeconds)} aria-label={t("오늘의 집중 목표")} />
           <small>{goalTime(Math.min(todaySeconds, goalSeconds))} / {goalTime(goalSeconds)}</small>
         </div>
-        <div className="focus-goal-actions">
+        <form className="focus-goal-actions" onSubmit={event => { event.preventDefault(); void saveGoal(); }}>
           <label htmlFor="focus-goal-amount">{t("목표 시간")}</label>
           <div className="focus-goal-fields">
             <input id="focus-goal-amount" type="number" inputMode="decimal" step="any"
-              min={1 / goalFactors[goal.unit]} max={86400 / goalFactors[goal.unit]} value={goalDraft}
-              onChange={event => {
-                const value = event.target.value;
-                const amount = Number(value);
-                setGoalDraft(value);
-                if (Number.isFinite(amount) && amount * goalFactors[goal.unit] >= 1 &&
-                    amount * goalFactors[goal.unit] <= 86400) saveGoal({ ...goal, amount });
-              }}
-              onBlur={() => setGoalDraft(String(goal.amount))} />
-            <select aria-label={t("시간 단위")} value={goal.unit} onChange={event => {
+              min={1 / goalFactors[goalUnit]} max={86400 / goalFactors[goalUnit]} value={goalDraft} disabled={savingGoal}
+              onChange={event => setGoalDraft(event.target.value)} />
+            <select aria-label={t("시간 단위")} value={goalUnit} disabled={savingGoal} onChange={event => {
               const unit = goalUnits.find(choice => choice === event.target.value);
-              if (!unit) return;
-              const amount = Math.min(86400 / goalFactors[unit], Math.max(1 / goalFactors[unit], goal.amount));
-              saveGoal({ amount, unit });
-              setGoalDraft(String(amount));
+              if (unit) setGoalUnit(unit);
             }}>
               {goalUnits.map(unit => <option key={unit} value={unit}>
                 {goalUnitFormat(unit, "long").formatToParts(2).find(part => part.type === "unit")?.value}
               </option>)}
             </select>
+            <button type="submit" disabled={!goalStatus || !validGoal || savingGoal || (draftAmount === goal.amount && goalUnit === goal.unit)}>
+              {paidGoalChange ? t("저장 · {0}P 차감", [goalStatus?.fee ?? 2]) : t("저장")}
+            </button>
           </div>
-        </div>
+          {goalStatus?.goal && <small className="focus-goal-quota">{t("오늘 무료 변경 {0}회 남음", [goalStatus.free])}</small>}
+        </form>
       </section>
       <div className="study-columns">
         <section className="glass focus-card">
@@ -1407,7 +1490,7 @@ export function StudyPage() {
               onClick={() => setMode("free")}
             >{t("자유 집중")}{" "}</button>
           </div>
-          <FocusReadout state={state} editing={editingActivity} mode={mode} work={work} />
+          <div className="focus-readouts"><FocusReadout state={state} editing={editingActivity} mode={mode} work={work} /><NapReadout /></div>
           {mode === "pomodoro" && editingActivity && <div className="focus-cycle" role="group" aria-label={t("뽀모도로 순서")}>
             {([
               [Timer, "집중", "공부할 때", work, setWork],
@@ -1460,7 +1543,7 @@ export function StudyPage() {
             </div>}
           </div>}
           {!editingActivity && state?.activity && <p className="focus-current-activity">{state.activity}</p>}
-          {(!state || (!state.running && !state.elapsed && !state.round)) && (
+          {(!state || (!state.running && !state.napping && !state.elapsed && !state.round)) && (
             <button
               className="primary"
               disabled={!canStart || state?.running || !!state?.elapsed}
@@ -1472,9 +1555,10 @@ export function StudyPage() {
             >
               <Play size={18} />{t("집중 시작")}{" "}</button>
           )}
-          {state && (state.running || state.elapsed > 0 || state.round > 0) && (
+          {state && (state.napping || state.running || state.elapsed > 0 || state.round > 0) && (
             <Controls state={state} />
           )}
+          {state && !state.napping && <NapButton state={state} />}
         </section>
         <aside className="focus-side">
           <section className="glass focus-achievements focus-weekly">

@@ -69,3 +69,5 @@ button[hidden] { display: none; }
   overflow: hidden;
 }
 #speech[hidden] { display: none; }
+#nap { grid-row: 3; color: #c3d7f2; font-variant-numeric: tabular-nums; font-size: 11px; white-space: nowrap; }
+main[data-napping] #nap { color: #e6edf8; }

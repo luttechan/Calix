@@ -5,6 +5,8 @@ export type FocusState = {
   comments?: FocusComments;
   session_id?: string;
   running: boolean;
+  napping?: boolean;
+  nap_elapsed_ms?: number;
   mode: "pomodoro" | "free";
   phase: "focus" | "break";
   round: number;
@@ -50,4 +52,9 @@ export function crossedFocusAlarm(previous: number, remaining: number, selected:
   // Do not announce stale marks if the display was briefly suspended.
   return focusAlarmThresholds.find(seconds => selected.includes(seconds) && !fired.has(seconds)
     && seconds <= previous && seconds >= remaining && seconds - remaining <= 2);
+}
+
+export function napSeconds(state: FocusState | null, sinceSample: number) {
+  if (!state) return 0;
+  return Math.floor(((state.nap_elapsed_ms ?? 0) + (state.napping ? Math.max(0, sinceSample) : 0)) / 1000);
 }

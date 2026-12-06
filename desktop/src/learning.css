@@ -1268,10 +1268,6 @@ dialog.focus-inventory-dialog { width: min(620px, calc(100vw - 32px)); }
 .focus-finale-landscape { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; }
 .focus-finale-letterbox, .focus-finale-trail, .focus-finale-memories { position: absolute; inset: 0; pointer-events: none; }
 .focus-finale-letterbox { background: linear-gradient(#03041255, transparent 18% 67%, #030412e6); }
-.focus-finale-connection span { display: block; width: 100%; height: 100%; background: #f1d19d; }
-.focus-finale-star { position: absolute; width: 4px; aspect-ratio: 1; rotate: 45deg; background: #fff0c7; box-shadow: 0 0 10px #f2bc5d; }
-.focus-finale-trail { inset: 6% 10% 40%; }
-.focus-finale-connection { position: absolute; inset: 0; }
 .focus-finale-memory { display: none; position: absolute; top: 28%; left: 9%; width: clamp(68px, 18vw, 186px); opacity: 0; }
 .focus-finale-memory[data-shot="1"] { top: 18%; left: 28%; }
 .focus-finale-memory[data-shot="2"] { top: 27%; left: 54%; }
@@ -1300,8 +1296,7 @@ dialog.focus-inventory-dialog { width: min(620px, calc(100vw - 32px)); }
   :root:not([data-reduce-motion]) .growth-stage-scene[data-ready="true"] .ending-lettering { animation: ending-ink 1.35s 1.45s both; }
   :root:not([data-reduce-motion]) .focus-finale-title .ending-lettering { animation: ending-ink 1.5s 5.1s both; }
   :root:not([data-reduce-motion]) .focus-finale-memory { display: block; animation: finale-memory 1.8s var(--shot-start) both; }
-  :root:not([data-reduce-motion]) .focus-finale-star { animation: finale-star .65s var(--arrival) both; }
-  :root:not([data-reduce-motion]) .focus-finale-connection { animation: ending-ink 3.7s .3s both; }
+  :root:not([data-reduce-motion]) .focus-finale-star { animation: finale-star-fade .65s var(--arrival) both; }
   :root:not([data-reduce-motion]) .focus-finale-end { animation: finale-arrival 2.8s 3.7s both; }
   :root:not([data-reduce-motion]) .oath-cinema .oath-shot { animation: oath-shot 4.12s var(--act-start) both; }
   :root:not([data-reduce-motion]) .oath-cinema .oath-shot .ending-lettering { animation: ending-ink 1.18s calc(var(--act-start) + .65s) both; }
@@ -1311,7 +1306,6 @@ dialog.focus-inventory-dialog { width: min(620px, calc(100vw - 32px)); }
 }
 @keyframes ending-ink { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 @keyframes finale-memory { 0%,100% { opacity: 0; translate: 0 10px; } 40%,62% { opacity: .68; translate: 0; } }
-@keyframes finale-star { from { opacity: 0; scale: .3; } to { opacity: 1; scale: 1; } }
 @keyframes finale-arrival { from { opacity: 0; translate: 0 10px; } 55%,100% { opacity: 1; translate: 0; } }
 @keyframes oath-shot { 0%,100% { opacity: 0; } 14%,87% { opacity: 1; } }
 @keyframes oath-halo { from { opacity: 0; scale: .65; } 37% { opacity: 1; } to { opacity: .5; scale: 1.3; } }
@@ -1337,8 +1331,6 @@ dialog.focus-inventory-dialog { width: min(620px, calc(100vw - 32px)); }
 .oath-lanterns { position: absolute; inset: 31% 26% 34%; display: flex; justify-content: space-between; align-items: center; }
 .oath-lanterns i { display: block; width: 5px; aspect-ratio: 1; rotate: 45deg; background: #dbecff; box-shadow: 0 0 18px 3px #6ecdf6aa; }
 .oath-lanterns i:nth-child(2n) { align-self: end; }
-.focus-finale-icon { width: clamp(92px, 23vmin, 220px); filter: drop-shadow(0 0 28px #e8b96190); }
-.focus-finale-icon .focus-pixel-fruit { width: 100%; }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-reduce-motion]) .oath-door b { animation: oath-lock-turn 2.1s .45s both; }
   :root:not([data-reduce-motion]) .oath-gateway i { animation: oath-gate-open 1.75s 8.15s both; }
@@ -1349,3 +1341,40 @@ dialog.focus-inventory-dialog { width: min(620px, calc(100vw - 32px)); }
 @keyframes oath-lock-turn { from { opacity: 0; rotate: 0deg; scale: .65; } 52% { opacity: 1; } to { opacity: 1; rotate: 135deg; scale: 1; } }
 @keyframes oath-gate-open { from { translate: 0 0; } to { translate: var(--gate-open) 0; } }
 @keyframes oath-lantern { from { opacity: 0; } to { opacity: 1; } }
+.focus-readouts { position: relative; display: flex; flex-wrap: wrap; align-items: end; justify-content: center; gap: 12px; }
+.focus-nap-readout { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; align-self: center; gap: 6px; color: var(--muted); font-size: 12px; }
+.focus-nap-readout strong { color: var(--text); font-variant-numeric: tabular-nums; }
+.focus-pixel-fruit[data-pulling] { cursor: grabbing; }
+.focus-goal-fields button { grid-column: 1 / -1; white-space: normal; }
+.focus-goal-quota { display: block; margin-top: 6px; }
+.focus-finale svg.focus-finale-trail { position: absolute; inset: 3% 0 auto; margin: 0 auto; width: min(85vw, 67vmin); height: min(85vw, 67vmin); overflow: visible; }
+.focus-finale-trail polyline { fill: none; stroke: #f4ce92; stroke-width: .33px; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 1.5px #ffce7d); }
+.focus-finale-trail path.focus-finale-star { fill: #fff1ca; filter: drop-shadow(0 0 1.5px #ffcc7c); }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion]) .focus-finale-trail polyline { stroke-dasharray: 1; animation: finale-connect 1.7s 2.9s both; }
+  :root:not([data-reduce-motion]) .focus-finale-trail polyline:nth-child(2) { animation-delay: 4.3s; animation-duration: 1.1s; }
+  :root:not([data-reduce-motion]) .focus-finale-trail path.focus-finale-star { animation-name: finale-star-fade; }
+}
+@keyframes finale-connect { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes finale-star-fade { from { opacity: 0; } to { opacity: 1; } }
+
+.focus-nap-readout .focus-study-sprite { width: 58px; height: 46px; }
+.finale-formation { position: absolute; inset: 5% 0 auto; width: min(82vw, 63vmin); aspect-ratio: 5 / 4; margin-inline: auto; }
+.focus-finale .finale-formation .focus-finale-trail { inset: 0; width: 100%; height: 100%; margin: 0; opacity: .28; }
+.finale-formation .focus-finale-trail polygon { fill: none; stroke: #ffd79a; stroke-width: .13; stroke-linecap: round; stroke-linejoin: round; }
+.finale-incarnation, .finale-pulse { position: absolute; inset: 0; }
+.finale-incarnation { filter: drop-shadow(0 0 20px #ffbd7366); }
+.finale-incarnation .focus-pixel-fruit { display: block; width: 100%; height: 100%; }
+.finale-pulse { opacity: 0; background: radial-gradient(ellipse, #fff4cdbd 0%, #ffd08444 28%, transparent 63%); }
+.finale-ember { position: absolute; width: 4px; height: 4px; opacity: 0; background: #ffe0a9; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion]) .focus-finale .finale-formation .focus-finale-trail { animation: finale-outline 1.2s 4.36s both; }
+  :root:not([data-reduce-motion]) .finale-formation polygon { stroke-dasharray: 1; animation: finale-connect 1.65s 2.46s both; }
+  :root:not([data-reduce-motion]) .finale-incarnation { animation: finale-materialize 1.38s 4.46s steps(13, end) both; }
+  :root:not([data-reduce-motion]) .finale-pulse { animation: finale-pulse .9s 4.6s both; }
+  :root:not([data-reduce-motion]) .finale-ember { animation: finale-ember .92s var(--scatter-delay) both; }
+}
+@keyframes finale-outline { 0%,16% { opacity: 1; } 100% { opacity: .08; } }
+@keyframes finale-materialize { 0% { clip-path: inset(50% 0); opacity: 0; scale: .94; } 82%,100% { clip-path: inset(0); opacity: 1; scale: 1; } }
+@keyframes finale-pulse { 0%,100% { opacity: 0; scale: .3; } 30% { opacity: 1; scale: .86; } 100% { scale: 1.4; } }
+@keyframes finale-ember { 0% { opacity: 0; } 23% { opacity: .95; } 100% { opacity: 0; transform: translate(var(--scatter-x),var(--scatter-y)); } }

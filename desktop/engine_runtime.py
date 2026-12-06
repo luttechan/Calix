@@ -139,11 +139,11 @@ def main():
             )
 
         def tick_focus(self):
-            if not api.focus.running:
+            if not api.focus.active:
                 self.focus_timer.stop()
                 return
             api.focus.tick()
-            if not api.focus.running:
+            if not api.focus.active:
                 self.focus_timer.stop()
                 self.notify("focus-paused", state=api.focus.state())
 
@@ -481,7 +481,7 @@ def main():
                     ):
                         raise ValueError("동기화가 끝난 뒤 다시 시도하세요.")
                     result = api.dispatch(method, params)
-                if api.focus.running and not self.focus_timer.isActive():
+                if api.focus.active and not self.focus_timer.isActive():
                     self.focus_timer.start()
                 response = dict(id=request["id"], result=result)
             except (KeyError, TypeError, ValueError) as error:

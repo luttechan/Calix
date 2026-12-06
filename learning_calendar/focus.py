@@ -64,6 +64,31 @@ def read_subjects(store):
     return [name for name in values[:50] if isinstance(name, str)] if isinstance(values, list) else []
 
 
+GOAL_UNITS = {"seconds": 1, "minutes": 60, "hours": 3600}
+FREE_GOAL_CHANGES = 3
+GOAL_CHANGE_COST = 2
+
+
+def validate_goal(goal):
+    if not isinstance(goal, dict) or type(goal.get("amount")) not in (int, float):
+        raise ValueError("목표 시간을 확인하세요.")
+    amount, unit = goal["amount"], goal.get("unit")
+    if not isinstance(unit, str) or unit not in GOAL_UNITS or not 1 <= amount * GOAL_UNITS[unit] <= 86400:
+        raise ValueError("목표 시간을 확인하세요.")
+    return {"amount": amount, "unit": unit}
+
+
+def validate_goal_record(record):
+    if not isinstance(record, dict):
+        raise ValueError("목표 변경 기록을 확인하세요.")
+    day, changes, spent = record.get("day"), record.get("changes"), record.get("spent")
+    if not isinstance(day, str) or date.fromisoformat(day).isoformat() != day:
+        raise ValueError("목표 변경 기록을 확인하세요.")
+    if type(changes) is not int or type(spent) is not int or not 0 <= changes <= 10**9 or not 0 <= spent <= 10**12:
+        raise ValueError("목표 변경 기록을 확인하세요.")
+    return {"goal": validate_goal(record.get("goal")), "day": day, "changes": changes, "spent": spent}
+
+
 class FocusClock:
     def __init__(self, store, *, session_locked=lambda: False):
         self.store = store
@@ -74,6 +99,9 @@ class FocusClock:
         self.round = 0
         self.work, self.short, self.long = 25 * 60, 5 * 60, 15 * 60
         self.elapsed = 0.0
+        self.napping = False
+        self.nap_elapsed = 0.0
+        self.resume_focus_after_nap = False
         self.mark = time.monotonic()
         self.key = ""
         self.day = ""
@@ -93,8 +121,21 @@ class FocusClock:
         except (ValueError, TypeError, AttributeError):
             pass
 
+    @property
+    def active(self):
+        return self.running or self.napping
+
     def tick(self):
         now = time.monotonic()
+        if self.napping:
+            delta = max(0, now - self.mark)
+            if self.session_locked() or delta > 120:
+                self.napping = False
+                self.resume_focus_after_nap = False
+            else:
+                self.nap_elapsed += delta
+            self.mark = now
+            return
         if self.running:
             delta = max(0, now - self.mark)
             if self.session_locked() or delta > 120:
@@ -153,6 +194,8 @@ class FocusClock:
         )
         return dict(
             running=self.running,
+            napping=self.napping,
+            nap_elapsed_ms=int(self.nap_elapsed * 1000),
             session_id=self.key,
             mode=self.mode,
             phase=self.phase,
@@ -168,6 +211,46 @@ class FocusClock:
             activity=self.activity,
         )
 
+    def goal_record(self):
+        try:
+            return validate_goal_record(json.loads(self.store().get_meta("focus_goal", "null")))
+        except (TypeError, ValueError):
+            return None
+
+    def goal_state(self, initial=None):
+        record = self.goal_record()
+        if record is None and initial is not None:
+            record = {"goal": validate_goal(initial), "day": datetime.now(KST).date().isoformat(), "changes": 0, "spent": 0}
+            self.store().set_meta("focus_goal", json.dumps(record))
+        day = datetime.now(KST).date().isoformat()
+        changes = record["changes"] if record and record["day"] == day else 0
+        return {"goal": record["goal"] if record else None, "day": day,
+                "free": max(0, FREE_GOAL_CHANGES - changes), "fee": GOAL_CHANGE_COST}
+
+    def save_goal(self, goal, allow_charge):
+        goal = validate_goal(goal)
+        store = self.store()
+        record = self.goal_record()
+        state = self.goal_state()
+        if record and record["goal"] == goal:
+            return state
+        changed_time = not record or (
+            int(record["goal"]["amount"] * GOAL_UNITS[record["goal"]["unit"]] + .5)
+            != int(goal["amount"] * GOAL_UNITS[goal["unit"]] + .5)
+        )
+        changes = record["changes"] if record and record["day"] == state["day"] else 0
+        spent = record["spent"] if record else 0
+        if record and changed_time:
+            if changes >= FREE_GOAL_CHANGES:
+                if allow_charge is not True:
+                    raise ValueError("목표를 바꾸려면 집중 포인트 2개가 필요합니다.")
+                if self.rewards()["paidBalance"] < GOAL_CHANGE_COST:
+                    raise ValueError("집중 포인트가 부족합니다.")
+                spent += GOAL_CHANGE_COST
+            changes += 1
+        store.set_meta("focus_goal", json.dumps({"goal": goal, "day": state["day"], "changes": changes, "spent": spent}))
+        return self.goal_state()
+
     def command(self, p):
         action = p.get("action")
         if action == "feed":
@@ -178,10 +261,26 @@ class FocusClock:
             return self.water()
         if action == "stretch_cheek":
             return self.stretch_cheek()
-        if action not in ("start", "pause", "reset", "next", "configure", "comments"):
+        if action not in ("start", "pause", "reset", "next", "configure", "comments", "nap_start", "nap_end"):
             raise ValueError("집중 모드 명령을 확인하세요.")
         self.tick()
-        if action == "comments":
+        if action == "nap_start":
+            if self.session_locked():
+                raise ValueError("Windows 잠금을 해제한 뒤 타이머를 시작하세요.")
+            if not self.napping:
+                self.resume_focus_after_nap = self.running
+                self.running = False
+                self.napping = True
+                self.mark = time.monotonic()
+        elif action == "nap_end":
+            if self.napping:
+                self.napping = False
+                self.running = self.resume_focus_after_nap
+                self.resume_focus_after_nap = False
+                self.mark = time.monotonic()
+        elif self.napping and action != "comments":
+            raise ValueError("낮잠을 끝낸 뒤 타이머를 조작하세요.")
+        elif action == "comments":
             comments = validate_comments(p.get("comments"))
             self.store().set_meta("focus_comments", json.dumps(comments, ensure_ascii=False))
         elif action == "configure":
@@ -216,7 +315,7 @@ class FocusClock:
             else:
                 self.phase = "focus"
                 self.round = 0
-            self.elapsed = 0
+            self.elapsed = self.nap_elapsed = 0
             self.key = ""
             self.credited = {}
         elif action == "pause":
@@ -393,7 +492,9 @@ class FocusClock:
             balance = amount
         if balance > 1_000_000:
             raise ValueError("Spendable points cannot exceed 1,000,000.")
-        store.set_meta("focus_test_point_adjustment", str(balance - rewards["points"] + paid))
+        goal = self.goal_record()
+        spent = goal["spent"] if goal else 0
+        store.set_meta("focus_test_point_adjustment", str(balance - rewards["points"] + paid + spent))
         return self.rewards()
 
 
@@ -460,7 +561,8 @@ class FocusClock:
         adjustment = store.get_meta("focus_test_point_adjustment")
         digits = adjustment.removeprefix("-")
         offset = int(adjustment) if digits.isascii() and digits.isdecimal() and len(digits) <= 18 else 0
-        paid_balance = max(0, points - paid + offset)
+        goal = self.goal_record()
+        paid_balance = max(0, points - paid + offset - (goal["spent"] if goal else 0))
         anchor = store.get_meta("focus_admin_tier_anchor")
         display = growth_hundredths - penalty
         if override is not None and anchor.isascii() and anchor.isdecimal() and int(anchor) < FRUIT_TIERS[tier] * 100:
@@ -552,4 +654,5 @@ class FocusClock:
 
     def close(self):
         self.tick()
-        self.running = False
+        self.running = self.napping = False
+        self.resume_focus_after_nap = False

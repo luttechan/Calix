@@ -55,6 +55,7 @@ def write_backup(path, store, folder):
         focus_petting=_rows(store.db, "SELECT day,count FROM focus_petting"),
         focus_oath_baseline_seconds=store.get_meta("focus_oath_baseline_seconds"),
         focus_stage=store.get_meta("focus_stage"),
+        focus_goal=json.loads(store.get_meta("focus_goal", "null")),
         focus_growth_baseline=store.get_meta("focus_growth_baseline"),
         focus_care_growth=store.get_meta("focus_care_growth"),
         focus_cheek_stress=store.get_meta("focus_cheek_stress"),
@@ -198,6 +199,9 @@ def read_backup(path, owner="", password=None, *, diary_destination_key=None):
         ) not in (1, 2, 3, 4, 5, 6, 7):
             raise ValueError("지원하지 않는 백업입니다.")
         focus_ids = set()
+        if value.get("focus_goal") is not None:
+            from .focus import validate_goal_record
+            value["focus_goal"] = validate_goal_record(value["focus_goal"])
         if "focus_comments" in value:
             from .focus import validate_comments
             value["focus_comments"] = validate_comments(value["focus_comments"])
@@ -612,6 +616,9 @@ def restore_backup(value, store, folder):
                     if "focus_sessions" in value:
                         keys = ("focus_stage", "focus_oath_baseline_seconds", "focus_growth_baseline", "focus_care_growth", "focus_watered_day", "focus_cheek_stress")
                         db.executemany("INSERT OR REPLACE INTO meta VALUES(?,?)", [(key, value.get(key, "")) for key in keys])
+                    if "focus_goal" in value:
+                        db.execute("INSERT OR REPLACE INTO meta VALUES(?,?)",
+                                   ("focus_goal", json.dumps(value["focus_goal"])))
                     if "focus_subjects" in value:
                         db.execute("INSERT OR REPLACE INTO meta VALUES(?,?)",
                                    ("focus_subjects", json.dumps(value["focus_subjects"], ensure_ascii=False)))

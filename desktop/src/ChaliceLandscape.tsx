@@ -1,58 +1,79 @@
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 
-// Paint once at sprite resolution. Only the composited backdrop moves.
 export function ChaliceLandscape() {
   const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const ctx = ref.current?.getContext("2d");
-    if (!ctx) return;
-    const w = 480, h = 270, shore = 175, moonX = 318;
+  useLayoutEffect(() => {
+    const context = ref.current?.getContext("2d");
+    if (!context) return;
+    const ctx = context;
+    const [w, h, shore] = [480, 270, 158];
     let seed = 291;
-    function random() {
+    const random = () => {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
       return seed / 4294967296;
-    }
-    const sky = ctx.createLinearGradient(0, 0, 0, shore);
-    sky.addColorStop(0, "#0b122b");
-    sky.addColorStop(.62, "#454361");
-    sky.addColorStop(1, "#b08a89");
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, w, shore);
-    for (let i = 0; i < 100; i++) {
-      ctx.fillStyle = i % 5 ? "#aaaac2" : "#fff0d3";
-      ctx.fillRect(Math.floor(random() * w), Math.floor(random() * 100), 1, 1);
-    }
-    ctx.fillStyle = "#f4dfc1";
-    ctx.beginPath();
-    ctx.arc(moonX, 80, 13, 0, Math.PI * 2);
-    ctx.fill();
-    // Each ridge has its own silhouette and atmospheric depth.
-    for (const [layer, color] of ["#787086", "#504e69", "#32364e"].entries()) {
+    };
+    const ink = (x: number, y: number, width: number, height: number, color: string) => {
       ctx.fillStyle = color;
-      for (let x = 0; x < w; x++) {
-        const crest = Math.sin(x / 48 + layer * 2) * 14 + Math.sin(x / 18 + layer) * 5
-          + Math.abs(Math.sin(x / 73 + layer)) * 16;
-        const y = Math.round(110 + layer * 18 + crest);
-        ctx.fillRect(x, y, 1, shore - y);
+      ctx.fillRect(Math.round(x), Math.round(y), Math.round(width), Math.round(height));
+    };
+    const bands = ["#090c20", "#0d132c", "#151a39", "#22254a", "#332e55", "#483b61", "#5b4968", "#795666"];
+    const peaks = [
+      [[0,118],[46,104],[72,108],[105,80],[117,87],[139,104],[163,111],[184,97],[213,123],[260,135],[291,110],[325,90],[341,104],[362,78],[376,94],[420,121],[449,101],[480,110]],
+      [[0,123],[39,111],[56,128],[82,123],[104,135],[142,137],[167,128],[192,140],[218,133],[265,145],[302,127],[329,140],[391,112],[416,107],[430,117],[447,106],[480,129]],
+      [[0,136],[25,132],[58,146],[97,150],[130,149],[169,154],[208,154],[255,155],[291,149],[332,152],[386,138],[421,140],[458,122],[480,121]],
+    ];
+    bands.forEach((color,i) => ink(0, i*20, w, 20, color));
+    for(let i=0;i<420;i++) {
+      const x=random()*w,y=random()*129;
+      const arc=34+Math.sin((x+22)/98)*24;
+      if (i<70 || Math.abs(arc-y)<22 && random()>.35)
+        ink(x,y,i%29===0?2:1,1,i%19===0?"#f6dfbd":i%4?"#667fac":"#a6b4d2");
+    }
+    for(let row=-10;row<=10;row++) {
+      const width=Math.floor(Math.sqrt(101-row*row));
+      ink(327-width, 50+row, width*2, 1, row>5?"#cab8bd":"#fae3ba");
+    }
+    for(const [i, points] of peaks.entries()) {
+      const color=["#594962","#303451","#1a2640"][i];
+      for(let segment=0;segment<points.length-1;segment++) {
+        const [a, low]=points[segment], [b, high]=points[segment+1];
+        for(let x=a;x<b;x++) {
+          const y=Math.round(low+(high-low)*(x-a)/(b-a)+Math.sin(x*.53)*1.3);
+          ink(x,y,1,shore-y,color);
+          if(i===0 && high<105 && x%4!==1) ink(x,y,1,1+random()*5,"#998092");
+        }
       }
     }
-    const lake = ctx.createLinearGradient(0, shore, 0, h);
-    lake.addColorStop(0, "#59566c");
-    lake.addColorStop(1, "#141e33");
-    ctx.fillStyle = lake;
-    ctx.fillRect(0, shore, w, h - shore);
-    for (let i = 0; i < 540; i++) {
-      const depth = random(), x = random() * w;
-      const reflected = Math.abs(x - moonX) < 4 + depth * 37;
-      ctx.fillStyle = reflected ? "#e9c69b88" : "#a9a4bf23";
-      ctx.fillRect(Math.floor(x), Math.floor(shore + depth * 95), 1 + Math.floor(random() * (2 + depth * 9)), 1);
+    for(let i=0;i<5;i++) ink(0,shore+i*23,w,24,["#51435c","#382c49","#28253f","#1c2037","#121a30"][i]);
+    for (let i=0;i<490;i++) {
+      const depth=random(),x=random()*w;
+      const reflected=Math.abs(x-326)<5+depth*28;
+      ink(x,shore+depth*95,1+random()*(3+depth*15),1,reflected ? (i%4?"#b28b8a88":"#d8a98e") : i%4?"#a9a4bf29":"#e4b09938");
     }
-    // Dark banks close the frame around the open water.
-    ctx.fillStyle = "#101829";
-    for (let x = 0; x < w; x++) {
-      const edge = Math.pow(Math.abs(x / w * 2 - 1), 3);
-      const y = Math.round(276 - edge * 68 + Math.sin(x / 13) * 3);
-      ctx.fillRect(x, y, 1, h - y);
+    for(const side of [0,1]) {
+      for(let x=0;x<98;x++){
+        const edge=Math.round(193+x*.67+Math.sin(x/9)*9);
+        ink(side?479-x:x,edge,1,h-edge,"#101724");
+        if(x%4===1) ink(side?479-x:x,edge,1,2,"#384252");
+      }
+      for(let i=0;i<56;i++) {
+        const x=random()*85 + 4;
+        const px=side ? w-x : x;
+        ink(px,234+random()*35,2,2,i%3?"#263746":"#877f76");
+      }
+    }
+    // The old steps and paired lamps anchor the final reveal in the foreground.
+    for(let i=0;i<9;i++){
+      const x=202-i*8,y=221+i*5;
+      ink(x,y,w-x*2,2,"#625269");
+      ink(x,y+2,w-x*2,3,"#251f37");
+      for(let k=1;k<5;k++) ink(x+(w-x*2)*k/5+i%2*3,y+2,1,3,"#140f28");
+    }
+    for(const x of [157,323]) {
+      ink(x-4,229,9,18,"#191a2e");
+      ink(x-5,230,11,3,"#7e6b78");
+      ink(x-2,224,5,7,"#b88162");
+      ink(x,221,2,8,"#ffd78b");
     }
   }, []);
   return <canvas ref={ref} width={480} height={270} className="focus-finale-landscape" aria-hidden="true" />;

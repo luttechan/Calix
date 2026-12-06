@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
-import { paintPixelFruit } from "./pixelFruitArt";
+import { fruitFace, paintPixelFruit } from "./pixelFruitArt";
 
 
 export function PixelFruit({ tier, grape, name, fire, reaction, onStretch, scene = false }: {
@@ -9,7 +9,16 @@ export function PixelFruit({ tier, grape, name, fire, reaction, onStretch, scene
   const drag = useRef<{ pointer: number; start: number; side: number; pulled: boolean } | null>(null);
   const previousReaction = useRef(reaction);
   const [pull, setPull] = useState(0);
-  const stretchable = tier === 0 && !grape && Boolean(onStretch);
+  const stretchable = Boolean(onStretch);
+  const [angry, setAngry] = useState(false);
+  const reactionTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(reactionTimer.current), []);
+  function reactToPull() {
+    clearTimeout(reactionTimer.current);
+    setAngry(true);
+    reactionTimer.current = setTimeout(() => setAngry(false), 850);
+    onStretch?.();
+  }
   useEffect(() => {
     if (previousReaction.current === reaction) return;
     previousReaction.current = reaction;
@@ -27,9 +36,11 @@ export function PixelFruit({ tier, grape, name, fire, reaction, onStretch, scene
     const rect = event.currentTarget.getBoundingClientRect();
     const x = (event.clientX - rect.x) / rect.width * 40;
     const y = (event.clientY - rect.y) / rect.height * 32;
-    if (y < 16 || y > 24 || x < 12 || x > 28 || Math.abs(x - 20) < 3) return;
+    const [center, eyes, spacing] = fruitFace(tier, grape);
+    const distance = Math.abs(x - center);
+    if (y < eyes - 1 || y > eyes + 7 || distance < 2 || distance > spacing + 5) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    drag.current = { pointer: event.pointerId, start: event.clientX, side: x < 20 ? -1 : 1, pulled: false };
+    drag.current = { pointer: event.pointerId, start: event.clientX, side: x < center ? -1 : 1, pulled: false };
   }
 
   function movePull(event: PointerEvent<HTMLCanvasElement>) {
@@ -45,30 +56,30 @@ export function PixelFruit({ tier, grape, name, fire, reaction, onStretch, scene
     if (event.pointerId !== active?.pointer) return;
     drag.current = null;
     setPull(0);
-    if (event.type === "pointerup" && active.pulled) onStretch?.();
+    if (event.type === "pointerup" && active.pulled) reactToPull();
   }
 
   useLayoutEffect(() => {
     const ctx = canvas.current?.getContext("2d");
     if (!ctx) return;
-    paintPixelFruit(ctx, tier, grape, fire, undefined, scene);
-  }, [tier, grape, fire, scene]);
+    paintPixelFruit(ctx, tier, grape, fire, undefined, scene, angry);
+  }, [tier, grape, fire, scene, angry]);
   return <canvas ref={canvas} width={40} height={32} className="focus-pixel-fruit" role="img" aria-label={name}
-    data-stretchable={stretchable || undefined} data-pulling={pull > 0 || undefined}
+    data-angry={angry || undefined} data-stretchable={stretchable || undefined} data-pulling={pull > 0 || undefined}
     style={pull ? { transform: `scaleX(${1 + pull})` } : undefined}
     onPointerDown={startPull} onPointerMove={movePull} onPointerUp={releasePull}
     onPointerCancel={releasePull} onLostPointerCapture={releasePull} />;
 }
 
-export function StudyPixelSprite({ tier, grape }: { tier: number; grape: boolean }) {
+export function StudyPixelSprite({ tier, grape, sleeping = false }: { tier: number; grape: boolean; sleeping?: boolean }) {
   const still = useRef<HTMLCanvasElement>(null);
   const turn = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => {
     const first = still.current?.getContext("2d");
     const second = turn.current?.getContext("2d");
-    if (first) paintPixelFruit(first, tier, grape, false, 0);
-    if (second) paintPixelFruit(second, tier, grape, false, 1);
-  }, [tier, grape]);
+    if (first) paintPixelFruit(first, tier, grape, false, 0, false, false, sleeping);
+    if (second) paintPixelFruit(second, tier, grape, false, 1, false, false, sleeping);
+  }, [tier, grape, sleeping]);
   return <span className="focus-study-sprite" aria-hidden="true">
     <canvas ref={still} width={40} height={32} />
     <canvas ref={turn} width={40} height={32} />
