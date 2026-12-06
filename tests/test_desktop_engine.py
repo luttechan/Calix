@@ -153,7 +153,7 @@ def test_bootstrap_json_never_loads_qt_widgets_or_private_diary(engine):
     data = engine.dispatch("bootstrap", {})
     json.dumps(data, ensure_ascii=False)
     assert (
-        data["version"] == "1.9.6-beta.1"
+        data["version"] == "1.9.6-beta.2"
         and len(data["events"]) == 2
         and not data["tasks"]
         and engine.vault is None
@@ -541,7 +541,7 @@ def test_stdio_round_trip_and_clean_exit_use_temporary_data(tmp_path):
     )
     assert result.returncode == 0, result.stderr
     messages = [json.loads(line) for line in result.stdout.splitlines()]
-    assert next(r for r in messages if r.get("id") == 1)["result"]["version"] == "1.9.6-beta.1"
+    assert next(r for r in messages if r.get("id") == 1)["result"]["version"] == "1.9.6-beta.2"
 
 
 def test_quit_exits_cleanly_while_host_keeps_stdin_open(tmp_path):
@@ -635,6 +635,15 @@ def test_backup_api_restores_edits_and_keeps_recovery_copy(engine, tmp_path):
     assert engine.event(key).hidden
     assert engine.event("a").manually_completed
     assert list(engine.folder.glob("recovery-*.calix"))
+
+
+def test_backup_restore_preserves_the_windows_focus_lock_guard(engine, tmp_path):
+    path = tmp_path / "saved.calix"
+    engine.dispatch("backup.export", {"path": str(path)})
+    engine.session_locked = lambda: True
+    engine.dispatch("backup.restore", {"path": str(path)})
+    with pytest.raises(ValueError, match="Windows 잠금"):
+        engine.dispatch("focus.command", {"action": "start"})
 
 
 @pytest.mark.parametrize("valid", [True, False])

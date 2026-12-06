@@ -37,14 +37,16 @@ def load_assistant(folder: Path, *, _include_data=False):
         colors = {key: pack.get(key) for key in _COLORS}
         if any(not isinstance(value, str) or not _COLOR.fullmatch(value) for value in colors.values()):
             return None
-        result = {"name": name, "style": style, **colors}
+        # Accept the name stored by the original private installer as well.
+        is_gana = name in ("예린", "가나")
+        result = {"name": "가나" if is_gana else name, "style": style, **colors}
         if pack.get("artwork") is True:
             artwork = folder / ARTWORK_NAME
             if artwork.is_file() and 24 <= (size := artwork.stat().st_size) <= ARTWORK_MAX_BYTES:
                 with artwork.open("rb") as stream:
                     if stream.read(24) == _PNG_HEADER + _ATLAS_SIZE:
                         result["atlasBytes"] = size
-        if pack.get("arrival") is True and name == "예린":
+        if pack.get("arrival") is True and is_gana:
             arrival = folder / ARRIVAL_NAME
             if arrival.is_file() and 24 <= (size := arrival.stat().st_size) <= 5 * 1024 * 1024:
                 with arrival.open("rb") as stream:
@@ -52,7 +54,7 @@ def load_assistant(folder: Path, *, _include_data=False):
                 width, height = int.from_bytes(header[16:20], "big"), int.from_bytes(header[20:24], "big")
                 if header.startswith(_PNG_HEADER) and 1024 <= width <= 2048 and 576 <= height <= 1152:
                     result["arrivalBytes"] = size
-        if name == "예린" and result.get("atlasBytes") and not result.get("arrivalBytes"):
+        if is_gana and result.get("atlasBytes") and not result.get("arrivalBytes"):
             sealed = Path(__file__).with_name("arrival.enc")
             if sealed.is_file() and 28 < sealed.stat().st_size <= 5 * 1024 * 1024:
                 from hashlib import sha256

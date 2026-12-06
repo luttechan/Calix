@@ -14,6 +14,7 @@ from learning_calendar.preferences import (
     validate_theme_palette, validate_timetable_colors, write_settings,
 )
 from learning_calendar.holidays import HolidayCalendar
+from learning_calendar import graduation
 
 
 class EngineAPI:
@@ -129,7 +130,7 @@ class EngineAPI:
         palette = self.settings.get("theme_palettes", {}).get(theme, {})
         if state["locked"]:
             return dict(
-                version="1.9.6-beta.1", events=[], hiddenEvents=[], courses=[], types=[], sessions=[],
+                version="1.9.6-beta.2", events=[], hiddenEvents=[], courses=[], types=[], sessions=[],
                 timetableTerms=[], mainTerm="", timetableConfigured=False,
                 sections=[], statuses=[], tasks=[], offDays=[], journals=[],
                 holidays={}, specialDates={}, lastSync="", syncSummary="",
@@ -150,7 +151,7 @@ class EngineAPI:
         semesters = self.store.timetable_config()
         year = datetime.now(KST).year
         return dict(
-            version="1.9.6-beta.1",
+            version="1.9.6-beta.2",
             events=[
                 dict(asdict(e), source_completed=e.completed, completed=e.effectively_completed)
                 for e in events
@@ -192,6 +193,9 @@ class EngineAPI:
                         ("language", "ko"),
                         ("date_era", "gregorian"),
                         ("nickname", ""),
+                        ("department", ""),
+                        ("graduation_year", None),
+                        ("graduation_month", None),
                         ("avatar", ""),
                         ("greeting", "{닉네임}님, 오셨군요!"),
                         ("onboarding_complete", False),
@@ -200,6 +204,10 @@ class EngineAPI:
                 theme_palette=palette,
                 catholic=self.holidays.catholic_enabled,
                 birthday=self.holidays.birthday_enabled,
+            ),
+            graduation=graduation.status(
+                self.store, self.settings.get("graduation_year"), self.settings.get("graduation_month"),
+                datetime.now(KST).date(),
             ),
             lastSync=self.store.get_meta("last_sync"),
             syncSummary=self.store.get_meta("sync_summary"),
@@ -392,6 +400,10 @@ class EngineAPI:
             else:
                 raise ValueError("잠금 요청을 확인하세요.")
             return self.security.state()
+        if method.startswith("graduation."):
+            if self.security.state()["locked"]:
+                raise ValueError("먼저 잠금을 해제하세요.")
+            return graduation.dispatch(self.store, self.settings, method.removeprefix("graduation."), p)
         if method.startswith("grades."):
             from learning_calendar.grades import dispatch
             return dispatch(self.store, method, p)
@@ -412,12 +424,17 @@ class EngineAPI:
             if method == "focus.admin.disable":
                 self.focus_admin.ticket = None
                 return {"enabled": False}
-            raise ValueError("Unknown Growth Tester request.")
+            raise ValueError("Unknown Calix Master Developer Kit request.")
         if method == "focus.subjects":
             return self.focus.subjects()
         if method == "focus.subjects.add":
             subjects, selected = self.focus.add_subject(p.get("name"))
             return {"subjects": subjects, "selected": selected}
+        if method == "focus.tasks":
+            return self.focus.tasks()
+        if method == "focus.tasks.add":
+            tasks, selected = self.focus.add_task(p.get("name"))
+            return {"tasks": tasks, "selected": selected}
         if method == "focus.goal.read":
             return self.focus.goal_state(p.get("initial"))
         if method == "focus.goal.save":
@@ -432,6 +449,18 @@ class EngineAPI:
             return self.focus.history(p.get("start"), p.get("end"))
         if method == "focus.history.page":
             return self.focus.history_page(p.get("page", 1))
+        if method == "focus.orchard.log":
+            return self.focus.orchard_log()
+        if method == "focus.qa.status":
+            from learning_calendar.qa_badge import qa_badge_receipt
+
+            return qa_badge_receipt(self.folder)
+        if method == "focus.orchard.badges":
+            from learning_calendar.master_protocol import read_badge_overrides
+            from learning_calendar.qa_badge import has_qa_badge
+
+            return {**self.focus.orchard_badges(), "qa_tester": has_qa_badge(self.folder),
+                    "overrides": read_badge_overrides(self.store)}
         if method == "focus.achievements":
             return self.focus.achievements()
         if method == "focus.assistant":
@@ -471,10 +500,25 @@ class EngineAPI:
                 greeting=greeting.strip(),
                 theme=theme,
             )
+            if p.keys() & {"department", "graduation_year", "graduation_month"}:
+                from learning_calendar.preferences import valid_department, valid_graduation_year, valid_graduation_month
+
+                department = p.get("department", self.settings.get("department"))
+                year = p.get("graduation_year", self.settings.get("graduation_year"))
+                month = p.get("graduation_month", self.settings.get("graduation_month"))
+                if not valid_department(department):
+                    raise ValueError("학과를 입력하세요.")
+                if not valid_graduation_year(year):
+                    raise ValueError("졸업 예정 연도를 확인하세요.")
+                if not valid_graduation_month(month):
+                    raise ValueError("졸업 예정 월을 선택하세요.")
+                settings.update(department=department.strip(), graduation_year=year, graduation_month=month)
             if method == "onboarding.finish":
                 settings["onboarding_complete"] = True
             write_settings(self.settings_path, settings)
             self.settings = settings
+            if method == "onboarding.finish" and not self.store.get_meta("onboarding_finished_on"):
+                self.store.set_meta("onboarding_finished_on", datetime.now(KST).date().isoformat())
             return True
         if method == "data.reset":
             if p.get("confirmation") != "초기화":
@@ -489,7 +533,6 @@ class EngineAPI:
                 read_backup,
                 restore_backup,
             )
-            from datetime import datetime
 
             raw = p.get("path")
             if (
@@ -522,7 +565,7 @@ class EngineAPI:
                 restore_backup(value, self.store, self.folder)
                 from learning_calendar.focus import FocusClock
 
-                self.focus = FocusClock(lambda: self.store)
+                self.focus = FocusClock(lambda: self.store, session_locked=self.session_locked)
                 self.holidays.reload()
             return True
         if method == "event.save":

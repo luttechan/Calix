@@ -1,6 +1,6 @@
 import { FocusScenery, canEquipScene, inventoryScenes, readFocusInventory, type FocusScene } from "./FocusScenery";
 import { rpc } from "./bridge";
-import { t, useLanguage } from "./i18n";
+import { locale, t, useLanguage } from "./i18n";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
@@ -10,11 +10,18 @@ import {
   Trash2,
   Maximize2,
   Pencil,
+  GraduationCap,
+  BookOpen,
+  School,
+  Sprout,
 } from "lucide-react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Modal, useCalix } from "./App";
 import { readAvatar } from "./avatar";
 import { ThemePicker } from "./ThemePicker";
+import { PageHeading } from "./PageHeading";
+import { ProfileOrchardFruit } from "./Study";
+import qaWordmark from "./assets/calix-qa-tester-wordmark.svg";
 
 export function HomeProfilePhoto() {
   useLanguage();
@@ -58,14 +65,50 @@ export function HomeProfilePhoto() {
   </div>;
 }
 
-export function Onboarding() {
+function validAcademicProfile(department: string, year: string, month: string) {
+  return Boolean(department.trim() && /^[0-9]{4}$/.test(year) && Number(year) >= 1900 &&
+    Number(year) <= 2199 && /^(?:[1-9]|1[0-2])$/.test(month));
+}
+
+function AcademicFields({ department, setDepartment, year, setYear, month, setMonth, disabled }: {
+  department: string; setDepartment: (value: string) => void;
+  year: string; setYear: (value: string) => void;
+  month: string; setMonth: (value: string) => void; disabled: boolean;
+}) {
+  const monthName = new Intl.DateTimeFormat(locale(), { month: "long", timeZone: "UTC" });
+  return <div className="academic-profile-fields">
+    <label>{t("학과")}<input required maxLength={80} disabled={disabled} value={department}
+      onChange={event => setDepartment(event.target.value)} /></label>
+    <fieldset className="academic-graduation-date">
+      <legend>{t("졸업 예정")}</legend>
+      <div>
+        <input aria-label={t("졸업 예정 연도")} required inputMode="numeric" pattern="[0-9]{4}"
+          maxLength={4} placeholder={t("연도")} disabled={disabled} value={year}
+          onChange={event => setYear(event.target.value.replace(/[^0-9]/g, ""))} />
+        <select aria-label={t("졸업 예정 월")} required disabled={disabled} value={month}
+          data-placeholder={!month} onChange={event => setMonth(event.target.value)}>
+          <option value="" disabled>{t("월 선택")}</option>
+          {Array.from({ length: 12 }, (_, i) => (
+            <option key={i + 1} value={i + 1}>{monthName.format(Date.UTC(2000, i, 1))}</option>
+          ))}
+        </select>
+      </div>
+    </fieldset>
+  </div>;
+}
+
+export function Onboarding({ academicOnly = false }: { academicOnly?: boolean }) {
   useLanguage();
   const { data, mutate } = useCalix(),
     dialog = useRef<HTMLDialogElement>(null);
   const [step, setStep] = useState(0),
     [nickname, setNickname] = useState(data.preferences.nickname),
     [theme, setTheme] = useState(data.preferences.theme),
+    [department, setDepartment] = useState(data.preferences.department ?? ""),
+    [year, setYear] = useState(String(data.preferences.graduation_year ?? "")),
+    [month, setMonth] = useState(String(data.preferences.graduation_month ?? "")),
     [saving, setSaving] = useState(false);
+  const [academicError, setAcademicError] = useState("");
   useEffect(() => {
     const open = () => {
       if (!document.getElementById("calix-startup")) {
@@ -83,19 +126,49 @@ export function Onboarding() {
       dialog.current?.close();
     };
   }, []);
+  const complete = academicOnly ? validAcademicProfile(department, year, month) : Boolean(nickname.trim());
   const finish = async () => {
+    if (saving || !complete) return;
     setSaving(true);
+    setAcademicError("");
     try {
-      await mutate("onboarding.finish", { nickname, theme });
-    } catch {
+      if (academicOnly) await mutate("profile.save", {
+        department, graduation_year: Number(year), graduation_month: Number(month),
+      }, { inlineError: true });
+      else await mutate("onboarding.finish", { nickname, theme });
+    } catch (error) {
+      if (academicOnly) setAcademicError(error instanceof Error ? t(error.message) : t("저장하지 못했습니다."));
     } finally {
       setSaving(false);
     }
   };
+  if (academicOnly) return (
+    <dialog ref={dialog} className="modal academic-setup" aria-labelledby="calix-setup-title"
+      onCancel={event => event.preventDefault()}>
+      <form onSubmit={event => { event.preventDefault(); void finish(); }}>
+        <header className="academic-setup-heading">
+          <span aria-hidden="true"><GraduationCap size={22} /></span>
+          <div>
+            <h2 id="calix-setup-title">{t("학업 정보")}</h2>
+            <p>{t("내 프로필에서 언제든 수정할 수 있어요.")}</p>
+          </div>
+        </header>
+        <AcademicFields department={department} setDepartment={setDepartment} year={year} setYear={setYear}
+          month={month} setMonth={setMonth} disabled={saving} />
+        {academicError && <p className="academic-setup-error" role="alert">{academicError}</p>}
+        <div className="academic-setup-actions">
+          <button className="primary" disabled={!complete || saving}>
+            {saving && <LoaderCircle size={16} className="spin" />}{t("저장")}
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
   return (
     <dialog
       ref={dialog}
       className="onboarding"
+      aria-labelledby="calix-setup-title"
       onCancel={(event) => event.preventDefault()}
     >
       <div className="setup-orbit" aria-hidden="true" />
@@ -107,6 +180,7 @@ export function Onboarding() {
         className="setup-card"
         onSubmit={(event) => {
           event.preventDefault();
+          if (!complete || saving) return;
           if (step === 0) setStep(1);
           else void finish();
         }}
@@ -118,9 +192,8 @@ export function Onboarding() {
             <img src="/assets/icons/calix.svg" alt="" />
           )}
         </div>
-        <h1>{step === 0 ? t("닉네임 설정") : t("테마 선택")}</h1>
-        {step === 0 ? (
-          <label className="setup-name">
+        <h1 id="calix-setup-title">{t(step === 0 ? "프로필 설정" : "테마 선택")}</h1>
+        {step === 0 ? <label className="setup-name">
             <input
               aria-label={t("닉네임")}
               autoFocus
@@ -131,8 +204,7 @@ export function Onboarding() {
               placeholder={t("닉네임")}
               autoComplete="nickname"
             />
-          </label>
-        ) : (
+          </label> : (
           <ThemePicker value={theme} onChange={value => {
             setTheme(value);
             document.documentElement.dataset.theme = value;
@@ -149,7 +221,7 @@ export function Onboarding() {
               <ArrowLeft size={17} />{t("이전")}{" "}</button>
           )}
           <span />
-          <button className="primary" disabled={!nickname.trim() || saving}>
+          <button className="primary" disabled={!complete || saving}>
             {saving ? (
               <LoaderCircle size={18} className="spin" />
             ) : step === 0 ? (
@@ -168,8 +240,7 @@ export function Onboarding() {
     </dialog>
   );
 }
-export function ProfileSettings() {
-  useLanguage();
+function useProfileScenery() {
   const [scene, setScene] = useState<FocusScene>();
   useEffect(() => {
     let active = true;
@@ -182,6 +253,53 @@ export function ProfileSettings() {
     }
     return () => { active = false; };
   }, []);
+  return scene;
+}
+
+export function MyPage({ qaTester, onProfile, onStudy, onOrchard }: {
+  qaTester: boolean; onProfile: () => void; onStudy: () => void; onOrchard: () => void;
+}) {
+  useLanguage();
+  const { data } = useCalix();
+  const scene = useProfileScenery();
+  const { nickname, department, graduation_year: year, graduation_month: month } = data.preferences;
+  const graduation = year && month ? new Intl.DateTimeFormat(locale(), {
+    year: "numeric", month: "long", timeZone: "UTC", calendar: "gregory",
+  }).format(Date.UTC(year, month - 1, 1)) : "";
+  return <section className="learning-page my-page">
+    <PageHeading title={t("마이페이지")} />
+    <section className="glass my-page-profile" data-focus-scene={scene} aria-label={t("내 프로필")}>
+      {scene && <FocusScenery scene={scene} />}
+      <div className="my-page-account">
+        <div className="my-page-identity">
+          <HomeProfilePhoto />
+          <h2>{nickname || t("사용자")}</h2>
+        </div>
+        {qaTester && <div className="my-page-qa">
+          <img className="qa-wordmark" src={qaWordmark} alt="Calix QA Tester" />
+        </div>}
+        <dl className="my-page-details">
+          {department && <div>
+            <dt><School size={16} aria-hidden="true" />{t("학과")}</dt><dd>{department}</dd>
+          </div>}
+          {graduation && <div>
+            <dt><GraduationCap size={16} aria-hidden="true" />{t("졸업 예정")}</dt><dd>{graduation}</dd>
+          </div>}
+        </dl>
+        <button type="button" className="my-page-edit" onClick={onProfile}><Pencil size={15} aria-hidden="true" />{t("프로필 편집")}</button>
+      </div>
+      <ProfileOrchardFruit />
+    </section>
+    <div className="my-page-links">
+      <button type="button" onClick={onStudy}><span><BookOpen size={19} aria-hidden="true" /></span>{t("나의 학습")}<ArrowRight size={15} aria-hidden="true" /></button>
+      <button type="button" onClick={onOrchard}><span><Sprout size={19} aria-hidden="true" /></span>{t("별빛 과수원")}<ArrowRight size={15} aria-hidden="true" /></button>
+    </div>
+  </section>;
+}
+
+export function ProfileSettings() {
+  useLanguage();
+  const scene = useProfileScenery();
   const photoInput = useRef<HTMLInputElement>(null);
   const photoRevision = useRef(0);
   const [avatar, setAvatar] = useState("");
@@ -195,6 +313,9 @@ export function ProfileSettings() {
   const { data, mutate, notify } = useCalix(),
     [nickname, setNickname] = useState(data.preferences.nickname),
     [greeting, setGreeting] = useState(data.preferences.greeting),
+    [department, setDepartment] = useState(data.preferences.department ?? ""),
+    [year, setYear] = useState(String(data.preferences.graduation_year ?? "")),
+    [month, setMonth] = useState(String(data.preferences.graduation_month ?? "")),
     [saving, setSaving] = useState(false);
   useEffect(
     () => setAvatar(data.preferences.avatar || ""),
@@ -219,10 +340,12 @@ export function ProfileSettings() {
     }
   };
   const save = async () => {
-    if (photoLoading || saving) return;
+    if (photoLoading || saving || !validAcademicProfile(department, year, month)) return;
     setSaving(true);
     try {
-      await mutate("profile.save", { nickname, greeting, avatar });
+      await mutate("profile.save", {
+        nickname, greeting, avatar, department, graduation_year: Number(year), graduation_month: Number(month),
+      });
       notify("저장됨");
     } catch {
     } finally {
@@ -233,6 +356,12 @@ export function ProfileSettings() {
     <>
       <section className="glass settings-panel profile-settings">
         <div className="settings-heading"><UserRound aria-hidden="true" /><h2>{t("내 프로필")}</h2></div>
+        {data.graduation && <div className="profile-graduation">
+          {data.graduation.state === "completed" && <span><GraduationCap size={17} aria-hidden="true" /> Ad Astra</span>}
+          <button type="button" onClick={() => document.dispatchEvent(new Event("calix:graduation-open"))}>
+            {t(data.graduation.state === "completed" ? "졸업 엔딩 다시 보기" : "졸업 기록")}
+          </button>
+        </div>}
         <div className="profile-photo-editor" data-focus-scene={scene}>
           {scene && <FocusScenery scene={scene} />}
           <span className="profile-photo-preview">
@@ -284,6 +413,8 @@ export function ProfileSettings() {
               onChange={(event) => setNickname(event.target.value)}
             />
           </label>
+          <AcademicFields department={department} setDepartment={setDepartment} year={year} setYear={setYear}
+            month={month} setMonth={setMonth} disabled={saving} />
           <label>{t("홈 문구")}{" "}<textarea
               aria-label={t("홈 문구")}
               required
@@ -303,7 +434,7 @@ export function ProfileSettings() {
             <button
               className="primary"
               disabled={
-                saving || photoLoading || !nickname.trim() || !greeting.trim()
+                saving || photoLoading || !nickname.trim() || !greeting.trim() || !validAcademicProfile(department, year, month)
               }
             >{t("저장")}{" "}</button>
           </div>

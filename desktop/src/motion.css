@@ -40,23 +40,54 @@ button.switch i,
   background: var(--accent);
   opacity: 0;
   transform: translateY(var(--nav-marker-y, 0px));
-  transition: transform var(--motion-panel) var(--motion-ease),
+  transition: transform 240ms var(--motion-ease),
     opacity var(--motion-quick) ease,
-    block-size var(--motion-panel) var(--motion-ease);
+    block-size 240ms var(--motion-ease);
   pointer-events: none;
 }
 .sidebar nav[data-marked] .nav-motion-marker { opacity: 1; }
 .sidebar nav[data-marked] button.active::before { content: none; }
 
+.workspace main { --page-motion-x: -7px; --page-motion-pivot: left; }
+.workspace main[data-page-flow="backward"] { --page-motion-x: 7px; --page-motion-pivot: right; }
+.workspace .page-heading { position: relative; }
+
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-reduce-motion]) .page-heading > h1 {
-    animation: page-title-in 285ms var(--motion-ease) both;
+  :root:not([data-reduce-motion]) .workspace .page-heading > h1 {
+    animation: page-title-in 240ms var(--motion-ease);
   }
+  :root:not([data-reduce-motion]) .workspace .page-heading::after {
+    content: "";
+    position: absolute;
+    inset: auto auto 0 0;
+    width: min(98px, 25%);
+    height: 2px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, var(--accent), transparent);
+    transform-origin: var(--page-motion-pivot);
+    opacity: 0;
+    pointer-events: none;
+    animation: page-accent-in 320ms var(--motion-ease);
+  }
+  :root:not([data-reduce-motion]) .workspace main :is(
+    .page-heading-actions, .event-filter-bar, .learning-toolbar, .grades-toolbar,
+    .deadline-filters, .overview-tools, .section-tabs, .settings-categories,
+    .focus-timer-heading, .orchard-field-toolbar, .my-page-links
+  ) { animation: page-tools-in 195ms 34ms var(--motion-ease) backwards; }
 }
 
 @keyframes page-title-in {
-  from { opacity: 0; transform: translateY(7px); }
+  from { opacity: .55; transform: translate(var(--page-motion-x), 3px); }
   to { opacity: 1; transform: none; }
+}
+@keyframes page-accent-in {
+  0% { opacity: 0; transform: scaleX(.16); }
+  34% { opacity: .8; transform: scaleX(.68); }
+  100% { opacity: 0; transform: scaleX(1); }
+}
+@keyframes page-tools-in {
+  from { opacity: .72; }
+  to { opacity: 1; }
 }
 
 .modal[open] {

@@ -94,6 +94,18 @@ def prepare_credentials():
 AUTOSAVE_MINUTES = (0, 1, 3, 5, 10, 15)
 
 
+def valid_department(value):
+    return isinstance(value, str) and 0 < len(value.strip()) <= 80 and value.strip().isprintable()
+
+
+def valid_graduation_year(value):
+    return type(value) is int and 1900 <= value <= 2199
+
+
+def valid_graduation_month(value):
+    return type(value) is int and 1 <= value <= 12
+
+
 def read_settings(path: str | Path) -> dict:
     from .reminders import DEFAULTS, validate as validate_reminders
 
@@ -120,6 +132,9 @@ def read_settings(path: str | Path) -> dict:
         "date_era": "gregorian",
         "avatar": "",
         "nickname": "",
+        "department": "",
+        "graduation_year": None,
+        "graduation_month": None,
         "greeting": "{닉네임}님, 오셨군요!",
         "onboarding_complete": False,
     }
@@ -165,6 +180,15 @@ def read_settings(path: str | Path) -> dict:
                     and not any(ord(c) < 32 and c != "\n" for c in value)
                 ):
                     defaults[key] = value.strip()
+            department = settings.get("department")
+            if valid_department(department):
+                defaults["department"] = department.strip()
+            year = settings.get("graduation_year")
+            if valid_graduation_year(year):
+                defaults["graduation_year"] = year
+                month = settings.get("graduation_month")
+                if valid_graduation_month(month):
+                    defaults["graduation_month"] = month
             from .avatar import validate_avatar
 
             try:
@@ -249,6 +273,9 @@ def write_settings(path: str | Path, settings: dict):
             "language",
             "date_era",
             "nickname",
+            "department",
+            "graduation_year",
+            "graduation_month",
             "greeting",
             "onboarding_complete",
             "avatar",

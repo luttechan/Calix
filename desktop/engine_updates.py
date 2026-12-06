@@ -20,7 +20,7 @@ from learning_calendar.updates import (
     MAX_INSTALLER,
 )
 
-VERSION = "1.9.6-beta.1"
+VERSION = "1.9.6-beta.2"
 
 
 class UpdateService(QObject):
@@ -95,6 +95,8 @@ class UpdateService(QObject):
         self.publish("idle")
 
     def check(self, automatic=False):
+        if self.phase in ("downloading", "ready"):
+            return
         self.cancel()
         self.release = None
         self.automatic = automatic
@@ -104,6 +106,8 @@ class UpdateService(QObject):
         self.request(BETA_API if self.beta_enabled else LATEST_API)
 
     def download(self):
+        if self.phase in ("downloading", "ready"):
+            return
         if (
             not self.release
             or not self.release.installer_url
@@ -149,10 +153,13 @@ class UpdateService(QObject):
             self.fail("설치 파일을 저장하지 못했습니다.")
             return
         self.hash.update(data)
+        progress = int(self.received * 100 / self.release.size)
+        if progress == self.state.get("progress"):
+            return
         self.publish(
             "downloading",
             "다운로드 중",
-            progress=int(self.received * 100 / self.release.size),
+            progress=progress,
             latest=self.release.tag,
         )
 
@@ -281,8 +288,15 @@ class UpdateService(QObject):
             self.publish("manual", "새 버전이 있습니다.", latest=self.release.tag)
 
     def fail(self, message):
+        latest = self.release.tag if self.phase == "downloading" and self.release else None
         self.cancel()
-        self.publish("error", message)
+        self.publish("error", message, **({"latest": latest} if latest else {}))
+
+    def stop(self):
+        if self.phase != "downloading":
+            return
+        self.cancel()
+        self.publish("available", "업데이트가 있습니다.", latest=self.release.tag)
 
     def cancel(self, keep_installer=False):
         self.release_reply()

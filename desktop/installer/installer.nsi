@@ -22,6 +22,7 @@ ManifestDPIAwareness PerMonitorV2
 !addplugindir "{{signed_plugins_path}}"
 {{/if}}
 
+!define MUI_CUSTOMFUNCTION_GUIINIT CalixSetupGuiInit
 !include MUI2.nsh
 !include FileFunc.nsh
 !include x64.nsh
@@ -38,6 +39,8 @@ ${StrLoc}
 {{#if installer_hooks}}
 !include "{{installer_hooks}}"
 {{/if}}
+
+SetFont "${CALIX_SETUP_FONT_FACE}" 9
 
 !define WEBVIEW2APPGUID "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 
@@ -89,9 +92,15 @@ Var CalixPurgeCheckbox
 Var CalixPurgeRetained
 Var CalixRetainedParent
 Var CalixRetainedPath
+Var CalixInstallerTitleFont
+Var CalixInstallerLabelFont
+Var CalixAdvancedSetup
+Var CalixProgressHeading
+Var CalixSetupLogo
 
 Name "${CALIXDISPLAYNAME}"
-BrandingText "${COPYRIGHT}"
+BrandingText "Lutein Studio"
+ShowInstDetails hide
 OutFile "${OUTFILE}"
 
 ; We don't actually use this value as default install path,
@@ -152,6 +161,7 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 !endif
 
 ; Enable header images for installer and uninstaller pages when either image is configured.
+!define MUI_HEADERIMAGE_RIGHT
 !if "${HEADERIMAGE}" != ""
   !define MUI_HEADERIMAGE
 !else if "${UNINSTALLERHEADERIMAGE}" != ""
@@ -180,8 +190,39 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 
 ; Installer pages, must be ordered as they appear
 ; 1. Welcome Page
-!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
-!insertmacro MUI_PAGE_WELCOME
+Page custom CalixWelcome
+
+Function CalixWelcome
+  Call CalixSkipStandardPage
+  !insertmacro MUI_HEADER_TEXT "시작" ""
+  nsDialogs::Create 1018
+  Pop $R4
+  ${If} $R4 == error
+    Abort
+  ${EndIf}
+  ${If} $CalixInstallerTitleFont == ""
+    CreateFont $CalixInstallerTitleFont "${CALIX_SETUP_FONT_FACE}" 21 650
+    CreateFont $CalixInstallerLabelFont "${CALIX_SETUP_FONT_FACE}" 9 600
+  ${EndIf}
+
+  ${NSD_CreateLabel} 0 5u 100% 77u ""
+  Pop $0
+  SetCtlColors $0 F0F6FF 14233D
+  ${NSD_CreateLabel} 12u 14u 80% 12u "WINDOWS"
+  Pop $0
+  SendMessage $0 ${WM_SETFONT} $CalixInstallerLabelFont 1
+  SetCtlColors $0 9BF1D8 14233D
+  ${NSD_CreateLabel} 11u 27u 85% 29u "Calix Aurora"
+  Pop $0
+  SendMessage $0 ${WM_SETFONT} $CalixInstallerTitleFont 1
+  SetCtlColors $0 F0F6FF 14233D
+  ${NSD_CreateLabel} 12u 61u 85% 12u "${VERSION}"
+  Pop $0
+  SetCtlColors $0 B5C8E1 14233D
+  ${NSD_CreateLabel} 0 101u 100% 21u "다음 화면에서 설치 위치를 확인할 수 있습니다."
+  Pop $0
+  nsDialogs::Show
+FunctionEnd
 
 ; 2. License Page (if defined)
 !if "${LICENSE}" != ""
@@ -237,6 +278,7 @@ Function FindWixInstall
 FunctionEnd
 
 Function PageReinstall
+  Call CalixSkipStandardPage
   StrCpy $CalixPreviousLocation ""
   StrCpy $CalixHasExistingData 0
   Call FindWixInstall
@@ -255,7 +297,7 @@ Function PageReinstall
   ${OrIf} $UpdateMode = 1
     Abort
   ${EndIf}
-  !insertmacro MUI_HEADER_TEXT "Calix 설치" "이전 버전과 데이터 처리 방법을 선택하세요."
+  !insertmacro MUI_HEADER_TEXT "기존 설치 발견" "이전 버전과 데이터 처리 방법을 선택하세요."
   nsDialogs::Create 1018
   Pop $R4
   ${If} $R4 == error
@@ -403,15 +445,18 @@ Function CalixDirectoryPage
   ${If} $ReinstallPageCheck = 3
     Abort
   ${EndIf}
-  Call SkipIfPassive
+  Call CalixSkipStandardPage
 FunctionEnd
 !define MUI_PAGE_CUSTOMFUNCTION_PRE CalixDirectoryPage
+!define MUI_PAGE_HEADER_TEXT "설치 위치"
+!define MUI_PAGE_HEADER_SUBTEXT "Calix Aurora를 설치할 폴더를 선택하세요."
+!define MUI_DIRECTORYPAGE_TEXT_TOP "'찾아보기'에서 설치 위치를 변경할 수 있습니다."
 !insertmacro MUI_PAGE_DIRECTORY
 
 ; 6. Start menu shortcut page
 Var AppStartMenuFolder
 !if "${STARTMENUFOLDER}" != ""
-  !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
+  !define MUI_PAGE_CUSTOMFUNCTION_PRE CalixSkipStandardPage
   !define MUI_STARTMENUPAGE_DEFAULTFOLDER "${STARTMENUFOLDER}"
 !else
   !define MUI_PAGE_CUSTOMFUNCTION_PRE Skip
@@ -419,13 +464,107 @@ Var AppStartMenuFolder
 !insertmacro MUI_PAGE_STARTMENU Application $AppStartMenuFolder
 
 ; 7. Installation page
+!define MUI_PAGE_HEADER_TEXT "Calix Aurora 설치 중"
+!define MUI_PAGE_HEADER_SUBTEXT "설치가 끝날 때까지 이 창을 열어두세요."
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW CalixInstallProgress
 !insertmacro MUI_PAGE_INSTFILES
+
+!macro CalixHideSetupControl id
+  GetDlgItem $2 $HWNDPARENT ${id}
+  ShowWindow $2 ${SW_HIDE}
+!macroend
+
+Function CalixInstallProgress
+  FindWindow $0 "#32770" "" $HWNDPARENT
+  GetDlgItem $1 $0 1004
+  ${If} $1 == 0
+    Return
+  ${EndIf}
+  System::Call 'uxtheme::SetWindowTheme(p r1, w "", w "")'
+  SendMessage $1 0x409 0 0x00AE7751
+  SendMessage $1 0x2001 0 0x00F1EEE9
+  ${If} $CalixAdvancedSetup = 1
+    Return
+  ${EndIf}
+
+  ; Use the native install page for real progress, with one flat Calix surface.
+  System::Call '*(&i4 0,&i4 0,&i4 0,&i4 0)p.r2'
+  System::Call 'user32::GetClientRect(p $HWNDPARENT, p r2)'
+  System::Call '*$2(&i4,&i4,&i4 .r3,&i4 .r4)'
+  System::Free $2
+  ${If} $3 < 100
+  ${OrIf} $4 < 100
+    Return
+  ${EndIf}
+  System::Call 'user32::MoveWindow(p r0, i 0, i 0, i r3, i r4, i 1)'
+  System::Call 'user32::SetWindowPos(p r0, p 0, i 0, i 0, i 0, i 0, i 3)'
+  System::Call 'user32::CreateWindowExW(i 0, w "Static", w "", i 0x50000006, i 0, i 0, i r3, i r4, p r0, p 0, p 0, p 0)p.r2'
+  System::Call 'user32::SetWindowPos(p r2, p 1, i 0, i 0, i 0, i 0, i 3)'
+  GetDlgItem $2 $0 1006
+  ShowWindow $2 ${SW_HIDE}
+  GetDlgItem $2 $0 1027
+  ShowWindow $2 ${SW_HIDE}
+  GetDlgItem $2 $0 1016
+  ShowWindow $2 ${SW_HIDE}
+  !insertmacro CalixHideSetupControl 1
+  !insertmacro CalixHideSetupControl 2
+  !insertmacro CalixHideSetupControl 3
+  !insertmacro CalixHideSetupControl 1028
+  !insertmacro CalixHideSetupControl 1034
+  !insertmacro CalixHideSetupControl 1035
+  !insertmacro CalixHideSetupControl 1036
+  !insertmacro CalixHideSetupControl 1037
+  !insertmacro CalixHideSetupControl 1038
+  !insertmacro CalixHideSetupControl 1039
+  !insertmacro CalixHideSetupControl 1046
+  !insertmacro CalixHideSetupControl 1256
+
+  IntOp $5 $3 * 14
+  IntOp $5 $5 / 100
+  IntOp $6 $3 - $5
+  IntOp $6 $6 - $5
+  IntOp $7 $4 * 47
+  IntOp $7 $7 / 100
+  IntOp $8 $4 / 56
+  System::Call 'user32::MoveWindow(p r1, i r5, i r7, i r6, i r8, i 1)'
+  System::Call 'user32::SetWindowPos(p r1, p 0, i 0, i 0, i 0, i 0, i 0x53)'
+
+  IntOp $7 $4 * 33
+  IntOp $7 $7 / 100
+  IntOp $8 $4 / 9
+  System::Call 'user32::CreateWindowExW(i 0, w "Static", w "설치 중", i 0x50000001, i r5, i r7, i r6, i r8, p r0, p 0, p 0, p 0)p.r2'
+  StrCpy $CalixProgressHeading $2
+  CreateFont $CalixInstallerTitleFont "${CALIX_SETUP_FONT_FACE}" 13 600
+  SendMessage $2 ${WM_SETFONT} $CalixInstallerTitleFont 1
+  SetCtlColors $2 13283B FFFFFF
+
+  ; Center the application logo above the bottom edge at the current DPI.
+  System::Call 'user32::GetDpiForWindow(p $HWNDPARENT)i.r9'
+  IntOp $8 $9 * 32
+  IntOp $8 $8 / 96
+  IntOp $7 $9 * 23
+  IntOp $7 $7 / 96
+  IntOp $7 $4 - $7
+  IntOp $7 $7 - $8
+  IntOp $5 $3 - $8
+  IntOp $5 $5 / 2
+  System::Call 'user32::LoadImageW(p 0, w "$PLUGINSDIR\calix-setup.ico", i 1, i r8, i r8, i 0x10)p.s'
+  Pop $CalixSetupLogo
+  ${If} $CalixSetupLogo != 0
+    System::Call 'user32::CreateWindowExW(i 0, w "Static", w "", i 0x50000003, i r5, i r7, i r8, i r8, p r0, p 0, p 0, p 0)p.r2'
+    SendMessage $2 0x172 1 $CalixSetupLogo
+  ${EndIf}
+
+FunctionEnd
 
 ; 8. Finish page
 ;
 ; Don't auto jump to finish page after installation page,
 ; because the installation page has useful info that can be used debug any issues with the installer.
 !define MUI_FINISHPAGE_NOAUTOCLOSE
+!define MUI_FINISHPAGE_TITLE "설치 완료"
+!define MUI_FINISHPAGE_TEXT "Calix Aurora ${VERSION}"
+!define MUI_FINISHPAGE_RUN_TEXT "Calix Aurora 열기"
 ; Use show readme button in the finish page as a button create a desktop shortcut
 !define MUI_FINISHPAGE_SHOWREADME
 !define MUI_FINISHPAGE_SHOWREADME_TEXT "$(createDesktop)"
@@ -433,7 +572,7 @@ Var AppStartMenuFolder
 ; Show run app after installation.
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_FUNCTION RunMainBinary
-!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
+!define MUI_PAGE_CUSTOMFUNCTION_PRE CalixSkipStandardPage
 !insertmacro MUI_PAGE_FINISH
 
 Function RunMainBinary
@@ -513,6 +652,10 @@ LangString choowHowToInstall 0 ""
 {{/each}}
 
 Function .onInit
+  ${GetOptions} $CMDLINE "/OPTIONS" $CalixAdvancedSetup
+  ${IfNot} ${Errors}
+    StrCpy $CalixAdvancedSetup 1
+  ${EndIf}
   ${GetOptions} $CMDLINE "/P" $PassiveMode
   ${IfNot} ${Errors}
     StrCpy $PassiveMode 1
@@ -531,6 +674,14 @@ Function .onInit
   !if "${DISPLAYLANGUAGESELECTOR}" == "true"
     !insertmacro MUI_LANGDLL_DISPLAY
   !endif
+
+  ${IfNot} ${Silent}
+    InitPluginsDir
+    File "/oname=$PLUGINSDIR\calix-setup.ttf" "${CALIX_SETUP_FONT}"
+    File "/oname=$PLUGINSDIR\calix-setup-font-OFL.txt" "${CALIX_SETUP_FONT_LICENSE}"
+    File "/oname=$PLUGINSDIR\calix-setup.ico" "${INSTALLERICON}"
+    System::Call 'gdi32::AddFontResourceExW(w "$PLUGINSDIR\calix-setup.ttf", i 0x10, p 0)'
+  ${EndIf}
 
   !insertmacro SetContext
 
@@ -566,6 +717,7 @@ Function .onInit
   ${If} ${Silent}
   ${OrIf} $PassiveMode = 1
   ${OrIf} $UpdateMode = 1
+  ${OrIf} $CalixAdvancedSetup <> 1
     ; Compare with the same installation the reinstall page would: a WiX one first
     Call FindWixInstall
     ${If} $R6 != ""
@@ -593,7 +745,29 @@ Function .onInit
   !endif
 FunctionEnd
 
+Function CalixSetupGuiInit
+  ${If} $CalixAdvancedSetup = 1
+    Return
+  ${EndIf}
+  ; The compact progress window does not show the standard caption or system menu.
+  System::Call 'user32::GetWindowLongW(p $HWNDPARENT, i -16)i.r0'
+  IntOp $0 $0 & 0xFF34FFFF
+  IntOp $0 $0 | 0x00800000
+  System::Call 'user32::SetWindowLongW(p $HWNDPARENT, i -16, i r0)'
+  System::Call 'user32::SetMenu(p $HWNDPARENT, p 0)'
+  System::Call 'user32::SetWindowPos(p $HWNDPARENT, p 0, i 0, i 0, i 0, i 0, i 0x37)'
+FunctionEnd
+
+Function .onGUIEnd
+  ${If} $CalixSetupLogo != ""
+  ${AndIf} $CalixSetupLogo != 0
+    System::Call 'user32::DestroyIcon(p $CalixSetupLogo)'
+  ${EndIf}
+  System::Call 'gdi32::RemoveFontResourceExW(w "$PLUGINSDIR\calix-setup.ttf", i 0x10, p 0)'
+FunctionEnd
+
 Section WebView2
+  !insertmacro CalixSetupPhase "runtime"
   ; Check if Webview2 is already installed and skip this section
   ${If} ${RunningX64}
     ReadRegStr $4 HKLM "SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\${WEBVIEW2APPGUID}" "pv"
@@ -686,6 +860,7 @@ Section WebView2
 SectionEnd
 
 Section Install
+  !insertmacro CalixSetupPhase "checking"
   ReadRegStr $CalixPreviousDisplayName SHCTX "${UNINSTKEY}" "DisplayName"
   Call FindWixInstall
   StrCpy $WixMode 0
@@ -731,6 +906,8 @@ Section Install
 
   !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
 
+  !insertmacro CalixSetupPhase "installing"
+
   ; Copy main executable
   File "${MAINBINARYSRCPATH}"
 
@@ -774,6 +951,8 @@ Section Install
       Quit
     ${EndIf}
   ${EndIf}
+
+  !insertmacro CalixSetupPhase "finishing"
 
   ; Create uninstaller
   WriteUninstaller "$INSTDIR\uninstall.exe"
@@ -845,13 +1024,19 @@ Section Install
     !insertmacro NSIS_HOOK_POSTINSTALL
   !endif
 
-  ; Auto close this page for passive mode
+  ${If} $CalixProgressHeading != ""
+    SendMessage $CalixProgressHeading ${WM_SETTEXT} 0 "STR:설치 완료"
+  ${EndIf}
+
+  ; The compact installer closes and launches Calix after a successful install.
   ${If} $PassiveMode = 1
+  ${OrIf} $CalixAdvancedSetup <> 1
     SetAutoClose true
   ${EndIf}
 SectionEnd
 
 Function .onInstSuccess
+  !insertmacro CalixSetupPhase "complete"
   ; Older app versions pass /UPDATE without /R. Relaunch them as well.
   ; Interactive Setup uses the Finish page run checkbox.
   ${If} $PassiveMode = 1
@@ -862,6 +1047,8 @@ Function .onInstSuccess
       ${GetOptions} $CMDLINE "/ARGS" $R0
       Call CalixLaunch
     ${EndIf}
+  ${ElseIf} $CalixAdvancedSetup <> 1
+    Call RunMainBinary
   ${EndIf}
 FunctionEnd
 
@@ -1018,6 +1205,10 @@ FunctionEnd
 
 Function SkipIfPassive
   ${IfThen} $PassiveMode = 1  ${|} Abort ${|}
+FunctionEnd
+Function CalixSkipStandardPage
+  Call SkipIfPassive
+  ${IfThen} $CalixAdvancedSetup <> 1 ${|} Abort ${|}
 FunctionEnd
 Function un.SkipIfPassive
   ${IfThen} $PassiveMode = 1  ${|} Abort ${|}

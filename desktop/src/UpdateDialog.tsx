@@ -1,11 +1,12 @@
 import { t, useLanguage } from "./i18n";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowDownToLine,
   ArrowUpRight,
   Check,
   LoaderCircle,
   RefreshCw,
+  X,
 } from "lucide-react";
 import { Modal, useCalix } from "./App";
 import { rpc, subscribe } from "./bridge";
@@ -25,6 +26,53 @@ type State = {
   message?: string;
   progress?: number;
 };
+export function UpdateStatus({ onInstall, onError }: { onInstall: () => void; onError: (message: string) => void }) {
+  useLanguage();
+  const [state, setState] = useState<State | null>(null);
+  const [working, setWorking] = useState(false);
+  useEffect(() => {
+    let active = true;
+    const refresh = () => void rpc<State>("update.state").then(value => {
+      if (active && value?.phase) setState(value);
+    }).catch(() => {});
+    const unsubscribe = subscribe(message => {
+      if (message.event === "update-state") setState(message as unknown as State);
+    });
+    refresh();
+    const poll = isTauri() ? null : window.setInterval(refresh, 500);
+    return () => {
+      active = false;
+      unsubscribe();
+      if (poll !== null) window.clearInterval(poll);
+    };
+  }, []);
+  async function request(method: string, params?: Record<string, unknown>) {
+    setWorking(true);
+    try { await rpc(method, params); }
+    catch (error) { onError(t(error instanceof Error ? error.message : String(error))); }
+    finally { setWorking(false); }
+  }
+  if (!state || !["available", "downloading", "ready", "manual", "error"].includes(state.phase)) return null;
+  if (state.phase === "error" && !state.latest) return null;
+  const version = state.latest?.replace(/^v/, "");
+  return <div className="status-update">
+    {state.phase === "downloading" ? <>
+      <span>{t("다운로드 중")}</span>
+      <progress aria-label={t("업데이트 다운로드")} max={100} value={state.progress ?? 0} />
+      <span className="status-update-percent">{state.progress ?? 0}%</span>
+      <button className="quiet" disabled={working} aria-label={t("다운로드 취소")} title={t("다운로드 취소")}
+        onClick={() => void request("update.cancel")}><X size={13} /></button>
+    </> : <>
+      <span title={version}>{t(state.message || "업데이트")}{version && ` · ${version}`}</span>
+      {state.phase === "available" && <button disabled={working} onClick={() => void request("update.download")}>
+        <ArrowDownToLine size={13} />{t("다운로드")}
+      </button>}
+      {state.phase === "ready" && <button onClick={onInstall}>{t("설치하고 종료")}</button>}
+      {state.phase === "manual" && <button disabled={working} onClick={() => void request("app.open", { page: "releases" })}>{t("릴리즈")}</button>}
+      {state.phase === "error" && <button disabled={working} onClick={() => void request("update.download")}>{t("다시 시도")}</button>}
+    </>}
+  </div>;
+}
 export function UpdateDialog({
   onClose,
   onInstall,
@@ -38,8 +86,7 @@ export function UpdateDialog({
       phase: "checking",
       current: data.version,
       message: "업데이트 확인 중",
-    }),
-    keep = useRef(false);
+    });
   const updateError = state.phase === "error" ? state.message : "";
   useEffect(() => {
     if (updateError) soundError();
@@ -82,7 +129,6 @@ export function UpdateDialog({
       active = false;
       if (poll) clearInterval(poll);
       unsubscribe();
-      void rpc("update.cancel", { keepReady: keep.current }).catch(() => {});
     };
   }, []);
   const working = state.phase === "checking" || state.phase === "downloading";
@@ -121,6 +167,9 @@ export function UpdateDialog({
         >{t("릴리즈")}{" "}<ArrowUpRight size={15} />
         </button>
         <span />
+        {state.phase === "downloading" && (
+          <button onClick={onClose}>{t("백그라운드에서 계속")}</button>
+        )}
         {!working && state.phase !== "ready" && (
           <button
             onClick={() =>
@@ -132,21 +181,14 @@ export function UpdateDialog({
         {state.phase === "available" && (
           <button
             className="primary"
-            onClick={() =>
-              void rpc("update.download").catch((error) =>
-                notify(error.message, true),
-              )
-            }
+            onClick={() => void rpc("update.download").then(onClose).catch(error => notify(error.message, true))}
           >
             <ArrowDownToLine size={16} />{t("다운로드")}{" "}</button>
         )}
         {state.phase === "ready" && (
           <button
             className="primary"
-            onClick={() => {
-              keep.current = true;
-              onInstall();
-            }}
+            onClick={onInstall}
           >{t("설치하고 종료")}{" "}</button>
         )}
       </div>

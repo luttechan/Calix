@@ -190,17 +190,14 @@
 .deadline-filters {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
   padding: 14px;
   border-bottom: 1px solid var(--line);
 }
-.deadline-filters select {
-  width: auto;
-  flex-shrink: 0;
-}
 .deadline-search {
   display: flex;
-  flex: 1;
+  flex: 1 1 190px;
   min-width: 0;
   flex-direction: row;
   align-items: center;
@@ -300,3 +297,7 @@
 .overview-card progress::-webkit-progress-value {
   background: var(--accent);
 }
+
+.deadline-kinds { display: flex; flex-wrap: wrap; }
+.deadline-kinds button { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; line-height: 1.3; }
+.deadline-kinds button svg { flex: none; }

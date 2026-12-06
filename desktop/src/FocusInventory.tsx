@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Frame, Image, Lock, Sparkles, Sprout, Star } from "lucide-react";
+import { Check, Frame, Image, Lock, Sparkles, Sprout, Star } from "lucide-react";
 import { Modal } from "./App";
 import { focusScenes, hyperRewards, inventoryScenes, oathScenes, readFocusInventory, saveFocusInventory } from "./FocusScenery";
 import { t } from "./i18n";
@@ -66,7 +66,9 @@ export function FocusInventory({ sceneryDays, hyperDays, oathRank, orchard, onOr
           return <li key={rank}><button type="button" disabled={locked} aria-pressed={seal === rank} onClick={() => onSeal(rank)}>
             <Star size={15} style={{color: tint}} aria-hidden="true" />
             <span>{t(name)} <small lang="la">{oathTitles[rank - 1]}</small></span>
-            <small>{locked ? <Lock size={12} aria-label={t("잠김")} /> : owned ? t(seal === rank ? "장착 중" : "장착") : t("받기")}</small>
+            {locked ? <Lock size={14} aria-label={t("잠김")} /> : seal === rank
+              ? <Check size={15} className="inventory-equipped" aria-label={t("장착 중")} />
+              : !owned && <small>{t("받기")}</small>}
           </button></li>;
         })}
       </ul> : slot === "frame" ? <ul className="focus-scene-list" aria-label={t("성장 테두리")}>
@@ -79,10 +81,10 @@ export function FocusInventory({ sceneryDays, hyperDays, oathRank, orchard, onOr
       <p>{isCard ? t("하루 4시간 집중 {0}일", [hyperDays]) : t("공부한 날 {0}일", [sceneryDays])}</p>
       <ul className="focus-scene-list" aria-label={t(label)}>
         <li><button type="button" aria-pressed={selected === (isCard ? "0" : "")} onClick={() => equip(isCard ? "0" : "")}>
-          <i aria-hidden="true" /><span>{t("기본")}</span>
+          <Frame size={15} aria-hidden="true" /><span>{t("기본")}</span>
         </button></li>
         {isCard && <li><button type="button" aria-pressed={selected === "auto"} onClick={() => equip("auto")}>
-          <i aria-hidden="true" /><span>{t("자동")}</span>
+          <Sparkles size={15} aria-hidden="true" /><span>{t("자동")}</span>
         </button></li>}
         {items.map(item => {
           const locked = "rank" in item ? (oathRank ?? 0) < item.rank

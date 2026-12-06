@@ -1,0 +1,317 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use sha2::{Digest, Sha256};
+use std::{
+    collections::hash_map::RandomState,
+    env,
+    ffi::{c_void, OsString},
+    fs::{self, File, OpenOptions},
+    hash::{BuildHasher, Hasher},
+    io::{self, Read, Seek, SeekFrom, Write},
+    os::windows::{ffi::OsStringExt, process::CommandExt},
+    path::{Path, PathBuf},
+    process::{self, Command, ExitStatus},
+    sync::atomic::{AtomicI32, AtomicU8, Ordering},
+    thread,
+    time::Duration,
+};
+use tauri::{Emitter, Manager, WindowEvent};
+
+const FOOTER: &[u8; 16] = b"CALIX-NSIS-BIN\0\0";
+const FOOTER_SIZE: u64 = 56;
+const CREATE_NO_WINDOW: u32 = 0x08000000;
+
+#[link(name = "kernel32")]
+extern "system" {
+    fn GetCommandLineW() -> *const u16;
+    fn CreateMutexW(attributes: *mut c_void, owner: i32, name: *const u16) -> *mut c_void;
+    fn GetLastError() -> u32;
+    fn SetLastError(error: u32);
+    fn CloseHandle(handle: *mut c_void) -> i32;
+}
+
+#[link(name = "user32")]
+extern "system" {
+    fn MessageBoxW(window: *mut c_void, text: *const u16, title: *const u16, flags: u32) -> i32;
+}
+
+fn wide(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain(Some(0)).collect()
+}
+
+fn show_error(message: &str) {
+    unsafe {
+        MessageBoxW(
+            std::ptr::null_mut(),
+            wide(message).as_ptr(),
+            wide("Calix Aurora 설치").as_ptr(),
+            0x10,
+        );
+    }
+}
+
+struct SetupLock(*mut c_void);
+
+impl SetupLock {
+    fn acquire() -> io::Result<Option<Self>> {
+        let name = wide("Local\\LuteinStudio.Calix.Aurora.Setup.WebView2");
+        let (handle, error) = unsafe {
+            SetLastError(0);
+            let handle = CreateMutexW(std::ptr::null_mut(), 0, name.as_ptr());
+            (handle, GetLastError())
+        };
+        if handle.is_null() {
+            return Err(io::Error::from_raw_os_error(error as i32));
+        }
+        let lock = Self(handle);
+        if error == 183 {
+            return Ok(None);
+        }
+        Ok(Some(lock))
+    }
+}
+
+impl Drop for SetupLock {
+    fn drop(&mut self) {
+        unsafe { CloseHandle(self.0) };
+    }
+}
+
+fn original_arguments() -> OsString {
+    // The old setup requires an unquoted /D= value at the very end, even when it contains spaces.
+    unsafe {
+        let start = GetCommandLineW();
+        let length = (0..).find(|&index| *start.add(index) == 0).unwrap_or(0);
+        let line = std::slice::from_raw_parts(start, length);
+        let end = if line.first() == Some(&34) {
+            line[1..].iter().position(|&ch| ch == 34).map_or(length, |index| index + 2)
+        } else {
+            line.iter().position(|&ch| ch == 32 || ch == 9).unwrap_or(length)
+        };
+        let args = line[end..].iter().position(|&ch| ch != 32 && ch != 9);
+        args.map_or_else(OsString::new, |index| OsString::from_wide(&line[end + index..]))
+    }
+}
+
+struct Options {
+    raw: OsString,
+    silent: bool,
+    passive: bool,
+    advanced: bool,
+}
+
+impl Options {
+    fn read() -> Self {
+        let mut options = Self {
+            raw: original_arguments(),
+            silent: false,
+            passive: false,
+            advanced: false,
+        };
+        for arg in env::args_os().skip(1) {
+            let arg = arg.to_string_lossy();
+            if arg.starts_with("/D=") {
+                break;
+            }
+            options.silent |= arg.eq_ignore_ascii_case("/S");
+            options.passive |= arg.eq_ignore_ascii_case("/P") || arg.eq_ignore_ascii_case("/UPDATE");
+            options.advanced |= arg.eq_ignore_ascii_case("/OPTIONS");
+        }
+        options
+    }
+}
+
+struct Workspace(PathBuf);
+
+impl Workspace {
+    fn new() -> io::Result<Self> {
+        let nonce = RandomState::new().build_hasher().finish();
+        let path = env::temp_dir().join(format!("Calix-Setup-{}-{nonce:016x}", process::id()));
+        fs::create_dir(&path)?;
+        Ok(Self(path))
+    }
+
+    fn unpack(&self) -> io::Result<PathBuf> {
+        let mut bundle = File::open(env::current_exe()?)?;
+        let size = bundle.metadata()?.len();
+        if size < FOOTER_SIZE {
+            return Err(invalid_payload());
+        }
+        bundle.seek(SeekFrom::End(-(FOOTER_SIZE as i64)))?;
+        let mut footer = [0_u8; FOOTER_SIZE as usize];
+        bundle.read_exact(&mut footer)?;
+        let length = u64::from_le_bytes(footer[16..24].try_into().unwrap());
+        if &footer[..16] != FOOTER || length < 4096 || length > size - FOOTER_SIZE {
+            return Err(invalid_payload());
+        }
+
+        let offset = size - FOOTER_SIZE - length;
+        let path = self.0.join("Calix-Install-Payload.exe");
+        let mut output = OpenOptions::new().write(true).create_new(true).open(&path)?;
+        bundle.seek(SeekFrom::Start(offset))?;
+        let mut data = bundle.take(length);
+        let mut hash = Sha256::new();
+        let mut buffer = vec![0_u8; 128 * 1024];
+        loop {
+            let count = data.read(&mut buffer)?;
+            if count == 0 {
+                break;
+            }
+            hash.update(&buffer[..count]);
+            output.write_all(&buffer[..count])?;
+        }
+        if data.limit() != 0 || hash.finalize()[..] != footer[24..] {
+            return Err(invalid_payload());
+        }
+        output.flush()?;
+        Ok(path)
+    }
+}
+
+impl Drop for Workspace {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(self.0.join("status.txt"));
+        let _ = fs::remove_file(self.0.join("Calix-Install-Payload.exe"));
+        let _ = fs::remove_dir(&self.0);
+    }
+}
+
+fn invalid_payload() -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, "설치 파일이 손상되었습니다. 설치기를 다시 다운로드하세요.")
+}
+
+fn phase(path: &Path) -> Option<&'static str> {
+    match fs::read_to_string(path).ok()?.lines().last()?.trim_end_matches('\r') {
+        "runtime" => Some("runtime"),
+        "checking" => Some("checking"),
+        "installing" => Some("installing"),
+        "finishing" => Some("finishing"),
+        "complete" => Some("complete"),
+        _ => None,
+    }
+}
+
+fn run_package(options: &Options, foreground: bool, report: impl Fn(&str)) -> io::Result<ExitStatus> {
+    let workspace = Workspace::new()?;
+    let payload = workspace.unpack()?;
+    let status_path = workspace.0.join("status.txt");
+    let mut command = Command::new(payload);
+    command.creation_flags(CREATE_NO_WINDOW).env("CALIX_SETUP_STATUS", &status_path);
+    if foreground && !options.silent {
+        command.arg("/S");
+    }
+    if foreground && !options.passive {
+        command.arg("/R");
+    }
+    if !options.raw.is_empty() {
+        command.raw_arg(&options.raw);
+    }
+    let mut installer = command.spawn()?;
+    let mut previous = None;
+    loop {
+        if let Some(status) = installer.try_wait()? {
+            if status.success() && phase(&status_path) != Some("complete") {
+                return Err(io::Error::other("설치가 완료되기 전에 종료되었습니다."));
+            }
+            return Ok(status);
+        }
+        if let Some(current) = phase(&status_path) {
+            if previous != Some(current) {
+                previous = Some(current);
+                report(current);
+            }
+        }
+        thread::sleep(Duration::from_millis(90));
+    }
+}
+
+struct Setup {
+    options: Options,
+    stage: AtomicU8,
+    exit_code: AtomicI32,
+}
+
+#[tauri::command]
+async fn install(app: tauri::AppHandle) -> Result<(), String> {
+    let setup = app.state::<Setup>();
+    setup.stage.compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire)
+        .map_err(|_| "설치가 이미 시작되었습니다.".to_owned())?;
+    let handle = app.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let setup = handle.state::<Setup>();
+        run_package(&setup.options, true, |phase| {
+            let _ = handle.emit("setup-phase", phase);
+        })
+    })
+    .await;
+    let status = result.map_err(|_| "설치 프로세스를 시작하지 못했습니다.".to_owned())
+        .and_then(|result| result.map_err(|error| error.to_string()));
+    let code = status.as_ref().ok().and_then(ExitStatus::code).unwrap_or(2);
+    setup.exit_code.store(code, Ordering::Release);
+    setup.stage.store(2, Ordering::Release);
+    let status = status?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("실행 중인 Calix를 닫고 다시 시도하세요. (오류 {code})"))
+    }
+}
+
+#[tauri::command]
+fn close_setup(app: tauri::AppHandle) {
+    let setup = app.state::<Setup>();
+    if setup.stage.load(Ordering::Acquire) != 1 {
+        app.exit(setup.exit_code.load(Ordering::Acquire));
+    }
+}
+
+fn main() {
+    let options = Options::read();
+    let _running = match SetupLock::acquire() {
+        Ok(Some(lock)) => lock,
+        Ok(None) => {
+            if !options.silent {
+                show_error("Calix 설치기가 이미 실행 중입니다.");
+            }
+            process::exit(1);
+        }
+        Err(_) => {
+            if !options.silent {
+                show_error("설치기를 시작하지 못했습니다.");
+            }
+            process::exit(1);
+        }
+    };
+
+    if options.silent || options.advanced {
+        let code = run_package(&options, false, |_| {}).map_or(2, |status| status.code().unwrap_or(2));
+        process::exit(code);
+    }
+
+    let app = tauri::Builder::default()
+        .manage(Setup { options, stage: AtomicU8::new(0), exit_code: AtomicI32::new(0) })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if window.state::<Setup>().stage.load(Ordering::Acquire) == 1 {
+                    api.prevent_close();
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![install, close_setup])
+        .build(tauri::generate_context!());
+
+    match app {
+        Ok(app) => app.run(|_, _| {}),
+        Err(_) => {
+            // On PCs without WebView2, the payload installs the runtime before Calix.
+            let result = run_package(&Options::read(), true, |_| {});
+            match result {
+                Ok(status) if status.success() => {}
+                _ => {
+                    show_error("설치를 시작하지 못했습니다. WebView2 실행 환경과 설치 파일을 확인하세요.");
+                    process::exit(2);
+                }
+            }
+        }
+    }
+}

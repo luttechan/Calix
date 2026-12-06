@@ -20,6 +20,17 @@ FRUIT_TIERS = (
     27_700, 35_400, 44_200, 54_100, 65_300, 78_000,
 )
 OATH_TIERS = ((1_000, 100), (2_500, 200), (5_000, 300))
+MICROSECOND = timedelta(microseconds=1)
+MICROSECONDS_PER_SECOND = 1_000_000
+
+
+def split_clock_interval(start, end):
+    while start < end:
+        midnight = datetime.combine(start.date() + timedelta(days=1), day_time(), tzinfo=KST)
+        stop = min(midnight, end)
+        yield start.date().isoformat(), (stop - start) // MICROSECOND
+        start = stop
+
 
 def cumulative_focus_growth(units):
     # The marginal bonus rises smoothly to 75% over the first 1,000 hours.
@@ -56,12 +67,16 @@ def read_comments(store):
         return DEFAULT_COMMENTS.copy()
 
 
-def read_subjects(store):
+def read_activity_names(store, key):
     try:
-        values = json.loads(store.get_meta("focus_subjects", "[]"))
+        values = json.loads(store.get_meta(key, "[]"))
     except (ValueError, TypeError):
         return []
     return [name for name in values[:50] if isinstance(name, str)] if isinstance(values, list) else []
+
+
+def read_subjects(store):
+    return read_activity_names(store, "focus_subjects")
 
 
 GOAL_UNITS = {"seconds": 1, "minutes": 60, "hours": 3600}
@@ -107,6 +122,7 @@ class FocusClock:
         self.key = ""
         self.day = ""
         self.credited = {}
+        self.rest_microseconds = {}
         self.activity = ""
         self.review = False
         try:
@@ -137,6 +153,8 @@ class FocusClock:
                 self.resume_focus_after_nap = False
             else:
                 self.nap_elapsed += delta
+                end = datetime.now(KST)
+                self.record_rest(end - timedelta(seconds=delta), end)
             self.mark = now
             return
         if self.running:
@@ -160,33 +178,43 @@ class FocusClock:
             )
             if self.mode != "free" and self.elapsed >= limit:
                 self.running = False
-            if self.phase == "focus" and self.key:
-                duration = self.elapsed - previous
-                end = datetime.now(KST)
-                start = end - timedelta(seconds=duration)
-                while start < end:
-                    boundary = datetime.combine(
-                        start.date() + timedelta(days=1), day_time(), tzinfo=KST
-                    )
-                    stop = min(boundary, end)
-                    day = start.date().isoformat()
-                    self.credited[day] = (
-                        self.credited.get(day, 0) + (stop - start).total_seconds()
-                    )
-                    start = stop
-                with self.store().db:
-                    for day, seconds in self.credited.items():
-                        if seconds < 1:
+            # If the timer expired between polls, credit the beginning of the tick.
+            start = datetime.now(KST) - timedelta(seconds=delta)
+            end = start + timedelta(seconds=self.elapsed - previous)
+            if self.phase == "break":
+                self.record_rest(start, end)
+            elif self.phase == "focus" and self.key and start < end:
+                store = self.store()
+                with store.db:
+                    for day, microseconds in split_clock_interval(start, end):
+                        before = self.credited.get(day, 0)
+                        credited = before + microseconds
+                        self.credited[day] = credited
+                        seconds = credited // MICROSECONDS_PER_SECOND
+                        if seconds == before // MICROSECONDS_PER_SECOND:
                             continue
-                        self.store().db.execute(
+                        store.db.execute(
                             "INSERT INTO focus_sessions VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET seconds=excluded.seconds",
-                            (self.key + day, day, int(seconds)),
+                            (self.key + day, day, seconds),
                         )
-                        self.store().db.execute(
+                        store.db.execute(
                             "INSERT OR IGNORE INTO focus_activities VALUES(?,?,?)",
                             (self.key + day, self.activity, int(self.review)),
                         )
         self.mark = now
+
+    def record_rest(self, start, end):
+        for day, microseconds in split_clock_interval(start, end):
+            accrued = self.rest_microseconds.get(day, 0) + microseconds
+            whole, remainder = divmod(accrued, MICROSECONDS_PER_SECOND)
+            self.rest_microseconds = {day: remainder}
+            if whole:
+                store = self.store()
+                with store.db:
+                    store.db.execute("""
+                        INSERT INTO focus_rest VALUES (?, ?)
+                        ON CONFLICT(day) DO UPDATE SET seconds=focus_rest.seconds + excluded.seconds
+                    """, (day, whole))
 
     def state(self):
         self.tick()
@@ -265,7 +293,7 @@ class FocusClock:
             return self.water()
         if action == "stretch_cheek":
             return self.stretch_cheek()
-        if action not in ("start", "pause", "reset", "next", "configure", "comments", "nap_start", "nap_end"):
+        if action not in ("start", "pause", "reset", "next", "configure", "begin", "comments", "nap_start", "nap_end"):
             raise ValueError("집중 모드 명령을 확인하세요.")
         self.tick()
         if action == "nap_start":
@@ -287,9 +315,11 @@ class FocusClock:
         elif action == "comments":
             comments = validate_comments(p.get("comments"))
             self.store().set_meta("focus_comments", json.dumps(comments, ensure_ascii=False))
-        elif action == "configure":
-            if self.running or self.elapsed:
+        elif action in ("configure", "begin"):
+            if self.running or self.elapsed or self.key or (action == "begin" and self.round):
                 raise ValueError("현재 세션을 마친 뒤 변경하세요.")
+            if action == "begin" and self.session_locked():
+                raise ValueError("Windows 잠금을 해제한 뒤 집중을 계속하세요.")
             if p.get("mode") not in ("pomodoro", "free"):
                 raise ValueError("집중 모드를 확인하세요.")
             for k in ("work", "short", "long"):
@@ -309,6 +339,8 @@ class FocusClock:
                 "focus_config",
                 json.dumps({**{k: p[k] for k in ("mode", "work", "short", "long")}, "preset": self.preset}),
             )
+            if action == "begin":
+                return self.command({"action": "start"})
         elif action in ("reset", "next"):
             self.running = False
             if action == "next" and self.mode == "pomodoro":
@@ -365,6 +397,76 @@ class FocusClock:
             ORDER BY f.day DESC, seconds DESC, title LIMIT 2000
         """, (start, start, end))
         return [dict(row) for row in rows]
+
+    def orchard_log(self):
+        self.tick()
+        today = datetime.now(KST).date()
+        start = today - timedelta(days=13)
+        start_key, end_key = start.isoformat(), today.isoformat()
+        store = self.store()
+        rows = store.db.execute("""
+            SELECT day, SUM(seconds) AS seconds, SUM(meals) AS meals, SUM(pets) AS pets
+            FROM (
+                SELECT day, seconds, 0 AS meals, 0 AS pets FROM focus_sessions WHERE day BETWEEN ? AND ?
+                UNION ALL
+                SELECT day, 0, free_used + paid, 0 FROM focus_feeding WHERE day BETWEEN ? AND ?
+                UNION ALL
+                SELECT day, 0, 0, count FROM focus_petting WHERE day BETWEEN ? AND ?
+            )
+            GROUP BY day
+        """, (start_key, end_key) * 3)
+        saved = {row["day"]: dict(row) for row in rows}
+        days = []
+        for offset in range(14):
+            day = (start + timedelta(days=offset)).isoformat()
+            days.append(saved.get(day, {"day": day, "seconds": 0, "meals": 0, "pets": 0}))
+        return {"days": days, "watered_today": store.get_meta("focus_watered_day") == end_key}
+
+    def orchard_badges(self):
+        self.tick()
+        store = self.store()
+        row = store.db.execute("""
+            WITH focus_days AS (
+                SELECT day, SUM(seconds) AS seconds
+                FROM focus_sessions WHERE seconds > 0 GROUP BY day
+            ), study_days AS (
+                SELECT day, julianday(day) - ROW_NUMBER() OVER (ORDER BY day) AS streak
+                FROM focus_days WHERE seconds >= 600
+            ), endurance_days AS (
+                SELECT day, julianday(day) - ROW_NUMBER() OVER (ORDER BY day) AS streak
+                FROM focus_days WHERE seconds >= 14400
+            ), care_days AS (
+                SELECT day FROM focus_feeding WHERE free_used + paid > 0
+                UNION
+                SELECT day FROM focus_petting WHERE count > 0
+            ), review_days AS (
+                SELECT s.day FROM focus_sessions s JOIN focus_activities a ON a.id = s.id
+                WHERE a.review = 1 GROUP BY s.day HAVING SUM(s.seconds) >= 600
+            )
+            SELECT
+                (SELECT COALESCE(SUM(free_used + paid), 0) FROM focus_feeding) AS meals,
+                (SELECT COALESCE(MAX(free_used + paid), 0) FROM focus_feeding) AS biggest_meal_day,
+                (SELECT COALESCE(SUM(count), 0) FROM focus_petting) AS pets,
+                (SELECT COUNT(*) FROM focus_petting WHERE count > 0) AS pet_days,
+                (SELECT COUNT(*) FROM study_days) AS study_days,
+                (SELECT COUNT(*) FROM review_days) AS review_days,
+                (SELECT COUNT(DISTINCT TRIM(a.title) COLLATE NOCASE)
+                 FROM focus_activities a JOIN focus_sessions s ON s.id = a.id
+                 WHERE TRIM(a.title) <> '' AND s.seconds > 0) AS activities,
+                (SELECT COALESCE(SUM(seconds), 0) FROM focus_days) AS focused_seconds,
+                (SELECT COALESCE(MAX(seconds), 0) FROM focus_days) AS best_day_seconds,
+                (SELECT COUNT(*) FROM endurance_days) AS hyper_days,
+                (SELECT COUNT(*) FROM focus_days WHERE seconds >= 21600) AS deep_days,
+                (SELECT COALESCE(MAX(days), 0) FROM
+                    (SELECT COUNT(*) AS days FROM endurance_days GROUP BY streak)) AS longest_endurance_streak,
+                (SELECT COUNT(*) FROM focus_rest WHERE seconds >= 60) AS rest_days,
+                (SELECT COUNT(*) FROM study_days JOIN care_days USING(day)) AS shared_days,
+                (SELECT COALESCE(MAX(days), 0) FROM
+                    (SELECT COUNT(*) AS days FROM study_days GROUP BY streak)) AS longest_streak
+        """).fetchone()
+        stage = store.get_meta("focus_stage")
+        level = int(stage) + 1 if stage in {str(i) for i in range(len(FRUIT_TIERS))} else 1
+        return {**dict(row), "level": level}
 
     def achievements(self):
         self.tick()
@@ -447,17 +549,28 @@ class FocusClock:
         return read_subjects(self.store())
 
     def add_subject(self, name):
+        return self._add_activity_name(name, "focus_subjects", "과목")
+
+    def tasks(self):
+        return read_activity_names(self.store(), "focus_tasks")
+
+    def add_task(self, name):
+        return self._add_activity_name(name, "focus_tasks", "과제")
+
+    def _add_activity_name(self, name, key, label):
         if not isinstance(name, str) or not name.strip() or len(name) > 80 or not name.isprintable():
-            raise ValueError("과목 이름을 확인하세요.")
+            raise ValueError(f"{label} 이름을 확인하세요.")
         name = name.strip()
-        names = self.subjects()
+        store = self.store()
+        names = read_activity_names(store, key)
         existing = next((value for value in names if value.casefold() == name.casefold()), None)
         if existing:
             return names, existing
         if len(names) >= 50:
-            raise ValueError("직접 추가한 과목은 최대 50개입니다.")
+            topic = "과목은" if key == "focus_subjects" else "과제는"
+            raise ValueError(f"직접 추가한 {topic} 최대 50개입니다.")
         names.append(name)
-        self.store().set_meta("focus_subjects", json.dumps(names, ensure_ascii=False))
+        store.set_meta(key, json.dumps(names, ensure_ascii=False))
         return names, name
 
     def tier_override(self):
@@ -475,7 +588,42 @@ class FocusClock:
         with store.db:
             store.set_meta("focus_admin_tier", "" if level is None else str(level), _commit=False)
             store.set_meta("focus_admin_tier_anchor", anchor, _commit=False)
+            store.set_meta("focus_master_growth", "", _commit=False)
         return self.rewards()
+
+    def growth_preview(self):
+        try:
+            values = json.loads(self.store().get_meta("focus_master_growth", "null"))
+            if (
+                isinstance(values, list) and len(values) == 3
+                and all(type(value) is int for value in values[:2])
+                and all(0 <= value <= 2**53 for value in values[:2])
+                and (values[2] is None or type(values[2]) is int and 0 <= values[2] < len(FRUIT_TIERS))
+            ):
+                return values
+        except (TypeError, ValueError):
+            pass
+        return None
+
+    def set_growth_preview(self, action, value):
+        store = self.store()
+        if value is None:
+            store.set_meta("focus_master_growth", "")
+            return
+        limit = 100 if action == "growth-rate" else 1_000_000
+        if type(value) not in (int, float) or not 0 <= value <= limit:
+            raise ValueError(f"0부터 {limit:,} 사이의 수치를 입력하세요.")
+        state = self.rewards()
+        anchor = round(state["growth"] * 100)
+        tier = None
+        if action == "growth-rate":
+            if state["next"] is None:
+                raise ValueError("최종 단계에는 다음 성장률이 없습니다.")
+            tier = state["tier"]
+            target = state["current"] * 100 + round((state["next"] - state["current"]) * value)
+        else:
+            target = round(value * 100)
+        store.set_meta("focus_master_growth", json.dumps([anchor, target, tier]))
 
     def adjust_test_points(self, operation, amount):
         if operation not in ("add", "remove", "set"):
@@ -572,11 +720,18 @@ class FocusClock:
         display = growth_hundredths - penalty
         if override is not None and anchor.isascii() and anchor.isdecimal() and int(anchor) < FRUIT_TIERS[tier] * 100:
             display = FRUIT_TIERS[tier] * 100 + max(0, display - int(anchor))
+        preview = self.growth_preview()
+        if preview is not None:
+            anchor, score, preview_tier = preview
+            display = max(0, score + growth_hundredths - penalty - anchor)
+            tier = preview_tier if preview_tier is not None else max(
+                index for index, threshold in enumerate(FRUIT_TIERS) if display >= threshold * 100
+            )
         return dict(stageGrowth=display / 100, points=points, growth=(growth_hundredths - penalty) / 100, balance=free + paid_balance,
                     paidBalance=paid_balance,
                     stress=stress, stress_limit=CHEEK_STRESS_LIMIT, growth_penalty=penalty / 100,
                     watered_today=store.get_meta("focus_watered_day") == day,
-                    free=free, pets_left=PET_DAILY_LIMIT - (pets[0] if pets else 0), streak=streak, tier=tier, fed=fed, grape=store.get_meta("focus_grape") == "1",
+                    free=free, pets_limit=PET_DAILY_LIMIT, pets_left=PET_DAILY_LIMIT - (pets[0] if pets else 0), streak=streak, tier=tier, earnedTier=earned_tier, fed=fed, grape=store.get_meta("focus_grape") == "1",
                     fire=review_days >= 3, reviewDays=review_days,
                     current=FRUIT_TIERS[tier],
                     next=FRUIT_TIERS[tier + 1] if tier + 1 < len(FRUIT_TIERS) else None)
@@ -637,7 +792,7 @@ class FocusClock:
         free = min(count, state["free"])
         grape = state["grape"]
         raw_growth = round((state["growth"] + state["growth_penalty"]) * 100)
-        if not grape and state["tier"] == 0:
+        if not grape and state["earnedTier"] == 0:
             until_next_tier = max(0, (FRUIT_TIERS[1] * 100 - raw_growth + FEED_GROWTH - 1) // FEED_GROWTH)
             grape = any(randbelow(100) == 0 for _ in range(min(count, until_next_tier)))
         store = self.store()

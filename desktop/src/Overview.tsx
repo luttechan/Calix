@@ -1,7 +1,7 @@
 import { locale, t, useLanguage } from "./i18n";
 import { useEffect, useMemo, useState } from "react";
 import { TypeBadge, useCalix } from "./App";
-import { ChevronRight, Search } from "lucide-react";
+import { ChevronRight, FileText, ListFilter, Search, Video } from "lucide-react";
 import type { EventItem } from "./types";
 import { deadlineGroup, orderByDeadline } from "./overviewState";
 import "./overview.css";
@@ -113,15 +113,14 @@ export function DeadlinePage() {
               onChange={(e) => setQuery(e.target.value)}
             />
           </label>
-          <select
-            aria-label={t("일정 종류")}
-            value={kind}
-            onChange={(e) => setKind(e.target.value)}
-          >
-            <option value="all">{t("전체 유형")}</option>
-            <option value="assignment">{t("과제")}</option>
-            <option value="movie">{t("영상")}</option>
-          </select>
+          <div className="segmented deadline-kinds" role="group" aria-label={t("일정 종류")}>
+            {([
+              ["all", "전체 유형", ListFilter], ["assignment", "과제", FileText], ["movie", "영상", Video],
+            ] as const).map(([value, label, Icon]) => <button type="button" key={value}
+              className={kind === value ? "selected" : undefined} aria-pressed={kind === value} onClick={() => setKind(value)}>
+              <Icon size={15} aria-hidden="true" /><span>{t(label)}</span>
+            </button>)}
+          </div>
         </div>
         {[
           ["overdue", "기한 경과"],

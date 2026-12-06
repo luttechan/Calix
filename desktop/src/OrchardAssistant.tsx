@@ -3,6 +3,7 @@ import cloneCare from "./assets/orchard-clone-care.png";
 import motionPack from "./assets/orchard-pack-motion.bin?url";
 import carePack from "./assets/orchard-pack-care.bin?url";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { rpc } from "./bridge";
 
 export type AssistantSkin = {
   name: string;
@@ -330,6 +331,29 @@ function spriteFrame(image: HTMLImageElement, cell: number, legacy = false) {
 
 export type AssistantFrames = { images: HTMLImageElement[]; legacy: boolean };
 
+export async function assistantArtwork(size: number, asset: "orchard" | "arrival", active: () => boolean) {
+  const bytes = new Uint8Array(size);
+  const partSize = 256 * 1024;
+  for (let offset = 0; offset < size && active(); offset += partSize) {
+    const part = await rpc<string | null>("focus.assistant.art", { offset, asset });
+    if (!part || !active()) return;
+    const decoded = atob(part);
+    if (decoded.length !== Math.min(partSize, size - offset)) return;
+    for (let i = 0; i < decoded.length; i++) bytes[offset + i] = decoded.charCodeAt(i);
+  }
+  if (active()) return new Blob([bytes], { type: "image/png" });
+}
+
+export async function unlockAssistantAsset(artwork: Blob, path: string) {
+  const hash = await crypto.subtle.digest("SHA-256", await artwork.arrayBuffer());
+  const key = await crypto.subtle.importKey("raw", hash, "AES-GCM", false, ["decrypt"]);
+  const response = await fetch(path);
+  if (!response.ok) throw new Error("Assistant asset unavailable");
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  const image = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.slice(0, 12) }, key, bytes.slice(12));
+  return new Blob([image], { type: "image/png" });
+}
+
 async function decode(source: string | Blob) {
   const image = new Image();
   image.src = typeof source === "string" ? source : URL.createObjectURL(source);
@@ -351,13 +375,7 @@ export function preloadClone() {
 
 export async function preloadPack(original: Blob): Promise<AssistantFrames> {
   try {
-    const hash = await crypto.subtle.digest("SHA-256", await original.arrayBuffer());
-    const key = await crypto.subtle.importKey("raw", hash, "AES-GCM", false, ["decrypt"]);
-    const images = await Promise.all([motionPack, carePack].map(async path => {
-      const data = await (await fetch(path)).arrayBuffer();
-      const png = await crypto.subtle.decrypt({name:"AES-GCM", iv:data.slice(0,12)}, key, data.slice(12));
-      return decode(new Blob([png], { type: "image/png" }));
-    }));
+    const images = await Promise.all([motionPack, carePack].map(async path => decode(await unlockAssistantAsset(original, path))));
     spriteFrame(images[0], 0);
     return { images, legacy: false };
   } catch {

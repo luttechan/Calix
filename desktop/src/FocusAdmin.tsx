@@ -34,11 +34,11 @@ export function FocusAdmin() {
     }
   }
 
-  return <DeveloperSection title="Growth Tester" icon={FlaskConical}>
-    <DeveloperRow title="Tester Token" icon={Plug} action={
-      <button type="button" disabled={pending} onClick={() => void toggle()}>{enabled ? "Disconnect" : "Enable"}</button>
+  return <DeveloperSection title="Calix Master Developer Kit" icon={FlaskConical}>
+    <DeveloperRow title="Master Kit 연결" icon={Plug} action={
+      <button type="button" disabled={pending} onClick={() => void toggle()}>{enabled ? "연결 끊기" : "연결"}</button>
     }>
-      <p className="developer-row-detail">{enabled ? "Connected. Adjust values in the Token app." : "Open the Calix 1.9.4 Growth Tester Token."}</p>
+      <p className="developer-row-detail">{enabled ? "연결됨. Kit에서 배지와 성장 수치를 조정하세요." : "Calix Master Developer Kit에서 연결 대기를 켜세요."}</p>
       <InlineError message={error} />
     </DeveloperRow>
   </DeveloperSection>;

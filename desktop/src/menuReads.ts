@@ -1,12 +1,15 @@
 import { rpc } from "./bridge";
 
 type MenuRead = "attendance.read" | "grades.read" | "calendar.year" | "focus.totals" |
-  "semester.roster" | "anki.read" | "anv.status";
+  "semester.roster" | "anki.read" | "anv.status" | "focus.achievements" | "focus.assistant";
 
 type Entry = { value?: unknown; request?: Promise<unknown>; updatedAt?: number };
 const entries = new Map<MenuRead, Map<string, Entry>>();
 const lifetime: Partial<Record<MenuRead, number>> = {
   "focus.totals": 30_000,
+  "focus.achievements": 30_000,
+  // The separately installed assistant can change while Calix is open.
+  "focus.assistant": 0,
   "anki.read": 60_000,
   "anv.status": 60_000,
 };

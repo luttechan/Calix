@@ -121,6 +121,9 @@ export type Preferences = {
   birthday: boolean;
   avatar: string;
   nickname: string;
+  department?: string;
+  graduation_year?: number | null;
+  graduation_month?: number | null;
   greeting: string;
   onboarding_complete: boolean;
 };
@@ -146,7 +149,27 @@ export type TimetableColors = {
   terms: Record<string, TimetableAppearance>;
   presets: Record<string, TimetableAppearance>;
 };
+export type GraduationSnapshot = {
+  nickname: string;
+  department: string;
+  graduated_on: string;
+  first_record: string | null;
+  first_use: string | null;
+  focus_seconds: number;
+  rest_seconds?: number | null;
+  best_day: { day: string; seconds: number } | null;
+  review_sessions: number;
+  completed_assignments: number;
+  first_assignment: string | null;
+  first_timetable: string | null;
+};
+export type Graduation = { state: "available" } | {
+  state: "unlocked" | "completed";
+  scene: number;
+  snapshot: GraduationSnapshot;
+};
 export type Snapshot = {
+  graduation?: Graduation | null;
   security?: SecurityState;
   version: string;
   events: EventItem[];
@@ -183,4 +206,5 @@ export type Page =
   | "timetable"
   | "checklist"
   | "diary"
+  | "my-page"
   | "settings";

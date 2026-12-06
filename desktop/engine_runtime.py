@@ -412,11 +412,7 @@ def main():
                         self.updates.download()
                         result = True
                     elif method == "update.cancel":
-                        self.updates.cancel(
-                            keep_installer=params.get("keepReady") is True
-                        )
-                        if not self.updates.installer:
-                            self.updates.publish("idle")
+                        self.updates.stop()
                         result = True
                     else:
                         raise ValueError("지원하지 않는 요청입니다.")

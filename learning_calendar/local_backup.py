@@ -21,7 +21,7 @@ def _rows(db, query):
 def write_backup(path, store, folder):
     folder = Path(folder)
     from .grades import course_rosters, initialize
-    from .focus import read_comments, read_subjects
+    from .focus import read_activity_names, read_comments, read_subjects
     initialize(store)
     schedule = dict(
         owner=store.get_meta("canvas_user_id"),
@@ -51,6 +51,7 @@ def write_backup(path, store, folder):
         grade_canvas_rosters=course_rosters(store),
         focus_sessions=_rows(store.db, "SELECT id,day,seconds FROM focus_sessions"),
         focus_activities=_rows(store.db, "SELECT a.id,a.title,a.review FROM focus_activities a JOIN focus_sessions f ON a.id=f.id"),
+        focus_rest=_rows(store.db, "SELECT day,seconds FROM focus_rest"),
         focus_feeding=_rows(store.db, "SELECT day,free_used,paid FROM focus_feeding"),
         focus_petting=_rows(store.db, "SELECT day,count FROM focus_petting"),
         focus_oath_baseline_seconds=store.get_meta("focus_oath_baseline_seconds"),
@@ -63,6 +64,7 @@ def write_backup(path, store, folder):
         focus_grape=int(store.get_meta("focus_grape") == "1"),
         focus_comments=read_comments(store),
         focus_subjects=read_subjects(store),
+        focus_tasks=read_activity_names(store, "focus_tasks"),
         schedule=schedule,
         checklist=backup_state(store),
         journals=[],
@@ -205,12 +207,14 @@ def read_backup(path, owner="", password=None, *, diary_destination_key=None):
         if "focus_comments" in value:
             from .focus import validate_comments
             value["focus_comments"] = validate_comments(value["focus_comments"])
-        if "focus_subjects" in value:
-            subjects = value["focus_subjects"]
-            if not isinstance(subjects, list) or len(subjects) > 50 or any(
+        for key, label in (("focus_subjects", "과목"), ("focus_tasks", "과제")):
+            if key not in value:
+                continue
+            names = value[key]
+            if not isinstance(names, list) or len(names) > 50 or any(
                     not isinstance(name, str) or not name.strip() or len(name) > 80 or not name.isprintable()
-                    for name in subjects):
-                raise ValueError("과목 이름을 확인하세요.")
+                    for name in names):
+                raise ValueError(f"{label} 이름을 확인하세요.")
         for row in _list(value.get("focus_sessions", []), 100000):
             identifier = _string(row.get("id"), 64, False)
             if (
@@ -223,6 +227,13 @@ def read_backup(path, owner="", password=None, *, diary_destination_key=None):
             if date.fromisoformat(day).isoformat() != day:
                 raise ValueError("집중 기록의 날짜를 확인하세요.")
             _integer(row.get("seconds"), 0, 86400)
+        rest_days = set()
+        for row in _list(value.get("focus_rest", []), 100000):
+            day = _string(row.get("day"), 10, False)
+            if date.fromisoformat(day).isoformat() != day or day in rest_days:
+                raise ValueError("휴식 기록의 날짜를 확인하세요.")
+            rest_days.add(day)
+            _integer(row.get("seconds"), 1, 86400)
         activity_ids = set()
         for row in _list(value.get("focus_activities", []), 100000):
             identifier = _string(row.get("id"), 64, False)
@@ -603,6 +614,10 @@ def restore_backup(value, store, folder):
                         )
                         db.executemany("INSERT INTO focus_activities VALUES(?,?,?)",
                                        [(r["id"], r["title"], r["review"]) for r in value.get("focus_activities", [])])
+                    if "focus_rest" in value:
+                        db.execute("DELETE FROM focus_rest")
+                        db.executemany("INSERT INTO focus_rest VALUES(?,?)",
+                                       [(r["day"], r["seconds"]) for r in value["focus_rest"]])
                     if "focus_feeding" in value:
                         db.execute("DELETE FROM focus_feeding")
                         db.executemany("INSERT INTO focus_feeding VALUES(?,?,?)",
@@ -619,9 +634,10 @@ def restore_backup(value, store, folder):
                     if "focus_goal" in value:
                         db.execute("INSERT OR REPLACE INTO meta VALUES(?,?)",
                                    ("focus_goal", json.dumps(value["focus_goal"])))
-                    if "focus_subjects" in value:
-                        db.execute("INSERT OR REPLACE INTO meta VALUES(?,?)",
-                                   ("focus_subjects", json.dumps(value["focus_subjects"], ensure_ascii=False)))
+                    for key in ("focus_subjects", "focus_tasks"):
+                        if key in value:
+                            db.execute("INSERT OR REPLACE INTO meta VALUES(?,?)",
+                                       (key, json.dumps(value[key], ensure_ascii=False)))
                     if "focus_comments" in value:
                         db.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", ("focus_comments", json.dumps(value["focus_comments"], ensure_ascii=False)))
                     db.execute("DELETE FROM event_types")

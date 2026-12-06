@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { dateKey, monthGrid, remaining, status } from "./dates";
+import { dateKey, dueText, localInput, monthGrid, normalizeEventTiming, remaining, status } from "./dates";
 import type { EventItem } from "./types";
 const event = (values: Partial<EventItem> = {}): EventItem => ({
   key: "a",
@@ -43,6 +43,16 @@ describe("calendar dates", () => {
         now,
       ).map((e) => e.key),
     ).toEqual(["future", "none"]);
+  });
+  it("keeps an imported event usable when its timestamps are invalid", () => {
+    const imported = event({ due_at: "unknown", start_at: "unknown" });
+    expect(normalizeEventTiming(imported)).toEqual({ ...imported, due_at: null, start_at: null });
+    expect(dueText(imported.due_at)).toBe("기한 없음");
+    expect(localInput(imported.due_at)).toBe("");
+    expect(status(imported)).toBe("기한 없음");
+    expect(remaining([imported])).toEqual([imported]);
+    const valid = event();
+    expect(normalizeEventTiming(valid)).toBe(valid);
   });
   it("marks overdue unsubmitted assignments and keeps unverified videos distinct", () => {
     const now = new Date("2026-11-02T12:00:00+09:00").getTime();

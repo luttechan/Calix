@@ -16,7 +16,7 @@ export function fruitFace(tier: number, grape: boolean) {
   return tier === 0 && grape ? [20, 18, 3] as const : fruitFaces[tier] ?? fruitFaces[0];
 }
 
-export function paintPixelFruit(ctx: CanvasRenderingContext2D, tier: number, grape: boolean, fire: boolean, studyFrame?: 0 | 1, scene = false, angry = false, sleeping = false) {
+export function paintPixelFruit(ctx: CanvasRenderingContext2D, tier: number, grape: boolean, fire: boolean, studyFrame?: 0 | 1, scene = false, angry = false, sleeping = false, perched = false) {
   ctx.clearRect(0, 0, 40, 32);
   const box = (x: number, y: number, width: number, height: number, color: string) => {
     ctx.fillStyle = color;
@@ -91,7 +91,7 @@ export function paintPixelFruit(ctx: CanvasRenderingContext2D, tier: number, gra
     box(x, y - 2, 1, 5, color);
     box(x - 2, y, 5, 1, color);
   };
-  oval(20, 29, 13, 2, "#121f36");
+  if (!perched) oval(20, 29, 13, 2, "#121f36");
   switch (tier) {
     case 0:
       if (grape) {

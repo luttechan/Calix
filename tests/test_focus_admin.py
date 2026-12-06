@@ -1,61 +1,65 @@
 from hashlib import sha256
 import json
+from itertools import count
 import sys
 from pathlib import Path
 
 import pytest
 
-from learning_calendar import focus_admin
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from learning_calendar import focus_admin, master_protocol
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "desktop"))
 from engine_api import EngineAPI
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Uses Windows DPAPI")
-def test_growth_tester_requires_live_token_and_processes_only_its_requests(tmp_path, monkeypatch):
+def test_master_kit_requires_its_live_signed_process_and_blocks_old_tester(tmp_path, monkeypatch):
     tester = EngineAPI(tmp_path)
-    executable = tmp_path / "token.exe"
-    binary = b"approved-token"
+    executable = tmp_path / "kit.exe"
+    binary = b"approved-kit"
     executable.write_bytes(binary)
-    grant = bytes(range(32))
-    monkeypatch.setattr(focus_admin, "GRANT_SHA256", sha256(grant).hexdigest())
-    monkeypatch.setattr(focus_admin, "APPROVED_TOKENS", {len(binary): sha256(binary).hexdigest()})
+    key = Ed25519PrivateKey.generate()
+    monkeypatch.setattr(master_protocol, "PUBLIC_KEY", key.public_key().public_bytes_raw())
+    monkeypatch.setattr(focus_admin, "APPROVED_KIT_SHA256", sha256(binary).hexdigest())
     monkeypatch.setattr(focus_admin, "_process_image", lambda pid: executable if pid == 17 else None)
     monkeypatch.setattr(focus_admin, "time", lambda: 100.0)
-    ticket = tmp_path / "focus-tester-17.dpapi"
+    legacy = tmp_path / "focus-tester-17.dpapi"
+    ticket = tmp_path / f"{master_protocol.PREFIX}17.dpapi"
     request = ticket.with_suffix(".request")
     reply = ticket.with_suffix(".response")
+    sequence = count(1)
 
-    def pulse(at=100, proof=grant):
-        record = json.dumps({"exe": str(executable), "grant": proof.hex(), "time": at})
-        ticket.write_bytes(focus_admin._protect(record.encode()))
+    def pulse(at=100, signer=key):
+        master_protocol.write_signed(ticket, {"kind": "pulse", "pid": 17, "exe": str(executable), "time": at}, signer)
 
     def send(action, value):
-        record = {"id": "f" * 32, "grant": grant.hex(), "time": 100, "action": action, "value": value}
-        request.write_bytes(focus_admin._protect(json.dumps(record).encode()))
+        identifier = f"{next(sequence):032x}"
+        record = {"kind": "request", "pid": 17, "id": identifier, "time": 100, "action": action, "value": value}
+        master_protocol.write_signed(request, record, key)
         outcome = tester.dispatch("focus.admin.poll", {})
         assert outcome["enabled"] and not request.exists()
         result = json.loads(focus_admin._protect(reply.read_bytes(), decrypt=True))
-        assert result["id"] == record["id"]
+        assert result["id"] == identifier
         return result
 
     try:
         with pytest.raises(ValueError, match="Developer Mode"):
             tester.dispatch("focus.admin.enable", {})
         tester.settings.update(developer_mode=True, developer_acknowledged=True)
-        (tmp_path / "focus-admin.dpapi").write_bytes(focus_admin._protect(grant))
-        with pytest.raises(ValueError, match="select Enable"):
+        legacy.write_bytes(focus_admin._protect(json.dumps({"exe":str(executable),"grant":"00","time":100}).encode()))
+        with pytest.raises(ValueError, match="연결 대기"):
             tester.dispatch("focus.admin.enable", {})
-        pulse(at=95)
-        with pytest.raises(ValueError, match="select Enable"):
+        pulse(at=93)
+        with pytest.raises(ValueError, match="연결 대기"):
             tester.dispatch("focus.admin.enable", {})
-        pulse(proof=b"wrong")
-        with pytest.raises(ValueError, match="select Enable"):
+        pulse(signer=Ed25519PrivateKey.generate())
+        with pytest.raises(ValueError, match="연결 대기"):
             tester.dispatch("focus.admin.enable", {})
         pulse()
         assert not tester.dispatch("focus.admin.status", {})["enabled"]
         assert tester.dispatch("focus.admin.enable", {})["enabled"]
-        with pytest.raises(ValueError, match="Unknown Growth Tester"):
+        with pytest.raises(ValueError, match="Unknown Calix Master Developer Kit"):
             tester.dispatch("focus.admin.points", {"operation": "set", "amount": 999})
 
         initial = tester.dispatch("focus.rewards", {})
@@ -88,6 +92,14 @@ def test_growth_tester_requires_live_token_and_processes_only_its_requests(tmp_p
         assert "whole number" in send("hyper", 301)["error"]
         assert send("scenery", None)["status"]["scenery"] is None
         assert send("hyper", None)["status"]["hyper"] is None
+        assert send("growth-rate", 50)["status"]["score"] == 12
+        assert tester.dispatch("focus.rewards", {})["growth"] == 0
+        assert send("growth-score", 200)["status"]["visibleLevel"] == 4
+        assert send("growth-score", None)["status"]["visibleLevel"] == 1
+        assert send("badge", {"badge":"hardcore-5", "state":"grant"})["status"]["overrides"] == {"hardcore-5":"grant"}
+        assert send("badge", {"badge":"hardcore-5", "state":"revoke"})["status"]["overrides"] == {"hardcore-5":"revoke"}
+        assert send("badge", {"badge":"hardcore-5", "state":"auto"})["status"]["overrides"] == {}
+        assert "배지" in send("badge", {"badge":"unknown", "state":"grant"})["error"]
         executable.write_bytes(b"tampered-token")
         request.write_bytes(b"untrusted")
         assert not tester.dispatch("focus.admin.poll", {})["enabled"]

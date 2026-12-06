@@ -1,8 +1,9 @@
 from datetime import datetime, timedelta
+import json
 
 import pytest
 
-from learning_calendar import focus
+from learning_calendar import focus, focus_assistant
 from learning_calendar.models import KST
 from learning_calendar.storage import Store
 
@@ -20,6 +21,20 @@ def clock(tmp_path, monkeypatch):
     store = Store(tmp_path / "focus.sqlite")
     yield focus.FocusClock(lambda: store), Time, store
     store.db.close()
+
+
+@pytest.mark.parametrize("installed_name", ["예린", "가나"])
+def test_gana_name_preserves_installed_arrival_art(tmp_path, monkeypatch, installed_name):
+    pack = {"schema": 1, "name": installed_name, "style": "longhair", "arrival": True,
+            **dict.fromkeys(("hair", "shade", "highlight", "eyes", "jacket", "accent"), "#000000")}
+    (tmp_path / "orchard-assistant.dpapi").write_bytes(b"test")
+    arrival = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR" + (1280).to_bytes(4, "big") + (720).to_bytes(4, "big")
+    (tmp_path / focus_assistant.ARRIVAL_NAME).write_bytes(arrival)
+    monkeypatch.setattr(focus_assistant, "load_session", lambda _: json.dumps(pack))
+    loaded = focus_assistant.load_assistant(tmp_path)
+    assert loaded["name"] == "가나"
+    assert loaded["arrivalBytes"] == len(arrival)
+    assert focus_assistant.read_assistant_art(tmp_path, 0, "arrival") is not None
 
 
 def test_petting_is_capped_per_korean_day_and_does_not_spend_points(clock, tmp_path):
@@ -194,6 +209,44 @@ def test_activity_tracks_wall_date_across_midnight(clock, monkeypatch):
     assert timer.history("2026-12-04", "2026-12-10") == []
 
 
+@pytest.mark.parametrize("phase", ["focus", "break"])
+def test_pomodoro_ends_on_previous_day_when_polled_after_midnight(clock, monkeypatch, phase):
+    timer, time, store = clock
+    monotonic = [0.0]
+    monkeypatch.setattr(focus.time, "monotonic", lambda: monotonic[0])
+    time.actual = datetime(2026, 12, 2, 23, 58, 59, tzinfo=KST)
+    timer.command(dict(action="configure", mode="pomodoro", work=1, short=1, long=15))
+    if phase == "break":
+        timer.command({"action": "next"})
+    else:
+        with store.db:
+            store.db.execute("INSERT INTO focus_sessions VALUES (?,?,?)", ("earlier", "2026-12-02", 540))
+    timer.command({"action": "start"})
+    time.actual += timedelta(seconds=62)
+    monotonic[0] += 62
+    assert timer.state()["finished"]
+    if phase == "focus":
+        assert timer.totals() == [{"day": "2026-12-02", "seconds": 600}]
+        assert timer.achievements()["scenery_days"] == 1
+    else:
+        assert [dict(row) for row in store.db.execute("SELECT day, seconds FROM focus_rest ORDER BY day")] == [{"day": "2026-12-02", "seconds": 60}]
+
+
+@pytest.mark.parametrize("resting", [False, True])
+def test_fractional_ticks_credit_one_whole_second(clock, monkeypatch, resting):
+    timer, time, store = clock
+    origin = time.actual
+    monotonic = [0.0]
+    monkeypatch.setattr(focus.time, "monotonic", lambda: monotonic[0])
+    timer.command({"action": "nap_start" if resting else "start"})
+    for index in range(1, 11):
+        monotonic[0] = index / 10
+        time.actual = origin + timedelta(milliseconds=index * 100)
+        timer.tick()
+    rows = [dict(row) for row in store.db.execute("SELECT day, seconds FROM focus_rest ORDER BY day")] if resting else timer.totals()
+    assert rows == [{"day": origin.date().isoformat(), "seconds": 1}]
+
+
 def test_growth_levels_use_cumulative_score(clock):
     timer, _, store = clock
     assert timer.rewards()["tier"] == 0
@@ -273,7 +326,7 @@ def test_locked_windows_session_pauses_without_crediting_locked_time(clock, monk
     assert timer.totals()[0]["seconds"] == 10
 
 
-def test_custom_subjects_survive_reload_and_backup(clock, tmp_path):
+def test_custom_subjects_and_tasks_survive_reload_and_backup(clock, tmp_path):
     from learning_calendar.local_backup import read_backup, restore_backup, write_backup
 
     timer, _, store = clock
@@ -282,7 +335,12 @@ def test_custom_subjects_survive_reload_and_backup(clock, tmp_path):
     assert timer.add_subject("english") == (["日本語会話", "English"], "English")
     with pytest.raises(ValueError):
         timer.add_subject("invalid\nname")
+    assert timer.add_task(" 독서 과제 ") == (["독서 과제"], "독서 과제")
+    assert timer.add_task("독서 과제") == (["독서 과제"], "독서 과제")
+    with pytest.raises(ValueError):
+        timer.add_task("invalid\nname")
     assert focus.FocusClock(lambda: store).subjects() == ["日本語会話", "English"]
+    assert focus.FocusClock(lambda: store).tasks() == ["독서 과제"]
     archive = tmp_path / "subject.calix"
     write_backup(archive, store, tmp_path)
     restore_folder = tmp_path / "restore"
@@ -290,6 +348,7 @@ def test_custom_subjects_survive_reload_and_backup(clock, tmp_path):
     try:
         restore_backup(read_backup(archive), restored, restore_folder)
         assert focus.read_subjects(restored) == ["日本語会話", "English"]
+        assert focus.FocusClock(lambda: restored).tasks() == ["독서 과제"]
     finally:
         restored.db.close()
 
@@ -326,6 +385,62 @@ def test_scenery_days_sum_sessions_per_date_without_a_streak(clock):
             ("another-four-hours", "2026-12-03", 14_400),
         ])
     assert timer.achievements()["hyper_days"] == 2
+
+
+def test_orchard_log_keeps_recent_care_and_rolls_over_without_spending(clock, monkeypatch):
+    timer, time, store = clock
+    monkeypatch.setattr(focus, "randbelow", lambda _: 1)
+    with store.db:
+        store.db.executemany("INSERT INTO focus_sessions VALUES(?,?,?)", [
+            ("old", "2026-11-18", 600),
+            ("part-one", "2026-12-02", 350),
+            ("part-two", "2026-12-02", 250),
+        ])
+    timer.feed()
+    timer.pet()
+    before = timer.water()
+
+    log = timer.orchard_log()
+    assert len(log["days"]) == 14 and log["days"][0]["day"] == "2026-11-19"
+    assert log["watered_today"]
+    assert log["days"][-1] == {"day": "2026-12-02", "seconds": 600, "meals": 1, "pets": 1}
+    assert timer.rewards() == before
+
+    time.actual += timedelta(days=1)
+    log = timer.orchard_log()
+    assert not log["watered_today"]
+    assert log["days"][-1] == {"day": "2026-12-03", "seconds": 0, "meals": 0, "pets": 0}
+    assert log["days"][-2]["meals"] == 1
+
+
+def test_orchard_badges_use_distinct_days_and_real_level_without_writes(clock):
+    timer, _, store = clock
+    with store.db:
+        store.db.executemany("INSERT INTO focus_sessions VALUES(?,?,?)", [
+            ("one", "2026-11-29", 600),
+            ("two", "2026-11-30", 350),
+            ("three", "2026-11-30", 250),
+            ("four", "2026-12-01", 600),
+            ("five", "2026-12-03", 14400),
+        ])
+        store.db.executemany("INSERT INTO focus_activities VALUES(?,?,?)", [
+            ("one", " 試験 ", 1), ("two", " 試験 ", 1), ("three", "Exam", 1),
+            ("four", "exam", 0), ("five", "", 0),
+        ])
+        store.db.execute("INSERT INTO focus_feeding VALUES(?,?,?)", ("2026-11-30", 1, 9))
+        store.db.executemany("INSERT INTO focus_petting VALUES(?,?)", [("2026-11-30", 2), ("2026-12-02", 1)])
+        store.db.executemany("INSERT INTO focus_rest VALUES(?,?)", [("2026-11-30", 60), ("2026-12-01", 59)])
+    store.set_meta("focus_stage", "7")
+    timer.set_tier_override(19)
+    timer.set_test_days("scenery", 365)
+    before = timer.rewards()
+    assert timer.orchard_badges() == {
+        "meals": 10, "biggest_meal_day": 10, "pets": 3, "pet_days": 2,
+        "study_days": 4, "review_days": 2, "activities": 2, "focused_seconds": 16200,
+        "best_day_seconds": 14400, "hyper_days": 1, "rest_days": 1, "shared_days": 1,
+        "longest_streak": 3, "deep_days": 0, "longest_endurance_streak": 1, "level": 8,
+    }
+    assert timer.rewards() == before
 
 
 def test_study_history_paginates_all_records(clock):
@@ -479,6 +594,25 @@ def test_single_meal_visible_above_natural_level(clock):
     assert after["stageGrowth"] == start["current"] + 2
     assert after["growth"] == start["growth"] + 2
     assert focus.FocusClock(lambda: store).rewards() == after
+
+
+def test_begin_preserves_a_session_paused_before_one_second(clock, monkeypatch):
+    timer, _, _ = clock
+    monotonic = 100.0
+    monkeypatch.setattr(focus.time, "monotonic", lambda: monotonic)
+    monkeypatch.setattr(timer, "session_locked", lambda: False)
+    config = {"action": "begin", "mode": "free", "preset": "task",
+              "work": 25, "short": 5, "long": 15, "activity": "발표 초안"}
+    started = timer.command(config)
+    assert started["running"] and started["activity"] == "발표 초안"
+    monotonic += 0.25
+    paused = timer.command({"action": "pause"})
+    assert paused["elapsed"] == 0 and paused["session_id"] == started["session_id"]
+    with pytest.raises(ValueError):
+        timer.command({**config, "activity": "다른 과제"})
+    resumed = timer.command({"action": "start"})
+    assert resumed["session_id"] == started["session_id"]
+    assert resumed["activity"] == "발표 초안"
 
 
 def test_nap_stops_focus_credit_then_resumes(clock, monkeypatch):

@@ -1,7 +1,7 @@
 """Development artifacts only; this command never publishes a release."""
 
 from pathlib import Path
-import shutil, zipfile, hashlib, json
+import zipfile, hashlib, json, subprocess, sys
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -20,7 +20,19 @@ def main():
     assert setup.is_file(), f"Current installer missing: {setup.name}"
     print(json.dumps(dict(selected_installer=setup.name,available_installers=sorted(p.name for p in setup.parent.glob("*setup.exe")))))
     setup_output = output / f"Calix-{version}-Setup-x64.exe"
-    shutil.copy2(setup, setup_output)
+    installer = ROOT / "tools/aurora-installer"
+    target = desktop / ".build/setup-target"
+    subprocess.run([sys.executable, str(installer / "prepare_assets.py")], check=True)
+    subprocess.run(
+        ["cargo", "build", "--release", "--locked", "--target-dir", str(target)],
+        cwd=installer,
+        check=True,
+    )
+    subprocess.run(
+        [sys.executable, str(installer / "pack_installer.py"),
+         str(target / "release/calix-aurora-setup.exe"), str(setup), str(setup_output)],
+        check=True,
+    )
     archive = output / f"Calix-{version}-Windows-x64.zip"
     with zipfile.ZipFile(
         archive, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=5

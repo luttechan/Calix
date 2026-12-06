@@ -35,15 +35,23 @@ export function shiftMonth(month: string, step: number) {
   const [y, m] = month.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1 + step, 1)).toISOString().slice(0, 7);
 }
+function validTimestamp(value: string | null | undefined): value is string {
+  return typeof value === "string" && Number.isFinite(Date.parse(value));
+}
+
+export function normalizeEventTiming(event: EventItem): EventItem {
+  const due_at = validTimestamp(event.due_at) ? event.due_at : null;
+  const start_at = !event.start_at || validTimestamp(event.start_at) ? event.start_at : null;
+  return event.due_at === due_at && event.start_at === start_at ? event : { ...event, due_at, start_at };
+}
+
 export function localInput(value: string | null) {
-  return value
-    ? new Date(new Date(value).getTime() + 9 * 3600000)
-        .toISOString()
-        .slice(0, 16)
+  return validTimestamp(value)
+    ? new Date(Date.parse(value) + 9 * 3600000).toISOString().slice(0, 16)
     : "";
 }
 export function dueText(value: string | null) {
-  if (!value) return t("기한 없음");
+  if (!validTimestamp(value)) return t("기한 없음");
   const language = locale();
   let formatter = dueFormatters.get(language);
   if (!formatter) {
@@ -79,15 +87,15 @@ export function status(event: EventItem, now = Date.now()): string {
     if (state === "missing") return t("미제출");
   }
   if (event.completed) return t(event.kind === "movie" ? "시청 완료" : "완료");
-  if (!event.due_at) return t("기한 없음");
-  const diff = new Date(event.due_at).getTime() - now;
+  if (!validTimestamp(event.due_at)) return t("기한 없음");
+  const diff = Date.parse(event.due_at) - now;
   if (diff <= 0) return t(event.kind === "assignment" ? "미완료" : "기한 경과");
-  if (diff < 3600000) return t("{0}분 전", [Math.max(1, Math.ceil(diff / 60000))]);
-  if (diff < 86400000) return t("{0}시간 전", [Math.ceil(diff / 3600000)]);
-  return t("{0}일 전", [Math.max(1, Math.floor(diff / 86400000))]);
+  if (diff < 3600000) return t("{0}분 남음", [Math.max(1, Math.ceil(diff / 60000))]);
+  if (diff < 86400000) return t("{0}시간 남음", [Math.ceil(diff / 3600000)]);
+  return t("{0}일 남음", [Math.max(1, Math.floor(diff / 86400000))]);
 }
 export function remaining(events: EventItem[], now = Date.now()) {
   return events.filter(
-    (e) => !e.completed && (!e.due_at || new Date(e.due_at).getTime() > now),
+    (e) => !e.completed && (!validTimestamp(e.due_at) || Date.parse(e.due_at) > now),
   );
 }

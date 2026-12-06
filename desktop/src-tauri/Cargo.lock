@@ -394,7 +394,7 @@ dependencies = [
 
 [[package]]
 name = "calix-desktop"
-version = "1.9.6-beta.1"
+version = "1.9.6-beta.2"
 dependencies = [
  "serde",
  "serde_json",

@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 
 import { fruitFace, paintPixelFruit } from "./pixelFruitArt";
 
 
-export function PixelFruit({ tier, grape, name, fire, reaction, onStretch, scene = false }: {
-  tier: number; grape: boolean; name: string; fire: boolean; reaction?: number; onStretch?: () => void; scene?: boolean;
+export function PixelFruit({ tier, grape, name, fire, reaction, onStretch, scene = false, perched = false }: {
+  tier: number; grape: boolean; name: string; fire: boolean; reaction?: number; onStretch?: () => void; scene?: boolean; perched?: boolean;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const drag = useRef<{ pointer: number; start: number; side: number; pulled: boolean } | null>(null);
@@ -62,8 +62,8 @@ export function PixelFruit({ tier, grape, name, fire, reaction, onStretch, scene
   useLayoutEffect(() => {
     const ctx = canvas.current?.getContext("2d");
     if (!ctx) return;
-    paintPixelFruit(ctx, tier, grape, fire, undefined, scene, angry);
-  }, [tier, grape, fire, scene, angry]);
+    paintPixelFruit(ctx, tier, grape, fire, undefined, scene, angry, false, perched);
+  }, [tier, grape, fire, scene, angry, perched]);
   return <canvas ref={canvas} width={40} height={32} className="focus-pixel-fruit" role="img" aria-label={name}
     data-angry={angry || undefined} data-stretchable={stretchable || undefined} data-pulling={pull > 0 || undefined}
     style={pull ? { transform: `scaleX(${1 + pull})` } : undefined}

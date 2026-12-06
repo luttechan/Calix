@@ -1,0 +1,74 @@
+@font-face {
+  font-family: Pretendard;
+  src: url("assets/PretendardJPVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: block;
+}
+
+:root {
+  color-scheme: light;
+  color: #1a293a;
+  background: #f5f7fa;
+  font-family: Pretendard, "Malgun Gothic", sans-serif;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; user-select: none; }
+main {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-rows: 1fr 68px;
+  border: 1px solid #d9e1ea;
+}
+.install {
+  display: grid;
+  grid-template-rows: auto auto 6px 36px;
+  justify-items: center;
+  align-content: center;
+  gap: 12px;
+  padding: 35px 40px 0;
+  text-align: center;
+}
+h1 { margin: 0; font-size: 24px; font-weight: 670; letter-spacing: -.045em; }
+p { margin: 0; color: #56677b; font-size: 14px; line-height: 1.4; }
+.progress {
+  width: min(100%, 356px);
+  height: 6px;
+  border-radius: 999px;
+  background: #dfe7ee;
+  overflow: hidden;
+}
+.progress span {
+  display: block;
+  width: 34%;
+  height: 100%;
+  border-radius: inherit;
+  background: #438578;
+  animation: sweep 1.65s cubic-bezier(.52,.13,.42,.87) infinite;
+}
+@keyframes sweep { from { transform: translateX(-110%); } to { transform: translateX(305%); } }
+.install[data-result] .progress span { animation: none; width: 100%; }
+.install[data-result="error"] .progress span { background: #bd5161; }
+.install[data-result="error"] p { color: #8c3341; }
+button {
+  grid-row: 4;
+  min-width: 82px;
+  border: 0;
+  border-radius: 8px;
+  padding: 7px 16px;
+  font: 650 13px Pretendard, "Malgun Gothic", sans-serif;
+  color: #f7fafb;
+  background: #294654;
+  cursor: pointer;
+}
+button:hover { background: #35596b; }
+button:focus-visible { outline: 2px solid #438578; outline-offset: 3px; }
+footer {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  color: #25374b;
+}
+footer strong { font-size: 18px; font-weight: 690; letter-spacing: -.055em; }
+@media (prefers-reduced-motion: reduce) { .progress span { animation: none; } }

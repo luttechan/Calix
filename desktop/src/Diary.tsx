@@ -234,16 +234,15 @@ export function DiaryPage({ active = true }: { active?: boolean }) {
     <>
       <PageHeading title={t("일기장")}>
         <div className="toolbar">
-          <div className="segmented">
-            <button
-              className={!secret ? "selected" : ""}
-              onClick={() => void switchMode(false)}
-            >{t("일반 일기")}{" "}</button>
-            <button
-              className={secret ? "selected" : ""}
-              onClick={() => void switchMode(true)}
-            >
-              <Lock size={13} />{t("비밀 일기")}{" "}</button>
+          <div className="segmented diary-mode" role="group" aria-label={t("일기장")}>
+            <button type="button" className={!secret ? "selected" : ""} aria-pressed={!secret}
+              onClick={() => void switchMode(false)}>
+              <BookOpen size={15} aria-hidden="true" /><span>{t("일반 일기")}</span>
+            </button>
+            <button type="button" className={secret ? "selected" : ""} aria-pressed={secret}
+              onClick={() => void switchMode(true)}>
+              <Lock size={15} aria-hidden="true" /><span>{t("비밀 일기")}</span>
+            </button>
           </div>
           {(!secret || unlocked) && (
             <button
