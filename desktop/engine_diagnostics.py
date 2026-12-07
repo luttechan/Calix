@@ -70,7 +70,7 @@ class Diagnostics(logging.Handler):
 
         return dict(
             schema=1,
-            version="1.9.6-beta.5",
+            version="1.9.6-beta.6",
             python=platform.python_version(),
             platform=platform.system(),
             architecture=platform.machine(),
