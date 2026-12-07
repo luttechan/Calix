@@ -1054,11 +1054,17 @@ export function App() {
         </nav>
         <div className="sidebar-bottom">
           <div className="workspace-system-actions">
-            <button type="button" className={page === "settings" ? "active" : ""} title={t("설정")} aria-label={t("설정")}
-              aria-current={page === "settings" ? "page" : undefined} onClick={() => void navigate("settings")}><Settings size={17} /></button>
-            <button type="button" title={data?.security?.configured ? t("잠금") : t("비밀번호 설정 후 잠금")} aria-label={t("잠금")}
-              aria-busy={locking} disabled={!data?.security?.configured || locking} onClick={() => void lockScreen()}><LockKeyhole size={16} /></button>
-            <button type="button" title={t("종료")} aria-label={t("종료")} onClick={() => setExit(true)}><Power size={16} /></button>
+            <span className="workspace-action-hint" data-label={t("설정")}>
+              <button type="button" className={page === "settings" ? "active" : ""} aria-label={t("설정")}
+                aria-current={page === "settings" ? "page" : undefined} onClick={() => void navigate("settings")}><Settings size={17} /></button>
+            </span>
+            <span className="workspace-action-hint" data-label={t(data?.security?.configured ? "잠금" : "비밀번호 설정 후 잠금")}>
+              <button type="button" aria-label={t("잠금")}
+                aria-busy={locking} disabled={!data?.security?.configured || locking} onClick={() => void lockScreen()}><LockKeyhole size={16} /></button>
+            </span>
+            <span className="workspace-action-hint" data-label={t("종료")}>
+              <button type="button" aria-label={t("종료")} onClick={() => setExit(true)}><Power size={16} /></button>
+            </span>
           </div>
           <button type="button" className="creator user-profile" onClick={() => void navigate("my-page")}
             title={profileName} aria-label={profileName} aria-current={page === "my-page" ? "page" : undefined}>
@@ -1074,39 +1080,42 @@ export function App() {
             <Search size={17} aria-hidden="true" /><span>{t("일정 검색")}</span><kbd>Ctrl K</kbd>
           </button>
           <div className="top-actions">
-            <button
-              className="icon-button"
-              data-sync-action
-              title={busy ? t("동기화 중단") : t("동기화")}
-              aria-label={busy ? t("동기화 중단") : t("동기화")}
-              onClick={() => {
-                if (!busy && !loggedIn) { notify("학교 로그인 후 동기화하세요.", true); return; }
-                const cancelling = busy;
-                if (!cancelling) setBusy(true);
-                rpc(cancelling ? "sync.cancel" : "sync").catch((e) => {
-                  if (!cancelling) setBusy(false);
-                  notify(e.message, true);
-                });
-              }}
-            >
-              {busy ? <Square size={16} /> : <RefreshCw size={18} />}
-            </button>
-            <button
-              className="icon-button workspace-account"
-              aria-label={t(loggedIn ? "로그아웃" : "로그인")} title={t(loggedIn ? "로그아웃" : "로그인")}
-              data-connected={loggedIn} disabled={busy}
-              onClick={() =>
-                void (async () => {
-                  if (loggedIn) {
-                    await rpc("session.logout");
-                    invalidateMenuReads();
-                    if (isTauri()) await invoke("auth_logout");
-                  } else await openLogin();
-                })().catch((error) => notify(String(error), true))
-              }
-            >
-              {loggedIn ? <LogOut size={16} /> : <LogIn size={16} />}
-            </button>
+            <span className="workspace-action-hint" data-label={busy ? t("동기화 중단") : t("동기화")}>
+              <button
+                className="icon-button"
+                data-sync-action
+                aria-label={busy ? t("동기화 중단") : t("동기화")}
+                onClick={() => {
+                  if (!busy && !loggedIn) { notify("학교 로그인 후 동기화하세요.", true); return; }
+                  const cancelling = busy;
+                  if (!cancelling) setBusy(true);
+                  rpc(cancelling ? "sync.cancel" : "sync").catch((e) => {
+                    if (!cancelling) setBusy(false);
+                    notify(e.message, true);
+                  });
+                }}
+              >
+                {busy ? <Square size={16} /> : <RefreshCw size={18} />}
+              </button>
+            </span>
+            <span className="workspace-action-hint" data-label={t(loggedIn ? "로그아웃" : "로그인")}>
+              <button
+                className="icon-button workspace-account"
+                aria-label={t(loggedIn ? "로그아웃" : "로그인")}
+                data-connected={loggedIn} disabled={busy}
+                onClick={() =>
+                  void (async () => {
+                    if (loggedIn) {
+                      await rpc("session.logout");
+                      invalidateMenuReads();
+                      if (isTauri()) await invoke("auth_logout");
+                    } else await openLogin();
+                  })().catch((error) => notify(String(error), true))
+                }
+              >
+                {loggedIn ? <LogOut size={16} /> : <LogIn size={16} />}
+              </button>
+            </span>
             <button type="button" className="primary workspace-add" aria-label={t("일정 추가")} title={t("일정 추가")}
               onClick={() => setAddDate({ end: today })} disabled={!data}>
               <Plus size={17} aria-hidden="true" /><span>{t("일정 추가")}</span>

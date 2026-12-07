@@ -804,6 +804,44 @@ body:has(.auth-shell),
 .app-shell .sidebar nav small { margin-inline-start: auto; color: var(--ink); text-align: center; }
 .app-shell .sidebar-bottom { gap: 5px; padding-top: 7px; border-top: 1px solid var(--ui-border); }
 .workspace-system-actions { display: flex; justify-content: space-between; gap: 3px; }
+.workspace-action-hint { position: relative; display: inline-flex; min-width: 0; }
+.workspace-action-hint::after {
+  content: attr(data-label);
+  position: absolute;
+  z-index: 25;
+  width: max-content;
+  max-width: min(12rem, 75vw);
+  padding: 5px 8px;
+  border: 1px solid var(--ui-border);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 5px 15px #0b182e25;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.workspace-action-hint:is(:hover, :has(> button:focus-visible))::after {
+  opacity: 1;
+  visibility: visible;
+}
+.workspace-system-actions .workspace-action-hint { flex: 1; }
+.workspace-system-actions .workspace-action-hint::after {
+  inset-block-end: calc(100% + 6px);
+  inset-inline-start: 0;
+}
+.top-actions .workspace-action-hint { flex: none; }
+.top-actions .workspace-action-hint::after {
+  inset-block-start: calc(100% + 6px);
+  inset-inline-end: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion]) .workspace-action-hint::after { transition: opacity 140ms ease; }
+}
 .workspace-system-actions button {
   flex: 1;
   padding: 0;
@@ -832,9 +870,9 @@ body:has(.auth-shell),
   gap: 12px;
 }
 .app-shell .topbar .top-actions { width: auto; gap: 6px; }
-.app-shell .topbar .top-actions > .icon-button { border-color: transparent; color: var(--muted); }
-.app-shell .topbar .top-actions > .icon-button:hover { color: var(--ink); }
-.app-shell .topbar .top-actions > .workspace-account[data-connected="true"] { color: var(--accent); }
+.app-shell .topbar .top-actions .workspace-action-hint > .icon-button { border-color: transparent; color: var(--muted); }
+.app-shell .topbar .top-actions .workspace-action-hint > .icon-button:hover { color: var(--ink); }
+.app-shell .topbar .top-actions .workspace-action-hint > .workspace-account[data-connected="true"] { color: var(--accent); }
 .app-shell .topbar .orchard-shortcut {
   --orchard-pixel: .8px;
   width: 36px;

@@ -3,7 +3,12 @@ import { useEffect, useRef, type CSSProperties } from "react";
 import launchCampus from "./assets/orchard-launch-campus.png";
 import starlight from "./assets/orchard-starlight.png";
 import outdoors from "./assets/orchard-scenery-outdoors.png";
-import campus from "./assets/orchard-scenery-campus.png";
+import rainyCommute from "./assets/orchard-rainy-commute.png";
+import moonlitRiver from "./assets/orchard-moonlit-river.png";
+import finalsClassroom from "./assets/orchard-finals-classroom.png";
+import soyosanOverlook from "./assets/orchard-soyosan-overlook.png";
+import duskLibrary from "./assets/orchard-dusk-library.png";
+import afterLastClass from "./assets/orchard-after-last-class.png";
 import oath from "./assets/orchard-scenery-oath.png";
 import chaliceTemple from "./assets/orchard-chalice-temple.png";
 import { paintSanctuary, type Sanctuary } from "./SanctuaryArt";
@@ -33,9 +38,16 @@ export function canEquipScene(scene: Scene, days: number, oathRank: number) {
 }
 
 const art: Record<Exclude<FocusScene, Sanctuary>, readonly [string, number?]> = {
-  orchard: [outdoors, 0], city: [starlight], commute: [outdoors, 2], river: [outdoors, 3],
-  exam: [campus, 0], overlook: [campus, 1], library: [campus, 2], lastclass: [campus, 3],
-  temple: [chaliceTemple], starHall: [oath, 2],
+  orchard: [outdoors, 0],
+  city: [starlight],
+  commute: [rainyCommute],
+  river: [moonlitRiver],
+  exam: [finalsClassroom],
+  overlook: [soyosanOverlook],
+  library: [duskLibrary],
+  lastclass: [afterLastClass],
+  temple: [chaliceTemple],
+  starHall: [oath, 2],
 };
 
 // Stable sky coordinates keep the same constellations across inventory and game views.
@@ -78,8 +90,8 @@ function SceneAmbience({ scene }: { scene?: FocusScene }) {
   const count = motion === "rain" ? 32 : 12;
   return <span className="focus-scene-ambience" data-motion={motion} aria-hidden="true">
     {Array.from({length: count}, (_, index) => <i key={index} style={{
-      "--scene-x": `${(index * 67 + 3) % 101}%`,
-      "--scene-y": `${motion === "ripples" ? 58 + (index * 23) % 42 : (index * 31 + 7) % (motion === "stars" ? 45 : 100)}%`,
+      "--scene-x": `${motion === "ripples" ? 29 + (index * 17) % 59 : (index * 67 + 3) % 101}%`,
+      "--scene-y": `${motion === "ripples" ? 52 + (index * 13) % 21 : (index * 31 + 7) % (motion === "stars" ? 45 : 100)}%`,
       "--scene-size": `${2 + index % 3}px`,
       "--scene-delay": `-${index * .68}s`,
       "--scene-duration": `${motion === "rain" ? .65 + (index % 6) * .12 : 4.2 + (index % 6) * 1.38}s`,

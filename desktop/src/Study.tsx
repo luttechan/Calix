@@ -207,26 +207,62 @@ const earlyStageDescriptions = [
   "별빛 과수원에서 소요산 너머로 가는 길을 열어요.",
 ] as const;
 
+function tooltipVerticalBounds(anchor: HTMLElement) {
+  let top = 0;
+  let bottom = window.innerHeight;
+  for (let parent = anchor.parentElement; parent; parent = parent.parentElement) {
+    if (getComputedStyle(parent).overflowY !== "visible") {
+      const bounds = parent.getBoundingClientRect();
+      top = Math.max(top, bounds.top);
+      bottom = Math.min(bottom, bounds.bottom);
+    }
+    if (parent.matches(":modal, :popover-open")) break;
+  }
+  return { top, bottom };
+}
+
 function GrowthStageRow({ tier, current, reached, onReplay }: {
   tier: number; current: boolean; reached: boolean; onReplay?: () => void;
 }) {
   const descriptionId = useId();
   const tooltip = useRef<HTMLDivElement>(null);
+  const tracking = useRef<AbortController>(null);
+  useEffect(() => () => tracking.current?.abort(), []);
   const name = t(produce[tier]);
   const description = t(earlyStageDescriptions[tier] ?? lateStageDescriptions[tier - earlyStageDescriptions.length]);
   const close = () => {
+    tracking.current?.abort();
+    tracking.current = null;
     if (tooltip.current?.matches(":popover-open")) tooltip.current.hidePopover();
   };
   const show = (row: HTMLLIElement) => {
     const tip = tooltip.current;
     if (!tip) return;
-    if (!tip.matches(":popover-open")) tip.showPopover();
-    const { left, right, top, bottom } = row.getBoundingClientRect();
-    const { width, height } = tip.getBoundingClientRect();
-    const x = Math.max(8, Math.min((left + right - width) / 2, window.innerWidth - width - 8));
-    const y = bottom + height + 8 < window.innerHeight ? bottom + 6 : Math.max(8, top - height - 6);
-    tip.style.left = `${x}px`;
-    tip.style.top = `${y}px`;
+    const place = () => {
+      const { left, right, top, bottom } = row.getBoundingClientRect();
+      const visible = tooltipVerticalBounds(row);
+      if (bottom <= visible.top || top >= visible.bottom) {
+        close();
+        return;
+      }
+      if (!tip.matches(":popover-open")) tip.showPopover();
+      const { width, height } = tip.getBoundingClientRect();
+      const x = Math.max(8, Math.min((left + right - width) / 2, window.innerWidth - width - 8));
+      const y = bottom + height + 8 < window.innerHeight ? bottom + 6 : Math.max(8, top - height - 6);
+      tip.style.left = x + "px";
+      tip.style.top = y + "px";
+    };
+    if (tracking.current) return;
+    tracking.current = new AbortController();
+    const { signal } = tracking.current;
+    // Keyboard focus may scroll the row into view after dispatching focus.
+    requestAnimationFrame(() => {
+      if (signal.aborted || !tip.isConnected) return;
+      place();
+      if (signal.aborted) return;
+      window.addEventListener("scroll", place, { capture: true, passive: true, signal });
+      window.addEventListener("resize", place, { signal });
+    });
   };
   return <li tabIndex={0} aria-current={current ? "step" : undefined} data-reached={reached}
     aria-describedby={descriptionId}
@@ -525,6 +561,9 @@ function FocusPet({ stars, claimed, onSeal, frame, onFrame, reward, assistant, h
   const customFrames = customArtwork?.skin === assistant ? customArtwork.frames : undefined;
   const chosenAssistant = selectedAssistant === "custom" && assistant && customFrames !== null ? assistant : cloneAssistant;
   const name = petName(reward);
+  const foodBalance = reward?.balance ?? 0;
+  const canFeed = foodBalance >= 1;
+  const canFeedAll = foodBalance >= 2;
   const petsLeft = reward?.pets_left ?? 0;
   const petsLimit = reward?.pets_limit ?? 3;
   const summitReached = reward != null && reward.tier >= LOTUS_TIER;
@@ -594,30 +633,30 @@ function FocusPet({ stars, claimed, onSeal, frame, onFrame, reward, assistant, h
       {reward.free > 0 && <span>{t("오늘 무료 {0} P", [reward.free])}</span>}
     </div>
     <progress className="orchard-wallet-bar" aria-label={t("오늘 무료 {0} P", [reward.free])}
-      max={Math.max(1, reward.balance)} value={reward.free} data-funded={reward.balance > 0} />
+      max={Math.max(1, foodBalance)} value={reward.free} data-funded={canFeed} />
     <div className="orchard-food-picker" role="group" aria-label={t("먹이")}>
-      <div className="orchard-food-caption"><span>{t("먹이")}</span><strong>{t(food.label)}</strong></div>
-      <div className="orchard-food-options">
+      <div className="orchard-food-caption"><span>{t("먹이")}</span>{canFeed && <strong>{t(food.label)}</strong>}</div>
+      {canFeed ? <div className="orchard-food-options">
         {orchardFoods.map(option => <button type="button" key={option.label} title={t(option.label)} aria-label={t(option.label)}
           aria-pressed={food === option} disabled={busy} onClick={() => setFood(option)}>
           <span className="orchard-emoji" aria-hidden="true">{option.emoji}</span>
         </button>)}
-      </div>
+      </div> : <p className="orchard-food-empty" role="status">{t("먹이 포인트 없음")}</p>}
     </div>
     <div className="orchard-care-grid">
-      <div className="orchard-care-tile" data-action="feed" data-empty={reward.balance === 0}>
-        <button type="button" disabled={busy || reward.balance < 1}
+      <div className="orchard-care-tile" data-action="feed" data-empty={!canFeed}>
+        <button type="button" disabled={busy || !canFeed}
           onClick={() => interact("feed", () => onFeed(1), () => setBite({ fed: reward.fed + 1, food: food.emoji }))}>
           <Apple size={16} aria-hidden="true" /><span>{t("먹이 주기")}</span>
         </button>
-        <small>{t("{0} P", [1])}</small>
+        {canFeed && <small>{t("{0} P", [1])}</small>}
       </div>
-      <div className="orchard-care-tile" data-action="batch" data-empty={reward.balance < 2}>
-        <button type="button" disabled={busy || reward.balance < 2}
-          onClick={() => interact("feed", () => onFeed(reward.balance), () => setBite({ fed: reward.fed + reward.balance, food: food.emoji }))}>
+      <div className="orchard-care-tile" data-action="batch" data-empty={!canFeedAll}>
+        <button type="button" disabled={busy || !canFeedAll}
+          onClick={() => interact("feed", () => onFeed(foodBalance), () => setBite({ fed: reward.fed + foodBalance, food: food.emoji }))}>
           <Layers size={16} aria-hidden="true" /><span>{t("한 번에 주기")}</span>
         </button>
-        <small>{t("{0} P", [growthFormat.format(reward.balance)])}</small>
+        {canFeedAll && <small>{t("{0} P", [growthFormat.format(foodBalance)])}</small>}
       </div>
       <div className="orchard-care-tile" data-action="pet" data-empty={petsLeft === 0}>
         <button type="button" disabled={busy || petsLeft < 1}
@@ -1423,7 +1462,38 @@ const studyPresets = [
 ] as const;
 type StudyPreset = typeof studyPresets[number]["id"];
 
+const studyTooltipSelector = "button.focus-tooltip[data-tooltip]:not(:disabled)";
+
+function fitStudyTooltip(button: HTMLElement) {
+  const anchor = button.getBoundingClientRect();
+  const tooltip = getComputedStyle(button, "::after");
+  const height = parseFloat(tooltip.height) + (tooltip.boxSizing === "border-box" ? 0 :
+    parseFloat(tooltip.paddingTop) + parseFloat(tooltip.paddingBottom) +
+    parseFloat(tooltip.borderTopWidth) + parseFloat(tooltip.borderBottomWidth));
+  const { top, bottom } = tooltipVerticalBounds(button);
+  const roomBelow = bottom - anchor.bottom;
+  const roomAbove = anchor.top - top;
+  button.toggleAttribute("data-tooltip-above", roomBelow < height + 5 && roomAbove > roomBelow);
+}
+
 export function StudyPage() {
+  const studyPage = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const page = studyPage.current;
+    if (!page) return;
+    const events = new AbortController();
+    const { signal } = events;
+    const fitTarget = (event: Event) => {
+      const button = (event.target as Element | null)?.closest<HTMLElement>(studyTooltipSelector);
+      if (button) fitStudyTooltip(button);
+    };
+    const refit = () => page.querySelectorAll<HTMLElement>(studyTooltipSelector + ":is(:hover,:focus-visible)").forEach(fitStudyTooltip);
+    page.addEventListener("pointerover", fitTarget, { signal });
+    page.addEventListener("focusin", fitTarget, { signal });
+    window.addEventListener("scroll", refit, { capture: true, passive: true, signal });
+    window.addEventListener("resize", refit, { signal });
+    return () => events.abort();
+  }, []);
   useLanguage();
   const { data, notify } = useCalix(),
     state = useFocus();
@@ -1661,7 +1731,7 @@ export function StudyPage() {
       aria-label={t("이번 주")} data-tooltip={t("이번 주")}><CalendarDays size={17} aria-hidden="true" /></button>}
   </div>;
   return (
-    <section className="learning-page study-page">
+    <section ref={studyPage} className="learning-page study-page">
       <PageHeading title={t("나의 학습")}>
         <div className="segmented study-view-switch" role="group" aria-label={t("나의 학습")}>
           <button type="button" aria-pressed={!recordsOpen} className={!recordsOpen ? "selected" : undefined}

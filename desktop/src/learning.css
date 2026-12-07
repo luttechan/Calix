@@ -686,8 +686,25 @@
   width: calc(38 * var(--orchard-pixel));
   max-width: 100%;
   height: auto;
-  image-rendering: pixelated;
+  image-rendering: auto;
 }
+.focus-assistant-sprite { position: relative; min-width: 0; }
+.focus-assistant-cheek {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 22%;
+  height: 13%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 35%;
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+}
+.focus-assistant-cheek:hover { background: transparent; }
+.focus-assistant-cheek:focus-visible { outline: 2px solid #fff5e8; outline-offset: 2px; }
+.focus-assistant-cheek:active { cursor: grabbing; }
 .focus-orchard-assistant > span {
   padding: 4px 8px;
   background: #14223a;
@@ -1173,6 +1190,7 @@ dialog.focus-inventory-dialog { width: min(620px, calc(100vw - 32px)); }
   opacity: 0;
   pointer-events: none;
 }
+.focus-tooltip[data-tooltip][data-tooltip-above]::after { inset-block: auto calc(100% + 5px); }
 .focus-tooltip[data-tooltip]:is(:hover, :focus-visible)::after { opacity: 1; }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-reduce-motion]) .focus-tooltip[data-tooltip]::after { transition: opacity .15s ease; }
@@ -1411,7 +1429,7 @@ dialog.focus-inventory-dialog { width: min(620px, calc(100vw - 32px)); }
   width:var(--scene-size); height:var(--scene-size); background:#ffe0a4;
   animation:scene-pollen var(--scene-duration) var(--scene-delay) linear infinite both;
 }
-.focus-scene-ambience[data-motion="rain"] i { background:#b5cef0; height:clamp(12px,3vh,24px); width:1px; opacity:.55; animation-name:scene-rain; }
+.focus-scene-ambience[data-motion="rain"] i { background:#b5cef0; height:clamp(6px,1.8vh,14px); width:1px; animation-name:scene-rain; }
 .focus-scene-ambience[data-motion="stars"] i { background:#d7e8ff; animation-name:scene-star; }
 .focus-scene-ambience[data-motion="ripples"] i { background:#c0d8e7; width:clamp(9px,2vw,30px); height:1px; animation-name:scene-ripple; }
 .focus-scene-ambience[data-motion="embers"] i { background:#f5b472; animation-name:scene-ember; }
@@ -1421,9 +1439,9 @@ dialog.focus-inventory-dialog { width: min(620px, calc(100vw - 32px)); }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-reduce-motion]) .focus-scene-ambience { display:block; }
 }
-@keyframes scene-rain { 0% { transform:translate(30px,-72px) rotate(16deg); opacity:0; } 18%,72% {opacity:.55;} 100% {transform:translate(-25px,104px) rotate(16deg);opacity:0;} }
+@keyframes scene-rain { 0% { transform:translate(30px,-72px) rotate(16deg); opacity:0; } 18%,72% {opacity:.36;} 100% {transform:translate(-25px,104px) rotate(16deg);opacity:0;} }
 @keyframes scene-star { 0%,100% {opacity:.05;} 50% {opacity:.85;} }
-@keyframes scene-ripple { 0%,100% {transform:scaleX(.6);opacity:0;} 45% {transform:scaleX(1.65);opacity:.64;} }
+@keyframes scene-ripple { 0%,100% {transform:scaleX(.6);opacity:0;} 45% {transform:scaleX(1.65);opacity:.37;} }
 @keyframes scene-ember { 0% {transform:translate(0,22px);opacity:0;} 30% {opacity:.7;} 100% {transform:translate(20px,-75px);opacity:0;} }
 @keyframes scene-wind { 0% {transform:translate(-45px,10px);opacity:0;} 48% {opacity:.55;} 100% {transform:translate(54px,-15px);opacity:0;} }
 @keyframes scene-pollen { 0% {transform:translate(-11px,14px);opacity:0;} 40% {opacity:.7;} 100% {transform:translate(24px,-37px);opacity:0;} }
@@ -1612,6 +1630,14 @@ dialog.focus-inventory-dialog { width: min(620px, calc(100vw - 32px)); }
 .orchard-food-picker { display: grid; gap: 5px; min-width: 0; }
 .orchard-food-caption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 3px 8px; color: var(--muted); font-size: 12px; }
 .orchard-food-caption strong { color: var(--ink); font-weight: 600; }
+.orchard-food-empty {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
 .orchard-food-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
 .orchard-food-options button {
   min-width: 0;
@@ -1707,7 +1733,10 @@ dialog.focus-inventory-dialog { width: min(620px, calc(100vw - 32px)); }
 }
 .orchard-play-controls button { color: inherit; background: transparent; border-color: transparent; }
 .orchard-play-controls button:enabled:hover { background: #ddeaff29; }
-.orchard-play-controls .focus-tooltip[data-tooltip]::after { left: 0; transform: none; }
+.orchard-play-controls .focus-tooltip[data-tooltip]::after {
+  inset-block: auto calc(100% + 8px);
+  inset-inline: 0 auto;
+}
 .orchard-play-notice {
   position: absolute;
   inset: auto auto 58px 12px;

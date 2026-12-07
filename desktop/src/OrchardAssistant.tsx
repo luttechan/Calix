@@ -1,9 +1,12 @@
 import cloneAtlas from "./assets/orchard-clone-motion.png";
 import cloneCare from "./assets/orchard-clone-care.png";
+import cloneCheeks from "./assets/orchard-clone-cheeks.png";
 import motionPack from "./assets/orchard-pack-motion.bin?url";
 import carePack from "./assets/orchard-pack-care.bin?url";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import cheeksPack from "./assets/orchard-pack-cheeks.bin?url";
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { rpc } from "./bridge";
+import { t } from "./i18n";
 
 export type AssistantSkin = {
   name: string;
@@ -168,69 +171,20 @@ function paint(ctx: CanvasRenderingContext2D, skin: AssistantSkin, pose: Pose) {
   ctx.restore();
 }
 
-const SPRITE_WIDTH = 57;
-const SPRITE_HEIGHT = 72;
-// Both characters use the same orchard shadows, with room for pink hair and red accents.
-const orchardColors = [
-  [25, 31, 47], [36, 39, 56], [49, 48, 67], [62, 55, 74], [76, 64, 83],
-  [93, 74, 94], [115, 89, 108], [140, 107, 121], [169, 133, 143], [200, 164, 166],
-  [218, 181, 179], [234, 199, 192], [246, 217, 207], [255, 234, 220], [255, 245, 232],
-  [94, 52, 80], [124, 62, 95], [152, 75, 111], [174, 94, 126], [202, 117, 145],
-  [222, 139, 162], [239, 165, 182], [250, 191, 199], [252, 212, 213],
-  [107, 49, 65], [143, 57, 74], [178, 67, 88], [202, 84, 103], [223, 110, 122],
-  [243, 139, 147], [245, 164, 164], [250, 187, 179],
-  [74, 64, 108], [94, 82, 141], [120, 103, 171], [151, 129, 197], [180, 164, 218],
-  [78, 102, 130], [104, 137, 157], [134, 169, 175], [171, 199, 196],
-  [83, 112, 94], [111, 143, 112], [150, 166, 126],
-  [170, 114, 80], [206, 149, 97], [232, 181, 119], [244, 209, 150],
-] as const;
+// Game coordinates stay constant while the canvas draws at illustration resolution.
+const SPRITE_WIDTH = 76;
+const SPRITE_HEIGHT = 96;
+const ART_SCALE = 4;
+const FOOT_MARGIN = 3;
+const CHEEK_COLUMNS = 4;
+const CHEEK_ROWS = 3;
+const PRESS_HOLD_MS = 180;
 
-function orchardColor(red: number, green: number, blue: number) {
-  let result: (typeof orchardColors)[number] = orchardColors[0];
-  let nearest = Infinity;
-  for (const color of orchardColors) {
-    const distance = 0.29 * (red - color[0]) ** 2
-      + 0.5 * (green - color[1]) ** 2 + 0.21 * (blue - color[2]) ** 2;
-    if (distance < nearest) {
-      result = color;
-      nearest = distance;
-    }
-  }
-  return result;
-}
-
-const framesByAtlas = new WeakMap<HTMLImageElement, Map<number, ImageData>>();
-
-function removeDetachedPixels(pixels: Uint8ClampedArray) {
-  const visited = new Uint8Array(SPRITE_WIDTH * SPRITE_HEIGHT);
-  let largest: number[] = [];
-  for (let start = 0; start < visited.length; start++) {
-    if (visited[start] || !pixels[start * 4 + 3]) continue;
-    const region = [start];
-    visited[start] = 1;
-    for (let cursor = 0; cursor < region.length; cursor++) {
-      const index = region[cursor];
-      const x = index % SPRITE_WIDTH;
-      const y = Math.floor(index / SPRITE_WIDTH);
-      for (let dy = -1; dy <= 1; dy++) {
-        if (y + dy < 0 || y + dy >= SPRITE_HEIGHT) continue;
-        for (let dx = -1; dx <= 1; dx++) {
-          if (x + dx < 0 || x + dx >= SPRITE_WIDTH) continue;
-          const next = index + dy * SPRITE_WIDTH + dx;
-          if (visited[next] || !pixels[next * 4 + 3]) continue;
-          visited[next] = 1;
-          region.push(next);
-        }
-      }
-    }
-    if (region.length > largest.length) largest = region;
-  }
-  const silhouette = new Uint8Array(visited.length);
-  for (const index of largest) silhouette[index] = 1;
-  for (let i = 0; i < silhouette.length; i++) {
-    if (!silhouette[i]) pixels[i * 4 + 3] = 0;
-  }
-}
+type SpriteFrame = {
+  sourceX: number; sourceY: number; sourceWidth: number; sourceHeight: number;
+  x: number; y: number; width: number; height: number;
+};
+const framesByAtlas = new WeakMap<HTMLImageElement, Map<number, SpriteFrame>>();
 
 function spriteFrame(image: HTMLImageElement, cell: number, legacy = false) {
   let frames = framesByAtlas.get(image);
@@ -241,95 +195,67 @@ function spriteFrame(image: HTMLImageElement, cell: number, legacy = false) {
   const saved = frames.get(cell);
   if (saved) return saved;
 
-  const raster = document.createElement("canvas");
-  raster.width = SPRITE_WIDTH;
-  raster.height = SPRITE_HEIGHT;
-  const ctx = raster.getContext("2d", { willReadFrequently: true });
-  if (!ctx) return;
-
   const column = cell % 5;
-  const left = Math.floor(column * image.width / 5);
-  const right = Math.floor((column + 1) * image.width / 5);
-  const rowHeight = image.height / (legacy ? 2 : 4);
-  const row = Math.floor(cell / 5);
-  ctx.imageSmoothingQuality = "high";
-
-  const margin = 2;
-  const cellWidth = right - left;
-  const scale = Math.min((SPRITE_WIDTH - 2 * margin) / cellWidth, (SPRITE_HEIGHT - 2 * margin) / rowHeight);
-  const width = Math.floor(cellWidth * scale);
-  const height = Math.floor(rowHeight * scale);
-  ctx.drawImage(image, left, row * rowHeight, cellWidth, rowHeight,
-    Math.floor((SPRITE_WIDTH - width) / 2), SPRITE_HEIGHT - margin - height, width, height);
-
-  const frame = ctx.getImageData(0, 0, SPRITE_WIDTH, SPRITE_HEIGHT);
-  const pixels = frame.data;
-  const original = new Uint8ClampedArray(pixels);
-  const rowStride = SPRITE_WIDTH * 4;
-  const opaque = new Uint8Array(SPRITE_WIDTH * SPRITE_HEIGHT);
-  for (let i = 0; i < opaque.length; i++) opaque[i] = pixels[i * 4 + 3] >= 176 ? 1 : 0;
-
-  // Ink the silhouette on the same lattice as the fruit and drop stray matte pixels.
-  for (let y = 0; y < SPRITE_HEIGHT; y++) {
-    for (let x = 0; x < SPRITE_WIDTH; x++) {
-      const index = y * SPRITE_WIDTH + x;
-      const offset = index * 4;
-      const neighbors = (x > 0 ? opaque[index - 1] : 0)
-        + (x + 1 < SPRITE_WIDTH ? opaque[index + 1] : 0)
-        + (y > 0 ? opaque[index - SPRITE_WIDTH] : 0)
-        + (y + 1 < SPRITE_HEIGHT ? opaque[index + SPRITE_WIDTH] : 0);
-      pixels[offset + 3] = opaque[index] && neighbors >= 2 ? 255 : 0;
-      if (!pixels[offset + 3]) continue;
-      // Keep enough contrast around the reference character's eyes and expression.
-      const face = y >= 17 && y <= 39 && x >= 16 && x <= 47;
-      const value = (channel: number) => {
-        const color = offset + channel;
-        const center = original[color];
-        if (neighbors !== 4) return center;
-        const adjacent = (original[color - 4] + original[color + 4] + original[color - rowStride] + original[color + rowStride]) / 4;
-        return Math.min(255, Math.max(0, center + (center - adjacent) * (face ? 0.66 : 0.36)));
-      };
-      const [red, green, blue] = orchardColor(value(0), value(1), value(2));
-      pixels[offset] = red;
-      pixels[offset + 1] = green;
-      pixels[offset + 2] = blue;
-    }
+  const sourceX = Math.floor(column * image.width / 5);
+  const sourceWidth = Math.floor((column + 1) * image.width / 5) - sourceX;
+  const sourceHeight = image.height / (legacy ? 2 : 4);
+  const sourceY = Math.floor(cell / 5) * sourceHeight;
+  if (!legacy && sourceWidth === SPRITE_WIDTH * ART_SCALE && sourceHeight === SPRITE_HEIGHT * ART_SCALE) {
+    // The illustrated sheets already share the cheek cels' canvas and shoe baseline.
+    // Fitting this canvas again would scale only the idle and care poses.
+    const frame = { sourceX, sourceY, sourceWidth, sourceHeight, x: 0, y: 0, width: SPRITE_WIDTH, height: SPRITE_HEIGHT };
+    frames.set(cell, frame);
+    return frame;
   }
-  removeDetachedPixels(pixels);
-  if (!legacy) {
-    // Anchor each separately drawn cel at the soles, keeping hair and props in bounds.
-    let bottom = -1, leftEdge = SPRITE_WIDTH, rightEdge = 0;
-    let heel = SPRITE_WIDTH, toe = 0;
-    for (let y = SPRITE_HEIGHT - 1; y >= 0; y--) {
-      for (let x = 0; x < SPRITE_WIDTH; x++) {
-        if (!pixels[y * rowStride + x * 4 + 3]) continue;
-        if (bottom < 0) bottom = y;
-        leftEdge = Math.min(leftEdge, x);
-        rightEdge = Math.max(rightEdge, x);
-        if (bottom - y < 4) {
-          heel = Math.min(heel, x);
-          toe = Math.max(toe, x);
-        }
-      }
-    }
-    if (bottom >= 0) {
-      const dx = Math.max(-leftEdge, Math.min(SPRITE_WIDTH - 1 - rightEdge,
-        Math.round((SPRITE_WIDTH - 1 - heel - toe) / 2)));
-      const dy = SPRITE_HEIGHT - margin - 1 - bottom;
-      const source = pixels.slice();
-      pixels.fill(0);
-      for (let y = 0; y <= bottom; y++) {
-        pixels.set(source.subarray(y * rowStride + leftEdge * 4, y * rowStride + (rightEdge + 1) * 4),
-          (y + dy) * rowStride + (leftEdge + dx) * 4);
-      }
-    }
-  }
+
+  const scale = Math.min((SPRITE_WIDTH - 2 * FOOT_MARGIN) / sourceWidth, (SPRITE_HEIGHT - 2 * FOOT_MARGIN) / sourceHeight);
+  const width = Math.floor(sourceWidth * scale);
+  const height = Math.floor(sourceHeight * scale);
+  const frame = {
+    sourceX, sourceY, sourceWidth, sourceHeight, width, height,
+    x: Math.floor((SPRITE_WIDTH - width) / 2),
+    y: SPRITE_HEIGHT - FOOT_MARGIN - height,
+  };
+  if (!legacy) anchorFeet(image, frame);
   frames.set(cell, frame);
   return frame;
 }
 
+function anchorFeet(image: HTMLImageElement, frame: SpriteFrame) {
+  // Measure a small alpha silhouette once; the visible canvas draws the original RGB and alpha directly.
+  const sample = document.createElement("canvas");
+  sample.width = SPRITE_WIDTH;
+  sample.height = SPRITE_HEIGHT;
+  const ctx = sample.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return;
+  ctx.drawImage(image, frame.sourceX, frame.sourceY, frame.sourceWidth, frame.sourceHeight,
+    frame.x, frame.y, frame.width, frame.height);
+  const { data } = ctx.getImageData(0, 0, SPRITE_WIDTH, SPRITE_HEIGHT);
+  const opaque = (x: number, y: number) => x >= 0 && x < SPRITE_WIDTH && y >= 0 && y < SPRITE_HEIGHT &&
+    data[(y * SPRITE_WIDTH + x) * 4 + 3] >= 176;
+  let bottom = -1, left = SPRITE_WIDTH, right = 0;
+  let heel = SPRITE_WIDTH, toe = 0;
+  for (let y = SPRITE_HEIGHT - 1; y >= 0; y--) {
+    for (let x = 0; x < SPRITE_WIDTH; x++) {
+      if (!opaque(x, y)) continue;
+      const neighbors = Number(opaque(x - 1, y)) + Number(opaque(x + 1, y)) +
+        Number(opaque(x, y - 1)) + Number(opaque(x, y + 1));
+      if (neighbors < 2) continue;
+      if (bottom < 0) bottom = y;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      if (bottom - y < 5) {
+        heel = Math.min(heel, x);
+        toe = Math.max(toe, x);
+      }
+    }
+  }
+  if (bottom < 0) return;
+  frame.x += Math.max(-left, Math.min(SPRITE_WIDTH - 1 - right, Math.round((SPRITE_WIDTH - 1 - heel - toe) / 2)));
+  frame.y += SPRITE_HEIGHT - FOOT_MARGIN - 1 - bottom;
+}
 
-export type AssistantFrames = { images: HTMLImageElement[]; legacy: boolean };
+export type AssistantFrames = { images: HTMLImageElement[]; legacy: boolean; cheeks?: HTMLImageElement };
 
 export async function assistantArtwork(size: number, asset: "orchard" | "arrival", active: () => boolean) {
   const bytes = new Uint8Array(size);
@@ -367,19 +293,26 @@ async function decode(source: string | Blob) {
 
 let defaults: Promise<AssistantFrames> | undefined;
 export function preloadClone() {
-  return defaults ??= Promise.all([decode(cloneAtlas), decode(cloneCare)]).then(images => {
+  return defaults ??= Promise.all([
+    Promise.all([decode(cloneAtlas), decode(cloneCare)]),
+    decode(cloneCheeks).catch(() => undefined),
+  ]).then(([images, cheeks]) => {
     spriteFrame(images[0], 0);
-    return { images, legacy: false };
+    return { images, legacy: false, cheeks };
   });
 }
 
 export async function preloadPack(original: Blob): Promise<AssistantFrames> {
+  const load = async (path: string) => decode(await unlockAssistantAsset(original, path));
+  const cheeks = load(cheeksPack).catch(() => undefined);
   try {
-    const images = await Promise.all([motionPack, carePack].map(async path => decode(await unlockAssistantAsset(original, path))));
+    const images = await Promise.all([motionPack, carePack].map(load));
     spriteFrame(images[0], 0);
-    return { images, legacy: false };
+    return { images, legacy: false, cheeks: await cheeks };
   } catch {
-    return { images: [await decode(original)], legacy: true };
+    const image = await decode(original);
+    spriteFrame(image, 0, true);
+    return { images: [image], legacy: true, cheeks: await cheeks };
   }
 }
 
@@ -395,14 +328,60 @@ const idleMs = [570,240,230,240,240,550,240,230,230,220,380,55,92,65,300];
 const legacyPose: Pose[] = ["idle","idle","idle","idle","idle","can","can","pour","pour","can",
   "basket","basket","offer","offer","cheer","pat","pat","pull","pull","cheer"];
 
+type CheekSide = -1 | 1;
+type CheekPose = { side: CheekSide; pixels: number; phase: "grab" | "recoil" | "upset" }
+  | { side: CheekSide; deep: boolean; phase: "press" };
+type CheekGrip = {
+  id: number;
+  side: CheekSide;
+  startX: number;
+  startY: number;
+  scale: number;
+  pixels: number;
+  mode: "pending" | "press" | "drag";
+};
+
+const cheekSides = [-1, 1] as const;
+const cloneFace = { left: 30, right: 50, y: 55 };
+const yelinFace = { left: 31, right: 49, y: 54 };
+const legacyFace = { left: 30, right: 49, y: 45 };
+
+function reducedMotion() {
+  return matchMedia("(prefers-reduced-motion: reduce)").matches ||
+    document.documentElement.hasAttribute("data-reduce-motion");
+}
+
+function cheekFrame(pose: CheekPose | undefined): number | undefined {
+  if (!pose) return;
+  if (pose.phase === "press") return (pose.side === -1 ? 8 : 10) + Number(pose.deep);
+  const rowStart = pose.side === -1 ? CHEEK_COLUMNS : 0;
+  if (pose.phase === "upset") return rowStart + 3;
+  if (pose.phase === "recoil") return rowStart;
+  if (pose.pixels >= 10) return rowStart + 2;
+  if (pose.pixels >= 6) return rowStart + 1;
+  if (pose.pixels >= 2) return rowStart;
+}
+
 export function OrchardAssistant({ skin, artwork, reaction }: {
   skin: AssistantSkin;
   artwork?: AssistantFrames;
   reaction?: CareReaction;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [index,setIndex] = useState(0);
+  const [index, setIndex] = useState(0);
+  const [cheekPose, setCheekPose] = useState<CheekPose>();
+  const cheekTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const playedReaction = useRef<CareReaction | undefined>(undefined);
+  const grip = useRef<CheekGrip | undefined>(undefined);
+  const clone = skin === cloneAssistant;
+  const face = clone ? cloneFace : artwork?.legacy ? legacyFace : yelinFace;
+  const playingCheek = Boolean(cheekPose);
+  const visibleIndex = playingCheek ? 0 : index;
+  const cheekCel = cheekFrame(cheekPose);
+
+  useEffect(() => () => clearTimeout(cheekTimer.current), []);
   useEffect(() => {
+    if (playingCheek) return;
     let timer: ReturnType<typeof setTimeout>;
     const media = matchMedia("(prefers-reduced-motion: reduce)");
     function reset() {
@@ -417,7 +396,9 @@ export function OrchardAssistant({ skin, artwork, reaction }: {
       setIndex((sequence ?? idle)[i]);
       timer = setTimeout(()=>play(sequence ? i+1 : (i+1)%idle.length, sequence),sequence ? 82 : idleMs[i]);
     }
-    if (reaction && !media.matches && !document.documentElement.hasAttribute("data-reduce-motion")) {
+    const newReaction = reaction && reaction !== playedReaction.current;
+    playedReaction.current = reaction;
+    if (newReaction && !reducedMotion()) {
       play(0,actions[reaction.action]);
     } else reset();
     const observer = new MutationObserver(reset);
@@ -430,26 +411,158 @@ export function OrchardAssistant({ skin, artwork, reaction }: {
       media.removeEventListener("change",reset);
       document.removeEventListener("visibilitychange",reset);
     };
-  },[reaction]);
-  const pose = legacyPose[index] ?? (index < 25 ? "idle" : index < 30 ? "pat" : index < 35 ? "pull" : "cheer");
-  useLayoutEffect(()=>{
+  }, [reaction, playingCheek]);
+  const pose = legacyPose[visibleIndex] ?? (visibleIndex < 25 ? "idle" : visibleIndex < 30 ? "pat" : visibleIndex < 35 ? "pull" : "cheer");
+
+  useLayoutEffect(() => {
     const ctx = canvas.current?.getContext("2d");
     if (!ctx) return;
-    ctx.clearRect(0,0,SPRITE_WIDTH,SPRITE_HEIGHT);
-    if (!artwork) {
-      if (!skin.atlasBytes && skin !== cloneAssistant) {
-        ctx.save(); ctx.translate(2,12); ctx.scale(1.21,1.35); paint(ctx,skin,pose); ctx.restore();
+    ctx.setTransform(ART_SCALE, 0, 0, ART_SCALE, 0, 0);
+    ctx.clearRect(0, 0, SPRITE_WIDTH, SPRITE_HEIGHT);
+    ctx.imageSmoothingQuality = "high";
+    if (artwork?.cheeks && cheekCel !== undefined) {
+      const sheet = artwork.cheeks;
+      const width = sheet.naturalWidth / CHEEK_COLUMNS;
+      const height = sheet.naturalHeight / CHEEK_ROWS;
+      const x = (cheekCel % CHEEK_COLUMNS) * width;
+      const y = Math.floor(cheekCel / CHEEK_COLUMNS) * height;
+      // The original two-row atlas rests slightly higher than the newer sheets.
+      const baselineOffset = artwork.legacy ? -5 : 0;
+      ctx.drawImage(sheet, x, y, width, height, 0, baselineOffset, SPRITE_WIDTH, SPRITE_HEIGHT);
+    } else if (artwork) {
+      const image = artwork.images[artwork.legacy ? 0 : Math.floor(visibleIndex / 20)];
+      const cell = artwork.legacy ? poseCells[pose] : visibleIndex % 20;
+      const frame = spriteFrame(image, cell, artwork.legacy);
+      ctx.drawImage(image, frame.sourceX, frame.sourceY, frame.sourceWidth, frame.sourceHeight,
+        frame.x, frame.y, frame.width, frame.height);
+    } else if (!skin.atlasBytes && !clone) {
+      ctx.save();
+      ctx.translate(3, 16);
+      ctx.scale(1.61, 1.8);
+      paint(ctx, skin, pose);
+      ctx.restore();
+    }
+  }, [visibleIndex, artwork, pose, skin, cheekCel, clone]);
+
+  function reactToPull(side: CheekSide) {
+    function showExpression() {
+      setCheekPose({ side, pixels: 0, phase: "upset" });
+      cheekTimer.current = setTimeout(() => setCheekPose(undefined), 1150);
+    }
+    if (reducedMotion()) {
+      showExpression();
+    } else {
+      setCheekPose({ side, pixels: 3, phase: "recoil" });
+      cheekTimer.current = setTimeout(showExpression, 85);
+    }
+  }
+
+  function playPress(side: CheekSide, held?: CheekGrip) {
+    clearTimeout(cheekTimer.current);
+    const show = (deep: boolean) => setCheekPose({ side, deep, phase: "press" });
+    const soft = reducedMotion();
+    if (!held) {
+      show(soft);
+      if (soft) {
+        cheekTimer.current = setTimeout(() => setCheekPose(undefined), 330);
+      } else {
+        cheekTimer.current = setTimeout(() => {
+          show(true);
+          cheekTimer.current = setTimeout(() => setCheekPose(undefined), 200);
+        }, 100);
       }
       return;
     }
-    const frame = artwork.legacy ? spriteFrame(artwork.images[0],poseCells[pose],true)
-      : spriteFrame(artwork.images[Math.floor(index/20)],index%20);
-    if (frame) ctx.putImageData(frame,0,0);
-  },[index,artwork,pose,skin]);
-  return <div className="focus-orchard-assistant" data-pose={pose} data-frame={index}
-    data-blink={!artwork?.legacy && index>0 && index<4 ? index : undefined}
-    data-atlas={artwork ? "ready" : undefined}>
-    <canvas ref={canvas} width={SPRITE_WIDTH} height={SPRITE_HEIGHT} role="img" aria-label={skin.name} />
+    const activeGrip = held;
+    function pulse(deep: boolean) {
+      if (grip.current !== activeGrip || activeGrip.mode !== "press") return;
+      show(deep);
+      if (!soft) cheekTimer.current = setTimeout(() => pulse(!deep), deep ? 275 : 155);
+    }
+    pulse(true);
+  }
+
+  function beginCheek(event: PointerEvent<HTMLButtonElement>, side: CheekSide) {
+    if (event.button !== 0 || grip.current) return;
+    const width = canvas.current?.getBoundingClientRect().width;
+    if (!width) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    clearTimeout(cheekTimer.current);
+    const held: CheekGrip = {
+      id: event.pointerId, side, startX: event.clientX, startY: event.clientY,
+      scale: SPRITE_WIDTH / width, pixels: 0, mode: "pending",
+    };
+    grip.current = held;
+    setCheekPose({ side, pixels: 0, phase: "grab" });
+    cheekTimer.current = setTimeout(() => {
+      if (grip.current !== held) return;
+      held.mode = "press";
+      playPress(side, held);
+    }, PRESS_HOLD_MS);
+  }
+
+  function moveCheek(event: PointerEvent<HTMLButtonElement>) {
+    const held = grip.current;
+    if (held?.id !== event.pointerId) return;
+    const dx = (event.clientX - held.startX) * held.scale;
+    const dy = (event.clientY - held.startY) * held.scale;
+    const pixels = Math.max(0, Math.min(13, Math.round(dx * held.side)));
+    if (held.mode !== "drag") {
+      if (pixels < 2 && Math.hypot(dx, dy) < 5) return;
+      clearTimeout(cheekTimer.current);
+      held.mode = "drag";
+    } else if (held.pixels === pixels) return;
+    held.pixels = pixels;
+    setCheekPose({ side: held.side, pixels, phase: "grab" });
+  }
+
+  function endCheek(event: PointerEvent<HTMLButtonElement>, canceled = false) {
+    const held = grip.current;
+    if (held?.id !== event.pointerId) return;
+    grip.current = undefined;
+    clearTimeout(cheekTimer.current);
+    if (canceled || (held.mode === "drag" && held.pixels < 3)) {
+      setCheekPose(undefined);
+    } else if (held.mode === "drag") {
+      reactToPull(held.side);
+    } else if (held.mode === "press") {
+      setCheekPose({ side: held.side, deep: false, phase: "press" });
+      cheekTimer.current = setTimeout(() => setCheekPose(undefined), 110);
+    } else {
+      playPress(held.side);
+    }
+  }
+
+  return <div className="focus-orchard-assistant" data-pose={pose} data-frame={visibleIndex}
+    data-blink={!artwork?.legacy && visibleIndex > 0 && visibleIndex < 4 ? visibleIndex : undefined}
+    data-atlas={artwork ? "ready" : undefined} data-cheek-state={cheekPose?.phase}>
+    <div className="focus-assistant-sprite">
+      <canvas ref={canvas} width={SPRITE_WIDTH * ART_SCALE} height={SPRITE_HEIGHT * ART_SCALE} role="img" aria-label={skin.name} />
+      {artwork?.cheeks && cheekSides.map(side => {
+        const label = t(side < 0 ? "{0} 왼쪽 볼 누르기 또는 당기기" : "{0} 오른쪽 볼 누르기 또는 당기기", [skin.name]);
+        return <button key={side} type="button" className="focus-assistant-cheek" data-side={side}
+          aria-label={label} aria-keyshortcuts="Space Enter"
+          style={{ left: (side < 0 ? face.left : face.right) / SPRITE_WIDTH * 100 + "%", top: face.y / SPRITE_HEIGHT * 100 + "%" }}
+          onPointerDown={event => beginCheek(event, side)} onPointerMove={moveCheek}
+          onPointerUp={event => endCheek(event)} onPointerCancel={event => endCheek(event, true)}
+          onLostPointerCapture={event => endCheek(event, true)}
+          onKeyDown={event => {
+            if (event.key !== " ") return;
+            event.preventDefault();
+            if (!event.repeat && !grip.current) playPress(side);
+          }}
+          onClick={event => {
+            if (event.detail !== 0 || grip.current) return;
+            clearTimeout(cheekTimer.current);
+            if (reducedMotion()) {
+              reactToPull(side);
+            } else {
+              setCheekPose({ side, pixels: 9, phase: "grab" });
+              cheekTimer.current = setTimeout(() => reactToPull(side), 190);
+            }
+          }} />;
+      })}
+    </div>
     <span>{skin.name}</span>
   </div>;
 }
