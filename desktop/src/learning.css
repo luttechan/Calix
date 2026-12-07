@@ -629,6 +629,15 @@
 }
 .focus-alarm-option:has(:checked) { background: var(--accent-soft); }
 .focus-alarm-option input[type=checkbox] { width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; }
+.focus-rest-settings { align-items: center; margin-top: 10px; }
+.focus-comment-form .focus-rest-minutes {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 7px;
+}
+.focus-rest-minutes input { width: 76px; }
+
 
 .focus-countdown-notice {
   position: fixed;

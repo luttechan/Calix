@@ -368,10 +368,8 @@ Function CalixRemovePreviousInstallation
         SetErrorLevel 2
         Quit
       ${EndIf}
-      ReadRegStr $R1 SHCTX "${UNINSTKEY}" "UninstallString"
-      ; Removing old binaries during Setup must never offer to delete app data.
-      StrCpy $R1 "$R1 /P /UPDATE _?=$4"
-      ExecWait '$R1' $0
+      ; Upgrades call the package worker directly, independently of the Windows Apps entry.
+      ExecWait '"$4\uninstall.exe" /P /UPDATE _?=$4' $0
     ${EndIf}
 
     ${IfThen} ${Errors} ${|} StrCpy $0 2 ${|} ; ExecWait failed, set fake exit code
@@ -982,7 +980,8 @@ Section Install
   WriteRegStr SHCTX "${UNINSTKEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr SHCTX "${UNINSTKEY}" "Publisher" "${MANUFACTURER}"
   WriteRegStr SHCTX "${UNINSTKEY}" "InstallLocation" "$\"$INSTDIR$\""
-  WriteRegStr SHCTX "${UNINSTKEY}" "UninstallString" "$\"$INSTDIR\uninstall.exe$\""
+  WriteRegStr SHCTX "${UNINSTKEY}" "UninstallString" "$\"$INSTDIR\uninstall.exe$\" /CALIX-UI"
+  WriteRegStr SHCTX "${UNINSTKEY}" "QuietUninstallString" "$\"$INSTDIR\uninstall.exe$\" /S"
   WriteRegDWORD SHCTX "${UNINSTKEY}" "NoModify" "1"
   WriteRegDWORD SHCTX "${UNINSTKEY}" "NoRepair" "1"
 
@@ -1059,14 +1058,14 @@ Function un.onInit
     !insertmacro MULTIUSER_UNINIT
   !endif
 
-  !insertmacro MUI_UNGETLANGUAGE
+  ${GetParameters} $R0
 
-  ${GetOptions} $CMDLINE "/P" $PassiveMode
+  ${GetOptions} $R0 "/P" $PassiveMode
   ${IfNot} ${Errors}
     StrCpy $PassiveMode 1
   ${EndIf}
 
-  ${GetOptions} $CMDLINE "/UPDATE" $UpdateMode
+  ${GetOptions} $R0 "/UPDATE" $UpdateMode
   ${IfNot} ${Errors}
     StrCpy $UpdateMode 1
   ${EndIf}
@@ -1076,7 +1075,6 @@ Function un.onInit
   ${IfNot} ${Silent}
   ${AndIf} $PassiveMode != 1
   ${AndIf} $UpdateMode != 1
-  ${AndIf} ${FileExists} "$INSTDIR\calix-maintenance.exe"
     InitPluginsDir
     ClearErrors
     CopyFiles /SILENT "$INSTDIR\calix-maintenance.exe" "$PLUGINSDIR"
@@ -1084,6 +1082,7 @@ Function un.onInit
     ${IfNot} ${Errors}
       System::Call 'Kernel32::SetEnvironmentVariableW(w "CALIX_UNINSTALL_DIR", w "$INSTDIR") i.r0'
       ${If} $0 != 0
+        SetOutPath "$PLUGINSDIR"
         ClearErrors
         ExecWait '"$PLUGINSDIR\calix-maintenance.exe" /UNINSTALL' $1
         ${IfNot} ${Errors}
@@ -1092,7 +1091,12 @@ Function un.onInit
         ${EndIf}
       ${EndIf}
     ${EndIf}
+    ; An interactive removal from Windows Apps always opens the Tauri shell.
+    MessageBox MB_OK|MB_ICONEXCLAMATION "$(unableToUninstall)"
+    SetErrorLevel 2
+    Quit
   ${EndIf}
+  !insertmacro MUI_UNGETLANGUAGE
 FunctionEnd
 
 Section Uninstall

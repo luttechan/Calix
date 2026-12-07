@@ -503,7 +503,7 @@ function FrameCorners() {
 }
 
 function OrchardLoading() {
-  return createPortal(<div className="orchard-loading">
+  return <div className="orchard-loading">
     <div className="orchard-loading-scene" role="status">
       <div className="orchard-loading-track" aria-hidden="true">
         <div className="orchard-loading-parade">
@@ -512,7 +512,7 @@ function OrchardLoading() {
       </div>
       <span>{t("불러오는 중")}</span>
     </div>
-  </div>, document.body);
+  </div>;
 }
 
 function FocusPet({ stars, claimed, onSeal, frame, onFrame, reward, assistant, hyper, sceneryDays, hyperDays, oathRank, card, onCard, orchard, scene, onOrchard, onFeed, onPet, onWater, onStretch }: {
@@ -732,22 +732,24 @@ function FocusPet({ stars, claimed, onSeal, frame, onFrame, reward, assistant, h
         {!expanded && <button className="icon-button focus-tooltip" type="button" aria-label={t("별빛 과수원 최대화")}
           data-tooltip={t("별빛 과수원 최대화")} onClick={() => setExpanded(true)}><Maximize2 size={18} aria-hidden="true" /></button>}
       </div>
-      <div className="focus-orchard-cast">
-        <OrchardAssistant key={chosenAssistant === cloneAssistant ? "clone" : "custom"}
-          skin={chosenAssistant} artwork={(chosenAssistant === cloneAssistant ? cloneFrames : customFrames) ?? undefined}
-          reaction={care} />
-        <div className="focus-orchard-fruit" data-play={play}>
-          {figure()}
-          <div className="focus-pet-title"><span>Lv. {level}</span><strong>{t(name)}</strong></div>
+      {assistantLoading ? <OrchardLoading /> : <>
+        <div className="focus-orchard-cast">
+          <OrchardAssistant key={chosenAssistant === cloneAssistant ? "clone" : "custom"}
+            skin={chosenAssistant} artwork={(chosenAssistant === cloneAssistant ? cloneFrames : customFrames) ?? undefined}
+            reaction={care} />
+          <div className="focus-orchard-fruit" data-play={play}>
+            {figure()}
+            <div className="focus-pet-title"><span>Lv. {level}</span><strong>{t(name)}</strong></div>
+          </div>
         </div>
-      </div>
-      <div className="orchard-play-controls" role="group" aria-label={t("함께 놀기")}>
-        <button type="button" className="icon-button focus-tooltip" disabled={Boolean(play)} aria-label={t("산책하기")}
-          data-tooltip={t("산책하기")} onClick={() => setPlay("walk")}><Footprints size={17} aria-hidden="true" /></button>
-        <button type="button" className="icon-button focus-tooltip" disabled={Boolean(play)} aria-label={t("인사하기")}
-          data-tooltip={t("인사하기")} onClick={() => setPlay("greet")}><Hand size={17} aria-hidden="true" /></button>
-      </div>
-      {play && <span className="orchard-play-notice" role="status">{t(play === "walk" ? "산책 중" : "안녕!")}</span>}
+        <div className="orchard-play-controls" role="group" aria-label={t("함께 놀기")}>
+          <button type="button" className="icon-button focus-tooltip" disabled={Boolean(play)} aria-label={t("산책하기")}
+            data-tooltip={t("산책하기")} onClick={() => setPlay("walk")}><Footprints size={17} aria-hidden="true" /></button>
+          <button type="button" className="icon-button focus-tooltip" disabled={Boolean(play)} aria-label={t("인사하기")}
+            data-tooltip={t("인사하기")} onClick={() => setPlay("greet")}><Hand size={17} aria-hidden="true" /></button>
+        </div>
+        {play && <span className="orchard-play-notice" role="status">{t(play === "walk" ? "산책 중" : "안녕!")}</span>}
+      </>}
     </div>
     <section ref={growthPanel} className="focus-game-hud" aria-label={t("성장 단계")}
       tabIndex={expanded ? 0 : undefined}>
@@ -782,7 +784,6 @@ function FocusPet({ stars, claimed, onSeal, frame, onFrame, reward, assistant, h
       </details>
     </section>
   </div>;
-  if (assistantLoading) return <OrchardLoading />;
   return <div className="focus-pet">
     {reveal === CALIX_TIER && createPortal(<CalixEnding onClose={() => setReveal(null)} />, document.body)}
     {reveal === SOYO_TIER && createPortal(<SoyosanArrival onClose={() => setReveal(null)} />, document.body)}
@@ -928,18 +929,22 @@ function useFocusAlarms(state: FocusState | null, remaining: number) {
   return alarm;
 }
 
-function FocusCommentSettings({ comments, onClose }: { comments: FocusComments; onClose: () => void }) {
+function FocusCommentSettings({ comments, restMinutes, onClose }: {
+  comments: FocusComments; restMinutes: number; onClose: () => void;
+}) {
   useLanguage();
   const { notify } = useCalix();
   const [draft, setDraft] = useState({ ...DEFAULT_FOCUS_COMMENTS, ...comments });
   const [alarms, setAlarms] = useState(focusAlarms);
+  const [restEnabled, setRestEnabled] = useState(restMinutes > 0);
+  const [minutes, setMinutes] = useState(restMinutes || 10);
   const [pending, setPending] = useState(false);
   return <Modal title={t("집중 설정")} onClose={onClose}>
     <form className="focus-comment-form" onSubmit={event => {
       event.preventDefault();
       if (pending) return;
       setPending(true);
-      void command("comments", { comments: draft }).then(() => {
+      void command("comments", { comments: draft, rest_alert_minutes: restEnabled ? minutes : 0 }).then(() => {
         focusAlarms = alarms;
         try { localStorage.setItem(alarmStorageKey, JSON.stringify(alarms)); } catch { /* Keep the current selection. */ }
         for (const watcher of watchers) watcher();
@@ -958,8 +963,25 @@ function FocusCommentSettings({ comments, onClose }: { comments: FocusComments; 
           <span>{alarmLabel(seconds)}</span>
         </label>)}
       </fieldset>
+      <fieldset className="focus-alarm-settings focus-rest-settings">
+        <legend>{t("휴식 알림")}</legend>
+        <label className="focus-alarm-option">
+          <input type="checkbox" checked={restEnabled} onChange={event => setRestEnabled(event.target.checked)} />
+          <span>{t("휴식 알림 켜기")}</span>
+        </label>
+        <label className="focus-rest-minutes">
+          <NumberField aria-label={t("휴식 알림 시간(분)")} value={minutes} onValueChange={setMinutes}
+            min={1} max={180} step={1} required disabled={!restEnabled} />
+          <span>{t("분")}</span>
+        </label>
+      </fieldset>
       <div className="dialog-actions">
-        <button type="button" disabled={pending} onClick={() => { setDraft({ ...DEFAULT_FOCUS_COMMENTS }); setAlarms([]); }}>{t("기본값")}</button>
+        <button type="button" disabled={pending} onClick={() => {
+          setDraft({ ...DEFAULT_FOCUS_COMMENTS });
+          setAlarms([]);
+          setRestEnabled(true);
+          setMinutes(10);
+        }}>{t("기본값")}</button>
         <button type="button" onClick={onClose}>{t("취소")}</button>
         <button type="submit" className="primary" disabled={pending}>{t("저장")}</button>
       </div>
@@ -974,7 +996,12 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
   const [dismissedWhileMinimized, setDismissedWhileMinimized] = useState(false);
   const state = useFocus(),
     [collapsed, setCollapsed] = useState(false);
-  const { notify } = useCalix();
+  const { notify, data } = useCalix();
+  const [restAlert, setRestAlert] = useState<string>();
+  const clearRestAlert = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const restCue = useRef<HTMLAudioElement>(null);
+  const reminderAudio = useRef(data.preferences.reminders);
+  reminderAudio.current = data.preferences.reminders;
   const reward = useRewards();
   const session = state?.session_id;
   const rewardInterval = Math.floor((state?.elapsed ?? 0) / 60);
@@ -1030,8 +1057,24 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
     const off = subscribe((e) => {
       if (e.event === "data-changed") void read().catch(() => {});
       if (e.event === "focus-paused" && e.state) publish(e.state as FocusState, true);
+      if (e.event === "focus-rest-alert" && typeof e.minutes === "number") {
+        const message = t("휴식한 지 {0}분 지났어요.", [e.minutes]);
+        if (isTauri()) {
+          setRestAlert(message);
+          clearTimeout(clearRestAlert.current);
+          clearRestAlert.current = setTimeout(() => setRestAlert(undefined), 6000);
+        } else notify(message);
+        const settings = reminderAudio.current;
+        if (settings.sound && settings.volume > 0) {
+          restCue.current?.pause();
+          const cue = new Audio(syncCuePath(settings.sync_track));
+          restCue.current = cue;
+          cue.volume = settings.volume;
+          void cue.play().catch(() => {});
+        }
+      }
     });
-    const t = setInterval(() => {
+    const pollClock = setInterval(() => {
       if (alive && (current?.running || current?.napping)) void read(true).catch(() => {});
     }, 10000);
     return () => {
@@ -1039,9 +1082,11 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
       window.removeEventListener("calix:focus-rewards-changed", refresh);
       document.removeEventListener("visibilitychange", refreshClock);
       off();
-      clearInterval(t);
+      clearInterval(pollClock);
+      clearTimeout(clearRestAlert.current);
+      restCue.current?.pause();
     };
-  }, []);
+  }, [notify]);
   const seconds = useFocusClock();
   const sample = clockSample;
   const sampledAt = readAt;
@@ -1091,6 +1136,7 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
       if (disposed) return;
       const action = event.payload;
       if (action === "hide") {
+        setRestAlert(undefined);
         setFloatTimer(false);
         setDismissedWhileMinimized(true);
       } else if ((action === "nap_end" && current?.napping)
@@ -1109,7 +1155,7 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
   useEffect(() => {
     if (!isTauri()) return;
     const since = performance.now() - sampledAt;
-    const snapshot = (widgetVisible || showAlarm) && sample ? {
+    const snapshot = (widgetVisible || showAlarm || restAlert) && sample ? {
       seconds: focusSeconds(sample, since),
       nextTickAt: sample.running ? Date.now() + nextFocusTick(sample, since) : null,
       running: sample.running,
@@ -1124,7 +1170,7 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
       napping: Boolean(sample.napping),
       napSeconds: napSeconds(sample, since),
       napTickAt: sample.napping ? Date.now() + Math.ceil(1000 - ((sample.nap_elapsed_ms ?? 0) + since) % 1000) : null,
-      speech: state?.comments?.widget ?? DEFAULT_FOCUS_COMMENTS.widget,
+      speech: restAlert ?? (widgetVisible ? state?.comments?.widget ?? DEFAULT_FOCUS_COMMENTS.widget : ""),
     } : null;
     if (!snapshot && !widgetRequested.current) return;
     widgetRequested.current = Boolean(snapshot);
@@ -1133,7 +1179,7 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
       setFloatTimer(false);
       notify(String(error), true);
     });
-  }, [widgetVisible, showAlarm, sample, sampledAt, language, currentTier, currentGrape, state?.comments?.widget]);
+  }, [widgetVisible, showAlarm, restAlert, sample, sampledAt, language, currentTier, currentGrape, state?.comments?.widget]);
   useEffect(() => {
     if (state?.running && state.mode !== "free" && seconds === 0) {
       void read()
@@ -1438,18 +1484,20 @@ export function OrchardPage() {
     }
   }
 
-  if ((!rewards && !rewardUnavailable) || achievements === undefined || assistant === undefined) return <OrchardLoading />;
+  const loading = (!rewards && !rewardUnavailable) || achievements === undefined || assistant === undefined;
   return <section className="learning-page orchard-page">
     <PageHeading title={t("별빛 과수원")} />
     <div className="orchard-overview">
       <section className="glass focus-pet-panel orchard-stage">
-        <FocusPet stars={stars} claimed={claimed} onSeal={equipSeal} frame={frame}
+        {loading ? <div className="focus-pet"><div className="focus-game-grid">
+          <div className="focus-game-field"><OrchardLoading /></div>
+        </div></div> : <FocusPet stars={stars} claimed={claimed} onSeal={equipSeal} frame={frame}
           onFrame={value => { setFrame(value); saveFocusInventory("frame", value); }} reward={rewards} assistant={assistant ?? null} hyper={hyper} sceneryDays={sceneryDays} hyperDays={hyperDays} oathRank={oath?.rank}
           orchard={orchard} scene={scenery?.id}
           onOrchard={value => { setOrchard(value); saveFocusInventory("orchard", value); }}
           card={card} onCard={value => { setCard(value); saveFocusInventory("card", value); }}
           onWater={() => care("water")} onFeed={count => care("feed", count)} onPet={() => care("pet")}
-          onStretch={() => care("stretch_cheek")} />
+          onStretch={() => care("stretch_cheek")} />}
       </section>
     </div>
     {achievements && <section className="glass focus-achievements orchard-rewards">
@@ -1989,7 +2037,7 @@ export function StudyPage() {
           </div>
         </form>
       </Modal>}
-      {commentSettings && <FocusCommentSettings comments={comments} onClose={() => setCommentSettings(false)} />}
+      {commentSettings && <FocusCommentSettings comments={comments} restMinutes={state?.rest_alert_minutes ?? 10} onClose={() => setCommentSettings(false)} />}
     </section>
   );
 }

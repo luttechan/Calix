@@ -351,7 +351,14 @@ fn main() {
         .build(tauri::generate_context!());
 
     match app {
-        Ok(app) => app.run(|_, _| {}),
+        Ok(app) => {
+            if let Some(window) = app.get_webview_window("main") {
+                if removing {
+                    let _ = window.set_title("Calix Aurora 제거");
+                }
+            }
+            app.run(|_, _| {});
+        }
         Err(_) if removing => {
             // An installed machine may have had WebView2 removed separately.
             let confirm = unsafe { MessageBoxW(

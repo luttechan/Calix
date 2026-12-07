@@ -676,3 +676,66 @@ def test_goal_limit_cost_and_korean_midnight(clock):
     assert save(15)["free"] == 2
     assert timer.rewards()["paidBalance"] == 3
     assert timer.adjust_test_points("set", 1)["paidBalance"] == 1
+
+def test_rest_reminder_counts_each_continuous_break(clock, monkeypatch):
+    timer, fake_calendar, store = clock
+    now = timer.mark
+    locked = False
+    monkeypatch.setattr(focus.time, "monotonic", lambda: now)
+    timer.session_locked = lambda: locked
+
+    def advance(seconds):
+        nonlocal now
+        now += seconds
+        fake_calendar.actual += timedelta(seconds=seconds)
+        timer.tick()
+
+    assert timer.state()["rest_alert_minutes"] == 10
+    data = {"action": "comments", "comments": focus.DEFAULT_COMMENTS, "rest_alert_minutes": 1}
+    for invalid in (True, -1, 181, 2.5):
+        with pytest.raises(ValueError, match="휴식 알림"):
+            timer.command({**data, "rest_alert_minutes": invalid})
+    timer.command(data)
+    assert focus.FocusClock(lambda: store).state()["rest_alert_minutes"] == 1
+
+    timer.command({"action": "nap_start"})
+    advance(59)
+    assert timer.take_rest_alert() is None
+    advance(1)
+    assert timer.take_rest_alert() == 1
+    advance(90)
+    assert timer.take_rest_alert() is None
+    timer.command({"action": "nap_end"})
+    timer.command({"action": "nap_start"})
+    advance(60)
+    assert timer.take_rest_alert() == 1
+    timer.command({"action": "nap_end"})
+
+    timer.command({"action": "next"})
+    timer.command({"action": "start"})
+    advance(30)
+    timer.command({"action": "nap_start"})
+    advance(29)
+    assert timer.take_rest_alert() is None
+    timer.command({"action": "nap_end"})
+    advance(1)
+    assert timer.take_rest_alert() == 1
+
+    timer.command({"action": "pause"})
+    timer.command({"action": "start"})
+    advance(45)
+    locked = True
+    advance(20)
+    assert timer.take_rest_alert() is None
+    locked = False
+    timer.command({"action": "start"})
+    advance(59)
+    assert timer.take_rest_alert() is None
+    advance(1)
+    assert timer.take_rest_alert() == 1
+
+    timer.command({**data, "rest_alert_minutes": 0})
+    timer.command({"action": "pause"})
+    timer.command({"action": "start"})
+    advance(90)
+    assert timer.take_rest_alert() is None

@@ -343,8 +343,9 @@ const actions: Record<CareAction, number[]> = {
 };
 const idle = [0,20,21,22,23,24,23,22,21,20,0,1,2,3,4];
 const idleMs = [570,240,230,240,240,550,240,230,230,220,380,55,92,65,300];
-const privateIdle = [0,41,42,43,44,45,46,47,0,48,49,50,49,48,51];
-const privateIdleMs = [470,155,155,155,155,155,155,155,450,50,45,80,42,45,250];
+// Hold Gana's resting drawing between blinks instead of cycling through full-body poses.
+const privateIdle = [0,48,49,50,49,48];
+const privateIdleMs = [4600,50,45,80,42,45];
 const legacyPose: Pose[] = ["idle","idle","idle","idle","idle","can","can","pour","pour","can",
   "basket","basket","offer","offer","cheer","pat","pat","pull","pull","cheer"];
 

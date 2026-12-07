@@ -8,6 +8,8 @@ from datetime import date, datetime, timedelta, time as day_time
 from .models import KST
 
 DEFAULT_COMMENTS = dict(heading="집중 타이머", focus_end="집중 종료", break_end="휴식 종료", widget="기본 메시지를 바꿔주세요")
+DEFAULT_REST_ALERT_MINUTES = 10
+MAX_REST_ALERT_MINUTES = 180
 PET_DAILY_LIMIT = 3
 FEED_GROWTH = 200
 WATER_GROWTH = 400
@@ -67,6 +69,19 @@ def read_comments(store):
         return DEFAULT_COMMENTS.copy()
 
 
+def validate_rest_alert(value):
+    if type(value) is not int or not 0 <= value <= MAX_REST_ALERT_MINUTES:
+        raise ValueError("휴식 알림 시간을 확인하세요.")
+    return value
+
+
+def read_rest_alert(store):
+    try:
+        return validate_rest_alert(int(store.get_meta("focus_rest_alert", str(DEFAULT_REST_ALERT_MINUTES))))
+    except (ValueError, TypeError):
+        return DEFAULT_REST_ALERT_MINUTES
+
+
 def read_activity_names(store, key):
     try:
         values = json.loads(store.get_meta(key, "[]"))
@@ -123,6 +138,9 @@ class FocusClock:
         self.day = ""
         self.credited = {}
         self.rest_microseconds = {}
+        self.rest_alert_minutes = read_rest_alert(store())
+        self.rest_alert_due = None
+        self.reset_rest_alert()
         self.activity = ""
         self.review = False
         try:
@@ -144,6 +162,15 @@ class FocusClock:
     def active(self):
         return self.running or self.napping
 
+    def reset_rest_alert(self):
+        self.rest_alert_elapsed = 0.0
+        self.rest_alert_fired = False
+
+    def take_rest_alert(self):
+        minutes, self.rest_alert_due = self.rest_alert_due, None
+        if minutes is not None and not self.session_locked():
+            return minutes
+
     def tick(self):
         now = time.monotonic()
         if self.napping:
@@ -151,6 +178,7 @@ class FocusClock:
             if self.session_locked() or delta > 120:
                 self.napping = False
                 self.resume_focus_after_nap = False
+                self.reset_rest_alert()
             else:
                 self.nap_elapsed += delta
                 end = datetime.now(KST)
@@ -163,6 +191,7 @@ class FocusClock:
                 # No clock heartbeat means suspension or a stalled process. Do not
                 # record the entire sleep interval as study time.
                 self.running = False
+                self.reset_rest_alert()
                 self.mark = now
                 return
             limit = (
@@ -204,6 +233,11 @@ class FocusClock:
         self.mark = now
 
     def record_rest(self, start, end):
+        self.rest_alert_elapsed += (end - start).total_seconds()
+        minutes = self.rest_alert_minutes
+        if minutes and not self.rest_alert_fired and self.rest_alert_elapsed >= minutes * 60:
+            self.rest_alert_fired = True
+            self.rest_alert_due = minutes
         for day, microseconds in split_clock_interval(start, end):
             accrued = self.rest_microseconds.get(day, 0) + microseconds
             whole, remainder = divmod(accrued, MICROSECONDS_PER_SECOND)
@@ -227,6 +261,7 @@ class FocusClock:
             running=self.running,
             napping=self.napping,
             nap_elapsed_ms=int(self.nap_elapsed * 1000),
+            rest_alert_minutes=self.rest_alert_minutes,
             session_id=self.key,
             mode=self.mode,
             preset=self.preset,
@@ -300,6 +335,8 @@ class FocusClock:
             if self.session_locked():
                 raise ValueError("Windows 잠금을 해제한 뒤 타이머를 시작하세요.")
             if not self.napping:
+                if not self.running or self.phase != "break":
+                    self.reset_rest_alert()
                 self.resume_focus_after_nap = self.running
                 self.running = False
                 self.napping = True
@@ -309,12 +346,23 @@ class FocusClock:
                 self.napping = False
                 self.running = self.resume_focus_after_nap
                 self.resume_focus_after_nap = False
+                if not self.running or self.phase != "break":
+                    self.reset_rest_alert()
                 self.mark = time.monotonic()
         elif self.napping and action != "comments":
             raise ValueError("낮잠을 끝낸 뒤 타이머를 조작하세요.")
         elif action == "comments":
             comments = validate_comments(p.get("comments"))
-            self.store().set_meta("focus_comments", json.dumps(comments, ensure_ascii=False))
+            minutes = validate_rest_alert(p.get("rest_alert_minutes", self.rest_alert_minutes))
+            store = self.store()
+            with store.db:
+                store.set_meta("focus_comments", json.dumps(comments, ensure_ascii=False), _commit=False)
+                store.set_meta("focus_rest_alert", str(minutes), _commit=False)
+            if minutes != self.rest_alert_minutes:
+                self.rest_alert_minutes = minutes
+                if self.rest_alert_due is not None:
+                    self.rest_alert_fired = False
+                    self.rest_alert_due = None
         elif action in ("configure", "begin"):
             if self.running or self.elapsed or self.key or (action == "begin" and self.round):
                 raise ValueError("현재 세션을 마친 뒤 변경하세요.")
@@ -343,6 +391,7 @@ class FocusClock:
                 return self.command({"action": "start"})
         elif action in ("reset", "next"):
             self.running = False
+            self.reset_rest_alert()
             if action == "next" and self.mode == "pomodoro":
                 if self.phase == "focus":
                     self.round += 1
@@ -357,6 +406,7 @@ class FocusClock:
             self.credited = {}
         elif action == "pause":
             self.running = False
+            self.reset_rest_alert()
         else:
             if self.session_locked():
                 raise ValueError("Windows 잠금을 해제한 뒤 집중을 계속하세요.")

@@ -80,7 +80,7 @@ function render(value: Snapshot) {
   nap.hidden = !value.napping && !value.napSeconds;
   card.toggleAttribute("data-napping", Boolean(value.napping));
   nextTick = value.nextTickAt === null ? null : performance.now() + value.nextTickAt - Date.now();
-  const message = value.alertOnly ? "" : value.speech?.trim() ?? "";
+  const message = value.speech?.trim() ?? "";
   speechText.textContent = message;
   speech.title = message;
   speech.hidden = !message;
@@ -88,10 +88,10 @@ function render(value: Snapshot) {
   toggle.hidden = value.alertOnly;
   rest.hidden = value.alertOnly;
   rest.setAttribute("aria-pressed", String(Boolean(value.napping)));
+  setLanguage(value.language);
   rest.title = t(value.napping ? "휴식 끝내기" : "잠시 휴식");
   rest.setAttribute("aria-label", rest.title);
   rest.innerHTML = moonIcon;
-  setLanguage(value.language);
   phase.textContent = t(value.phase === "break" ? "휴식"
     : value.studyLabel === "task" ? "과제" : value.countUp ? "개인 학습" : "뽀모도로");
   const action = value.running ? t("일시정지") : t("계속");

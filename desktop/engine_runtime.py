@@ -138,11 +138,17 @@ def main():
                 )
             )
 
+        def publish_rest_alert(self):
+            minutes = api.focus.take_rest_alert()
+            if minutes is not None:
+                self.notify("focus-rest-alert", minutes=minutes)
+
         def tick_focus(self):
             if not api.focus.active:
                 self.focus_timer.stop()
                 return
             api.focus.tick()
+            self.publish_rest_alert()
             if not api.focus.active:
                 self.focus_timer.stop()
                 self.notify("focus-paused", state=api.focus.state())
@@ -505,6 +511,7 @@ def main():
                 reply(response)
             else:
                 emit(response)
+            self.publish_rest_alert()
 
         def read_anki(self, request_id, reply):
             if api.settings.get("anki_sync") is not True:

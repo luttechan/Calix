@@ -1,7 +1,8 @@
 .orchard-loading {
-  position: fixed;
+  position: absolute;
   inset: 0;
-  z-index: 145;
+  z-index: 2;
+  container-type: inline-size;
   display: grid;
   place-items: center;
   overflow: hidden;
@@ -12,12 +13,12 @@
   display: grid;
   justify-items: center;
   gap: 23px;
-  width: min(90vw, 470px);
+  width: min(90%, 470px);
   font-size: 14px;
   font-weight: 650;
 }
 .orchard-loading-track {
-  --sprite-size: clamp(26px, 9vw, 55px);
+  --sprite-size: clamp(18px, 10cqi, 55px);
   position: relative;
   display: grid;
   justify-items: center;
@@ -32,7 +33,7 @@
 }
 .orchard-loading-parade {
   display: flex;
-  gap: clamp(0px, 1vw, 9px);
+  gap: clamp(0px, 1cqi, 9px);
   animation: orchard-loading-march 2.8s ease-in-out infinite alternate;
 }
 .orchard-loading-parade > span {
@@ -48,8 +49,8 @@
 .orchard-loading-parade > :nth-child(5) { --row: 80%; --delay: -240ms; }
 .orchard-loading-parade > :nth-child(6) { --row: 100%; --delay: -400ms; }
 @keyframes orchard-loading-march {
-  from { transform: translateX(clamp(-25px, -4vw, -7px)); }
-  to { transform: translateX(clamp(7px, 4vw, 25px)); }
+  from { transform: translateX(clamp(-25px, -4cqi, -7px)); }
+  to { transform: translateX(clamp(7px, 4cqi, 25px)); }
 }
 @keyframes orchard-loading-steps { to { background-position-x: 100%; } }
 :root[data-reduce-motion] .orchard-loading-parade,
