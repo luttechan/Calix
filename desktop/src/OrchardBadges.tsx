@@ -6,6 +6,7 @@ import {
   Sun, Ticket, TreeDeciduous, TreePine, Trees, Trophy, Infinity as InfinityIcon, Telescope, KeyRound, Gem, type LucideIcon,
 } from "lucide-react";
 import qaWordmark from "./assets/calix-qa-tester-wordmark.svg";
+import { DeveloperBadge } from "./DeveloperBadge";
 import badgeNames from "../../learning_calendar/orchard_badge_catalog.json";
 import { rpc } from "./bridge";
 import { locale, t, useLanguage } from "./i18n";
@@ -123,6 +124,7 @@ export function OrchardBadges() {
       <img className="qa-wordmark" src={qaWordmark} alt="Calix QA Tester" />
       {counts.qa_tester ? <Check size={17} aria-label={t("획득")} /> : <Lock size={15} aria-label={t("잠김")} />}
     </aside>
+    {counts.overrides?.["calix-developer"] === "grant" && <aside><DeveloperBadge /></aside>}
     <header>
       <h3>{t("기념 배지")}</h3>
       <strong>{earned} / {total}</strong>

@@ -419,6 +419,10 @@ class EngineAPI:
                 raise ValueError("Developer Mode is disabled.")
             if method == "focus.admin.enable":
                 self.focus_admin.enable()
+                from learning_calendar.master_protocol import read_badge_overrides, set_badge_override
+
+                if "calix-developer" not in read_badge_overrides(self.store):
+                    set_badge_override(self.store, {"badge": "calix-developer", "state": "grant"})
             if method in ("focus.admin.status", "focus.admin.enable"):
                 return {"enabled": self.focus_admin.enabled()}
             if method == "focus.admin.disable":
@@ -457,6 +461,10 @@ class EngineAPI:
             if not self.session_locked():
                 self.focus_admin.poll_qa()
             return qa_badge_receipt(self.folder)
+        if method == "focus.developer.badge":
+            from learning_calendar.master_protocol import read_badge_overrides
+
+            return read_badge_overrides(self.store).get("calix-developer") == "grant"
         if method == "focus.orchard.badges":
             from learning_calendar.master_protocol import read_badge_overrides
             from learning_calendar.qa_badge import has_qa_badge

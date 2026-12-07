@@ -5,7 +5,7 @@
   "identifier": "io.github.luttechan.calix",
   "build": {
     "beforeDevCommand": "pnpm dev",
-    "beforeBuildCommand": "pnpm build",
+    "beforeBuildCommand": "pnpm build && pnpm prepare:maintenance",
     "devUrl": "http://127.0.0.1:5173",
     "frontendDist": "../dist"
   },
@@ -42,7 +42,8 @@
       "binaries/calix-engine"
     ],
     "resources": {
-      "engine/_internal/": "_internal/"
+      "engine/_internal/": "_internal/",
+      "engine/calix-maintenance.exe": "calix-maintenance.exe"
     },
     "publisher": "Lutein Studio",
     "shortDescription": "일정 관리",

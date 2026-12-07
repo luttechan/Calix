@@ -78,7 +78,12 @@ def test_master_kit_requires_its_live_signed_process_and_blocks_old_tester(tmp_p
             tester.dispatch("focus.admin.enable", {})
         pulse()
         assert not tester.dispatch("focus.admin.status", {})["enabled"]
+        assert not tester.dispatch("focus.developer.badge", {})
         assert tester.dispatch("focus.admin.enable", {})["enabled"]
+        assert tester.dispatch("focus.developer.badge", {})
+        badges = tester.dispatch("focus.orchard.badges", {})
+        assert badges["overrides"]["calix-developer"] == "grant"
+        assert not badges["qa_tester"]
         with pytest.raises(ValueError, match="Unknown Calix Master Developer Kit"):
             tester.dispatch("focus.admin.points", {"operation": "set", "amount": 999})
 
@@ -124,9 +129,9 @@ def test_master_kit_requires_its_live_signed_process_and_blocks_old_tester(tmp_p
         assert tester.dispatch("focus.rewards", {})["growth"] == 0
         assert send("growth-score", 200)["status"]["visibleLevel"] == 4
         assert send("growth-score", None)["status"]["visibleLevel"] == 1
-        assert send("badge", {"badge":"hardcore-5", "state":"grant"})["status"]["overrides"] == {"hardcore-5":"grant"}
-        assert send("badge", {"badge":"hardcore-5", "state":"revoke"})["status"]["overrides"] == {"hardcore-5":"revoke"}
-        assert send("badge", {"badge":"hardcore-5", "state":"auto"})["status"]["overrides"] == {}
+        assert send("badge", {"badge":"hardcore-5", "state":"grant"})["status"]["overrides"] == {"calix-developer":"grant", "hardcore-5":"grant"}
+        assert send("badge", {"badge":"hardcore-5", "state":"revoke"})["status"]["overrides"] == {"calix-developer":"grant", "hardcore-5":"revoke"}
+        assert send("badge", {"badge":"hardcore-5", "state":"auto"})["status"]["overrides"] == {"calix-developer":"grant"}
         assert "배지" in send("badge", {"badge":"unknown", "state":"grant"})["error"]
         # A recycled PID cannot inherit a previously authenticated key.
         start_time = (1, 1)

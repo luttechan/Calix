@@ -10,10 +10,13 @@
 <body>
   <main>
     <section class="install" aria-busy="true" aria-labelledby="title">
-      <h1 id="title">Calix Aurora 설치</h1>
-      <p id="status" role="status">설치를 준비하는 중</p>
+      <h1 id="title">Calix Aurora</h1>
+      <p id="status" role="status">준비하는 중</p>
       <div class="progress" role="progressbar" aria-label="설치 진행"><span></span></div>
-      <button type="button" id="close" hidden>닫기</button>
+      <div class="setup-actions">
+        <button type="button" id="confirm" hidden>제거</button>
+        <button type="button" id="close" hidden>닫기</button>
+      </div>
     </section>
     <footer>
       <img src="assets/calix.svg" alt="" width="30" height="30">

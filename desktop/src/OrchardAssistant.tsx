@@ -4,6 +4,7 @@ import cloneCheeks from "./assets/orchard-clone-cheeks.png";
 import motionPack from "./assets/orchard-pack-motion.bin?url";
 import carePack from "./assets/orchard-pack-care.bin?url";
 import cheeksPack from "./assets/orchard-pack-cheeks.bin?url";
+import idlePack from "./assets/orchard-pack-idle.bin?url";
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { rpc } from "./bridge";
 import { t } from "./i18n";
@@ -255,7 +256,7 @@ function anchorFeet(image: HTMLImageElement, frame: SpriteFrame) {
   frame.y += SPRITE_HEIGHT - FOOT_MARGIN - 1 - bottom;
 }
 
-export type AssistantFrames = { images: HTMLImageElement[]; legacy: boolean; cheeks?: HTMLImageElement };
+export type AssistantFrames = { images: HTMLImageElement[]; legacy: boolean; cheeks?: HTMLImageElement; idle?: HTMLImageElement };
 
 export async function assistantArtwork(size: number, asset: "orchard" | "arrival", active: () => boolean) {
   const bytes = new Uint8Array(size);
@@ -305,10 +306,11 @@ export function preloadClone() {
 export async function preloadPack(original: Blob): Promise<AssistantFrames> {
   const load = async (path: string) => decode(await unlockAssistantAsset(original, path));
   const cheeks = load(cheeksPack).catch(() => undefined);
+  const idleArt = load(idlePack).catch(() => undefined);
   try {
     const images = await Promise.all([motionPack, carePack].map(load));
     spriteFrame(images[0], 0);
-    return { images, legacy: false, cheeks: await cheeks };
+    return { images, legacy: false, cheeks: await cheeks, idle: await idleArt };
   } catch {
     const image = await decode(original);
     spriteFrame(image, 0, true);
@@ -325,6 +327,8 @@ const actions: Record<CareAction, number[]> = {
 };
 const idle = [0,20,21,22,23,24,23,22,21,20,0,1,2,3,4];
 const idleMs = [570,240,230,240,240,550,240,230,230,220,380,55,92,65,300];
+const privateIdle = [0,41,42,43,44,45,46,47,0,48,49,50,49,48,51];
+const privateIdleMs = [470,155,155,155,155,155,155,155,450,50,45,80,42,45,250];
 const legacyPose: Pose[] = ["idle","idle","idle","idle","idle","can","can","pour","pour","can",
   "basket","basket","offer","offer","cheer","pat","pat","pull","pull","cheer"];
 
@@ -382,19 +386,21 @@ export function OrchardAssistant({ skin, artwork, reaction }: {
   useEffect(() => () => clearTimeout(cheekTimer.current), []);
   useEffect(() => {
     if (playingCheek) return;
+    const loop = artwork?.idle ? privateIdle : idle;
+    const delays = artwork?.idle ? privateIdleMs : idleMs;
     let timer: ReturnType<typeof setTimeout>;
     const media = matchMedia("(prefers-reduced-motion: reduce)");
     function reset() {
       clearTimeout(timer);
       setIndex(0);
       if (!document.hidden && !media.matches && !document.documentElement.hasAttribute("data-reduce-motion")) {
-        timer = setTimeout(()=>play(1),idleMs[0]);
+        timer = setTimeout(()=>play(1),delays[0]);
       }
     }
     function play(i: number, sequence?: number[]) {
       if (sequence && i >= sequence.length) return reset();
-      setIndex((sequence ?? idle)[i]);
-      timer = setTimeout(()=>play(sequence ? i+1 : (i+1)%idle.length, sequence),sequence ? 82 : idleMs[i]);
+      setIndex((sequence ?? loop)[i]);
+      timer = setTimeout(()=>play(sequence ? i+1 : (i+1)%loop.length, sequence),sequence ? 82 : delays[i]);
     }
     const newReaction = reaction && reaction !== playedReaction.current;
     playedReaction.current = reaction;
@@ -411,8 +417,8 @@ export function OrchardAssistant({ skin, artwork, reaction }: {
       media.removeEventListener("change",reset);
       document.removeEventListener("visibilitychange",reset);
     };
-  }, [reaction, playingCheek]);
-  const pose = legacyPose[visibleIndex] ?? (visibleIndex < 25 ? "idle" : visibleIndex < 30 ? "pat" : visibleIndex < 35 ? "pull" : "cheer");
+  }, [reaction, playingCheek, artwork?.idle]);
+  const pose = visibleIndex >= 40 ? "idle" : legacyPose[visibleIndex] ?? (visibleIndex < 25 ? "idle" : visibleIndex < 30 ? "pat" : visibleIndex < 35 ? "pull" : "cheer");
 
   useLayoutEffect(() => {
     const ctx = canvas.current?.getContext("2d");
@@ -429,6 +435,13 @@ export function OrchardAssistant({ skin, artwork, reaction }: {
       // The original two-row atlas rests slightly higher than the newer sheets.
       const baselineOffset = artwork.legacy ? -5 : 0;
       ctx.drawImage(sheet, x, y, width, height, 0, baselineOffset, SPRITE_WIDTH, SPRITE_HEIGHT);
+    } else if (artwork?.idle && (visibleIndex === 0 || visibleIndex >= 40)) {
+      const image = artwork.idle;
+      const cell = visibleIndex === 0 ? 0 : visibleIndex - 40;
+      const width = image.naturalWidth / 4;
+      const height = image.naturalHeight / 3;
+      ctx.drawImage(image, (cell % 4) * width, Math.floor(cell / 4) * height, width, height,
+        0, 0, SPRITE_WIDTH, SPRITE_HEIGHT);
     } else if (artwork) {
       const image = artwork.images[artwork.legacy ? 0 : Math.floor(visibleIndex / 20)];
       const cell = artwork.legacy ? poseCells[pose] : visibleIndex % 20;

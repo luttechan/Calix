@@ -72,3 +72,8 @@ footer {
 }
 footer strong { font-size: 18px; font-weight: 690; letter-spacing: -.055em; }
 @media (prefers-reduced-motion: reduce) { .progress span { animation: none; } }
+
+.setup-actions { grid-row: 4; display: flex; gap: 8px; align-items: center; }
+.install[data-mode="remove"] #confirm { background: #a5314d; }
+.install[data-mode="remove"] #confirm:hover { background: #8e2640; }
+.install[data-mode="remove"] .progress span { background: #a5314d; }

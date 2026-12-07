@@ -36,6 +36,7 @@ import {
   Search,
   Plus,
   RefreshCw,
+  ArrowDownToLine,
   ArrowUpRight,
   X,
   ChevronLeft,
@@ -73,7 +74,7 @@ import { defaultSyncTrack } from "./syncCue";
 import { DeadlinePage, CourseOverviewPage } from "./Overview";
 import { GradesPage } from "./Grades";
 import { PrivateDiaryMigration, ProtectedSection, SecurityMonitor, UnlockView } from "./Security";
-import { UpdateStatus } from "./UpdateDialog";
+import { UpdateDialog, UpdateStatus } from "./UpdateDialog";
 import { WindowControls } from "./WindowControls";
 import { dragWindow } from "./windowDrag";
 import { currentLanguage, locale, setLanguage, t, useLanguage } from "./i18n";
@@ -446,6 +447,7 @@ export function App() {
     [loggedIn, setLoggedIn] = useState(false),
     [credits, setCredits] = useState(false),
     [exit, setExit] = useState(false),
+    [updateOpen, setUpdateOpen] = useState(false),
     [exitError, setExitError] = useState(""),
     [install, setInstall] = useState(false),
     [restart, setRestart] = useState(false),
@@ -849,7 +851,7 @@ export function App() {
       privacyLocked.current = true;
       setData(previous => previous ? { ...previous, security } : previous);
       setSearchOpen(false); setSelected(null); setAddDate(null);
-      setExit(false); setExitError(""); setCredits(false);
+      setExit(false); setExitError(""); setCredits(false); setUpdateOpen(false);
       setInstall(false); setRestart(false); setToast(null);
       if (toastTimer.current) clearTimeout(toastTimer.current);
       if (isTauri()) await invoke("privacy_lock");
@@ -1116,6 +1118,12 @@ export function App() {
                 {loggedIn ? <LogOut size={16} /> : <LogIn size={16} />}
               </button>
             </span>
+            <span className="workspace-action-hint" data-label={t("업데이트 확인")}>
+              <button type="button" className="icon-button" disabled={!context}
+                aria-label={t("업데이트 확인")} onClick={() => setUpdateOpen(true)}>
+                <ArrowDownToLine size={17} aria-hidden="true" />
+              </button>
+            </span>
             <button type="button" className="primary workspace-add" aria-label={t("일정 추가")} title={t("일정 추가")}
               onClick={() => setAddDate({ end: today })} disabled={!data}>
               <Plus size={17} aria-hidden="true" /><span>{t("일정 추가")}</span>
@@ -1267,6 +1275,8 @@ export function App() {
                   onClose={() => setAddDate(null)}
                 />
               )}
+              {updateOpen && context && <UpdateDialog onClose={() => setUpdateOpen(false)}
+                onInstall={() => { setUpdateOpen(false); context.requestInstall(); }} />}
               <FocusDock hidden={page === "study"} />
             </Context.Provider>
           )}

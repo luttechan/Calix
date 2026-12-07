@@ -22,6 +22,7 @@ import { ThemePicker } from "./ThemePicker";
 import { PageHeading } from "./PageHeading";
 import { ProfileOrchardFruit } from "./Study";
 import qaWordmark from "./assets/calix-qa-tester-wordmark.svg";
+import { DeveloperBadge } from "./DeveloperBadge";
 
 export function HomeProfilePhoto() {
   useLanguage();
@@ -262,6 +263,12 @@ export function MyPage({ qaTester, onProfile, onStudy, onOrchard }: {
   useLanguage();
   const { data } = useCalix();
   const scene = useProfileScenery();
+  const [developer, setDeveloper] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void rpc<boolean>("focus.developer.badge").then(granted => { if (active) setDeveloper(granted); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
   const { nickname, department, graduation_year: year, graduation_month: month } = data.preferences;
   const graduation = year && month ? new Intl.DateTimeFormat(locale(), {
     year: "numeric", month: "long", timeZone: "UTC", calendar: "gregory",
@@ -278,6 +285,7 @@ export function MyPage({ qaTester, onProfile, onStudy, onOrchard }: {
         {qaTester && <div className="my-page-qa">
           <img className="qa-wordmark" src={qaWordmark} alt="Calix QA Tester" />
         </div>}
+        {developer && <DeveloperBadge />}
         <dl className="my-page-details">
           {department && <div>
             <dt><School size={16} aria-hidden="true" />{t("학과")}</dt><dd>{department}</dd>

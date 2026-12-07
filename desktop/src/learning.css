@@ -1951,3 +1951,20 @@ dialog.focus-inventory-dialog { width: min(620px, calc(100vw - 32px)); }
 .orchard-badge-group[data-category="hardcore"] li[data-design="2"] .orchard-medal::before { filter: hue-rotate(52deg); }
 .orchard-badge-group[data-category="hardcore"] li[data-design="3"] .orchard-medal::before { filter: hue-rotate(-35deg); }
 .orchard-badge-group[data-category="hardcore"] li[data-design="4"] .orchard-medal::before { filter: hue-rotate(92deg); }
+
+.calix-developer-badge {
+  display: inline-flex;
+  width: fit-content;
+  max-width: 100%;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px 5px 6px;
+  border: 1px solid #d9526f;
+  border-radius: 10px;
+  background: linear-gradient(115deg, #582033, #401b2c);
+  color: #fff3f5;
+  line-height: 1.2;
+}
+.calix-developer-badge img { display: block; flex: none; }
+.calix-developer-badge strong { font-size: 12px; font-weight: 720; }
+.calix-developer-badge strong span { color: #ffbfca; font-weight: 650; }

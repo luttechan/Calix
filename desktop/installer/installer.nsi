@@ -1070,6 +1070,29 @@ Function un.onInit
   ${IfNot} ${Errors}
     StrCpy $UpdateMode 1
   ${EndIf}
+  ; Interactive removal uses the same Tauri shell as installation. Both
+  ; executables run from our temporary directory, so the installed copies can
+  ; be removed while the window stays open. Updates and /S use NSIS directly.
+  ${IfNot} ${Silent}
+  ${AndIf} $PassiveMode != 1
+  ${AndIf} $UpdateMode != 1
+  ${AndIf} ${FileExists} "$INSTDIR\calix-maintenance.exe"
+    InitPluginsDir
+    ClearErrors
+    CopyFiles /SILENT "$INSTDIR\calix-maintenance.exe" "$PLUGINSDIR"
+    CopyFiles /SILENT "$INSTDIR\uninstall.exe" "$PLUGINSDIR"
+    ${IfNot} ${Errors}
+      System::Call 'Kernel32::SetEnvironmentVariableW(w "CALIX_UNINSTALL_DIR", w "$INSTDIR") i.r0'
+      ${If} $0 != 0
+        ClearErrors
+        ExecWait '"$PLUGINSDIR\calix-maintenance.exe" /UNINSTALL' $1
+        ${IfNot} ${Errors}
+          SetErrorLevel $1
+          Quit
+        ${EndIf}
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
 FunctionEnd
 
 Section Uninstall
@@ -1079,6 +1102,8 @@ Section Uninstall
   !endif
 
   !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
+
+  !insertmacro CalixSetupPhase "removing"
 
   ; Delete the app directory and its content from disk
   ; Copy main executable
@@ -1185,6 +1210,8 @@ Section Uninstall
   !ifmacrodef NSIS_HOOK_POSTUNINSTALL
     !insertmacro NSIS_HOOK_POSTUNINSTALL
   !endif
+
+  !insertmacro CalixSetupPhase "complete"
 
   ; Auto close if passive mode or updating
   ${If} $PassiveMode = 1

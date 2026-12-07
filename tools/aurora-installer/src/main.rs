@@ -98,6 +98,7 @@ struct Options {
     silent: bool,
     passive: bool,
     advanced: bool,
+    removing: bool,
 }
 
 impl Options {
@@ -107,6 +108,7 @@ impl Options {
             silent: false,
             passive: false,
             advanced: false,
+            removing: false,
         };
         for arg in env::args_os().skip(1) {
             let arg = arg.to_string_lossy();
@@ -116,6 +118,7 @@ impl Options {
             options.silent |= arg.eq_ignore_ascii_case("/S");
             options.passive |= arg.eq_ignore_ascii_case("/P") || arg.eq_ignore_ascii_case("/UPDATE");
             options.advanced |= arg.eq_ignore_ascii_case("/OPTIONS");
+            options.removing |= arg.eq_ignore_ascii_case("/UNINSTALL");
         }
         options
     }
@@ -187,6 +190,7 @@ fn phase(path: &Path) -> Option<&'static str> {
         "installing" => Some("installing"),
         "finishing" => Some("finishing"),
         "complete" => Some("complete"),
+        "removing" => Some("removing"),
         _ => None,
     }
 }
@@ -206,16 +210,19 @@ fn run_package(options: &Options, foreground: bool, report: impl Fn(&str)) -> io
     if !options.raw.is_empty() {
         command.raw_arg(&options.raw);
     }
-    let mut installer = command.spawn()?;
+    watch_package(command.spawn()?, &status_path, report)
+}
+
+fn watch_package(mut installer: process::Child, status_path: &Path, report: impl Fn(&str)) -> io::Result<ExitStatus> {
     let mut previous = None;
     loop {
         if let Some(status) = installer.try_wait()? {
-            if status.success() && phase(&status_path) != Some("complete") {
-                return Err(io::Error::other("설치가 완료되기 전에 종료되었습니다."));
+            if status.success() && phase(status_path) != Some("complete") {
+                return Err(io::Error::other("작업이 완료되기 전에 종료되었습니다."));
             }
             return Ok(status);
         }
-        if let Some(current) = phase(&status_path) {
+        if let Some(current) = phase(status_path) {
             if previous != Some(current) {
                 previous = Some(current);
                 report(current);
@@ -225,6 +232,39 @@ fn run_package(options: &Options, foreground: bool, report: impl Fn(&str)) -> io
     }
 }
 
+fn run_removal(report: impl Fn(&str)) -> io::Result<ExitStatus> {
+    let root = env::var_os("CALIX_UNINSTALL_DIR").map(PathBuf::from)
+        .filter(|path| path.is_absolute() && path.join("uninstall.exe").is_file())
+        .ok_or_else(|| io::Error::other("Calix 설치 위치를 확인할 수 없습니다."))?;
+    let exe = env::current_exe()?;
+    let temporary = exe.parent().ok_or_else(|| io::Error::other("제거 작업 폴더를 확인할 수 없습니다."))?;
+    let payload = temporary.join("uninstall.exe");
+    if fs::canonicalize(temporary)? == fs::canonicalize(&root)? || !payload.is_file() {
+        return Err(io::Error::other("제거 파일을 준비하지 못했습니다."));
+    }
+    for name in ["calix-desktop.exe", "calix-engine.exe"] {
+        let binary = root.join(name);
+        if binary.exists() && OpenOptions::new().write(true).open(binary).is_err() {
+            return Err(io::Error::other("실행 중인 Calix를 닫고 다시 시도하세요."));
+        }
+    }
+    let workspace = Workspace::new()?;
+    let status_path = workspace.0.join("status.txt");
+    // NSIS requires _?= to be the last raw, unquoted argument, including spaces.
+    let mut target = OsString::from("_?=");
+    target.push(&root);
+    let process = Command::new(payload).arg("/S").arg("/P").raw_arg(target)
+        .creation_flags(CREATE_NO_WINDOW).env("CALIX_SETUP_STATUS", &status_path)
+        .env_remove("CALIX_UNINSTALL_DIR").spawn()?;
+    let status = watch_package(process, &status_path, report)?;
+    if status.success() && ["calix-desktop.exe", "calix-engine.exe", "uninstall.exe"]
+        .iter().any(|name| root.join(name).exists())
+    {
+        return Err(io::Error::other("제거하지 못한 파일이 있습니다. 실행 중인 Calix를 닫고 다시 시도하세요."));
+    }
+    Ok(status)
+}
+
 struct Setup {
     options: Options,
     stage: AtomicU8,
@@ -232,23 +272,32 @@ struct Setup {
 }
 
 #[tauri::command]
-async fn install(app: tauri::AppHandle) -> Result<(), String> {
+fn setup_mode(setup: tauri::State<'_, Setup>) -> &'static str {
+    if setup.options.removing { "remove" } else { "install" }
+}
+
+#[tauri::command]
+async fn perform_setup(app: tauri::AppHandle) -> Result<(), String> {
     let setup = app.state::<Setup>();
     setup.stage.compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire)
-        .map_err(|_| "설치가 이미 시작되었습니다.".to_owned())?;
+        .map_err(|_| "이미 작업이 진행 중입니다.".to_owned())?;
     let handle = app.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
         let setup = handle.state::<Setup>();
-        run_package(&setup.options, true, |phase| {
-            let _ = handle.emit("setup-phase", phase);
-        })
+        let report = |phase: &str| { let _ = handle.emit("setup-phase", phase); };
+        if setup.options.removing {
+            run_removal(report)
+        } else {
+            run_package(&setup.options, true, report)
+        }
     })
     .await;
     let status = result.map_err(|_| "설치 프로세스를 시작하지 못했습니다.".to_owned())
         .and_then(|result| result.map_err(|error| error.to_string()));
     let code = status.as_ref().ok().and_then(ExitStatus::code).unwrap_or(2);
     setup.exit_code.store(code, Ordering::Release);
-    setup.stage.store(2, Ordering::Release);
+    let successful = matches!(&status, Ok(value) if value.success());
+    setup.stage.store(if setup.options.removing && !successful { 0 } else { 2 }, Ordering::Release);
     let status = status?;
     if status.success() {
         Ok(())
@@ -267,6 +316,7 @@ fn close_setup(app: tauri::AppHandle) {
 
 fn main() {
     let options = Options::read();
+    let removing = options.removing;
     let _running = match SetupLock::acquire() {
         Ok(Some(lock)) => lock,
         Ok(None) => {
@@ -283,7 +333,7 @@ fn main() {
         }
     };
 
-    if options.silent || options.advanced {
+    if !removing && (options.silent || options.advanced) {
         let code = run_package(&options, false, |_| {}).map_or(2, |status| status.code().unwrap_or(2));
         process::exit(code);
     }
@@ -297,11 +347,26 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![install, close_setup])
+        .invoke_handler(tauri::generate_handler![setup_mode, perform_setup, close_setup])
         .build(tauri::generate_context!());
 
     match app {
         Ok(app) => app.run(|_, _| {}),
+        Err(_) if removing => {
+            // An installed machine may have had WebView2 removed separately.
+            let confirm = unsafe { MessageBoxW(
+                std::ptr::null_mut(),
+                wide("Calix Aurora를 제거하시겠습니까? 일정, 학습 기록 및 설정은 보관됩니다.").as_ptr(),
+                wide("Calix Aurora 제거").as_ptr(),
+                0x124,
+            ) };
+            if confirm == 6 {
+                match run_removal(|_| {}) {
+                    Ok(status) if status.success() => {}
+                    _ => { show_error("Calix를 제거하지 못했습니다. 실행 중인 Calix를 닫고 다시 시도하세요."); process::exit(2); }
+                }
+            }
+        }
         Err(_) => {
             // On PCs without WebView2, the payload installs the runtime before Calix.
             let result = run_package(&Options::read(), true, |_| {});

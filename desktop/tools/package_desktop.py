@@ -21,16 +21,11 @@ def main():
     print(json.dumps(dict(selected_installer=setup.name,available_installers=sorted(p.name for p in setup.parent.glob("*setup.exe")))))
     setup_output = output / f"Calix-{version}-Setup-x64.exe"
     installer = ROOT / "tools/aurora-installer"
-    target = desktop / ".build/setup-target"
-    subprocess.run([sys.executable, str(installer / "prepare_assets.py")], check=True)
-    subprocess.run(
-        ["cargo", "build", "--release", "--locked", "--target-dir", str(target)],
-        cwd=installer,
-        check=True,
-    )
+    shell = desktop / "src-tauri/engine/calix-maintenance.exe"
+    assert shell.is_file(), "Build the Tauri maintenance shell before packaging."
     subprocess.run(
         [sys.executable, str(installer / "pack_installer.py"),
-         str(target / "release/calix-aurora-setup.exe"), str(setup), str(setup_output)],
+         str(shell), str(setup), str(setup_output)],
         check=True,
     )
     archive = output / f"Calix-{version}-Windows-x64.zip"
