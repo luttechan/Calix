@@ -1,6 +1,7 @@
 """Internal Master Developer Kit protocol and protected badge catalog."""
 
 import json
+from time import sleep
 from functools import lru_cache
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from .secure_db import atomic_write
 from .secure_session import _protect
 
 PREFIX = "calix-master-"
+REQUEST_TTL = 8
 _DOMAIN = b"Calix Master Developer Kit v1\0"
 
 
@@ -25,9 +27,21 @@ def _message(payload):
     return _DOMAIN + json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
 
 
+def write_packet(path, data):
+    # Windows can reject replacement while another process reads the published file.
+    for attempt in range(5):
+        try:
+            atomic_write(path, data)
+            return
+        except PermissionError as error:
+            if getattr(error, "winerror", None) not in (5, 32, 33) or attempt == 4:
+                raise
+            sleep(.025 * (attempt + 1))
+
+
 def write_signed(path, payload, key):
     packet = {"payload": payload, "signature": key.sign(_message(payload)).hex()}
-    atomic_write(path, _protect(json.dumps(packet, ensure_ascii=False).encode("utf-8")))
+    write_packet(path, _protect(json.dumps(packet, ensure_ascii=False).encode("utf-8")))
 
 
 def read_signed(path, kind, public_key=None):

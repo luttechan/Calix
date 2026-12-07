@@ -711,8 +711,6 @@ body:has(.auth-shell),
     min-height: 65px;
   }
 }
-.settings-autosave { display:flex; align-items:center; justify-content:space-between; gap:12px; padding: 9px 0 14px; border-bottom:1px solid var(--line); }
-.settings-autosave select { width:min(10.5rem,58%); min-width:0; }
 .academic-profile-fields { display: grid; gap: 14px; min-width: 0; }
 .academic-setup.modal { width: min(424px, calc(100vw - 32px)); padding: clamp(18px, 4vw, 26px); }
 .academic-setup-heading { display: flex; align-items: center; gap: 12px; margin-bottom: 21px; }

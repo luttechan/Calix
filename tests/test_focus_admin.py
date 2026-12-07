@@ -22,7 +22,9 @@ def test_master_kit_requires_its_live_signed_process_and_blocks_old_tester(tmp_p
     key = Ed25519PrivateKey.generate()
     monkeypatch.setattr(focus_admin, "_host_identity", lambda pid: key.public_key().public_bytes_raw() if pid == 17 else None)
     monkeypatch.setattr(focus_admin, "APPROVED_KIT_SHA256", sha256(binary).hexdigest())
-    monkeypatch.setattr(focus_admin, "_process_image", lambda pid: executable if pid == 17 else None)
+    initial_start_time = (1, 0)
+    start_time = initial_start_time
+    monkeypatch.setattr(focus_admin, "_process_identity", lambda pid: (executable, start_time) if pid == 17 else None)
     monkeypatch.setattr(focus_admin, "time", lambda: 100.0)
     legacy = tmp_path / "focus-tester-17.dpapi"
     ticket = tmp_path / f"{master_protocol.PREFIX}17.dpapi"
@@ -110,7 +112,15 @@ def test_master_kit_requires_its_live_signed_process_and_blocks_old_tester(tmp_p
         assert "whole number" in send("hyper", 301)["error"]
         assert send("scenery", None)["status"]["scenery"] is None
         assert send("hyper", None)["status"]["hyper"] is None
-        assert send("growth-rate", 50)["status"]["score"] == 12
+        # The single-instance pipe can be temporarily busy after the initial handshake.
+        with monkeypatch.context() as connection:
+            connection.setattr(focus_admin, "_host_identity", lambda pid: None)
+            assert send("growth-rate", 50)["status"]["score"] == 12
+            assert tester.dispatch("focus.admin.status", {})["enabled"]
+            assert send("growth-rate", 75)["status"]["score"] == 18
+            assert send("status", None)["status"]["score"] == 18
+            assert "사이의 수치" in send("growth-rate", 101)["error"]
+            assert tester.dispatch("focus.admin.status", {})["enabled"]
         assert tester.dispatch("focus.rewards", {})["growth"] == 0
         assert send("growth-score", 200)["status"]["visibleLevel"] == 4
         assert send("growth-score", None)["status"]["visibleLevel"] == 1
@@ -118,6 +128,11 @@ def test_master_kit_requires_its_live_signed_process_and_blocks_old_tester(tmp_p
         assert send("badge", {"badge":"hardcore-5", "state":"revoke"})["status"]["overrides"] == {"hardcore-5":"revoke"}
         assert send("badge", {"badge":"hardcore-5", "state":"auto"})["status"]["overrides"] == {}
         assert "배지" in send("badge", {"badge":"unknown", "state":"grant"})["error"]
+        # A recycled PID cannot inherit a previously authenticated key.
+        start_time = (1, 1)
+        assert not tester.dispatch("focus.admin.status", {})["enabled"]
+        start_time = initial_start_time
+        assert tester.dispatch("focus.admin.enable", {})["enabled"]
         executable.write_bytes(b"tampered-token")
         request.write_bytes(b"untrusted")
         assert not tester.dispatch("focus.admin.poll", {})["enabled"]
@@ -128,3 +143,23 @@ def test_master_kit_requires_its_live_signed_process_and_blocks_old_tester(tmp_p
         assert tester.dispatch("focus.rewards", {})["paidBalance"] == 4
     finally:
         tester.close()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Uses Windows file sharing")
+def test_kit_packet_retries_when_a_reader_blocks_heartbeat_replacement(tmp_path, monkeypatch):
+    path = tmp_path / "pulse"
+    path.write_bytes(b"previous")
+    reader = path.open("rb")
+    waits = []
+
+    def release_reader(delay):
+        waits.append(delay)
+        reader.close()
+
+    with reader:
+        monkeypatch.setattr(master_protocol, "sleep", release_reader)
+        master_protocol.write_packet(path, b"next")
+
+    assert len(waits) == 1
+    assert path.read_bytes() == b"next"
+    assert list(tmp_path.iterdir()) == [path]

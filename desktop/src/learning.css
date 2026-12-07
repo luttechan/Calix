@@ -457,20 +457,21 @@
   grid-template: minmax(0, 1fr) / minmax(0, 1fr) clamp(220px, 30%, 330px);
   gap: 14px;
 }
-/* Scroll the maximized scene and controls together while keeping the dialog header in view. */
 .modal.focus-game > .focus-game-grid {
-  grid-template-rows: minmax(min-content, 1fr);
+  gap: 14px;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr) clamp(264px, 34%, 345px);
+  overflow: hidden;
+}
+.modal.focus-game .focus-game-field {
+  min-height: 0;
+}
+.modal.focus-game .focus-game-hud {
+  min-width: 0;
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior-y: contain;
+  overflow-anchor: none;
   scrollbar-gutter: stable;
-}
-.modal.focus-game .focus-game-hud { overflow: visible; scrollbar-gutter: auto; }
-@media (min-width: 681px) {
-  .modal.focus-game .focus-game-field {
-    position: sticky;
-    top: 0;
-    height: max(280px, calc(100dvh - 115px));
-  }
 }
 .focus-game-field {
   isolation: isolate;
@@ -534,7 +535,13 @@
   .focus-game-grid { grid-template: min(48dvh, 370px) auto / minmax(0, 1fr); overflow-y: auto; scrollbar-gutter: stable; }
   .focus-game-field { --orchard-pixel: 3px; padding-bottom: clamp(12px, 3vh, 26px); }
   .focus-game-hud { overflow-y: visible; }
-  .modal.focus-game > .focus-game-grid { grid-template-rows: min(48dvh, 370px) auto; }
+  .modal.focus-game > .focus-game-grid {
+    grid-template: min(48dvh, 370px) auto / minmax(0, 1fr);
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-gutter: stable;
+  }
+  .modal.focus-game .focus-game-hud { overflow: visible; scrollbar-gutter: auto; }
 }
 @media (max-width: 380px) {
   .focus-game-field { --orchard-pixel: 2px; }

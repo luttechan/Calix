@@ -824,9 +824,9 @@ export function SettingsPage() {
             <Download aria-hidden="true" />
             <h2>{t("앱 관리")}</h2>
           </div>
-          <label className="settings-autosave">
-            <span>{t("자동 저장 주기")}</span>
-            <select value={data.preferences.autosave_minutes ?? 5} disabled={autosaveSaving}
+          <div className="setting-row settings-autosave">
+            <strong>{t("자동 저장 주기")}</strong>
+            <select aria-label={t("자동 저장 주기")} value={data.preferences.autosave_minutes ?? 5} disabled={autosaveSaving}
               onChange={event => {
                 const minutes = Number(event.target.value);
                 setAutosaveSaving(true);
@@ -836,7 +836,7 @@ export function SettingsPage() {
                 {minutes ? t("{0}분마다", [minutes]) : t("끄기")}
               </option>)}
             </select>
-          </label>
+          </div>
           {[
             ["updates", "업데이트 확인"],
             ["backup", "개인 자료 백업"],

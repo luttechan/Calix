@@ -475,6 +475,7 @@ function FocusPet({ stars, claimed, onSeal, frame, onFrame, reward, assistant, h
   const [food, setFood] = useState<typeof orchardFoods[number]>(orchardFoods[0]);
   const [busy, setBusy] = useState(false);
   const carePending = useRef(false);
+  const growthPanel = useRef<HTMLElement>(null);
   const [bite, setBite] = useState<{ fed: number; food: string }>();
   const [petCount, setPetCount] = useState(0);
   const [reaction, setReaction] = useState(0);
@@ -649,8 +650,14 @@ function FocusPet({ stars, claimed, onSeal, frame, onFrame, reward, assistant, h
     {stars > 0 && <small className="focus-oath-title" lang="la">{oathTitles[stars - 1]}</small>}
     <small className="focus-hyper-badge">{hyper > 0 ? hyperRewards[hyper - 1].name : "Hyper Challenger"}</small>
   </div>;
-  const game = <div className="focus-game-grid" tabIndex={expanded ? 0 : undefined}>
-    <div className="focus-game-field">
+  const game = <div className="focus-game-grid">
+    <div className="focus-game-field" onWheel={expanded ? event => {
+      const panel = growthPanel.current;
+      if (!panel || event.ctrlKey || Math.abs(event.deltaX) > Math.abs(event.deltaY) ||
+          getComputedStyle(panel).overflowY !== "auto") return;
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? panel.clientHeight : 1;
+      panel.scrollBy({ top: event.deltaY * unit, behavior: "instant" });
+    } : undefined}>
       <FocusScenery scene={scene} />
       <div className="orchard-field-toolbar">
         <button className="icon-button focus-tooltip" type="button" aria-label={t("과수원 일지")}
@@ -677,7 +684,8 @@ function FocusPet({ stars, claimed, onSeal, frame, onFrame, reward, assistant, h
       </div>
       {play && <span className="orchard-play-notice" role="status">{t(play === "walk" ? "산책 중" : "안녕!")}</span>}
     </div>
-    <section className="focus-game-hud" aria-label={t("성장 단계")}>
+    <section ref={growthPanel} className="focus-game-hud" aria-label={t("성장 단계")}
+      tabIndex={expanded ? 0 : undefined}>
       <div className="orchard-profile-card">
         <div className="focus-pet-card orchard-growth-summary" data-growth-frame={frame || undefined} data-hyper={hyper || undefined}>
           {frame && <FrameCorners />}
@@ -905,33 +913,34 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
   const session = state?.session_id;
   const rewardInterval = Math.floor((state?.elapsed ?? 0) / 60);
   useEffect(() => {
-    let active = true;
-    let connected = false;
+    let generation = 0;
     let timer: ReturnType<typeof setTimeout>;
-    const stop = () => { connected = false; clearTimeout(timer); };
-    const poll = async () => {
+    const stop = () => {
+      generation++;
+      clearTimeout(timer);
+    };
+    const poll = async (current: number) => {
       try {
         const result = await rpc<{ enabled: boolean; changed: boolean }>("focus.admin.poll");
-        if (!active || !connected) return;
+        if (current !== generation) return;
         if (result.changed) window.dispatchEvent(new Event("calix:focus-rewards-changed"));
         if (result.enabled) {
-          timer = setTimeout(poll, 500);
-          return;
+          timer = setTimeout(() => void poll(current), 500);
+        } else {
+          window.dispatchEvent(new Event("calix:tester-disconnected"));
         }
       } catch {
-        if (!active || !connected) return;
+        if (current === generation) timer = setTimeout(() => void poll(current), 1000);
       }
-      window.dispatchEvent(new Event("calix:tester-disconnected"));
     };
     const start = () => {
-      if (connected) return;
-      connected = true;
-      void poll();
+      clearTimeout(timer);
+      void poll(++generation);
     };
     window.addEventListener("calix:tester-connected", start);
     window.addEventListener("calix:tester-disconnected", stop);
+    start();
     return () => {
-      active = false;
       stop();
       window.removeEventListener("calix:tester-connected", start);
       window.removeEventListener("calix:tester-disconnected", stop);

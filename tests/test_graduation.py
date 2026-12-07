@@ -29,11 +29,18 @@ def test_ending_requires_record_and_self_confirmation_and_keeps_snapshot(tmp_pat
     store.close()
     store = Store(path)
     try:
-        assert graduation.status(store, today.year + 1, today.month, today)["scene"] == 2
+        future = {**settings, "graduation_year": today.year + 1}
+        assert graduation.status(store, future["graduation_year"], future["graduation_month"], today) is None
+        assert graduation.status(store, today.year, today.month, today)["scene"] == 2
+        with pytest.raises(ValueError, match="졸업 여부를"):
+            graduation.dispatch(store, future, "progress", {"scene": graduation.SCENE_COUNT - 1, "complete": True})
         done = graduation.dispatch(store, settings, "progress", {"scene": graduation.SCENE_COUNT - 1, "complete": True})
         assert done["state"] == "completed"
         assert graduation.dispatch(store, settings, "progress", {"scene": 0}) == done
         assert done["snapshot"] == pending["snapshot"]
+        assert graduation.status(store, future["graduation_year"], future["graduation_month"], today) is None
+        assert graduation.status(store, today.year, None, today) is None
+        assert graduation.status(store, today.year, today.month, today) == done
     finally:
         store.close()
 

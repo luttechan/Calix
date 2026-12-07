@@ -1,4 +1,4 @@
-export type Sanctuary = "temple" | "sealedArchive" | "eternalTemple";
+export type Sanctuary = "sealedArchive" | "eternalTemple";
 
 export function paintSanctuary(canvas: HTMLCanvasElement, scene: Sanctuary) {
   const width = 384, height = 216;
@@ -8,9 +8,7 @@ export function paintSanctuary(canvas: HTMLCanvasElement, scene: Sanctuary) {
   if (!ctx) return;
   const colors = scene === "sealedArchive"
     ? ["#100e20", "#252039", "#4d3f51", "#705762", "#c08574", "#f2bd91"]
-    : scene === "temple"
-      ? ["#152034", "#273b4b", "#546879", "#8f8992", "#d7a784", "#ffe6ad"]
-      : ["#17213a", "#384461", "#6d7296", "#a59bb0", "#e5bd9d", "#fff0c7"];
+    : ["#17213a", "#384461", "#6d7296", "#a59bb0", "#e5bd9d", "#fff0c7"];
   const [ink, shadow, stone, mist, amber, light] = colors;
   const fill = (x: number, y: number, w: number, h: number, color: string) => {
     ctx.fillStyle = color;
@@ -96,7 +94,7 @@ export function paintSanctuary(canvas: HTMLCanvasElement, scene: Sanctuary) {
   }
 
   for(let step=0;step<7;step++) fill(0,step*20,width,21,[ink,shadow,stone,mist,mist,amber,amber][step]);
-  const sunX = scene === "temple" ? 285 : 192;
+  const sunX = 192;
   disc(sunX,87,27,26,light);
   for(let i=0;i<44;i++) {
     const y=48+random()*88;
@@ -110,20 +108,11 @@ export function paintSanctuary(canvas: HTMLCanvasElement, scene: Sanctuary) {
     fill(x,y,2+random()*16,1,Math.abs(x-sunX)<38-i%8?light+"b0":stone);
   }
   floor(175);
-  if (scene === "temple") {
-    for(const [x,y,w,h] of [[18,19,30,172],[77,42,17,132],[309,40,18,135],[357,20,28,169]]) pier(x,y,w,h);
-    polygon([[18,25],[87,26],[119,9],[266,9],[305,27],[374,26],[374,0],[18,0]],ink);
-    for(let i=0;i<6;i++) fill(152-i*6,163+i*4,80+i*12,2,mist);
-    fill(169,147,45,15,stone);
-    fill(162,146,59,3,amber);
-    for(const x of [137,247]) brazier(x,161);
-  } else {
-    for(const [x,y,w,h] of [[38,23,17,154],[83,35,11,128],[290,35,11,128],[330,23,17,154]]) pier(x,y,w,h);
-    arch(192,155,62,135,stone,shadow);
-    arch(192,155,52,122,mist,amber);
-    arch(192,155,46,112,light,"#d4af9c");
-    disc(192,99,31,32,light);
-    for(let i=0;i<7;i++) fill(160-i*7,156+i*6,64+i*14,3,mist);
-    for(const x of [119,265]) brazier(x,166);
-  }
+  for(const [x,y,w,h] of [[38,23,17,154],[83,35,11,128],[290,35,11,128],[330,23,17,154]]) pier(x,y,w,h);
+  arch(192,155,62,135,stone,shadow);
+  arch(192,155,52,122,mist,amber);
+  arch(192,155,46,112,light,"#d4af9c");
+  disc(192,99,31,32,light);
+  for(let i=0;i<7;i++) fill(160-i*7,156+i*6,64+i*14,3,mist);
+  for(const x of [119,265]) brazier(x,166);
 }

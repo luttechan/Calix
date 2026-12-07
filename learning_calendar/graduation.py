@@ -12,11 +12,11 @@ SCENE_COUNT = 7
 
 
 def status(store, year, month, today):
+    if not valid_graduation_year(year) or not valid_graduation_month(month) or (year, month) > (today.year, today.month):
+        return None
     saved = store.get_meta(KEY)
     if saved:
         return json.loads(saved)
-    if not valid_graduation_year(year) or not valid_graduation_month(month) or (year, month) > (today.year, today.month):
-        return None
     academic_record = store.db.execute("""
         SELECT EXISTS(SELECT 1 FROM events)
             OR EXISTS(SELECT 1 FROM timetable)

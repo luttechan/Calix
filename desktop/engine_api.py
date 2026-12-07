@@ -130,7 +130,7 @@ class EngineAPI:
         palette = self.settings.get("theme_palettes", {}).get(theme, {})
         if state["locked"]:
             return dict(
-                version="1.9.6-beta.3", events=[], hiddenEvents=[], courses=[], types=[], sessions=[],
+                version="1.9.6-beta.4", events=[], hiddenEvents=[], courses=[], types=[], sessions=[],
                 timetableTerms=[], mainTerm="", timetableConfigured=False,
                 sections=[], statuses=[], tasks=[], offDays=[], journals=[],
                 holidays={}, specialDates={}, lastSync="", syncSummary="",
@@ -151,7 +151,7 @@ class EngineAPI:
         semesters = self.store.timetable_config()
         year = datetime.now(KST).year
         return dict(
-            version="1.9.6-beta.3",
+            version="1.9.6-beta.4",
             events=[
                 dict(asdict(e), source_completed=e.completed, completed=e.effectively_completed)
                 for e in events
@@ -422,7 +422,7 @@ class EngineAPI:
             if method in ("focus.admin.status", "focus.admin.enable"):
                 return {"enabled": self.focus_admin.enabled()}
             if method == "focus.admin.disable":
-                self.focus_admin.ticket = None
+                self.focus_admin.disable()
                 return {"enabled": False}
             raise ValueError("Unknown Calix Master Developer Kit request.")
         if method == "focus.subjects":

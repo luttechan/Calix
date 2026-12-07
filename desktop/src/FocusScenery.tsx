@@ -5,6 +5,7 @@ import starlight from "./assets/orchard-starlight.png";
 import outdoors from "./assets/orchard-scenery-outdoors.png";
 import campus from "./assets/orchard-scenery-campus.png";
 import oath from "./assets/orchard-scenery-oath.png";
+import chaliceTemple from "./assets/orchard-chalice-temple.png";
 import { paintSanctuary, type Sanctuary } from "./SanctuaryArt";
 
 export const focusScenes = [
@@ -31,10 +32,10 @@ export function canEquipScene(scene: Scene, days: number, oathRank: number) {
   return "rank" in scene ? oathRank >= scene.rank : days >= scene.days;
 }
 
-const art: Record<Exclude<FocusScene, Sanctuary>, readonly [string, number]> = {
-  orchard: [outdoors, 0], city: [starlight, 0], commute: [outdoors, 2], river: [outdoors, 3],
+const art: Record<Exclude<FocusScene, Sanctuary>, readonly [string, number?]> = {
+  orchard: [outdoors, 0], city: [starlight], commute: [outdoors, 2], river: [outdoors, 3],
   exam: [campus, 0], overlook: [campus, 1], library: [campus, 2], lastclass: [campus, 3],
-  starHall: [oath, 2],
+  temple: [chaliceTemple], starHall: [oath, 2],
 };
 
 // Stable sky coordinates keep the same constellations across inventory and game views.
@@ -91,14 +92,14 @@ export function FocusScenery({ scene }: { scene?: FocusScene }) {
   useEffect(() => {
     const frame = canvas.current;
     if (!frame) return;
-    if (scene === "temple" || scene === "sealedArchive" || scene === "eternalTemple") {
+    if (scene === "sealedArchive" || scene === "eternalTemple") {
       paintSanctuary(frame, scene);
       return;
     }
-    const [source, tile] = scene ? art[scene] : [launchCampus, 0] as const;
+    const [source, tile] = scene ? art[scene] : [launchCampus] as const;
     const image = new Image();
     image.onload = () => {
-      paintPixelTile(frame, image, scene && scene !== "city" ? tile : undefined);
+      paintPixelTile(frame, image, tile);
       if (scene === "city") drawCityStars(frame);
     };
     image.src = source;
