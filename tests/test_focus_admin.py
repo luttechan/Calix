@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from learning_calendar import focus_admin, master_protocol
+from learning_calendar import focus_admin, master_protocol, qa_badge
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "desktop"))
 from engine_api import EngineAPI
@@ -20,7 +20,7 @@ def test_master_kit_requires_its_live_signed_process_and_blocks_old_tester(tmp_p
     binary = b"approved-kit"
     executable.write_bytes(binary)
     key = Ed25519PrivateKey.generate()
-    monkeypatch.setattr(master_protocol, "PUBLIC_KEY", key.public_key().public_bytes_raw())
+    monkeypatch.setattr(focus_admin, "_host_identity", lambda pid: key.public_key().public_bytes_raw() if pid == 17 else None)
     monkeypatch.setattr(focus_admin, "APPROVED_KIT_SHA256", sha256(binary).hexdigest())
     monkeypatch.setattr(focus_admin, "_process_image", lambda pid: executable if pid == 17 else None)
     monkeypatch.setattr(focus_admin, "time", lambda: 100.0)
@@ -43,9 +43,27 @@ def test_master_kit_requires_its_live_signed_process_and_blocks_old_tester(tmp_p
         assert result["id"] == identifier
         return result
 
+    monkeypatch.setattr(qa_badge, "recipient_code", lambda: "a" * 64)
+    qa_request = ticket.with_suffix(".qa-request")
+
+    def send_qa(action):
+        record = {"kind": "request", "pid": 17, "id": f"{next(sequence):032x}", "time": 100,
+                  "action": action, "value": None}
+        master_protocol.write_signed(qa_request, record, key)
+        return tester.dispatch("focus.qa.status", {})
+
     try:
         with pytest.raises(ValueError, match="Developer Mode"):
             tester.dispatch("focus.admin.enable", {})
+        pulse()
+        assert send_qa("qa-grant")
+        assert tester.dispatch("focus.orchard.badges", {})["qa_tester"]
+        assert send_qa("qa-revoke") is None
+        executable.write_bytes(b"tampered-token")
+        assert send_qa("qa-grant") is None
+        executable.write_bytes(binary)
+        qa_request.unlink()
+        ticket.unlink()
         tester.settings.update(developer_mode=True, developer_acknowledged=True)
         legacy.write_bytes(focus_admin._protect(json.dumps({"exe":str(executable),"grant":"00","time":100}).encode()))
         with pytest.raises(ValueError, match="연결 대기"):

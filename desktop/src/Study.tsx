@@ -649,7 +649,7 @@ function FocusPet({ stars, claimed, onSeal, frame, onFrame, reward, assistant, h
     {stars > 0 && <small className="focus-oath-title" lang="la">{oathTitles[stars - 1]}</small>}
     <small className="focus-hyper-badge">{hyper > 0 ? hyperRewards[hyper - 1].name : "Hyper Challenger"}</small>
   </div>;
-  const game = <div className="focus-game-grid">
+  const game = <div className="focus-game-grid" tabIndex={expanded ? 0 : undefined}>
     <div className="focus-game-field">
       <FocusScenery scene={scene} />
       <div className="orchard-field-toolbar">

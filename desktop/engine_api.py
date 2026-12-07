@@ -130,7 +130,7 @@ class EngineAPI:
         palette = self.settings.get("theme_palettes", {}).get(theme, {})
         if state["locked"]:
             return dict(
-                version="1.9.6-beta.2", events=[], hiddenEvents=[], courses=[], types=[], sessions=[],
+                version="1.9.6-beta.3", events=[], hiddenEvents=[], courses=[], types=[], sessions=[],
                 timetableTerms=[], mainTerm="", timetableConfigured=False,
                 sections=[], statuses=[], tasks=[], offDays=[], journals=[],
                 holidays={}, specialDates={}, lastSync="", syncSummary="",
@@ -151,7 +151,7 @@ class EngineAPI:
         semesters = self.store.timetable_config()
         year = datetime.now(KST).year
         return dict(
-            version="1.9.6-beta.2",
+            version="1.9.6-beta.3",
             events=[
                 dict(asdict(e), source_completed=e.completed, completed=e.effectively_completed)
                 for e in events
@@ -454,6 +454,8 @@ class EngineAPI:
         if method == "focus.qa.status":
             from learning_calendar.qa_badge import qa_badge_receipt
 
+            if not self.session_locked():
+                self.focus_admin.poll_qa()
             return qa_badge_receipt(self.folder)
         if method == "focus.orchard.badges":
             from learning_calendar.master_protocol import read_badge_overrides

@@ -30,7 +30,7 @@ def write_signed(path, payload, key):
     atomic_write(path, _protect(json.dumps(packet, ensure_ascii=False).encode("utf-8")))
 
 
-def read_signed(path, kind):
+def read_signed(path, kind, public_key=None):
     with path.open("rb") as stream:
         raw = stream.read(4097)
     if not 0 < len(raw) <= 4096:
@@ -40,7 +40,7 @@ def read_signed(path, kind):
         payload = packet["payload"]
         if not isinstance(payload, dict) or payload.get("kind") != kind:
             raise ValueError("Invalid Kit message.")
-        Ed25519PublicKey.from_public_bytes(PUBLIC_KEY).verify(bytes.fromhex(packet["signature"]), _message(payload))
+        Ed25519PublicKey.from_public_bytes(public_key or PUBLIC_KEY).verify(bytes.fromhex(packet["signature"]), _message(payload))
         return payload
     except (InvalidSignature, KeyError, TypeError) as error:
         raise ValueError("Invalid Kit signature.") from error
