@@ -18,11 +18,12 @@ import { Apple, Backpack, BookOpen, CalendarDays, Check, ClipboardList, ChevronL
 import { rpc, subscribe } from "./bridge";
 import { Modal, useCalix } from "./App";
 import { dateKey } from "./dates";
-import { OrchardAssistant, assistantArtwork, cloneAssistant, preloadClone, preloadPack, type AssistantFrames, type AssistantSkin, type CareAction, type CareReaction } from "./OrchardAssistant";
+import { OrchardAssistant, assistantArtwork, cloneAssistant, peekCloneFrames, preloadClone, preloadPack, type AssistantFrames, type AssistantSkin, type CareAction, type CareReaction } from "./OrchardAssistant";
 import { PixelFruit, StudyPixelSprite } from "./PixelFruit";
 import { OathBackdrop } from "./OathBackdrop";
 import { ChaliceLandscape } from "./ChaliceLandscape";
 import "./focus-sprite.css";
+import "./orchard-loading.css";
 import { FocusMascot } from "./FocusMascot";
 import { syncCuePath } from "./syncCue";
 import { ChangedNumber } from "./ChangedNumber";
@@ -501,6 +502,19 @@ function FrameCorners() {
   return <span className="growth-frame-corners" aria-hidden="true"><i /><i /><i /><i /></span>;
 }
 
+function OrchardLoading() {
+  return createPortal(<div className="orchard-loading">
+    <div className="orchard-loading-scene" role="status">
+      <div className="orchard-loading-track" aria-hidden="true">
+        <div className="orchard-loading-parade">
+          {Array.from({ length: 6 }, (_, i) => <span key={i} />)}
+        </div>
+      </div>
+      <span>{t("불러오는 중")}</span>
+    </div>
+  </div>, document.body);
+}
+
 function FocusPet({ stars, claimed, onSeal, frame, onFrame, reward, assistant, hyper, sceneryDays, hyperDays, oathRank, card, onCard, orchard, scene, onOrchard, onFeed, onPet, onWater, onStretch }: {
   reward: Rewards | null; assistant: AssistantSkin | null; hyper: number; sceneryDays: number; hyperDays: number; card: string; onCard: (value: string) => void; onFeed: (count: number) => Promise<boolean>; onPet: () => Promise<boolean>; onWater: () => Promise<boolean>; onStretch: () => Promise<boolean>;
   stars: number; oathRank?: number;
@@ -534,7 +548,7 @@ function FocusPet({ stars, claimed, onSeal, frame, onFrame, reward, assistant, h
     return () => clearTimeout(timer);
   }, [play]);
   const [customArtwork, setCustomArtwork] = useState<{ skin: AssistantSkin; frames: AssistantFrames | null }>();
-  const [cloneFrames, setCloneFrames] = useState<AssistantFrames>();
+  const [cloneFrames, setCloneFrames] = useState<AssistantFrames | null | undefined>(peekCloneFrames);
   const [care, setCare] = useState<CareReaction>();
   const [selectedAssistant, setSelectedAssistant] = useState(() => {
     try { return localStorage.getItem("calix-orchard-assistant") === "clone" ? "clone" : "custom"; }
@@ -542,24 +556,36 @@ function FocusPet({ stars, claimed, onSeal, frame, onFrame, reward, assistant, h
   });
   useEffect(() => {
     let active = true;
-    void preloadClone().then(frames => { if (active) setCloneFrames(frames); }).catch(() => {});
+    void preloadClone().then(frames => { if (active) setCloneFrames(frames); })
+      .catch(() => { if (active) setCloneFrames(null); });
     return () => { active = false; };
   }, []);
   useEffect(() => {
     const atlas = assistant?.atlasBytes;
     if (!atlas || !assistant) return;
     let active = true;
+    const complete = (frames: AssistantFrames | null) => {
+      if (!active) return;
+      active = false;
+      clearTimeout(timeout);
+      setCustomArtwork({ skin: assistant, frames });
+    };
+    const timeout = setTimeout(() => complete(null), 12_000);
     void (async () => {
       const blob = await assistantArtwork(atlas, "orchard", () => active);
-      if (!active) return;
-      const frames = blob ? await preloadPack(blob) : null;
-      if (active) setCustomArtwork({ skin: assistant, frames });
-    })().catch(() => { if (active) setCustomArtwork({ skin: assistant, frames: null }); });
-    return () => { active = false; };
+      if (active) complete(blob ? await preloadPack(blob) : null);
+    })().catch(() => complete(null));
+    return () => {
+      active = false;
+      clearTimeout(timeout);
+    };
   }, [assistant]);
   const careEffect = (action: CareAction) => setCare(previous => ({ action, revision: (previous?.revision ?? 0) + 1 }));
   const customFrames = customArtwork?.skin === assistant ? customArtwork.frames : undefined;
   const chosenAssistant = selectedAssistant === "custom" && assistant && customFrames !== null ? assistant : cloneAssistant;
+  const assistantLoading = chosenAssistant === cloneAssistant
+    ? cloneFrames === undefined
+    : Boolean(assistant?.atlasBytes) && customFrames === undefined;
   const name = petName(reward);
   const foodBalance = reward?.balance ?? 0;
   const canFeed = foodBalance >= 1;
@@ -708,7 +734,7 @@ function FocusPet({ stars, claimed, onSeal, frame, onFrame, reward, assistant, h
       </div>
       <div className="focus-orchard-cast">
         <OrchardAssistant key={chosenAssistant === cloneAssistant ? "clone" : "custom"}
-          skin={chosenAssistant} artwork={chosenAssistant === cloneAssistant ? cloneFrames : customFrames ?? undefined}
+          skin={chosenAssistant} artwork={(chosenAssistant === cloneAssistant ? cloneFrames : customFrames) ?? undefined}
           reaction={care} />
         <div className="focus-orchard-fruit" data-play={play}>
           {figure()}
@@ -756,6 +782,7 @@ function FocusPet({ stars, claimed, onSeal, frame, onFrame, reward, assistant, h
       </details>
     </section>
   </div>;
+  if (assistantLoading) return <OrchardLoading />;
   return <div className="focus-pet">
     {reveal === CALIX_TIER && createPortal(<CalixEnding onClose={() => setReveal(null)} />, document.body)}
     {reveal === SOYO_TIER && createPortal(<SoyosanArrival onClose={() => setReveal(null)} />, document.body)}
@@ -1411,22 +1438,21 @@ export function OrchardPage() {
     }
   }
 
-  const loading = (!rewards && !rewardUnavailable) || achievements === undefined || assistant === undefined;
+  if ((!rewards && !rewardUnavailable) || achievements === undefined || assistant === undefined) return <OrchardLoading />;
   return <section className="learning-page orchard-page">
     <PageHeading title={t("별빛 과수원")} />
     <div className="orchard-overview">
-      <section className="glass focus-pet-panel orchard-stage" aria-busy={loading || undefined}>
-        {loading ? <div className="focus-game-field orchard-loading" role="status">{t("불러오는 중")}</div>
-        : <FocusPet stars={stars} claimed={claimed} onSeal={equipSeal} frame={frame}
+      <section className="glass focus-pet-panel orchard-stage">
+        <FocusPet stars={stars} claimed={claimed} onSeal={equipSeal} frame={frame}
           onFrame={value => { setFrame(value); saveFocusInventory("frame", value); }} reward={rewards} assistant={assistant ?? null} hyper={hyper} sceneryDays={sceneryDays} hyperDays={hyperDays} oathRank={oath?.rank}
           orchard={orchard} scene={scenery?.id}
           onOrchard={value => { setOrchard(value); saveFocusInventory("orchard", value); }}
           card={card} onCard={value => { setCard(value); saveFocusInventory("card", value); }}
           onWater={() => care("water")} onFeed={count => care("feed", count)} onPet={() => care("pet")}
-          onStretch={() => care("stretch_cheek")} />}
+          onStretch={() => care("stretch_cheek")} />
       </section>
     </div>
-    {!loading && achievements && <section className="glass focus-achievements orchard-rewards">
+    {achievements && <section className="glass focus-achievements orchard-rewards">
         <h2><Trophy size={17} aria-hidden="true" />{t("해금 진행")}</h2>
         <div className="study-progress-stack">
           <StudyProgress label={t("과수원 배경")} value={sceneryDays} target={nextScene?.days ?? 365}
@@ -1435,7 +1461,7 @@ export function OrchardPage() {
             remaining={nextHyper ? t("{0}까지 {1}일 남음", [nextHyper.name, nextHyper.days - hyperDays]) : t("모두 해금")} />
         </div>
     </section>}
-    {!loading && oath && <section className="glass focus-achievements orchard-oath">
+    {oath && <section className="glass focus-achievements orchard-oath">
       <header className="orchard-oath-header">
         <h2><Trophy size={17} aria-hidden="true" />{t("성배의 두 번째 서약")}</h2>
         {oath.rank === 3 && <button type="button" onClick={() => setOathEnding(true)}>{t("서약 엔딩 보기")}</button>}

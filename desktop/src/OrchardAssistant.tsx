@@ -272,9 +272,16 @@ export async function assistantArtwork(size: number, asset: "orchard" | "arrival
 }
 
 export async function unlockAssistantAsset(artwork: Blob, path: string) {
+  return decryptAssistantAsset(await assistantAssetKey(artwork), path);
+}
+
+async function assistantAssetKey(artwork: Blob) {
   const hash = await crypto.subtle.digest("SHA-256", await artwork.arrayBuffer());
-  const key = await crypto.subtle.importKey("raw", hash, "AES-GCM", false, ["decrypt"]);
-  const response = await fetch(path);
+  return crypto.subtle.importKey("raw", hash, "AES-GCM", false, ["decrypt"]);
+}
+
+async function decryptAssistantAsset(key: CryptoKey, path: string) {
+  const response = await fetch(path, { signal: AbortSignal.timeout(10_000) });
   if (!response.ok) throw new Error("Assistant asset unavailable");
   const bytes = new Uint8Array(await response.arrayBuffer());
   const image = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.slice(0, 12) }, key, bytes.slice(12));
@@ -293,18 +300,27 @@ async function decode(source: string | Blob) {
 }
 
 let defaults: Promise<AssistantFrames> | undefined;
+let cloneFrames: AssistantFrames | undefined;
+
+export function peekCloneFrames() { return cloneFrames; }
+
 export function preloadClone() {
   return defaults ??= Promise.all([
     Promise.all([decode(cloneAtlas), decode(cloneCare)]),
     decode(cloneCheeks).catch(() => undefined),
   ]).then(([images, cheeks]) => {
     spriteFrame(images[0], 0);
-    return { images, legacy: false, cheeks };
+    cloneFrames = { images, legacy: false, cheeks };
+    return cloneFrames;
+  }).catch(error => {
+    defaults = undefined;
+    throw error;
   });
 }
 
 export async function preloadPack(original: Blob): Promise<AssistantFrames> {
-  const load = async (path: string) => decode(await unlockAssistantAsset(original, path));
+  const key = assistantAssetKey(original);
+  const load = async (path: string) => decode(await decryptAssistantAsset(await key, path));
   const cheeks = load(cheeksPack).catch(() => undefined);
   const idleArt = load(idlePack).catch(() => undefined);
   try {
@@ -448,7 +464,7 @@ export function OrchardAssistant({ skin, artwork, reaction }: {
       const frame = spriteFrame(image, cell, artwork.legacy);
       ctx.drawImage(image, frame.sourceX, frame.sourceY, frame.sourceWidth, frame.sourceHeight,
         frame.x, frame.y, frame.width, frame.height);
-    } else if (!skin.atlasBytes && !clone) {
+    } else if (!skin.atlasBytes) {
       ctx.save();
       ctx.translate(3, 16);
       ctx.scale(1.61, 1.8);

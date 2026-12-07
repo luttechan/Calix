@@ -1,0 +1,60 @@
+.orchard-loading {
+  position: fixed;
+  inset: 0;
+  z-index: 145;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 46%, var(--accent-soft), var(--bg) 72%);
+  color: var(--ink);
+}
+.orchard-loading-scene {
+  display: grid;
+  justify-items: center;
+  gap: 23px;
+  width: min(90vw, 470px);
+  font-size: 14px;
+  font-weight: 650;
+}
+.orchard-loading-track {
+  --sprite-size: clamp(26px, 9vw, 55px);
+  position: relative;
+  display: grid;
+  justify-items: center;
+  width: 100%;
+}
+.orchard-loading-track::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 3px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--line) 18% 82%, transparent);
+}
+.orchard-loading-parade {
+  display: flex;
+  gap: clamp(0px, 1vw, 9px);
+  animation: orchard-loading-march 2.8s ease-in-out infinite alternate;
+}
+.orchard-loading-parade > span {
+  width: var(--sprite-size);
+  aspect-ratio: 40 / 36;
+  background: url("./assets/orchard-parade.png") 0 var(--row, 0%) / 400% 600% no-repeat;
+  image-rendering: pixelated;
+  animation: orchard-loading-steps .64s steps(4, jump-none) infinite var(--delay, 0ms);
+}
+.orchard-loading-parade > :nth-child(2) { --row: 20%; --delay: -160ms; }
+.orchard-loading-parade > :nth-child(3) { --row: 40%; --delay: -320ms; }
+.orchard-loading-parade > :nth-child(4) { --row: 60%; --delay: -480ms; }
+.orchard-loading-parade > :nth-child(5) { --row: 80%; --delay: -240ms; }
+.orchard-loading-parade > :nth-child(6) { --row: 100%; --delay: -400ms; }
+@keyframes orchard-loading-march {
+  from { transform: translateX(clamp(-25px, -4vw, -7px)); }
+  to { transform: translateX(clamp(7px, 4vw, 25px)); }
+}
+@keyframes orchard-loading-steps { to { background-position-x: 100%; } }
+:root[data-reduce-motion] .orchard-loading-parade,
+:root[data-reduce-motion] .orchard-loading-parade > span { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .orchard-loading-parade,
+  .orchard-loading-parade > span { animation: none; }
+}
