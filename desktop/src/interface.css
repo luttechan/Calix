@@ -876,6 +876,9 @@ body:has(.auth-shell),
   position: absolute; top: 0; right: 0; padding: 2px; width: 16px; height: 16px;
   border: 1px solid #69d9a5; border-radius: 6px; color: #a3f5c8; background: #174637;
 }
+.master-kit-connected[data-retrying="true"] > svg {
+  border-color: #e2b56f; color: #ffe0a5; background: #503715;
+}
 .app-shell .topbar .top-actions .workspace-action-hint > .icon-button { border-color: transparent; color: var(--muted); }
 .app-shell .topbar .top-actions .workspace-action-hint > .icon-button:hover { color: var(--ink); }
 .app-shell .topbar .top-actions .workspace-action-hint > .workspace-account[data-connected="true"] { color: var(--accent); }

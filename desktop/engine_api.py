@@ -459,7 +459,8 @@ class EngineAPI:
                     set_badge_override(self.store, {"badge": "calix-developer", "state": "grant"})
                 return {"enabled": True}
             if method == "focus.admin.status":
-                return {"enabled": self.focus_admin.enabled()}
+                connected = self.focus_admin.enabled()
+                return {"enabled": connected, "issue": self.focus_admin.link_issue}
             if method == "focus.admin.disable":
                 self.focus_admin.disable()
                 return {"enabled": False}

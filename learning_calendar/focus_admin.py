@@ -103,6 +103,7 @@ class FocusAdmin:
         self.ticket = None
         self.session = None
         self.last_verified = None
+        self.link_issue = None
         self.request_ids = deque(maxlen=128)
 
     def _valid(self, ticket, *, session=None, verify_file=False):
@@ -192,10 +193,11 @@ class FocusAdmin:
             if identifier is not None:
                 self._reply(request.with_suffix(".qa-response"), identifier, response)
 
-    def disable(self):
+    def disable(self, reason=None):
         self.ticket = None
         self.session = None
         self.last_verified = None
+        self.link_issue = reason
 
     def enable(self):
         self.disable()
@@ -214,11 +216,14 @@ class FocusAdmin:
             session = self._valid(self.ticket, session=self.session, verify_file=verify_file)
         except _PulseDelayed:
             if self.last_verified is not None and monotonic() - self.last_verified <= PULSE_RETRY_WINDOW:
+                self.link_issue = "pulse-delay"
                 return True, None
-            session = None
-        if session is None:
-            self.disable()
+            self.disable("pulse-timeout")
             return False, None
+        if session is None:
+            self.disable("session-ended")
+            return False, None
+        self.link_issue = None
         self.last_verified = monotonic()
         return True, session
 
@@ -227,15 +232,22 @@ class FocusAdmin:
         return connected
 
     def poll(self, focus, enabled):
-        if not enabled or self.ticket is None:
+        if not enabled:
             self.disable()
-            return {"enabled": False, "changed": False}
+        if self.ticket is None:
+            result = {"enabled": False, "changed": False}
+            if self.link_issue:
+                result["issue"] = self.link_issue
+            return result
         ticket = self.ticket
         request = ticket.with_suffix(".request")
         pending = request.is_file()
         connected, session = self._check_link(verify_file=pending)
         if session is None or not pending:
-            return {"enabled": connected, "changed": False}
+            result = {"enabled": connected, "changed": False}
+            if self.link_issue:
+                result["issue"] = self.link_issue
+            return result
 
         identifier = None
         response = {}

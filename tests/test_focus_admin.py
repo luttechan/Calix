@@ -198,7 +198,7 @@ def test_live_kit_recovers_delayed_heartbeat_without_using_it_to_authorize_reque
     master_protocol.write_signed(request, {"kind": "request", "pid": 17, "id": "f" * 32,
                                             "time": now, "action": "status", "value": None}, key)
     assert admin.enabled()
-    assert admin.poll(None, True) == {"enabled": True, "changed": False}
+    assert admin.poll(None, True) == {"enabled": True, "changed": False, "issue": "pulse-delay"}
     assert request.exists()
     pulse()
     response = admin._request(request, ticket, admin._check_link(verify_file=True)[1].public_key)
