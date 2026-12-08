@@ -457,7 +457,8 @@ class EngineAPI:
 
                 if "calix-developer" not in read_badge_overrides(self.store):
                     set_badge_override(self.store, {"badge": "calix-developer", "state": "grant"})
-            if method in ("focus.admin.status", "focus.admin.enable"):
+                return {"enabled": True}
+            if method == "focus.admin.status":
                 return {"enabled": self.focus_admin.enabled()}
             if method == "focus.admin.disable":
                 self.focus_admin.disable()
@@ -978,6 +979,8 @@ class EngineAPI:
             )
             write_settings(self.settings_path, settings)
             self.settings.update(settings)
+            if not developer_mode:
+                self.focus_admin.disable()
             return True
         if method == "holiday.save":
             self.holidays.save(p["date"], p["name"], p.get("enabled", True))

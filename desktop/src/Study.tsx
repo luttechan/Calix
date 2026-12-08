@@ -1150,40 +1150,6 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
   const session = state?.session_id;
   const rewardInterval = Math.floor((state?.elapsed ?? 0) / 60);
   useEffect(() => {
-    let generation = 0;
-    let timer: ReturnType<typeof setTimeout>;
-    const stop = () => {
-      generation++;
-      clearTimeout(timer);
-    };
-    const poll = async (current: number) => {
-      try {
-        const result = await rpc<{ enabled: boolean; changed: boolean }>("focus.admin.poll");
-        if (current !== generation) return;
-        if (result.changed) window.dispatchEvent(new Event("calix:focus-rewards-changed"));
-        if (result.enabled) {
-          timer = setTimeout(() => void poll(current), 500);
-        } else {
-          window.dispatchEvent(new Event("calix:tester-disconnected"));
-        }
-      } catch {
-        if (current === generation) timer = setTimeout(() => void poll(current), 1000);
-      }
-    };
-    const start = () => {
-      clearTimeout(timer);
-      void poll(++generation);
-    };
-    window.addEventListener("calix:tester-connected", start);
-    window.addEventListener("calix:tester-disconnected", stop);
-    start();
-    return () => {
-      stop();
-      window.removeEventListener("calix:tester-connected", start);
-      window.removeEventListener("calix:tester-disconnected", stop);
-    };
-  }, []);
-  useEffect(() => {
     if (!session) return;
     let alive = true;
     void refreshRewards(() => alive).catch(() => {});

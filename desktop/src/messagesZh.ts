@@ -22,6 +22,7 @@ export const messagesZh: Readonly<Record<string, readonly [string, string]>> = {
   "연결": ["连接", "連線"],
   "연결 끊기": ["断开连接", "中斷連線"],
   "Master Kit 연결": ["Master Kit 连接", "Master Kit 連線"],
+  "Dev Kit 연결됨": ["Dev Kit 已连接", "Dev Kit 已連線"],
   "연결됨. Kit에서 배지와 성장 수치를 조정하세요.": ["已连接。请在 Kit 中调整徽章和成长数值。", "已連線。請在 Kit 中調整徽章和成長數值。"],
   "Calix Master Developer Kit에서 연결 대기를 켜세요.": ["请在 Calix Master Developer Kit 中开启等待连接。", "請在 Calix Master Developer Kit 中開啟等待連線。"],
   "집중 종료": ["专注结束", "專注結束"],

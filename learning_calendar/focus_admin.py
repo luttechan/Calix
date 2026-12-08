@@ -14,7 +14,14 @@ from .qa_badge import has_qa_badge, set_local_qa
 from .secure_session import _protect
 
 APPROVED_KIT_SHA256 = "200e0488a0c4acdf1469361b1cea55076914d5ce3f912856b6d321e9ea110137"
+APPROVED_KIT_103_SHA256 = "b21fc2255fb762487bf6cbaf8352fd101ef94cb4d594d4c5ec98fc0a088ed724"
+PULSE_TTL = 6
+PULSE_RETRY_WINDOW = 18
 _ID = re.compile(r"[0-9a-f]{32}")
+
+
+class _PulseDelayed(Exception):
+    """The verified process is alive but its current heartbeat is unavailable."""
 
 
 def _process_identity(pid):
@@ -95,6 +102,7 @@ class FocusAdmin:
         self.folder = Path(folder)
         self.ticket = None
         self.session = None
+        self.last_verified = None
         self.request_ids = deque(maxlen=128)
 
     def _valid(self, ticket, *, session=None, verify_file=False):
@@ -111,15 +119,26 @@ class FocusAdmin:
                 return None
             if verify_file or session is None:
                 with image.open("rb") as executable:
-                    if file_digest(executable, "sha256").hexdigest() != APPROVED_KIT_SHA256:
+                    allowed = (APPROVED_KIT_SHA256, APPROVED_KIT_103_SHA256)
+                    if file_digest(executable, "sha256").hexdigest() not in allowed:
                         return None
             # Read the server identity once for this Windows process lifetime.
             public_key = session.public_key if session is not None else _host_identity(pid)
             if public_key is None:
                 return None
-            record = read_signed(ticket, "pulse", public_key)
-            if record["pid"] == pid and 0 <= time() - record["time"] <= 6 and image == Path(record["exe"]):
+            try:
+                record = read_signed(ticket, "pulse", public_key)
+            except PermissionError as error:
+                if session is not None and getattr(error, "winerror", None) in (5, 32, 33):
+                    raise _PulseDelayed from error
+                raise
+            if record["pid"] != pid or image != Path(record["exe"]):
+                return None
+            age = time() - record["time"]
+            if 0 <= age <= PULSE_TTL:
                 return _KitSession(*identity, public_key)
+            if session is not None and age > PULSE_TTL:
+                raise _PulseDelayed
         except (KeyError, OSError, RuntimeError, TypeError, ValueError):
             pass
         return None
@@ -127,8 +146,12 @@ class FocusAdmin:
     def _request(self, request, ticket, public_key):
         try:
             record = read_signed(request, "request", public_key)
-        finally:
+        except PermissionError:
+            return None
+        except (OSError, ValueError, RuntimeError):
             request.unlink(missing_ok=True)
+            raise
+        request.unlink(missing_ok=True)
         if record["pid"] != int(ticket.stem.removeprefix(PREFIX)) or not 0 <= time() - record["time"] <= REQUEST_TTL:
             return None
         candidate = record["id"]
@@ -146,7 +169,10 @@ class FocusAdmin:
     def poll_qa(self):
         for request in self.folder.glob(f"{PREFIX}*.qa-request"):
             ticket = request.with_suffix(".dpapi")
-            session = self._valid(ticket, session=self.session if ticket == self.ticket else None, verify_file=True)
+            try:
+                session = self._valid(ticket, session=self.session if ticket == self.ticket else None, verify_file=True)
+            except _PulseDelayed:
+                continue
             if session is None:
                 continue
             identifier = None
@@ -169,6 +195,7 @@ class FocusAdmin:
     def disable(self):
         self.ticket = None
         self.session = None
+        self.last_verified = None
 
     def enable(self):
         self.disable()
@@ -176,14 +203,28 @@ class FocusAdmin:
             session = self._valid(ticket)
             if session is not None:
                 self.ticket, self.session = ticket, session
+                self.last_verified = monotonic()
                 return
         raise ValueError("Calix Master Developer Kit에서 연결 대기를 켜세요.")
 
+    def _check_link(self, *, verify_file=False):
+        if self.ticket is None:
+            return False, None
+        try:
+            session = self._valid(self.ticket, session=self.session, verify_file=verify_file)
+        except _PulseDelayed:
+            if self.last_verified is not None and monotonic() - self.last_verified <= PULSE_RETRY_WINDOW:
+                return True, None
+            session = None
+        if session is None:
+            self.disable()
+            return False, None
+        self.last_verified = monotonic()
+        return True, session
+
     def enabled(self):
-        if self.ticket is not None and self._valid(self.ticket, session=self.session):
-            return True
-        self.disable()
-        return False
+        connected, _ = self._check_link()
+        return connected
 
     def poll(self, focus, enabled):
         if not enabled or self.ticket is None:
@@ -192,12 +233,9 @@ class FocusAdmin:
         ticket = self.ticket
         request = ticket.with_suffix(".request")
         pending = request.is_file()
-        session = self._valid(ticket, session=self.session, verify_file=pending)
-        if session is None:
-            self.disable()
-            return {"enabled": False, "changed": False}
-        if not pending:
-            return {"enabled": True, "changed": False}
+        connected, session = self._check_link(verify_file=pending)
+        if session is None or not pending:
+            return {"enabled": connected, "changed": False}
 
         identifier = None
         response = {}

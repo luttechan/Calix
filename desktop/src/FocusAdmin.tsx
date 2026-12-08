@@ -5,6 +5,48 @@ import { rpc } from "./bridge";
 import { DeveloperRow, DeveloperSection } from "./DeveloperSection";
 import { t, useLanguage } from "./i18n";
 
+export function useMasterKitConnection(allowed: boolean) {
+  const [connected, setConnected] = useState(false);
+  useEffect(() => {
+    if (!allowed) { setConnected(false); return; }
+    let generation = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    const stop = () => {
+      generation++;
+      clearTimeout(timer);
+    };
+    const disconnected = () => { stop(); setConnected(false); };
+    const poll = async (current: number) => {
+      try {
+        const result = await rpc<{ enabled: boolean; changed: boolean }>("focus.admin.poll", {}, 5000);
+        if (current !== generation) return;
+        if (result.changed) window.dispatchEvent(new Event("calix:focus-rewards-changed"));
+        if (result.enabled) {
+          setConnected(true);
+          timer = setTimeout(() => void poll(current), 500);
+        } else {
+          window.dispatchEvent(new Event("calix:tester-disconnected"));
+        }
+      } catch {
+        if (current === generation) timer = setTimeout(() => void poll(current), 1000);
+      }
+    };
+    const start = () => {
+      clearTimeout(timer);
+      void poll(++generation);
+    };
+    window.addEventListener("calix:tester-connected", start);
+    window.addEventListener("calix:tester-disconnected", disconnected);
+    start();
+    return () => {
+      stop();
+      window.removeEventListener("calix:tester-connected", start);
+      window.removeEventListener("calix:tester-disconnected", disconnected);
+    };
+  }, [allowed]);
+  return allowed && connected;
+}
+
 export function FocusAdmin() {
   useLanguage();
   const [enabled, setEnabled] = useState(false);

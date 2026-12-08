@@ -56,6 +56,7 @@ import {
   Eye,
   EyeOff,
   Undo2,
+  Radio,
 } from "lucide-react";
 import { getVersion } from "@tauri-apps/api/app";
 import { matchesEventFilter, type EventFilter } from "./eventFilters";
@@ -103,6 +104,7 @@ import { ChecklistPage, TimetablePage, SettingsPage } from "./Workspaces";
 import type { TimetableViewState } from "./Timetable";
 import { MainSemesterControl } from "./SemesterSettings";
 import { DeveloperConsole } from "./DeveloperConsole";
+import { useMasterKitConnection } from "./FocusAdmin";
 import { HomeProfilePhoto, MyPage, Onboarding } from "./Profile";
 import { formatFullDate } from "./dateEra";
 import { finishStartup } from "./startup";
@@ -465,6 +467,7 @@ export function App() {
   const [diaryMigrationDismissed, setDiaryMigrationDismissed] = useState(false);
   const [stateGeneration, setStateGeneration] = useState(0);
   const [qaTester, setQaTester] = useState(false);
+  const masterKitConnected = useMasterKitConnection(Boolean(data?.preferences.developer_mode) && !data?.security?.locked);
   const lastQaNotice = useRef("");
   const timetableView = useRef<TimetableViewState | null>(null);
   const [autosaves] = useState(() => new Set<() => Promise<void>>());
@@ -1139,6 +1142,11 @@ export function App() {
               <Plus size={17} aria-hidden="true" /><span>{t("일정 추가")}</span>
             </button>
             {data && <OrchardContentShortcut><OrchardShortcut onOpen={() => void navigate("orchard")} /></OrchardContentShortcut>}
+            {masterKitConnected && <span className="master-kit-connected focus-tooltip" data-tooltip={t("Dev Kit 연결됨")}
+              role="status" aria-label={t("Dev Kit 연결됨")}>
+              <img src="/assets/icons/calix.svg" width="22" height="22" alt="" />
+              <Radio size={15} aria-hidden="true" />
+            </span>}
             <WindowControls />
           </div>
         </header>

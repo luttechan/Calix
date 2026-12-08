@@ -172,3 +172,49 @@ def test_kit_packet_retries_when_a_reader_blocks_heartbeat_replacement(tmp_path,
     assert len(waits) == 1
     assert path.read_bytes() == b"next"
     assert list(tmp_path.iterdir()) == [path]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Uses Windows DPAPI")
+def test_live_kit_recovers_delayed_heartbeat_without_using_it_to_authorize_requests(tmp_path, monkeypatch):
+    key = Ed25519PrivateKey.generate()
+    executable = tmp_path / "kit.exe"
+    executable.write_bytes(b"approved-kit")
+    monkeypatch.setattr(focus_admin, "APPROVED_KIT_SHA256", sha256(executable.read_bytes()).hexdigest())
+    monkeypatch.setattr(focus_admin, "_host_identity", lambda pid: key.public_key().public_bytes_raw())
+    monkeypatch.setattr(focus_admin, "_process_identity", lambda pid: (executable, (1, 0)))
+    now = 100.0
+    monkeypatch.setattr(focus_admin, "time", lambda: now)
+    monkeypatch.setattr(focus_admin, "monotonic", lambda: now)
+    admin = focus_admin.FocusAdmin(tmp_path)
+    ticket = tmp_path / f"{master_protocol.PREFIX}17.dpapi"
+    request = ticket.with_suffix(".request")
+
+    def pulse():
+        master_protocol.write_signed(ticket, {"kind": "pulse", "pid": 17, "exe": str(executable), "time": now}, key)
+
+    pulse()
+    admin.enable()
+    now += 7
+    master_protocol.write_signed(request, {"kind": "request", "pid": 17, "id": "f" * 32,
+                                            "time": now, "action": "status", "value": None}, key)
+    assert admin.enabled()
+    assert admin.poll(None, True) == {"enabled": True, "changed": False}
+    assert request.exists()
+    pulse()
+    response = admin._request(request, ticket, admin._check_link(verify_file=True)[1].public_key)
+    assert response["action"] == "status" and admin.enabled()
+
+    read_signed = focus_admin.read_signed
+    sharing_error = PermissionError("The heartbeat is temporarily locked")
+    sharing_error.winerror = 32
+    with monkeypatch.context() as reader:
+        def blocked(path, kind, key):
+            if kind == "pulse":
+                raise sharing_error
+            return read_signed(path, kind, key)
+
+        reader.setattr(focus_admin, "read_signed", blocked)
+        assert admin.enabled()
+    assert admin.enabled()
+    now += focus_admin.PULSE_RETRY_WINDOW + 1
+    assert not admin.enabled()

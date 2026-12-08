@@ -22,6 +22,7 @@ export const messages: Readonly<Record<string, readonly [string, string]>> = {
   "연결": ["Connect", "接続"],
   "연결 끊기": ["Disconnect", "切断"],
   "Master Kit 연결": ["Master Kit connection", "Master Kit 接続"],
+  "Dev Kit 연결됨": ["Dev Kit connected", "Dev Kit 接続済み"],
   "연결됨. Kit에서 배지와 성장 수치를 조정하세요.": ["Connected. Adjust badges and growth in the Kit.", "接続済み。バッジと成長値は Kit で調整できます。"],
   "Calix Master Developer Kit에서 연결 대기를 켜세요.": ["Enable connection mode in Calix Master Developer Kit.", "Calix Master Developer Kit で接続待機をオンにしてください。"],
   "집중 종료": ["Focus complete", "集中終了"],
