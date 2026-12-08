@@ -630,13 +630,13 @@ export function SettingsPage() {
           <section className="glass settings-panel menu-settings">
             <div className="settings-heading"><SlidersHorizontal aria-hidden="true" /><h2>{t("출결")}</h2></div>
             {([
-              ["attendance_visible", "메뉴 표시", "사이드바에 출결 메뉴를 표시합니다."],
+              ["attendance_visible", "메뉴 표시", ""],
               ["attendance_sync", "출결 동기화", "다음 동기화부터 출결 기록을 가져옵니다."],
             ] as const).map(([key, label, description]) => (
               <label className="menu-option" key={key}>
                 <span>
                   <strong>{t(label)}</strong>
-                  <small>{t(description)}</small>
+                  {description && <small>{t(description)}</small>}
                 </span>
                 <input
                   type="checkbox"

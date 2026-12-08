@@ -64,7 +64,7 @@ export function PlanningPanel({ now }: { now: Date }) {
         )}
       </article>
       <article className="overview-card">
-        <h2>{t("마감 밀집 경고")}</h2>
+        <h2>{t("마감이 겹치는 날")}</h2>
         {crowded.length ? (
           crowded.map(([day, items]) => (
             <details key={day}>

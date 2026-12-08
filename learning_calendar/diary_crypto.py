@@ -159,7 +159,7 @@ class Vault:
             size=struct.unpack('>I',plain[:4])[0]
             if size>len(plain)-4:raise ValueError()
             return validate_entry(json.loads(plain[4:4+size]))
-        except (InvalidTag,ValueError,TypeError,UnicodeError,struct.error):raise VaultError('일기 내용을 확인하지 못했습니다. 암호화 데이터가 손상되었을 수 있습니다.') from None
+        except (InvalidTag,ValueError,TypeError,UnicodeError,struct.error):raise VaultError('일기 복호화 실패') from None
     def summaries(self):
         self._cipher();result=[]
         for (key,) in self.db.execute('SELECT id FROM entries'):

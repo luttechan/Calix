@@ -2,11 +2,11 @@
 
 <p align="center">부산외국어대학교 Canvas 일정 관리</p>
 
-<p align="center"><a href="https://github.com/luttechan/Calix/releases/tag/v1.9.1"><strong>Windows 다운로드</strong></a>　<a href="https://luttechan.github.io/calix/guide/">사용 설명서</a>　<a href="https://luttechan.github.io/calix/">공식 사이트</a></p>
+<p align="center"><a href="https://github.com/luttechan/Calix/releases/latest"><strong>Windows 다운로드</strong></a>　<a href="https://luttechan.github.io/calix/guide/">사용 설명서</a>　<a href="https://luttechan.github.io/calix/">공식 사이트</a></p>
 
-<p align="center">Windows 10 / 11 x64　|　1.9.1</p>
+<p align="center">Windows 10 / 11 x64</p>
 
-<p align="center"><img src="docs/images/calendar.webp" alt="Calix 달력 화면. 예시 일정이 과제와 영상 색상으로 구분되어 있습니다." width="1040"></p>
+<p align="center"><img src="docs/images/calendar.webp" alt="과제와 영상 일정이 표시된 Calix 달력" width="1040"></p>
 
 ## 주요 기능
 
@@ -22,7 +22,7 @@
 <details>
 <summary>소스 실행</summary>
 
-Python 3.14.10, Node.js 24, pnpm 11, Rust, Windows C++ 빌드 도구가 필요합니다.
+빌드 도구 · Python 3.14.10, Node.js 24, pnpm 11, Rust, Windows C++
 
 ```powershell
 pymanager install --update 3.14.10
@@ -32,7 +32,7 @@ npm install -g pnpm@11.25.0
 .venv\Scripts\python main.py
 ```
 
-React 미리보기는 `.venv\Scripts\python main.py --preview`로 실행합니다.
+React 미리보기 · `.venv\Scripts\python main.py --preview`
 
 </details>
 
