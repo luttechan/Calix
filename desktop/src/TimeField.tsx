@@ -77,7 +77,7 @@ export function TimeField({
             const text = event.target.value.slice(0, 24);
             setDraft(text);
             const next = readTime(text, value);
-            event.target.setCustomValidity(next ? "" : t("09:30처럼 시간을 입력하세요."));
+            event.target.setCustomValidity(next ? "" : t("시간을 확인하세요."));
             if (next) onChange(next);
           }}
           onBlur={(event) => {

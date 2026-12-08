@@ -343,7 +343,7 @@ export function ResetSettings() {
           <div className="reset-warning">
             <Trash2 size={30} />
             <strong>{t("초기화 후 복구할 수 없습니다.")}</strong>
-            <p>{t("모든 계정의 앱 데이터와 로그인 정보를 지웁니다. 내보낸 백업은 남습니다.")}</p>
+            <p>{t("모든 계정의 앱 자료와 로그인 정보가 삭제됩니다. 별도로 내보낸 백업 파일은 유지됩니다.")}{" "}</p>
           </div>
           <label className="reset-confirm">
             <input
