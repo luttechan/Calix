@@ -3510,6 +3510,16 @@ label textarea {
 .credit-thanks {
   margin: 18px 0 24px;
 }
+.credit-notices { font-size: .9rem; }
+.credit-notices h3:not(:first-child) { margin-top: 20px; }
+.credit-licenses { display: grid; gap: 5px; margin-top: 8px; }
+.credit-licenses details { padding: 8px 10px; border-radius: 7px; border: 1px solid var(--line); }
+.credit-licenses summary { cursor: pointer; }
+.credit-licenses summary small { margin-left: 10px; color: var(--muted); }
+.credit-licenses pre {
+  max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+  font: .75rem/1.5 monospace; color: var(--muted); margin: 10px 0 2px;
+}
 .credit-thanks h3 {
   margin: 0 0 8px;
   padding-inline: 2px;

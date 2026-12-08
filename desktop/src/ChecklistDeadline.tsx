@@ -85,6 +85,7 @@ export function DateField({
   disabled?: boolean;
   onChange?: (value: string) => void;
 }) {
+  useLanguage();
   const [open, setOpen] = useState(false);
   const [stored, setStored] = useState(defaultValue);
   const selected = value ?? stored;
@@ -93,8 +94,8 @@ export function DateField({
     ? selected.slice(0, 10).split("-").map(Number).join(". ") +
       (withTime ? ` ${selected.slice(11, 16)}` : "")
     : withTime
-      ? "기한 없음"
-      : "날짜 선택";
+      ? t("기한 없음")
+      : t("날짜 선택");
   return (
     <>
       {name && <input type="hidden" name={name} value={selected} />}

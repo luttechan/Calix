@@ -1,16 +1,48 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod reminder;
 mod focus_widget;
+mod external_media;
 use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{TrayIconBuilder, TrayIconEvent, MouseButton, MouseButtonState};
 mod auth;
 mod campus;
+mod orchard;
 #[cfg(windows)]
 mod taskbar;
 
 #[derive(Default)]
 pub struct DeveloperState(pub std::sync::atomic::AtomicBool);
+
+#[tauri::command]
+fn focus_sound_asset(app: tauri::AppHandle, webview: tauri::Webview, path: String) -> Result<tauri::ipc::Response, String> {
+    let missing = || "Focus audio asset is unavailable".to_string();
+    if webview.label() != "main" {
+        return Err(missing());
+    }
+    let tracks = ["alpha", "beta", "gamma", "delta", "theta", "rain", "fireplace",
+                  "city", "inside-car", "airplane", "white-noise"];
+    if let Some(name) = path.strip_prefix("/assets/") {
+        if let Some(stem) = name.strip_suffix(".ogg") {
+            if stem.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+                && tracks.iter().any(|track| stem.strip_prefix(*track).is_some_and(|suffix| suffix.starts_with('-')))
+            {
+                return app.asset_resolver().get(path)
+                    .map(|asset| tauri::ipc::Response::new(asset.bytes))
+                    .ok_or_else(missing);
+            }
+        }
+    }
+    #[cfg(debug_assertions)]
+    if let Some(stem) = path.strip_prefix("/src/assets/focus-audio/").and_then(|name| name.strip_suffix(".ogg")) {
+        if tracks.contains(&stem) {
+            let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/assets/focus-audio");
+            return std::fs::read(folder.join(format!("{stem}.ogg"))).map(tauri::ipc::Response::new)
+                .map_err(|_| missing());
+        }
+    }
+    Err(missing())
+}
 
 const CONSOLE_WINDOW: &str = "developer-console";
 const DEFAULT_THEME: &str = "aurora";
@@ -270,6 +302,7 @@ fn main() {
     if check.is_some() { context.config_mut().app.windows.clear(); }
     let check_mode = check.is_some();
     let builder = tauri::Builder::default()
+        .register_uri_scheme_protocol("orchard", |_, request| orchard::asset(request))
         .manage(campus::CampusState::default())
         .manage(DeveloperState::default())
         .manage(reminder::ReminderState::default())
@@ -277,7 +310,7 @@ fn main() {
         .manage(auth::AuthGate(std::sync::Mutex::new(())))
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![privacy_lock, focus_widget::focus_widget_update, focus_widget::focus_widget_ready, focus_widget::focus_widget_payload, focus_widget::focus_widget_action, reminder::reminder_show, reminder::reminder_payload, reminder::reminder_ready, reminder::reminder_close, reminder::reminder_snooze_today, reminder::reminder_open_event, developer_console, developer_console_publish, developer_console_action, developer_disable, developer_devtools, developer_export, campus::campus_identity, campus::campus_collect, campus::campus_cancel, campus::campus_debug, quit_app, restart_app, app_ready, auth::auth_open, auth::auth_mount, auth::auth_complete, auth::auth_status, auth::auth_reload, auth::auth_logout, auth::backup_file])
+        .invoke_handler(tauri::generate_handler![privacy_lock, focus_sound_asset, external_media::external_media_session, focus_widget::focus_widget_update, focus_widget::focus_widget_ready, focus_widget::focus_widget_payload, focus_widget::focus_widget_action, reminder::reminder_show, reminder::reminder_payload, reminder::reminder_ready, reminder::reminder_close, reminder::reminder_snooze_today, reminder::reminder_open_event, developer_console, developer_console_publish, developer_console_action, developer_disable, developer_devtools, developer_export, campus::campus_identity, campus::campus_collect, campus::campus_cancel, campus::campus_debug, quit_app, restart_app, app_ready, auth::auth_open, auth::auth_mount, auth::auth_complete, auth::auth_status, auth::auth_reload, auth::auth_logout, auth::backup_file])
         .setup(move |app| {
             if let Some(path) = check.clone() {
                 #[cfg(windows)]

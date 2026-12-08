@@ -266,8 +266,16 @@ export function MyPage({ qaTester, onProfile, onStudy, onOrchard }: {
   const [developer, setDeveloper] = useState(false);
   useEffect(() => {
     let active = true;
-    void rpc<boolean>("focus.developer.badge").then(granted => { if (active) setDeveloper(granted); }).catch(() => {});
-    return () => { active = false; };
+    let request = 0;
+    const load = () => {
+      const current = ++request;
+      void rpc<boolean>("focus.developer.badge").then(granted => {
+        if (active && current === request) setDeveloper(granted);
+      }).catch(() => {});
+    };
+    load();
+    window.addEventListener("calix:focus-rewards-changed", load);
+    return () => { active = false; window.removeEventListener("calix:focus-rewards-changed", load); };
   }, []);
   const { nickname, department, graduation_year: year, graduation_month: month } = data.preferences;
   const graduation = year && month ? new Intl.DateTimeFormat(locale(), {
@@ -282,10 +290,10 @@ export function MyPage({ qaTester, onProfile, onStudy, onOrchard }: {
           <HomeProfilePhoto />
           <h2>{nickname || t("사용자")}</h2>
         </div>
-        {qaTester && <div className="my-page-qa">
-          <img className="qa-wordmark" src={qaWordmark} alt="Calix QA Tester" />
+        {(qaTester || developer) && <div className="calix-special-badges">
+          {qaTester && <img className="qa-wordmark" src={qaWordmark} alt="Calix QA Tester" />}
+          {developer && <DeveloperBadge />}
         </div>}
-        {developer && <DeveloperBadge />}
         <dl className="my-page-details">
           {department && <div>
             <dt><School size={16} aria-hidden="true" />{t("학과")}</dt><dd>{department}</dd>
@@ -360,6 +368,7 @@ export function ProfileSettings() {
       setSaving(false);
     }
   };
+  const greetingDisplay = greeting === "{닉네임}님, 오셨군요!" ? t(greeting) : greeting;
   return (
     <>
       <section className="glass settings-panel profile-settings">
@@ -428,14 +437,14 @@ export function ProfileSettings() {
               required
               maxLength={120}
               rows={2}
-              value={greeting}
+              value={greetingDisplay}
               onChange={(event) => setGreeting(event.target.value)}
             />
           </label>
           <p className="muted profile-placeholder">
             {t("{닉네임}")}{" "}{t("은 닉네임으로 바뀝니다.")}{" "}</p>
           <div className="greeting-preview">
-            {greeting.replaceAll("{닉네임}", nickname || "나")}
+            {greetingDisplay.replaceAll("{닉네임}", nickname || t("나"))}
           </div>
           <div className="dialog-actions">
             <span />

@@ -21,6 +21,7 @@ import {
   Link2,
 } from "lucide-react";
 import { Modal, TypeBadge, useCalix } from "./App";
+import { OrchardContentSettings } from "./OrchardContent";
 import { rpc } from "./bridge";
 import { InlineCell } from "./InlineCell";
 import { ChecklistDeadline, DateField } from "./ChecklistDeadline";
@@ -116,7 +117,7 @@ export function ChecklistPage() {
               key={s.id}
               onClick={() => setSection(s.id)}
             >
-              {s.name}
+              {s.id === 1 && s.name === "수업" ? t("수업") : s.name}
               <small>
                 {data.tasks.filter((t) => t.section_id === s.id).length}
               </small>
@@ -538,7 +539,7 @@ export function SettingsPage() {
     ["security", "비밀번호와 잠금", ShieldCheck],
     ["devices", "기기 연동", Link2],
     ["app", "앱 관리", Download],
-    ["dev", "Dev", Terminal],
+    ["dev", "개발자 모드", Terminal],
   ] as const;
   const [category, setCategory] = useState<string>("profile");
   const selectCategory = (id: string) => {
@@ -837,6 +838,7 @@ export function SettingsPage() {
               </option>)}
             </select>
           </div>
+          <OrchardContentSettings onBackup={() => void requestFile("backup")} />
           {[
             ["updates", "업데이트 확인"],
             ["backup", "개인 자료 백업"],

@@ -1,0 +1,14 @@
+.orchard-content-gate { display: grid; justify-items: center; gap: 18px; padding: 32px 20px; }
+.orchard-content-gate .orchard-loading-track { container-type: inline-size; width: min(100%, 392px); }
+.orchard-content-gate .orchard-loading-parade, .orchard-content-gate .orchard-loading-track::before { grid-area: 1 / 1; }
+.orchard-content-status { display: block; margin-top: 4px; color: var(--muted); }
+.orchard-remove { display: grid; gap: 12px; padding: 0 var(--dialog-gutter, 22px) 22px; }
+.orchard-remove > p { margin: 0; color: var(--muted); }
+.orchard-remove label { display: grid; gap: 7px; }
+.orchard-remove-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: 8px; }
+.orchard-remove-fruit {
+  justify-self: center; display: grid; place-items: center;
+  width: 94px; height: 82px; margin-block: 4px;
+}
+.orchard-remove-fruit > .focus-pixel-fruit { width: 86px; }
+.transcendent-tears { display: block; width: 100%; height: 100%; }

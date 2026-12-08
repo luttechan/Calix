@@ -14,6 +14,15 @@ const stagePalettes = [
   ["#222037", "#615767", "#c19b87", "#ffdfb5"],
   ["#171326", "#3d3157", "#847198", "#e6d0ee"],
   ["#171323", "#513b46", "#a97a65", "#ffe1a6"],
+  ["#0c1624", "#293c5c", "#6b9dc6", "#d7f3f6"],
+  ["#141927", "#423d49", "#a28153", "#f4d58d"],
+  ["#0e1d26", "#24495b", "#6d91ad", "#d7cadb"],
+  ["#0b1d2a", "#1d465d", "#468aa4", "#bfe9ea"],
+  ["#231928", "#583c56", "#ab798b", "#ffe0ad"],
+  ["#20182a", "#463a50", "#a37b59", "#f2d5a5"],
+  ["#17152c", "#423559", "#9a7eb4", "#ecdef3"],
+  ["#141124", "#3b2d50", "#835a87", "#efb5a2"],
+  ["#1e192a", "#4e3b50", "#b29173", "#ffe4a9"],
 ] as const;
 
 function paintStage(ctx: CanvasRenderingContext2D, tier: number) {
@@ -208,6 +217,174 @@ function paintStage(ctx: CanvasRenderingContext2D, tier: number) {
       for(const x of [26,281]) pillar(x,23,13,111);
       stairs(122);
       break;
+    case 12: // Lumen Prima, first light in the grotto
+      for (let band = 0; band < 12; band++) {
+        disk(160,69,110-band*7,72-band*4,band%2 ? "#77b7ff0e" : "#6c89e01a");
+      }
+      for (const [top,left,wide,color] of [[5,55,31,"#a788db"],[10,105,25,"#9adafa"],[6,188,32,"#fff5c2"],[9,242,22,"#dca8ee"]] as const) {
+        polygon([[left,top],[left+wide,top+8],[188,125],[132,111]],color+"29");
+        polygon([[left,top],[left+4,top+2],[186,123],[166,115]],color+"62");
+      }
+      polygon([[161,16],[182,45],[177,98],[160,116],[142,95],[140,45]], lit);
+      polygon([[161,16],[161,67],[140,45]], bright);
+      polygon([[161,67],[182,45],[177,98],[160,116]], mid);
+      for (const [x,y] of [[14,130],[58,118],[267,115],[302,133]]) {
+        polygon([[x-20,y],[x-15,y-28],[x,y-44],[x+17,y-24],[x+21,y]], mid);
+        polygon([[x,y-44],[x+17,y-24],[x+21,y],[x+1,y-12]], lit);
+      }
+      stairs(121);
+      for (let i=0;i<45;i++) {
+        const x=12+random()*297, y=27+random()*119;
+        if (Math.abs(x-160)>36) glints(x,y,i%9===0 ? 2 : 1,["#b3d3ff","#fff4bf","#bc9bef"][i%3]+"a0");
+      }
+      break;
+    case 13: // Astrolabium, the old observatory
+      disk(160, 74, 104, 65, "#64639c38");
+      disk(160, 74, 79, 61, mid);
+      disk(160, 74, 75, 57, "#262645");
+      disk(160, 74, 63, 51, "#172239");
+      for (let i=0;i<12;i++) {
+        const a = i*Math.PI/6;
+        glints(160+62*Math.cos(a), 74+52*Math.sin(a), i%3 ? 1 : 3, bright);
+      }
+      for (let i=0;i<380;i++) {
+        const a=i*Math.PI/190;
+        const x=160+97*Math.cos(a);
+        const y=72+25*Math.sin(a);
+        box(x,y+(x-160)*.26,1,1,"#c099cc99");
+        box(x,y-(x-160)*.26,1,1,"#f4d58d99");
+      }
+      polygon([[69,102],[105,91],[221,46],[251,37],[246,42],[224,52],[108,97],[69,105]], lit);
+      for (const x of [51,254]) pillar(x,42,14,96);
+      stairs(126);
+      break;
+    case 14: // Sea of Stars, suspended roots above a luminous sea
+      for(let x=0;x<320;x++) {
+        const arc=37+Math.sin(x/55)*14+Math.sin(x/23)*5;
+        box(x,arc-10,1,21,"#9082cb38");
+        box(x,arc,1,12,"#4bc6bf55");
+        box(x,arc+5,1,2,"#a1defa7a");
+      }
+      box(0,89,320,91,"#162b42");
+      box(0,111,320,69,"#1f3a58");
+      box(0,144,320,36,"#22334f");
+      for(let i=0;i<220;i++){
+        const x=random()*320,y=94+random()*78;
+        box(x,y,2+random()*14,1,i%4===0 ? "#9fdbd18c" : "#628cb968");
+      }
+      for(const [x,y,w] of [[29,38,64],[274,49,70],[224,26,31],[96,22,30]]) {
+        polygon([[x-w/2,y],[x-10,y-6],[x+13,y-7],[x+w/2,y],[x+17,y+4],[x+7,y+14],[x-7,y+8]],"#48557e");
+        box(x-w/2+4,y-1,w-8,2,"#b8b8e0");
+        for(let i=0;i<5;i++) {
+          const tail=11+i*5;
+          for(let j=0;j<tail;j++) box(x+(i-2)*5+Math.sin(j*.25+i)*4,y+3+j,1,1,i%2 ? "#7ee1d0a6" : "#9c8de19a");
+        }
+      }
+      for(const [x,y,z] of [[106,37,3],[182,20,3],[212,63,4],[76,64,2],[153,46,2]]) glints(x,y,z,bright);
+      polygon([[119,115],[143,110],[171,109],[200,116],[184,122],[166,143],[157,149],[146,138],[138,123]],"#253c57");
+      box(142,112,39,2,"#b2ebe763");
+      break;
+    case 15: // Oceanus, a rising tide
+      disk(72,39,18,18,bright);
+      ridge(111,27,63,mid);
+      box(0,105,320,75,mid);
+      for (let i=0;i<115;i++) {
+        const x=random()*320,y=108+random()*72;
+        box(x,y,3+random()*14,1,i%5 ? lit+"77" : bright+"aa");
+      }
+      polygon([[199,105],[216,81],[246,66],[276,62],[300,70],[309,84],[307,96],
+        [292,78],[272,75],[249,84],[233,105]], lit);
+      polygon([[245,66],[275,62],[300,70],[308,82],[292,76],[278,71],[260,73]], bright);
+      for (let i=0;i<4;i++) polygon([[20+i*39,172],[61+i*38,102],[83+i*39,92],[102+i*39,98],[80+i*39,127],[56+i*39,161]],"#6fd7df19");
+      for (let i=0;i<70;i++) {
+        const x=random()*320,y=107+random()*60;
+        box(x,y,2+random()*5,1,["#bcf8f79a","#8dc4fb88","#6dcac280"][i%3]);
+      }
+      break;
+    case 16: // Elysium, the quiet garden
+      disk(241,51,48,43,"#e8a7a83d");
+      disk(241,51,33,31,lit);
+      disk(241,51,24,24,"#ffd2a4");
+      ridge(109,24,41,mid);
+      for(const [x,y,w] of [[22,74,34],[83,52,37],[277,81,34],[314,66,28]]) {
+        disk(x,y,w,5,"#e3abc275");
+        disk(x+8,y+4,w+9,4,"#bb83a04b");
+      }
+      for (const [x,y,z] of [[24,122,1],[61,111,.75],[260,114,.8],[295,128,1.2]]) branches(x,y,z);
+      polygon([[134,108],[183,108],[225,179],[89,179]],mid);
+      box(137,108,47,2,lit);
+      for (const [x,y] of [[34,127],[60,145],[103,131],[235,133],[263,146],[289,122]]) {
+        box(x,y,2,6,lit);
+        disk(x,y-2,10,8,"#ffbf7826");
+        disk(x,y-2,4,3,bright);
+      }
+      for(let i=0;i<5;i++) box(110-i*3,123+i*8,101+i*6,1,"#e4aaad7a");
+      break;
+    case 17: // Chronos, the hourglass hall
+      for (const x of [24,78,229,282]) pillar(x,32,13,101);
+      box(125,19,70,5,lit);
+      box(125,104,70,4,lit);
+      polygon([[134,24],[186,24],[179,45],[166,61],[179,75],[186,104],[134,104],[141,75],[155,61],[141,45]], mid);
+      polygon([[139,31],[181,31],[160,51]], lit);
+      polygon([[160,76],[181,102],[139,102]], bright+"a6");
+      box(159,51,2,26,bright+"9a");
+      for (const [x,y] of [[65,69],[249,72],[28,93],[288,99]]) {
+        disk(x,y,16,14,"#a47b5b62");
+        disk(x,y,10,9,dark);
+        for(let tooth=0;tooth<8;tooth++){
+          const a=tooth*Math.PI/4;
+          box(x+14*Math.cos(a)-2,y+12*Math.sin(a)-1,4,3,lit);
+        }
+      }
+      for (let i=0;i<28;i++) {
+        const x=random()*320;
+        if (Math.abs(x-160)>45) box(x,106+random()*60,1,2,"#ffdb9a76");
+      }
+      stairs(121);
+      break;
+    case 18: // Monad, converging paths
+      for(let i=0;i<5;i++){
+        const n=22+i*12;
+        polygon([[160,16+i*3],[160+n,48+i*5],[160,84+i*8],[160-n,48+i*5]],["#5758872c","#687ec032","#704c9c24"][i%3]);
+      }
+      for (const [x,y] of [[36,70],[95,43],[160,28],[224,43],[284,70]]) {
+        polygon([[x,y],[161,110],[161,115],[x-3,y+4]],lit+"88");
+        glints(x,y,4,bright);
+      }
+      polygon([[160,18],[190,44],[160,73],[130,44]],mid);
+      polygon([[160,24],[182,44],[160,65],[138,44]],lit);
+      polygon([[98,119],[125,107],[195,107],[222,119],[202,132],[118,132]],mid);
+      for (const x of [26,63,118,207,256,297]) {
+        polygon([[x,105],[x+9,110],[x+7,129],[x-4,131],[x-7,116]],"#777fb970");
+        glints(x,115,2,"#d4fff9");
+      }
+      break;
+    case 19: // Apeiron, the rim of the void
+      for(let i=0;i<8;i++) disk(160,70,120-i*7,68-i*4,["#6a449331","#8667b53b","#b479b72b"][i%3]);
+      disk(160,70,55,42,"#100e1e");
+      for (let i=0;i<760;i++) {
+        const a=i*Math.PI/85, radius=59+(i%18)*2.6;
+        const x=160+radius*Math.cos(a);
+        box(x,74+radius*.54*Math.sin(a)-(x-160)*.19,i%7 ? 2 : 4,1,
+          ["#8569c98f","#e8acac86","#8369b0aa","#ffd6ae8f"][i%4]);
+      }
+      for (const [x,y,r] of [[27,34,3],[96,22,2],[257,36,3],[306,65,2],[82,123,3]]) glints(x,y,r,bright);
+      break;
+    case 20: // Absolutum, the empty throne
+      for (let band = 0; band < 9; band++)
+        disk(160,59,95-band*7,56-band*4,["#bb87a930","#ffc87a29","#b6a0e529"][band%3]);
+      for (const [x,y] of [[37,25],[80,44],[235,44],[277,25]]) {
+        pillar(x,y,11,124-y);
+        const a=y+35;
+        polygon([[x-17,a+32],[x+1,a+9],[x+8,a],[x+22,a+21],[x+18,a+30],[x+6,a+36]],"#9f7cd15e");
+        polygon([[x+8,a],[x+22,a+21],[x+9,a+33]],"#ffe3a9a6");
+        glints(x+10,a+5,3,bright);
+      }
+      polygon([[119,96],[119,56],[132,56],[143,31],[160,51],[177,31],[188,56],[201,56],[201,96]],mid);
+      polygon([[133,92],[133,62],[151,62],[160,49],[169,62],[187,62],[187,92]],lit);
+      polygon([[160,55],[166,64],[160,73],[154,64]],bright);
+      stairs(118);
+      break;
   }
 
   const sprite = document.createElement("canvas");
@@ -219,7 +396,8 @@ function paintStage(ctx: CanvasRenderingContext2D, tier: number) {
   disk(160, 121, 42, 5, dark);
   ctx.imageSmoothingEnabled = false;
   const [x, y] = [[127,82], [125,70], [125,60], [126,64], [125,66], [123,67],
-    [125,69], [126,63], [128,70], [125,64], [125,68]][index];
+    [125,69], [126,63], [128,70], [125,64], [125,68], [125,68],
+    [125,68], [125,66], [125,67], [125,68], [125,68], [125,67], [125,66], [125,65], [125,65]][index];
   ctx.drawImage(sprite, x, y, 70, 56);
   // The lower band keeps the title legible above the terrain.
   box(0, 141, 320, 40, dark + "78");

@@ -1,0 +1,222 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Armchair, BookOpen, ChevronLeft, ChevronRight, CircleHelp, Droplets, Heart, Image, Medal, Orbit, Package, Sprout, Star, Target } from "lucide-react";
+import { Modal } from "./App";
+import { rpc } from "./bridge";
+import { focusScenes, hyperRewards, oathScenes } from "./FocusScenery";
+import { growthFrames } from "./FocusInventory";
+import { homeRegions } from "./AssistantHomeMap";
+import { destinationName, type SpaceChart } from "./AssistantSpaceMap";
+import { PixelFruit } from "./PixelFruit";
+import { produce } from "./orchardPets";
+import { orchardBadgeRequirements } from "./OrchardBadges";
+import { useOrchardContent } from "./OrchardContent";
+import { locale, t, useLanguage } from "./i18n";
+import "./orchard-help.css";
+
+type Rules = {
+  growth: number[];
+  care: { feed: number; pet: number; water: number; pets: number; stress: number; penalty: number };
+  goal: { free: number; cost: number };
+  boxMinutes: number;
+  renameTicketChance: number;
+  rarity: Record<"common" | "rare" | "legendary" | "transcendent", number>;
+  room: { rarity: Rules["rarity"]; complete: number; pair: number; set: number; catalogSize: number; catalogBonus: number; limit: number };
+  practice: { daily: [minutes: number, points: number][]; weekly: [days: number, points: number][]; weeklyMinutes: number };
+  hyper: [days: number, hours: number, weeks: number][];
+  regions: Record<string, number>;
+  bondRanks: number[];
+  bondPoints: Record<"greet" | "walk" | "gift" | "study", number>;
+  bondMinutes: number;
+  oath: number[];
+  oathLevel: number;
+  spaceLevel: number;
+  spaceChapters: SpaceChart["chapters"];
+};
+
+type Row = { name: ReactNode; value: ReactNode; key?: string; tint?: string };
+
+function bonusTotals(steps: [number, number][], label: string) {
+  let total = 0;
+  return steps.map(([threshold, points]) => {
+    total += points;
+    return t(label, [threshold, total]);
+  }).join(" / ");
+}
+
+function RulesTable({ title, icon, rows, columns = ["항목", "기준"] }: {
+  title: string; icon: ReactNode; rows: Row[]; columns?: [string, string];
+}) {
+  return <table className="orchard-rule-table">
+    <caption>{icon}{title}</caption>
+    <thead><tr>{columns.map(label => <th key={label} scope="col">{t(label)}</th>)}</tr></thead>
+    <tbody>{rows.map(({ name, value, key, tint }, index) =>
+      <tr key={key ?? index}><th scope="row">{tint && <i style={{ backgroundColor: tint }} aria-hidden="true" />}{name}</th><td>{value}</td></tr>)}</tbody>
+  </table>;
+}
+
+const topics = [
+  { name: "성장과 돌봄", icon: Sprout },
+  { name: "성장 단계", icon: Star },
+  { name: "소꿉집", icon: Armchair },
+  { name: "소꿉 도감", icon: BookOpen },
+  { name: "별의 항로", icon: Orbit },
+  { name: "해금 보상", icon: Image },
+  { name: "업적", icon: Medal },
+] as const;
+
+function OrchardHelp({ earnedTier, onClose }: { earnedTier: number; onClose: () => void }) {
+  const language = useLanguage();
+  const [rules, setRules] = useState<Rules>();
+  const [failed, setFailed] = useState(false);
+  const [page, setPage] = useState(0);
+  const viewport = useRef<HTMLDivElement>(null);
+  const pack = useOrchardContent();
+  useEffect(() => {
+    let live = true;
+    void rpc<Rules>("focus.guide").then(value => { if (live) setRules(value); })
+      .catch(() => { if (live) setFailed(true); });
+    return () => { live = false; };
+  }, []);
+  const number = new Intl.NumberFormat(locale(), { maximumFractionDigits: 2 });
+  const format = (value: number) => number.format(value);
+  const growthRows = rules?.growth.map((threshold, tier) => ({
+    key: String(tier), name: <span className="orchard-guide-pet">
+      {(tier < 20 || pack?.installed) && <PixelFruit tier={tier} grape={false} name="" fire={false} />}
+      <span>Lv. {tier + 1} {t(produce[tier])}</span>
+    </span>, value: format(threshold),
+  }));
+  const rarity = [
+    { id: "common", name: "새싹", tint: "#6aab83" }, { id: "rare", name: "꽃봉오리", tint: "#d884a9" },
+    { id: "legendary", name: "달열매", tint: "#c79544" }, { id: "transcendent", name: "별사탕", tint: "#a98bdc" },
+  ] as const;
+  function goTo(next: number) {
+    viewport.current?.scrollTo(0, 0);
+    setPage(next);
+  }
+  function renderPage() {
+    if (!rules || !growthRows) return <p className="orchard-help-status" role={failed ? "alert" : "status"}>
+      {t(failed ? "기준을 불러오지 못했습니다." : "불러오는 중")}
+    </p>;
+    switch (page) {
+      case 0: return <div className="orchard-help-tables">
+        <RulesTable title={t("집중")} icon={<Target size={17} />} rows={[
+          { name: t("집중 포인트"), value: t("집중 10분마다 1 P") },
+          { name: t("집중 성장"), value: t("10분마다 1~1.75점 (누적 집중 1,000시간까지 증가)") },
+          { name: t("하루 학습 보너스"), value: bonusTotals(rules.practice.daily, "{0}분 +{1}") },
+          { name: t("주간 학습 보너스"), value: t("하루 {0}분 이상", [rules.practice.weeklyMinutes]) + " (" +
+            bonusTotals(rules.practice.weekly, "{0}일 +{1}") + ")" },
+          { name: t("공부한 날"), value: t("하루 집중 10분 이상") },
+          { name: t("오늘의 집중 목표"), value: t("하루 {0}회 무료, 이후 {1} P", [rules.goal.free, rules.goal.cost]) },
+        ]} />
+        <RulesTable title={t("돌봄")} icon={<Sprout size={17} />} rows={[
+          { name: t("무료 먹이"), value: t("하루 1개") },
+          { name: t("먹이 주기"), value: t("먹이 1개당 성장 +{0}", [format(rules.care.feed)]) },
+          { name: t("물 주기"), value: t("하루 1회 (성장 +{0}, 스트레스 −2)", [format(rules.care.water)]) },
+          { name: t("쓰다듬기"), value: t("하루 {0}회 (성장 +{1})", [rules.care.pets, format(rules.care.pet)]) },
+          { name: t("볼 당기기"), value: t("토마토 스트레스 {0} 도달 시 성장 −{1}", [rules.care.stress, format(rules.care.penalty)]) },
+          { name: t("펫 해금"), value: t("필요 점수 도달 후 먹이 1개") },
+          { name: t("포도"), value: t("토마토에게 먹이를 줄 때마다 1%") },
+        ]} />
+      </div>;
+      case 1: return <div className="orchard-help-tables orchard-help-three orchard-help-scores">
+        <RulesTable title="Lv. 1–8" icon={<Sprout size={17} />} rows={growthRows.slice(0, 8)} columns={["펫", "누적 성장 점수"]} />
+        <RulesTable title={t("소요산 너머")} icon={<Star size={17} />} rows={growthRows.slice(8, 20)} columns={["펫", "누적 성장 점수"]} />
+        <RulesTable title={t("창세의 장")} icon={<Star size={17} />} rows={growthRows.slice(20)} columns={["펫", "누적 성장 점수"]} />
+      </div>;
+      case 2: return <div className="orchard-help-tables">
+        <RulesTable title={t("어시스턴트 호감도")} icon={<Heart size={17} />} rows={[
+          { name: t("인사하기"), value: "+" + rules.bondPoints.greet },
+          { name: t("산책하기"), value: "+" + rules.bondPoints.walk },
+          { name: t("선물"), value: "+" + rules.bondPoints.gift + " / " + t("좋아하는 선물 +1") },
+          { name: t("함께 공부"), value: t("집중 {0}분에 +{1}", [rules.bondMinutes, rules.bondPoints.study]) },
+          { name: t("하루 횟수"), value: t("행동별 1회, 함께 공부는 하루 총 1회") },
+          { name: t("호감도 등급"), value: rules.bondRanks.map(format).join(" / ") },
+        ]} />
+        <RulesTable title={t("소꿉집 성장 보너스")} icon={<Armchair size={17} />} rows={[
+          { name: t("가구 등급"), value: rarity.map(({ id, name }) => t(name) + " +" + rules.room.rarity[id] + "%p").join(" / ") },
+          { name: t("배치 완성"), value: t("4칸 배치 +{0}%p", [rules.room.complete]) },
+          { name: t("지역 테마"), value: t("같은 지역 또는 항로 구간 2~3개 +{0}%p, 4개 +{1}%p", [rules.room.pair, rules.room.set]) },
+          { name: t("가구 수집"), value: t("배치한 유형마다 {0}종 수집 시 +{1}%p", [rules.room.catalogSize, rules.room.catalogBonus]) },
+          { name: t("적용 기준"), value: t("가장 높은 방의 보너스 적용 (최대 {0}%)", [rules.room.limit]) },
+          { name: t("돌봄"), value: t("먹이, 물, 쓰다듬기에 적용") },
+        ]} />
+        <RulesTable title={t("과수원 지도")} icon={<Image size={17} />} rows={
+          Object.entries(homeRegions).map(([id, region]) => ({ name: t(region.name), value: `Lv. ${rules.regions[id]}` }))
+        } />
+      </div>;
+      case 3: return <div className="orchard-help-tables">
+        <RulesTable title={t("달빛 상자")} icon={<Package size={17} />} rows={[
+          { name: t("상자 지급"), value: t("집중 {0}분마다 상자 1개", [rules.boxMinutes]) },
+          ...rarity.map(({ id, name, tint }) => ({ name: t(name), tint, value: `${rules.rarity[id]}%` })),
+          { name: t("이름 변경권"), value: `${rules.renameTicketChance}%` },
+          { name: t("등급 확률"), value: t("획득 가능한 등급끼리 비율 재계산") },
+        ]} />
+        <RulesTable title={t("소꿉 도감")} icon={<BookOpen size={17} />} rows={[
+          { name: t("수집품"), value: t("방 가구, 펫 무기와 장신구") },
+          { name: t("중복"), value: t("보유한 수집품은 상자에서 제외") },
+          { name: t("지역 앨범"), value: t("발견한 지역 수집품만 표시") },
+          { name: t("별의 항로"), value: t("현재 목적지의 수집품 우선, 이후 같은 구역의 지난 목적지 수집품 획득 가능") },
+        ]} />
+      </div>;
+      case 4: return <div className="orchard-help-tables orchard-help-three orchard-help-scores">
+        <p className="orchard-help-gate"><Orbit size={16} aria-hidden="true" />{t("별의 항로 진입 Lv. {0}", [rules.spaceLevel])}</p>
+        {rules.spaceChapters.map(chapter => <RulesTable key={chapter.destinations[0].id} title={t(chapter.name)}
+          icon={<Star size={17} />} columns={["목적지", "누적 성장 점수"]} rows={chapter.destinations.map(item =>
+            ({ key: item.id, name: destinationName(item, language), value: format(item.points) }))} />)}
+      </div>;
+      case 5: return <div className="orchard-help-tables">
+        <RulesTable title={t("과수원과 프로필 배경")} icon={<Image size={17} />} rows={
+          focusScenes.map(({ name, tint, days }) => ({ name: t(name), tint, value: t("공부한 날 {0}일", [days]) }))
+        } />
+        <RulesTable title={t("성장 카드와 성좌")} icon={<Droplets size={17} />} rows={[
+          ...hyperRewards.map(({ name, tint }, index) => {
+            const [days, hours, weeks] = rules.hyper[index];
+            return { name, tint, value: t("4시간 집중 {0}일 또는 주 {1}시간 {2}주 (주 3일 이상)", [days, hours, weeks]) };
+          }),
+          { name: t("Hyper 주간 기준"), value: t("하루 {0}분 이상 공부한 날이 주 3일 이상", [rules.practice.weeklyMinutes]) },
+          ...growthFrames.map(({ name, tint, level }) => ({ name: t(name), tint, value: `Lv. ${level}` })),
+        ]} />
+        <RulesTable title={t("성배의 두 번째 서약")} icon={<Star size={17} />} rows={[
+          { name: t("적용 기준"), value: `Lv. ${rules.oathLevel}` },
+          ...oathScenes.map(({ name, tint }, index) => ({ name: t(name), tint,
+            value: t("집중 {0}시간 + {1}", [format(rules.oath[index]), hyperRewards[index].name]) })),
+        ]} />
+      </div>;
+      case 6: return <div className="orchard-help-tables">
+        <RulesTable title={t("특별 배지")} icon={<Medal size={17} />} rows={["Calix QA Tester", "Calix Developer"].map(name =>
+          ({ key: name, name, value: t("개발자가 Dev Kit로 지급") }))} />
+        {orchardBadgeRequirements(earnedTier, format).map(({ id, label, badges }) =>
+          <RulesTable key={id} title={label} icon={<Medal size={17} />} rows={badges.map(({ id, icon: Icon, name, description }) =>
+            ({ key: id, name: <><Icon size={14} aria-hidden="true" />{name}</>, value: description }))} />
+        )}
+      </div>;
+      default: return null;
+    }
+  }
+  return <Modal title={t("과수원 도움말")} className="orchard-help-dialog" onClose={onClose}>
+    <nav className="orchard-help-topics" aria-label={t("도움말 목차")}>
+      {topics.map(({ name, icon: Icon }, index) => <button type="button" key={name} aria-current={page === index ? "page" : undefined}
+        onClick={() => goTo(index)}><Icon size={15} aria-hidden="true" />{t(name)}</button>)}
+    </nav>
+    <div className="orchard-help-viewport" ref={viewport} tabIndex={0} role="region" aria-label={t(topics[page].name)}>
+      {renderPage()}
+    </div>
+    <nav className="orchard-help-pagination" aria-label={t("도움말 페이지")}>
+      <button className="icon-button" type="button" aria-label={t("이전 페이지")} disabled={page === 0}
+        onClick={() => goTo(page - 1)}><ChevronLeft size={18} aria-hidden="true" /></button>
+      <span aria-live="polite">{page + 1} / {topics.length}</span>
+      <button className="icon-button" type="button" aria-label={t("다음 페이지")} disabled={page + 1 === topics.length}
+        onClick={() => goTo(page + 1)}><ChevronRight size={18} aria-hidden="true" /></button>
+    </nav>
+  </Modal>;
+}
+
+export function OrchardHelpButton({ earnedTier = 0 }: { earnedTier?: number }) {
+  const [open, setOpen] = useState(false);
+  const label = t("과수원 도움말");
+  return <>
+    <button className="icon-button focus-tooltip" type="button" aria-label={label} data-tooltip={label}
+      onClick={() => setOpen(true)}><CircleHelp size={18} aria-hidden="true" /></button>
+    {open && <OrchardHelp earnedTier={earnedTier} onClose={() => setOpen(false)} />}
+  </>;
+}

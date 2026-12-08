@@ -59,7 +59,7 @@ const GradeRow = memo(function GradeRow({
   const error = (key: GradeField) =>
     errors[key] && (
       <span className="grade-field-error" id={`${item.id}-${key}-error`}>
-        {errors[key]}
+        {t(errors[key])}
       </span>
     );
   const attrs = (key: GradeField) => ({
@@ -575,7 +575,7 @@ export function GradesPage() {
       </div>
       {error && (
         <div className="grade-error-banner" role="alert">
-          <span>{error}</span>
+          <span>{t(error)}</span>
           <button
             type="button"
             onClick={() => (count ? setDiscard(true) : void load(semester))}
@@ -595,7 +595,7 @@ export function GradesPage() {
                   >
                     {sheet?.items.find((item) => item.id === id)?.title ||
                       t("새 과목")}
-                    : {message}
+                    : {t(message)}
                   </button>
                 </li>
               )),

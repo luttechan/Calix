@@ -1,4 +1,5 @@
 import { calixCredit } from "./calixCredit";
+import { CreditNotices } from "./CreditNotices";
 import qaWordmark from "./assets/calix-qa-tester-wordmark.svg";
 import {
   createContext,
@@ -20,6 +21,7 @@ import {
 import { createPortal, flushSync } from "react-dom";
 import {
   Home,
+  House,
   CalendarDays,
   Calculator,
   ClipboardCheck,
@@ -61,7 +63,9 @@ import { groupByCourse } from "./eventGroups";
 import { isTauri, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { AttendancePage } from "./Attendance";
-import { StudyPage, OrchardPage, OrchardShortcut, FocusDock } from "./Study";
+import { StudyPage, OrchardPage, OrchardHomePage, OrchardShortcut, FocusDock } from "./Study";
+import { FocusSoundTransport } from "./FocusSound";
+import { OrchardContentGate, OrchardContentShortcut, OrchardPackSync } from "./OrchardContent";
 import { SyncNotice } from "./SyncNotice";
 import { animateCalendarMonth, motionReduced, saveMotionPreference } from "./motion";
 import { PageHeading } from "./PageHeading";
@@ -342,7 +346,10 @@ const navigation: { label: string; links: [Page, string, typeof Home][] }[] = [
   ] },
   { label: "학습", links: [
     ["assignments", "과제", FileText], ["videos", "영상", Video], ["courses", "과목별 현황", ChartNoAxesColumn],
-    ["study", "학습", BookOpen], ["orchard", "별빛 과수원", Sprout],
+    ["study", "학습", BookOpen],
+  ] },
+  { label: "별빛 과수원", links: [
+    ["orchard", "별빛 과수원", Sprout], ["orchard-home", "소꿉집", House],
   ] },
   { label: "기록", links: [
     ["grades", "학점", Calculator], ["attendance", "출결", ClipboardCheck], ["diary", "일기장", NotebookPen],
@@ -813,7 +820,8 @@ export function App() {
       stop?.();
     };
   }, []);
-  const navigate = async (next: Page) => {
+  const [orchardHomeView, setOrchardHomeView] = useState<"room" | "map">("room");
+  const navigate = async (next: Page, homeView: "room" | "map" = "room") => {
     if (lockRequest.current) return;
     const request = ++navigationRequest.current;
     try {
@@ -830,6 +838,7 @@ export function App() {
       if (request === navigationRequest.current) {
         if (next === "checklist") setOpenedChecklist(true);
         if (next === "diary") setOpenedDiary(true);
+        if (next === "orchard-home") setOrchardHomeView(homeView);
         setPage(next);
       }
     } catch (e) {
@@ -1082,6 +1091,7 @@ export function App() {
             <Search size={17} aria-hidden="true" /><span>{t("일정 검색")}</span><kbd>Ctrl K</kbd>
           </button>
           <div className="top-actions">
+            <FocusSoundTransport />
             <span className="workspace-action-hint" data-label={busy ? t("동기화 중단") : t("동기화")}>
               <button
                 className="icon-button"
@@ -1128,7 +1138,7 @@ export function App() {
               onClick={() => setAddDate({ end: today })} disabled={!data}>
               <Plus size={17} aria-hidden="true" /><span>{t("일정 추가")}</span>
             </button>
-            {data && <OrchardShortcut onOpen={() => void navigate("orchard")} />}
+            {data && <OrchardContentShortcut><OrchardShortcut onOpen={() => void navigate("orchard")} /></OrchardContentShortcut>}
             <WindowControls />
           </div>
         </header>
@@ -1154,6 +1164,7 @@ export function App() {
             </div>
           ) : (
             <Context.Provider key={stateGeneration} value={context}>
+              <OrchardPackSync active={!data?.security?.locked} />
               {newProfile ? <Onboarding key="onboarding" /> :
                 needsAcademics && <Onboarding key="academic-setup" academicOnly />}
               {data.privateDiaryMigration && !requiresSetup && !diaryMigrationDismissed &&
@@ -1250,7 +1261,12 @@ export function App() {
               {page === "grades" && <ProtectedSection scope="grades"><GradesPage /></ProtectedSection>}
               {page === "attendance" && <AttendancePage />}
               {page === "study" && <StudyPage />}
-              {page === "orchard" && <OrchardPage />}
+              {page === "orchard" && <OrchardContentGate title={t("별빛 과수원")}>
+                <OrchardPage onOpenMap={() => void navigate("orchard-home", "map")} />
+              </OrchardContentGate>}
+              {page === "orchard-home" && <OrchardContentGate title={t("소꿉집")}>
+                <OrchardHomePage key={orchardHomeView} initialView={orchardHomeView} />
+              </OrchardContentGate>}
               {page === "deadlines" && <DeadlinePage />}
               {page === "courses" && <CourseOverviewPage />}
               {openedDiary && <div hidden={page !== "diary"}>
@@ -1338,11 +1354,12 @@ export function App() {
             <span>{calixCredit.developer}</span>
           </div>
           <section className="credit-thanks" aria-labelledby="credit-thanks-title">
-            <h3 id="credit-thanks-title" lang="en">Special Thanks</h3>
+            <h3 id="credit-thanks-title">{t("감사의 말")}</h3>
             <dl>
               {calixCredit.thanks.map(({ role, name, lang }) => <div key={role}><dt lang={lang}>{role}</dt><dd>{name}</dd></div>)}
             </dl>
           </section>
+          <CreditNotices />
           <div className="credit-links">
             <a
               href="https://github.com/luttechan/Calix"

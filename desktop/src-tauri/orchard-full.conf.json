@@ -1,0 +1,9 @@
+{
+  "bundle": {
+    "resources": {
+      "engine/_internal/": "_internal/",
+      "engine/calix-maintenance.exe": "calix-maintenance.exe",
+      "engine/calix-orchard.zip": "calix-orchard.zip"
+    }
+  }
+}

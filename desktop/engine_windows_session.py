@@ -3,6 +3,34 @@
 import sys
 
 
+def make_sleep_clock():
+    if sys.platform != "win32":
+        return lambda: 0.0
+
+    from ctypes import POINTER, WinDLL, byref, c_uint64
+
+    kernel = WinDLL("kernel32")
+    from ctypes.wintypes import BOOL
+
+    elapsed = kernel.GetTickCount64
+    elapsed.argtypes = []
+    elapsed.restype = c_uint64
+    awake = kernel.QueryUnbiasedInterruptTime
+    awake.argtypes = [POINTER(c_uint64)]
+    awake.restype = BOOL
+    last = 0.0
+
+    def sleep_seconds():
+        nonlocal last
+        active = c_uint64()
+        total = elapsed() / 1000
+        if awake(byref(active)):
+            last = total - active.value / 10_000_000
+        return last
+
+    return sleep_seconds
+
+
 def make_session_lock_check():
     if sys.platform != "win32":
         return lambda: False

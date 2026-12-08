@@ -1161,7 +1161,6 @@ body:has(.auth-shell),
   .my-page-fruit { grid-row: 1; width: 100%; }
 }
 
-.my-page-qa { width: 224px; max-width: 100%; }
 .toast.toast-qa {
   left: 50%;
   width: min(274px, calc(100vw - 32px));

@@ -3,8 +3,9 @@ import json
 
 import pytest
 
-from learning_calendar import focus, focus_assistant
+from learning_calendar import assistant_home, focus, focus_assistant
 from learning_calendar.models import KST
+from learning_calendar.orchard_space import SPACE_DESTINATIONS
 from learning_calendar.storage import Store
 
 
@@ -23,6 +24,53 @@ def clock(tmp_path, monkeypatch):
     store.db.close()
 
 
+@pytest.mark.parametrize("enabled,locked,mode,expected", [
+    (False, False, "free", 0),
+    (True, False, "free", 180),
+    (True, True, "free", 180),
+    (True, False, "pomodoro", 60),
+])
+def test_focus_sleep_setting_credits_recorded_suspension_once(clock, monkeypatch, enabled, locked, mode, expected):
+    _, time, store = clock
+    now = 100.0
+    sleeping = 0.0
+    is_locked = False
+    monkeypatch.setattr(focus.time, "monotonic", lambda: now)
+    store.set_meta(focus.COUNT_SLEEP_KEY, "1" if enabled else "0")
+    timer = focus.FocusClock(lambda: store, session_locked=lambda: is_locked, sleep_clock=lambda: sleeping)
+    assert timer.state()["count_sleep"] is enabled
+    timer.command({"action": "begin", "mode": mode, "work": 1, "short": 1, "long": 1})
+    time.actual = time.actual.replace(hour=23, minute=59)
+    now += 180
+    sleeping += 180
+    time.actual += timedelta(seconds=180)
+    is_locked = locked
+    state = timer.state()
+    assert state["elapsed"] == expected
+    assert state["running"] is (enabled and not locked and mode == "free")
+    assert sum(day["seconds"] for day in timer.totals()) == expected
+    assert len(timer.totals()) == (2 if expected == 180 else 1 if expected else 0)
+
+
+@pytest.mark.parametrize("locked", [True, False])
+def test_focus_sleep_setting_keeps_windows_lock_and_awake_stalls_paused(clock, monkeypatch, locked):
+    _, time, store = clock
+    now = 100.0
+    is_locked = False
+    monkeypatch.setattr(focus.time, "monotonic", lambda: now)
+    timer = focus.FocusClock(lambda: store, session_locked=lambda: is_locked)
+    timer.command({"action": "comments", "comments": focus.DEFAULT_COMMENTS, "count_sleep": True})
+    assert focus.FocusClock(lambda: store).state()["count_sleep"] is True
+    timer.command({"action": "begin", "mode": "free", "work": 1, "short": 1, "long": 1})
+    elapsed = 1 if locked else 180
+    is_locked = locked
+    now += elapsed
+    time.actual += timedelta(seconds=elapsed)
+    state = timer.state()
+    assert not state["running"] and state["elapsed"] == 0
+    assert timer.totals() == []
+
+
 @pytest.mark.parametrize("installed_name", ["예린", "가나"])
 def test_gana_name_preserves_installed_arrival_art(tmp_path, monkeypatch, installed_name):
     pack = {"schema": 1, "name": installed_name, "style": "longhair", "arrival": True,
@@ -35,6 +83,38 @@ def test_gana_name_preserves_installed_arrival_art(tmp_path, monkeypatch, instal
     assert loaded["name"] == "가나"
     assert loaded["arrivalBytes"] == len(arrival)
     assert focus_assistant.read_assistant_art(tmp_path, 0, "arrival") is not None
+
+
+def test_pet_appearance_follows_earned_level_and_persists_in_backup(clock, tmp_path):
+    from learning_calendar.local_backup import read_backup, restore_backup, write_backup
+
+    timer, _, store = clock
+    store.set_meta("focus_stage", "7")
+    store.set_meta("focus_admin_tier", "29")
+    before = timer.rewards()
+    assert (before["tier"], before["earnedTier"], before["appearance"]) == (29, 7, None)
+    with pytest.raises(ValueError, match="해금한 펫"):
+        timer.set_pet_appearance("29")
+    with pytest.raises(ValueError, match="해금한 펫"):
+        timer.set_pet_appearance("grape")
+    assert timer.set_pet_appearance("0") == {**before, "appearance": "0"}
+    assert timer.rewards()["appearance"] == "0"
+    assert timer.set_pet_appearance("7")["appearance"] == "7"
+    assert timer.feed()["earnedTier"] == 7
+    assert timer.rewards()["appearance"] == "7"
+    timer.set_pet_appearance("0")
+    path = tmp_path / "appearance.calix"
+    write_backup(path, store, tmp_path)
+    restored = Store(tmp_path / "appearance-restore.sqlite")
+    try:
+        restore_backup(read_backup(path), restored, tmp_path)
+        restored_clock = focus.FocusClock(lambda: restored)
+        assert restored_clock.rewards()["appearance"] == "0"
+        restored.set_meta("focus_grape", "1")
+        assert restored_clock.set_pet_appearance("grape")["appearance"] == "grape"
+        assert restored_clock.set_pet_appearance(None)["appearance"] is None
+    finally:
+        restored.close()
 
 
 def test_petting_is_capped_per_korean_day_and_does_not_spend_points(clock, tmp_path):
@@ -257,30 +337,92 @@ def test_growth_levels_use_cumulative_score(clock):
         result = timer.feed()
         assert result["growth"] == points and result["tier"] == index
         assert result["current"] == points
-    assert result["growth"] == 78_000 and result["next"] is None
+    assert result["growth"] == focus.FRUIT_TIERS[-1] and result["next"] is None
 
 
-def test_ten_hours_daily_reaches_lotus_in_two_weeks_and_calix_in_about_a_year(clock):
+def test_upgrade_at_calix_keeps_its_level_until_next_meal(clock):
+    timer, _, store = clock
+    lotus_cut = focus.FRUIT_TIERS[focus.CALIX_STAGE + 1]
+    store.set_meta("focus_growth_baseline", json.dumps([0, 0, lotus_cut * 100]))
+    assert timer.rewards()["earnedTier"] == focus.CALIX_STAGE
+    assert timer.rewards()["next"] == lotus_cut
+    timer.adjust_test_points("set", 1)
+    result = timer.feed()
+    assert result["earnedTier"] == 20
+    assert result["next"] == focus.FRUIT_TIERS[21]
+
+
+def test_weekday_pacing_reaches_calix_genesis_and_last_space_destination(clock):
     timer, time, store = clock
-    checkpoints = {
-        1: (197, 3),
-        9: (1_671, 7),
-        10: (1_857.28, 8),
-        11: (2_044, 8),
-        12: (2_231.18, 8),
-        353: (77_895.78, 18),
-        354: (78_122.78, 19),
-        375: (82_889.78, 19),
+    start = datetime(2026, 1, 5, 10, tzinfo=KST)
+    time.actual = start
+    timer.rewards()
+    furniture = {
+        7: ("postcard", "ribbon-lamp", "cocoa-stove", "peach-rug"),
+        25: ("orchard-bunny-portrait", "orchard-teacup-garden", "orchard-puff-stool", "orchard-sleepy-cat-rug"),
     }
-    for day_number in range(1, 376):
+    checkpoints = {}
+    study_days = 0
+    final_destination = SPACE_DESTINATIONS["atrium-omnium"]["points"]
+    for elapsed in range(730):
+        week, weekday = divmod(elapsed, 7)
+        if weekday >= 5 or week % 52 >= 46:
+            continue
+        time.actual = start + timedelta(days=elapsed)
         day = time.actual.date().isoformat()
         with store.db:
-            store.db.execute("INSERT INTO focus_sessions VALUES (?,?,?)", (day, day, 36_000))
-        timer.feed(61)
-        if day_number in checkpoints:
-            rewards = timer.rewards()
-            assert (rewards["growth"], rewards["tier"]) == checkpoints[day_number]
-        time.actual += timedelta(days=1)
+            store.db.execute("INSERT INTO focus_sessions VALUES (?,?,?)", (day, day, 10_800))
+        if study_days in furniture:
+            fittings = furniture[study_days]
+            room = assistant_home.read_home(store)
+            room["owned"] = sorted(set(room["owned"]).union(fittings))
+            room["rooms"]["clone"] = dict(zip(("wall", "desk", "floor", "rug"), fittings))
+            store.set_meta(assistant_home.KEY, json.dumps(room))
+            assert timer.rewards()["roomGrowthPercent"] == (14 if study_days == 7 else 24)
+        study_days += 1
+        timer.pet()
+        timer.water()
+        state = timer.feed(timer.rewards()["balance"])
+        checkpoints.setdefault(state["earnedTier"] + 1, elapsed + 1)
+        if state["growth"] >= final_destination:
+            checkpoints.setdefault("space", elapsed + 1)
+        if study_days == 450:
+            break
+
+    assert 350 <= checkpoints[20] <= 380, checkpoints
+    assert 155 <= checkpoints[30] - checkpoints[21] <= 189, checkpoints
+    assert 615 <= checkpoints["space"] <= 650, checkpoints
+    progress = timer.achievements()
+    assert progress["hyper_days"] == 0
+    assert all(trial["unlocked"] for trial in progress["hyper_trials"])
+    assert progress["oath"]["rank"] == 3
+
+
+def test_furnished_rooms_reward_care_once_and_restore_from_backup(clock, tmp_path):
+    from learning_calendar.local_backup import read_backup, restore_backup, write_backup
+
+    timer, _, store = clock
+    room = assistant_home.read_home(store)
+    fittings = dict(wall="postcard", desk="ribbon-lamp", floor="cocoa-stove", rug="peach-rug")
+    room["owned"] = list(fittings.values())
+    room["rooms"] = {"clone": fittings, "gana": fittings}
+    store.set_meta(assistant_home.KEY, json.dumps(room))
+    assert timer.rewards()["roomGrowthPercent"] == 14
+    assert timer.feed()["growth"] == 2.28
+    assert timer.water()["growth"] == 6.84
+    assert timer.pet()["growth"] == 9.12
+    room["rooms"] = {}
+    store.set_meta(assistant_home.KEY, json.dumps(room))
+    after = timer.rewards()
+    assert after["roomGrowthPercent"] == 0 and after["roomGrowthEarned"] == 1.12
+    path = tmp_path / "room.calix"
+    write_backup(path, store, tmp_path)
+    restored = Store(tmp_path / "room-restore.sqlite")
+    try:
+        restore_backup(read_backup(path), restored, tmp_path)
+        assert focus.FocusClock(lambda: restored).rewards() == after
+    finally:
+        restored.db.close()
 
 
 def test_growth_migration_keeps_existing_score_then_uses_cumulative_time(clock):
@@ -355,7 +497,12 @@ def test_custom_subjects_and_tasks_survive_reload_and_backup(clock, tmp_path):
 
 def test_achievements_add_sessions_and_keep_personal_daily_best(clock):
     timer, _, store = clock
-    assert timer.achievements() == {"total_seconds": 0, "active_days": 0, "scenery_days": 0, "hyper_days": 0, "best_day_seconds": 0}
+    def counters():
+        summary = timer.achievements()
+        assert not any(trial["unlocked"] for trial in summary.pop("hyper_trials"))
+        return summary
+
+    assert counters() == {"total_seconds": 0, "active_days": 0, "scenery_days": 0, "hyper_days": 0, "best_day_seconds": 0}
     with store.db:
         store.db.executemany("INSERT INTO focus_sessions VALUES (?,?,?)", [
             ("study", "2026-12-02", 600),
@@ -363,7 +510,7 @@ def test_achievements_add_sessions_and_keep_personal_daily_best(clock):
             ("older", "2025-01-01", 140),
             ("empty", "2026-12-01", 0),
         ])
-    assert timer.achievements() == {"total_seconds": 860, "active_days": 2, "scenery_days": 1, "hyper_days": 0, "best_day_seconds": 720}
+    assert counters() == {"total_seconds": 860, "active_days": 2, "scenery_days": 1, "hyper_days": 0, "best_day_seconds": 720}
 
 
 def test_scenery_days_sum_sessions_per_date_without_a_streak(clock):
@@ -438,7 +585,8 @@ def test_orchard_badges_use_distinct_days_and_real_level_without_writes(clock):
         "meals": 10, "biggest_meal_day": 10, "pets": 3, "pet_days": 2,
         "study_days": 4, "review_days": 2, "activities": 2, "focused_seconds": 16200,
         "best_day_seconds": 14400, "hyper_days": 1, "rest_days": 1, "shared_days": 1,
-        "longest_streak": 3, "deep_days": 0, "longest_endurance_streak": 1, "level": 8,
+        "longest_streak": 3, "deep_days": 0, "steady_days": 1, "longest_endurance_streak": 1,
+        "longest_hyper_weeks": 0, "level": 8,
     }
     assert timer.rewards() == before
 
@@ -471,14 +619,19 @@ def test_oath_requires_natural_calix_and_counts_existing_focus_and_earned_hyper(
     with store.db:
         store.db.execute("INSERT INTO focus_sessions VALUES (?,?,?)", ("hours", "2026-12-02", 3_600_000))
     assert timer.achievements()["oath"]["rank"] == 0
-    for index in range(1, 300):
-        day = (time.actual.date() + timedelta(days=index)).isoformat()
-        with store.db:
-            store.db.execute("INSERT INTO focus_sessions VALUES (?,?,?)", (str(index), day, 14_400))
-    assert timer.achievements()["oath"]["hyper_days"] == 300
+    with store.db:
+        store.db.execute("UPDATE focus_sessions SET seconds = 14400 WHERE id = 'hours'")
+        store.db.executemany("INSERT INTO focus_sessions VALUES (?,?,?)", [
+            (str(index), (time.actual.date() + timedelta(days=index)).isoformat(), 14_400)
+            for index in range(1, 100)
+        ])
     assert timer.achievements()["oath"]["rank"] == 1
     with store.db:
-        store.db.execute("UPDATE focus_sessions SET seconds = ? WHERE id = 'hours'", (18_000_000,))
+        store.db.executemany("INSERT INTO focus_sessions VALUES (?,?,?)", [
+            (str(index), (time.actual.date() + timedelta(days=index)).isoformat(), 14_400)
+            for index in range(100, 300)
+        ])
+    assert timer.achievements()["oath"]["hyper_days"] == 300
     assert timer.achievements()["oath"]["rank"] == 3
 
 
@@ -513,7 +666,7 @@ def test_backup_preserves_focus_records_petting_and_oath_baseline(clock, tmp_pat
         restored.db.close()
 
 
-@pytest.mark.parametrize("tier", range(1, len(focus.FRUIT_TIERS)))
+@pytest.mark.parametrize("tier", range(1, focus.CALIX_STAGE + 1))
 def test_growth_threshold_to_cent_and_restart(clock, tier):
     timer, _, store = clock
     target = focus.FRUIT_TIERS[tier] * 100
@@ -580,7 +733,8 @@ def test_advance_only_on_successful_manual_feed(clock, tmp_path):
 
 def test_oath_waits_for_feeding(clock):
     timer, _, store = clock
-    store.set_meta("focus_growth_baseline", "[0,0,7799900]")
+    calix_cut = focus.FRUIT_TIERS[focus.CALIX_STAGE]
+    store.set_meta("focus_growth_baseline", json.dumps([0, 0, (calix_cut - 1) * 100]))
     assert timer.water()["tier"] == 18
     assert "oath" not in timer.achievements()
     assert timer.feed()["tier"] == 19

@@ -25,6 +25,84 @@ def engine(tmp_path):
     api.close()
 
 
+def test_orchard_upgrade_and_disable_preserve_all_owned_data(tmp_path):
+    from learning_calendar.assistant_home import KEY, read_home
+
+    api = EngineAPI(tmp_path)
+    assert api.dispatch("orchard.status", {})["enabled"] is False
+    record = read_home(api.store)
+    record["owned"] = ["ribbon-lamp"]
+    record["boxes"] = 14
+    api.store.set_meta(KEY, json.dumps(record))
+    api.store.set_meta("focus_stage", "7")
+    api.close()
+    (tmp_path / "orchard-mode.json").unlink()
+    reopened = EngineAPI(tmp_path)
+    try:
+        assert reopened.dispatch("orchard.status", {})["enabled"] is True
+        reopened.dispatch("orchard.toggle", {"enabled": False})
+        assert read_home(reopened.store) == record
+        assert reopened.store.get_meta("focus_stage") == "7"
+    finally:
+        reopened.close()
+    reopened = EngineAPI(tmp_path)
+    try:
+        assert reopened.dispatch("orchard.status", {})["enabled"] is False
+        assert read_home(reopened.store) == record
+    finally:
+        reopened.close()
+
+
+def test_orchard_removal_requires_confirmation_and_recoverable_backup(engine):
+    from learning_calendar.assistant_home import KEY, read_home
+    from learning_calendar.local_backup import read_backup
+
+    record = read_home(engine.store)
+    record["owned"] = ["ribbon-lamp"]
+    engine.store.set_meta(KEY, json.dumps(record))
+    engine.store.set_meta("focus_stage", "7")
+    with engine.store.db:
+        engine.store.db.execute("INSERT INTO focus_sessions VALUES (?, '2026-12-07', 1800)", ("a" * 32,))
+    with pytest.raises(ValueError, match="제거 요청"):
+        engine.dispatch("orchard.remove", {})
+    assert read_home(engine.store)["owned"] == ["ribbon-lamp"]
+    result = engine.dispatch("orchard.remove", {"confirm": "과수원 제거"})
+    assert not result["enabled"]
+    assert read_home(engine.store)["owned"] == []
+    assert engine.store.get_meta("focus_stage") == "0"
+    assert engine.store.db.execute("SELECT count(*) FROM focus_sessions").fetchone()[0] == 1
+    restored = read_backup(result["backup"])
+    assert restored["assistant_homes"]["owned"] == ["ribbon-lamp"]
+    assert restored["focus_stage"] == "7"
+
+
+def test_orchard_asset_verification_keeps_active_pack_if_replacement_fails(engine, tmp_path):
+    import hashlib
+    from zipfile import ZipFile
+
+    pack = engine.orchard_pack
+    pack.root.mkdir()
+    archive = tmp_path / "art.zip"
+
+    def spec(name):
+        with ZipFile(archive, "w") as zipped:
+            zipped.writestr(name, b"art")
+        return {"version": "1.9.6", "sha256": hashlib.sha256(archive.read_bytes()).hexdigest(),
+                "size": archive.stat().st_size}
+
+    original = spec("orchard-art.webp")
+    pack._install(archive, tmp_path, original)
+    assert pack.status(original)["installed"]
+    replacement = spec("../outside.bin")
+    create = tmp_path / "replacement"
+    create.mkdir()
+    with pytest.raises(ValueError, match="asset name"):
+        pack._install(archive, create, replacement)
+    assert pack.status(original)["installed"]
+    assert not pack.status(replacement)["installed"]
+    assert not (tmp_path / "outside.bin").exists()
+
+
 def test_developer_palette_validation_theme_switch_and_reload(engine):
     edit = {"theme": "sky", "colors": {"accent": "#A1B2C3"}}
     with pytest.raises(ValueError, match="Developer Mode"):
@@ -153,7 +231,7 @@ def test_bootstrap_json_never_loads_qt_widgets_or_private_diary(engine):
     data = engine.dispatch("bootstrap", {})
     json.dumps(data, ensure_ascii=False)
     assert (
-        data["version"] == "1.9.6-beta.7"
+        data["version"] == "1.9.6"
         and len(data["events"]) == 2
         and not data["tasks"]
         and engine.vault is None
@@ -541,7 +619,7 @@ def test_stdio_round_trip_and_clean_exit_use_temporary_data(tmp_path):
     )
     assert result.returncode == 0, result.stderr
     messages = [json.loads(line) for line in result.stdout.splitlines()]
-    assert next(r for r in messages if r.get("id") == 1)["result"]["version"] == "1.9.6-beta.7"
+    assert next(r for r in messages if r.get("id") == 1)["result"]["version"] == "1.9.6"
 
 
 def test_quit_exits_cleanly_while_host_keeps_stdin_open(tmp_path):

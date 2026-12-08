@@ -336,13 +336,21 @@ export async function preloadPack(original: Blob): Promise<AssistantFrames> {
 
 // Sheet A: blink, watering, food, gestures. Sheet B: breathing, pats, pinch, celebration.
 const actions: Record<CareAction, number[]> = {
-  water: [5,6,7,8,8,8,7,6,9,35,36,37,38,39],
-  feed: [10,11,12,12,13,13,14,35,36,37,38,39],
-  pet: [25,26,15,27,28,29,16,28,27,28,29,28,27,26,25],
-  cheek: [30,17,31,32,33,18,34,35,36,19,37,38,39],
+  water: [5,6,7,8,8,8,7,6,9,9],
+  feed: [10,11,12,12,13,13,14,14],
+  pet: [25,26,27,28,29,29,28,27,26,25],
+  cheek: [30,31,32,33,34,34,31,30],
+};
+const cloneActions: Record<CareAction, number[]> = {
+  water: [5,5,6,7,8,8,8,9,9],
+  feed: [10,10,11,12,13,13,13,14,14],
+  pet: [20,25,26,27,28,29,29,28,26,20],
+  cheek: [30,31,32,33,34,34,34],
 };
 const idle = [0,20,21,22,23,24,23,22,21,20,0,1,2,3,4];
 const idleMs = [570,240,230,240,240,550,240,230,230,220,380,55,92,65,300];
+const cloneIdle = [0,1,2,3];
+const cloneIdleMs = [4200,55,85,55];
 // Hold Gana's resting drawing between blinks instead of cycling through full-body poses.
 const privateIdle = [0,48,49,50,49,48];
 const privateIdleMs = [4600,50,45,80,42,45];
@@ -363,8 +371,8 @@ type CheekGrip = {
 };
 
 const cheekSides = [-1, 1] as const;
-const cloneFace = { left: 30, right: 50, y: 55 };
-const yelinFace = { left: 31, right: 49, y: 54 };
+const cloneFace = { left: 36, right: 53, y: 52 };
+const ganaFace = { left: 28, right: 46, y: 49 };
 const legacyFace = { left: 30, right: 49, y: 45 };
 
 function reducedMotion() {
@@ -395,7 +403,7 @@ export function OrchardAssistant({ skin, artwork, reaction }: {
   const playedReaction = useRef<CareReaction | undefined>(undefined);
   const grip = useRef<CheekGrip | undefined>(undefined);
   const clone = skin === cloneAssistant;
-  const face = clone ? cloneFace : artwork?.legacy ? legacyFace : yelinFace;
+  const face = clone ? cloneFace : artwork?.legacy ? legacyFace : ganaFace;
   const playingCheek = Boolean(cheekPose);
   const visibleIndex = playingCheek ? 0 : index;
   const cheekCel = cheekFrame(cheekPose);
@@ -403,8 +411,8 @@ export function OrchardAssistant({ skin, artwork, reaction }: {
   useEffect(() => () => clearTimeout(cheekTimer.current), []);
   useEffect(() => {
     if (playingCheek) return;
-    const loop = artwork?.idle ? privateIdle : idle;
-    const delays = artwork?.idle ? privateIdleMs : idleMs;
+    const loop = artwork?.idle ? privateIdle : clone ? cloneIdle : idle;
+    const delays = artwork?.idle ? privateIdleMs : clone ? cloneIdleMs : idleMs;
     let timer: ReturnType<typeof setTimeout>;
     const media = matchMedia("(prefers-reduced-motion: reduce)");
     function reset() {
@@ -422,7 +430,7 @@ export function OrchardAssistant({ skin, artwork, reaction }: {
     const newReaction = reaction && reaction !== playedReaction.current;
     playedReaction.current = reaction;
     if (newReaction && !reducedMotion()) {
-      play(0,actions[reaction.action]);
+      play(0,(clone ? cloneActions : actions)[reaction.action]);
     } else reset();
     const observer = new MutationObserver(reset);
     observer.observe(document.documentElement,{attributes:true,attributeFilter:["data-reduce-motion"]});
@@ -434,7 +442,7 @@ export function OrchardAssistant({ skin, artwork, reaction }: {
       media.removeEventListener("change",reset);
       document.removeEventListener("visibilitychange",reset);
     };
-  }, [reaction, playingCheek, artwork?.idle]);
+  }, [reaction, playingCheek, artwork?.idle, clone]);
   const pose = visibleIndex >= 40 ? "idle" : legacyPose[visibleIndex] ?? (visibleIndex < 25 ? "idle" : visibleIndex < 30 ? "pat" : visibleIndex < 35 ? "pull" : "cheer");
 
   useLayoutEffect(() => {
@@ -565,7 +573,7 @@ export function OrchardAssistant({ skin, artwork, reaction }: {
 
   return <div className="focus-orchard-assistant" data-pose={pose} data-frame={visibleIndex}
     data-blink={!artwork?.legacy && visibleIndex > 0 && visibleIndex < 4 ? visibleIndex : undefined}
-    data-atlas={artwork ? "ready" : undefined} data-cheek-state={cheekPose?.phase}>
+    data-atlas={artwork ? "ready" : undefined} data-clone={clone || undefined} data-cheek-state={cheekPose?.phase}>
     <div className="focus-assistant-sprite">
       <canvas ref={canvas} width={SPRITE_WIDTH * ART_SCALE} height={SPRITE_HEIGHT * ART_SCALE} role="img" aria-label={skin.name} />
       {artwork?.cheeks && cheekSides.map(side => {

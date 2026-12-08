@@ -28,6 +28,8 @@ const goals = {
   longest_streak: ["하루 10분 이상 집중 {0}일 연속", 1],
   longest_endurance_streak: ["하루 4시간 이상 집중 {0}일 연속", 1],
   deep_days: ["하루 6시간 이상 집중 {0}일", 1],
+  steady_days: ["하루 2시간 이상 집중 {0}일", 1],
+  longest_hyper_weeks: ["주 3일 이상, 12시간 집중 {0}주 연속", 1],
 } as const;
 
 type Metric = keyof typeof goals;
@@ -79,17 +81,42 @@ const categories = [
     ["journey-5", Compass, "longest_streak", 7],
   ] },
   { id: "hardcore", label: "하드코어", badges: [
-    ["hardcore-1", Gem, "longest_endurance_streak", 100],
-    ["hardcore-2", CalendarHeart, "deep_days", 500],
-    ["hardcore-3", InfinityIcon, "shared_days", 1000],
-    ["hardcore-4", KeyRound, "review_days", 1000],
-    ["hardcore-5", Telescope, "focused_seconds", 7000],
+    ["hardcore-1", Gem, "longest_hyper_weeks", 16],
+    ["hardcore-2", CalendarHeart, "steady_days", 360],
+    ["hardcore-3", InfinityIcon, "shared_days", 400],
+    ["hardcore-4", KeyRound, "review_days", 300],
+    ["hardcore-5", Telescope, "focused_seconds", 1350],
   ] },
 ] as const satisfies readonly Category[];
 
+const alternatives: Partial<Record<Badge[0], [Metric, number]>> = {
+  "hardcore-1": ["longest_endurance_streak", 100],
+  "hardcore-2": ["deep_days", 120],
+};
+
+function badgeTargets(badge: Badge): [Metric, number][] {
+  const alternate = alternatives[badge[0]];
+  return alternate ? [[badge[2], badge[3]], alternate] : [[badge[2], badge[3]]];
+}
+
+function badgeDescription(badge: Badge, format: (value: number) => string) {
+  return badgeTargets(badge).map(([metric, goal]) => t(goals[metric][0], [format(goal)])).join(" / " + t("또는") + " ");
+}
+
 function isEarned(badge: Badge, counts: Counts) {
   const override = counts.overrides?.[badge[0]];
-  return override ? override === "grant" : counts[badge[2]] >= badge[3] * goals[badge[2]][1];
+  return override ? override === "grant" : badgeTargets(badge).some(([metric, goal]) => (counts[metric] ?? 0) >= goal * goals[metric][1]);
+}
+
+export function orchardBadgeRequirements(earnedTier: number, format: (value: number) => string) {
+  return categories.map(group => ({
+    id: group.id,
+    label: t(group.label),
+    badges: group.badges.flatMap((badge: Badge) => {
+      const [id, icon, , , revealAt] = badge;
+      return revealAt && earnedTier + 1 < revealAt ? [] : [{ id, icon, name: t(badgeNames[id]), description: badgeDescription(badge, format) }];
+    }),
+  }));
 }
 
 export function OrchardBadges() {
@@ -101,12 +128,21 @@ export function OrchardBadges() {
   const [retry, setRetry] = useState(0);
   useEffect(() => {
     let live = true;
-    const load = () => void rpc<Counts>("focus.orchard.badges").then(result => {
-      if (live) { setCounts(result); setFailed(false); }
-    }).catch(() => { if (live) setFailed(true); });
+    let request = 0;
+    const load = () => {
+      const current = ++request;
+      void rpc<Counts>("focus.orchard.badges").then(result => {
+        if (live && current === request) { setCounts(result); setFailed(false); }
+      }).catch(() => { if (live && current === request) setFailed(true); });
+    };
     load();
     const timer = setInterval(load, 60000);
-    return () => { live = false; clearInterval(timer); };
+    window.addEventListener("calix:focus-rewards-changed", load);
+    return () => {
+      live = false;
+      clearInterval(timer);
+      window.removeEventListener("calix:focus-rewards-changed", load);
+    };
   }, [retry]);
   if (!counts) return failed ? <div className="orchard-journal-retry">
     <p role="status">{t("기념 배지를 불러오지 못했습니다.")}</p>
@@ -120,11 +156,13 @@ export function OrchardBadges() {
   const hasVisible = groups.some(group => !earnedOnly || group.badges.some(badge => isEarned(badge, counts)));
 
   return <section className="orchard-journal-panel orchard-badges">
-    <aside className="orchard-qa-badge" data-granted={counts.qa_tester}>
-      <img className="qa-wordmark" src={qaWordmark} alt="Calix QA Tester" />
-      {counts.qa_tester ? <Check size={17} aria-label={t("획득")} /> : <Lock size={15} aria-label={t("잠김")} />}
-    </aside>
-    {counts.overrides?.["calix-developer"] === "grant" && <aside><DeveloperBadge /></aside>}
+    <div className="calix-special-badges orchard-special-badges">
+      <aside className="orchard-qa-badge" data-granted={counts.qa_tester}>
+        <img className="qa-wordmark" src={qaWordmark} alt="Calix QA Tester" />
+        {counts.qa_tester ? <Check size={17} aria-label={t("획득")} /> : <Lock size={15} aria-label={t("잠김")} />}
+      </aside>
+      {counts.overrides?.["calix-developer"] === "grant" && <DeveloperBadge />}
+    </div>
     <header>
       <h3>{t("기념 배지")}</h3>
       <strong>{earned} / {total}</strong>
@@ -145,17 +183,20 @@ export function OrchardBadges() {
       return badges.length > 0 && <section className="orchard-badge-group" key={group.id} data-category={group.id}>
         <h4>{t(group.label)}</h4>
         <ul className="orchard-badge-list">
-          {badges.map(({ badge: [name, Icon, metric, goal, revealAt], index, done }) => {
+          {badges.map(({ badge, index, done }) => {
+            const [name, Icon, , , revealAt] = badge;
             if (revealAt && counts.level < revealAt && !done) return <li key={name} data-design={index} data-secret="true">
               <span className="orchard-medal" aria-hidden="true"><Lock size={19} /></span>
               <strong>???</strong>
               <small>{t("잠김")}</small>
             </li>;
-            const [requirement, scale] = goals[metric];
+            const [[metric, goal]] = badgeTargets(badge).sort(([left, a], [right, b]) =>
+              (counts[right] ?? 0) / (b * goals[right][1]) - (counts[left] ?? 0) / (a * goals[left][1]));
+            const [, scale] = goals[metric];
             const required = goal * scale;
-            const current = Math.min(counts[metric], required);
+            const current = Math.min(counts[metric] ?? 0, required);
             const revoked = counts.overrides?.[name] === "revoke";
-            const description = t(requirement, [format.format(goal)]);
+            const description = badgeDescription(badge, value => format.format(value));
             return <li key={name} data-design={index} data-complete={done}>
               <span className="orchard-medal" aria-hidden="true"><Icon size={23} strokeWidth={1.65} /></span>
               <strong>{t(badgeNames[name])}</strong>

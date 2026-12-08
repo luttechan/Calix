@@ -265,6 +265,19 @@ fn run_removal(report: impl Fn(&str)) -> io::Result<ExitStatus> {
     Ok(status)
 }
 
+fn launch_removal() -> io::Result<()> {
+    let executable = env::current_exe()?;
+    let root = executable.parent().ok_or_else(|| io::Error::other("Calix 설치 위치를 확인할 수 없습니다."))?;
+    // The worker stages the Tauri shell outside the installation so the shell
+    // can finish displaying the result after the installed files are removed.
+    Command::new(root.join("uninstall.exe"))
+        .arg("/CALIX-UI")
+        .current_dir(env::temp_dir())
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()?;
+    Ok(())
+}
+
 struct Setup {
     options: Options,
     stage: AtomicU8,
@@ -315,6 +328,13 @@ fn close_setup(app: tauri::AppHandle) {
 }
 
 fn main() {
+    if env::args_os().skip(1).any(|arg| arg.eq_ignore_ascii_case("/UNINSTALL-LAUNCH")) {
+        if launch_removal().is_err() {
+            show_error("Calix 제거 파일을 시작하지 못했습니다.");
+            process::exit(2);
+        }
+        return;
+    }
     let options = Options::read();
     let removing = options.removing;
     let _running = match SetupLock::acquire() {

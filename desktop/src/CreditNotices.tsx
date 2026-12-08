@@ -1,0 +1,66 @@
+import { t } from "./i18n";
+import project from "../../LICENSE?raw";
+import pretendard from "../../asset/style/Pretendard-OFL.txt?raw";
+import pretendardJP from "../../asset/style/PretendardJP-OFL.txt?raw";
+import notoSans from "../../asset/style/NotoSansCJK-OFL.txt?raw";
+import notoSerif from "../../asset/style/growth/NotoSerifKR-OFL.txt?raw";
+import allura from "../../asset/style/growth/Allura-OFL.txt?raw";
+import galmuri from "../../asset/style/growth/Galmuri-OFL.txt?raw";
+import qrcodegen from "../../asset/licenses/qrcodegen-MIT.txt?raw";
+import openssl from "../../asset/licenses/OpenSSL-LICENSE.txt?raw";
+import sqlcipher from "../../asset/licenses/SQLCipher-LICENSE.txt?raw";
+import holidayData from "../../asset/calendar/HOLIDAYS-MIT.txt?raw";
+import react from "../node_modules/react/LICENSE?raw";
+import tiptap from "../node_modules/@tiptap/react/LICENSE.md?raw";
+import dompurify from "../node_modules/dompurify/LICENSE-MPL?raw";
+import dompurifyApache from "../node_modules/dompurify/LICENSE?raw";
+import lucide from "../node_modules/lucide-react/LICENSE?raw";
+import tauriMit from "../node_modules/@tauri-apps/api/LICENSE-MIT?raw";
+import tauriApache from "../node_modules/@tauri-apps/api/LICENSE-APACHE-2.0?raw";
+
+const fonts = [
+  ["Calix Sans / Pretendard", "Kil Hyung-jin (SIL OFL 1.1)", pretendard],
+  ["Pretendard JP", "Kil Hyung-jin (SIL OFL 1.1)", pretendardJP],
+  ["Noto Sans SC / TC", "Adobe (SIL OFL 1.1)", notoSans],
+  ["Noto Serif KR", "Google Inc. (SIL OFL 1.1)", notoSerif],
+  ["Allura", "The Allura Project Authors (SIL OFL 1.1)", allura],
+  ["Galmuri11", "Lee Minseo (SIL OFL 1.1)", galmuri],
+];
+const components = [
+  ["Lucide", "Lucide Icons and Contributors / ISC / MIT", lucide],
+  ["React", "Meta Platforms, Inc. and affiliates / MIT", react],
+  ["Tiptap", "Tiptap GmbH / MIT", tiptap],
+  ["DOMPurify", "Cure53 / MPL 2.0 / Apache 2.0", dompurify + "\n\n" + dompurifyApache],
+  ["Tauri", "Tauri Programme / MIT / Apache 2.0", tauriMit + "\n\n" + tauriApache],
+  ["SQLCipher", "Zetetic LLC / BSD-3-Clause", sqlcipher],
+  ["OpenSSL", "OpenSSL Project Authors / Apache 2.0", openssl],
+  ["QR Code generator", "Project Nayuki / MIT", qrcodegen],
+  ["Holidays", "Vacanza Team and contributors / MIT", holidayData],
+];
+
+function LicenseList({ entries }: { entries: string[][] }) {
+  return <div className="credit-licenses">
+    {entries.map(([name, attribution, license]) => <details key={name}>
+      <summary><strong>{name}</strong><small>{attribution}</small></summary>
+      <pre tabIndex={0}>{license}</pre>
+    </details>)}
+  </div>;
+}
+
+export function CreditNotices() {
+  return <section className="credit-thanks credit-notices" aria-labelledby="credit-notices-title">
+    <h3 id="credit-notices-title">{t("제작 및 저작권")}</h3>
+    <dl>
+      <div><dt>{t("그래픽 및 연출")}</dt><dd>Calix Project, Lutein Studio</dd></div>
+      <div><dt>{t("과수원, 소꿉집, 별의 항로와 엔딩")}</dt><dd>{t("Calix 제작 및 제공 자료 기반")}</dd></div>
+      <div><dt>{t("졸업 엔딩 음악")}</dt><dd>{t("Calix (앱 내 합성)")}</dd></div>
+      <div><dt>Binaural Beats</dt><dd>PureBinaural, RadioOAF</dd></div>
+      <div><dt>{t("기본 알림음")}</dt><dd>Universfield</dd></div>
+    </dl>
+    <LicenseList entries={[["Calix", "© 2026 Lutté Laurent / MIT", project]]} />
+    <h3>{t("사용 서체")}</h3>
+    <LicenseList entries={fonts} />
+    <h3>{t("오픈 소스 및 데이터")}</h3>
+    <LicenseList entries={components} />
+  </section>;
+}

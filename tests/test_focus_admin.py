@@ -93,6 +93,10 @@ def test_master_kit_requires_its_live_signed_process_and_blocks_old_tester(tmp_p
         assert "exceeds" in send("remove", 18)["error"]
         assert "whole point" in send("set", True)["error"]
         assert send("set", 4)["status"]["balance"] == 4
+        assert send("chests-add", 20)["status"]["boxes"] == 20
+        assert send("chests-remove", 3)["status"]["boxes"] == 17
+        assert send("chests-set", 4)["status"]["boxes"] == 4
+        assert send("status", None)["status"]["rarity"]["transcendent"] == 1
         adjusted = tester.dispatch("focus.rewards", {})
         assert (adjusted["points"], adjusted["growth"], adjusted["free"]) == (
             initial["points"], initial["growth"], initial["free"]
@@ -102,15 +106,15 @@ def test_master_kit_requires_its_live_signed_process_and_blocks_old_tester(tmp_p
         assert send("scenery", 365)["status"]["scenery"] == 365
         assert send("hyper", 300)["status"]["hyper"] == 300
         assert "oath" not in tester.dispatch("focus.achievements", {})
-        assert send("oath", 1000)["status"]["oath"] == 1000
+        assert send("oath", 320)["status"]["oath"] == 320
         assert tester.dispatch("focus.achievements", {})["oath"]["rank"] == 1
-        assert send("oath", 2500)["status"]["oath"] == 2500
+        assert send("oath", 700)["status"]["oath"] == 700
         assert tester.dispatch("focus.achievements", {})["oath"]["rank"] == 2
-        assert send("oath", 5000)["status"]["oath"] == 5000
+        assert send("oath", 1200)["status"]["oath"] == 1200
         progress = tester.dispatch("focus.achievements", {})
         assert progress["oath"]["rank"] == 3 and progress["oath"]["preview"]
         assert progress["total_seconds"] == 0
-        assert "whole number" in send("oath", 5001)["error"]
+        assert "whole number" in send("oath", 1201)["error"]
         assert send("oath", None)["status"]["oath"] is None
         assert "oath" not in tester.dispatch("focus.achievements", {})
         assert tester.dispatch("focus.achievements", {})["active_days"] == 0

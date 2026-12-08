@@ -18,16 +18,27 @@ from learning_calendar import graduation
 
 
 class EngineAPI:
-    def __init__(self, folder, *, session_locked=lambda: False):
+    def __init__(self, folder, *, session_locked=lambda: False, sleep_clock=lambda: 0.0):
         self.folder = Path(folder)
         self.folder.mkdir(parents=True, exist_ok=True)
         from learning_calendar.app_security import AppSecurity
         self.security = AppSecurity(self.folder)
         self.session_locked = session_locked
+        self.sleep_clock = sleep_clock
         self.vesper_transfer = None
         from learning_calendar.focus_admin import FocusAdmin
         self.focus_admin = FocusAdmin(self.folder)
+        legacy_database = (self.folder / "learning.db").is_file()
         self._open_stores()
+        from engine_orchard_pack import OrchardPack
+        existing = bool(legacy_database or self.settings.get("onboarding_complete") or self.store.get_meta("focus_stage")
+                        or self.store.get_meta("assistant_bonds")
+                        or self.store.db.execute("SELECT 1 FROM focus_sessions LIMIT 1").fetchone())
+        if not existing and not self.security.state()["locked"]:
+            from learning_calendar.assistant_home import read_home
+            home = read_home(self.store)
+            existing = bool(home["owned"] or home["rooms"] or home["boxes"] or home["space_background"])
+        self.orchard_pack = OrchardPack(self.folder, existing)
 
     def _open_stores(self):
         locked = self.security.state()["locked"]
@@ -50,7 +61,7 @@ class EngineAPI:
         self.vault = None
         from learning_calendar.focus import FocusClock
 
-        self.focus = FocusClock(lambda: self.store, session_locked=self.session_locked)
+        self.focus = FocusClock(lambda: self.store, session_locked=self.session_locked, sleep_clock=self.sleep_clock)
         self.security.keep_open = lambda: self.focus.active
         self.holidays = HolidayCalendar(destination("holidays.db"))
 
@@ -91,7 +102,7 @@ class EngineAPI:
         if changed_account:
             from learning_calendar.focus import FocusClock
 
-            self.focus = FocusClock(lambda: self.store, session_locked=self.session_locked)
+            self.focus = FocusClock(lambda: self.store, session_locked=self.session_locked, sleep_clock=self.sleep_clock)
 
     def activate_account(self, owner):
         if (
@@ -130,7 +141,7 @@ class EngineAPI:
         palette = self.settings.get("theme_palettes", {}).get(theme, {})
         if state["locked"]:
             return dict(
-                version="1.9.6-beta.7", events=[], hiddenEvents=[], courses=[], types=[], sessions=[],
+                version="1.9.6", events=[], hiddenEvents=[], courses=[], types=[], sessions=[],
                 timetableTerms=[], mainTerm="", timetableConfigured=False,
                 sections=[], statuses=[], tasks=[], offDays=[], journals=[],
                 holidays={}, specialDates={}, lastSync="", syncSummary="",
@@ -151,7 +162,7 @@ class EngineAPI:
         semesters = self.store.timetable_config()
         year = datetime.now(KST).year
         return dict(
-            version="1.9.6-beta.7",
+            version="1.9.6",
             events=[
                 dict(asdict(e), source_completed=e.completed, completed=e.effectively_completed)
                 for e in events
@@ -340,6 +351,29 @@ class EngineAPI:
         if not isinstance(method, str) or not isinstance(p, dict):
             raise ValueError("요청을 확인하세요.")
         self.security.require(method)
+        if method in ("orchard.status", "orchard.toggle", "orchard.remove"):
+            if self.security.state()["locked"]:
+                raise ValueError("먼저 잠금을 해제하세요.")
+            from engine_orchard_pack import manifest, remove_records
+            spec = manifest(p["pack"]) if p.get("pack") is not None else None
+            pack = self.orchard_pack
+            if method == "orchard.toggle":
+                enabled = p.get("enabled")
+                if type(enabled) is not bool:
+                    raise ValueError("과수원 콘텐츠 설정을 확인하세요.")
+                pack.enable(enabled)
+                if enabled:
+                    return pack.start(spec)
+            elif method == "orchard.remove":
+                if p.get("confirm") != "과수원 제거" or pack.status(spec)["busy"]:
+                    raise ValueError("과수원 제거 요청을 확인하세요.")
+                path = remove_records(self)
+                pack.enable(False)
+                pack.remove_art()
+                return {**pack.status(spec), "backup": str(path)}
+            elif p.get("auto") is True and pack.status(spec)["enabled"]:
+                return pack.start(spec)
+            return pack.status(spec)
         if method.startswith("vesper.transfer."):
             return self._vesper(method.removeprefix("vesper.transfer."), p)
         if method == "vesper.pairing.preview":
@@ -473,6 +507,51 @@ class EngineAPI:
                     "overrides": read_badge_overrides(self.store)}
         if method == "focus.achievements":
             return self.focus.achievements()
+        if method == "focus.home.equipment":
+            from learning_calendar import assistant_home
+
+            return assistant_home.equipment(assistant_home.read_home(self.store))
+        if method in ("focus.home.read", "focus.home.interact", "focus.home.background"):
+            from learning_calendar import assistant_home
+            from learning_calendar.focus import FRUIT_TIERS
+            from learning_calendar.orchard_space import SPACE_LEVEL
+
+            assistant = p.get("assistant")
+            departure_assistant = p.get("departure_assistant")
+            if assistant == "gana" or departure_assistant == "gana":
+                from learning_calendar.focus_assistant import load_assistant
+                if load_assistant(self.folder, _include_arrival=False) is None:
+                    raise ValueError("설치된 어시스턴트를 확인하세요.")
+            stage = self.store.get_meta("focus_stage")
+            level = int(stage) + 1 if stage in {str(i) for i in range(len(FRUIT_TIERS))} else 1
+            growth = 0
+            if level >= SPACE_LEVEL or not stage:
+                rewards = self.focus.rewards()
+                level = rewards["earnedTier"] + 1
+                growth = rewards["growth"]
+            else:
+                self.focus.tick()
+            if method == "focus.home.background":
+                return assistant_home.orchard_background(self.store, level, growth, change="item" in p,
+                                                         item=p.get("item"), catalog=p.get("catalog") is True)
+            study_days = self.store.db.execute("""
+                SELECT COUNT(*) FROM (SELECT day FROM focus_sessions GROUP BY day HAVING SUM(seconds) >= 600)
+            """).fetchone()[0]
+            return assistant_home.visit(self.store, assistant, level, study_days,
+                                        p.get("action") if method == "focus.home.interact" else "read", p.get("item"),
+                                        growth=growth, departure_assistant=departure_assistant)
+        if method in ("focus.bond.read", "focus.bond.interact"):
+            from learning_calendar import assistant_bond
+
+            assistant = p.get("assistant")
+            if assistant == "gana":
+                from learning_calendar.focus_assistant import load_assistant
+                if load_assistant(self.folder, _include_arrival=False) is None:
+                    raise ValueError("설치된 어시스턴트를 확인하세요.")
+            self.focus.tick()
+            if method == "focus.bond.interact":
+                return assistant_bond.interact(self.store, assistant, p.get("action"), p.get("gift"))
+            return assistant_bond.bond_state(self.store, assistant)
         if method == "focus.assistant":
             from learning_calendar.focus_assistant import load_assistant
 
@@ -483,6 +562,37 @@ class EngineAPI:
             return read_assistant_art(self.folder, p.get("offset"), p.get("asset", "orchard"))
         if method == "focus.rewards":
             return self.focus.rewards()
+        if method == "focus.appearance":
+            return self.focus.set_pet_appearance(p.get("appearance"))
+        if method == "focus.guide":
+            from learning_calendar import assistant_bond, assistant_home, focus, focus_progression, orchard_space
+
+            return {
+                "growth": focus.FRUIT_TIERS,
+                "care": {
+                    "feed": focus.FEED_GROWTH / 100, "pet": focus.PET_GROWTH / 100, "water": focus.WATER_GROWTH / 100,
+                    "pets": focus.PET_DAILY_LIMIT, "stress": focus.CHEEK_STRESS_LIMIT, "penalty": focus.CHEEK_GROWTH_PENALTY / 100,
+                },
+                "goal": {"free": focus.FREE_GOAL_CHANGES, "cost": focus.GOAL_CHANGE_COST},
+                "room": {
+                    "rarity": assistant_home.ROOM_GROWTH_RARITY, "complete": assistant_home.ROOM_GROWTH_COMPLETE,
+                    "pair": assistant_home.ROOM_GROWTH_MATCH[2], "set": assistant_home.ROOM_GROWTH_MATCH[4],
+                    "catalogSize": assistant_home.ROOM_GROWTH_CATALOG_SIZE, "catalogBonus": assistant_home.ROOM_GROWTH_CATALOG_BONUS,
+                    "limit": assistant_home.ROOM_GROWTH_LIMIT,
+                },
+                "practice": {"daily": focus_progression.DAILY_PRACTICE, "weekly": focus_progression.WEEKLY_PRACTICE,
+                             "weeklyMinutes": focus_progression.PRACTICE_MINUTES},
+                "hyper": focus_progression.HYPER_REQUIREMENTS,
+                "boxMinutes": assistant_home.ROLL_SECONDS // 60, "rarity": assistant_home.RARITY_CHANCES,
+                "renameTicketChance": assistant_home.RENAME_TICKET_CHANCE,
+                "regions": assistant_home.REGIONS,
+                "bondRanks": assistant_bond.RANKS, "bondPoints": assistant_bond.POINTS,
+                "bondMinutes": assistant_bond.STUDY_SECONDS // 60,
+                "oath": focus.OATH_TIERS,
+                "oathLevel": focus.CALIX_STAGE + 1,
+                "spaceLevel": orchard_space.SPACE_LEVEL,
+                "spaceChapters": orchard_space.SPACE_CHART,
+            }
         if method == "bootstrap":
             return self.bootstrap()
         if method in ("profile.save", "onboarding.finish"):
@@ -575,7 +685,7 @@ class EngineAPI:
                 restore_backup(value, self.store, self.folder)
                 from learning_calendar.focus import FocusClock
 
-                self.focus = FocusClock(lambda: self.store, session_locked=self.session_locked)
+                self.focus = FocusClock(lambda: self.store, session_locked=self.session_locked, sleep_clock=self.sleep_clock)
                 self.holidays.reload()
             return True
         if method == "event.save":

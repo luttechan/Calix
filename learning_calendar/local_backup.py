@@ -22,6 +22,8 @@ def write_backup(path, store, folder):
     folder = Path(folder)
     from .grades import course_rosters, initialize
     from .focus import read_activity_names, read_comments, read_subjects
+    from .assistant_bond import read_bonds
+    from .assistant_home import chest_points, read_chest_seconds, read_home, read_home_names
     initialize(store)
     schedule = dict(
         owner=store.get_meta("canvas_user_id"),
@@ -56,13 +58,21 @@ def write_backup(path, store, folder):
         focus_petting=_rows(store.db, "SELECT day,count FROM focus_petting"),
         focus_oath_baseline_seconds=store.get_meta("focus_oath_baseline_seconds"),
         focus_stage=store.get_meta("focus_stage"),
+        focus_pet_appearance=store.get_meta("focus_pet_appearance"),
         focus_goal=json.loads(store.get_meta("focus_goal", "null")),
         focus_growth_baseline=store.get_meta("focus_growth_baseline"),
         focus_care_growth=store.get_meta("focus_care_growth"),
+        focus_room_growth_bonus=store.get_meta("focus_room_growth_bonus"),
+        focus_practice_anchor=store.get_meta("focus_practice_anchor"),
         focus_cheek_stress=store.get_meta("focus_cheek_stress"),
         focus_watered_day=store.get_meta("focus_watered_day"),
         focus_grape=int(store.get_meta("focus_grape") == "1"),
         focus_comments=read_comments(store),
+        assistant_bonds=read_bonds(store),
+        assistant_homes=read_home(store),
+        assistant_home_names=read_home_names(store),
+        assistant_home_chest_seconds=read_chest_seconds(store),
+        assistant_home_chest_points=chest_points(store),
         focus_subjects=read_subjects(store),
         focus_tasks=read_activity_names(store, "focus_tasks"),
         schedule=schedule,
@@ -207,6 +217,24 @@ def read_backup(path, owner="", password=None, *, diary_destination_key=None):
         if "focus_comments" in value:
             from .focus import validate_comments
             value["focus_comments"] = validate_comments(value["focus_comments"])
+        if "assistant_bonds" in value:
+            from .assistant_bond import validate_bonds
+            value["assistant_bonds"] = validate_bonds(value["assistant_bonds"])
+        if "assistant_homes" in value or "assistant_home_names" in value:
+            from .assistant_home import split_home_names, validate_home, validate_home_names
+            if "assistant_homes" in value:
+                names = split_home_names(value["assistant_homes"])
+                if "assistant_home_names" not in value and (names["names"] or names["tickets"] != 0):
+                    value["assistant_home_names"] = names
+                value["assistant_homes"] = validate_home(value["assistant_homes"])
+            if "assistant_home_names" in value:
+                value["assistant_home_names"] = validate_home_names(value["assistant_home_names"])
+        for key, limit in (("assistant_home_chest_slots", (2**63 - 1) // 300),
+                           ("assistant_home_chest_seconds", 2**63 - 1),
+                           ("assistant_home_chest_points", 2**63 - 1)):
+            count = value.get(key)
+            if count is not None and (type(count) is not int or not 0 <= count <= limit):
+                raise ValueError("달빛 상자 지급 기록을 확인하세요.")
         for key, label in (("focus_subjects", "과목"), ("focus_tasks", "과제")):
             if key not in value:
                 continue
@@ -266,13 +294,20 @@ def read_backup(path, owner="", password=None, *, diary_destination_key=None):
         from .focus import growth_baseline, FRUIT_TIERS
         if value.get("focus_stage", "") not in ("", *(str(i) for i in range(len(FRUIT_TIERS)))):
             raise ValueError("성장 단계를 확인하세요.")
+        if value.get("focus_pet_appearance", "") not in ("", "grape", *(str(i) for i in range(len(FRUIT_TIERS)))):
+            raise ValueError("펫 외형을 확인하세요.")
 
         baseline = value.get("focus_growth_baseline", "")
         if not isinstance(baseline, str) or (baseline and (len(baseline) > 80 or growth_baseline(baseline) is None)):
             raise ValueError("성장 기록을 확인하세요.")
-        care_growth = value.get("focus_care_growth", "")
-        if not isinstance(care_growth, str) or (care_growth and re.fullmatch("[0-9]{1,18}", care_growth) is None):
-            raise ValueError("육성 기록을 확인하세요.")
+        from .focus_progression import PRACTICE_KEY, ROOM_BONUS_KEY, parse_practice_anchor
+        for key in ("focus_care_growth", ROOM_BONUS_KEY):
+            care_growth = value.get(key, "")
+            if not isinstance(care_growth, str) or (care_growth and re.fullmatch("[0-9]{1,18}", care_growth) is None):
+                raise ValueError("육성 기록을 확인하세요.")
+        anchor = value.get(PRACTICE_KEY, "")
+        if anchor != "" and (not isinstance(anchor, str) or len(anchor) > 80 or parse_practice_anchor(anchor) is None):
+            raise ValueError("학습 성장 기록을 확인하세요.")
         stress = value.get("focus_cheek_stress", "")
         if not isinstance(stress, str) or (stress and (
             not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}:[0-6]", stress)
@@ -629,7 +664,9 @@ def restore_backup(value, store, folder):
                         db.executemany("INSERT INTO focus_petting VALUES(?,?)",
                                        [(r["day"], r["count"]) for r in value["focus_petting"]])
                     if "focus_sessions" in value:
-                        keys = ("focus_stage", "focus_oath_baseline_seconds", "focus_growth_baseline", "focus_care_growth", "focus_watered_day", "focus_cheek_stress")
+                        keys = ("focus_stage", "focus_pet_appearance", "focus_oath_baseline_seconds", "focus_growth_baseline",
+                                "focus_care_growth", "focus_room_growth_bonus", "focus_practice_anchor",
+                                "focus_watered_day", "focus_cheek_stress")
                         db.executemany("INSERT OR REPLACE INTO meta VALUES(?,?)", [(key, value.get(key, "")) for key in keys])
                     if "focus_goal" in value:
                         db.execute("INSERT OR REPLACE INTO meta VALUES(?,?)",
@@ -640,6 +677,18 @@ def restore_backup(value, store, folder):
                                        (key, json.dumps(value[key], ensure_ascii=False)))
                     if "focus_comments" in value:
                         db.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", ("focus_comments", json.dumps(value["focus_comments"], ensure_ascii=False)))
+                    if "assistant_bonds" in value:
+                        db.execute("INSERT OR REPLACE INTO meta VALUES(?,?)",
+                                   ("assistant_bonds", json.dumps(value["assistant_bonds"])))
+                    for key in ("assistant_homes", "assistant_home_names"):
+                        if key in value:
+                            db.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", (key, json.dumps(value[key])))
+                    for key in ("assistant_home_chest_slots", "assistant_home_chest_seconds", "assistant_home_chest_points"):
+                        if key in value or "assistant_homes" in value:
+                            if value.get(key) is None:
+                                db.execute("DELETE FROM meta WHERE key=?", (key,))
+                            else:
+                                db.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", (key, str(value[key])))
                     db.execute("DELETE FROM event_types")
                     db.execute("DELETE FROM timetable")
                     for row in schedule["courses"]:

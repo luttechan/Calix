@@ -1,0 +1,61 @@
+.orchard-help-dialog.modal {
+  width: min(1060px, calc(100vw - 32px));
+  height: min(820px, calc(100dvh - 36px));
+  padding: 0;
+  overflow: hidden;
+}
+.orchard-help-dialog[open] { display: flex; flex-direction: column; }
+.orchard-help-dialog > header { flex: 0 0 auto; margin: 0; }
+.orchard-help-topics {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+  gap: 5px; flex: 0 0 auto; padding: 10px var(--dialog-gutter);
+  border-bottom: 1px solid var(--line);
+}
+.orchard-help-topics > button {
+  justify-content: center; min-height: 34px; gap: 6px; padding: 5px 7px;
+  background: transparent; border-color: transparent; font-size: .8rem; color: var(--muted);
+}
+.orchard-help-topics > button:hover { color: var(--ink); }
+.orchard-help-topics > button[aria-current="page"] { color: var(--ink); background: var(--accent-soft); border-color: var(--line); }
+.orchard-help-topics svg { flex: 0 0 auto; color: var(--accent); }
+.orchard-help-viewport { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
+.orchard-help-tables {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  align-items: start; gap: 16px; padding: 12px var(--dialog-gutter) 20px;
+}
+.orchard-help-tables.orchard-help-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.orchard-help-status { padding-inline: var(--dialog-gutter); }
+.orchard-help-gate { grid-column: 1 / -1; display: flex; align-items: center; gap: 7px; margin: 2px 0 0; font-size: .85rem; color: var(--muted); }
+.orchard-help-gate svg { color: var(--accent); }
+.orchard-help-pagination {
+  display: flex; flex: 0 0 auto; justify-content: center; align-items: center; gap: 14px;
+  border-top: 1px solid var(--line); padding: 6px var(--dialog-gutter);
+  color: var(--muted); font-size: .8rem; font-variant-numeric: tabular-nums;
+}
+.orchard-help-pagination > span { min-width: 42px; text-align: center; }
+.orchard-rule-table {
+  width: 100%; font-size: .82rem; border-spacing: 0; border: 1px solid var(--line);
+  border-radius: 10px; overflow: hidden; table-layout: auto;
+}
+.orchard-rule-table caption { text-align: start; font-weight: 700; font-size: .95rem; padding-block: 6px 9px; }
+.orchard-rule-table caption > svg, .orchard-rule-table th > svg {
+  color: var(--accent); margin-inline-end: 6px; vertical-align: -.2em;
+}
+.orchard-rule-table th, .orchard-rule-table td {
+  text-align: start; padding: 7px 10px; border-block-end: 1px solid var(--line); overflow-wrap: anywhere;
+}
+.orchard-rule-table tbody tr:last-child > * { border-block-end: 0; }
+.orchard-rule-table thead { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.orchard-rule-table tbody th { font-weight: 600; width: 43%; }
+.orchard-rule-table th i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-inline-end: 6px; }
+.orchard-guide-pet { display: flex; align-items: center; gap: 5px; }
+.orchard-guide-pet > .focus-pixel-fruit { flex: 0 0 22px; width: 22px; }
+.orchard-help-scores .orchard-rule-table tbody th { width: auto; }
+.orchard-help-scores .orchard-rule-table :is(th, td):last-child { text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
+@media (max-width: 780px) {
+  .orchard-help-tables.orchard-help-three { grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr)); }
+}
+@media (max-width: 420px) {
+  .orchard-help-topics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .orchard-help-topics svg { display: none; }
+}

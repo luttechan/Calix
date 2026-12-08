@@ -199,6 +199,7 @@ export type Page =
   | "attendance"
   | "study"
   | "orchard"
+  | "orchard-home"
   | "home"
   | "calendar"
   | "assignments"

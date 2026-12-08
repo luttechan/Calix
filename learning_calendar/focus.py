@@ -6,10 +6,18 @@ import json
 from secrets import randbelow
 from datetime import date, datetime, timedelta, time as day_time
 from .models import KST
+from .orchard_space import earned_space_title
+from .assistant_home import read_home, room_growth
+from .focus_progression import (
+    PRACTICE_KEY, ROOM_BONUS_KEY, hyper_trials, longest_hyper_weeks, parse_practice_anchor,
+    practice_progress, save_practice_anchor, weekly_focus,
+)
 
 DEFAULT_COMMENTS = dict(heading="집중 타이머", focus_end="집중 종료", break_end="휴식 종료", widget="기본 메시지를 바꿔주세요")
 DEFAULT_REST_ALERT_MINUTES = 10
 MAX_REST_ALERT_MINUTES = 180
+COUNT_SLEEP_KEY = "focus_count_sleep"
+MAX_AWAKE_GAP = 120
 PET_DAILY_LIMIT = 3
 FEED_GROWTH = 200
 WATER_GROWTH = 400
@@ -18,10 +26,13 @@ CHEEK_STRESS_LIMIT = 6
 CHEEK_GROWTH_PENALTY = 25
 FRUIT_TIERS = (
     0, 24, 70, 150, 276, 450, 620, 730,
-    1_800, 3_800, 6_700, 10_500, 15_300, 21_000,
-    27_700, 35_400, 44_200, 54_100, 65_300, 78_000,
+    1_500, 2_400, 3_500, 4_850, 6_500, 8_500,
+    11_500, 15_000, 18_600, 22_500, 26_700, 31_500,
+    32_000, 33_300, 34_900, 36_700, 38_600,
+    40_600, 42_650, 44_750, 47_050, 49_500,
 )
-OATH_TIERS = ((1_000, 100), (2_500, 200), (5_000, 300))
+CALIX_STAGE = 19
+OATH_TIERS = (320, 700, 1_200)
 MICROSECOND = timedelta(microseconds=1)
 MICROSECONDS_PER_SECOND = 1_000_000
 
@@ -120,9 +131,14 @@ def validate_goal_record(record):
 
 
 class FocusClock:
-    def __init__(self, store, *, session_locked=lambda: False):
+    def __init__(self, store, *, session_locked=lambda: False, sleep_clock=lambda: 0.0):
         self.store = store
+        from .assistant_home import ensure_home
+
+        ensure_home(store())
         self.session_locked = session_locked
+        self.sleep_clock = sleep_clock
+        self.count_sleep = store().get_meta(COUNT_SLEEP_KEY) == "1"
         self.running = False
         self.mode = "pomodoro"
         self.preset = "pomodoro"
@@ -134,6 +150,8 @@ class FocusClock:
         self.nap_elapsed = 0.0
         self.resume_focus_after_nap = False
         self.mark = time.monotonic()
+        self.sleep_mark = self.sleep_clock()
+        self.clock_revision = 0
         self.key = ""
         self.day = ""
         self.credited = {}
@@ -173,9 +191,13 @@ class FocusClock:
 
     def tick(self):
         now = time.monotonic()
+        sleep_now = self.sleep_clock()
+        delta = max(0, now - self.mark)
+        suspended = min(delta, max(0, sleep_now - self.sleep_mark))
+        slept = suspended >= 0.1
+        self.mark, self.sleep_mark = now, sleep_now
         if self.napping:
-            delta = max(0, now - self.mark)
-            if self.session_locked() or delta > 120:
+            if self.session_locked() or slept or delta > MAX_AWAKE_GAP:
                 self.napping = False
                 self.resume_focus_after_nap = False
                 self.reset_rest_alert()
@@ -183,17 +205,22 @@ class FocusClock:
                 self.nap_elapsed += delta
                 end = datetime.now(KST)
                 self.record_rest(end - timedelta(seconds=delta), end)
-            self.mark = now
-            return
+            return False
         if self.running:
-            delta = max(0, now - self.mark)
-            if self.session_locked() or delta > 120:
-                # No clock heartbeat means suspension or a stalled process. Do not
-                # record the entire sleep interval as study time.
+            locked = self.session_locked()
+            count_suspension = slept and self.count_sleep and self.phase == "focus"
+            awake_gap = delta - suspended
+            if not count_suspension and (locked or slept or delta > MAX_AWAKE_GAP):
                 self.running = False
                 self.reset_rest_alert()
-                self.mark = now
-                return
+                return False
+            start = datetime.now(KST) - timedelta(seconds=delta)
+            if count_suspension:
+                self.clock_revision += 1
+                if locked or awake_gap > MAX_AWAKE_GAP:
+                    self.running = False
+                    self.reset_rest_alert()
+                    delta = suspended
             limit = (
                 self.work
                 if self.phase == "focus"
@@ -208,7 +235,6 @@ class FocusClock:
             if self.mode != "free" and self.elapsed >= limit:
                 self.running = False
             # If the timer expired between polls, credit the beginning of the tick.
-            start = datetime.now(KST) - timedelta(seconds=delta)
             end = start + timedelta(seconds=self.elapsed - previous)
             if self.phase == "break":
                 self.record_rest(start, end)
@@ -230,7 +256,8 @@ class FocusClock:
                             "INSERT OR IGNORE INTO focus_activities VALUES(?,?,?)",
                             (self.key + day, self.activity, int(self.review)),
                         )
-        self.mark = now
+            return count_suspension
+        return False
 
     def record_rest(self, start, end):
         self.rest_alert_elapsed += (end - start).total_seconds()
@@ -262,6 +289,8 @@ class FocusClock:
             napping=self.napping,
             nap_elapsed_ms=int(self.nap_elapsed * 1000),
             rest_alert_minutes=self.rest_alert_minutes,
+            count_sleep=self.count_sleep,
+            clock_revision=self.clock_revision,
             session_id=self.key,
             mode=self.mode,
             preset=self.preset,
@@ -354,10 +383,15 @@ class FocusClock:
         elif action == "comments":
             comments = validate_comments(p.get("comments"))
             minutes = validate_rest_alert(p.get("rest_alert_minutes", self.rest_alert_minutes))
+            count_sleep = p.get("count_sleep", self.count_sleep)
+            if type(count_sleep) is not bool:
+                raise ValueError("절전 중 집중 시간 설정을 확인하세요.")
             store = self.store()
             with store.db:
                 store.set_meta("focus_comments", json.dumps(comments, ensure_ascii=False), _commit=False)
                 store.set_meta("focus_rest_alert", str(minutes), _commit=False)
+                store.set_meta(COUNT_SLEEP_KEY, "1" if count_sleep else "0", _commit=False)
+            self.count_sleep = count_sleep
             if minutes != self.rest_alert_minutes:
                 self.rest_alert_minutes = minutes
                 if self.rest_alert_due is not None:
@@ -415,7 +449,9 @@ class FocusClock:
             if not self.key:
                 self.key = uuid.uuid4().hex
                 self.day = datetime.now(KST).date().isoformat()
-            if not self.store().get_meta("focus_stage") or growth_baseline(self.store().get_meta("focus_growth_baseline")) is None:
+            store = self.store()
+            if (not store.get_meta("focus_stage") or growth_baseline(store.get_meta("focus_growth_baseline")) is None
+                    or parse_practice_anchor(store.get_meta(PRACTICE_KEY)) is None):
                 self.rewards()
             self.running = True
             self.mark = time.monotonic()
@@ -507,6 +543,7 @@ class FocusClock:
                 (SELECT COALESCE(MAX(seconds), 0) FROM focus_days) AS best_day_seconds,
                 (SELECT COUNT(*) FROM endurance_days) AS hyper_days,
                 (SELECT COUNT(*) FROM focus_days WHERE seconds >= 21600) AS deep_days,
+                (SELECT COUNT(*) FROM focus_days WHERE seconds >= 7200) AS steady_days,
                 (SELECT COALESCE(MAX(days), 0) FROM
                     (SELECT COUNT(*) AS days FROM endurance_days GROUP BY streak)) AS longest_endurance_streak,
                 (SELECT COUNT(*) FROM focus_rest WHERE seconds >= 60) AS rest_days,
@@ -516,32 +553,42 @@ class FocusClock:
         """).fetchone()
         stage = store.get_meta("focus_stage")
         level = int(stage) + 1 if stage in {str(i) for i in range(len(FRUIT_TIERS))} else 1
-        return {**dict(row), "level": level}
+        days = self.focus_days()
+        return {**dict(row), "level": level, "longest_hyper_weeks": longest_hyper_weeks(weekly_focus(days))}
+
+    def focus_days(self):
+        return self.store().db.execute("""
+            SELECT day, SUM(seconds) AS seconds FROM focus_sessions
+            GROUP BY day HAVING SUM(seconds) > 0 ORDER BY day
+        """).fetchall()
 
     def achievements(self):
         self.tick()
-        summary = self.store().db.execute("""
-            SELECT COALESCE(SUM(seconds), 0) AS total_seconds,
-                   COUNT(*) AS active_days,
-                   COUNT(CASE WHEN seconds >= 600 THEN 1 END) AS scenery_days,
-                   COUNT(CASE WHEN seconds >= 14400 THEN 1 END) AS hyper_days,
-                   COALESCE(MAX(seconds), 0) AS best_day_seconds
-            FROM (SELECT SUM(seconds) AS seconds FROM focus_sessions GROUP BY day HAVING SUM(seconds) > 0)
-        """).fetchone()
-        result = dict(summary)
+        rows = self.focus_days()
+        seconds_by_day = [row["seconds"] for row in rows]
+        weeks = weekly_focus(rows)
+        days = sum(seconds >= 14400 for seconds in seconds_by_day)
+        total = sum(seconds_by_day)
+        test_days = self.test_days_override("hyper")
+        result = {
+            "total_seconds": total, "active_days": len(rows),
+            "scenery_days": sum(seconds >= 600 for seconds in seconds_by_day),
+            "hyper_days": days, "best_day_seconds": max(seconds_by_day, default=0),
+            "hyper_trials": hyper_trials(weeks, days if test_days is None else test_days),
+        }
         reached_at = self.store().get_meta("focus_oath_baseline_seconds")
         reached_calix = reached_at.isascii() and reached_at.isdecimal() and len(reached_at) <= 18
         preview_hours = self.test_oath_hours()
         if reached_calix or preview_hours is not None:
-            oath_seconds = summary["total_seconds"]
-            hyper_days = summary["hyper_days"]
+            oath_seconds = total
+            hyper_days = days
             if preview_hours is not None:
                 oath_seconds = max(oath_seconds, preview_hours * 3600)
                 hyper_days = max(hyper_days, self.test_days_override("hyper") or 0)
-            trials = [
-                {"hours": hours, "days": days, "unlocked": oath_seconds >= hours * 3600 and hyper_days >= days}
-                for hours, days in OATH_TIERS
-            ]
+            trials = [{**requirement, "weeklyHours": requirement["hours"], "hours": hours,
+                       "qualifiedHyper": requirement["unlocked"],
+                       "unlocked": oath_seconds >= hours * 3600 and requirement["unlocked"]}
+                      for hours, requirement in zip(OATH_TIERS, hyper_trials(weeks, hyper_days))]
             result["oath"] = {
                 "seconds": oath_seconds, "hyper_days": hyper_days, "preview": preview_hours is not None,
                 "rank": sum(trial["unlocked"] for trial in trials), "trials": trials,
@@ -577,12 +624,12 @@ class FocusClock:
 
     def test_oath_hours(self):
         raw = self.store().get_meta("focus_test_oath_hours")
-        if raw.isascii() and raw.isdecimal() and len(raw) <= 4 and int(raw) <= OATH_TIERS[-1][0]:
-            return int(raw)
+        if raw.isascii() and raw.isdecimal() and len(raw) <= 4:
+            return min(int(raw), OATH_TIERS[-1])
         return None
 
     def set_test_oath_hours(self, hours):
-        limit = OATH_TIERS[-1][0]
+        limit = OATH_TIERS[-1]
         if hours is not None and (type(hours) is not int or not 0 <= hours <= limit):
             raise ValueError(f"Enter a whole number between 0 and {limit:,}.")
         self.store().set_meta("focus_test_oath_hours", "" if hours is None else str(hours))
@@ -704,10 +751,7 @@ class FocusClock:
     def rewards(self, *, today=None):
         self.tick()
         store = self.store()
-        focus_days = store.db.execute("""
-            SELECT day, SUM(seconds) AS seconds FROM focus_sessions
-            GROUP BY day HAVING SUM(seconds) > 0 ORDER BY day
-        """)
+        focus_days = self.focus_days()
         points = growth_hundredths = streak = total_seconds = 0
         previous = None
         for row in focus_days:
@@ -742,7 +786,8 @@ class FocusClock:
             baseline = [units, points, growth_hundredths]
             store.set_meta("focus_growth_baseline", json.dumps(baseline))
         initial_units, initial_points, initial_growth = baseline
-        points = initial_points + max(0, units - initial_units)
+        from .assistant_home import chest_points
+        points = initial_points + max(0, units - initial_units) + chest_points(store)
         growth_hundredths = initial_growth + max(0, cumulative_focus_growth(units) - cumulative_focus_growth(initial_units))
         growth_hundredths += fed * FEED_GROWTH + self.care_growth()
         # Capture the existing level once. Only a committed meal can advance it.
@@ -750,9 +795,18 @@ class FocusClock:
         if recorded in {str(i) for i in range(len(FRUIT_TIERS))}:
             earned_tier = int(recorded)
         else:
-            earned_tier = max(i for i, threshold in enumerate(FRUIT_TIERS) if growth_hundredths >= threshold * 100)
+            earned_tier = max(i for i, threshold in enumerate(FRUIT_TIERS[:CALIX_STAGE + 1]) if growth_hundredths >= threshold * 100)
             store.set_meta("focus_stage", str(earned_tier))
-        if earned_tier == len(FRUIT_TIERS) - 1 and not store.get_meta("focus_oath_baseline_seconds"):
+        anchor = parse_practice_anchor(store.get_meta(PRACTICE_KEY))
+        if anchor is None:
+            initial_seconds = next((row["seconds"] for row in focus_days if row["day"] == day), 0)
+            anchor = (today, initial_seconds)
+            save_practice_anchor(store, *anchor)
+        practice = practice_progress(focus_days, anchor, today)
+        home_bonus = self.saved_growth(ROOM_BONUS_KEY)
+        growth_hundredths += practice["earned"] * 100 + home_bonus
+        room_percent = room_growth(read_home(store))["percent"]
+        if earned_tier >= CALIX_STAGE and not store.get_meta("focus_oath_baseline_seconds"):
             focus_seconds = store.db.execute("SELECT COALESCE(SUM(seconds), 0) FROM focus_sessions").fetchone()[0]
             store.set_meta("focus_oath_baseline_seconds", str(focus_seconds))
         tier = earned_tier
@@ -777,22 +831,52 @@ class FocusClock:
             tier = preview_tier if preview_tier is not None else max(
                 index for index, threshold in enumerate(FRUIT_TIERS) if display >= threshold * 100
             )
-        return dict(stageGrowth=display / 100, points=points, growth=(growth_hundredths - penalty) / 100, balance=free + paid_balance,
+        growth = (growth_hundredths - penalty) / 100
+        grape = store.get_meta("focus_grape") == "1"
+        chosen = store.get_meta("focus_pet_appearance")
+        appearance = chosen if chosen in self.pet_appearances(earned_tier, grape) else None
+        return dict(stageGrowth=display / 100, points=points, growth=growth, balance=free + paid_balance,
+                    growthMax=FRUIT_TIERS[-1],
+                    practice=practice, roomGrowthPercent=room_percent, roomGrowthEarned=home_bonus / 100,
+                    foodGrowth=(FEED_GROWTH + FEED_GROWTH * room_percent // 100) / 100,
+                    spaceTitle=earned_space_title(earned_tier + 1, growth),
                     paidBalance=paid_balance,
                     stress=stress, stress_limit=CHEEK_STRESS_LIMIT, growth_penalty=penalty / 100,
                     watered_today=store.get_meta("focus_watered_day") == day,
-                    free=free, pets_limit=PET_DAILY_LIMIT, pets_left=PET_DAILY_LIMIT - (pets[0] if pets else 0), streak=streak, tier=tier, earnedTier=earned_tier, fed=fed, grape=store.get_meta("focus_grape") == "1",
+                    free=free, pets_limit=PET_DAILY_LIMIT, pets_left=PET_DAILY_LIMIT - (pets[0] if pets else 0), streak=streak, tier=tier, earnedTier=earned_tier, fed=fed, grape=grape, appearance=appearance,
                     fire=review_days >= 3, reviewDays=review_days,
                     current=FRUIT_TIERS[tier],
                     next=FRUIT_TIERS[tier + 1] if tier + 1 < len(FRUIT_TIERS) else None)
+
+    @staticmethod
+    def pet_appearances(earned_tier, grape):
+        forms = {str(tier) for tier in range(earned_tier + 1)}
+        if grape:
+            forms.add("grape")
+        return forms
+
+    def set_pet_appearance(self, appearance):
+        reward = self.rewards()
+        if appearance is not None and (not isinstance(appearance, str) or appearance not in
+                                       self.pet_appearances(reward["earnedTier"], reward["grape"])):
+            raise ValueError("해금한 펫을 선택하세요.")
+        self.store().set_meta("focus_pet_appearance", appearance or "")
+        return {**reward, "appearance": appearance}
 
     def cheek_stress(self, day):
         saved_day, _, count = self.store().get_meta("focus_cheek_stress").partition(":")
         return int(count) if saved_day == day and count.isascii() and count.isdigit() and len(count) == 1 else 0
 
     def care_growth(self):
-        raw = self.store().get_meta("focus_care_growth")
+        return self.saved_growth("focus_care_growth")
+
+    def saved_growth(self, key):
+        raw = self.store().get_meta(key)
         return int(raw) if raw.isascii() and raw.isdecimal() and len(raw) <= 18 else 0
+
+    def add_room_growth(self, bonus):
+        if bonus:
+            self.store().set_meta(ROOM_BONUS_KEY, str(self.saved_growth(ROOM_BONUS_KEY) + bonus), _commit=False)
 
     def stretch_cheek(self):
         day = datetime.now(KST).date().isoformat()
@@ -813,6 +897,7 @@ class FocusClock:
                 store.set_meta("focus_watered_day", day, _commit=False)
                 store.set_meta("focus_cheek_stress", f"{day}:{max(0, reward['stress'] - 2)}", _commit=False)
                 store.set_meta("focus_care_growth", str(self.care_growth() + WATER_GROWTH), _commit=False)
+                self.add_room_growth(WATER_GROWTH * reward["roomGrowthPercent"] // 100)
         return self.rewards()
 
     def pet(self):
@@ -828,6 +913,7 @@ class FocusClock:
             if not result.rowcount:
                 raise ValueError("오늘 쓰다듬기를 모두 사용했습니다.")
             store.set_meta("focus_care_growth", str(self.care_growth() + PET_GROWTH), _commit=False)
+            self.add_room_growth(PET_GROWTH * room_growth(read_home(store))["percent"] // 100)
         return self.rewards()
 
     def feed(self, count=1):
@@ -842,8 +928,10 @@ class FocusClock:
         free = min(count, state["free"])
         grape = state["grape"]
         raw_growth = round((state["growth"] + state["growth_penalty"]) * 100)
+        room_bonus = FEED_GROWTH * state["roomGrowthPercent"] // 100
+        growth_per_food = FEED_GROWTH + room_bonus
         if not grape and state["earnedTier"] == 0:
-            until_next_tier = max(0, (FRUIT_TIERS[1] * 100 - raw_growth + FEED_GROWTH - 1) // FEED_GROWTH)
+            until_next_tier = max(0, (FRUIT_TIERS[1] * 100 - raw_growth + growth_per_food - 1) // growth_per_food)
             grape = any(randbelow(100) == 0 for _ in range(min(count, until_next_tier)))
         store = self.store()
         with store.db:
@@ -851,8 +939,12 @@ class FocusClock:
                 INSERT INTO focus_feeding VALUES(?,?,?) ON CONFLICT(day) DO UPDATE SET
                 free_used=free_used + excluded.free_used, paid=paid + excluded.paid
             """, (today.isoformat(), free, count - free))
-            score = raw_growth + count * FEED_GROWTH
+            self.add_room_growth(count * room_bonus)
+            score = raw_growth + count * growth_per_food
             unlocked = max(i for i, threshold in enumerate(FRUIT_TIERS) if score >= threshold * 100)
+            if state["earnedTier"] < CALIX_STAGE:
+                unlocked = min(CALIX_STAGE, unlocked)
+            unlocked = max(state["earnedTier"], unlocked)
             store.set_meta("focus_stage", str(unlocked), _commit=False)
             override = self.tier_override()
             if override is not None and unlocked > override:

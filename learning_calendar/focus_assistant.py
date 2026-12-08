@@ -17,7 +17,7 @@ _COLOR = re.compile(r"#[0-9A-Fa-f]{6}")
 _COLORS = ("hair", "shade", "highlight", "eyes", "jacket", "accent")
 
 
-def load_assistant(folder: Path, *, _include_data=False):
+def load_assistant(folder: Path, *, _include_data=False, _include_arrival=True):
     file = folder / "orchard-assistant.dpapi"
     try:
         if not file.is_file() or not 0 < file.stat().st_size <= 4096:
@@ -46,6 +46,8 @@ def load_assistant(folder: Path, *, _include_data=False):
                 with artwork.open("rb") as stream:
                     if stream.read(24) == _PNG_HEADER + _ATLAS_SIZE:
                         result["atlasBytes"] = size
+        if not _include_arrival:
+            return result
         if pack.get("arrival") is True and is_gana:
             arrival = folder / ARRIVAL_NAME
             if arrival.is_file() and 24 <= (size := arrival.stat().st_size) <= 5 * 1024 * 1024:

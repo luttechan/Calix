@@ -8,6 +8,8 @@ export type FocusState = {
   napping?: boolean;
   nap_elapsed_ms?: number;
   rest_alert_minutes?: number;
+  count_sleep?: boolean;
+  clock_revision?: number;
   mode: "pomodoro" | "free";
   preset?: "pomodoro" | "personal" | "task";
   phase: "focus" | "break";
@@ -36,7 +38,7 @@ export function nextFocusTick(state: FocusState, elapsedSinceRead: number) {
 export function sameRunningFocus(before: FocusState | null, after: FocusState) {
   return Boolean(before?.running && after.running && before.session_id === after.session_id
     && before.phase === after.phase && before.round === after.round && before.mode === after.mode
-    && before.duration === after.duration);
+    && before.duration === after.duration && before.clock_revision === after.clock_revision);
 }
 
 export function timerText(seconds: number, withHours = false) {

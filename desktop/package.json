@@ -1,11 +1,12 @@
 {
   "name": "calix-desktop",
-  "version": "1.9.6-beta.7",
+  "version": "1.9.6",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
+    "build:installer": "tsc --noEmit && vite build --mode orchard-slim && python -B tools/pack_orchard.py",
     "test": "vitest run",
     "prepare:maintenance": "python -B ../tools/aurora-installer/prepare_maintenance.py",
     "tauri": "tauri"

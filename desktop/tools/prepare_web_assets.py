@@ -9,6 +9,11 @@ from fontTools.ttLib import TTFont
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def copy_sound(source, output):
+    faded = ROOT / "asset/sound/desktop-alerts" / source.parent.name / source.name
+    shutil.copy2(faded if faded.is_file() else source, output / source.name)
+
+
 def main():
     output = ROOT / "desktop/public/assets"
     fonts = output / "fonts"
@@ -45,7 +50,7 @@ def main():
     tracks = []
     for source in (ROOT / "asset/alarm").glob("*.mp3"):
         if re.fullmatch(r"(?:[1-9]|10|crit)\.mp3", source.name):
-            shutil.copy2(source, alarm / source.name)
+            copy_sound(source, alarm)
             if source.stem != "crit":
                 tracks.append(int(source.stem))
     (alarm / "catalog.json").write_text(
@@ -56,7 +61,7 @@ def main():
     sound.mkdir(exist_ok=True)
     source_sound = ROOT / "asset/sound"
     for name in ("error.mp3", "logon.mp3"):
-        shutil.copy2(source_sound / name, sound / name)
+        copy_sound(source_sound / name, sound)
     if not (source_sound / "notify_1.mp3").is_file():
         raise FileNotFoundError("Default sync cue missing: asset/sound/notify_1.mp3")
     sync_tracks = []
@@ -64,7 +69,7 @@ def main():
         name = f"notify_{track}.mp3"
         source = source_sound / name
         if source.is_file():
-            shutil.copy2(source, sound / name)
+            copy_sound(source, sound)
             sync_tracks.append(track)
         else:
             (sound / name).unlink(missing_ok=True)

@@ -1,6 +1,8 @@
 import { useState } from "react";
-import { Check, Frame, Image, Lock, Sparkles, Sprout, Star } from "lucide-react";
+import { Check, Frame, Image, Lock, Orbit, Sparkles, Sprout, Star } from "lucide-react";
 import { Modal } from "./App";
+import { OrchardSpaceBackground } from "./OrchardSpaceBackground";
+import type { Destination } from "./AssistantSpaceMap";
 import { focusScenes, hyperRewards, inventoryScenes, oathScenes, readFocusInventory, saveFocusInventory } from "./FocusScenery";
 import { t } from "./i18n";
 
@@ -20,12 +22,15 @@ const tabs = [
   { id: "frame", name: "성장 테두리", icon: Frame },
 ] as const;
 
-export function FocusInventory({ sceneryDays, hyperDays, oathRank, orchard, onOrchard, card, onCard, level, frame, onFrame, seal, claimed, onSeal, onClose }: {
+export function FocusInventory({ sceneryDays, hyperDays, hyperRank, oathRank, orchard, onOrchard, spaceBackground, onSpaceBackground, card, onCard, level, frame, onFrame, seal, claimed, onSeal, onClose }: {
   sceneryDays: number;
   hyperDays: number;
+  hyperRank: number;
   oathRank?: number;
   orchard: string;
   onOrchard: (value: string) => void;
+  spaceBackground?: Destination | null;
+  onSpaceBackground: (value: Destination | null) => void;
   card: string;
   onCard: (value: string) => void;
   level: number;
@@ -38,6 +43,7 @@ export function FocusInventory({ sceneryDays, hyperDays, oathRank, orchard, onOr
 }) {
   const [slot, setSlot] = useState<typeof tabs[number]["id"]>("orchard");
   const [profile, setProfile] = useState(() => readFocusInventory("profile"));
+  const [showSpace, setShowSpace] = useState(Boolean(spaceBackground));
   const isCard = slot === "card";
   const selected = isCard ? card : slot === "orchard" ? orchard : profile;
   const label = isCard ? "성장 카드" : slot === "orchard" ? "과수원 배경" : "프로필 배경";
@@ -58,7 +64,16 @@ export function FocusInventory({ sceneryDays, hyperDays, oathRank, orchard, onOr
           <Icon size={15} aria-hidden="true" />{t(name)}
         </button>)}
       </div>
-      {slot === "seal" ? <ul className="focus-scene-list" aria-label={t("기록의 성좌")}>
+      {slot === "orchard" && <div className="focus-mode segmented orchard-background-tabs" role="group" aria-label={t("과수원 배경")}>
+        <button type="button" aria-pressed={!showSpace} onClick={() => setShowSpace(false)}>
+          <Sprout size={14} aria-hidden="true" />{t("기존 과수원 배경")}
+        </button>
+        <button type="button" aria-pressed={showSpace} onClick={() => setShowSpace(true)}>
+          <Orbit size={14} aria-hidden="true" />{t("별의 항로")}
+        </button>
+      </div>}
+      {slot === "orchard" && showSpace ? <OrchardSpaceBackground onChange={onSpaceBackground} />
+      : slot === "seal" ? <ul className="focus-scene-list" aria-label={t("기록의 성좌")}>
         <li><button type="button" aria-pressed={seal === 0} onClick={() => onSeal(0)}><Star size={15} /><span>{t("기본")}</span></button></li>
         {oathScenes.map(({rank, name, tint}) => {
           const locked = rank > (oathRank ?? 0);
@@ -80,7 +95,7 @@ export function FocusInventory({ sceneryDays, hyperDays, oathRank, orchard, onOr
       </ul> : <>
       <p>{isCard ? t("하루 4시간 집중 {0}일", [hyperDays]) : t("공부한 날 {0}일", [sceneryDays])}</p>
       <ul className="focus-scene-list" aria-label={t(label)}>
-        <li><button type="button" aria-pressed={selected === (isCard ? "0" : "")} onClick={() => equip(isCard ? "0" : "")}>
+        <li><button type="button" aria-pressed={(slot !== "orchard" || !spaceBackground) && selected === (isCard ? "0" : "")} onClick={() => equip(isCard ? "0" : "")}>
           <Frame size={15} aria-hidden="true" /><span>{t("기본")}</span>
         </button></li>
         {isCard && <li><button type="button" aria-pressed={selected === "auto"} onClick={() => equip("auto")}>
@@ -88,13 +103,13 @@ export function FocusInventory({ sceneryDays, hyperDays, oathRank, orchard, onOr
         </button></li>}
         {items.map(item => {
           const locked = "rank" in item ? (oathRank ?? 0) < item.rank
-            : (isCard ? hyperDays : sceneryDays) < item.days;
+            : isCard ? Number(item.id) > hyperRank : sceneryDays < item.days;
           return <li key={item.id}>
-          <button type="button" disabled={locked} aria-pressed={selected === String(item.id)}
+          <button type="button" disabled={locked} aria-pressed={(slot !== "orchard" || !spaceBackground) && selected === String(item.id)}
             onClick={() => equip(String(item.id))}>
             <i aria-hidden="true" style={{ backgroundColor: item.tint }} />
             <span>{isCard ? item.name : t(item.name)}</span>
-            <small>{locked && <Lock size={12} aria-hidden="true" />}{"rank" in item ? t("서약") : t("{0}일", [item.days])}</small>
+            <small>{locked && <Lock size={12} aria-hidden="true" />}{isCard ? (locked ? t("잠김") : t("해금됨")) : "rank" in item ? t("서약") : t("{0}일", [item.days])}</small>
           </button>
         </li>;
         })}

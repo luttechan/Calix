@@ -17,8 +17,13 @@ const startup = {
           ),
   },
 };
-export default defineConfig({
+const orchardAsset = (path: string) =>
+  !/orchard-(?:launch-campus|starlight|parade)\.png$/.test(path) &&
+  /(?:[/\\]orchard-[^/\\]+\.(?:png|webp|bin)$|[/\\]orchard-maps[/\\][^/\\]+\.png$|[/\\]space-scenes[/\\][^/\\]+\.webp$|[/\\]ending-titles[/\\][^/\\]+\.svg$|[/\\]transcendence[/\\][^/\\]+\.png$)/.test("/" + path);
+
+export default defineConfig(({ mode }) => ({
   define: {
+    __CALIX_ORCHARD_SPLIT__: JSON.stringify(mode === "orchard-slim"),
     __CALIX_VERSION__: JSON.stringify(
       JSON.parse(
         readFileSync(new URL("./package.json", import.meta.url), "utf8"),
@@ -26,6 +31,11 @@ export default defineConfig({
     ),
   },
   plugins: [startup, react()],
+  experimental: {
+    renderBuiltUrl(filename) {
+      if (mode === "orchard-slim" && filename.startsWith("orchard-content/")) return "http://orchard.localhost/" + filename.slice(16);
+    },
+  },
   clearScreen: false,
   server: {
     host: "127.0.0.1",
@@ -42,6 +52,10 @@ export default defineConfig({
   build: {
     target: "es2022",
     rolldownOptions: {
+      output: {
+        assetFileNames: (asset) => mode === "orchard-slim" && asset.originalFileNames.some(orchardAsset)
+          ? "orchard-content/[name]-[hash][extname]" : "assets/[name]-[hash][extname]",
+      },
       input: {
         main: fileURLToPath(new URL("./index.html", import.meta.url)),
         reminder: fileURLToPath(new URL("./reminder.html", import.meta.url)),
@@ -55,4 +69,4 @@ export default defineConfig({
     },
   },
   envPrefix: ["VITE_", "TAURI_ENV_"],
-});
+}));

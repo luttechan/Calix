@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { setLanguage, t } from "./i18n";
 import { timerText } from "./focusState";
-import { paintPixelFruit } from "./pixelFruitArt";
+import { paintStudyPet } from "./transcendencePreview";
 import { restoreMotionPreference } from "./motion";
 import "./focus-sprite.css";
 import "./focus-widget.css";
@@ -72,7 +72,7 @@ function render(value: Snapshot) {
   if (!snapshot || value.tier !== snapshot.tier || value.grape !== snapshot.grape || value.napping !== snapshot.napping) {
     frames.forEach((frame, index) => {
       const context = frame.getContext("2d");
-      if (context) paintPixelFruit(context, value.tier ?? 0, Boolean(value.grape), false, index === 0 ? 0 : 1, false, false, Boolean(value.napping));
+      if (context) paintStudyPet(context, value.tier ?? 0, Boolean(value.grape), index === 0 ? 0 : 1, Boolean(value.napping));
     });
   }
   snapshot = value;

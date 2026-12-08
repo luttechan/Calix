@@ -3,8 +3,10 @@ import { FlaskConical, Plug } from "lucide-react";
 import { InlineError } from "./InlineError";
 import { rpc } from "./bridge";
 import { DeveloperRow, DeveloperSection } from "./DeveloperSection";
+import { t, useLanguage } from "./i18n";
 
 export function FocusAdmin() {
+  useLanguage();
   const [enabled, setEnabled] = useState(false);
   const [pending, setPending] = useState(true);
   const [error, setError] = useState("");
@@ -35,10 +37,10 @@ export function FocusAdmin() {
   }
 
   return <DeveloperSection title="Calix Master Developer Kit" icon={FlaskConical}>
-    <DeveloperRow title="Master Kit 연결" icon={Plug} action={
-      <button type="button" disabled={pending} onClick={() => void toggle()}>{enabled ? "연결 끊기" : "연결"}</button>
+    <DeveloperRow title={t("Master Kit 연결")} icon={Plug} action={
+      <button type="button" disabled={pending} onClick={() => void toggle()}>{t(enabled ? "연결 끊기" : "연결")}</button>
     }>
-      <p className="developer-row-detail">{enabled ? "연결됨. Kit에서 배지와 성장 수치를 조정하세요." : "Calix Master Developer Kit에서 연결 대기를 켜세요."}</p>
+      <p className="developer-row-detail">{t(enabled ? "연결됨. Kit에서 배지와 성장 수치를 조정하세요." : "Calix Master Developer Kit에서 연결 대기를 켜세요.")}</p>
       <InlineError message={error} />
     </DeveloperRow>
   </DeveloperSection>;

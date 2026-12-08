@@ -13,7 +13,7 @@ from .master_protocol import PREFIX, REQUEST_TTL, read_badge_overrides, read_sig
 from .qa_badge import has_qa_badge, set_local_qa
 from .secure_session import _protect
 
-APPROVED_KIT_SHA256 = "3dd4f00b9b323d32cc5681d1eb551f3527801aefe1afa7c0dee97b78c9feb783"
+APPROVED_KIT_SHA256 = "200e0488a0c4acdf1469361b1cea55076914d5ce3f912856b6d321e9ea110137"
 _ID = re.compile(r"[0-9a-f]{32}")
 
 
@@ -208,6 +208,8 @@ class FocusAdmin:
                 return {"enabled": True, "changed": False}
             identifier = record["id"]
             action, value = record["action"], record["value"]
+            from .assistant_home import RARITY_CHANCES, chest_status
+            boxes = None
             if action in ("add", "remove", "set"):
                 focus.adjust_test_points(action, value)
             elif action == "level":
@@ -220,14 +222,20 @@ class FocusAdmin:
                 focus.set_growth_preview(action, value)
             elif action == "badge":
                 set_badge_override(focus.store(), value)
+            elif action in ("chests-add", "chests-remove", "chests-set"):
+                boxes = chest_status(focus.store(), action.removeprefix("chests-"), value)
             elif action != "status":
                 raise ValueError("Unknown Calix Master Developer Kit action.")
             changed = action != "status"
             rewards = focus.rewards()
+            from .focus import FRUIT_TIERS
             response["status"] = {
                 "balance": rewards["paidBalance"], "level": focus.tier_override(), "visibleLevel": rewards["tier"] + 1,
+                "maxLevel": len(FRUIT_TIERS),
                 "score": rewards["stageGrowth"], "scenery": focus.test_days_override("scenery"),
                 "hyper": focus.test_days_override("hyper"), "oath": focus.test_oath_hours(),
+                "boxes": chest_status(focus.store()) if boxes is None else boxes,
+                "rarity": RARITY_CHANCES,
                 "overrides": read_badge_overrides(focus.store()), "qa_tester": has_qa_badge(self.folder),
             }
         except (KeyError, OSError, RuntimeError, TypeError, ValueError) as error:

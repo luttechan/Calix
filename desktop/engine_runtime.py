@@ -49,7 +49,7 @@ def main():
     )
     from engine_api import EngineAPI
     from engine_transport import StdioInput
-    from engine_windows_session import make_session_lock_check
+    from engine_windows_session import make_session_lock_check, make_sleep_clock
 
     app = QCoreApplication([])
     app.setApplicationName("Calix")
@@ -66,7 +66,7 @@ def main():
     diagnostics = Diagnostics()
     logging.getLogger().addHandler(diagnostics)
     restore_trace = diagnostics.install_http_trace()
-    api = EngineAPI(folder, session_locked=make_session_lock_check())
+    api = EngineAPI(folder, session_locked=make_session_lock_check(), sleep_clock=make_sleep_clock())
     if args.demo:
         if not args.data_dir:
             raise ValueError("Demo requires an isolated data directory")
@@ -147,11 +147,13 @@ def main():
             if not api.focus.active:
                 self.focus_timer.stop()
                 return
-            api.focus.tick()
+            resumed = api.focus.tick()
             self.publish_rest_alert()
             if not api.focus.active:
                 self.focus_timer.stop()
                 self.notify("focus-paused", state=api.focus.state())
+            elif resumed:
+                self.notify("focus-resumed", state=api.focus.state())
 
         def publish_busy(self):
             if self.closing:

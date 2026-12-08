@@ -20,8 +20,8 @@ export const focusScenes = [
   { id: "river", days: 30, name: "달빛 강", tint: "#499ad0" },
   { id: "exam", days: 60, name: "기말 전날의 강의실", tint: "#cdac73" },
   { id: "overlook", days: 90, name: "소요산에서 내려다본 마을", tint: "#54ae9b" },
-  { id: "library", days: 180, name: "해진 도서관", tint: "#d69d70" },
-  { id: "lastclass", days: 240, name: "마지막 수업 뒤", tint: "#d68c9f" },
+  { id: "library", days: 150, name: "해진 도서관", tint: "#d69d70" },
+  { id: "lastclass", days: 200, name: "마지막 수업 뒤", tint: "#d68c9f" },
   { id: "temple", days: 365, name: "성배의 신전", tint: "#d8c38a" },
 ] as const;
 export const oathScenes = [

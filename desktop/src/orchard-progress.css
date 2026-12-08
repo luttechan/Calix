@@ -1,0 +1,26 @@
+.orchard-progress {
+  position: relative; display: grid; align-items: center; width: 100%; min-width: 0; block-size: 10px;
+}
+.orchard-progress > progress {
+  appearance: none; display: block; inline-size: 100%; block-size: 6px; border: 0; border-radius: 12px;
+  color: var(--orchard-progress-accent, var(--accent)); background: var(--line);
+}
+.orchard-progress > progress::-webkit-progress-bar { background: var(--line); border-radius: inherit; }
+.orchard-progress > progress::-webkit-progress-value { background: currentColor; border-radius: inherit; }
+.orchard-progress > progress::-moz-progress-bar { background: currentColor; border-radius: inherit; }
+.orchard-progress:is(:hover, :focus-visible) > progress { box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 26%, transparent); }
+.orchard-progress-tooltip {
+  position: absolute; z-index: 4; inset: auto auto calc(100% + 8px) 50%; transform: translateX(-50%);
+  inline-size: min(245px, 100%); visibility: hidden; pointer-events: none;
+  padding: 9px 12px; border: 1px solid var(--ui-border, var(--line)); border-radius: 10px;
+  color: var(--ink); background: var(--surface); box-shadow: 0 10px 28px #0004; font-size: .75rem; line-height: 1.35;
+}
+.orchard-progress:is(:hover, :focus-visible) .orchard-progress-tooltip { visibility: visible; }
+.orchard-progress-tooltip::after {
+  content: ""; position: absolute; width: 8px; height: 8px; left: calc(50% - 4px); bottom: -5px;
+  transform: rotate(45deg); background: inherit; border-right: inherit; border-bottom: inherit;
+}
+.orchard-progress-tooltip dl { display: grid; gap: 6px; margin: 0; }
+.orchard-progress-tooltip dl > div { display: flex; justify-content: space-between; align-items: baseline; gap: 7px; }
+.orchard-progress-tooltip dt { color: var(--muted); }
+.orchard-progress-tooltip dd { margin: 0; text-align: end; font-weight: 700; font-variant-numeric: tabular-nums; }

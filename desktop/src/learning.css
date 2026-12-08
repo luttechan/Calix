@@ -240,14 +240,15 @@
   right: 28px;
   bottom: 48px;
   z-index: 55;
-  width: 272px;
-  border-radius: 24px;
-  padding: 20px;
-  box-shadow: 0 18px 60px #0003;
-  backdrop-filter: blur(30px);
+  width: min(284px, calc(100vw - 36px));
+  border-radius: 20px;
+  padding: 16px;
+  box-shadow: 0 14px 42px #0003;
   isolation: isolate;
-  background: var(--surface, #fbf6fa);
+  background: var(--surface);
 }
+.focus-dock > .focus-brand { padding-inline-end: 36px; }
+.focus-dock[data-resting] > .focus-brand > span { color: var(--accent); }
 .focus-dock .focus-collapse {
   position: absolute;
   right: 9px;
@@ -257,8 +258,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
-  margin: 16px 0;
+  gap: 10px;
+  margin: 12px 0 14px;
 }
 .dock-clock .tomato {
   width: 58px;
@@ -269,10 +270,28 @@
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.05em;
 }
-.focus-dock .primary {
-  padding: 9px 14px;
+.focus-dock .focus-controls { gap: 6px; }
+.focus-dock .focus-controls > button { height: 40px; }
+.focus-dock .focus-controls > .icon-button { flex: 0 0 40px; }
+.focus-dock .focus-controls > .primary {
+  flex: 1;
+  min-width: 0;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 6px;
   font-size: 13px;
+  white-space: nowrap;
 }
+.focus-dock > .focus-nap-readout {
+  display: flex;
+  width: fit-content;
+  margin: -4px auto 12px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+.focus-dock > .focus-nap-readout strong { color: var(--ink); }
 .focus-dock.collapsed {
   width: 44px;
   height: 44px;
@@ -711,6 +730,7 @@
   cursor: grab;
   touch-action: none;
 }
+.focus-orchard-assistant[data-clone] .focus-assistant-cheek { width: 19%; }
 .focus-assistant-cheek:hover { background: transparent; }
 .focus-assistant-cheek:focus-visible { outline: 2px solid #fff5e8; outline-offset: 2px; }
 .focus-assistant-cheek:active { cursor: grabbing; }
@@ -884,6 +904,26 @@
   image-rendering: pixelated;
   pointer-events: none;
 }
+@font-face {
+  font-family: "Calix Galmuri";
+  src: url("/assets/fonts/growth/Galmuri11.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Calix Galmuri";
+  src: url("/assets/fonts/growth/Galmuri11-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+.growth-stage-title .growth-pixel-lettering {
+  height: auto; margin-block: .15em .18em; color: #f7f7ff;
+  font: 700 clamp(25px, 7vmin, 72px)/1.05 "Calix Galmuri", Calix, "Malgun Gothic", sans-serif;
+  text-wrap: balance; text-shadow: 0 .045em #111528, 0 .085em #070a14;
+}
+.focus-finale[data-omnium] .growth-pixel-lettering {
+  font-size: clamp(28px, 4.5vmin, 55px);
+}
+.focus-appearance-picker { margin-block: 12px; }
 .growth-stage-scene::after {
   position: absolute;
   z-index: 1;
@@ -905,6 +945,10 @@
 .growth-stage-title span { color: var(--growth-light, #f4dfb4); font-size: clamp(12px, 2vmin, 22px); }
 .growth-stage-scene > button { z-index: 3; }
 .growth-stage-effects { position: absolute; inset: 0; pointer-events: none; }
+.genesis-motion {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; image-rendering: pixelated; pointer-events: none;
+}
 .growth-stage-effects > i {
   position: absolute;
   inset: 15% 31% 29%;
@@ -999,6 +1043,7 @@ dialog.focus-ending {
 .focus-ending-credits dl div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 20px; }
 .focus-ending-credits dt { color: #bdb7cb; }
 .focus-ending-credits dd { margin: 0; text-align: end; }
+.focus-ending-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .focus-ending-credits button {
   margin-top: 32px;
   min-height: 42px;
@@ -1261,6 +1306,41 @@ dialog.focus-inventory-dialog { width: min(620px, calc(100vw - 32px)); }
 .focus-scene-list > li [lang="la"] { display: block; font-style: normal; }
 .focus-card-badges { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-inline-start: auto; }
 .focus-oath-title { color: var(--hyper-trim, var(--accent)); font-size: .8rem; font-weight: 600; }
+.focus-space-title { flex: 0 0 100%; min-width: 0; display: flex; justify-content: end; }
+.focus-space-title > small {
+  --space-ink: light-dark(#304e75, #a9d7ff);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 3px 7px;
+  border-radius: 5px;
+  border: 1px solid color-mix(in srgb, var(--space-ink), transparent 57%);
+  background: color-mix(in srgb, var(--space-ink) 10%, var(--surface));
+  color: var(--space-ink);
+  font-size: .72rem;
+  font-weight: 650;
+  letter-spacing: .03em;
+  text-align: end;
+}
+.focus-space-title svg { flex: none; }
+.focus-transcendent-fruit { aspect-ratio: 31 / 30; background-repeat: no-repeat; image-rendering: pixelated; }
+.fruit-equipped-sprite[data-transcendent] { --weapon-x: 74%; --weapon-y: 63%; --trinket-x: 24%; --trinket-y: 66%; }
+.focus-transcendence-world { position: absolute; inset: 0; z-index: -1; overflow: hidden; container-type: size; }
+.focus-transcendence-world > span {
+  position: absolute; left: 50%; bottom: 0; width: max(100%, 177.78cqh); aspect-ratio: 16 / 9;
+  transform: translateX(-50%); background-repeat: no-repeat;
+}
+.focus-transcendence-row { display: flex; align-items: center; gap: .5rem; min-width: 0; min-height: 2.2rem; }
+.focus-transcendence-row > button { margin-inline-start: auto; }
+.focus-space-title > small[data-chapter="1"] { --space-ink: light-dark(#884234, #ffc3aa); }
+.focus-space-title > small[data-chapter="2"] { --space-ink: light-dark(#573983, #ddc6ff); }
+.focus-space-title > small[data-chapter="3"] { --space-ink: light-dark(#63416d, #f0bcf7); }
+.focus-space-title > small[data-chapter="4"] { --space-ink: light-dark(#715119, #ffe6a4); }
+.focus-pet-card[data-hyper] .focus-space-title > small {
+  color-scheme: dark;
+  background: color-mix(in srgb, var(--space-ink) 11%, var(--hyper-badge-surface));
+}
 [data-growth-frame="summit"] { --frame-light: #64bf9e; --frame-shadow: #256e65; }
 [data-growth-frame="nectar"] { --frame-light: #ffd3a0; --frame-shadow: #9d4e45; }
 [data-growth-frame="quintessence"] { --frame-light: #e1c5ff; --frame-shadow: #7549c8; }
@@ -1617,6 +1697,7 @@ dialog.focus-inventory-dialog { width: min(620px, calc(100vw - 32px)); }
 .focus-game-levels > summary::after { margin-inline-start: auto; }
 .focus-game-levels[open] { padding-bottom: 10px; }
 .focus-game-levels .focus-late-levels { margin-top: 5px; }
+.focus-game-levels .focus-genesis-levels > summary { color: var(--accent); }
 .orchard-rewards .study-progress-stack { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .orchard-rewards .study-progress + .study-progress { border: 0; margin: 0; }
 @media (max-width: 950px) {
@@ -1750,9 +1831,10 @@ dialog.focus-inventory-dialog { width: min(620px, calc(100vw - 32px)); }
   font-size: 12px;
 }
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-reduce-motion]) .focus-orchard-fruit[data-play="walk"] { animation: orchard-walk 2400ms steps(18, end); }
-  :root:not([data-reduce-motion]) .focus-orchard-fruit[data-play="walk"] .focus-pixel-idle { animation: orchard-step 240ms steps(2, end) infinite; }
-  :root:not([data-reduce-motion]) .focus-orchard-fruit[data-play="greet"] .focus-pixel-idle {
+  :root:not([data-reduce-motion]) .focus-orchard-cast[data-play="walk"] { animation: orchard-walk 2400ms steps(18, end); }
+  :root:not([data-reduce-motion]) .focus-orchard-cast[data-play="walk"] .focus-pixel-idle { animation: orchard-step 240ms steps(2, end) infinite; }
+  :root:not([data-reduce-motion]) .focus-orchard-cast[data-play="greet"] .focus-assistant-sprite { animation: orchard-assistant-nod 900ms ease-out; }
+  :root:not([data-reduce-motion]) .focus-orchard-cast[data-play="greet"] .focus-pixel-idle {
     animation: orchard-greet 900ms steps(8,end);
     transform-origin: center bottom;
   }
@@ -1764,6 +1846,10 @@ dialog.focus-inventory-dialog { width: min(620px, calc(100vw - 32px)); }
 @keyframes orchard-step {
   0%, 100% { transform: none; }
   50% { transform: translateY(-4px); }
+}
+@keyframes orchard-assistant-nod {
+  0%, 100% { transform: none; }
+  35%, 55% { transform: translateY(3px) rotate(4deg); }
 }
 @keyframes orchard-greet {
   0%, 100% { transform: none; }
@@ -1917,13 +2003,19 @@ dialog.focus-inventory-dialog { width: min(620px, calc(100vw - 32px)); }
 .orchard-badge-progress progress::-webkit-progress-value { background: var(--accent); border-radius: inherit; }
 .orchard-badge-progress progress::-moz-progress-bar { background: var(--accent); border-radius: inherit; }
 
-.orchard-qa-badge {
+.calix-special-badges {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.orchard-special-badges {
   margin-block-end: 15px;
 }
+.orchard-qa-badge { display: flex; align-items: center; gap: 8px; min-inline-size: 0; }
+.orchard-qa-badge > img { min-inline-size: 0; }
 .orchard-qa-badge > svg { flex: none; color: var(--muted); }
 .orchard-qa-badge[data-granted="true"] > svg { color: var(--accent); }
 .qa-wordmark {
@@ -1970,3 +2062,4 @@ dialog.focus-inventory-dialog { width: min(620px, calc(100vw - 32px)); }
 .calix-developer-badge img { display: block; flex: none; }
 .calix-developer-badge strong { font-size: 12px; font-weight: 720; }
 .calix-developer-badge strong span { color: #ffbfca; font-weight: 650; }
+.hyper-progress { display: grid; gap: 6px; min-width: 0; }

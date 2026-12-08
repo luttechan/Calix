@@ -1,0 +1,48 @@
+.assistant-bond {
+  --bond-accent: light-dark(#a14d78, #e6a5c6);
+  --orchard-progress-accent: var(--bond-accent);
+  display: grid;
+  gap: 8px;
+  background: color-mix(in srgb, var(--surface) 94%, var(--bond-accent));
+}
+.assistant-bond-header,
+.assistant-bond-rank,
+.assistant-bond-footer,
+.assistant-bond-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+  min-width: 0;
+}
+.assistant-bond-header > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 680;
+  white-space: nowrap;
+}
+.assistant-bond-header > span > svg { color: var(--bond-accent); }
+.assistant-bond-header > strong { overflow-wrap: anywhere; text-align: end; font-size: 12px; }
+.assistant-bond-rank { min-height: 24px; font-size: 12px; color: var(--ink); }
+.assistant-bond-rank button { min-height: 22px; padding: 2px 6px; font-size: inherit; }
+.assistant-bond-hearts { display: inline-flex; flex: none; gap: 3px; color: var(--bond-accent); }
+.assistant-bond-footer { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.assistant-bond-footer > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.assistant-bond-footer > small, .assistant-bond-status { color: var(--muted); font-size: 11px; }
+.assistant-bond-buttons { margin-inline-start: auto; gap: 4px; }
+.assistant-bond-buttons > button { width: 32px; min-height: 32px; }
+.assistant-bond-buttons > button[aria-disabled="true"] { opacity: .5; cursor: default; }
+.assistant-bond-status[data-study-ready] { color: var(--ink); }
+.assistant-bond-notice { block-size: 2.9em; font-size: 11px; line-height: 1.45; }
+.assistant-bond-notice > :is(span, small) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.assistant-bond-feedback { color: var(--ink); }
+.assistant-bond-gifts { display: grid; gap: 8px; }
+.assistant-bond-gifts > button { justify-content: flex-start; gap: 10px; }
+.assistant-bond-memories { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.assistant-bond-memories > li { padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.assistant-bond-memories > li[data-locked="true"] { color: var(--muted); }
+.assistant-bond-memories header { display: flex; align-items: center; gap: 8px; }
+.assistant-bond-memories header small { margin-inline-start: auto; flex: none; }
+.assistant-bond-memories p { margin: 8px 0 0 24px; line-height: 1.5; }

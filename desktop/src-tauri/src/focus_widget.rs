@@ -52,7 +52,7 @@ fn sample(app: &AppHandle) -> Result<Option<FocusSnapshot>, String> {
 
 fn update(app: &AppHandle, value: Option<FocusSnapshot>) -> Result<(), String> {
     if let Some(ref value) = value {
-        if (!value.count_up && value.seconds > 10800) || value.tier > 19 || value.running != value.next_tick_at.is_some()
+        if (!value.count_up && value.seconds > 10800) || value.tier > 29 || value.running != value.next_tick_at.is_some()
             || value.napping != value.nap_tick_at.is_some() || (value.napping && value.running)
             || !crate::LANGUAGES.contains(&value.language.as_str()) {
             return Err("Invalid focus widget state.".into());

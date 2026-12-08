@@ -355,7 +355,7 @@ export function ReminderSettingsPanel({ active = true }: { active?: boolean }) {
               <div>
                 <strong>{t("동기화 완료음")}</strong>
                 <select aria-label={t("동기화 완료음")} value={syncTrack} disabled={!form.sound} onChange={(event) => change("sync_track", event.target.value)}>
-                  {syncTracks.map((track) => <option value={String(track)} key={track}>Notification {track}</option>)}
+                  {syncTracks.map((track) => <option value={String(track)} key={track}>{t("알림음")} {track}</option>)}
                 </select>
               </div>
               <button type="button" aria-label={t("동기화 완료음 미리 듣기")} disabled={!form.sound} onClick={() => testSound(syncPath)}>
