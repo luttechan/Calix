@@ -146,7 +146,7 @@ export function VesperPairing() {
             <span className="vesper-pairing-icon" aria-hidden="true"><Smartphone size={23} /></span>
             <div><h3>Calix Vesper</h3><span>iPhone</span></div>
           </div>
-          <p className="vesper-pairing-status">{t("같은 Wi-Fi에서 Vesper와 연결하세요.")}</p>
+          <p className="vesper-pairing-status">{t("두 기기를 같은 Wi-Fi에 연결하세요.")}</p>
           {interfaces.length > 1 && <label>{t("네트워크 주소")}
             <select value={host || interfaces[0]} disabled={!!code || pending} onChange={event => setHost(event.target.value)}>
               {interfaces.map(address => <option key={address}>{address}</option>)}
@@ -155,7 +155,7 @@ export function VesperPairing() {
           {status.phase === "approval" && <div className="vesper-pairing-approval">
             <span>{status.name}</span>
             <strong>{status.code}</strong>
-            <p>{t("iPhone의 확인 코드와 같으면 승인하세요.")}</p>
+            <p>{t("iPhone에 같은 코드가 뜨면 승인하세요.")}</p>
           </div>}
           {status.phase === "complete" && <p className="vesper-pairing-result" role="status">
             <Check size={16} aria-hidden="true" />{t("연동 완료")}

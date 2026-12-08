@@ -296,7 +296,7 @@ export function GradesPage() {
     if (first) {
       focusField(first[0], Object.keys(first[1])[0] as GradeField);
       soundError();
-      throw new Error("입력을 확인하세요.");
+      throw new Error(Object.values(first[1])[0]);
     }
     setPending(true);
     const task = (async () => {
@@ -578,7 +578,6 @@ export function GradesPage() {
       )}
       {Object.keys(errors).length > 0 && (
         <div className="grade-error-banner" role="alert">
-          <strong>{t("입력을 확인하세요.")}</strong>
           <ul>
             {Object.entries(errors).flatMap(([id, fields]) =>
               Object.entries(fields).map(([field, message]) => (
