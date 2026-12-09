@@ -527,10 +527,11 @@ class EngineAPI:
             stage = self.store.get_meta("focus_stage")
             level = int(stage) + 1 if stage in {str(i) for i in range(len(FRUIT_TIERS))} else 1
             growth = 0
-            if level >= SPACE_LEVEL or not stage:
+            testing = self.focus.tier_override() is not None or self.focus.growth_preview() is not None
+            if testing or level >= SPACE_LEVEL or not stage:
                 rewards = self.focus.rewards()
-                level = rewards["earnedTier"] + 1
-                growth = rewards["growth"]
+                level = rewards["tier" if testing else "earnedTier"] + 1
+                growth = rewards["stageGrowth" if testing else "growth"]
             else:
                 self.focus.tick()
             if method == "focus.home.background":

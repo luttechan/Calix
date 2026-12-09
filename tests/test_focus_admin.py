@@ -101,8 +101,32 @@ def test_master_kit_requires_its_live_signed_process_and_blocks_old_tester(tmp_p
         assert (adjusted["points"], adjusted["growth"], adjusted["free"]) == (
             initial["points"], initial["growth"], initial["free"]
         )
+        room = {"assistant": "clone"}
+        overview = tester.dispatch("focus.home.read", room)
+        assert overview["progress"]["fruit"] == 1
+        overlook = {**room, "action": "region", "item": "overlook"}
+        with pytest.raises(ValueError):
+            tester.dispatch("focus.home.interact", overlook)
         assert send("level", 7)["status"]["level"] == 7
+        assert tester.dispatch("focus.home.read", room)["progress"]["fruit"] == 8
+        assert tester.dispatch("focus.home.interact", overlook)["region"] == "overlook"
+
+        destination = {**room, "action": "space", "item": "rima-caeli"}
+        assert send("level", 8)["status"]["visibleLevel"] == 9
+        assert not tester.dispatch("focus.home.read", room)["space"]["chapters"]
+        with pytest.raises(ValueError):
+            tester.dispatch("focus.home.interact", destination)
+        assert send("level", 9)["status"]["visibleLevel"] == 10
+        chart = tester.dispatch("focus.home.read", room)["space"]
+        assert chart["chapters"][0]["destinations"][0]["id"] == "rima-caeli"
+        assert tester.dispatch("focus.home.interact", destination)["space"]["current"] == "rima-caeli"
+
         assert send("level", None)["status"]["level"] is None
+        restored = tester.dispatch("focus.home.read", room)
+        assert restored["progress"]["fruit"] == 1 and restored["region"] == "orchard"
+        assert not restored["space"]["chapters"] and restored["space"]["current"] is None
+        restored_rewards = tester.dispatch("focus.rewards", {})
+        assert (restored_rewards["earnedTier"], restored_rewards["growth"]) == (initial["earnedTier"], initial["growth"])
         assert send("scenery", 365)["status"]["scenery"] == 365
         assert send("hyper", 300)["status"]["hyper"] == 300
         assert "oath" not in tester.dispatch("focus.achievements", {})

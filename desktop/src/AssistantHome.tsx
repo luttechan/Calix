@@ -367,7 +367,12 @@ function HomeDetails({ room, actor, fruit, studyMinute, view, setView, atlasByte
       if (active.current && token === seq.current) setFailed(error instanceof Error ? error.message : String(error));
     });
   }, [room]);
-  useEffect(() => { void refresh(); }, [refresh, studyMinute]);
+  useEffect(() => {
+    const onRewardsChanged = () => { void refresh(); };
+    onRewardsChanged();
+    window.addEventListener("calix:focus-rewards-changed", onRewardsChanged);
+    return () => window.removeEventListener("calix:focus-rewards-changed", onRewardsChanged);
+  }, [refresh, studyMinute]);
 
   const saving = useRef(false);
   async function act(action: "open" | "open_all" | "equip" | "clear" | "wallpaper" | "region" | "space" | "space_departure"
@@ -495,12 +500,13 @@ function HomeDetails({ room, actor, fruit, studyMinute, view, setView, atlasByte
     </button>
   </div>;
 
-  const map = mapSection ?? (data?.space.current ? "space" : "ground");
+  const canSwitchMap = data && data.progress.fruit >= data.regions.overlook;
+  const map = canSwitchMap ? mapSection ?? (data.space.current ? "space" : "ground") : "ground";
   if (view !== "room") return <>
     {roomHeader}
     {departure}
     {errorPanel}
-    {data && data.progress.fruit >= data.regions.overlook && <div className="home-map-switch" role="group" aria-label={t("지도 종류")}>
+    {canSwitchMap && <div className="home-map-switch" role="group" aria-label={t("지도 종류")}>
       <button type="button" aria-pressed={map === "ground"} onClick={() => setMapSection("ground")}>
         <MapIcon size={15} aria-hidden="true" />{t("과수원 지도")}
       </button>
