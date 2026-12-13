@@ -1,0 +1,42 @@
+.route-film.homebound[data-scene=notebook] .route-frame::after {
+  background:radial-gradient(ellipse,transparent 58%,#250b1290);
+}
+.route-film.homebound[data-scene=notebook] .route-shot {
+  animation:none; image-rendering:auto;
+}
+.memory-leaves {
+  position:absolute; inset:0; color:#493025; text-align:left; z-index:1;
+  font:500 1.58cqw/1.4 "Calix Galmuri",var(--font-family,system-ui);
+  font-variant-numeric:tabular-nums;
+}
+.memory-leaves section { position:absolute; left:20%; top:21%; width:24%; }
+.memory-leaves section + section { left:51.5%; width:20%; color:#92332b; }
+.memory-leaves section h3 {
+  margin:0 0 1.65cqw; padding:0 0 .6cqw; color:inherit; font:inherit; font-size:1.95cqw;
+  border-bottom:1px solid #9c5c4252;
+}
+.memory-leaves section p {
+  display:flex; align-items:center; justify-content:space-between; margin:0;
+  height:5.05cqw; color:inherit; font:inherit;
+}
+.memory-leaves p span { font-size:1.42cqw; }
+.memory-leaves p svg { width:4.7cqw; height:4.35cqw; color:#b03729; overflow:visible; }
+.memory-leaves path { fill:none; stroke:currentColor; stroke-width:3; stroke-linecap:round; }
+.memory-leaves p:nth-child(odd) svg { rotate:28deg; }
+.memory-leaves p:nth-child(4) svg { rotate:-15deg; }
+.route-film .memory-leaves button.notebook-next {
+  position:absolute; left:50%; translate:-50% 0; bottom:3%; background:#261915f5; color:#ffebca;
+  display:grid; place-items:center; width:44px; height:44px; border-radius:50%; padding:0;
+  border:1px solid #ffda92ab;
+}
+.route-film .memory-leaves button.notebook-next:hover { background:#492a1b; }
+.route-film.homebound[data-scene=echo] .route-caption { text-wrap:balance; word-break:keep-all; font-size:clamp(13px,1.62cqw,23px); }
+.route-film.homebound[data-scene=echo] .route-caption span::before { content:"「"; }
+.route-film.homebound[data-scene=echo] .route-caption span::after { content:"」"; }
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-reduce-motion]) .memory-leaves path { stroke-dasharray:1; animation:pencil-circle .64s .8s ease-out both; }
+  :root:not([data-reduce-motion]) .memory-leaves p:nth-child(3) path { animation-delay:1.45s; }
+  :root:not([data-reduce-motion]) .memory-leaves p:nth-child(4) path { animation-delay:2.1s; }
+  :root:not([data-reduce-motion]) .route-film.homebound[data-scene=signal] .route-caption { animation-delay:1.55s; }
+}
+@keyframes pencil-circle { from {stroke-dashoffset:1} to {stroke-dashoffset:0} }

@@ -1,0 +1,65 @@
+.route-film:is(.danger,.genesis) {
+  width:min(100vw,177.777778vh); max-width:none; max-height:none;
+  border:0; border-radius:0; box-shadow:none; background:#06030b;
+}
+.route-film:is(.danger,.genesis)::backdrop { background:#06030b; }
+.route-film:is(.danger,.genesis)[data-scene=prologue] {
+  position:fixed; width:100vw; height:100vh; max-width:none; max-height:none;
+  margin:0; padding:0; border:none; border-radius:0; box-shadow:none; aspect-ratio:auto;
+}
+.route-film[data-scene=prologue] .route-frame::after { display:none; }
+.voyage-liber {
+  position:absolute; inset:0; overflow:hidden; background:#080408; color:#f7e9d6; --ink:#fa4637;
+  font-family:Georgia,"Times New Roman",serif; isolation:isolate;
+}
+.voyage-liber[data-book=light] { background:#faf8ef; color:#261c23; --ink:#8e1223; }
+.voyage-liber[data-book=void] { background:#040309; --ink:#fbb06b; }
+.voyage-liber .liber-leaf {
+  position:absolute; width:76%; left:12%; top:0; text-align:justify; opacity:0; transform-origin:50% 12%;
+  font-size:clamp(26px,4vw,88px); line-height:1.09; letter-spacing:-.04em; font-weight:400;
+}
+.liber-leaf header,.liber-word,.voyage-liber figcaption {
+  font-family:"Calix Cinzel",Georgia,serif; font-weight:500;
+}
+.liber-leaf header { display:flex; justify-content:space-between; border-bottom:1px solid; font-size:.35em; letter-spacing:.18em; }
+.voyage-liber .liber-leaf h2 { color:var(--ink); font:inherit; font-size:1.5em; margin:.2em 0; }
+.voyage-liber .liber-leaf p { color:inherit; font:inherit; margin:0; }
+.liber-leaf p + p { text-indent:1.7em; }
+.liber-leaf p:first-of-type::first-letter { color:var(--ink); font-size:2.5em; float:left; margin-right:.09em; line-height:.85; }
+.liber-word,.voyage-liber figure { position:absolute; inset:0; display:grid; place-content:center; text-align:center; margin:0; }
+.liber-word { opacity:0; color:var(--ink); line-height:1; font-size:21vw; }
+.voyage-liber figure { padding:0 13vw; gap:4vh; }
+.voyage-liber blockquote { font:normal clamp(22px,4.6vw,94px)/1.09 Georgia,"Times New Roman",serif; text-wrap:balance; margin:0; }
+.voyage-liber figcaption { color:var(--ink); font-size:clamp(11px,1.1vw,20px); letter-spacing:.24em; }
+.route-film .voyage-liber button {
+  position:absolute; bottom:4%; right:3%; color:inherit; border:1px solid; border-radius:50%; opacity:.7;
+  width:42px; height:42px; padding:0; background:transparent; display:grid; place-items:center;
+}
+.route-film .voyage-liber button:is(:focus-visible,:hover) { opacity:1; }
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-reduce-motion]) .voyage-liber { animation:folio-breathe var(--scene-length) both; }
+  :root:not([data-reduce-motion]) .liber-leaf { animation:folio-read 5.6s .48s linear both; }
+  :root:not([data-reduce-motion]) .liber-word { animation:folio-mark 5.6s .48s both; }
+  :root:not([data-reduce-motion]) .voyage-liber figure { animation:folio-end 5.6s .48s both; }
+}
+@keyframes folio-breathe { 0%,100% { opacity:0 } 10%,90% { opacity:1 } }
+@keyframes folio-read {
+  0% { opacity:0; transform:translateY(15vh) }
+  5% { opacity:1; transform:translateY(6vh) }
+  15% { opacity:1; transform:translateY(-15vh) }
+  16% { transform:translateY(-18%) scale(1.27) }
+  25% { transform:translateY(-33%) scale(1.27) }
+  26% { transform:translateY(-36%) }
+  42% { opacity:.85; transform:translateY(-73%) }
+  50%,100% { opacity:0; transform:translateY(-100%) }
+}
+@keyframes folio-mark {
+  0%,39% { opacity:0; transform:scale(1.45) }
+  44%,54% { opacity:1; transform:scale(1) }
+  59%,100% { opacity:0; transform:scale(.98) }
+}
+@keyframes folio-end {
+  0%,58% { opacity:0; transform:translateY(9px) }
+  63%,93% { opacity:1; transform:none }
+  100% { opacity:0 }
+}

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Armchair, BookOpen, ChevronLeft, ChevronRight, CircleHelp, Droplets, Heart, Image, Medal, Orbit, Package, Sprout, Star, Target } from "lucide-react";
+import { Armchair, BookOpen, ChevronLeft, ChevronRight, CircleHelp, Droplets, Heart, Image, Medal, Orbit, Package, Sparkles, Sprout, Star, Target } from "lucide-react";
 import { Modal } from "./App";
 import { rpc } from "./bridge";
 import { focusScenes, hyperRewards, oathScenes } from "./FocusScenery";
-import { growthFrames } from "./FocusInventory";
+import { growthFrames, label, outfits, requirement, wardrobeName } from "./regaliaCatalog";
 import { homeRegions } from "./AssistantHomeMap";
 import { destinationName, type SpaceChart } from "./AssistantSpaceMap";
 import { PixelFruit } from "./PixelFruit";
@@ -18,6 +18,7 @@ type Rules = {
   care: { feed: number; pet: number; water: number; pets: number; stress: number; penalty: number };
   goal: { free: number; cost: number };
   boxMinutes: number;
+  buildingInterval: number; buildingStart: number; buildingTotal: number;
   renameTicketChance: number;
   rarity: Record<"common" | "rare" | "legendary" | "transcendent", number>;
   room: { rarity: Rules["rarity"]; complete: number; pair: number; set: number; catalogSize: number; catalogBonus: number; limit: number };
@@ -62,6 +63,7 @@ const topics = [
   { name: "별의 항로", icon: Orbit },
   { name: "해금 보상", icon: Image },
   { name: "업적", icon: Medal },
+  { name: "꾸미기", icon: Sparkles },
 ] as const;
 
 function OrchardHelp({ earnedTier, onClose }: { earnedTier: number; onClose: () => void }) {
@@ -147,9 +149,11 @@ function OrchardHelp({ earnedTier, onClose }: { earnedTier: number; onClose: () 
       case 3: return <div className="orchard-help-tables">
         <RulesTable title={t("달빛 상자")} icon={<Package size={17} />} rows={[
           { name: t("상자 지급"), value: t("집중 {0}분마다 상자 1개", [rules.boxMinutes]) },
+          { name: t("개조 부품"), value: t("기본 {0}종 / 전체 {1}종", [rules.buildingStart, rules.buildingTotal]) },
+          { name: t("부품 지급"), value: t("달빛 상자 {0}개마다 미보유 부품 1종", [rules.buildingInterval]) },
           ...rarity.map(({ id, name, tint }) => ({ name: t(name), tint, value: `${rules.rarity[id]}%` })),
           { name: t("이름 변경권"), value: `${rules.renameTicketChance}%` },
-          { name: t("등급 확률"), value: t("획득 가능한 등급끼리 비율 재계산") },
+          { name: t("등급 확률"), value: t("남은 확률은 새싹에 배정, 새싹 소진 시 1P") },
         ]} />
         <RulesTable title={t("소꿉 도감")} icon={<BookOpen size={17} />} rows={[
           { name: t("수집품"), value: t("방 가구, 펫 무기와 장신구") },
@@ -190,15 +194,20 @@ function OrchardHelp({ earnedTier, onClose }: { earnedTier: number; onClose: () 
             ({ key: id, name: <><Icon size={14} aria-hidden="true" />{name}</>, value: description }))} />
         )}
       </div>;
+      case 7: return <div className="orchard-help-tables">
+        {[outfits.slice(0,10),outfits.slice(10)].map(group=><RulesTable key={group[0].id} title={wardrobeName()}
+          icon={<Sparkles size={17}/>} rows={group.map(item=>({key:item.id,name:label(item.name),tint:item.colors[2],
+            value:item.targets.map(target=><div key={target[0]}>{requirement(target)}</div>)}))}/>)}
+      </div>;
       default: return null;
     }
   }
   return <Modal title={t("과수원 도움말")} className="orchard-help-dialog" onClose={onClose}>
     <nav className="orchard-help-topics" aria-label={t("도움말 목차")}>
       {topics.map(({ name, icon: Icon }, index) => <button type="button" key={name} aria-current={page === index ? "page" : undefined}
-        onClick={() => goTo(index)}><Icon size={15} aria-hidden="true" />{t(name)}</button>)}
+        onClick={() => goTo(index)}><Icon size={15} aria-hidden="true" />{name==="꾸미기" ? wardrobeName() : t(name)}</button>)}
     </nav>
-    <div className="orchard-help-viewport" ref={viewport} tabIndex={0} role="region" aria-label={t(topics[page].name)}>
+    <div className="orchard-help-viewport" ref={viewport} tabIndex={0} role="region" aria-label={page===7 ? wardrobeName() : t(topics[page].name)}>
       {renderPage()}
     </div>
     <nav className="orchard-help-pagination" aria-label={t("도움말 페이지")}>

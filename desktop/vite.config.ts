@@ -1,4 +1,5 @@
 import { defineConfig } from "vite";
+import { orchardCodec } from "./tools/orchardCodec";
 import react from "@vitejs/plugin-react";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -18,8 +19,8 @@ const startup = {
   },
 };
 const orchardAsset = (path: string) =>
-  !/orchard-(?:launch-campus|starlight|parade)\.png$/.test(path) &&
-  /(?:[/\\]orchard-[^/\\]+\.(?:png|webp|bin)$|[/\\]orchard-maps[/\\][^/\\]+\.png$|[/\\]space-scenes[/\\][^/\\]+\.webp$|[/\\]ending-titles[/\\][^/\\]+\.svg$|[/\\]transcendence[/\\][^/\\]+\.png$)/.test("/" + path);
+  !/orchard-(?:launch-campus|starlight|parade)\.(?:png|webp)$/.test(path) &&
+  /(?:[/\\]orchard-[^/\\]+\.(?:png|webp|bin)$|[/\\]orchard-maps[/\\][^/\\]+\.(?:png|webp)$|[/\\]space-scenes[/\\][^/\\]+\.webp$|[/\\]ending-titles[/\\][^/\\]+\.svg$|[/\\]transcendence[/\\][^/\\]+\.(?:png|webp)$)/.test("/" + path);
 
 export default defineConfig(({ mode }) => ({
   define: {
@@ -30,7 +31,7 @@ export default defineConfig(({ mode }) => ({
       ).version,
     ),
   },
-  plugins: [startup, react()],
+  plugins: [startup, react(), mode === "orchard-slim" && process.env.CALIX_FFMPEG && orchardCodec(process.env.CALIX_FFMPEG)],
   experimental: {
     renderBuiltUrl(filename) {
       if (mode === "orchard-slim" && filename.startsWith("orchard-content/")) return "http://orchard.localhost/" + filename.slice(16);

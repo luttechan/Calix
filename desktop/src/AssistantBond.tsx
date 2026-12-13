@@ -123,8 +123,9 @@ export function useAssistantBond(assistant: AssistantId, studyMinute: number, no
     failed: loadFailed === assistant, retry: () => { setLoadFailed(undefined); setReload(value => value + 1); } };
 }
 
-export function AssistantBond({ assistant, name, bond }: {
+export function AssistantBond({ assistant, name, bond, onGift }: {
   assistant: AssistantId; name: string; bond: ReturnType<typeof useAssistantBond>;
+  onGift?: (variant: number) => void;
 }) {
   useLanguage();
   const [dialog, setDialog] = useState<"gift" | "memories">();
@@ -164,7 +165,7 @@ export function AssistantBond({ assistant, name, bond }: {
             {giftDone ? <Check size={16} aria-hidden="true" /> : <Gift size={16} aria-hidden="true" />}
           </button>
           <button type="button" className="icon-button focus-tooltip" data-tooltip-above
-            aria-label={studyReady && !state?.study_claimed ? t("집중 보상 받기") : studyTitle} data-tooltip={studyTitle}
+            aria-label={state?.study_claimed ? studyTitle : t("집중 보상 받기")} data-tooltip={studyTitle}
             disabled={pending || !canGrow || !studyReady || state?.study_claimed} onClick={() => void act("study")}>
             {state?.study_claimed ? <Check size={16} aria-hidden="true" /> : <Timer size={16} aria-hidden="true" />}
           </button>
@@ -179,8 +180,12 @@ export function AssistantBond({ assistant, name, bond }: {
     </div>
     {dialog === "gift" && <Modal title={t("{0}에게 선물하기", [name])} onClose={() => setDialog(undefined)}>
       <div className="assistant-bond-gifts">
-        {gifts.map(gift => <button key={gift.id} type="button" disabled={pending} onClick={() => {
-          void act("gift", gift.id).then(success => { if (success) setDialog(undefined); });
+        {gifts.map((gift, variant) => <button key={gift.id} type="button" disabled={pending} onClick={() => {
+          void act("gift", gift.id).then(success => {
+            if (!success) return;
+            setDialog(undefined);
+            onGift?.(variant);
+          });
         }}><span className="orchard-emoji" aria-hidden="true">{gift.icon}</span>{t(gift.label)}</button>)}
       </div>
     </Modal>}

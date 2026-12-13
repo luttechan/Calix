@@ -1,0 +1,23 @@
+import { describe, expect, it } from "vitest";
+import { pageNumber, quickFind } from "./quickFind";
+
+describe("finding items and destinations", () => {
+  it("supports Korean initials and optional spacing", () => {
+    expect(quickFind("ㅈㄷㅈㅈ")("자동 저장 주기")).toBe(true);
+    expect(quickFind("자동저장")("자동 저장 주기")).toBe(true);
+    expect(quickFind("ㅂㄹ 가구")("베리 매트", "가구")).toBe(true);
+    expect(quickFind("ㅈㄷㅈㅈ")("글꼴")).toBe(false);
+  });
+  it("matches every term, including full-width Latin text", () => {
+    expect(quickFind("ＳＯＤＡ berry")("Berry soda")).toBe(true);
+    expect(quickFind("red berry")("Berry soda")).toBe(false);
+    expect(quickFind("a b")("a", "b")).toBe(true);
+    expect(quickFind("ab")("a", "b")).toBe(false);
+  });
+  it("clamps page numbers and restores the current page on invalid input", () => {
+    expect(pageNumber("５１", 1, 51)).toBe(51);
+    expect(pageNumber("999", 3, 51)).toBe(51);
+    expect(pageNumber("0", 3, 51)).toBe(1);
+    for (const value of ["", " ", "-4", "1.9", "3e8", "abc"]) expect(pageNumber(value, 7, 9)).toBe(7);
+  });
+});

@@ -10,6 +10,22 @@ from .models import Course, Event
 
 SCHEMA = """
 PRAGMA foreign_keys=ON;
+CREATE TABLE IF NOT EXISTS study_photos (
+  id TEXT PRIMARY KEY, day TEXT NOT NULL, photo BLOB NOT NULL, thumb BLOB NOT NULL, cover INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_study_photo_day ON study_photos(day,cover);
+CREATE TABLE IF NOT EXISTS practice_items (
+  kind TEXT NOT NULL, id TEXT NOT NULL, stamp INTEGER NOT NULL, code TEXT NOT NULL, data TEXT NOT NULL,
+  PRIMARY KEY(kind,id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_practice_active ON practice_items(kind) WHERE kind='active';
+CREATE INDEX IF NOT EXISTS idx_practice_time ON practice_items(kind,stamp DESC,id);
+CREATE INDEX IF NOT EXISTS idx_practice_code ON practice_items(kind,code,stamp DESC,id);
+CREATE TABLE IF NOT EXISTS planner_items (
+  kind TEXT NOT NULL, id TEXT NOT NULL, parent TEXT NOT NULL DEFAULT '', data TEXT NOT NULL,
+  PRIMARY KEY(kind, id)
+);
+CREATE INDEX IF NOT EXISTS idx_planner_parent ON planner_items(kind,parent);
 CREATE TABLE IF NOT EXISTS focus_sessions (id TEXT PRIMARY KEY, day TEXT NOT NULL, seconds INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS focus_activities (id TEXT PRIMARY KEY, title TEXT NOT NULL, review INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS focus_rest (day TEXT PRIMARY KEY, seconds INTEGER NOT NULL);

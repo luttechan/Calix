@@ -399,7 +399,7 @@
 .home-space-gate > button { margin-top: 16px; }
 .orchard-space-background { position: absolute; inset: 0; z-index: -1; overflow: hidden; background: #20293d; pointer-events: none; }
 .orchard-space-background > .home-space-art {
-  height: 100%; object-position: center bottom;
+  height: 100%; object-position: center bottom; image-rendering: pixelated;
 }
 .orchard-space-picker { display: grid; gap: 12px; min-width: 0; }
 .orchard-space-picker > p { margin: 0; color: var(--muted); }

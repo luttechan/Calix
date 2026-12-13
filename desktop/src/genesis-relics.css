@@ -1,0 +1,81 @@
+.relic-form {
+  display:block; aspect-ratio:1; flex:none; pointer-events:none;
+  background:url("./assets/orchard-route-relics.png") left center / 200% auto no-repeat;
+}
+.relic-form[data-form=key] { background-position:right center; }
+.relic-pair {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));
+  gap:1px; text-align:left; border-block:1px solid #39323e; background:#342f37;
+}
+.relic-pair > div {
+  --tint:#ff9495;
+  display:flex; align-items:center; gap:12px; padding:14px;
+  background:radial-gradient(ellipse at 5% 90%,#230e19,transparent 48%),#0b0b12;
+}
+.relic-pair > div + div {
+  --tint:#aedcff;
+  background:radial-gradient(ellipse at 5% 90%,#0c1d34,transparent 48%),#0b0b12;
+}
+.relic-pair .relic-form { width:clamp(56px,6vw,88px); }
+.relic-pair > div:not([data-owned]) .relic-form { filter:grayscale(.8); opacity:.65; }
+.relic-pair > div > div { flex:1; display:flex; align-items:center; flex-wrap:wrap; gap:5px 10px; }
+.relic-pair > div strong { font-size:15px; color:#faf7fa; }
+.relic-pair > div span { margin-inline-start:auto; font-size:13px; color:var(--tint); font-weight:600; }
+.relic-pair > div p { width:100%; font-size:13px; color:#bcbccb; line-height:1.5; margin:0; word-break:keep-all; }
+.relic-pair progress { width:100%; height:4px; appearance:none; }
+.relic-pair progress::-webkit-progress-bar { background:#363440; }
+.relic-pair progress::-webkit-progress-value { background:var(--tint); }
+.route-film:is([data-scene=align],[data-scene=imprint],[data-scene=unseal]) { container-type:inline-size; }
+.seed-echo {
+  position:absolute; inset:0; pointer-events:none;
+  background:radial-gradient(ellipse,#090e1cdc, #020107fa 65%);
+}
+.seed-echo .relic-form {
+  position:absolute; width:32%; top:46%; left:50%; translate:-50% -50%;
+}
+[data-scene=align] .seed-echo .relic-form[data-form=lock] { left:32%; }
+[data-scene=align] .seed-echo .relic-form[data-form=key] { left:68%; }
+.route-film.homebound button.echo-join {
+  position:absolute; z-index:2; bottom:9%; left:50%; translate:-50% 0;
+  border:1px solid #b0bdd886; background:#111422; color:#e9eeff;
+  font:600 clamp(14px,1.42cqw,21px) var(--font-family,system-ui); padding:.7em 1.6em;
+}
+.route-film.homebound button.echo-join:hover { background:#23273a; }
+.echo-core {
+  position:absolute; left:50%; top:46%; width:3%; aspect-ratio:1;
+  translate:-50% -50%; background:radial-gradient(closest-side,#fff8de, #ffd17f70, transparent); opacity:0;
+}
+[data-scene=unseal] .echo-core { opacity:1; }
+.route-film:is([data-scene=imprint],[data-scene=echo]) .route-caption {
+  letter-spacing:0; font-weight:600; bottom:6%; text-wrap:balance; word-break:keep-all;
+}
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-reduce-motion]) [data-scene=imprint] .seed-echo { animation:echo-seal 1.4s both; }
+  :root:not([data-reduce-motion]) [data-scene=imprint] .echo-core { animation:echo-sink 2s ease-in both; }
+  :root:not([data-reduce-motion]) [data-scene=unseal] .seed-echo .relic-form {
+    animation:echo-orbit 2.85s cubic-bezier(.45,0,.22,1) both;
+  }
+  [data-scene=unseal] .seed-echo [data-form=lock] { --offset:-56.25%; --turn:-28deg; }
+  [data-scene=unseal] .seed-echo [data-form=key] { --offset:56.25%; --turn:28deg; }
+  :root:not([data-reduce-motion]) [data-scene=unseal] .echo-core { animation:echo-open 1.6s 1.4s both; }
+}
+@keyframes echo-seal { from {opacity:0} to {opacity:1} }
+@keyframes echo-sink { from {scale:4;opacity:1} to {scale:0;opacity:0} }
+@keyframes echo-orbit {
+  0% {transform:translateX(var(--offset))}
+  32% {transform:rotate(var(--turn)) translateX(calc(var(--offset) * .65))}
+  58%,71% {transform:none;opacity:1}
+  100% {transform:scale(.04);opacity:0}
+}
+@keyframes echo-open { 0% {opacity:0} 40% {opacity:1;scale:4} 100% {opacity:.3;scale:30} }
+
+/* The memory and the original shot must share the same spot on the desk. */
+.route-film:is([data-scene=last-orchard],[data-scene=echo]) .route-frame { container-type:size; }
+.route-film:is([data-scene=last-orchard],[data-scene=echo]) .route-cast.route-fruit-farewell {
+  left:85%; bottom:46%; width:7cqw;
+}
+.route-film .route-cast.route-fruit-farewell > .studio-knock { position:absolute; width:0; }
+.route-film[data-scene=echo] .route-frame::after {
+  background:linear-gradient(0deg,#080717d9,transparent 28%);
+}
+.relic-pair .relic-form[data-form=lock] { filter:brightness(1.5); }

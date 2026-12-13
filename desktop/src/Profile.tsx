@@ -1,3 +1,4 @@
+import { HonorTag, styleFor, useRegalia } from "./Regalia";
 import { FocusScenery, canEquipScene, inventoryScenes, readFocusInventory, type FocusScene } from "./FocusScenery";
 import { rpc } from "./bridge";
 import { locale, t, useLanguage } from "./i18n";
@@ -263,6 +264,7 @@ export function MyPage({ qaTester, onProfile, onStudy, onOrchard }: {
   useLanguage();
   const { data } = useCalix();
   const scene = useProfileScenery();
+  const {title,plate} = useRegalia();
   const [developer, setDeveloper] = useState(false);
   useEffect(() => {
     let active = true;
@@ -288,7 +290,10 @@ export function MyPage({ qaTester, onProfile, onStudy, onOrchard }: {
       <div className="my-page-account">
         <div className="my-page-identity">
           <HomeProfilePhoto />
-          <h2>{nickname || t("사용자")}</h2>
+          <div className="rg-profile">
+            {title && <HonorTag item={title}/>}
+            <h2 {...styleFor(plate)}>{nickname || t("사용자")}</h2>
+          </div>
         </div>
         {(qaTester || developer) && <div className="calix-special-badges">
           {qaTester && <img className="qa-wordmark" src={qaWordmark} alt="Calix QA Tester" />}
@@ -423,7 +428,7 @@ export function ProfileSettings() {
             void save();
           }}
         >
-          <label>{t("닉네임")}{" "}<input
+          <label data-setting="nickname">{t("닉네임")}{" "}<input
               required
               maxLength={30}
               value={nickname}
@@ -432,7 +437,7 @@ export function ProfileSettings() {
           </label>
           <AcademicFields department={department} setDepartment={setDepartment} year={year} setYear={setYear}
             month={month} setMonth={setMonth} disabled={saving} />
-          <label>{t("홈 문구")}{" "}<textarea
+          <label data-setting="greeting">{t("홈 문구")}{" "}<textarea
               aria-label={t("홈 문구")}
               required
               maxLength={120}

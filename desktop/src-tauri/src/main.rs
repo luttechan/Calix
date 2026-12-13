@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod reminder;
+mod study_image;
 mod focus_widget;
 mod external_media;
 use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
@@ -13,6 +14,40 @@ mod taskbar;
 
 #[derive(Default)]
 pub struct DeveloperState(pub std::sync::atomic::AtomicBool);
+
+// Serve only two bundled exam cues and 31 CSAT announcements to the main WebView.
+// The player creates a Blob to keep download managers out of the playback path.
+#[tauri::command]
+fn practice_broadcast(app: tauri::AppHandle, webview: tauri::Webview, path: String, clip: u8)
+    -> Result<tauri::ipc::Response, String>
+{
+    let missing = || "Exam audio asset is unavailable".to_owned();
+    if webview.label() != "main" || clip > 32 {
+        return Err(missing());
+    }
+    let stem = match clip {
+        0 => "maiden".to_owned(),
+        32 => "west".to_owned(),
+        _ => format!("{clip:03}"),
+    };
+    let prefix = format!("/assets/{stem}-");
+    if let Some(hash) = path.strip_prefix(prefix.as_str()).and_then(|s| s.strip_suffix(".mp3")) {
+        if !hash.is_empty() && hash.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')) {
+            return app.asset_resolver().get(path)
+                .map(|asset| tauri::ipc::Response::new(asset.bytes)).ok_or_else(missing);
+        }
+    }
+    #[cfg(debug_assertions)]
+    {
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../asset/sound");
+        let filename = if clip == 0 || clip == 32 { folder.join(format!("{stem}.mp3")) }
+            else { folder.join("korean_sat").join(format!("{stem}.mp3")) };
+        return std::fs::read(filename)
+            .map(tauri::ipc::Response::new).map_err(|_| missing());
+    }
+    #[cfg(not(debug_assertions))]
+    Err(missing())
+}
 
 #[tauri::command]
 fn focus_sound_asset(app: tauri::AppHandle, webview: tauri::Webview, path: String) -> Result<tauri::ipc::Response, String> {
@@ -310,7 +345,7 @@ fn main() {
         .manage(auth::AuthGate(std::sync::Mutex::new(())))
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![privacy_lock, focus_sound_asset, external_media::external_media_session, focus_widget::focus_widget_update, focus_widget::focus_widget_ready, focus_widget::focus_widget_payload, focus_widget::focus_widget_action, reminder::reminder_show, reminder::reminder_payload, reminder::reminder_ready, reminder::reminder_close, reminder::reminder_snooze_today, reminder::reminder_open_event, developer_console, developer_console_publish, developer_console_action, developer_disable, developer_devtools, developer_export, campus::campus_identity, campus::campus_collect, campus::campus_cancel, campus::campus_debug, quit_app, restart_app, app_ready, auth::auth_open, auth::auth_mount, auth::auth_complete, auth::auth_status, auth::auth_reload, auth::auth_logout, auth::backup_file])
+        .invoke_handler(tauri::generate_handler![privacy_lock, practice_broadcast, focus_sound_asset, external_media::external_media_session, focus_widget::focus_widget_update, focus_widget::focus_widget_ready, focus_widget::focus_widget_payload, focus_widget::focus_widget_action, reminder::reminder_show, reminder::reminder_payload, reminder::reminder_ready, reminder::reminder_close, reminder::reminder_snooze_today, reminder::reminder_open_event, developer_console, developer_console_publish, developer_console_action, developer_disable, developer_devtools, developer_export, study_image::save_study_image, campus::campus_identity, campus::campus_collect, campus::campus_cancel, campus::campus_debug, quit_app, restart_app, app_ready, auth::auth_open, auth::auth_mount, auth::auth_complete, auth::auth_status, auth::auth_reload, auth::auth_logout, auth::backup_file])
         .setup(move |app| {
             if let Some(path) = check.clone() {
                 #[cfg(windows)]

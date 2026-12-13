@@ -1,5 +1,6 @@
 import { t } from "./i18n";
 import project from "../../LICENSE?raw";
+import csat from "../../asset/sound/korean_sat/LICENSE.txt?raw";
 import pretendard from "../../asset/style/Pretendard-OFL.txt?raw";
 import pretendardJP from "../../asset/style/PretendardJP-OFL.txt?raw";
 import notoSans from "../../asset/style/NotoSansCJK-OFL.txt?raw";
@@ -18,7 +19,20 @@ import lucide from "../node_modules/lucide-react/LICENSE?raw";
 import tauriMit from "../node_modules/@tauri-apps/api/LICENSE-MIT?raw";
 import tauriApache from "../node_modules/@tauri-apps/api/LICENSE-APACHE-2.0?raw";
 
+import cinzel from "../public/fonts/cinzel/OFL.txt?raw";
+
+import jua from "../../asset/style/growth/Jua-OFL.txt?raw";
+import gowun from "../../asset/style/growth/GowunBatang-OFL.txt?raw";
+
+import instrument from "../../asset/style/stories/OFL-InstrumentSerif.txt?raw";
+import wantedSans from "../../asset/style/stories/OFL-WantedSans.txt?raw";
+
 const fonts = [
+  ["Instrument Serif", "The Instrument Serif Project Authors (SIL OFL 1.1)", instrument],
+  ["Wanted Sans", "The Wanted Sans Project Authors (SIL OFL 1.1)", wantedSans],
+  ["Jua", "The Jua Project Authors (SIL OFL 1.1)", jua],
+  ["Gowun Batang", "The Gowun Batang Project Authors (SIL OFL 1.1)", gowun],
+  ["Cinzel", "Natanael Gama (SIL OFL 1.1)", cinzel],
   ["Calix Sans / Pretendard", "Kil Hyung-jin (SIL OFL 1.1)", pretendard],
   ["Pretendard JP", "Kil Hyung-jin (SIL OFL 1.1)", pretendardJP],
   ["Noto Sans SC / TC", "Adobe (SIL OFL 1.1)", notoSans],
@@ -36,6 +50,7 @@ const components = [
   ["OpenSSL", "OpenSSL Project Authors / Apache 2.0", openssl],
   ["QR Code generator", "Project Nayuki / MIT", qrcodegen],
   ["Holidays", "Vacanza Team and contributors / MIT", holidayData],
+  ["CSAT Simulator", "© 2023 알파 / MIT", csat],
 ];
 
 function LicenseList({ entries }: { entries: string[][] }) {
@@ -55,6 +70,7 @@ export function CreditNotices() {
       <div><dt>{t("과수원, 소꿉집, 별의 항로와 엔딩")}</dt><dd>{t("Calix 제작 및 제공 자료 기반")}</dd></div>
       <div><dt>{t("졸업 엔딩 음악")}</dt><dd>{t("Calix (앱 내 합성)")}</dd></div>
       <div><dt>Binaural Beats</dt><dd>PureBinaural, RadioOAF</dd></div>
+      <div><dt>{t("수능 시험장 방송")}</dt><dd>CSAT Simulator / 알파</dd></div>
       <div><dt>{t("기본 알림음")}</dt><dd>Universfield</dd></div>
     </dl>
     <LicenseList entries={[["Calix", "© 2026 Lutté Laurent / MIT", project]]} />

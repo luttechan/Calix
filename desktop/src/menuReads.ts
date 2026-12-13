@@ -1,7 +1,7 @@
 import { rpc } from "./bridge";
 
 type MenuRead = "attendance.read" | "grades.read" | "calendar.year" | "focus.totals" |
-  "semester.roster" | "anki.read" | "anv.status" | "focus.achievements" | "focus.assistant";
+  "semester.roster" | "anki.read" | "anki.forecast" | "anv.status" | "focus.achievements" | "focus.assistant";
 
 type Entry = { value?: unknown; request?: Promise<unknown>; updatedAt?: number };
 const entries = new Map<MenuRead, Map<string, Entry>>();
@@ -11,6 +11,7 @@ const lifetime: Partial<Record<MenuRead, number>> = {
   // The separately installed assistant can change while Calix is open.
   "focus.assistant": 0,
   "anki.read": 60_000,
+  "anki.forecast": 60_000,
   "anv.status": 60_000,
 };
 
@@ -32,7 +33,8 @@ export function readMenu<T>(method: MenuRead, params: Record<string, unknown> = 
     group.set(key, entry = {});
   }
   if (entry.request) return entry.request as Promise<T>;
-  if (entry.updatedAt !== undefined && Date.now() - entry.updatedAt < (lifetime[method] ?? Infinity)) {
+  const age = entry.updatedAt === undefined ? Infinity : Date.now() - entry.updatedAt;
+  if (age >= 0 && age < (lifetime[method] ?? Infinity)) {
     return Promise.resolve(entry.value as T);
   }
   const result = entry;

@@ -4,17 +4,18 @@ from pathlib import Path
 from dataclasses import asdict
 from datetime import datetime
 import json
+from learning_calendar import __version__ as VERSION
 from learning_calendar import secure_db as sqlite3
 from learning_calendar.storage import Store
 from learning_calendar.models import KST
 from learning_calendar.checklist_store import ChecklistStore
 from learning_calendar.diary_store import DiaryStore
 from learning_calendar.preferences import (
-    DATE_ERAS, DEFAULT_THEME, LANGUAGES, THEMES, default_timetable_colors, read_settings,
+    DATE_ERAS, DEFAULT_THEME, HOME_CLOCKS, LANGUAGES, THEMES, default_timetable_colors, read_settings,
     validate_theme_palette, validate_timetable_colors, write_settings,
 )
 from learning_calendar.holidays import HolidayCalendar
-from learning_calendar import graduation
+from learning_calendar import clock_style, graduation, planner, practice
 
 
 class EngineAPI:
@@ -62,7 +63,7 @@ class EngineAPI:
         from learning_calendar.focus import FocusClock
 
         self.focus = FocusClock(lambda: self.store, session_locked=self.session_locked, sleep_clock=self.sleep_clock)
-        self.security.keep_open = lambda: self.focus.active
+        self.security.keep_open = lambda: self.focus.active or practice.counting(self.store)
         self.holidays = HolidayCalendar(destination("holidays.db"))
 
     def close(self):
@@ -70,6 +71,7 @@ class EngineAPI:
         self.security.close()
 
     def _close_stores(self):
+        self.security.keep_open = lambda: False
         self._stop_vesper()
         self.focus.close()
         if self.vault:
@@ -141,7 +143,7 @@ class EngineAPI:
         palette = self.settings.get("theme_palettes", {}).get(theme, {})
         if state["locked"]:
             return dict(
-                version="1.9.6", events=[], hiddenEvents=[], courses=[], types=[], sessions=[],
+                version=VERSION, events=[], hiddenEvents=[], courses=[], types=[], sessions=[],
                 timetableTerms=[], mainTerm="", timetableConfigured=False,
                 sections=[], statuses=[], tasks=[], offDays=[], journals=[],
                 holidays={}, specialDates={}, lastSync="", syncSummary="",
@@ -162,7 +164,11 @@ class EngineAPI:
         semesters = self.store.timetable_config()
         year = datetime.now(KST).year
         return dict(
-            version="1.9.6",
+            version=VERSION,
+            plannerContext=planner.context(self.store),
+            hasPractice=practice.has_active(self.store),
+            clockStyle=clock_style.read(self.store),
+            examStyle=clock_style.read(self.store, exam=True),
             events=[
                 dict(asdict(e), source_completed=e.completed, completed=e.effectively_completed)
                 for e in events
@@ -190,6 +196,7 @@ class EngineAPI:
                     k: self.settings.get(k, d)
                     for k, d in [
                         ("theme", DEFAULT_THEME),
+                        ("home_clock", HOME_CLOCKS[0]),
                         ("timetable_colors", default_timetable_colors()),
                         ("reminders", {}),
                         ("attendance_visible", False),
@@ -425,7 +432,7 @@ class EngineAPI:
                 self._lock_vault()
             elif method == "security.lock":
                 scope = p.get("scope", "main")
-                if scope == "main" and self.focus.active and p.get("idle") is True:
+                if scope == "main" and p.get("idle") is True and self.security.keep_open():
                     return self.security.state()
                 self.security.lock(scope)
                 self._stop_vesper()
@@ -441,6 +448,27 @@ class EngineAPI:
         if method.startswith("grades."):
             from learning_calendar.grades import dispatch
             return dispatch(self.store, method, p)
+        if method.startswith("practice."):
+            return practice.dispatch(self.store, method, p)
+        if method == "clock.photo":
+            if p.get("context") != planner.context(self.store):
+                raise ValueError(planner.STALE)
+            return clock_style.photo(self.store, p.get("key"), exam=p.get("exam") is True)
+        if method == "clock.exam.save":
+            if p.get("context") != planner.context(self.store):
+                raise ValueError(planner.STALE)
+            with self.store.db:
+                clock_style.save(self.store, p.get("clockStyle"), p.get("clockPhoto"), exam=True)
+            return True
+        if method.startswith("album."):
+            from learning_calendar import study_photos
+            if method == "album.summary":
+                self.focus.tick()
+            return study_photos.dispatch(self.store, method, p)
+        if method.startswith("planner."):
+            if method != "planner.quotes":
+                self.focus.tick()
+            return planner.dispatch(self.store, method, p)
         if method == "attendance.read":
             from learning_calendar.attendance import read
 
@@ -488,7 +516,7 @@ class EngineAPI:
         if method == "focus.history":
             return self.focus.history(p.get("start"), p.get("end"))
         if method == "focus.history.page":
-            return self.focus.history_page(p.get("page", 1))
+            return self.focus.history_page(p.get("page", 1), p.get("query", ""))
         if method == "focus.orchard.log":
             return self.focus.orchard_log()
         if method == "focus.qa.status":
@@ -501,6 +529,14 @@ class EngineAPI:
             from learning_calendar.master_protocol import read_badge_overrides
 
             return read_badge_overrides(self.store).get("calix-developer") == "grant"
+        if method == "focus.regalia":
+            from learning_calendar.regalia import progress
+
+            result = progress(self.focus)
+            ending = graduation.status(self.store, self.settings.get("graduation_year"),
+                                       self.settings.get("graduation_month"), datetime.now(KST).date())
+            result["graduated"] = bool(ending and ending.get("state") == "completed")
+            return result
         if method == "focus.orchard.badges":
             from learning_calendar.master_protocol import read_badge_overrides
             from learning_calendar.qa_badge import has_qa_badge
@@ -513,7 +549,7 @@ class EngineAPI:
             from learning_calendar import assistant_home
 
             return assistant_home.equipment(assistant_home.read_home(self.store))
-        if method in ("focus.home.read", "focus.home.interact", "focus.home.background"):
+        if method in ("focus.home.read", "focus.home.interact", "focus.home.background", "focus.home.memories"):
             from learning_calendar import assistant_home
             from learning_calendar.focus import FRUIT_TIERS
             from learning_calendar.orchard_space import SPACE_LEVEL
@@ -524,6 +560,19 @@ class EngineAPI:
                 from learning_calendar.focus_assistant import load_assistant
                 if load_assistant(self.folder, _include_arrival=False) is None:
                     raise ValueError("설치된 어시스턴트를 확인하세요.")
+            if method == "focus.home.memories":
+                from learning_calendar import home_memories
+                from learning_calendar.assistant_bond import ASSISTANTS
+
+                if assistant not in ASSISTANTS:
+                    raise ValueError("어시스턴트를 확인하세요.")
+                with self.store.db:
+                    self.store.db.execute("BEGIN IMMEDIATE")
+                    days = self.store.db.execute("""
+                        SELECT COUNT(*) FROM (SELECT day FROM focus_sessions GROUP BY day HAVING SUM(seconds) >= 600)
+                    """).fetchone()[0]
+                    return home_memories.visit(self.store, assistant_home.read_home(self.store), assistant,
+                                               days, day=assistant_home.today_key())
             stage = self.store.get_meta("focus_stage")
             level = int(stage) + 1 if stage in {str(i) for i in range(len(FRUIT_TIERS))} else 1
             growth = 0
@@ -568,7 +617,7 @@ class EngineAPI:
         if method == "focus.appearance":
             return self.focus.set_pet_appearance(p.get("appearance"))
         if method == "focus.guide":
-            from learning_calendar import assistant_bond, assistant_home, focus, focus_progression, orchard_space
+            from learning_calendar import assistant_bond, assistant_home, focus, focus_progression, orchard_space, room_build
 
             return {
                 "growth": focus.FRUIT_TIERS,
@@ -586,6 +635,8 @@ class EngineAPI:
                 "practice": {"daily": focus_progression.DAILY_PRACTICE, "weekly": focus_progression.WEEKLY_PRACTICE,
                              "weeklyMinutes": focus_progression.PRACTICE_MINUTES},
                 "hyper": focus_progression.HYPER_REQUIREMENTS,
+                "buildingInterval": room_build.INTERVAL, "buildingStart": len(room_build.STARTERS),
+                "buildingTotal": len(room_build.STARTERS) + len(room_build.BONUS),
                 "boxMinutes": assistant_home.ROLL_SECONDS // 60, "rarity": assistant_home.RARITY_CHANCES,
                 "renameTicketChance": assistant_home.RENAME_TICKET_CHANCE,
                 "regions": assistant_home.REGIONS,
@@ -683,7 +734,7 @@ class EngineAPI:
                 recovery = self.folder / (
                     "recovery-" + datetime.now().strftime("%Y%m%d-%H%M%S-%f") + ".calix"
                 )
-                write_backup(recovery, self.store, self.folder)
+                write_backup(recovery, self.store, self.folder, recovery=True)
                 self.focus.close()
                 restore_backup(value, self.store, self.folder)
                 from learning_calendar.focus import FocusClock
@@ -937,6 +988,9 @@ class EngineAPI:
                 raise ValueError("Beta Plan must be a boolean.")
             if p.get("beta_updates") is True and not developer_mode:
                 raise ValueError("Enable Developer Mode before joining the Beta Plan.")
+            home_clock = p.get("home_clock", self.settings.get("home_clock", HOME_CLOCKS[0]))
+            if home_clock not in HOME_CLOCKS:
+                raise ValueError("시계 테마를 확인하세요.")
             theme = p.get("theme", self.settings.get("theme", DEFAULT_THEME))
             glass = p.get("glass", self.settings.get("glass", True))
             reduce_motion = p.get("reduce_motion", self.settings.get("reduce_motion", False))
@@ -965,6 +1019,7 @@ class EngineAPI:
                 self.settings,
                 **menu_settings,
                 theme=theme,
+                home_clock=home_clock,
                 glass=glass,
                 reduce_motion=reduce_motion,
                 autosave_minutes=autosave_minutes,
@@ -979,7 +1034,14 @@ class EngineAPI:
                     or self.settings.get("developer_acknowledged") is True
                 ),
             )
-            write_settings(self.settings_path, settings)
+            if "clockStyle" in p:
+                if p.get("context") != planner.context(self.store):
+                    raise ValueError(planner.STALE)
+                with self.store.db:
+                    clock_style.save(self.store, p["clockStyle"], p.get("clockPhoto"))
+                    write_settings(self.settings_path, settings)
+            else:
+                write_settings(self.settings_path, settings)
             self.settings.update(settings)
             if not developer_mode:
                 self.focus_admin.disable()

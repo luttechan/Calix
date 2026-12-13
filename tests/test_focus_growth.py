@@ -893,3 +893,97 @@ def test_rest_reminder_counts_each_continuous_break(clock, monkeypatch):
     timer.command({"action": "start"})
     advance(90)
     assert timer.take_rest_alert() is None
+
+
+@pytest.mark.parametrize("mode", ["focus", "break", "nap"])
+@pytest.mark.parametrize("midnight", [False, True])
+def test_whole_minute_survives_fractional_polling(clock, monkeypatch, mode, midnight):
+    timer, wall, store = clock
+    now = 0.0
+    monkeypatch.setattr(focus.time, "monotonic", lambda: now)
+    origin = datetime(2026, 12, 2, 23, 59, 30, 500000, tzinfo=KST) if midnight else wall.actual
+    wall.actual = origin
+    timer.command(dict(action="configure", mode="pomodoro", work=1, short=1, long=1))
+    timer.command(dict(action="comments", comments=focus.DEFAULT_COMMENTS, rest_alert_minutes=1))
+    if mode == "break":
+        timer.command({"action": "next"})
+    timer.command({"action": "nap_start" if mode == "nap" else "start"})
+    for i in range(1, 181):
+        now = i / 3
+        wall.actual = origin + timedelta(seconds=now)
+        timer.tick()
+    if mode == "focus":
+        totals = timer.totals()
+    else:
+        totals = [dict(row) for row in store.db.execute("SELECT day, seconds FROM focus_rest ORDER BY day DESC")]
+        assert timer.take_rest_alert() == 1
+    assert sum(row["seconds"] for row in totals) == 60
+    if midnight:
+        assert [row["seconds"] for row in totals] == [31, 29]
+    if mode != "nap":
+        assert timer.state()["finished"]
+
+
+def test_cancelled_break_cannot_deliver_an_old_reminder(clock, monkeypatch):
+    timer, wall, _ = clock
+    now = 0.0
+    monkeypatch.setattr(focus.time, "monotonic", lambda: now)
+    timer.command(dict(action="comments", comments=focus.DEFAULT_COMMENTS, rest_alert_minutes=1))
+    timer.command({"action": "nap_start"})
+    now = 60.1
+    wall.actual += timedelta(seconds=now)
+    timer.command({"action": "nap_end"})
+    assert timer.take_rest_alert() is None
+
+
+def test_restore_large_feeding_and_timer_settings(clock, tmp_path):
+    from learning_calendar.local_backup import read_backup, restore_backup, write_backup
+
+    timer, _, store = clock
+    timer.command(dict(action="configure", mode="free", preset="task", work=45, short=3, long=19))
+    timer.command(dict(action="comments", comments=focus.DEFAULT_COMMENTS, rest_alert_minutes=0, count_sleep=True))
+    timer.adjust_test_points("set", 100_001)
+    timer.feed(100_002)
+    path = tmp_path / "timer.calix"
+    write_backup(path, store, tmp_path)
+    saved = read_backup(path)
+    assert saved["focus_feeding"][0]["paid"] == 100_001
+    timer.command(dict(action="configure", mode="pomodoro", work=25, short=5, long=15))
+    timer.command(dict(action="comments", comments=focus.DEFAULT_COMMENTS, rest_alert_minutes=10, count_sleep=False))
+    restore_backup(saved, store, tmp_path)
+    restored = focus.FocusClock(lambda: store)
+    assert restored.rewards()["fed"] == 100_002
+    state = restored.state()
+    assert state["count_sleep"] and state["rest_alert_minutes"] == 0
+    assert [state[k] for k in ("preset", "work", "short", "long")] == ["task", 45, 3, 19]
+    for key in ("focus_config", "focus_count_sleep", "focus_rest_alert"):
+        saved.pop(key)
+    restore_backup(saved, store, tmp_path)
+    assert focus.FocusClock(lambda: store).state()["preset"] == "task"
+
+
+def test_history_search_filters_before_paging_and_totals(clock):
+    timer, time, store = clock
+    with store.db:
+        for i in range(48):
+            key = f"search-{i}"
+            day = (time.actual.date() - timedelta(days=i)).isoformat()
+            title = "Final Exam / 자료 구조" if i % 2 == 0 else "과제 10%_완료"
+            store.db.execute("INSERT INTO focus_sessions VALUES (?,?,?)", (key, day, 120))
+            store.db.execute("INSERT INTO focus_activities VALUES (?,?,?)", (key, title, 1))
+        store.db.execute("INSERT INTO focus_sessions VALUES (?,?,?)", ("second", day, 30))
+        store.db.execute("INSERT INTO focus_activities VALUES (?,?,?)", ("second", title, 1))
+        store.db.execute("INSERT INTO focus_sessions VALUES (?,?,?)", ("blank", day, 5))
+    result = timer.history_page(2, "자료구조 fINaL")
+    assert (result["count"], result["pages"], len(result["rows"])) == (24, 2, 4)
+    assert result["totalSeconds"] == 24 * 120
+    matched = timer.history_page(8, day.replace("-", "/") + " %_")
+    assert matched == {"page": 1, "pages": 1, "count": 1, "totalSeconds": 150,
+                       "rows": [{"day": day, "title": title, "seconds": 150}]}
+    assert timer.history_page(1, day)["totalSeconds"] == 155
+    assert timer.history_page(1, "   ") == timer.history_page(1)
+    assert timer.history_page(1, "' OR 1=1 --")["count"] == 0
+    assert timer.history_page(1, "missing")["totalSeconds"] == 0
+    for invalid in (None, 12, ["과제"], "가" * 161):
+        with pytest.raises(ValueError):
+            timer.history_page(1, invalid)

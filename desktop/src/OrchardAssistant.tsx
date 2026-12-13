@@ -1,13 +1,20 @@
 import cloneAtlas from "./assets/orchard-clone-motion.png";
+import cloneSnacks from "./assets/orchard-clone-snacks.png";
 import cloneCare from "./assets/orchard-clone-care.png";
 import cloneCheeks from "./assets/orchard-clone-cheeks.png";
 import motionPack from "./assets/orchard-pack-motion.bin?url";
 import carePack from "./assets/orchard-pack-care.bin?url";
 import cheeksPack from "./assets/orchard-pack-cheeks.bin?url";
-import idlePack from "./assets/orchard-pack-idle.bin?url";
+import snackPack from "./assets/orchard-pack-idle.bin?url";
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { rpc } from "./bridge";
 import { t } from "./i18n";
+import {
+  RETURN_STEP, cheekFrame, choreography, idleSequence, spriteCell,
+  type Beat, type CareAction, type CareReaction, type CheekPose, type CheekSide,
+} from "./assistantMotion";
+
+export type { CareAction, CareReaction } from "./assistantMotion";
 
 export type AssistantSkin = {
   name: string;
@@ -26,8 +33,6 @@ export const cloneAssistant: AssistantSkin = {
   eyes: "#7b67db", jacket: "#372b49", accent: "#eb81ae",
 };
 
-export type CareAction = "water" | "feed" | "pet" | "cheek";
-export type CareReaction = { action: CareAction; revision: number };
 const poseCells = {
   idle: 0, wink: 1, step: 2, can: 3, pour: 4, basket: 5, offer: 6, pat: 7, pull: 8, cheer: 9,
 } as const;
@@ -177,8 +182,6 @@ const SPRITE_WIDTH = 76;
 const SPRITE_HEIGHT = 96;
 const ART_SCALE = 4;
 const FOOT_MARGIN = 3;
-const CHEEK_COLUMNS = 4;
-const CHEEK_ROWS = 3;
 const PRESS_HOLD_MS = 180;
 
 type SpriteFrame = {
@@ -187,7 +190,7 @@ type SpriteFrame = {
 };
 const framesByAtlas = new WeakMap<HTMLImageElement, Map<number, SpriteFrame>>();
 
-function spriteFrame(image: HTMLImageElement, cell: number, legacy = false) {
+function legacyFrame(image: HTMLImageElement, cell: number) {
   let frames = framesByAtlas.get(image);
   if (!frames) {
     frames = new Map();
@@ -199,16 +202,8 @@ function spriteFrame(image: HTMLImageElement, cell: number, legacy = false) {
   const column = cell % 5;
   const sourceX = Math.floor(column * image.width / 5);
   const sourceWidth = Math.floor((column + 1) * image.width / 5) - sourceX;
-  const sourceHeight = image.height / (legacy ? 2 : 4);
+  const sourceHeight = image.height / 2;
   const sourceY = Math.floor(cell / 5) * sourceHeight;
-  if (!legacy && sourceWidth === SPRITE_WIDTH * ART_SCALE && sourceHeight === SPRITE_HEIGHT * ART_SCALE) {
-    // The illustrated sheets already share the cheek cels' canvas and shoe baseline.
-    // Fitting this canvas again would scale only the idle and care poses.
-    const frame = { sourceX, sourceY, sourceWidth, sourceHeight, x: 0, y: 0, width: SPRITE_WIDTH, height: SPRITE_HEIGHT };
-    frames.set(cell, frame);
-    return frame;
-  }
-
   const scale = Math.min((SPRITE_WIDTH - 2 * FOOT_MARGIN) / sourceWidth, (SPRITE_HEIGHT - 2 * FOOT_MARGIN) / sourceHeight);
   const width = Math.floor(sourceWidth * scale);
   const height = Math.floor(sourceHeight * scale);
@@ -217,46 +212,15 @@ function spriteFrame(image: HTMLImageElement, cell: number, legacy = false) {
     x: Math.floor((SPRITE_WIDTH - width) / 2),
     y: SPRITE_HEIGHT - FOOT_MARGIN - height,
   };
-  if (!legacy) anchorFeet(image, frame);
   frames.set(cell, frame);
   return frame;
 }
 
-function anchorFeet(image: HTMLImageElement, frame: SpriteFrame) {
-  // Measure a small alpha silhouette once; the visible canvas draws the original RGB and alpha directly.
-  const sample = document.createElement("canvas");
-  sample.width = SPRITE_WIDTH;
-  sample.height = SPRITE_HEIGHT;
-  const ctx = sample.getContext("2d", { willReadFrequently: true });
-  if (!ctx) return;
-  ctx.drawImage(image, frame.sourceX, frame.sourceY, frame.sourceWidth, frame.sourceHeight,
-    frame.x, frame.y, frame.width, frame.height);
-  const { data } = ctx.getImageData(0, 0, SPRITE_WIDTH, SPRITE_HEIGHT);
-  const opaque = (x: number, y: number) => x >= 0 && x < SPRITE_WIDTH && y >= 0 && y < SPRITE_HEIGHT &&
-    data[(y * SPRITE_WIDTH + x) * 4 + 3] >= 176;
-  let bottom = -1, left = SPRITE_WIDTH, right = 0;
-  let heel = SPRITE_WIDTH, toe = 0;
-  for (let y = SPRITE_HEIGHT - 1; y >= 0; y--) {
-    for (let x = 0; x < SPRITE_WIDTH; x++) {
-      if (!opaque(x, y)) continue;
-      const neighbors = Number(opaque(x - 1, y)) + Number(opaque(x + 1, y)) +
-        Number(opaque(x, y - 1)) + Number(opaque(x, y + 1));
-      if (neighbors < 2) continue;
-      if (bottom < 0) bottom = y;
-      left = Math.min(left, x);
-      right = Math.max(right, x);
-      if (bottom - y < 5) {
-        heel = Math.min(heel, x);
-        toe = Math.max(toe, x);
-      }
-    }
-  }
-  if (bottom < 0) return;
-  frame.x += Math.max(-left, Math.min(SPRITE_WIDTH - 1 - right, Math.round((SPRITE_WIDTH - 1 - heel - toe) / 2)));
-  frame.y += SPRITE_HEIGHT - FOOT_MARGIN - 1 - bottom;
-}
-
-export type AssistantFrames = { images: HTMLImageElement[]; legacy: boolean; cheeks?: HTMLImageElement; idle?: HTMLImageElement };
+export type AssistantFrames = {
+  images: HTMLImageElement[];
+  legacy: boolean;
+  cheeks?: HTMLImageElement;
+};
 
 export async function assistantArtwork(size: number, asset: "orchard" | "arrival", active: () => boolean) {
   const bytes = new Uint8Array(size);
@@ -285,7 +249,9 @@ async function decryptAssistantAsset(key: CryptoKey, path: string) {
   if (!response.ok) throw new Error("Assistant asset unavailable");
   const bytes = new Uint8Array(await response.arrayBuffer());
   const image = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.slice(0, 12) }, key, bytes.slice(12));
-  return new Blob([image], { type: "image/png" });
+  const magic = new Uint8Array(image, 0, Math.min(12, image.byteLength));
+  const webp = String.fromCharCode(...magic.slice(8)) === "WEBP";
+  return new Blob([image], { type: webp ? "image/webp" : "image/png" });
 }
 
 async function decode(source: string | Blob) {
@@ -306,10 +272,9 @@ export function peekCloneFrames() { return cloneFrames; }
 
 export function preloadClone() {
   return defaults ??= Promise.all([
-    Promise.all([decode(cloneAtlas), decode(cloneCare)]),
+    Promise.all([decode(cloneAtlas), decode(cloneCare), decode(cloneSnacks)]),
     decode(cloneCheeks).catch(() => undefined),
   ]).then(([images, cheeks]) => {
-    spriteFrame(images[0], 0);
     cloneFrames = { images, legacy: false, cheeks };
     return cloneFrames;
   }).catch(error => {
@@ -321,45 +286,29 @@ export function preloadClone() {
 export async function preloadPack(original: Blob): Promise<AssistantFrames> {
   const key = assistantAssetKey(original);
   const load = async (path: string) => decode(await decryptAssistantAsset(await key, path));
-  const cheeks = load(cheeksPack).catch(() => undefined);
-  const idleArt = load(idlePack).catch(() => undefined);
   try {
-    const images = await Promise.all([motionPack, carePack].map(load));
-    spriteFrame(images[0], 0);
-    return { images, legacy: false, cheeks: await cheeks, idle: await idleArt };
+    // Load the same revision of every sheet before displaying the illustrated assistant.
+    const [motion, care, cheeks, snacks] = await Promise.all([motionPack, carePack, cheeksPack, snackPack].map(load));
+    return { images: [motion, care, snacks], legacy: false, cheeks };
   } catch {
     const image = await decode(original);
-    spriteFrame(image, 0, true);
-    return { images: [image], legacy: true, cheeks: await cheeks };
+    legacyFrame(image, 0);
+    return { images: [image], legacy: true };
   }
 }
 
-// Sheet A: blink, watering, food, gestures. Sheet B: breathing, pats, pinch, celebration.
-const actions: Record<CareAction, number[]> = {
+const legacyActions: Partial<Record<CareAction, number[]>> = {
   water: [5,6,7,8,8,8,7,6,9,9],
   feed: [10,11,12,12,13,13,14,14],
   pet: [25,26,27,28,29,29,28,27,26,25],
   cheek: [30,31,32,33,34,34,31,30],
 };
-const cloneActions: Record<CareAction, number[]> = {
-  water: [5,5,6,7,8,8,8,9,9],
-  feed: [10,10,11,12,13,13,13,14,14],
-  pet: [20,25,26,27,28,29,29,28,26,20],
-  cheek: [30,31,32,33,34,34,34],
-};
+const still: Beat = { cell: 0, ms: 0 };
 const idle = [0,20,21,22,23,24,23,22,21,20,0,1,2,3,4];
 const idleMs = [570,240,230,240,240,550,240,230,230,220,380,55,92,65,300];
-const cloneIdle = [0,1,2,3];
-const cloneIdleMs = [4200,55,85,55];
-// Hold Gana's resting drawing between blinks instead of cycling through full-body poses.
-const privateIdle = [0,48,49,50,49,48];
-const privateIdleMs = [4600,50,45,80,42,45];
 const legacyPose: Pose[] = ["idle","idle","idle","idle","idle","can","can","pour","pour","can",
   "basket","basket","offer","offer","cheer","pat","pat","pull","pull","cheer"];
 
-type CheekSide = -1 | 1;
-type CheekPose = { side: CheekSide; pixels: number; phase: "grab" | "recoil" | "upset" }
-  | { side: CheekSide; deep: boolean; phase: "press" };
 type CheekGrip = {
   id: number;
   side: CheekSide;
@@ -371,33 +320,46 @@ type CheekGrip = {
 };
 
 const cheekSides = [-1, 1] as const;
-const cloneFace = { left: 36, right: 53, y: 52 };
-const ganaFace = { left: 28, right: 46, y: 49 };
-const legacyFace = { left: 30, right: 49, y: 45 };
+// Centers in sprite coordinates. Cloné's head is tilted toward her raised hand.
+const cloneFace = [[34.5, 44], [49.5, 42]] as const;
+const ganaFace = [[30, 46.5], [47, 46]] as const;
+const legacyFace = [[30, 45], [49, 45]] as const;
 
 function reducedMotion() {
   return matchMedia("(prefers-reduced-motion: reduce)").matches ||
     document.documentElement.hasAttribute("data-reduce-motion");
 }
 
-function cheekFrame(pose: CheekPose | undefined): number | undefined {
-  if (!pose) return;
-  if (pose.phase === "press") return (pose.side === -1 ? 8 : 10) + Number(pose.deep);
-  const rowStart = pose.side === -1 ? CHEEK_COLUMNS : 0;
-  if (pose.phase === "upset") return rowStart + 3;
-  if (pose.phase === "recoil") return rowStart;
-  if (pose.pixels >= 10) return rowStart + 2;
-  if (pose.pixels >= 6) return rowStart + 1;
-  if (pose.pixels >= 2) return rowStart;
-}
-
-export function OrchardAssistant({ skin, artwork, reaction }: {
+export function OrchardAssistant({ skin, artwork, reaction, onContact }: {
   skin: AssistantSkin;
   artwork?: AssistantFrames;
   reaction?: CareReaction;
+  onContact?: (reaction: CareReaction) => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [index, setIndex] = useState(0);
+  const name = t(skin.name);
+  const [artWidth, setArtWidth] = useState(SPRITE_WIDTH * ART_SCALE);
+  const artHeight = Math.round(artWidth * SPRITE_HEIGHT / SPRITE_WIDTH);
+  // In a compact room the actor can be less than a third of a full cel.
+  // Keep two samples per display pixel for crisp eyes and antialiased edges,
+  // up to the full artwork resolution.
+  useLayoutEffect(() => {
+    const el = canvas.current;
+    if (!el?.closest(".home-actor")) return;
+    const fit = () => {
+      const width = Math.round(2 * el.clientWidth * (window.devicePixelRatio || 1));
+      if (width > 0) setArtWidth(Math.min(SPRITE_WIDTH * ART_SCALE, width));
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(el);
+    window.addEventListener("resize", fit);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", fit);
+    };
+  }, []);
+  const [beat, setBeat] = useState<Beat>(still);
   const [cheekPose, setCheekPose] = useState<CheekPose>();
   const cheekTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const playedReaction = useRef<CareReaction | undefined>(undefined);
@@ -405,33 +367,46 @@ export function OrchardAssistant({ skin, artwork, reaction }: {
   const clone = skin === cloneAssistant;
   const face = clone ? cloneFace : artwork?.legacy ? legacyFace : ganaFace;
   const playingCheek = Boolean(cheekPose);
-  const visibleIndex = playingCheek ? 0 : index;
+  const visibleIndex = playingCheek ? 0 : beat.cell;
+  const returnStep = visibleIndex >= RETURN_STEP;
+  const illustratedArt = artwork && !artwork.legacy;
+  const celIndex = returnStep ? visibleIndex - RETURN_STEP + 4 : visibleIndex;
   const cheekCel = cheekFrame(cheekPose);
 
   useEffect(() => () => clearTimeout(cheekTimer.current), []);
   useEffect(() => {
     if (playingCheek) return;
-    const loop = artwork?.idle ? privateIdle : clone ? cloneIdle : idle;
-    const delays = artwork?.idle ? privateIdleMs : clone ? cloneIdleMs : idleMs;
+    const { loop, delays } = illustratedArt ? idleSequence(clone) : { loop: idle, delays: idleMs };
     let timer: ReturnType<typeof setTimeout>;
     const media = matchMedia("(prefers-reduced-motion: reduce)");
     function reset() {
       clearTimeout(timer);
-      setIndex(0);
-      if (!document.hidden && !media.matches && !document.documentElement.hasAttribute("data-reduce-motion")) {
-        timer = setTimeout(()=>play(1),delays[0]);
-      }
+      setBeat(still);
+      if (!document.hidden && !reducedMotion()) timer = setTimeout(() => rest(1), delays[0]);
     }
-    function play(i: number, sequence?: number[]) {
-      if (sequence && i >= sequence.length) return reset();
-      setIndex((sequence ?? loop)[i]);
-      timer = setTimeout(()=>play(sequence ? i+1 : (i+1)%loop.length, sequence),sequence ? 82 : delays[i]);
+    function rest(i: number) {
+      setBeat({ cell: loop[i], ms: delays[i] });
+      timer = setTimeout(() => rest((i + 1) % loop.length), delays[i]);
     }
-    const newReaction = reaction && reaction !== playedReaction.current;
+    const fresh = reaction && reaction !== playedReaction.current && !document.hidden;
     playedReaction.current = reaction;
-    if (newReaction && !reducedMotion()) {
-      play(0,(clone ? cloneActions : actions)[reaction.action]);
-    } else reset();
+    const scene = fresh && illustratedArt ? choreography(reaction, clone) : undefined;
+    // Fire once on the drawn contact frame, even when a pat uses that frame twice.
+    let contact = reaction && (reaction.action === "feed" || reaction.action === "water" || reaction.action === "pet")
+      ? reaction : undefined;
+    function play(beats: Beat[], i = 0) {
+      if (i === beats.length) return reset();
+      setBeat(beats[i]);
+      if (contact && (!scene || beats[i].cell === scene.keyCell)) {
+        onContact?.(contact);
+        contact = undefined;
+      }
+      timer = setTimeout(() => play(beats, i + 1), beats[i].ms);
+    }
+    const beats = scene?.beats ?? (fresh && legacyActions[reaction.action]?.map(cell => ({ cell, ms: 82 })));
+    if (beats && !reducedMotion()) play(beats);
+    else if (scene) play([{ cell: scene.keyCell, ms: 650 }]);
+    else reset();
     const observer = new MutationObserver(reset);
     observer.observe(document.documentElement,{attributes:true,attributeFilter:["data-reduce-motion"]});
     media.addEventListener("change",reset);
@@ -442,35 +417,34 @@ export function OrchardAssistant({ skin, artwork, reaction }: {
       media.removeEventListener("change",reset);
       document.removeEventListener("visibilitychange",reset);
     };
-  }, [reaction, playingCheek, artwork?.idle, clone]);
-  const pose = visibleIndex >= 40 ? "idle" : legacyPose[visibleIndex] ?? (visibleIndex < 25 ? "idle" : visibleIndex < 30 ? "pat" : visibleIndex < 35 ? "pull" : "cheer");
+  }, [reaction, playingCheek, illustratedArt, clone, onContact]);
+  const pose: Pose = illustratedArt ? (celIndex < 4 ? "idle" : celIndex < 8 ? "step" :
+    celIndex < 12 ? "cheer" : celIndex < 16 ? "pour" : celIndex < 20 ? "pat" :
+    celIndex < 32 ? "cheer" : celIndex < 48 ? "offer" : "pull") : visibleIndex >= 40 ? "idle" : legacyPose[visibleIndex] ?? (visibleIndex < 25 ? "idle" : visibleIndex < 30 ? "pat" : visibleIndex < 35 ? "pull" : "cheer");
 
   useLayoutEffect(() => {
     const ctx = canvas.current?.getContext("2d");
     if (!ctx) return;
-    ctx.setTransform(ART_SCALE, 0, 0, ART_SCALE, 0, 0);
+    ctx.setTransform(artWidth / SPRITE_WIDTH, 0, 0, artHeight / SPRITE_HEIGHT, 0, 0);
     ctx.clearRect(0, 0, SPRITE_WIDTH, SPRITE_HEIGHT);
     ctx.imageSmoothingQuality = "high";
-    if (artwork?.cheeks && cheekCel !== undefined) {
-      const sheet = artwork.cheeks;
-      const width = sheet.naturalWidth / CHEEK_COLUMNS;
-      const height = sheet.naturalHeight / CHEEK_ROWS;
-      const x = (cheekCel % CHEEK_COLUMNS) * width;
-      const y = Math.floor(cheekCel / CHEEK_COLUMNS) * height;
-      // The original two-row atlas rests slightly higher than the newer sheets.
-      const baselineOffset = artwork.legacy ? -5 : 0;
-      ctx.drawImage(sheet, x, y, width, height, 0, baselineOffset, SPRITE_WIDTH, SPRITE_HEIGHT);
-    } else if (artwork?.idle && (visibleIndex === 0 || visibleIndex >= 40)) {
-      const image = artwork.idle;
-      const cell = visibleIndex === 0 ? 0 : visibleIndex - 40;
-      const width = image.naturalWidth / 4;
-      const height = image.naturalHeight / 3;
-      ctx.drawImage(image, (cell % 4) * width, Math.floor(cell / 4) * height, width, height,
-        0, 0, SPRITE_WIDTH, SPRITE_HEIGHT);
+    if (artwork && !artwork.legacy) {
+      const motion = artwork.images[0];
+      const hasReturn = motion.naturalHeight * SPRITE_WIDTH * 4 === 5 * motion.naturalWidth * SPRITE_HEIGHT;
+      const frame = spriteCell(visibleIndex, cheekCel, hasReturn);
+      const sheet = frame.sheet === 3 ? artwork.cheeks : artwork.images[frame.sheet];
+      const image = sheet ?? motion;
+      const w = image.naturalWidth / 4;
+      const h = image.naturalHeight / (image === motion && hasReturn ? 5 : 4);
+      const cell = sheet ? frame.cell : 0;
+      if (frame.flip) {
+        ctx.translate(SPRITE_WIDTH, 0);
+        ctx.scale(-1, 1);
+      }
+      ctx.drawImage(image, cell % 4 * w, Math.floor(cell / 4) * h, w, h, 0, 0, SPRITE_WIDTH, SPRITE_HEIGHT);
     } else if (artwork) {
-      const image = artwork.images[artwork.legacy ? 0 : Math.floor(visibleIndex / 20)];
-      const cell = artwork.legacy ? poseCells[pose] : visibleIndex % 20;
-      const frame = spriteFrame(image, cell, artwork.legacy);
+      const image = artwork.images[0];
+      const frame = legacyFrame(image, poseCells[pose]);
       ctx.drawImage(image, frame.sourceX, frame.sourceY, frame.sourceWidth, frame.sourceHeight,
         frame.x, frame.y, frame.width, frame.height);
     } else if (!skin.atlasBytes) {
@@ -480,12 +454,19 @@ export function OrchardAssistant({ skin, artwork, reaction }: {
       paint(ctx, skin, pose);
       ctx.restore();
     }
-  }, [visibleIndex, artwork, pose, skin, cheekCel, clone]);
+  }, [visibleIndex, artwork, pose, skin, cheekCel, artWidth, artHeight]);
 
   function reactToPull(side: CheekSide) {
     function showExpression() {
       setCheekPose({ side, pixels: 0, phase: "upset" });
-      cheekTimer.current = setTimeout(() => setCheekPose(undefined), 1150);
+      if (reducedMotion()) {
+        cheekTimer.current = setTimeout(() => setCheekPose(undefined), 1150);
+      } else {
+        cheekTimer.current = setTimeout(() => {
+          setCheekPose({ side, pixels: 0, phase: "recover" });
+          cheekTimer.current = setTimeout(() => setCheekPose(undefined), clone ? 360 : 700);
+        }, 650);
+      }
     }
     if (reducedMotion()) {
       showExpression();
@@ -571,16 +552,20 @@ export function OrchardAssistant({ skin, artwork, reaction }: {
     }
   }
 
+  const blinking = visibleIndex === 1 || visibleIndex === 2;
   return <div className="focus-orchard-assistant" data-pose={pose} data-frame={visibleIndex}
-    data-blink={!artwork?.legacy && visibleIndex > 0 && visibleIndex < 4 ? visibleIndex : undefined}
+    style={!playingCheek && beat.approach ? { translate: `calc(var(--assistant-reach, 0px) * ${beat.approach}) 0` } : undefined}
+    data-blink={!artwork?.legacy && blinking ? visibleIndex : undefined}
     data-atlas={artwork ? "ready" : undefined} data-clone={clone || undefined} data-cheek-state={cheekPose?.phase}>
     <div className="focus-assistant-sprite">
-      <canvas ref={canvas} width={SPRITE_WIDTH * ART_SCALE} height={SPRITE_HEIGHT * ART_SCALE} role="img" aria-label={skin.name} />
-      {artwork?.cheeks && cheekSides.map(side => {
-        const label = t(side < 0 ? "{0} 왼쪽 볼 누르기 또는 당기기" : "{0} 오른쪽 볼 누르기 또는 당기기", [skin.name]);
+      <canvas ref={canvas} width={artWidth} height={artHeight}
+        style={{ aspectRatio: SPRITE_WIDTH + " / " + SPRITE_HEIGHT }} role="img" aria-label={name} />
+      {artwork?.cheeks && cheekSides.map((side, i) => {
+        const [x, y] = face[i];
+        const label = t(side < 0 ? "{0} 왼쪽 볼 누르기 또는 당기기" : "{0} 오른쪽 볼 누르기 또는 당기기", [name]);
         return <button key={side} type="button" className="focus-assistant-cheek" data-side={side}
           aria-label={label} aria-keyshortcuts="Space Enter"
-          style={{ left: (side < 0 ? face.left : face.right) / SPRITE_WIDTH * 100 + "%", top: face.y / SPRITE_HEIGHT * 100 + "%" }}
+          style={{ left: x / SPRITE_WIDTH * 100 + "%", top: y / SPRITE_HEIGHT * 100 + "%" }}
           onPointerDown={event => beginCheek(event, side)} onPointerMove={moveCheek}
           onPointerUp={event => endCheek(event)} onPointerCancel={event => endCheek(event, true)}
           onLostPointerCapture={event => endCheek(event, true)}
@@ -601,6 +586,6 @@ export function OrchardAssistant({ skin, artwork, reaction }: {
           }} />;
       })}
     </div>
-    <span>{skin.name}</span>
+    <span>{name}</span>
   </div>;
 }

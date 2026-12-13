@@ -1,6 +1,7 @@
 import { t, useLanguage } from "./i18n";
 import { NumberField } from "./NumberField";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { SettingJump } from "./settingsFind";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Bell, BellRing, Volume2 } from "lucide-react";
 import { useCalix } from "./App";
@@ -8,7 +9,7 @@ import { alarmNames } from "./alarmNames";
 import { defaultSyncTrack, syncCuePath } from "./syncCue";
 import type { ReminderSettings } from "./types";
 
-export function ReminderSettingsPanel({ active = true }: { active?: boolean }) {
+export function ReminderSettingsPanel({ active = true, jump }: { active?: boolean; jump?: SettingJump }) {
   useLanguage();
   const { data, mutate, notify } = useCalix();
   const [form, setForm] = useState<ReminderSettings>(
@@ -39,6 +40,7 @@ export function ReminderSettingsPanel({ active = true }: { active?: boolean }) {
   }, [form.enabled, form.sound, form.track, syncTrack, form.volume, active]);
   const saved = JSON.stringify(data.preferences.reminders);
   const [section, setSection] = useState<"rules" | "sound">("rules");
+  useLayoutEffect(() => { if (jump?.alarm) setSection(jump.alarm); }, [jump]);
   const urgentUnit = form.urgent_unit ?? (form.urgent_minutes % 60 ? "minutes" : "hours");
   const hourUnit = urgentUnit === "hours";
   const [generalCustom, setGeneralCustom] = useState(
@@ -177,7 +179,7 @@ export function ReminderSettingsPanel({ active = true }: { active?: boolean }) {
                 ))}
               </div>
             </section>
-            <section className="alarm-group">
+            <section className="alarm-group" data-setting="notify">
               <h3>{t("알림 대상")}</h3>
               <div className="alarm-choice-grid">
                 {(
@@ -197,7 +199,7 @@ export function ReminderSettingsPanel({ active = true }: { active?: boolean }) {
                 ))}
               </div>
             </section>
-            <section className="alarm-group">
+            <section className="alarm-group" data-setting="deadline">
               <h3>{t("마감 알림")}</h3>
               <div className="alarm-deadline-grid">
                 <div className="alarm-deadline alarm-deadline-urgent">
@@ -351,7 +353,7 @@ export function ReminderSettingsPanel({ active = true }: { active?: boolean }) {
                 {playing === urgentPath ? t("중지") : t("미리 듣기")}
               </button>
             </div>
-            <div className="alarm-track-row">
+            <div className="alarm-track-row" data-setting="sync-sound">
               <div>
                 <strong>{t("동기화 완료음")}</strong>
                 <select aria-label={t("동기화 완료음")} value={syncTrack} disabled={!form.sound} onChange={(event) => change("sync_track", event.target.value)}>

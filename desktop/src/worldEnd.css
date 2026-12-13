@@ -1,0 +1,19 @@
+.world-end {position:fixed;inset:0;margin:auto;padding:0;width:min(96vw,1200px,160vh);height:auto;aspect-ratio:16/9;max-height:94vh;border:1px solid #536078;border-radius:10px;background:#060913;color:#fff;overflow:hidden}
+.world-end::backdrop {background:#030611e8}
+.world-end>canvas,.first-sky {width:100%;height:100%;display:block;image-rendering:pixelated}
+.world-end button,.world-entry {border:1px solid #8494ac;background:#172034;color:#fff;border-radius:7px;padding:.55em 1em;cursor:pointer}
+.world-end .world-close {position:absolute;right:12px;top:12px;padding:0;width:36px;height:36px;font-size:22px}
+.world-release {position:absolute;bottom:12%;left:50%;transform:translateX(-50%)}
+.world-credits {height:100%;display:grid;align-content:center;justify-items:center;text-align:center;gap:.4em;animation:world-appear 1.4s both}
+.world-credits small {letter-spacing:.24em;color:#eac99f}
+.world-credits h2,.world-credits p {margin:.25em}
+.world-tomato {position:absolute;left:50%;bottom:9%;width:9%;aspect-ratio:5/4;transform:translateX(-50%);animation:world-wake 2s ease-out both;pointer-events:none}
+.world-tomato>* {width:100%!important;height:100%!important}
+@keyframes world-wake {from {opacity:0;transform:translate(-50%,12%) rotate(-9deg)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes world-appear {from {opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.world-tomato,.world-credits{animation:none}}
+.world-map {position:relative;height:clamp(230px,37vh,500px);display:grid;place-items:center;border-radius:14px;background:radial-gradient(ellipse at center,#1c273b,#080c19 75%);overflow:hidden}
+.world-map svg {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.world-map path {fill:none;stroke:#99aac7;stroke-width:1;stroke-dasharray:5 8}
+.world-entry {z-index:1;display:grid;justify-items:center;gap:6px}
+.world-entry i {font:32px/1 sans-serif;color:#ffdfab}

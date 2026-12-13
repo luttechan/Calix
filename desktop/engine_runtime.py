@@ -226,8 +226,13 @@ def main():
                     if self.task or self.collector or self.maintenance or self.restore_token:
                         raise ValueError("진행 중인 작업을 마친 뒤 잠금을 설정하세요.")
                     result = api.dispatch(method, params)
-                elif method == "anki.read":
-                    self.read_anki(request["id"], reply)
+                elif method == "anki.install":
+                    if params.get("confirm") != "2055492159":
+                        raise ValueError("AnkiConnect 설치를 확인하세요.")
+                    self.read_anki(request["id"], reply, install=True)
+                    return
+                elif method in ("anki.read", "anki.forecast"):
+                    self.read_anki(request["id"], reply, forecast=method == "anki.forecast")
                     return
                 elif method == "anv.status":
                     self.read_anv(request["id"], reply)
@@ -437,6 +442,8 @@ def main():
                     import webbrowser
 
                     links = {
+                        "ankiConnect": "https://ankiweb.net/shared/info/2055492159",
+                        "ankiDesktop": "https://apps.ankiweb.net/",
                         "github": "https://github.com/luttechan/Calix",
                         "family": "https://luttechan.github.io/lutte_family/",
                         "guide": "https://luttechan.github.io/calix/guide/",
@@ -515,8 +522,8 @@ def main():
                 emit(response)
             self.publish_rest_alert()
 
-        def read_anki(self, request_id, reply):
-            if api.settings.get("anki_sync") is not True:
+        def read_anki(self, request_id, reply, *, forecast=False, install=False):
+            if not install and api.settings.get("anki_sync") is not True:
                 raise ValueError("설정에서 Anki 동기화를 켜세요.")
             if self.anki_busy:
                 raise ValueError("Anki 데이터를 가져오는 중입니다.")
@@ -526,12 +533,16 @@ def main():
 
             def fetch():
                 try:
-                    response = dict(id=request_id, result=read_review())
+                    if install:
+                        from learning_calendar.anki_setup import download_package
+                        response = dict(id=request_id, package=download_package())
+                    else:
+                        response = dict(id=request_id, result=read_review(forecast=True) if forecast else read_review())
                 except ValueError as error:
                     response = dict(id=request_id, error=str(error))
                 except Exception:
                     response = dict(id=request_id, error="Anki 데이터를 가져오지 못했습니다.")
-                self.anki_finished.emit((generation, store, reply, response))
+                self.anki_finished.emit((generation, store, reply, response, install))
 
             self.anki_busy = True
             try:
@@ -541,16 +552,27 @@ def main():
                 raise
 
         def finish_anki(self, payload):
-            generation, store, reply, response = payload
+            generation, store, reply, response, install = payload
             self.anki_busy = False
             if (
                 self.closing
                 or api.security.state()["locked"]
-                or api.settings.get("anki_sync") is not True
+                or (not install and api.settings.get("anki_sync") is not True)
                 or self.anki_generation != generation
                 or api.store is not store
             ):
                 response = dict(id=response["id"], error="Anki 조회가 취소됐습니다.")
+            elif install and "package" in response:
+                from learning_calendar.anki_setup import handoff
+                from PySide6.QtCore import QStandardPaths
+                package = response.pop("package")
+                try:
+                    folder = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation)
+                    response["result"] = handoff(package, folder)
+                except (OSError, ValueError) as error:
+                    response["error"] = str(error)
+                except Exception:
+                    response["error"] = "AnkiConnect 설치 파일을 확인할 수 없습니다."
             elif "error" in response:
                 diagnostics.add(f"anki.read: {response['error']}", level="error")
             if reply:
@@ -736,6 +758,7 @@ def main():
             ):
                 return
             from learning_calendar.reminders import check
+            from learning_calendar.medication_reminders import include_medicines
 
             trigger = "startup" if self.startup_reminder_pending else "timer"
             if sync_token:
@@ -747,6 +770,10 @@ def main():
                     self.released_sync_reminder_token = None
                 if trigger == "startup" or payload:
                     self.startup_reminder_pending = False
+                try:
+                    payload = include_medicines(api, payload)
+                except Exception as error:
+                    diagnostics.add(f"Planner reminder failed: {type(error).__name__}")
                 if payload:
                     self.notify("reminder", payload=payload)
             except Exception as error:

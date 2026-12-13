@@ -387,18 +387,20 @@ function paintStage(ctx: CanvasRenderingContext2D, tier: number) {
       break;
   }
 
-  const sprite = document.createElement("canvas");
-  sprite.width = 40;
-  sprite.height = 32;
-  const spriteContext = sprite.getContext("2d");
-  if (!spriteContext) return;
-  paintPixelFruit(spriteContext, tier, false, false);
   disk(160, 121, 42, 5, dark);
   ctx.imageSmoothingEnabled = false;
   const [x, y] = [[127,82], [125,70], [125,60], [126,64], [125,66], [123,67],
     [125,69], [126,63], [128,70], [125,64], [125,68], [125,68],
     [125,68], [125,66], [125,67], [125,68], [125,68], [125,67], [125,66], [125,65], [125,65]][index];
-  ctx.drawImage(sprite, x, y, 70, 56);
+  const sprite = document.createElement("canvas");
+  sprite.width = 40;
+  sprite.height = 32;
+  const spriteContext = sprite.getContext("2d");
+  if (spriteContext) {
+    paintPixelFruit(spriteContext, tier, false, false);
+    if (tier >= 20) ctx.drawImage(sprite, 120, 61, 80, 64);
+    else ctx.drawImage(sprite, x, y, 70, 56);
+  }
   // The lower band keeps the title legible above the terrain.
   box(0, 141, 320, 40, dark + "78");
 }
@@ -409,7 +411,8 @@ export function GrowthPixelBackdrop({ tier, onReady }: { tier: number; onReady?:
   ready.current = onReady;
   useLayoutEffect(() => {
     const ctx = canvas.current?.getContext("2d");
-    if (ctx) paintStage(ctx, tier);
+    if (!ctx) return;
+    paintStage(ctx, tier);
     ready.current?.();
   }, [tier]);
   return <canvas ref={canvas} width={320} height={180} className="growth-stage-art" aria-hidden="true" />;

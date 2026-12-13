@@ -18,12 +18,42 @@ def _rows(db, query):
     return [dict(row) for row in db.execute(query)]
 
 
-def write_backup(path, store, folder):
+def _orchard_snapshot(store, recovery):
+    from . import assistant_bond, assistant_home as home, home_memories, home_fusion
+    try:
+        house = home.read_home(store, strict=True)
+        return dict(
+            assistant_bonds=assistant_bond.read_bonds(store, strict=True),
+            orchard_memory_drawer=home_memories.validate(json.loads(store.get_meta(home_memories.KEY, "{}"))),
+            orchard_fusion=home_fusion.read(store, house["owned"]),
+            assistant_homes=house,
+            assistant_home_names=home.read_home_names(store, strict=True),
+            assistant_home_chest_seconds=home.read_chest_seconds(store),
+            assistant_home_chest_points=home.chest_points(store),
+        )
+    except (TypeError, ValueError, RecursionError) as exc:
+        if not recovery:
+            raise ValueError("과수원 기록을 확인하세요. 기존 백업은 그대로 유지됩니다.") from exc
+        # An invalid local save must not prevent restoring a valid backup.
+        # Preserve these related fields in the protected recovery archive.
+        # They are never automatically imported into another profile.
+        keys = (home.KEY, home.NAMES_KEY, home.CHEST_TIME_KEY, home.CHEST_SLOTS_KEY,
+                home.CHEST_POINTS_KEY, assistant_bond.KEY, home_memories.KEY, home_fusion.KEY)
+        return {"quarantined_orchard": {key: store.get_meta(key, None) for key in keys}}
+
+
+def _timer_config(value):
+    if (not isinstance(value, dict) or value.get("mode") not in ("free", "pomodoro")
+            or any(type(value.get(k)) is not int or not 1 <= value[k] <= 180 for k in ("work", "short", "long"))):
+        raise ValueError("타이머 설정을 확인하세요.")
+    preset = "pomodoro" if value["mode"] == "pomodoro" else "task" if value.get("preset") == "task" else "personal"
+    return {k: value[k] for k in ("mode", "work", "short", "long")} | {"preset": preset}
+
+
+def write_backup(path, store, folder, *, recovery=False):
     folder = Path(folder)
     from .grades import course_rosters, initialize
-    from .focus import read_activity_names, read_comments, read_subjects
-    from .assistant_bond import read_bonds
-    from .assistant_home import chest_points, read_chest_seconds, read_home, read_home_names
+    from .focus import COUNT_SLEEP_KEY, read_activity_names, read_comments, read_subjects, read_rest_alert
     initialize(store)
     schedule = dict(
         owner=store.get_meta("canvas_user_id"),
@@ -44,6 +74,9 @@ def write_backup(path, store, folder):
         ),
     )
     from .checklist_store import backup_state
+    from .planner import export_records
+    from . import practice
+    from .clock_style import export_scene
 
     payload = dict(
         format="Calix personal backup",
@@ -68,20 +101,28 @@ def write_backup(path, store, folder):
         focus_watered_day=store.get_meta("focus_watered_day"),
         focus_grape=int(store.get_meta("focus_grape") == "1"),
         focus_comments=read_comments(store),
-        assistant_bonds=read_bonds(store),
-        assistant_homes=read_home(store),
-        assistant_home_names=read_home_names(store),
-        assistant_home_chest_seconds=read_chest_seconds(store),
-        assistant_home_chest_points=chest_points(store),
+        focus_rest_alert=read_rest_alert(store),
+        focus_count_sleep=store.get_meta(COUNT_SLEEP_KEY) == "1",
+        **_orchard_snapshot(store, recovery),
         focus_subjects=read_subjects(store),
         focus_tasks=read_activity_names(store, "focus_tasks"),
         schedule=schedule,
         checklist=backup_state(store),
+        planner=export_records(store),
+        practice=practice.export_records(store),
+        clock_scene=export_scene(store),
+        exam_scene=export_scene(store, exam=True),
         journals=[],
         vault=None,
         holiday_overrides=[],
         holiday_preferences=dict(catholic=False, klone_birthday=False),
     )
+    config = store.get_meta("focus_config")
+    if config:
+        try:
+            payload["focus_config"] = _timer_config(json.loads(config))
+        except (TypeError, ValueError, RecursionError):
+            pass  # The focus clock also ignores an invalid optional preset.
     holiday_path = folder / "holidays.db"
     if holiday_path.is_file():
         db = sqlite3.connect(holiday_path)
@@ -133,6 +174,10 @@ def write_backup(path, store, folder):
                 )
         finally:
             db.close()
+    from . import study_photos
+    photos = study_photos.manifest(store.db)
+    if photos:
+        payload.update(version=8, study_photos=photos)
     raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     if len(raw) > LIMIT:
         raise ValueError("백업 용량 한도는 64MB입니다.")
@@ -140,6 +185,7 @@ def write_backup(path, store, folder):
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("calix.json", raw)
+        study_photos.write_entries(store.db, archive, photos)
     from . import secure_db
     key = secure_db.key_for(folder / "learning.db")
     data = buffer.getvalue()
@@ -200,16 +246,33 @@ def read_backup(path, owner="", password=None, *, diary_destination_key=None):
         with zipfile.ZipFile(io.BytesIO(raw)) as archive:
             files = archive.infolist()
             if (
-                len(files) != 1
+                not files
                 or files[0].filename != "calix.json"
                 or files[0].file_size > LIMIT
             ):
                 raise ValueError("Calix 백업 파일이 아닙니다.")
             value = json.loads(archive.read(files[0]))
+            if value.get("version") == 8:
+                from . import study_photos
+                value["study_photos"] = study_photos.read_entries(archive, files[1:], value.get("study_photos"))
+            elif len(files) != 1 or "study_photos" in value:
+                raise ValueError("Calix 백업 파일이 아닙니다.")
         if value.get("format") != "Calix personal backup" or value.get(
             "version"
-        ) not in (1, 2, 3, 4, 5, 6, 7):
+        ) not in (1, 2, 3, 4, 5, 6, 7, 8):
             raise ValueError("지원하지 않는 백업입니다.")
+        if "exam_scene" in value:
+            from .clock_style import validate_scene
+            validate_scene(value["exam_scene"], exam=True)
+        if "clock_scene" in value:
+            from .clock_style import validate_scene
+            validate_scene(value["clock_scene"])
+        if "practice" in value:
+            from . import practice
+            value["practice"] = practice.validate_records(value["practice"])
+        if "planner" in value:
+            from .planner import validate_records
+            value["planner"] = validate_records(value["planner"])
         focus_ids = set()
         if value.get("focus_goal") is not None:
             from .focus import validate_goal_record
@@ -217,9 +280,19 @@ def read_backup(path, owner="", password=None, *, diary_destination_key=None):
         if "focus_comments" in value:
             from .focus import validate_comments
             value["focus_comments"] = validate_comments(value["focus_comments"])
+        if "focus_config" in value:
+            value["focus_config"] = _timer_config(value["focus_config"])
+        if "focus_count_sleep" in value and type(value["focus_count_sleep"]) is not bool:
+            raise ValueError("절전 중 집중 시간 설정을 확인하세요.")
+        if "focus_rest_alert" in value:
+            from .focus import validate_rest_alert
+            validate_rest_alert(value["focus_rest_alert"])
         if "assistant_bonds" in value:
             from .assistant_bond import validate_bonds
             value["assistant_bonds"] = validate_bonds(value["assistant_bonds"])
+        if "orchard_memory_drawer" in value:
+            from .home_memories import validate as validate_drawer
+            value["orchard_memory_drawer"] = validate_drawer(value["orchard_memory_drawer"])
         if "assistant_homes" in value or "assistant_home_names" in value:
             from .assistant_home import split_home_names, validate_home, validate_home_names
             if "assistant_homes" in value:
@@ -229,6 +302,11 @@ def read_backup(path, owner="", password=None, *, diary_destination_key=None):
                 value["assistant_homes"] = validate_home(value["assistant_homes"])
             if "assistant_home_names" in value:
                 value["assistant_home_names"] = validate_home_names(value["assistant_home_names"])
+        if "orchard_fusion" in value:
+            from .home_fusion import validate as validate_fusion
+            if "assistant_homes" not in value:
+                raise ValueError("소꿉집 기록을 확인하세요.")
+            validate_fusion(value["orchard_fusion"], value["assistant_homes"]["owned"])
         for key, limit in (("assistant_home_chest_slots", (2**63 - 1) // 300),
                            ("assistant_home_chest_seconds", 2**63 - 1),
                            ("assistant_home_chest_points", 2**63 - 1)):
@@ -277,7 +355,7 @@ def read_backup(path, owner="", password=None, *, diary_destination_key=None):
                 raise ValueError("먹이 기록을 확인하세요.")
             feeding_days.add(day)
             _integer(row.get("free_used"), 0, 1)
-            _integer(row.get("paid"), 0, 100000)
+            _integer(row.get("paid"), 0, 2**31 - 1)  # Daily totals may include multiple large batch feeds.
         if "focus_grape" in value:
             _integer(value["focus_grape"], 0, 1)
         petting_days = set()
@@ -544,6 +622,16 @@ def read_backup(path, owner="", password=None, *, diary_destination_key=None):
 
 def restore_backup(value, store, folder):
     """Call only with read_backup's validated result and after a recovery backup."""
+    if "study_photos" in value:
+        from . import study_photos
+        study_photos.validate(value["study_photos"])
+    # Reject dangling book and habit references before attaching optional databases.
+    if "practice" in value:
+        from . import practice
+        practice.validate_records(value["practice"])
+    if "planner" in value:
+        from .planner import validate_records
+        validate_records(value["planner"])
     schedule = value["schedule"]
     folder = Path(folder)
     preserved = (
@@ -574,6 +662,19 @@ def restore_backup(value, store, folder):
                             [(row["semester"], row["scale"]) for row in value.get("grade_scales", [])])
                     if "grade_canvas_rosters" in value:
                         store.set_meta(ROSTERS, json.dumps(value["grade_canvas_rosters"], ensure_ascii=False), _commit=False)
+                    if "practice" in value:
+                        practice.restore_records(store, value["practice"])
+                    if "planner" in value:
+                        from .planner import restore_records
+                        restore_records(store, value["planner"])
+                    if "study_photos" in value:
+                        study_photos.restore(db, value["study_photos"])
+                    if "clock_scene" in value:
+                        from .clock_style import restore_scene
+                        restore_scene(store, value["clock_scene"])
+                    if "exam_scene" in value:
+                        from .clock_style import restore_scene
+                        restore_scene(store, value["exam_scene"], exam=True)
                     if "checklist" in value:
                         from .checklist_store import restore_state
 
@@ -677,10 +778,18 @@ def restore_backup(value, store, folder):
                                        (key, json.dumps(value[key], ensure_ascii=False)))
                     if "focus_comments" in value:
                         db.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", ("focus_comments", json.dumps(value["focus_comments"], ensure_ascii=False)))
+                    if "focus_config" in value:
+                        store.set_meta("focus_config", json.dumps(value["focus_config"]), _commit=False)
+                    if "focus_rest_alert" in value:
+                        store.set_meta("focus_rest_alert", str(value["focus_rest_alert"]), _commit=False)
+                    if "focus_count_sleep" in value:
+                        store.set_meta("focus_count_sleep", "1" if value["focus_count_sleep"] else "0", _commit=False)
                     if "assistant_bonds" in value:
                         db.execute("INSERT OR REPLACE INTO meta VALUES(?,?)",
                                    ("assistant_bonds", json.dumps(value["assistant_bonds"])))
-                    for key in ("assistant_homes", "assistant_home_names"):
+                    if "assistant_homes" in value and "orchard_fusion" not in value:
+                        db.execute("DELETE FROM meta WHERE key=?", ("orchard_fusion",))
+                    for key in ("assistant_homes", "assistant_home_names", "orchard_memory_drawer", "orchard_fusion"):
                         if key in value:
                             db.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", (key, json.dumps(value[key])))
                     for key in ("assistant_home_chest_slots", "assistant_home_chest_seconds", "assistant_home_chest_points"):

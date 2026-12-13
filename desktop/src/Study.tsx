@@ -1,11 +1,17 @@
+import "./orchard-garden.css";
+import { RegaliaPanel } from "./Regalia";
+import { wardrobeName } from "./regaliaCatalog";
+import { useRealmLabel } from "./OmniumRealm";
 import { OrchardJournal } from "./OrchardJournal";
 import { OrchardHelpButton } from "./OrchardHelp";
 import { SpacePicture, type Destination } from "./AssistantSpaceMap";
-import { stageProgress } from "./stageProgress";
+import { StoryButton } from "./StoryButton";
+import { feedPreview, stageProgress } from "./stageProgress";
 import { atlasStyle, transcendenceStages } from "./transcendencePreview";
 import { equippedPet, produce } from "./orchardPets";
 import { FocusScenery, canEquipScene, focusScenes, hyperRewards, inventoryScenes, oathScenes, readFocusInventory, saveFocusInventory, type FocusScene } from "./FocusScenery";
-import { FocusInventory, growthFrames, oathTitles } from "./FocusInventory";
+import { Filigree, HonorTag, styleFor, useRegalia } from "./Regalia";
+import { FocusInventory, oathTitles } from "./FocusInventory";
 import soyosanTrain from "./assets/orchard-soyosan-train.png";
 import { EndingLettering, GrowthStageScene, GrowthTitle } from "./GrowthStageScene";
 import { GenesisMotion } from "./GenesisMotion";
@@ -16,15 +22,21 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { locale, t, useLanguage } from "./i18n";
+import { PagePicker } from "./PagePicker";
 import { NumberField } from "./NumberField";
 import { AnkiReview } from "./AnkiReview";
 import { AnvStatus } from "./AnvStatus";
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
-import { Apple, Backpack, BookOpen, CalendarDays, Check, ClipboardList, ChevronLeft, ChevronRight, Coffee, Droplet, Footprints, Frame, Hand, Heart, Layers, Map as MapIcon, Maximize2, Moon, Orbit, Pin, Pause, Play, Plus, RotateCcw, Settings, SkipForward, Star, Target, Timer, Trophy, X } from "lucide-react";
+import { Apple, Coins, Backpack, BookOpen, CalendarDays, Check, ClipboardList, ChevronLeft, ChevronRight, Coffee, Droplet, Footprints, Frame, Hand, Heart, Layers, Map as MapIcon, Maximize2, Minus, Moon, Orbit, Pin, Pause, Play, Plus, RotateCcw, Search, Settings, SkipForward, Star, Target, Timer, Trophy, X } from "lucide-react";
 import { rpc, subscribe } from "./bridge";
 import { Modal, useCalix } from "./App";
-import { dateKey } from "./dates";
+import { dateKey, weeklyMetrics } from "./dates";
+import { OmniumAchievement } from "./RouteReunion";
+import postBangVoid from "./assets/orchard-route-nothingness.webp";
+import postBangStars from "./assets/orchard-route-creation-stars.webp";
+import postBangGarden from "./assets/orchard-route-creation-garden.webp";
 import { AssistantHome, fruitGear, orchardHomeTitle, type OrchardEquipment } from "./AssistantHome";
+import { OrchardMemories } from "./MemoryDrawer";
 import { AssistantBond, useAssistantBond, type AssistantId } from "./AssistantBond";
 import { OrchardAssistant, assistantArtwork, cloneAssistant, peekCloneFrames, preloadClone, preloadPack, type AssistantFrames, type AssistantSkin, type CareAction, type CareReaction } from "./OrchardAssistant";
 import { PixelFruit, StudyPixelSprite } from "./PixelFruit";
@@ -32,16 +44,17 @@ import { OathBackdrop } from "./OathBackdrop";
 import { ChaliceLandscape } from "./ChaliceLandscape";
 import "./focus-sprite.css";
 import "./orchard-loading.css";
+import "./omnium-realm.css";
 import { FocusMascot } from "./FocusMascot";
 import { syncCuePath } from "./syncCue";
 import { ChangedNumber } from "./ChangedNumber";
 import { PageHeading } from "./PageHeading";
 import { invalidateMenuReads, peekMenuRead, readMenu, rememberMenuRead } from "./menuReads";
-import { DEFAULT_FOCUS_COMMENTS, crossedFocusAlarm, focusAlarmThresholds, focusSeconds, napSeconds, nextFocusTick, sameRunningFocus, timerText, type FocusComments, type FocusState } from "./focusState";
+import { DEFAULT_FOCUS_COMMENTS, crossedFocusAlarm, focusAlarmThresholds, focusSeconds, hasFocusSession, napSeconds, nextFocusTick, sameRunningFocus, timerText, type FocusComments, type FocusState } from "./focusState";
 import { FocusSoundButton } from "./FocusSound";
 import { OrchardProgress } from "./OrchardProgress";
 import { OrchardParade } from "./OrchardParade";
-import type { EventItem } from "./types";
+export { weeklyMetrics };
 
 let current: FocusState | null = null,
   clockSample: FocusState | null = null,
@@ -54,6 +67,9 @@ const watch = (f: () => void) => {
   };
 };
 const publish = (s: FocusState, resync = false) => {
+  if (current?.running && (!s.running || current.phase !== s.phase || current.round !== s.round)) {
+    invalidateMenuReads("focus.totals", "focus.achievements");
+  }
   if (resync || !sameRunningFocus(clockSample, s)) {
     clockSample = s;
     readAt = performance.now();
@@ -71,7 +87,7 @@ async function read(resync = false) {
   if (id === request) publish(s, resync);
 }
 async function command(action: string, extra: Record<string, unknown> = {}) {
-  if (commandPending) return;
+  if (commandPending) throw new Error(t("처리 중인 작업이 많습니다. 잠시 후 다시 시도하세요."));
   commandPending = true;
   ++request;
   try {
@@ -393,7 +409,7 @@ function CalixFinale({ tier }: { tier: number }) {
       {memories.map((memory, index) =>
         <div key={memory} className="focus-finale-memory" data-shot={index}
           style={{ "--shot-start": `${0.17 + index * 0.82}s` } as CSSProperties}>
-          <PixelFruit tier={memory} grape={false} name="" fire={false} scene={omnium} />
+          <PixelFruit tier={memory} grape={false} name="" fire={false} />
         </div>
       )}
     </div>
@@ -407,7 +423,7 @@ function CalixFinale({ tier }: { tier: number }) {
       </svg>
       <div className="finale-pulse" />
       <div className="finale-incarnation">
-        <PixelFruit tier={tier} grape={false} name="" fire={false} scene={omnium} />
+        <PixelFruit tier={tier} grape={false} name="" fire={false} />
       </div>
       {chaliceStars.filter((_, index) => index % 2 === 0).map(([x,y],index) => <i key={index} className="finale-ember" style={{
         left: `${x*2.5}%`, top: `${y*3.125}%`, "--scatter-x": `${(x-20)*4}px`,
@@ -432,7 +448,7 @@ type HyperTrial = { hours: number; weeks: number; days: number; longDays: number
 type Oath = { seconds: number; hyper_days: number; rank: number; preview?: boolean;
   trials: (Pick<HyperTrial, "hours" | "days" | "unlocked"> & Partial<HyperTrial> & { weeklyHours?: number; qualifiedHyper?: boolean })[] };
 type Achievements = { total_seconds: number; active_days: number; scenery_days: number; hyper_days: number;
-  best_day_seconds: number; hyper_trials?: HyperTrial[]; oath?: Oath };
+  best_day_seconds: number; hyper_trials?: HyperTrial[]; oath?: Oath; route_omnium?: boolean; orchard_after_bang?: "archive" | "first-light" | "new-world" };
 
 let rewardSnapshot: Rewards | null = null;
 let rewardRead = 0;
@@ -447,7 +463,7 @@ const publishRewards = (reward: Rewards) => {
   rewardSnapshot = reward;
   for (const f of watchers) f();
 };
-function useRewards() {
+export function useRewards() {
   return useSyncExternalStore(watch, () => rewardSnapshot);
 }
 const petName = (reward: Rewards | null) =>
@@ -459,14 +475,14 @@ export function OrchardShortcut({ onOpen }: { onOpen: () => void }) {
   useEffect(() => {
     void readMenu<Achievements>("focus.achievements").catch(() => {});
     void readMenu<AssistantSkin | null>("focus.assistant").catch(() => {});
-    if (rewardSnapshot) return;
     let live = true;
     void refreshRewards(() => live).catch(() => {});
     return () => { live = false; };
   }, []);
   const pet = equippedPet(reward);
   const name = t(pet.name);
-  const label = t("별빛 과수원");
+  const realmLabel = useRealmLabel();
+  const label = realmLabel("별빛 과수원");
   return <button type="button" className="icon-button orchard-shortcut" title={`${label} / ${name}`}
     aria-label={label} onClick={onOpen}>
     <span className="focus-pixel-idle" aria-hidden="true">
@@ -589,22 +605,79 @@ function useOrchardCast(assistant: AssistantSkin | null) {
   return { chosenAssistant, assistantId, assistantLoading, cloneFrames, customFrames, selectedAssistant, setSelectedAssistant };
 }
 
-function FocusPet({ onOpenMap, stars, claimed, onSeal, frame, onFrame, reward, assistant, hyper, sceneryDays, hyperDays, highestHyper, oathRank, card, onCard, orchard, scene, onOrchard, onFeed, onPet, onWater, onStretch, onAppearance }: {
+function FeedQuantity({ reward, food, onClose, onConfirm }: {
+  reward: Rewards; food: typeof orchardFoods[number]; onClose: () => void; onConfirm: (quantity: number) => void;
+}) {
+  const max = reward.balance;
+  const [value, setValue] = useState(String(Math.min(10, max)));
+  const quantity = Number(value);
+  const valid = Number.isSafeInteger(quantity) && quantity >= 1 && quantity <= max;
+  const format = new Intl.NumberFormat(locale(), { maximumFractionDigits: 2 }).format;
+  const preview = feedPreview(reward, valid ? quantity : 0);
+  const choices = [5, 10, 50, 100].filter(n => n < max && n !== preview.toNext);
+  const step = (delta: number) => setValue(String(Math.max(1, Math.min(max, quantity + delta))));
+  return <Modal title={t("한 번에 주기")} className="feed-quantity" onClose={onClose}>
+    <form onSubmit={event => { event.preventDefault(); if (valid) onConfirm(quantity); }}>
+      <div className="meal-heading">
+        <strong><span aria-hidden="true" className="orchard-emoji">{food.emoji}</span>{t(food.label)}</strong>
+        <span>{t("최대 {0}개", [format(max)])}</span>
+      </div>
+      <div className="meal-stepper">
+        <button type="button" aria-label={t("수량 줄이기")} disabled={quantity <= 1} onClick={() => step(-1)}>
+          <Minus size={18} aria-hidden />
+        </button>
+        <input type="text" inputMode="numeric" aria-label={t("먹이 수량")} aria-invalid={!valid}
+          autoComplete="off" maxLength={16} value={value} onFocus={event => event.currentTarget.select()}
+          onChange={event => {
+            const raw = event.target.value.normalize("NFKC");
+            if (/^\d*$/.test(raw)) setValue(raw);
+          }}
+          onKeyDown={event => {
+            if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+              event.preventDefault();
+              step(event.key === "ArrowUp" ? 1 : -1);
+            }
+          }} />
+        <button type="button" aria-label={t("수량 늘리기")} disabled={quantity >= max} onClick={() => step(1)}>
+          <Plus size={18} aria-hidden />
+        </button>
+      </div>
+      <div className="meal-amounts">
+        {choices.map(n => <button type="button" key={n} aria-pressed={quantity === n}
+          onClick={() => setValue(String(n))}>{t("{0}개", [n])}</button>)}
+        {preview.toNext > 0 && preview.toNext < max && <button className="meal-level" type="button" aria-pressed={quantity === preview.toNext}
+          onClick={() => setValue(String(preview.toNext))}>{t("다음 레벨까지 {0}개", [format(preview.toNext)])}</button>}
+        <button type="button" aria-pressed={quantity === max} onClick={() => setValue(String(max))}>{t("전체")}</button>
+      </div>
+      <dl className="meal-summary" aria-live="polite">
+        <div><dt>{t("성장 점수")}</dt><dd>{valid ? "+" + format(preview.gain) : "—"}</dd></div>
+        {reward.free > 0 && <div><dt>{t("무료 먹이")}</dt><dd>{t("{0}개", [preview.free])}</dd></div>}
+        <div><dt>{t("사용 포인트")}</dt><dd>{valid ? t("{0} P", [format(preview.cost)]) : "—"}</dd></div>
+        <div><dt>{t("남는 포인트")}</dt><dd>{valid ? t("{0} P", [format(preview.left)]) : "—"}</dd></div>
+      </dl>
+      <div className="meal-footer">
+        <button type="button" onClick={onClose}>{t("취소")}</button>
+        <button type="submit" className="primary" disabled={!valid}>{valid ? t("{0}개 주기", [format(quantity)]) : t("수량을 확인하세요")}</button>
+      </div>
+    </form>
+  </Modal>;
+}
+
+function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper, sceneryDays, hyperDays, highestHyper, oathRank, card, onCard, orchard, scene, onOrchard, onFeed, onPet, onWater, onStretch, onAppearance }: {
   onOpenMap: () => void;
   reward: Rewards | null; assistant: AssistantSkin | null; hyper: number; sceneryDays: number; hyperDays: number; highestHyper: number; card: string; onCard: (value: string) => void; onFeed: (count: number) => Promise<boolean>; onPet: () => Promise<boolean>; onWater: () => Promise<boolean>; onStretch: () => Promise<boolean>;
   stars: number; oathRank?: number;
   claimed: readonly number[]; onSeal: (rank: number) => void;
-  frame: string; onFrame: (id: string) => void;
   orchard: string; scene?: FocusScene; onOrchard: (value: string) => void;
   onAppearance: (choice: string | null) => Promise<void>;
 }) {
+  const realmLabel = useRealmLabel();
+  const [choosingQuantity, setChoosingQuantity] = useState(false);
   const [food, setFood] = useState<typeof orchardFoods[number]>(orchardFoods[0]);
   const [busy, setBusy] = useState(false);
   const carePending = useRef(false);
+  const [section,setSection]=useState<"care"|"bond"|"levels">("care");
   const growthPanel = useRef<HTMLElement>(null);
-  const [bite, setBite] = useState<{ fed: number; food: string }>();
-  const [petCount, setPetCount] = useState(0);
-  const [reaction, setReaction] = useState(0);
   const [reveal, setReveal] = useState<number | null>(null);
   const previousTier = useRef<number | undefined>(undefined);
   const tier = reward?.tier;
@@ -648,11 +721,24 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, frame, onFrame, reward, a
   }, [play]);
   const { chosenAssistant, assistantId, assistantLoading, cloneFrames, customFrames, selectedAssistant, setSelectedAssistant } = useOrchardCast(assistant);
   const [care, setCare] = useState<CareReaction>();
-  const careEffect = (action: CareAction) => setCare(previous => ({ action, revision: (previous?.revision ?? 0) + 1 }));
+  const [contact, setContact] = useState<CareReaction>();
+  const revision = useRef(0);
+  const illustrated = assistantId === "clone" ? !!cloneFrames : customFrames && !customFrames.legacy;
+  const effect = care?.action === "cheek" || care === contact ? care : undefined;
+  function resetCast() {
+    setPlay(undefined);
+    setCare(undefined);
+    setContact(undefined);
+  }
+  function careEffect(action: CareAction, variant?: number) {
+    if (action !== "walk" && action !== "greet") setPlay(undefined);
+    setCare({ action, variant, revision: ++revision.current });
+  }
   const studyMinute = focus?.phase === "focus" ? Math.floor(focus.elapsed / 60) : -1;
   const bond = useAssistantBond(assistantId, studyMinute, notify);
   function playTogether(action: "walk" | "greet") {
     setPlay(action);
+    careEffect(action);
     if (!bond.pending && !bond.state?.used.includes(action)) void bond.act(action);
   }
   const name = petName(reward);
@@ -666,6 +752,8 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, frame, onFrame, reward, a
   const nextName = reward && (reward.tier === SOYO_TIER ? "???" : produce[reward.tier + 1]);
   const { earned, required, remaining, ratio: levelProgress } = stageProgress(reward);
   const level = reward ? reward.tier + 1 : 1;
+  const wardrobe = useRegalia(inventory, level, !!reward?.spaceTitle);
+  const frame = wardrobe.selected.frame;
   const stress = reward?.stress ?? 0;
   const stressLimit = reward?.stress_limit ?? 6;
   const penalty = reward?.growth_penalty ?? 0;
@@ -673,17 +761,21 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, frame, onFrame, reward, a
     if (!reward || busy || stretching.current || carePending.current) return;
     if (reward.tier > 0 || reward.grape || stress >= stressLimit) return;
     stretching.current = true;
-    void onStretch().finally(() => { stretching.current = false; });
+    void onStretch().then(success => {
+      if (success) careEffect("cheek");
+    }).finally(() => { stretching.current = false; });
   };
   const figure = () => <div className="focus-pet-figure" key={pet.name}>
     <div className="focus-pixel-idle">
       <PixelFruit {...pet} name={t(pet.name)} fire={reward?.fire ?? false}
-        reaction={reaction} onStretch={reward?.earnedTier === 0 && pet.tier === 0 && !pet.grape && !reward.grape ? stretchCheek : undefined}
+        perched reaction={contact?.revision} onStretch={reward?.earnedTier === 0 && pet.tier === 0 && !pet.grape && !reward.grape ? stretchCheek : undefined}
         gear={fruitGear(equipment?.fruit)} />
     </div>
-    {care && <span key={care.revision} className="focus-caretaking-effect" data-care={care.action} aria-hidden="true" />}
-    {petCount > 0 && <Heart key={petCount} className="focus-pet-heart" size={26} fill="currentColor" aria-hidden="true" />}
-    {bite && bite.fed === reward?.fed && <span key={bite.fed} className="focus-pet-bite orchard-emoji" aria-hidden="true">{bite.food}</span>}
+    {effect && <span key={effect.revision} className="focus-caretaking-effect" data-care={effect.action} aria-hidden="true" />}
+    {effect?.action === "pet" && <Heart key={"heart-" + effect.revision} className="focus-pet-heart" size={26} fill="currentColor" aria-hidden="true" />}
+    {effect?.action === "feed" && !illustrated && <span key={"bite-" + effect.revision} className="focus-pet-bite orchard-emoji" aria-hidden="true">
+      {orchardFoods[effect.variant ?? 0].emoji}
+    </span>}
   </div>;
 
   const growthFormat = new Intl.NumberFormat(locale(), { maximumFractionDigits: 2 });
@@ -720,35 +812,32 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, frame, onFrame, reward, a
       {level >= 20 && <details className="focus-late-levels focus-genesis-levels">
         <summary>{t("창세의 장")}</summary>
         <ol start={21}>{transcendenceStages.map(stage =>
-          <li key={stage.level} className="focus-transcendence-row" data-current={stage.level === level || undefined}>
+          <li key={stage.level} className="focus-transcendence-row" aria-current={stage.level === level ? "step" : undefined}
+            data-reached={stage.level <= level} data-current={stage.level === level || undefined}>
             <span>{stage.level}</span>
             <strong>{stage.level <= level ? t(stage.name) : "???"}</strong>
-            {stage.level <= level && <button type="button" className="icon-button" aria-label={stage.name}
+            {stage.level <= level && <button type="button" className="icon-button" aria-label={t(stage.name) + " " + t("다시 보기")}
               onClick={() => setReveal(stage.level - 1)}><Play size={14} aria-hidden="true" /></button>}
           </li>)}</ol>
       </details>}
     </details> : <div className="focus-locked-levels">{t("???")}</div>}
   </>;
 
-  const interact = (kind: CareAction, action: () => Promise<boolean>, updated?: () => void) => {
+  const interact = (kind: CareAction, action: () => Promise<boolean>) => {
     if (carePending.current || stretching.current) return;
     carePending.current = true;
     setBusy(true);
     void action().then(success => {
       if (!success) return;
-      updated?.();
-      careEffect(kind);
-      setReaction(value => value + 1);
+      careEffect(kind, kind === "feed" ? orchardFoods.indexOf(food) : undefined);
     }).finally(() => { carePending.current = false; setBusy(false); });
   };
 
   const actions = reward && <div className="focus-pet-care">
     <div className="focus-pet-wallet">
-      <span><span className="orchard-emoji" aria-hidden="true">🪙 </span>{t("{0} P", [reward.balance - reward.free])}</span>
+      <span><Coins size={17} aria-hidden="true" />{t("{0} P", [growthFormat.format(reward.balance - reward.free)])}</span>
       {reward.free > 0 && <span>{t("오늘 무료 {0} P", [reward.free])}</span>}
     </div>
-    <progress className="orchard-wallet-bar" aria-label={t("오늘 무료 {0} P", [reward.free])}
-      max={Math.max(1, foodBalance)} value={reward.free} data-funded={canFeed} />
     <div className="orchard-food-picker" role="group" aria-label={t("먹이")}>
       <div className="orchard-food-caption"><span>{t("먹이")}</span>{canFeed && <strong>{t(food.label)}</strong>}</div>
       {canFeed ? <div className="orchard-food-options">
@@ -761,21 +850,21 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, frame, onFrame, reward, a
     <div className="orchard-care-grid">
       <div className="orchard-care-tile" data-action="feed" data-empty={!canFeed}>
         <button type="button" disabled={busy || !canFeed}
-          onClick={() => interact("feed", () => onFeed(1), () => setBite({ fed: reward.fed + 1, food: food.emoji }))}>
+          onClick={() => interact("feed", () => onFeed(1))}>
           <Apple size={16} aria-hidden="true" /><span>{t("먹이 주기")}</span>
         </button>
-        {canFeed && <small>{t("{0} P", [1])}</small>}
+        {canFeed && <small>{reward.free > 0 ? t("무료 먹이") : t("{0} P", [1])}</small>}
       </div>
       <div className="orchard-care-tile" data-action="batch" data-empty={!canFeedAll}>
         <button type="button" disabled={busy || !canFeedAll}
-          onClick={() => interact("feed", () => onFeed(foodBalance), () => setBite({ fed: reward.fed + foodBalance, food: food.emoji }))}>
+          aria-haspopup="dialog" onClick={() => setChoosingQuantity(true)}>
           <Layers size={16} aria-hidden="true" /><span>{t("한 번에 주기")}</span>
         </button>
-        {canFeedAll && <small>{t("{0} P", [growthFormat.format(foodBalance)])}</small>}
+        {canFeedAll && <small>{t("최대 {0}개", [growthFormat.format(foodBalance)])}</small>}
       </div>
       <div className="orchard-care-tile" data-action="pet" data-empty={petsLeft === 0}>
         <button type="button" disabled={busy || petsLeft < 1}
-          onClick={() => interact("pet", onPet, () => setPetCount(count => count + 1))}>
+          onClick={() => interact("pet", onPet)}>
           <Heart size={16} aria-hidden="true" /><span>{t("쓰다듬기")}</span>
         </button>
         <small>{t("오늘 {0}회 남음", [petsLeft])}</small>
@@ -787,7 +876,7 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, frame, onFrame, reward, a
           <Droplet size={16} aria-hidden="true" /><span>{t("물 주기")}</span>
         </button>
         <small>{reward.watered_today ? t("완료") : t("오늘 {0}회 남음", [1])}</small>
-        <progress max={1} value={reward.watered_today ? 1 : 0} aria-label={t("물 주기")} />
+        <progress max={1} value={reward.watered_today ? 0 : 1} aria-label={t("오늘 {0}회 남음", [reward.watered_today ? 0 : 1])} />
       </div>
     </div>
     {reward.tier === 0 && !reward.grape && <div className="focus-pet-stress" data-high={stress >= stressLimit}>
@@ -801,10 +890,11 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, frame, onFrame, reward, a
   </div>;
 
   const spaceTitle = reward?.spaceTitle;
+  const activeTitle = wardrobe.title ?? (spaceTitle ? wardrobe.automatic : undefined);
   const badges = <div className="focus-card-badges">
     {stars > 0 && <small className="focus-oath-title" lang="la">{oathTitles[stars - 1]}</small>}
     <small className="focus-hyper-badge">{hyper > 0 ? hyperRewards[hyper - 1].name : "Hyper Challenger"}</small>
-    {spaceTitle && <div className="focus-space-title">
+    {activeTitle ? <div className="focus-space-title"><HonorTag item={activeTitle}/></div> : spaceTitle && <div className="focus-space-title">
       <small data-chapter={spaceTitle.chapter} lang="ko"><Orbit size={12} aria-hidden="true" />{spaceTitle.name}</small>
     </div>}
   </div>;
@@ -823,21 +913,28 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, frame, onFrame, reward, a
         <span style={atlasStyle(transcendenceStages[level - 21].background)} />
       </div> : <FocusScenery scene={scene} />}
       <div className="orchard-field-toolbar">
+        <OrchardMemories key={assistantId} cast={{id:assistantId,atlasBytes:assistant?.atlasBytes}}
+          minute={studyMinute} points={bond.state?.points} care={foodBalance+":"+petsLeft}/>
         <button className="icon-button focus-tooltip" type="button" aria-label={t("과수원 일지")}
           data-tooltip={t("과수원 일지")} onClick={() => setJournal(true)}><BookOpen size={18} aria-hidden="true" /></button>
         <button className="icon-button focus-tooltip" type="button" aria-label={t("인벤토리")}
           data-tooltip={t("인벤토리")} onClick={() => setInventory(true)}><Backpack size={18} aria-hidden="true" /></button>
         <button className="icon-button focus-tooltip" type="button" aria-label={t("지도")}
           data-tooltip={t("지도")} onClick={onOpenMap}><MapIcon size={18} aria-hidden="true" /></button>
+        {reward && <StoryButton card={{
+          kind: "orchard", tier: reward.tier, grape: reward.tier === 0 && !!reward.grape,
+          hyper: highestHyper, scene, sceneryDays, oathRank: oathRank ?? 0,
+          space: spaceBackground ? { id: spaceBackground.id, label: locale().startsWith("ko") ? spaceBackground.name : spaceBackground.title } : undefined,
+        }} />}
         <OrchardHelpButton earnedTier={reward?.earnedTier} />
-        {!expanded && <button className="icon-button focus-tooltip" type="button" aria-label={t("별빛 과수원 최대화")}
-          data-tooltip={t("별빛 과수원 최대화")} onClick={() => setExpanded(true)}><Maximize2 size={18} aria-hidden="true" /></button>}
+        {!expanded && <button className="icon-button focus-tooltip" type="button" aria-label={realmLabel("별빛 과수원 최대화")}
+          data-tooltip={realmLabel("별빛 과수원 최대화")} onClick={() => { resetCast(); setExpanded(true); }}><Maximize2 size={18} aria-hidden="true" /></button>}
       </div>
       {assistantLoading ? <OrchardLoading /> : <>
-        <div className="focus-orchard-cast" data-play={play}>
+        <div className="focus-orchard-cast" {...styleFor(wardrobe.plate)} data-play={play} data-illustrated-motion={illustrated || undefined}>
           <div className="home-orchard-actor">
             <OrchardAssistant key={assistantId} skin={chosenAssistant}
-              artwork={(assistantId === "clone" ? cloneFrames : customFrames) ?? undefined} reaction={care} />
+              artwork={(assistantId === "clone" ? cloneFrames : customFrames) ?? undefined} reaction={care} onContact={setContact} />
           </div>
           <div className="focus-orchard-fruit">
             {figure()}
@@ -855,11 +952,11 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, frame, onFrame, reward, a
         {play && <span className="orchard-play-notice" role="status">{t(play === "walk" ? "산책 중" : "안녕!")}</span>}
       </>}
     </div>
-    <section ref={growthPanel} className="focus-game-hud" aria-label={t("성장 단계")}
+    <section ref={growthPanel} data-hud={section} className="focus-game-hud" aria-label={t("성장 단계")}
       tabIndex={expanded ? 0 : undefined}>
       <div className="orchard-profile-card">
-        <div className="focus-pet-card orchard-growth-summary" data-growth-frame={frame || undefined} data-hyper={hyper || undefined}>
-          {frame && <FrameCorners />}
+        <div className="focus-pet-card orchard-growth-summary" {...styleFor(wardrobe.border)} data-growth-frame={frame || undefined} data-hyper={hyper || undefined}>
+          {wardrobe.border ? <Filigree item={wardrobe.border}/> : frame && <FrameCorners />}
           {stars > 0 && <StarSeal rank={stars} />}
           <div className="focus-pet-title"><span>Lv. {level}</span><strong>{t(name)}</strong></div>
           {badges}
@@ -870,20 +967,29 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, frame, onFrame, reward, a
           <PixelFruit {...pet} name={t(pet.name)} fire={false} perched />
         </span>
       </div>
+      <div className="hud-switch" role="group" aria-label={realmLabel("별빛 과수원")}>
+        {([["care","돌보기",Apple],["bond","호감도",Heart],["levels","성장 단계",Frame]] as const).map(([key,title,Icon])=>
+          <button key={key} type="button" aria-pressed={key===section}
+            onClick={() => {
+              setSection(key);
+              growthPanel.current?.scrollTo({ top: 0, behavior: "instant" });
+            }}><Icon size={15}/>{t(title)}</button>)}
+      </div>
       {assistant && <label className="focus-assistant-picker">
         <span>{t("학습 어시스턴트")}</span>
         <select aria-label={t("학습 어시스턴트")} value={selectedAssistant} onChange={event => {
           const choice = event.target.value;
-          setCare(undefined);
+          resetCast();
           setSelectedAssistant(choice);
           try { localStorage.setItem("calix-orchard-assistant", choice); } catch { /* Keep the current selection. */ }
         }}>
-          <option value="clone">{cloneAssistant.name}</option><option value="custom">{assistant.name}</option>
+          <option value="clone">{t(cloneAssistant.name)}</option><option value="custom">{t(assistant.name)}</option>
         </select>
       </label>}
-      <AssistantBond key={assistantId} assistant={assistantId} name={chosenAssistant.name} bond={bond} />
+      <AssistantBond key={assistantId} assistant={assistantId} name={t(chosenAssistant.name)} bond={bond}
+        onGift={variant => careEffect("gift", variant)} />
       {actions}
-      <details className="focus-levels focus-game-levels">
+      <details open className="focus-levels focus-game-levels">
         <summary><Frame size={15} aria-hidden="true" />{t("성장 단계")}</summary>
         {reward && <label className="focus-assistant-picker focus-appearance-picker">
           <span>{t("펫 외형")}</span>
@@ -908,10 +1014,15 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, frame, onFrame, reward, a
     {reveal === SOYO_TIER && createPortal(<SoyosanArrival onClose={() => setReveal(null)} />, document.body)}
     {reveal !== null && reveal >= LOTUS_TIER && reveal !== CALIX_TIER && reveal !== OMNIUM_TIER && createPortal(
       <GrowthStageScene key={reveal} tier={reveal} name={t(produce[reveal])} onClose={() => setReveal(null)} />, document.body)}
-    {expanded ? <Modal title={t("별빛 과수원")} onClose={() => { setInventory(false); setExpanded(false); setCare(undefined); setPlay(undefined); }}
+    {expanded ? <Modal title={realmLabel("별빛 과수원")} onClose={() => { setInventory(false); setExpanded(false); resetCast(); }}
       className="focus-game" windowDrag>
       {game}
     </Modal> : game}
+    {choosingQuantity && reward && <FeedQuantity food={food} reward={reward}
+      onClose={() => setChoosingQuantity(false)} onConfirm={count => {
+        setChoosingQuantity(false);
+        interact("feed", () => onFeed(count));
+      }} />}
     {journal && <OrchardJournal onClose={() => setJournal(false)} />}
     {inventory && <FocusInventory sceneryDays={sceneryDays} hyperDays={hyperDays} hyperRank={highestHyper} oathRank={oathRank}
       orchard={orchard} spaceBackground={spaceBackground} onSpaceBackground={updateSpaceBackground} onOrchard={value => {
@@ -920,7 +1031,7 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, frame, onFrame, reward, a
           updateSpaceBackground(active);
           onOrchard(value);
         }).catch(() => notify("배경을 변경하지 못했습니다.", true));
-      }} card={card} onCard={onCard} level={level} frame={frame} onFrame={onFrame}
+      }} card={card} onCard={onCard} wardrobe={wardrobe}
       seal={stars} claimed={claimed} onSeal={onSeal} onClose={() => setInventory(false)} />}
   </div>;
 }
@@ -1018,7 +1129,7 @@ let focusAlarms = readFocusAlarms();
 const alarmState = { key: "", previous: Infinity, fired: new Set<number>() };
 
 function alarmLabel(seconds: number) {
-  return seconds >= 60 ? t("{0}분", [seconds / 60]) : t("{0}초", [seconds]);
+  return seconds >= 60 && seconds % 60 === 0 ? t("{0}분", [seconds / 60]) : t("{0}초", [seconds]);
 }
 
 function useFocusAlarms(state: FocusState | null, remaining: number) {
@@ -1033,6 +1144,11 @@ function useFocusAlarms(state: FocusState | null, remaining: number) {
     player.current?.pause();
   }, []);
   useEffect(() => {
+    setAlarm(undefined);
+    clearTimeout(clearAlarm.current);
+    player.current?.pause();
+  }, [state?.session_id, state?.running, state?.phase]);
+  useEffect(() => {
     if (!state?.session_id || state.mode !== "pomodoro" || state.phase !== "focus" || state.finished) return;
     const key = state.session_id + ":" + state.round;
     if (alarmState.key !== key) {
@@ -1045,7 +1161,7 @@ function useFocusAlarms(state: FocusState | null, remaining: number) {
     alarmState.previous = remaining;
     if (alarm === undefined) return;
     alarmState.fired.add(alarm);
-    setAlarm(remaining);
+    setAlarm(alarm);
     clearTimeout(clearAlarm.current);
     clearAlarm.current = setTimeout(() => setAlarm(undefined), 4500);
     if (!settings.sound || settings.volume <= 0) return;
@@ -1200,7 +1316,14 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
   const seconds = useFocusClock();
   const sample = clockSample;
   const sampledAt = readAt;
-  const inSession = Boolean(state && (state.napping || !state.finished && (state.running || (state.elapsed_ms ?? state.elapsed * 1000) > 0)));
+  const inSession = hasFocusSession(state);
+  const resting = state?.napping || (state?.phase === "break" && state.running);
+  useEffect(() => {
+    if (resting) return;
+    clearTimeout(clearRestAlert.current);
+    restCue.current?.pause();
+    setRestAlert(undefined);
+  }, [resting, state?.session_id]);
   useEffect(() => {
     if (!isTauri() || !inSession) return;
     const window = getCurrentWindow();
@@ -1234,7 +1357,7 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
   const showAlarm = alarm !== undefined && state?.running && state.mode === "pomodoro" && state.phase === "focus" && !state.finished;
   const { tier: currentTier, grape: currentGrape } = equippedPet(reward);
   const alertNotice = showAlarm && !isTauri() ? <aside className="focus-countdown-notice"
-    aria-live="polite" aria-label={t("집중 종료까지 {0} 남았습니다.", [alarmLabel(seconds)])}>
+    aria-live="polite" aria-label={t("집중 종료까지 {0} 남았습니다.", [alarmLabel(alarm)])}>
     <StudyPixelSprite tier={currentTier} grape={currentGrape} />
     <output>{timerText(seconds, true)}</output>
   </aside> : null;
@@ -1252,7 +1375,7 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
         || (action === "nap_start" && current && !current.napping && !current.finished)) {
         void command(action).catch(error => notify(String(error), true));
       } else if (current && !current.finished
-        && ((action === "pause" && current.running) || (action === "start" && !current.running && (current.elapsed_ms ?? current.elapsed * 1000) > 0))) {
+        && ((action === "pause" && current.running) || (action === "start" && !current.running && hasFocusSession(current)))) {
         void command(action).catch(error => notify(String(error), true));
       }
     });
@@ -1342,29 +1465,6 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
     </aside>
   </>);
 }
-export function weeklyMetrics(events: EventItem[], start: string, end: string) {
-  const rows = events.filter(
-    (e) =>
-      !e.manual &&
-      e.due_at &&
-      dateKey(e.due_at) >= start &&
-      dateKey(e.due_at) <= end,
-  );
-  const ratio = (kind: string) => {
-    const all = rows.filter((e) => e.kind === kind),
-      done = all.filter((e) => e.completed && e.completion_verified).length;
-    return {
-      total: all.length,
-      done,
-      percent: all.length ? Math.round((done / all.length) * 100) : null,
-    };
-  };
-  return {
-    videos: ratio("movie"),
-    assignments: ratio("assignment"),
-    pending: rows.filter((e) => !e.completed || !e.completion_verified).length,
-  };
-}
 function FocusReadout({ state, editing, mode, work }: {
   state: FocusState | null;
   editing: boolean;
@@ -1410,56 +1510,96 @@ function goalUnitFormat(unit: GoalUnit, unitDisplay: "short" | "long" = "short")
   return new Intl.NumberFormat(locale(), { style: "unit", unit: unit.slice(0, -1), unitDisplay });
 }
 
+function HistoryError({ retry }: { retry: () => void }) {
+  return <div role="alert">
+    <p>{t("학습 기록을 불러오지 못했습니다.")}</p>
+    <button type="button" onClick={retry}>{t("다시 시도")}</button>
+  </div>;
+}
+
+type HistoryPage = { pages: number; page: number; count: number; totalSeconds: number; rows: History[] };
+
 export function FocusHistoryList({ hideTitle = false }: { hideTitle?: boolean }) {
   useLanguage();
   const state = useFocus();
   const [page, setPage] = useState(1);
-  const [result, setResult] = useState<{ request: number; pages: number; page: number; rows: History[] }>();
+  const [filter, setFilter] = useState("");
+  const [query, setQuery] = useState("");
+  const [result, setResult] = useState<HistoryPage & { query: string }>();
   const [failed, setFailed] = useState(false);
-  const visible = result?.request === page ? result : undefined;
+  const [retry, setRetry] = useState(0);
+  const field = useRef<HTMLInputElement>(null);
+  const header = useRef<HTMLElement>(null);
+  const visible = result?.page === page && result.query === query ? result : undefined;
   const formatDate = new Intl.DateTimeFormat(locale(), { timeZone: "UTC", year: "numeric", month: "short", day: "numeric" });
   useEffect(() => {
-    let active = true;
+    const term = filter.trim();
+    if (query === term) return;
+    const timer = setTimeout(() => { setPage(1); setQuery(term); }, term ? 180 : 0);
+    return () => clearTimeout(timer);
+  }, [filter, query]);
+  useEffect(() => {
+    let sequence = 0;
     const load = () => {
-      void rpc<{ pages: number; page: number; rows: History[] }>("focus.history.page", { page })
+      const id = ++sequence;
+      setFailed(false);
+      void rpc<HistoryPage>("focus.history.page", { page, query })
         .then(value => {
-          if (active) {
-            setResult({ ...value, request: page });
-            setFailed(false);
-          }
-        }).catch(() => { if (active) setFailed(true); });
+          if (sequence !== id) return;
+          setResult({ ...value, query });
+          if (page !== value.page) setPage(value.page);
+        }).catch(() => { if (sequence === id) setFailed(true); });
     };
     load();
-    const interval = state?.running && page === 1 ? setInterval(load, 30_000) : undefined;
+    const interval = state?.running ? setInterval(load, 30_000) : undefined;
     window.addEventListener("calix:focus-rewards-changed", load);
     return () => {
-      active = false;
+      ++sequence;
       clearInterval(interval);
       window.removeEventListener("calix:focus-rewards-changed", load);
     };
-  }, [page, state?.running, state?.phase, state?.round]);
-  const activePage = visible?.page ?? page;
-  const pages = visible?.pages ?? result?.pages ?? 1;
+  }, [page, query, retry, state?.running, state?.phase, state?.round]);
+  const pages = result?.pages ?? 1;
+  const clear = () => { setFilter(""); field.current?.focus(); };
+  const pager = <PagePicker label={t("학습 기록 페이지")} page={page} pages={pages}
+    disabled={!visible || filter.trim() !== query} onChange={setPage} />;
   return <>
-    <header className="focus-history-pager">
+    <header ref={header} className="focus-history-pager">
       {!hideTitle && <h2>{t("학습 기록")}</h2>}
-      <div aria-label={t("학습 기록 페이지")}>
-        <button type="button" className="icon-button focus-tooltip" aria-label={t("이전 페이지")} data-tooltip={t("이전 페이지")}
-          disabled={activePage <= 1 || !visible} onClick={() => setPage(activePage - 1)}><ChevronLeft size={16} aria-hidden="true" /></button>
-        <span aria-live="polite">{activePage} / {pages}</span>
-        <button type="button" className="icon-button focus-tooltip" aria-label={t("다음 페이지")} data-tooltip={t("다음 페이지")}
-          disabled={activePage >= pages || !visible} onClick={() => setPage(activePage + 1)}><ChevronRight size={16} aria-hidden="true" /></button>
+      <div className="record-filter">
+        <Search size={15} aria-hidden="true" />
+        <input ref={field} type="search" aria-label={t("학습 기록 검색")} placeholder={t("과목, 과제, 날짜 검색")}
+          maxLength={160} value={filter} onChange={event => setFilter(event.target.value)}
+          onKeyDown={event => {
+            if (event.key === "Escape" && filter && !event.nativeEvent.isComposing) {
+              event.preventDefault(); event.stopPropagation(); clear();
+            }
+          }} />
+        {filter && <button type="button" className="icon-button" aria-label={t("검색어 지우기")}
+          onClick={clear}><X size={14} aria-hidden="true" /></button>}
       </div>
+      {pager}
     </header>
-    {failed ? <p role="status">{t("학습 기록을 불러오지 못했습니다.")}</p>
+    {visible && !failed && visible.count > 0 && <div role="status" className="record-filter-total">
+      <span>{t("총 {0}건", [visible.count.toLocaleString(locale())])}</span>
+      <strong>{goalTime(visible.totalSeconds)}</strong>
+    </div>}
+    {failed ? <HistoryError retry={() => setRetry(n => n + 1)} />
       : !visible ? <p className="muted">{t("불러오는 중")}</p>
-      : visible.rows.length === 0 ? <p className="muted">{t("학습 기록 없음")}</p>
+      : visible.rows.length === 0 ? <p className="muted" role="status">{t(query ? "검색 결과 없음" : "학습 기록 없음")}</p>
       : <ol className="focus-record-page">
         {visible.rows.map(row => <li key={row.day + ":" + row.title}>
           <time dateTime={row.day}>{formatDate.format(new Date(row.day + "T00:00:00Z"))}</time>
           <span>{row.title || t("집중")}</span><strong>{goalTime(row.seconds)}</strong>
         </li>)}
       </ol>}
+    {visible && !failed && pages > 1 && visible.rows.length > 8 && <div className="record-footer">
+      <PagePicker page={page} pages={pages} label={t("학습 기록 페이지")} onChange={next => {
+        setPage(next);
+        header.current?.scrollIntoView({ block: "start" });
+        header.current?.querySelector<HTMLInputElement>(".calix-pager input")?.focus({ preventScroll: true });
+      }} />
+    </div>}
   </>;
 }
 
@@ -1505,11 +1645,61 @@ function HyperProgress({ label, days, longDays, hours, weeks, qualifiedWeeks }: 
   </div>;
 }
 
-export function OrchardHomePage({ initialView }: { initialView: "room" | "map" }) {
+function omniumRealm(reward: Rewards | null | undefined) {
+  return (reward?.tier ?? -1) >= OMNIUM_TIER;
+}
+
+export function useOmniumTier() {
+  return useSyncExternalStore(watch, () => omniumRealm(rewardSnapshot));
+}
+
+function RealmHeading({ title, reward, help = false }: { title: string; reward: Rewards | null | undefined; help?: boolean }) {
+  const action = help && <OrchardHelpButton earnedTier={reward?.earnedTier} />;
+  if (!omniumRealm(reward)) return <header className="page-heading garden-heading">
+    <svg className="garden-mark" viewBox="0 0 48 48" aria-hidden="true">
+      <path fill="#ffcf79" d="M39 1q0 7 7 7-7 0-7 7 0-7-7-7 7 0 7-7ZM5 12q0 4 4 4-4 0-4 4 0-4-4-4 4 0 4-4Z"/>
+      {help ? <>
+        <path fill="#ffdaa0" d="M8 23 24 9l16 14v14q0 5-5 5H13q-5 0-5-5Z"/>
+        <path fill="#da6678" d="M5 21 21 7q3-3 6 0l16 14c3 3-1 7-4 5L24 13 9 26c-4 2-7-2-4-5Z"/>
+        <path fill="#865170" d="M18 42V32a6 6 0 0 1 12 0v10Z"/>
+        <circle cx="27" cy="35" r="1.4" fill="#ffdd8c"/>
+        <path fill="#67c19a" d="M4 43q0-10 6-8 5-9 9 8ZM29 43q3-8 7-5 6-10 9 5Z"/>
+      </> : <>
+        <path fill="#dc5474" d="M25 16C8 8-2 32 14 41c4 2 8 2 11 1 9 5 20-6 18-16-2-10-10-14-18-10Z"/>
+        <path fill="#ff8991" d="M25 16C11 9 2 25 10 35c13 6 28-1 30-14q-4-9-15-5Z"/>
+        <path stroke="#ffe9cc" strokeWidth="3" strokeLinecap="round" d="M13 25q1-3 4-4"/>
+        <path fill="#76d5ac" d="M24 16Q12 15 12 5q11-1 12 11Zm0 0Q23 3 34 3q0 11-10 13Z"/>
+        <g fill="#6b3556"><circle cx="20" cy="29" r="1.8"/><circle cx="32" cy="29" r="1.8"/></g>
+        <path d="M24 32q2 3 4 0" fill="none" stroke="#6b3556" strokeWidth="1.7" strokeLinecap="round"/>
+      </>}
+    </svg>
+    <h1>{title}</h1>
+    <i aria-hidden="true" />
+    {action && <div className="page-heading-actions">{action}</div>}
+  </header>;
+  return <header className="realm-heading">
+    <svg className="realm-crest" viewBox="0 0 80 80" fill="none" stroke="currentColor" aria-hidden="true">
+      <circle cx="40" cy="40" r="31" opacity=".45" />
+      <path d="M40 2 69 40 40 78 11 40Z M2 40h16m44 0h16" opacity=".55" />
+      <g className="realm-orbit">
+        <circle cx="40" cy="40" r="35" strokeDasharray="17 4 1 2 1 30" />
+        <path fill="currentColor" d="m5 37 3 3-3 3-3-3zm70 0 3 3-3 3-3-3z" />
+      </g>
+      <path d="M26 31Q28 47 40 48Q52 47 54 31ZM40 48v7l-9 5h18l-9-5M26 34h-5q0 9 11 10m22-10h5q0 9-11 10" />
+      <path d="M40 15Q41 22 47 23Q41 24 40 30Q39 24 33 23Q39 22 40 15M31 35h18q-2 7-9 10q-7-3-9-10" fill="currentColor" />
+    </svg>
+    <div><span>LV. {OMNIUM_TIER + 1} &nbsp; CALIX OMNIUM</span><h1>{title}</h1></div>
+    <i aria-hidden="true" />{action}
+  </header>;
+}
+
+export function OrchardHomePage({ initialView, onOpenOrchard }: { initialView: "room" | "map" | "box" | "fusion" | "book"; onOpenOrchard: () => void }) {
+  const realmLabel = useRealmLabel();
   useLanguage();
   const { notify } = useCalix();
   const focus = useFocus();
   const reward = useRewards();
+  const {plate} = useRegalia();
   const assistant = useInstalledAssistant();
   const { assistantId, assistantLoading, cloneFrames, customFrames } = useOrchardCast(assistant ?? null);
 
@@ -1521,18 +1711,19 @@ export function OrchardHomePage({ initialView }: { initialView: "room" | "map" }
 
   const pet = equippedPet(reward);
   const studyMinute = focus?.phase === "focus" ? Math.floor(focus.elapsed / 60) : -1;
-  return <section className="learning-page orchard-home-page">
-    <PageHeading title={t(orchardHomeTitle)}><OrchardHelpButton earnedTier={reward?.earnedTier} /></PageHeading>
+  return <section className="learning-page orchard-home-page" {...styleFor(plate)} data-omnium={omniumRealm(reward) || undefined}>
+    <RealmHeading title={realmLabel(orchardHomeTitle)} reward={reward} help />
     {assistant === undefined || assistantLoading ? <div className="home-page-loading"><OrchardLoading /></div>
-      : <AssistantHome room={assistantId} initialView={initialView} loading={<OrchardLoading />}
+      : <AssistantHome room={assistantId} initialView={initialView} onOpenOrchard={onOpenOrchard} loading={<OrchardLoading />}
         studyMinute={studyMinute} atlasBytes={assistant?.atlasBytes}
         renderAssistant={room => <OrchardAssistant skin={room === "gana" && assistant ? assistant : cloneAssistant}
           artwork={(room === "gana" ? customFrames : cloneFrames) ?? undefined} />}
-        fruit={gear => <PixelFruit {...pet} name={t(pet.name)} fire={false} perched gear={gear} />} />}
+        fruit={(gear, crying) => <PixelFruit {...pet} name={t(pet.name)} fire={false} perched gear={gear} crying={crying} />} />}
   </section>;
 }
 
 export function OrchardPage({ onOpenMap }: { onOpenMap: () => void }) {
+  const realmLabel = useRealmLabel();
   useLanguage();
   const { notify } = useCalix();
   const state = useFocus();
@@ -1541,6 +1732,7 @@ export function OrchardPage({ onOpenMap }: { onOpenMap: () => void }) {
   const [achievements, setAchievements] = useState<Achievements | null | undefined>(() => peekMenuRead("focus.achievements"));
   const assistant = useInstalledAssistant();
   const [oathEnding, setOathEnding] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
   const [orchard, setOrchard] = useState(() => readFocusInventory("orchard"));
   const [card, setCard] = useState(() => readFocusInventory("card", "auto"));
   const sceneryDays = achievements?.scenery_days ?? 0;
@@ -1549,9 +1741,7 @@ export function OrchardPage({ onOpenMap }: { onOpenMap: () => void }) {
   const [seal, setSeal] = useState(() => Number(readFocusInventory("stars")) || 0);
   const [claimed, setClaimed] = useState(() => readFocusInventory("claimed-seals", String(seal)).split(",").map(Number)
     .filter(rank => Number.isInteger(rank) && rank >= 1 && rank <= 3));
-  const [savedFrame, setFrame] = useState(() => readFocusInventory("frame"));
   const stars = claimed.includes(seal) && seal <= (oath?.rank ?? 0) ? seal : 0;
-  const frame = growthFrames.find(item => item.id === savedFrame && item.level <= (rewards?.tier ?? 0) + 1)?.id ?? "";
   function equipSeal(rank: number) {
     if (rank < 0 || rank > (oath?.rank ?? 0)) return;
     if (rank && !claimed.includes(rank)) {
@@ -1644,21 +1834,66 @@ export function OrchardPage({ onOpenMap }: { onOpenMap: () => void }) {
       careInFlight = false;
     }
   }
-  return <section className="learning-page orchard-page">
-    <PageHeading title={t("별빛 과수원")} />
-    <div className="orchard-overview">
-      <section className="glass focus-pet-panel orchard-stage">
+  const orchardChapter = achievements?.orchard_after_bang;
+  const stage=useRef<HTMLElement>(null);
+  // Measure the actual scrollport. A taller menu, lock banner or status strip must
+  // never stretch the scene or move the cast below the visible part of the page.
+  useLayoutEffect(()=>{
+    const el=stage.current;
+    const main=el?.closest("main");
+    if(!el||!main)return;
+    const fit=()=>{
+      const inset=el.getBoundingClientRect().top-main.getBoundingClientRect().top+main.scrollTop;
+      const pixels=Math.max(290, Math.floor(main.clientHeight-inset-14));
+      el.style.setProperty("--scene-available",pixels+"px");
+    };
+    fit();
+    const observer=new ResizeObserver(fit);
+    observer.observe(main);
+    const title=el.closest(".orchard-page")?.firstElementChild;
+    if(title)observer.observe(title);
+    return ()=>observer.disconnect();
+  },[orchardChapter,archiveOpen]);
+  const [showArchiveStyle,setArchiveStyle] = useState(false);
+  const archiveStyle = useRegalia(showArchiveStyle, undefined, false, Boolean(orchardChapter && !archiveOpen));
+  const rebuilding = orchardChapter && {
+    archive: {art:postBangVoid, title:"세계가 사라진 자리"},
+    "first-light": {art:postBangStars, title:"첫 별이 켜진 뒤"},
+    "new-world": {art:postBangGarden, title:"새 정원의 첫날"},
+  }[orchardChapter];
+  return <section className="learning-page orchard-page" data-omnium={omniumRealm(rewards) || undefined}>
+    <RealmHeading title={realmLabel("별빛 과수원")} reward={rewards} />
+    {showArchiveStyle && rebuilding && <Modal title={wardrobeName()} className="focus-inventory-dialog" onClose={()=>setArchiveStyle(false)}>
+      <div className="focus-inventory-body"><RegaliaPanel wardrobe={archiveStyle}/></div>
+    </Modal>}
+    {rebuilding && !archiveOpen ? <section className="orchard-rebuilding"
+      style={{backgroundImage:`linear-gradient(90deg,#060414ed,#08051435),url("${rebuilding.art}")`}}>
+      <div>
+        <h2>{t(rebuilding.title)}</h2>
+        <p>{t("과수원의 모습은 사라졌지만, 당신이 공부한 시간은 남아 있습니다.")}</p>
+        <dl><div><dt>{t("누적 집중")}</dt><dd>{goalTime(achievements?.total_seconds ?? 0)}</dd></div>
+          <div><dt>{t("공부한 날")}</dt><dd>{t("{0}일", [sceneryDays])}</dd></div></dl>
+        <nav aria-label={realmLabel("별빛 과수원")}>
+          <button type="button" onClick={()=>setArchiveOpen(true)}><BookOpen size={16} aria-hidden/>{t("기록 속 과수원 열기")}</button>
+          <button type="button" onClick={onOpenMap}><MapIcon size={16} aria-hidden/>{t("지도")}</button>
+          <button type="button" onClick={()=>setArchiveStyle(true)}><Backpack size={16} aria-hidden/>{wardrobeName()}</button>
+        </nav>
+      </div>
+    </section> : <div className="orchard-overview">
+      {rebuilding && <button type="button" className="orchard-close-archive" onClick={()=>setArchiveOpen(false)}>{t("기록 속 과수원 닫기")}</button>}
+      <section ref={stage} className="glass focus-pet-panel orchard-stage">
         {loading ? <div className="focus-pet"><div className="focus-game-grid">
           <div className="focus-game-field"><OrchardLoading /></div>
-        </div></div> : <FocusPet onOpenMap={onOpenMap} stars={stars} claimed={claimed} onSeal={equipSeal} frame={frame}
-          onFrame={value => { setFrame(value); saveFocusInventory("frame", value); }} reward={rewards} assistant={assistant ?? null} hyper={hyper} sceneryDays={sceneryDays} hyperDays={hyperDays} highestHyper={highestHyper} oathRank={oath?.rank}
+        </div></div> : <FocusPet onOpenMap={onOpenMap} stars={stars} claimed={claimed} onSeal={equipSeal}
+          reward={rewards} assistant={assistant ?? null} hyper={hyper} sceneryDays={sceneryDays} hyperDays={hyperDays} highestHyper={highestHyper} oathRank={oath?.rank}
           orchard={orchard} scene={scenery?.id}
           onOrchard={value => { setOrchard(value); saveFocusInventory("orchard", value); }}
           card={card} onCard={value => { setCard(value); saveFocusInventory("card", value); }}
           onWater={() => care("water")} onFeed={count => care("feed", count)} onPet={() => care("pet")}
           onStretch={() => care("stretch_cheek")} onAppearance={chooseAppearance} />}
       </section>
-    </div>
+    </div>}
+    {(achievements||oath)&&<details className="orchard-milestones"><summary><Trophy size={17}/>{t("해금 진행")}<ChevronRight size={16}/></summary>
     {achievements && <section className="glass focus-achievements orchard-rewards">
         <h2><Trophy size={17} aria-hidden="true" />{t("해금 진행")}</h2>
         <div className="study-progress-stack">
@@ -1668,6 +1903,7 @@ export function OrchardPage({ onOpenMap }: { onOpenMap: () => void }) {
             hours={nextHyperTrial?.hours} weeks={nextHyperTrial?.weeks} qualifiedWeeks={nextHyperTrial?.qualifiedWeeks} />
             : <StudyProgress label={t("성장 카드")} value={1} target={1} remaining={t("모두 해금")} />}
         </div>
+      {achievements.route_omnium && <OmniumAchievement/>}
     </section>}
     {oath && <section className="glass focus-achievements orchard-oath">
       <header className="orchard-oath-header">
@@ -1686,6 +1922,7 @@ export function OrchardPage({ onOpenMap }: { onOpenMap: () => void }) {
         </li>)}
       </ol>
     </section>}
+    </details>}
     {oathEnding && createPortal(<CalixEnding oath onClose={() => setOathEnding(false)} />, document.body)}
   </section>;
 }
@@ -1696,6 +1933,19 @@ const studyPresets = [
   { id: "task", label: "과제", icon: ClipboardList },
 ] as const;
 type StudyPreset = typeof studyPresets[number]["id"];
+export type StudyDraft = {
+  preset: StudyPreset; work: number; short: number; long: number;
+  subject: string; category: string; activity: string; target: string;
+};
+export type StudyEntry = { assignment: string } | { history: true } | { block: import("./plannerData").StudyLink };
+
+function editableSession(state: FocusState | null) {
+  return !state?.running && !state?.napping && !state?.session_id && !state?.elapsed && !state?.round;
+}
+
+export function canChooseFocusActivity() {
+  return !!current && !commandPending && editableSession(current);
+}
 
 const studyTooltipSelector = "button.focus-tooltip[data-tooltip]:not(:disabled)";
 
@@ -1711,7 +1961,9 @@ function fitStudyTooltip(button: HTMLElement) {
   button.toggleAttribute("data-tooltip-above", roomBelow < height + 5 && roomAbove > roomBelow);
 }
 
-export function StudyPage() {
+export function StudyPage({ view, entry, onInsights }: {
+  view: { current: StudyDraft | null }; entry?: StudyEntry; onInsights?: () => void;
+}) {
   const studyPage = useRef<HTMLElement>(null);
   const reward = useRewards();
   useEffect(() => {
@@ -1734,26 +1986,29 @@ export function StudyPage() {
   const { data, notify } = useCalix(),
     state = useFocus();
   const floating = useFloatTimer();
-  const [preset, setPreset] = useState<StudyPreset>("pomodoro");
+  const [draft] = useState(() => view.current);
+  const [preset, setPreset] = useState<StudyPreset>(draft?.preset ?? "pomodoro");
   const mode = preset === "pomodoro" ? "pomodoro" : "free";
-  const [work, setWork] = useState(25),
-    [short, setShort] = useState(5),
-    [long, setLong] = useState(15),
+  const [work, setWork] = useState(draft?.work ?? 25),
+    [short, setShort] = useState(draft?.short ?? 5),
+    [long, setLong] = useState(draft?.long ?? 15),
     [totals, setTotals] = useState<{ day: string; seconds: number }[]>(() => peekMenuRead("focus.totals") ?? []),
     [offset, setOffset] = useState(0);
   const [commentSettings, setCommentSettings] = useState(false);
   const [recordsOpen, setRecordsOpen] = useState(false);
   const [starting, setStarting] = useState(false);
-  const [activity, setActivity] = useState("");
-  const [category, setCategory] = useState("subject");
-  const [subject, setSubject] = useState("");
+  const [activity, setActivity] = useState(draft?.activity ?? "");
+  const [category, setCategory] = useState(draft?.category ?? "subject");
+  const [subject, setSubject] = useState(draft?.subject ?? "");
   const [customSubjects, setCustomSubjects] = useState<string[]>([]);
   const [customTasks, setCustomTasks] = useState<string[]>([]);
   const [addDialog, setAddDialog] = useState<"tasks" | "subjects" | null>(null);
   const [customName, setCustomName] = useState("");
   const [adding, setAdding] = useState(false);
   const [addError, setAddError] = useState("");
-  const [target, setTarget] = useState("");
+  const [target, setTarget] = useState(draft?.target ?? "");
+  const totalsRequest = useRef(0);
+  const [weekRetry, setWeekRetry] = useState(0);
   const [history, setHistory] = useState<{ week: string; rows: History[]; failed?: boolean }>();
   const [achievements, setAchievements] = useState<Achievements>();
 
@@ -1823,25 +2078,54 @@ export function StudyPage() {
   const untilGoal = goalSeconds - todaySeconds;
   const goalReached = untilGoal <= 0;
   const comments = state?.comments ?? DEFAULT_FOCUS_COMMENTS;
-  useEffect(() => {
-    if (state) {
+  const editingActivity = editableSession(state);
+  // Retain a prepared activity across menu changes, without starting a session or writing to disk.
+  useLayoutEffect(() => {
+    if (editingActivity && state) view.current = { preset, work, short, long, subject, category, activity, target };
+  }, [view, editingActivity, !!state, preset, work, short, long, subject, category, activity, target]);
+  useLayoutEffect(() => {
+    if (state && (!editingActivity || !draft)) {
       setPreset(state.preset ?? (state.mode === "pomodoro" ? "pomodoro" : "personal"));
       setWork(state.work);
       setShort(state.short);
       setLong(state.long);
     }
-  }, [state?.mode, state?.preset, state?.work, state?.short, state?.long]);
+  }, [state?.mode, state?.preset, state?.work, state?.short, state?.long, editingActivity, draft]);
+  const openedEntry = useRef<StudyEntry | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (!entry || openedEntry.current === entry) return;
+    setRecordsOpen("history" in entry);
+    if (!state) return;
+    openedEntry.current = entry;
+    if ("assignment" in entry && canChooseFocusActivity()) {
+      setPreset("task");
+      setTarget("event:" + entry.assignment);
+    }
+    if ("block" in entry) {
+      if (!canChooseFocusActivity()) {
+        notify(t("진행 중인 학습을 마친 뒤 계획을 선택하세요."));
+        return;
+      }
+      const item = entry.block;
+      setPreset("personal");
+      setSubject("plan:" + (item.subject || t("플래너")));
+      setCategory(item.category === "review" || item.category === "exam" ? item.category : "custom");
+      setActivity(item.title);
+    }
+  }, [entry, !!state]);
   useEffect(() => {
     let alive = true;
-    const load = () =>
+    let recordsRequest = 0;
+    const load = () => {
+      const id = ++totalsRequest.current;
       void readMenu<{ day: string; seconds: number }[]>("focus.totals")
-        .then((v) => {
-          if (alive) setTotals(v);
-        })
+        .then(v => { if (alive && id === totalsRequest.current) setTotals(v); })
         .catch(() => {});
+    };
     const readRecords = () => {
+      const id = ++recordsRequest;
       void rpc<Achievements>("focus.achievements").then(value => {
-        if (alive) {
+        if (alive && id === recordsRequest) {
           rememberMenuRead("focus.achievements", {}, value);
           setAchievements(value);
         }
@@ -1857,11 +2141,13 @@ export function StudyPage() {
       midnight = setTimeout(() => { refresh(); scheduleRefresh(); }, Math.max(1000, nextDay - Date.now() + 100));
     };
     scheduleRefresh();
+    window.addEventListener("calix:focus-rewards-changed", refresh);
     window.addEventListener("focus", refresh);
     return () => {
       alive = false;
       clearInterval(interval);
       clearTimeout(midnight);
+      window.removeEventListener("calix:focus-rewards-changed", refresh);
       window.removeEventListener("focus", refresh);
     };
   }, [state?.running, state?.phase, state?.round]);
@@ -1870,14 +2156,19 @@ export function StudyPage() {
     let alive = true;
     const timer = setTimeout(() => {
       invalidateMenuReads("focus.totals");
+      const id = ++totalsRequest.current;
       void readMenu<{ day: string; seconds: number }[]>("focus.totals")
-        .then(value => { if (alive) setTotals(value); }).catch(() => {});
+        .then(value => { if (alive && id === totalsRequest.current) setTotals(value); }).catch(() => {});
     }, untilGoal * 1000 + 150);
     return () => { alive = false; clearTimeout(timer); };
   }, [state?.running, state?.phase, untilGoal]);
   useEffect(() => {
     let alive = true;
-    void rpc<string[]>("focus.subjects").then(value => { if (alive) setCustomSubjects(value); }).catch(() => {});
+    void rpc<string[]>("focus.subjects").then(value => {
+      if (!alive) return;
+      setCustomSubjects(value);
+      setSubject(current => current.startsWith("custom:") && !value.includes(current.slice(7)) ? "" : current);
+    }).catch(() => setSubject(current => current.startsWith("custom:") ? "" : current));
     void rpc<string[]>("focus.tasks").then(value => { if (alive) setCustomTasks(value); }).catch(() => {});
     return () => { alive = false; };
   }, []);
@@ -1892,12 +2183,15 @@ export function StudyPage() {
   useEffect(() => {
     if (offset === 0) return;
     let alive = true;
+    setHistory(undefined);
     void rpc<History[]>("focus.history", { start: weekStart, end: weekEnd }).then(rows => {
       if (alive) setHistory({ week: weekStart, rows });
     }).catch(() => { if (alive) setHistory({ week: weekStart, rows: [], failed: true }); });
     return () => { alive = false; };
-  }, [offset, weekStart, weekEnd]);
+  }, [offset, weekStart, weekEnd, weekRetry]);
   const weekRecord = offset !== 0 && history?.week === weekStart ? history : undefined;
+  const weekStatus = weekRecord?.failed ? <HistoryError retry={() => setWeekRetry(n => n + 1)} />
+    : offset !== 0 && !weekRecord ? <p role="status">{t("불러오는 중")}</p> : null;
   const weekDays = days.map(day => {
     const activities = weekRecord?.rows.filter(row => row.day === day) ?? [];
     const seconds = weekRecord && !weekRecord.failed
@@ -1912,10 +2206,10 @@ export function StudyPage() {
   const formatDay = (day: string) => dateFormatter.format(new Date(day + "T00:00:00Z"));
   const weekdayFormatter = new Intl.DateTimeFormat(locale(), { timeZone: "UTC", weekday: "short" });
 
-  const editingActivity = !state?.running && !state?.napping && !state?.session_id && !state?.elapsed && !state?.round;
   const canvasCourse = data.courses.find(course => subject === `course:${course.id}`);
   const customSubject = customSubjects.find(name => subject === `custom:${name}`);
-  const subjectName = canvasCourse?.name ?? customSubject ?? "";
+  const planSubject = subject.startsWith("plan:") ? subject.slice(5) : "";
+  const subjectName = canvasCourse?.name ?? customSubject ?? planSubject;
   const assignments = data.events.filter(event => !event.completed && event.kind === "assignment");
   const canvasTask = assignments.find(event => `event:${event.key}` === target);
   const customTask = customTasks.find(name => `custom:${name}` === target);
@@ -1924,7 +2218,12 @@ export function StudyPage() {
   const activeTitle = preset === "task" ? taskTitle
     : category === "subject" ? subjectName || t("개인 학습")
     : [subjectName, category === "review" ? t("복습") : category === "exam" ? t("시험") : "", activityName].filter(Boolean).join(", ");
-  const canStart = preset === "task" ? Boolean(taskTitle) : category === "subject" || Boolean(activityName);
+  useEffect(() => {
+    if (subject.startsWith("course:") && !canvasCourse) selectSubject("");
+    if (target.startsWith("event:") && !canvasTask) setTarget("");
+  }, [subject, target, canvasCourse, canvasTask]);
+  const canStart = preset === "task" ? Boolean(taskTitle)
+    : (!subject || Boolean(subjectName)) && (category === "subject" || Boolean(activityName));
   async function startFocus() {
     if (!state || !editingActivity || !canStart || starting) return;
     setStarting(true);
@@ -1993,6 +2292,14 @@ export function StudyPage() {
               </option>)}
             </select>
           </div>
+          <div className="goal-quick" role="group" aria-label={t("목표 시간")}>
+            {([["minutes", 30], ["hours", 1], ["hours", 2], ["hours", 4]] as const).map(([unit, amount]) =>
+              <button key={unit + amount} type="button" disabled={savingGoal}
+                aria-pressed={draftSeconds === goalFactors[unit] * amount}
+                onClick={() => { setGoalUnit(unit); setGoalDraft(String(amount)); }}>
+                {goalUnitFormat(unit).format(amount)}
+              </button>)}
+          </div>
           <div className="focus-goal-footer">
             {goalStatus?.goal && <small>{t("오늘 무료 변경 {0}회 남음", [goalStatus.free])}</small>}
             <button type="submit" className="primary" disabled={!goalStatus || !validGoal || savingGoal || (goalStatus.goal !== null && draftAmount === goal.amount && goalUnit === goal.unit)}>
@@ -2030,7 +2337,7 @@ export function StudyPage() {
             )}
             {editingActivity && preset === "task" && <div className="focus-subject">
               <label>{t("과제")}
-                <select value={target} onChange={event => setTarget(event.target.value)} aria-label={t("과제 선택")}>
+                <select value={taskTitle ? target : ""} onChange={event => setTarget(event.target.value)} aria-label={t("과제 선택")}>
                   <option value="">{t(assignments.length || customTasks.length ? "과제 선택" : "미완료 과제 없음")}</option>
                   {assignments.length > 0 && <optgroup label="Canvas">
                     {assignments.map(event => <option key={event.key} value={`event:${event.key}`}>{[event.course_name, event.title].filter(Boolean).join(" / ")}</option>)}
@@ -2045,8 +2352,9 @@ export function StudyPage() {
             {editingActivity && preset !== "task" && <div className="focus-activity">
               <div className="focus-subject">
                 <label>{t("과목")}
-                  <select aria-label={t("과목 선택")} value={subject} onChange={event => selectSubject(event.target.value)}>
+                  <select aria-label={t("과목 선택")} value={subjectName ? subject : ""} onChange={event => selectSubject(event.target.value)}>
                     <option value="">{t("과목 선택")}</option>
+                    {planSubject && <option value={subject}>{planSubject}</option>}
                     {data.courses.length > 0 && <optgroup label="Canvas">
                       {data.courses.map(course => <option value={`course:${course.id}`} key={course.id}>{course.name}</option>)}
                     </optgroup>}
@@ -2113,9 +2421,10 @@ export function StudyPage() {
           <section className="glass focus-achievements focus-weekly">
             <div className="focus-weekly-heading">
               <h2><Target size={17} aria-hidden="true" />{t("주간 목표")}</h2>
-              <strong>{t("{0}일", [studyDays])} / 7</strong>
+              {!weekStatus && <strong>{t("{0}일", [studyDays])} / 7</strong>}
             </div>
             {weekNavigation}
+            {weekStatus ?? <>
             <StudyProgress label={t("하루 10분 집중 기준")} value={studyDays} target={7}
               remaining={studyDays >= 7 ? t("달성") : t("{0}까지 {1}일 남음", [t("주간 목표"), 7 - studyDays])} />
             <ol className="focus-weekly-days">
@@ -2125,6 +2434,7 @@ export function StudyPage() {
                 {seconds >= 600 && <Check size={15} aria-label={t("달성")} />}
               </li>)}
             </ol>
+            </>}
           </section>
           {achievements && <section className="glass focus-achievements">
             <h2><Trophy size={17} aria-hidden="true" />{t("나의 성취")}</h2>
@@ -2140,7 +2450,9 @@ export function StudyPage() {
         <section className="glass focus-history focus-week-history"><FocusHistoryList /></section>
 
         <section className="study-metrics-section">
-          <header className="study-metrics-heading">{weekNavigation}</header>
+          <header className="study-metrics-heading">{weekNavigation}
+            {onInsights && <button type="button" onClick={onInsights}><CalendarDays size={16}/>{t("학습 통계")}</button>}
+          </header>
         <div className="study-metrics">
           {[
             ["영상 수강", metrics.videos],
@@ -2167,7 +2479,7 @@ export function StudyPage() {
           </article>
           <article className="glass">
             <span>{t("주간 집중 시간")}</span>
-            <strong><ChangedNumber value={goalTime(weekSeconds)} /></strong>
+            {weekStatus ?? <strong><ChangedNumber value={goalTime(weekSeconds)} /></strong>}
           </article>
         </div>
         </section>

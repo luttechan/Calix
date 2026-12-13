@@ -7,6 +7,7 @@ import "./typography.css";
 import "./interface.css";
 import "./select.css";
 import "./checklist.css";
+import "./shortcuts.css";
 import { restoreMotionPreference } from "./motion";
 
 restoreMotionPreference();

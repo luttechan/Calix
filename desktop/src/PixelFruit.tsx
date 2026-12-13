@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { fruitFace, paintPixelFruit } from "./pixelFruitArt";
-import { atlasStyle, illustratedPet, paintStudyPet } from "./transcendencePreview";
+import { paintStudyPet } from "./transcendencePreview";
 
 const gearSlots = ["weapon", "trinket"] as const;
 export type FruitGear = Partial<Record<typeof gearSlots[number], { art: ReactNode; grip: "diagonal" | "center" | "side" }>>;
@@ -23,27 +23,6 @@ function setGrip(layer: HTMLElement, pixels: Uint8ClampedArray, slot: typeof gea
   }
 }
 
-const tearPlacements = [
-  [55, 60, 9, "#96b0e0"], [50, 45, 6, "#99e1ff"], [49, 57, 7, "#497b98"],
-  [57, 48, 8, "#5bbbf1"], [46, 51, 9, "#f4c2a6"], [55, 59, 7, "#f2b36d"],
-  [51, 46, 7, "#e2cefc"], [46, 46, 8, "#1d152f"], [49, 65, 9, "#f0ce9f"],
-  [45, 48, 9, "#243d73"],
-] as const;
-
-function TranscendentTears({ tier }: { tier: number }) {
-  const [x, y, spread, surface] = tearPlacements[tier - 20];
-  return <svg className="transcendent-tears" viewBox="0 0 100 100" aria-hidden="true" shapeRendering="crispEdges">
-    <rect x={x - spread - 4} y={y - 4} width={spread * 2 + 8} height="9" rx="2" fill={surface} />
-    <path d={`M${x - spread - 3} ${y}h3v-2h3v2h-3v2h-3z M${x + spread - 3} ${y - 2}h3v2h3v2h-3v-2h-3z`} fill="#231933" />
-    <path d={`M${x - 2} ${y + 4}h4v1h2v4h-8v-4h2z`} fill="#361e37" />
-    <path d={`M${x - 2} ${y + 7}h4v2h-4z`} fill="#eb8797" />
-    {[x - spread - 3, x + spread + 1].map(left => <g key={left} className="transcendent-tear">
-      <path d={`M${left} ${y + 3}h3v9h-3z M${left - 1} ${y + 15}h3v4h-3z`} fill="#a6def8" />
-      <path d={`M${left} ${y + 3}h1v7h-1z`} fill="#f0fcff" />
-    </g>)}
-  </svg>;
-}
-
 export function PixelFruit({ tier, grape, name, fire, reaction, onStretch, scene = false, perched = false, gear, crying = false }: {
   tier: number; grape: boolean; name: string; fire: boolean; reaction?: number; onStretch?: () => void; scene?: boolean; perched?: boolean;
   gear?: FruitGear;
@@ -54,7 +33,6 @@ export function PixelFruit({ tier, grape, name, fire, reaction, onStretch, scene
   const hasWeapon = Boolean(gear?.weapon);
   const hasTrinket = Boolean(gear?.trinket);
   const equipped = hasWeapon || hasTrinket;
-  const transcendence = scene ? undefined : illustratedPet(tier);
   const drag = useRef<{ pointer: number; start: number; side: number; pulled: boolean } | null>(null);
   const previousReaction = useRef(reaction);
   const [pull, setPull] = useState(0);
@@ -120,17 +98,14 @@ export function PixelFruit({ tier, grape, name, fire, reaction, onStretch, scene
     } : undefined, crying);
   }, [tier, grape, fire, scene, angry, perched, hasWeapon, hasTrinket, crying]);
   const stretch = pull ? { transform: `scaleX(${1 + pull})` } : undefined;
-  const figure = transcendence
-    ? <span className="focus-pixel-fruit focus-transcendent-fruit" style={atlasStyle(transcendence.character)} role="img" aria-label={name}>
-      {crying && <TranscendentTears tier={tier} />}
-    </span>
-    : <canvas ref={canvas} width={40} height={32} className="focus-pixel-fruit" role="img" aria-label={name}
+  const figure = <canvas ref={canvas} width={40} height={32} className="focus-pixel-fruit" role="img" aria-label={name}
     data-angry={angry || undefined} data-stretchable={stretchable || undefined} data-pulling={pull > 0 || undefined}
     style={equipped ? undefined : stretch}
     onPointerDown={startPull} onPointerMove={movePull} onPointerUp={releasePull}
     onPointerCancel={releasePull} onLostPointerCapture={releasePull} />;
   if (!equipped) return figure;
-  return <span className="fruit-equipped-sprite" ref={equippedSprite} style={stretch} data-transcendent={Boolean(transcendence) || undefined}>
+  return <span className="fruit-equipped-sprite" ref={equippedSprite}
+    style={stretch}>
     {figure}
     {gearSlots.map(slot => {
       const item = gear?.[slot];

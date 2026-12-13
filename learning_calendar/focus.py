@@ -7,6 +7,7 @@ from secrets import randbelow
 from datetime import date, datetime, timedelta, time as day_time
 from .models import KST
 from .orchard_space import earned_space_title
+from .route_finale import BIG_BANG_STAGE, RETURN_SIGNAL_STAGE, STAGES as FINAL_ROUTE_STAGES
 from .assistant_home import read_home, room_growth
 from .focus_progression import (
     PRACTICE_KEY, ROOM_BONUS_KEY, hyper_trials, longest_hyper_weeks, parse_practice_anchor,
@@ -155,9 +156,9 @@ class FocusClock:
         self.key = ""
         self.day = ""
         self.credited = {}
-        self.rest_microseconds = {}
+        self.rest_microseconds = 0
+        self.focus_remainder = 0
         self.rest_alert_minutes = read_rest_alert(store())
-        self.rest_alert_due = None
         self.reset_rest_alert()
         self.activity = ""
         self.review = False
@@ -181,7 +182,8 @@ class FocusClock:
         return self.running or self.napping
 
     def reset_rest_alert(self):
-        self.rest_alert_elapsed = 0.0
+        self.rest_alert_due = None
+        self.rest_alert_us = 0
         self.rest_alert_fired = False
 
     def take_rest_alert(self):
@@ -202,9 +204,10 @@ class FocusClock:
                 self.resume_focus_after_nap = False
                 self.reset_rest_alert()
             else:
+                previous = self.nap_elapsed
                 self.nap_elapsed += delta
                 end = datetime.now(KST)
-                self.record_rest(end - timedelta(seconds=delta), end)
+                self.record_rest(end - self._elapsed_delta(previous, self.nap_elapsed), end)
             return False
         if self.running:
             locked = self.session_locked()
@@ -235,7 +238,7 @@ class FocusClock:
             if self.mode != "free" and self.elapsed >= limit:
                 self.running = False
             # If the timer expired between polls, credit the beginning of the tick.
-            end = start + timedelta(seconds=self.elapsed - previous)
+            end = start + self._elapsed_delta(previous, self.elapsed)
             if self.phase == "break":
                 self.record_rest(start, end)
             elif self.phase == "focus" and self.key and start < end:
@@ -243,11 +246,13 @@ class FocusClock:
                 with store.db:
                     for day, microseconds in split_clock_interval(start, end):
                         before = self.credited.get(day, 0)
-                        credited = before + microseconds
-                        self.credited[day] = credited
-                        seconds = credited // MICROSECONDS_PER_SECOND
-                        if seconds == before // MICROSECONDS_PER_SECOND:
+                        # Carry sub-second time across midnight. Credit a whole
+                        # second to the day on which it completes.
+                        whole, self.focus_remainder = divmod(self.focus_remainder + microseconds, MICROSECONDS_PER_SECOND)
+                        if not whole:
                             continue
+                        seconds = before + whole
+                        self.credited[day] = seconds
                         store.db.execute(
                             "INSERT INTO focus_sessions VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET seconds=excluded.seconds",
                             (self.key + day, day, seconds),
@@ -259,16 +264,20 @@ class FocusClock:
             return count_suspension
         return False
 
+    @staticmethod
+    def _elapsed_delta(before, after):
+        # Round cumulative timestamps once, so fractions lost at one poll
+        # are recovered on the next, including the last tick of a Pomodoro.
+        return timedelta(seconds=after) - timedelta(seconds=before)
+
     def record_rest(self, start, end):
-        self.rest_alert_elapsed += (end - start).total_seconds()
+        self.rest_alert_us += (end - start) // MICROSECOND
         minutes = self.rest_alert_minutes
-        if minutes and not self.rest_alert_fired and self.rest_alert_elapsed >= minutes * 60:
+        if minutes and not self.rest_alert_fired and self.rest_alert_us >= minutes * 60 * MICROSECONDS_PER_SECOND:
             self.rest_alert_fired = True
             self.rest_alert_due = minutes
         for day, microseconds in split_clock_interval(start, end):
-            accrued = self.rest_microseconds.get(day, 0) + microseconds
-            whole, remainder = divmod(accrued, MICROSECONDS_PER_SECOND)
-            self.rest_microseconds = {day: remainder}
+            whole, self.rest_microseconds = divmod(self.rest_microseconds + microseconds, MICROSECONDS_PER_SECOND)
             if whole:
                 store = self.store()
                 with store.db:
@@ -438,6 +447,7 @@ class FocusClock:
             self.elapsed = self.nap_elapsed = 0
             self.key = ""
             self.credited = {}
+            self.focus_remainder = 0
         elif action == "pause":
             self.running = False
             self.reset_rest_alert()
@@ -576,6 +586,15 @@ class FocusClock:
             "hyper_days": days, "best_day_seconds": max(seconds_by_day, default=0),
             "hyper_trials": hyper_trials(weeks, days if test_days is None else test_days),
         }
+        route_done = read_home(self.store())["route_done"]
+        if route_done == len(FINAL_ROUTE_STAGES):
+            result["route_omnium"] = True
+        elif route_done > BIG_BANG_STAGE:
+            result["orchard_after_bang"] = (
+                "new-world" if route_done >= RETURN_SIGNAL_STAGE
+                else "first-light" if route_done > BIG_BANG_STAGE + 1
+                else "archive"
+            )
         reached_at = self.store().get_meta("focus_oath_baseline_seconds")
         reached_calix = reached_at.isascii() and reached_at.isdecimal() and len(reached_at) <= 18
         preview_hours = self.test_oath_hours()
@@ -599,24 +618,37 @@ class FocusClock:
                 result[f"{kind}_days"] = days
         return result
 
-    def history_page(self, page):
+    def history_page(self, page, query=""):
         if type(page) is not int or page < 1:
             raise ValueError("올바른 학습 기록 페이지를 선택하세요.")
+        if not isinstance(query, str) or len(query) > 160:
+            raise ValueError("검색어를 확인하세요.")
         self.tick()
         db = self.store().db
-        grouped = """
+        # Apply the same literal filter to the totals and the page, before pagination.
+        terms = query.split()
+        filters = []
+        params = []
+        for term in terms:
+            filters.append("""AND (instr(lower(replace(COALESCE(a.title, ''), ' ', '')), lower(?))
+                                 OR instr(f.day, ?))""")
+            params.extend((term, term.replace(".", "-").replace("/", "-")))
+        grouped = f"""
             SELECT f.day, COALESCE(a.title, '') AS title, SUM(f.seconds) AS seconds
             FROM focus_sessions f LEFT JOIN focus_activities a ON a.id = f.id
-            WHERE f.seconds > 0
+            WHERE f.seconds > 0 {' '.join(filters)}
             GROUP BY f.day, COALESCE(a.title, '')
         """
-        count = db.execute(f"SELECT COUNT(*) FROM ({grouped})").fetchone()[0]
+        count, seconds = db.execute(
+            f"SELECT COUNT(*), COALESCE(SUM(seconds), 0) FROM ({grouped})", params
+        ).fetchone()
         size = 20
         pages = max(1, (count + size - 1) // size)
         page = min(page, pages)
         rows = db.execute(f"{grouped} ORDER BY day DESC, seconds DESC, title LIMIT ? OFFSET ?",
-                          (size, (page - 1) * size))
-        return {"page": page, "pages": pages, "rows": [dict(row) for row in rows]}
+                          (*params, size, (page - 1) * size))
+        return {"page": page, "pages": pages, "rows": [dict(row) for row in rows],
+                "count": count, "totalSeconds": seconds}
 
     def test_days_override(self, kind):
         raw = self.store().get_meta(f"focus_test_{kind}_days")
@@ -805,7 +837,8 @@ class FocusClock:
         practice = practice_progress(focus_days, anchor, today)
         home_bonus = self.saved_growth(ROOM_BONUS_KEY)
         growth_hundredths += practice["earned"] * 100 + home_bonus
-        room_percent = room_growth(read_home(store))["percent"]
+        home = read_home(store)
+        room_percent = room_growth(home)["percent"]
         if earned_tier >= CALIX_STAGE and not store.get_meta("focus_oath_baseline_seconds"):
             focus_seconds = store.db.execute("SELECT COALESCE(SUM(seconds), 0) FROM focus_sessions").fetchone()[0]
             store.set_meta("focus_oath_baseline_seconds", str(focus_seconds))
@@ -839,7 +872,9 @@ class FocusClock:
                     growthMax=FRUIT_TIERS[-1],
                     practice=practice, roomGrowthPercent=room_percent, roomGrowthEarned=home_bonus / 100,
                     foodGrowth=(FEED_GROWTH + FEED_GROWTH * room_percent // 100) / 100,
-                    spaceTitle=earned_space_title(earned_tier + 1, growth),
+                    spaceTitle=({"name": "귀환자", "chapter": 6} if home["route_done"] == len(FINAL_ROUTE_STAGES) else
+                                {"name": "첫 빛을 본 자", "chapter": 5} if home["world_end"]
+                                else earned_space_title(earned_tier + 1, growth)),
                     paidBalance=paid_balance,
                     stress=stress, stress_limit=CHEEK_STRESS_LIMIT, growth_penalty=penalty / 100,
                     watered_today=store.get_meta("focus_watered_day") == day,

@@ -452,3 +452,36 @@ def test_maintenance_rejects_requests_during_sync(developer_service):
         "active operation" in next(row for row in output if row.get("id") == 1)["error"]
     )
     assert instance.maintenance is None
+
+
+def test_medication_timer_waits_for_unlock_then_delivers_once(service, monkeypatch):
+    from datetime import datetime
+    from learning_calendar import medication_reminders, planner
+    from learning_calendar.models import KST
+
+    instance, output = service
+    api = instance.handle.__func__.__globals__["api"]
+    api.settings.update(onboarding_complete=True, reminders={"enabled": True, "sound": False})
+
+    class FixedTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2028, 2, 29, 13, 50, 30, tzinfo=KST).astimezone(tz)
+
+    monkeypatch.setattr(planner, "datetime", FixedTime)
+    monkeypatch.setattr(medication_reminders, "datetime", FixedTime)
+    rev = api.dispatch("planner.read", {})["rev"]
+    change = api.dispatch("planner.save", dict(kind="medicine", rev=rev, item={
+        "name": "private medication", "start": "2028-02-29", "times": ["13:50"],
+    }))
+    instance.reminders_ready = True
+    monkeypatch.setattr(api.security, "state", lambda: {"locked": True})
+    instance.check_reminders()
+    assert not any(row.get("event") == "reminder" for row in output)
+    monkeypatch.setattr(api.security, "state", lambda: {"locked": False})
+    instance.check_reminders()
+    instance.check_reminders()
+    sent = [row["payload"] for row in output if row.get("event") == "reminder"]
+    assert len(sent) == 1 and sent[0]["sound"] == ""
+    assert sent[0]["events"][0]["key"] == f"calix:medicine:2028-02-29:{change['changed']}:13:50"
+    assert "private medication" not in str(sent)

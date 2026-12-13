@@ -1,6 +1,7 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { BookOpen, Building2, Compass, House, LockKeyhole, Mountain, Sprout, Umbrella, Waves } from "lucide-react";
 import { t } from "./i18n";
+import { landscapeSource } from "./FocusScenery";
 import regionArt from "./assets/orchard-home-regions.webp";
 export { regionArt };
 
@@ -21,10 +22,17 @@ export const homeRegions = {
 export type HomeRegion = keyof typeof homeRegions;
 const regionIds = Object.keys(homeRegions) as HomeRegion[];
 
-export function RegionPicture({ region }: { region: HomeRegion }) {
+export function RegionPicture({ region, full = false }: { region: HomeRegion; full?: boolean }) {
+  if(full)return <span className="home-region-art" aria-hidden="true" style={{
+    backgroundImage: "url(" + landscapeSource(region) + ")",
+    backgroundSize: region === "orchard" ? "200% 200%" : "cover",
+    backgroundPosition: region === "orchard" ? "0 0" : "50% 50%",
+  }}/>;
   const cell = regionIds.indexOf(region);
   return <span className="home-region-art" aria-hidden="true" style={{
     backgroundImage: "url(" + regionArt + ")",
+    // The first atlas cell contains four miniature views. Only its upper left is the orchard.
+    backgroundSize: region === "orchard" ? "600% 402%" : undefined,
     backgroundPosition: (cell % 3) * 50 + "% " + Math.floor(cell / 3) * 100 + "%",
   }} />;
 }
@@ -45,11 +53,11 @@ export function MapLocation({ picture, name, subtitle, current, details, disable
   </article>;
 }
 
-export function HomeMap({ current, resident = true, regions, level, spaceReady, inactive, details, onMove }: {
-  current: HomeRegion; resident?: boolean; regions: Record<HomeRegion, number>; level: number; spaceReady: boolean; inactive: boolean;
+export function HomeMap({ initial, current, resident = true, regions, level, spaceReady, inactive, details, onMove }: {
+  initial?: HomeRegion; current: HomeRegion; resident?: boolean; regions: Record<HomeRegion, number>; level: number; spaceReady: boolean; inactive: boolean;
   details: (region: HomeRegion) => ReactNode; onMove: (region: HomeRegion) => void;
 }) {
-  const [preview, setPreview] = useState<HomeRegion>();
+  const [preview, setPreview] = useState<HomeRegion | undefined>(initial);
   const region = preview ?? current;
   const locked = level < regions[region];
   return <section className="home-map-section" aria-label={t("지도")}>

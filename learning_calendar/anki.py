@@ -73,7 +73,7 @@ def _read_stats(deck_names, default_deck):
     return stats
 
 
-def read_review():
+def read_review(*, forecast=False):
     names = _request("deckNamesAndIds")
     if not isinstance(names, dict) or any(
         not isinstance(name, str)
@@ -87,6 +87,8 @@ def read_review():
         raise ValueError(INVALID_RESPONSE)
     totals = dict.fromkeys(COUNTS, 0)
     if not names:
+        if forecast:
+            return {"decks": [], "totals": totals, "forecast": _summary({})}
         return {"decks": [], "totals": totals}
 
     # AnkiConnect resolves names internally. Only send names from its current deck list.
@@ -114,4 +116,85 @@ def read_review():
         if not any("::".join(parts[:i]) in reported_names for i in range(1, len(parts))):
             for key in totals:
                 totals[key] += row[key]
-    return {"decks": decks, "totals": totals}
+    result = {"decks": decks, "totals": totals}
+    if forecast:
+        try:
+            result["forecast"], by_deck = _forecast(names)
+        except ValueError as error:
+            # Preserve the scheduler counts on older add-ons or a changing collection.
+            result["forecastError"] = str(error)
+        else:
+            indexed = {row["id"]: row for row in decks}
+            for name, deck_id in sorted(names.items(), key=lambda item: item[0].casefold()):
+                if deck_id not in indexed and by_deck[deck_id]["ifSkipped"]:
+                    decks.append({"id": deck_id, "name": name, **dict.fromkeys(COUNTS, 0)})
+            for row in decks:
+                row["forecast"] = by_deck[row["id"]]
+            decks.sort(key=lambda row: row["name"].casefold())
+    return result
+
+
+# Do not infer the backlog from getDeckStats: those counts respect daily
+# scheduling limits. Search Anki's own day boundaries, independent of the PC
+# clock. Retrieve only opaque ids and their decks, never card text or notes.
+_DUE = {"overdue": "<=-1", "today": "=0", "tomorrow": "=1"}
+
+
+def _summary(counts):
+    overdue = counts.get("overdue", 0)
+    today = counts.get("today", 0)
+    tomorrow = counts.get("tomorrow", 0)
+    return dict(overdue=overdue, today=today, pending=overdue + today, tomorrow=tomorrow,
+                ifSkipped=overdue + today + tomorrow)
+
+
+def _valid_ids(values):
+    if not isinstance(values, list) or any(type(n) is not int or not 0 < n < 2 ** 53 for n in values):
+        raise ValueError(INVALID_RESPONSE)
+    return values
+
+
+def _forecast(names):
+    from collections import Counter
+
+    actions = [
+        {"action": "findCards", "version": 6,
+         "params": {"query": "is:review -is:learn -is:buried -is:suspended prop:due" + condition}}
+        for condition in _DUE.values()
+    ]
+    groups = _request("multi", {"actions": actions})
+    if not isinstance(groups, list) or len(groups) != len(_DUE):
+        raise ValueError(INVALID_RESPONSE)
+    cards = {}
+    for key, response in zip(_DUE, groups):
+        # Older legacy multi implementations may return the bare result.
+        values = _result(response) if isinstance(response, dict) else response
+        for ident in _valid_ids(values):
+            if ident in cards:
+                raise ValueError(INVALID_RESPONSE)
+            cards[ident] = key
+    identifiers = list(cards)
+    counts = {deck_id: Counter() for deck_id in names.values()}
+    for offset in range(0, len(identifiers), 1000):
+        chunk = identifiers[offset:offset + 1000]
+        decks = _request("getDecks", {"cards": chunk})
+        if not isinstance(decks, dict):
+            raise ValueError(INVALID_RESPONSE)
+        remaining = set(chunk)
+        for name, values in decks.items():
+            if name not in names:
+                raise ValueError(INVALID_RESPONSE)
+            direct = Counter()
+            for ident in _valid_ids(values):
+                if ident not in remaining:
+                    raise ValueError(INVALID_RESPONSE)
+                remaining.remove(ident)
+                direct[cards[ident]] += 1
+            # Aggregate child counts only here. The global total counts ids once.
+            while name:
+                if name in names:
+                    counts[names[name]].update(direct)
+                name = name.rpartition("::")[0]
+        if remaining:
+            raise ValueError(INVALID_RESPONSE)
+    return _summary(Counter(cards.values())), {did: _summary(row) for did, row in counts.items()}

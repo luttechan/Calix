@@ -224,8 +224,8 @@ def test_box_draws_are_unique_and_include_only_eligible_items(orchard, monkeypat
     empty = home.visit(orchard, "clone", 1, 0, "open")
     assert empty["new"] is None
     assert (empty["boxes"], empty["points_earned"], home.chest_points(orchard)) == (499 - len(available), 1, 1)
-    assert len(home.CATALOG) == len(home.BY_ID) == 780
-    assert len({item["name"] for item in home.CATALOG}) == 780
+    assert len(home.CATALOG) == len(home.BY_ID) == 804
+    assert len({item["name"] for item in home.CATALOG}) == 804
     assert {item["furniture"] for item in home.ROOM_FURNITURE} == set(range(50))
     assert {item["slot"] for item in home.ROOM_FURNITURE} == set(home.DECOR_SLOTS)
     new_regions = Counter(item["target"] for item in home.ROOM_FURNITURE + home.ROOM_COLLECTIONS if item["condition"] == "region")
@@ -419,3 +419,281 @@ def test_early_home_metadata_migrates_without_losing_decor(orchard):
     renamed = home.visit(orchard, "gana", 1, 0, "name", "밤의 정원")
     assert (renamed["name"], renamed["rename_tickets"], renamed["lighting"]) == ("밤의 정원", 0, "night")
     assert home.read_home(orchard)["rooms"]["gana"] == {"lighting": "night"}
+def test_world_end_requires_both_milestones_and_preserves_first_sky(orchard, tmp_path):
+    old = home.read_home(orchard)
+    del old["world_end"]
+    orchard.set_meta(home.KEY, dumps(old))
+    for level, growth in [(29, 59500), (30, 59499)]:
+        with pytest.raises(ValueError):
+            home.visit(orchard, "clone", level, 0, "world_end", growth=growth)
+    state = home.visit(orchard, "clone", 30, 0, growth=59500)["space"]
+    assert state["worldEndAvailable"] and not state["worldEndCompleted"]
+    assert sum(len(c["destinations"]) for c in state["chapters"]) == 30
+    with pytest.raises(ValueError):
+        home.orchard_background(orchard, 30, 59500, change=True, item="first-sky")
+    # An existing first-light reward migrates past the two red stages.
+    with pytest.raises(ValueError):
+        home.visit(orchard, "clone", 30, 0, "world_end", growth=59500)
+    old.pop("route_version", None)
+    old.pop("route_done", None)
+    old.pop("return_stops", None)
+    old["world_end"] = True
+    orchard.set_meta(home.KEY, dumps(old))
+    assert home.visit(orchard, "clone", 30, 0)["space"]["finalRoute"]["done"] == 4
+    completed = home.read_home(orchard)
+    home.visit(orchard, "gana", 30, 0, "world_end", growth=59500)
+    assert home.read_home(orchard) == completed
+    home.orchard_background(orchard, 30, 59500, change=True, item="first-sky")
+    backup = tmp_path / "end.calix"
+    write_backup(backup, orchard, tmp_path)
+    orchard.set_meta(home.KEY, dumps(old))
+    restore_backup(read_backup(backup), orchard, tmp_path)
+    assert home.orchard_background(orchard, 1, 0)["active"]["id"] == "first-sky"
+    assert home.visit(orchard, "clone", 1, 0)["space"]["worldEndCompleted"]
+
+
+
+def test_final_route_has_two_detours_and_an_attainable_offline_path(orchard):
+    from datetime import date, timedelta
+
+    # No campus account, term history, rare drops, second assistant or long daily sessions.
+    start = date(2025, 1, 1)
+    def add_day(n, rest=0):
+        day = (start + timedelta(days=n)).isoformat()
+        with orchard.db:
+            orchard.db.execute("INSERT INTO focus_sessions VALUES(?,?,?)", (str(n), day, 3600))
+            orchard.db.execute("INSERT INTO focus_activities VALUES(?,?,1)", (str(n), str(n % 8)))
+            orchard.db.execute("INSERT INTO focus_petting VALUES(?,1)", (day,))
+            if rest:
+                orchard.db.execute("INSERT INTO focus_rest VALUES(?,?)", (day, rest))
+
+    def legs(days):
+        return home.visit(orchard, "clone", 30, days, growth=59500)["space"]["finalRoute"]["legs"]
+
+    record = home.read_home(orchard)
+    plain = [key for key, item in home.BY_ID.items() if item["condition"] in ("fruit", "start", "days")]
+    record["owned"] = list(dict.fromkeys(["postcard", "ribbon-lamp", "cocoa-stove", "peach-rug"] + plain))[:185]
+    assert len(record["owned"]) == 185
+    record["rooms"]["clone"] = dict(zip(("wall", "desk", "floor", "rug"), record["owned"][:4]))
+    orchard.set_meta(home.KEY, dumps(record))
+    with orchard.db:
+        for n in range(250):
+            add_day(n, 60 if n < 23 else 59)
+    before = legs(250)
+    assert [leg["ready"] for leg in before] == [True] * 6 + [False, True]
+    assert next(g["value"] for g in before[6]["goals"] if g["key"] == "balanced") == 23
+    # Two five-minute sessions on one day count once. Rest alone cannot count.
+    with orchard.db:
+        orchard.db.execute("INSERT INTO focus_rest VALUES('2025-12-30',60)")
+        orchard.db.execute("INSERT INTO focus_rest VALUES('2025-12-31',60)")
+        orchard.db.execute("INSERT INTO focus_sessions VALUES('a','2025-12-31',300)")
+    assert not legs(250)[6]["ready"]
+    with orchard.db:
+        orchard.db.execute("INSERT INTO focus_sessions VALUES('b','2025-12-31',300)")
+    assert all(leg["ready"] for leg in legs(251))
+
+
+@pytest.mark.parametrize("missing", ["lock", "key"])
+def test_seed_relics_block_return_independently_and_survive_restart(orchard, missing):
+    from datetime import date, timedelta
+    from learning_calendar.orchard_space import SPACE_DESTINATIONS
+    record = home.read_home(orchard)
+    record.pop("route_relics", None)  # pre-upgrade house
+    record.update(route_done=6, world_end=True, owned=list(home.BY_ID)[:200])
+    orchard.set_meta(home.KEY, dumps(record))
+    def visit(action="read"):
+        return home.visit(orchard, "clone", 30, 150, action,
+                          {"stage": 6, "stops": list(SPACE_DESTINATIONS)[:3]},
+                          growth=59500)["space"]["finalRoute"]
+
+    with orchard.db:
+        for n in range(150):
+            day = (date(2025, 1, 1) + timedelta(days=n)).isoformat()
+            orchard.db.execute("INSERT INTO focus_sessions VALUES(?,?,?)", (str(n), day, 7200))
+            orchard.db.execute("INSERT INTO focus_activities VALUES(?,?,?)",
+                               (str(n), str(n % 8), int(n < 90 - (missing == "key"))))
+            if n < 120 - (missing == "lock"):
+                orchard.db.execute("INSERT INTO focus_petting VALUES(?,1)", (day,))
+            orchard.db.execute("INSERT INTO focus_rest VALUES(?,60)", (day,))
+    route = visit()
+    gate = route["legs"][6]
+    assert sum(g["value"] >= g["target"] for g in gate["goals"]) >= 5
+    assert not gate["ready"]
+    assert [r["id"] for r in route["relics"] if not r["owned"]] == [missing]
+    with pytest.raises(ValueError):
+        visit("world_end")
+    with orchard.db:
+        orchard.db.execute("INSERT INTO focus_petting VALUES('2025-12-31',1)")
+        orchard.db.execute("INSERT INTO focus_sessions VALUES('extra','2025-12-31',?)",
+                           ((1800 if missing == "lock" else 2700) - 1,))
+        orchard.db.execute("INSERT INTO focus_activities VALUES('extra','review',1)")
+    assert not visit()["legs"][6]["ready"]
+    with orchard.db:
+        orchard.db.execute("INSERT INTO focus_sessions VALUES('second','2025-12-31',1)")
+    assert visit()["legs"][6]["ready"]
+    with orchard.db:
+        orchard.db.execute("DELETE FROM focus_sessions WHERE id='second'")
+    assert home.read_home(orchard)["route_relics"] == ["lock", "key"]
+    assert visit("world_end")["done"] == 7
+    assert visit("world_end")["done"] == 7
+    assert home.read_home(orchard)["owned"] == record["owned"]
+
+
+def test_return_notebook_uses_only_real_days_and_sums_split_sessions(orchard):
+    from learning_calendar.route_finale import _notebook_days
+    assert _notebook_days(orchard) == []
+    with orchard.db:
+        orchard.db.execute("INSERT INTO focus_sessions VALUES('a','2026-01-03',42)")
+        orchard.db.execute("INSERT INTO focus_sessions VALUES('b','2026-01-03',33)")
+        orchard.db.execute("INSERT INTO focus_sessions VALUES('c','2026-01-02',0)")
+    assert _notebook_days(orchard) == [{"day": "2026-01-03", "seconds": 75}]
+    with orchard.db:
+        orchard.db.execute("INSERT INTO focus_sessions VALUES('d','2026-01-04',3600)")
+        orchard.db.execute("INSERT INTO focus_sessions VALUES('e','2026-01-05',21)")
+        orchard.db.execute("INSERT INTO focus_sessions VALUES('f','2026-01-06',1800)")
+    assert _notebook_days(orchard) == [
+        {"day": "2026-01-03", "seconds": 75},
+        {"day": "2026-01-04", "seconds": 3600},
+        {"day": "2026-01-05", "seconds": 21},
+    ]
+
+
+def test_final_route_nothingness_needs_variety(orchard):
+    from datetime import date, timedelta
+    with orchard.db:
+        for n in range(135):
+            day = (date(2025, 1, 1) + timedelta(days=n)).isoformat()
+            orchard.db.execute("INSERT INTO focus_sessions VALUES(?,?,?)", (str(n), day, 7200))
+            orchard.db.execute("INSERT INTO focus_activities VALUES(?,?,0)", (str(n), str(n % 5)))
+            orchard.db.execute("INSERT INTO focus_petting VALUES(?,1)", (day,))
+            if n < 11:
+                orchard.db.execute("INSERT INTO focus_rest VALUES(?,60)", (day,))
+    def entry():
+        route = home.visit(orchard, "clone", 30, 135, growth=59500)["space"]["finalRoute"]
+        return [leg["ready"] for leg in route["legs"][:3]]
+    assert entry() == [True, True, False]
+    with orchard.db:
+        orchard.db.execute("INSERT INTO focus_rest VALUES('2025-01-12',60)")
+    assert entry() == [True, True, True]
+
+
+def test_eight_final_stages_in_order_and_return_reward(orchard, tmp_path):
+    from datetime import date, timedelta
+    from learning_calendar.orchard_space import SPACE_DESTINATIONS
+
+    record = home.read_home(orchard)
+    record["owned"] = list(home.BY_ID)[:200]
+    orchard.set_meta(home.KEY, dumps(record))
+    with orchard.db:
+        for n in range(300):
+            day = (date(2025, 1, 1) + timedelta(days=n)).isoformat()
+            orchard.db.execute("INSERT INTO focus_sessions VALUES(?,?,?)", (f"{n:032x}", day, 7200))
+            orchard.db.execute("INSERT INTO focus_activities VALUES(?,?,1)", (f"{n:032x}", str(n % 8)))
+            orchard.db.execute("INSERT INTO focus_petting VALUES(?,1)", (day,))
+            orchard.db.execute("INSERT INTO focus_rest VALUES(?,60)", (day,))
+    def finish(stage, stops=None):
+        return home.visit(orchard, "clone", 30, 300, "world_end",
+                          {"stage": stage, "stops": stops}, growth=59500)["space"]["finalRoute"]
+    with pytest.raises(ValueError):
+        finish(1)
+    assert finish(0)["done"] == 1
+    assert finish(1)["done"] == 2
+    assert finish(2)["done"] == 3
+    assert finish(3)["done"] == 4
+    assert finish(4)["done"] == 5
+    assert finish(5)["done"] == 6
+    with pytest.raises(ValueError):
+        finish(6, ["bad"] * 3)
+    stops = list(SPACE_DESTINATIONS)[::10]
+    assert finish(6, stops)["stops"] == stops
+    assert finish(7)["done"] == finish(7)["done"] == 8
+    assert home.orchard_background(orchard,30,59500,change=True,item="returned-orchard")["active"]["name"]=="돌아온 과수원"
+    backup = tmp_path / "voyage.calix"
+    write_backup(backup, orchard, tmp_path)
+    orchard.set_meta(home.KEY, dumps(record))
+    restore_backup(read_backup(backup), orchard, tmp_path)
+    restored = home.visit(orchard, "gana", 1, 0)["space"]["finalRoute"]
+    assert all(item["owned"] for item in restored["relics"])
+    assert [item["seconds"] for item in restored["notebook"]] == [7200, 7200]
+    assert (restored["done"],restored["stops"],restored["totalMinutes"]) == (8,stops,36000)
+
+
+@pytest.mark.parametrize("version,old,new", [
+    (1,0,0),(1,1,1),(1,2,4),(1,3,7),(1,4,8),
+    (2,0,0),(2,1,1),(2,2,2),(2,3,4),(2,4,5),(2,5,6),(2,6,7),(2,7,8),
+])
+def test_final_route_migrates_each_legacy_checkpoint(orchard, version, old, new):
+    from learning_calendar.orchard_space import SPACE_DESTINATIONS
+
+    record = home.read_home(orchard)
+    record.pop("route_version")
+    if version == 2:
+        record["route_version"] = 2
+    stops = list(SPACE_DESTINATIONS)[:3] if new >= 7 else []
+    record.update(route_done=old, world_end=new >= 4, return_stops=stops)
+    if new == 8:
+        record["space_background"] = "returned-orchard"
+    orchard.set_meta(home.KEY, dumps(record))
+    migrated = home.read_home(orchard)
+    assert migrated["route_done"] == new
+    assert migrated["return_stops"] == stops
+    if new == 8:
+        assert home.orchard_background(orchard, 1, 0)["active"]["id"] == "returned-orchard"
+
+
+def test_each_available_tier_has_the_same_odds_in_single_and_bulk_draws(monkeypatch):
+    for mask in range(16):
+        groups = {key: [key] for i, key in enumerate(home.RARITY_CHANCES) if mask & (1 << i)}
+        weights = home._drop_weights(groups)
+        assert set(weights) == set(groups)
+        expected = {k: n for k, n in home.RARITY_CHANCES.items() if k in groups and k != "common"}
+        expected["common" if "common" in groups else None] = 100 - sum(expected.values())
+        single = Counter()
+        for roll in range(100):
+            monkeypatch.setattr(home, "randbelow", lambda n: roll if n == 100 else 0)
+            single[home._draw_item(groups)] += 1
+        assert single == expected
+        ceiling = sum(weights.values())
+        bulk = Counter({None: 100 - ceiling})
+        for roll in range(ceiling):
+            monkeypatch.setattr(home, "randbelow", lambda n: roll if n == ceiling else 0)
+            bulk[home._draw_item(groups, ceiling)] += 1
+        assert bulk == single
+
+
+def test_no_sprouts_left_does_not_promote_buds_to_a_guarantee(monkeypatch):
+    groups = {"rare": ["flower"]}
+    assert home._drop_weights(groups) == {"rare": 30}
+    monkeypatch.setattr(home, "randbelow", lambda n: min(30, n - 1))
+    assert home._draw_item(groups) is None
+    monkeypatch.setattr(home.CHEST_RANDOM, "random", lambda: 0.99)
+    assert home._unseal(3, [], groups, {}, None, None) == ([], 3, groups)
+
+
+@pytest.mark.parametrize("kind", ["house", "name", "bond"])
+def test_unreadable_progress_cannot_be_replaced_by_empty_defaults(orchard, tmp_path, kind):
+    from learning_calendar import assistant_bond as bond
+    record = home.read_home(orchard)
+    record.update(owned=["moon-mug"], boxes=15)
+    orchard.set_meta(home.KEY, dumps(record))
+    key, broken = {
+        "house": (home.KEY, dumps(dict(record, route_version=999))),
+        "name": (home.NAMES_KEY, '{"tickets":7,'),
+        "bond": (bond.KEY, '{"companions":'),
+    }[kind]
+    orchard.set_meta(key, broken)
+    with pytest.raises(ValueError):
+        if kind == "bond":
+            bond.interact(orchard, "clone", "greet")
+        else:
+            home.visit(orchard, "clone", 3, 0, "open")
+    assert orchard.get_meta(key) == broken
+    assert orchard.get_meta(home.CHEST_TIME_KEY, None) is None
+    if kind == "house":
+        with pytest.raises(ValueError):
+            home.chest_status(orchard, "set", 10)
+    path = tmp_path / "previous.calix"
+    path.write_bytes(b"previous backup")
+    with pytest.raises(ValueError):
+        write_backup(path, orchard, tmp_path)
+    assert path.read_bytes() == b"previous backup"

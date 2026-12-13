@@ -678,10 +678,12 @@
 }
 
 .focus-orchard-cast {
+  --cast-gap: calc(2 * var(--orchard-pixel));
+  --assistant-reach: calc(15 * var(--orchard-pixel) + var(--cast-gap));
   display: flex;
   align-items: end;
   justify-content: center;
-  gap: calc(2 * var(--orchard-pixel));
+  gap: var(--cast-gap);
   max-width: 100%;
   min-width: 0;
 }
@@ -697,6 +699,9 @@
 .focus-orchard-assistant {
   flex: 0 1 calc(38 * var(--orchard-pixel));
 }
+/* Keep the outstretched hand in front of the pet and its equipment. */
+.focus-orchard-cast[data-illustrated-motion] .home-orchard-actor { z-index: 1; pointer-events: none; }
+.focus-orchard-cast[data-illustrated-motion] .focus-assistant-cheek { pointer-events: auto; }
 .focus-orchard-assistant::before {
   content: "";
   position: absolute;
@@ -761,7 +766,10 @@
 .focus-caretaking-effect[data-care="pet"] { --effect-color: #f9a7c3; }
 .focus-caretaking-effect[data-care="cheek"] { --effect-color: #ffe6aa; }
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-reduce-motion]) .focus-caretaking-effect { animation: focus-care-pixels 620ms 220ms steps(7, end); }
+  :root:not([data-reduce-motion]) .focus-caretaking-effect { animation: focus-care-pixels 620ms steps(7, end); }
+  .focus-orchard-cast[data-illustrated-motion] .focus-caretaking-effect { left: 29%; top: 42%; }
+  .focus-orchard-cast[data-illustrated-motion] .focus-caretaking-effect[data-care="pet"] { top: 37%; }
+  .focus-orchard-cast[data-illustrated-motion] .focus-caretaking-effect[data-care="water"] { left: 25%; top: 75%; }
 }
 @keyframes focus-care-pixels {
   0% { opacity: 0; transform: translate(-12px,-13px); }
@@ -1324,8 +1332,6 @@ dialog.focus-inventory-dialog { width: min(620px, calc(100vw - 32px)); }
   text-align: end;
 }
 .focus-space-title svg { flex: none; }
-.focus-transcendent-fruit { aspect-ratio: 31 / 30; background-repeat: no-repeat; image-rendering: pixelated; }
-.fruit-equipped-sprite[data-transcendent] { --weapon-x: 74%; --weapon-y: 63%; --trinket-x: 24%; --trinket-y: 66%; }
 .focus-transcendence-world { position: absolute; inset: 0; z-index: -1; overflow: hidden; container-type: size; }
 .focus-transcendence-world > span {
   position: absolute; left: 50%; bottom: 0; width: max(100%, 177.78cqh); aspect-ratio: 16 / 9;
@@ -1768,7 +1774,7 @@ dialog.focus-inventory-dialog { width: min(620px, calc(100vw - 32px)); }
 .orchard-care-tile button::after { content: ""; position: absolute; inset: 0; border-radius: 8px; }
 .orchard-care-tile:has(button:enabled:is(:hover, :focus-visible)) { border-color: var(--care-color); }
 .orchard-care-tile small { padding-inline-start: 21px; color: var(--muted); font-size: 11px; line-height: 1.25; overflow-wrap: anywhere; }
-.orchard-wallet-bar, .orchard-care-tile progress {
+.orchard-care-tile progress {
   appearance: none;
   width: 100%;
   height: 4px;
@@ -1780,10 +1786,6 @@ dialog.focus-inventory-dialog { width: min(620px, calc(100vw - 32px)); }
 .orchard-care-tile progress::-webkit-progress-value { border-radius: inherit; background: var(--care-color); }
 .orchard-care-tile progress::-moz-progress-bar { border-radius: inherit; background: var(--care-color); }
 
-.orchard-wallet-bar[data-funded="true"] { background: color-mix(in srgb, var(--accent) 40%, var(--surface)); }
-.orchard-wallet-bar::-webkit-progress-bar { background: transparent; }
-.orchard-wallet-bar::-webkit-progress-value { background: var(--accent); border-radius: inherit; }
-.orchard-wallet-bar::-moz-progress-bar { background: var(--accent); border-radius: inherit; }
 
 @media (min-width: 1450px) {
   .study-page .study-columns { grid-template-columns: minmax(0, 1fr) minmax(340px, 390px); gap: 20px; }
@@ -1798,7 +1800,7 @@ dialog.focus-inventory-dialog { width: min(620px, calc(100vw - 32px)); }
     --orchard-pixel: 6px;
   }
   .orchard-stage .focus-game-hud { padding: 18px; gap: 14px; }
-  .orchard-stage .focus-orchard-cast { gap: calc(6 * var(--orchard-pixel)); }
+  .orchard-stage .focus-orchard-cast { --cast-gap: calc(6 * var(--orchard-pixel)); }
   .orchard-stage .orchard-care-tile { padding: 10px 9px; }
 }
 
@@ -1833,7 +1835,7 @@ dialog.focus-inventory-dialog { width: min(620px, calc(100vw - 32px)); }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-reduce-motion]) .focus-orchard-cast[data-play="walk"] { animation: orchard-walk 2400ms steps(18, end); }
   :root:not([data-reduce-motion]) .focus-orchard-cast[data-play="walk"] .focus-pixel-idle { animation: orchard-step 240ms steps(2, end) infinite; }
-  :root:not([data-reduce-motion]) .focus-orchard-cast[data-play="greet"] .focus-assistant-sprite { animation: orchard-assistant-nod 900ms ease-out; }
+  :root:not([data-reduce-motion]) .focus-orchard-cast[data-play="greet"]:not([data-illustrated-motion]) .focus-assistant-sprite { animation: orchard-assistant-nod 900ms ease-out; }
   :root:not([data-reduce-motion]) .focus-orchard-cast[data-play="greet"] .focus-pixel-idle {
     animation: orchard-greet 900ms steps(8,end);
     transform-origin: center bottom;
@@ -1841,7 +1843,7 @@ dialog.focus-inventory-dialog { width: min(620px, calc(100vw - 32px)); }
 }
 @keyframes orchard-walk {
   0%, 100% { transform: none; }
-  46%, 54% { transform: translateX(clamp(18px, 5vw, 56px)); }
+  46%, 54% { transform: translateX(clamp(0px, 50cqw - 50%, 56px)); }
 }
 @keyframes orchard-step {
   0%, 100% { transform: none; }

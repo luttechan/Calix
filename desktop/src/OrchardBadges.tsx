@@ -11,29 +11,9 @@ import badgeNames from "../../learning_calendar/orchard_badge_catalog.json";
 import { rpc } from "./bridge";
 import { locale, t, useLanguage } from "./i18n";
 
-const goals = {
-  meals: ["먹이 {0}개 주기", 1],
-  biggest_meal_day: ["하루에 먹이 {0}개 주기", 1],
-  pets: ["쓰다듬기 {0}회", 1],
-  pet_days: ["쓰다듬은 날 {0}일", 1],
-  study_days: ["하루 10분 이상 집중 {0}일", 1],
-  review_days: ["하루 10분 이상 복습 {0}일", 1],
-  activities: ["서로 다른 학습 항목 {0}개 기록", 1],
-  focused_seconds: ["누적 집중 {0}시간", 3600],
-  best_day_seconds: ["하루에 {0}시간 집중", 3600],
-  hyper_days: ["하루 4시간 이상 집중 {0}일", 1],
-  level: ["성장 Lv. {0} 도달", 1],
-  rest_days: ["하루 1분 이상 휴식 {0}일", 1],
-  shared_days: ["10분 이상 집중하고 돌본 날 {0}일", 1],
-  longest_streak: ["하루 10분 이상 집중 {0}일 연속", 1],
-  longest_endurance_streak: ["하루 4시간 이상 집중 {0}일 연속", 1],
-  deep_days: ["하루 6시간 이상 집중 {0}일", 1],
-  steady_days: ["하루 2시간 이상 집중 {0}일", 1],
-  longest_hyper_weeks: ["주 3일 이상, 12시간 집중 {0}주 연속", 1],
-} as const;
+import { goals, type Metric } from "./orchardMetrics";
 
-type Metric = keyof typeof goals;
-type Counts = Record<Metric, number> & { qa_tester: boolean; overrides?: Record<string, "grant" | "revoke"> };
+export type Counts = Record<Metric, number> & { qa_tester: boolean; overrides?: Record<string, "grant" | "revoke"> };
 type Badge = readonly [name: keyof typeof badgeNames, icon: LucideIcon, metric: Metric, goal: number, revealAt?: number];
 type Category = { id: string; label: string; badges: readonly Badge[] };
 
@@ -106,6 +86,15 @@ function badgeDescription(badge: Badge, format: (value: number) => string) {
 function isEarned(badge: Badge, counts: Counts) {
   const override = counts.overrides?.[badge[0]];
   return override ? override === "grant" : badgeTargets(badge).some(([metric, goal]) => (counts[metric] ?? 0) >= goal * goals[metric][1]);
+}
+
+export function earnedOrchardBadges(counts: Counts) {
+  const badges = categories.flatMap(group => (group.badges as readonly Badge[])
+    .filter(badge => isEarned(badge, counts))
+    .map(([id, icon]) => ({ id: id as string, icon, name: badgeNames[id] })));
+  if (counts.qa_tester) badges.push({ id: "qa-tester", icon: Check, name: "Calix QA Tester" });
+  if (counts.overrides?.["calix-developer"] === "grant") badges.push({ id: "calix-developer", icon: KeyRound, name: "Calix Developer" });
+  return badges;
 }
 
 export function orchardBadgeRequirements(earnedTier: number, format: (value: number) => string) {

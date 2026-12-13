@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { crossedFocusAlarm, focusSeconds, nextFocusTick, sameRunningFocus, timerText, type FocusState } from "./focusState";
+import { crossedFocusAlarm, focusSeconds, hasFocusSession, nextFocusTick, sameRunningFocus, timerText, type FocusState } from "./focusState";
 const state: FocusState = {
   running: true,
   mode: "pomodoro",
@@ -50,4 +50,21 @@ test("free focus adds hours at 60 minutes without changing the Pomodoro countdow
   expect(timerText(3600, true)).toBe("1:00:00");
   expect(timerText(7325, true)).toBe("2:02:05");
   expect(timerText(3600)).toBe("60:00");
+});
+
+
+test("a session paused before the first tick remains resumable from the widget", () => {
+  const initial = { ...state, running: false, elapsed: 0, elapsed_ms: 0 };
+  expect(hasFocusSession(initial)).toBe(false);
+  const paused = { ...initial, session_id: "just-started" };
+  expect(hasFocusSession(paused)).toBe(true);
+  expect(hasFocusSession({ ...paused, finished: true })).toBe(false);
+  expect(hasFocusSession({ ...initial, napping: true })).toBe(true);
+});
+
+test("a five-minute timer does not announce five minutes left on start or resume", () => {
+  const alarms = [300, 180];
+  expect(crossedFocusAlarm(300, 300, alarms, new Set())).toBeUndefined();
+  expect(crossedFocusAlarm(300, 299, alarms, new Set())).toBeUndefined();
+  expect(crossedFocusAlarm(181, 179, alarms, new Set())).toBe(180);
 });

@@ -70,6 +70,29 @@ export function dueText(value: string | null) {
 export function isExcusedMovie(event: EventItem) {
   return event.kind === "movie" && event.lms_data?.attendance_status === "excused";
 }
+export function weeklyMetrics(events: EventItem[], start: string, end: string) {
+  const rows = events.filter(e => {
+    if (e.manual || !validTimestamp(e.due_at)) return false;
+    const day = dateKey(e.due_at);
+    return day >= start && day <= end;
+  });
+  const isDone = (e: EventItem) => e.manually_completed || isExcusedMovie(e) || (e.completed && e.completion_verified);
+  const ratio = (kind: string) => {
+    const all = rows.filter((e) => e.kind === kind),
+      done = all.filter(isDone).length;
+    return {
+      total: all.length,
+      done,
+      percent: all.length ? Math.round((done / all.length) * 100) : null,
+    };
+  };
+  return {
+    videos: ratio("movie"),
+    assignments: ratio("assignment"),
+    pending: rows.filter((e) => !isDone(e)).length,
+  };
+}
+
 export function status(event: EventItem, now = Date.now()): string {
   if (isExcusedMovie(event)) return t("공결");
   if (event.manually_completed && !event.source_completed)

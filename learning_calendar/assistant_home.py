@@ -9,6 +9,7 @@ from secrets import randbelow
 
 from .assistant_bond import ASSISTANTS, _valid_day, read_bonds, RANKS
 from .models import KST
+from . import route_finale, home_memories, home_fusion, home_interiors, room_build
 from .orchard_space import SPACE_DESTINATIONS, can_travel, space_chart, unlocked_chapters
 from .room_furniture import ROOM_COLLECTIONS, ROOM_FURNITURE, replace_outfit
 
@@ -191,7 +192,7 @@ CATALOG += tuple(
 )
 OUTFIT_IDS = {item["id"] for item in CATALOG if item["slot"] in ("head", "neck")}
 CATALOG = tuple(replace_outfit(item) if item["id"] in OUTFIT_IDS else item for item in CATALOG)
-CATALOG += ROOM_FURNITURE + ROOM_COLLECTIONS
+CATALOG += ROOM_FURNITURE + ROOM_COLLECTIONS + home_fusion.ITEMS
 BY_ID = {item["id"]: item for item in CATALOG}
 
 
@@ -201,7 +202,7 @@ def today_key():
 
 def _fresh(day):
     return {"roll_day": day, "rolls": 0, "credited_seconds": 0, "carry": 0, "misses": 0, "boxes": 0, "owned": [], "rooms": {}, "fruit": {},
-            "space_background": None}
+            "space_background": None, "world_end": False, "route_done": 0, "route_relics": [], "return_stops": [], "route_version": route_finale.ROUTE_VERSION}
 
 
 def _valid_home_name(name):
@@ -266,9 +267,28 @@ def validate_home(value):
                 return False
         return True
 
-    if (not isinstance(value, dict) or (set(value) | {"space_background", "carry", "credited_seconds"}) != set(_fresh(""))
+    if (not isinstance(value, dict) or (set(value) | {"space_background", "carry", "credited_seconds", "world_end", "route_done", "route_relics", "return_stops", "route_version"}) != set(_fresh(""))
             or not value["roll_day"] or not _valid_day(value["roll_day"])):
         raise ValueError("과수원 집 기록을 확인하세요.")
+    if type(value.setdefault("world_end", False)) is not bool:
+        raise ValueError("과수원 집 기록을 확인하세요.")
+    version = value.get("route_version", 1)
+    if version != route_finale.ROUTE_VERSION:
+        legacy_done = value.get("route_done", 2 if value["world_end"] else 0) if version == 1 else value.get("route_done")
+        value["route_done"] = route_finale.migrate_progress(legacy_done, version)
+        value["route_version"] = route_finale.ROUTE_VERSION
+    done = value.get("route_done")
+    stops = value.setdefault("return_stops", [])
+    # An invalid optional field must never reset the rest of an existing house.
+    relics = value.get("route_relics")
+    value["route_relics"] = [name for name, _ in route_finale.RELICS
+                             if isinstance(relics, list) and name in relics]
+    if (type(value["route_version"]) is not int or value["route_version"] != route_finale.ROUTE_VERSION
+            or type(done) is not int or not 0 <= done <= len(route_finale.STAGES)
+            or value["world_end"] != (done > route_finale.BIG_BANG_STAGE)
+            or not isinstance(stops, list) or len(stops) != (3 if done > route_finale.RETURN_SIGNAL_STAGE else 0)
+            or any(not isinstance(s,str) or s not in SPACE_DESTINATIONS for s in stops) or len(set(stops)) != len(stops)):
+        raise ValueError("항로 기록을 확인하세요.")
     value.setdefault("carry", 0)
     fields = (("rolls", MAX_BOXES), ("carry", ROLL_SECONDS - 1), ("misses", 3), ("boxes", MAX_BOXES))
     if any(type(value[k]) is not int or not 0 <= value[k] <= limit for k, limit in fields):
@@ -285,7 +305,7 @@ def validate_home(value):
             or not loadout(value["fruit"], FRUIT_SLOTS, owned)):
         raise ValueError("과수원 집 기록을 확인하세요.")
     background = value.setdefault("space_background", None)
-    if background is not None and (not isinstance(background, str) or background not in SPACE_DESTINATIONS):
+    if background is not None and (not isinstance(background, str) or background not in (*SPACE_DESTINATIONS, FIRST_SKY["id"], "returned-orchard")):
         raise ValueError("과수원 집 기록을 확인하세요.")
     return value
 
@@ -295,21 +315,30 @@ def _valid_offset(offset):
             and all(type(value) is int and abs(value) <= limit for value, limit in zip(offset, (22, 14))))
 
 
-def read_home(store, day=None):
+def read_home(store, day=None, *, strict=False):
+    # Read-only previews may fall back, but never persist a synthetic
+    # empty house over an unreadable or newer save.
+    raw = store.get_meta(KEY, None)
+    if raw is None:
+        return _fresh(day or today_key())
     try:
-        record = loads(store.get_meta(KEY, "{}"))
+        record = loads(raw)
         split_home_names(record)
         return validate_home(record)
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, RecursionError):
+        if strict:
+            raise ValueError("소꿉집 기록을 읽을 수 없어 원본을 유지했습니다.") from None
         return _fresh(day or today_key())
 
 
-def read_home_names(store):
+def read_home_names(store, *, strict=False):
     try:
         saved = store.get_meta(NAMES_KEY, None)
         names = loads(saved) if saved is not None else split_home_names(loads(store.get_meta(KEY, "{}")))
         return validate_home_names(names)
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, RecursionError):
+        if strict:
+            raise ValueError("소꿉집 이름과 변경권 기록을 읽을 수 없어 원본을 유지했습니다.") from None
         return {"names": {}, "tickets": 0}
 
 
@@ -321,27 +350,52 @@ def _save_home(store, record, names):
 
 def ensure_home(store):
     # The first run establishes the starting date even before the user visits a house.
-    if not store.get_meta(KEY):
+    if store.get_meta(KEY, None) is None:
         store.set_meta(KEY, dumps(_fresh(today_key())))
 
 
+FIRST_SKY = {"name": "태초의 하늘", "title": "The First Sky", "id": "first-sky", "cell": 0, "chapter": 5, "points": 0}
+
+
+RETURN_SKY = dict(FIRST_SKY, id="returned-orchard", chapter=6, name="돌아온 과수원", title="The Orchard at Home")
+
+
+def world_end_available(level, growth):
+    return level >= 30 and can_travel(SPACE_DESTINATIONS["atrium-omnium"], level, growth)
+
+
 def orchard_background(store, level, growth, *, change=False, item=None, catalog=False):
-    if change and item is not None and (not isinstance(item, str) or item not in SPACE_DESTINATIONS
+    if change and item is not None and item not in (FIRST_SKY["id"], RETURN_SKY["id"]) and (not isinstance(item, str) or item not in SPACE_DESTINATIONS
                                         or not can_travel(SPACE_DESTINATIONS[item], level, growth)):
         raise ValueError("해금된 우주 배경을 선택하세요.")
     if change:
         with store.db:
             store.db.execute("BEGIN IMMEDIATE")
-            record = read_home(store)
+            record = read_home(store, strict=True)
+            if item == RETURN_SKY["id"] and record["route_done"] < len(route_finale.STAGES):
+                raise ValueError("아직 해금되지 않은 배경입니다.")
+            if item == FIRST_SKY["id"] and not record["world_end"]:
+                raise ValueError("아직 해금되지 않은 배경입니다.")
             if record["space_background"] != item:
                 record["space_background"] = item
-                _save_home(store, record, read_home_names(store))
+                _save_home(store, record, read_home_names(store, strict=True))
     else:
         record = read_home(store)
     active = SPACE_DESTINATIONS.get(record["space_background"])
+    chapters = unlocked_chapters(level, growth) if catalog else ()
+    if record["world_end"]:
+        if record["space_background"] == FIRST_SKY["id"]:
+            active = FIRST_SKY
+        if catalog:
+            chapters += ({"name": "세상이 끝나는 곳", "destinations": (FIRST_SKY,)},)
+    if record["route_done"] == len(route_finale.STAGES):
+        if record["space_background"] == RETURN_SKY["id"]:
+            active = RETURN_SKY
+        if catalog:
+            chapters += ({"name": "귀환", "destinations": (RETURN_SKY,)},)
     return {
-        "active": active if active and can_travel(active, level, growth) else None,
-        "chapters": unlocked_chapters(level, growth) if catalog else (),
+        "active": active if active and (active in (FIRST_SKY, RETURN_SKY) or can_travel(active, level, growth)) else None,
+        "chapters": chapters,
     }
 
 
@@ -398,7 +452,7 @@ def chest_status(store, action=None, count=None):
     day = today_key()
     with store.db:
         store.db.execute("BEGIN IMMEDIATE")
-        record = read_home(store, day)
+        record = read_home(store, day, strict=True)
         before = record.copy()
         settle_study_boxes(store, record, day)
         if action == "add":
@@ -408,7 +462,7 @@ def chest_status(store, action=None, count=None):
         elif action == "set":
             record["boxes"] = count
         if before != record:
-            _save_home(store, record, read_home_names(store))
+            _save_home(store, record, read_home_names(store, strict=True))
         return record["boxes"]
 
 
@@ -422,28 +476,73 @@ def equipment(record):
     }
 
 
+def _theme(item):
+    if item["condition"] == "craft":
+        return "craft", item["target"]
+    if item["condition"] == "region":
+        return "region", item["target"]
+    if item["condition"] == "space":
+        return "space", SPACE_DESTINATIONS[item["target"]]["chapter"]
+    return None
+
+
+def _score_room(layout, collection):
+    items = [BY_ID[layout[slot]] for slot in DECOR_SLOTS if slot in layout]
+    themes = Counter(_theme(item) for item in items if item["condition"] in ("region", "space", "craft"))
+    furniture = sum(ROOM_GROWTH_RARITY[item["rarity"]] for item in items)
+    complete = ROOM_GROWTH_COMPLETE if len(items) == len(DECOR_SLOTS) else 0
+    matching = ROOM_GROWTH_MATCH.get(max(themes.values(), default=0), 0)
+    variety = ROOM_GROWTH_CATALOG_BONUS * sum(
+        collection[item["slot"]] >= ROOM_GROWTH_CATALOG_SIZE for item in items
+    )
+    return {
+        "percent": min(furniture + complete + matching + variety, ROOM_GROWTH_LIMIT),
+        "slots": len(items), "furniture": furniture, "complete": complete, "matching": matching, "variety": variety,
+    }
+
+
+def suggest_room(record, assistant, series=None):
+    from itertools import product
+
+    current = record["rooms"].get(assistant, {})
+    owned = [BY_ID[key] for key in record["owned"]]
+    collection = Counter(item["slot"] for item in owned)
+    if series is not None:
+        layout = {item["slot"]: item["id"] for item in owned
+                  if item["condition"] == "craft" and item["target"] == series}
+        if set(layout) != set(DECOR_SLOTS):
+            raise ValueError("합성할 세트를 확인하세요.")
+        return {"series": series, "items": layout, "percent": _score_room(layout, collection)["percent"]}
+    # Only the largest matching set earns a bonus. For each possible theme,
+    # compare its best pieces with the best unrestricted piece in each slot.
+    choices = {}
+    def rank(item):
+        return ROOM_GROWTH_RARITY[item["rarity"]], current.get(item["slot"]) == item["id"]
+    for item in owned:
+        slot = item["slot"]
+        if slot not in DECOR_SLOTS:
+            continue
+        for theme in (None, _theme(item)):
+            best = choices.setdefault(theme, {})
+            if slot not in best or rank(item) > rank(best[slot]):
+                best[slot] = item
+    winner = {key: current[key] for key in DECOR_SLOTS if key in current}
+    best_score = (_score_room(winner, collection)["percent"], 0)
+    for themed in choices.values():
+        options = [[base] if slot not in themed or base == themed[slot] else [base, themed[slot]]
+                   for slot, base in choices[None].items()]
+        for pieces in product(*options):
+            candidate = {item["slot"]: item["id"] for item in pieces}
+            score = (_score_room(candidate, collection)["percent"],
+                     -sum(current.get(key) != value for key, value in candidate.items()))
+            if score > best_score:
+                winner, best_score = candidate, score
+    return {"items": winner, "percent": best_score[0]}
+
+
 def room_growth(record):
     collection = Counter(BY_ID[key]["slot"] for key in record["owned"])
-    rooms = {}
-    for assistant in ASSISTANTS:
-        layout = record["rooms"].get(assistant, {})
-        items = [BY_ID[layout[slot]] for slot in DECOR_SLOTS if slot in layout]
-        themes = Counter()
-        for item in items:
-            if item["condition"] == "region":
-                themes["region", item["target"]] += 1
-            elif item["condition"] == "space":
-                themes["space", SPACE_DESTINATIONS[item["target"]]["chapter"]] += 1
-        furniture = sum(ROOM_GROWTH_RARITY[item["rarity"]] for item in items)
-        complete = ROOM_GROWTH_COMPLETE if len(items) == len(DECOR_SLOTS) else 0
-        matching = ROOM_GROWTH_MATCH.get(max(themes.values(), default=0), 0)
-        variety = ROOM_GROWTH_CATALOG_BONUS * sum(
-            collection[item["slot"]] >= ROOM_GROWTH_CATALOG_SIZE for item in items
-        )
-        rooms[assistant] = {
-            "percent": min(furniture + complete + matching + variety, ROOM_GROWTH_LIMIT),
-            "slots": len(items), "furniture": furniture, "complete": complete, "matching": matching, "variety": variety,
-        }
+    rooms = {key: _score_room(record["rooms"].get(key, {}), collection) for key in ASSISTANTS}
     best = max(ASSISTANTS, key=lambda assistant: rooms[assistant]["percent"])
     percent = rooms[best]["percent"]
     return {"assistant": best if percent else None, "percent": percent, "limit": ROOM_GROWTH_LIMIT, "rooms": rooms}
@@ -457,9 +556,9 @@ def _conditions(store, level, study_days):
 
 def _drop_weights(groups):
     weights = {rarity: chance for rarity, chance in RARITY_CHANCES.items() if groups.get(rarity)}
-    fallback = next((rarity for rarity in ("common", "rare") if rarity in weights), None)
-    if fallback is not None:
-        weights[fallback] += 100 - sum(weights.values())
+    # Only sprouts absorb unavailable tiers. If exhausted, the balance pays 1P.
+    if "common" in weights:
+        weights["common"] += 100 - sum(weights.values())
     return weights
 
 
@@ -484,7 +583,7 @@ def _eligible_item(item, stats, region):
 
 
 def _drop_groups(owned, stats, region, destination):
-    items = [item for item in CATALOG if item["id"] not in owned]
+    items = [item for item in CATALOG if item["condition"] != "craft" and item["id"] not in owned]
     pool = []
     if destination:
         for item in items:
@@ -528,7 +627,8 @@ def _unseal(count, owned, groups, stats, region, destination):
 def visit(store, assistant, level, study_days, action="read", item_id=None, *, growth=0, departure_assistant=None):
     departure_assistant = assistant if departure_assistant is None else departure_assistant
     if assistant not in ASSISTANTS or action not in ("read", "open", "open_all", "equip", "clear", "wallpaper", "region", "space",
-                                                      "space_departure", "lighting", "layout", "layout_reset", "name"):
+                                                      "world_end", "space_departure", "lighting", "layout", "layout_reset", "name", "suggest", "arrange",
+                                                      "fuse", "interior", "remodel", "pin", "read_page", "save_preset", "apply_preset", "remove_preset", "spring"):
         raise ValueError("집 꾸미기 메뉴를 확인하세요.")
     if departure_assistant not in ASSISTANTS:
         raise ValueError("설치된 어시스턴트를 확인하세요.")
@@ -551,12 +651,24 @@ def visit(store, assistant, level, study_days, action="read", item_id=None, *, g
     day = today_key()
     with store.db:
         store.db.execute("BEGIN IMMEDIATE")
-        record = read_home(store, day)
-        names = read_home_names(store)
+        record = read_home(store, day, strict=True)
+        names = read_home_names(store, strict=True)
         before = record.copy()
         next_roll = settle_study_boxes(store, record, day)
         stats = _conditions(store, level, study_days)
         owned = record["owned"]
+        try:
+            patterns = home_fusion.read(store, owned)
+        except (ValueError, TypeError):
+            # Quarantine damaged optional progress. Never silently mint replacements.
+            patterns = None
+            if action in ("fuse", "open", "open_all", *home_interiors.ACTIONS):
+                raise ValueError("도안 복구가 필요합니다.") from None
+        interiors = patterns.setdefault("interior", home_interiors.fresh()) if patterns is not None else None
+        finishes = []
+        components = []
+        fusion = None
+        patterns_earned = 0
         items = []
         tickets_earned = 0
         points_earned = 0
@@ -591,11 +703,19 @@ def visit(store, assistant, level, study_days, action="read", item_id=None, *, g
             departure["space_departed"] = True
             changed = True
         drop_destination = destination if space else None
+        if action == "fuse":
+            fusion = home_fusion.combine(patterns, owned, item_id)
+            home_fusion.save(store, patterns, owned)
+            changed = True
         groups = _drop_groups(set(owned), stats, region, drop_destination)
         if action in ("open", "open_all") and record["boxes"]:
             opened_count = record["boxes"] if action == "open_all" else 1
             record["boxes"] -= opened_count
             items, points_earned, groups = _unseal(opened_count, owned, groups, stats, region, drop_destination)
+            finishes = home_interiors.draw(interiors, opened_count)
+            components = room_build.draw(interiors.setdefault("building", room_build.fresh()), opened_count)
+            patterns_earned = home_fusion.chest(patterns, owned, items, opened_count)
+            home_fusion.save(store, patterns, owned)
             if points_earned:
                 store.set_meta(CHEST_POINTS_KEY, str(chest_points(store) + points_earned), _commit=False)
             ticket_space = 2**31 - 1 - names["tickets"]
@@ -620,6 +740,17 @@ def visit(store, assistant, level, study_days, action="read", item_id=None, *, g
                 raise ValueError("먼저 가구를 배치하세요.")
             room.setdefault("layout", {})[item_id["slot"]] = item_id["offset"]
             changed = True
+        elif action == "arrange":
+            if not isinstance(item_id, dict) or any(
+                key not in DECOR_SLOTS or not isinstance(value, str) or value not in owned or BY_ID[value]["slot"] != key
+                for key, value in item_id.items()
+            ):
+                raise ValueError("보유한 아이템을 선택하세요.")
+            room = record["rooms"].setdefault(assistant, {})
+            for key in DECOR_SLOTS:
+                room.pop(key, None)
+            room.update(item_id)
+            changed = True
         elif action == "layout_reset":
             room = record["rooms"].setdefault(assistant, {})
             changed = room.pop("layout", None) is not None or changed
@@ -633,13 +764,45 @@ def visit(store, assistant, level, study_days, action="read", item_id=None, *, g
                 changed = True
             elif layout.get(slot) == item_id:
                 del layout[slot]
+                layout.get("layout", {}).pop(slot, None)
                 changed = True
+        if action == "apply_preset":
+            # Score the applied furnishings, not the previous state of this room.
+            memories = home_memories.visit(store, record, assistant, study_days, action, item_id, day=day)
+            room = record["rooms"][assistant]
+            changed = True
+
+        # Read the gate after drops and furniture changes so the response and
+        # the next visit see the same collection, regional finds and decor.
+        route = None
+        if world_end_available(level, growth) or record["route_done"]:
+            route = route_finale.read_route(store, record, stats, DECOR_SLOTS)
+            changed |= before["route_relics"] != record["route_relics"]
+        if action == "world_end":
+            if route is None:
+                raise ValueError("아직 해금되지 않은 우주 지역입니다.")
+            payload = item_id if isinstance(item_id, dict) else {}
+            route_finale.complete(record, route, payload.get("stage", 1), payload.get("stops"))
+            route.update(done=record["route_done"], stops=record["return_stops"])
+            changed |= record != before
+        if action != "apply_preset":
+            # A replay must not overwrite the keepsake left at the first farewell.
+            event = "read" if action == "world_end" and before["route_done"] == record["route_done"] else action
+            memories = home_memories.visit(store, record, assistant, study_days, event, item_id, day=day)
+        if route is not None:
+            route["bookmark"] = memories["pressed"] or memories["pin"] or "pencil"
+        if action in home_interiors.ACTIONS:
+            home_interiors.change(interiors, assistant, action, item_id)
+            home_fusion.save(store, patterns, owned)
         if changed:
             _save_home(store, record, names)
 
         return {
-            "equipment": equipment(record), "catalog": [BY_ID[key] for key in reversed(owned)],
+            "interior": home_interiors.view(interiors, assistant, finishes, components) if interiors is not None else None,
+            "fusion": home_fusion.view(patterns, owned, fusion) if patterns is not None else None,
+            "memories": memories, "equipment": equipment(record), "catalog": [BY_ID[key] for key in reversed(owned)],
             "roomGrowth": room_growth(record),
+            "suggestion": suggest_room(record, assistant, item_id) if action == "suggest" else None,
             "owned": owned, "progress": stats,
             "boxes": record["boxes"], "rolls": record["rolls"] if record["roll_day"] == day else 0,
             "roll_seconds": ROLL_SECONDS, "drop_percent": 100,
@@ -649,12 +812,14 @@ def visit(store, assistant, level, study_days, action="read", item_id=None, *, g
             "draws": items, "opened_count": opened_count, "rename_tickets_earned": tickets_earned,
             "name": names["names"].get(assistant), "rename_tickets": names["tickets"], "rename_ticket_chance": RENAME_TICKET_CHANCE,
             "rename_ticket_earned": tickets_earned > 0, "chest_opened": opened_count > 0,
-            "points_earned": points_earned,
+            "points_earned": points_earned, "patterns_earned": patterns_earned,
             "rarity_chances": _drop_weights(groups),
             "eligible_rarities": [rarity for rarity, items in groups.items() if items],
             "region": region,
             "regions": REGIONS,
             "layout": room.get("layout", {}),
             "lighting": room.get("lighting", "day"),
-            "space": space_chart(space, level, growth, departure_watched=bool(departure.get("space_departed"))),
+            "space": {**space_chart(space, level, growth, departure_watched=bool(departure.get("space_departed"))),
+                      "worldEndAvailable": route is not None, "finalRoute": route,
+                      "worldEndCompleted": record["world_end"]},
         }

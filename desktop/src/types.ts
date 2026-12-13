@@ -95,8 +95,8 @@ export type ReminderPayload = {
   total: number;
   events: (Pick<
     EventItem,
-    "key" | "title" | "course_name" | "kind" | "due_at"
-  > & { urgent?: boolean })[];
+    "key" | "title" | "course_name" | "due_at"
+  > & { kind: EventItem["kind"] | "medicine"; urgent?: boolean })[];
 };
 export type PaletteColor = "canvas" | "surface" | "accent" | "muted";
 export type ThemePalette = Partial<Record<PaletteColor, string>>;
@@ -105,6 +105,7 @@ export type Preferences = {
   attendance_visible: boolean;
   attendance_sync: boolean;
   anki_sync?: boolean;
+  home_clock?: import("./clockThemes").ClockId;
   developer_mode: boolean;
   beta_updates?: boolean;
   reminders: ReminderSettings;
@@ -169,6 +170,10 @@ export type Graduation = { state: "available" } | {
   snapshot: GraduationSnapshot;
 };
 export type Snapshot = {
+  plannerContext?: string;
+  hasPractice?: boolean;
+  clockStyle?: import("./clockStyle").ClockStyle;
+  examStyle?: import("./clockStyle").ClockStyle;
   graduation?: Graduation | null;
   security?: SecurityState;
   version: string;
@@ -198,6 +203,8 @@ export type Page =
   | "grades"
   | "attendance"
   | "study"
+  | "planner"
+  | "practice"
   | "orchard"
   | "orchard-home"
   | "home"

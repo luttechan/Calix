@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { dateKey, dueText, localInput, monthGrid, normalizeEventTiming, remaining, status } from "./dates";
+import { dateKey, dueText, localInput, monthGrid, normalizeEventTiming, remaining, status, weeklyMetrics } from "./dates";
 import type { EventItem } from "./types";
 const event = (values: Partial<EventItem> = {}): EventItem => ({
   key: "a",
@@ -21,6 +21,25 @@ const event = (values: Partial<EventItem> = {}): EventItem => ({
   ...values,
 });
 describe("calendar dates", () => {
+  it("counts local submissions and viewings until revoked, excluding unverified LMS completions", () => {
+    const manual = event({ completed: true, completion_verified: false, manually_completed: true });
+    const metrics = weeklyMetrics([
+      manual, { ...manual, kind: "movie" }, { ...manual, manually_completed: false, completed: false },
+      event({ completed: true, completion_verified: false }),
+      event({ kind: "movie", lms_data: { attendance_status: "excused" } }),
+      event({ manual: true }), event({ due_at: "invalid" }),
+    ], "2026-10-26", "2026-11-01");
+    expect(metrics).toEqual({
+      videos: { total: 2, done: 2, percent: 100 },
+      assignments: { total: 3, done: 1, percent: 33 },
+      pending: 2,
+    });
+  });
+  it("uses inclusive Korean week boundaries for deadlines", () => {
+    const metrics = weeklyMetrics(["2026-10-25T14:59:59Z", "2026-10-25T15:00:00Z",
+      "2026-11-01T14:59:59Z", "2026-11-01T15:00:00Z"].map(due_at => event({ due_at })), "2026-10-26", "2026-11-01");
+    expect(metrics.pending).toBe(2);
+  });
   it("uses Korea dates at the UTC midnight boundary", () =>
     expect(dateKey("2026-10-30T16:00:00Z")).toBe("2026-10-31"));
   it("keeps Monday-first dates aligned when the month starts on Sunday", () => {

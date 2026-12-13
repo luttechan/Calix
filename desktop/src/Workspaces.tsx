@@ -2,7 +2,8 @@ import { languageOptions, t, useLanguage, type Language } from "./i18n";
 import { PageHeading } from "./PageHeading";
 import { ColorField } from "./ColorField";
 import { dateEras, type DateEra } from "./dateEra";
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useState } from "react";
+import { appLinks, categories, type SettingJump } from "./settingsFind";
 import {
   Plus,
   Trash2,
@@ -10,15 +11,10 @@ import {
   Check,
   Palette,
   CalendarDays,
-  CalendarRange,
+  Search,
   SlidersHorizontal,
   ArrowUpRight,
-  Bell,
-  ShieldCheck,
-  Terminal,
-  UserRound,
   Languages,
-  Link2,
 } from "lucide-react";
 import { Modal, TypeBadge, useCalix } from "./App";
 import { OrchardContentSettings } from "./OrchardContent";
@@ -37,6 +33,8 @@ import { SemesterSettings } from "./SemesterSettings";
 import { dateKey, dueText, status, weekdays } from "./dates";
 import type { Task } from "./types";
 import { ThemePicker } from "./ThemePicker";
+import { ClockSetting } from "./HomeClock";
+import { AnkiSetup } from "./AnkiReview";
 import { VesperPairing } from "./VesperPairing";
 import { ChangedNumber } from "./ChangedNumber";
 const taskCollator = new Intl.Collator("ko", { numeric: true });
@@ -512,7 +510,7 @@ function BatchImport({ onClose }: { onClose: () => void }) {
   );
 }
 export { TimetablePage } from "./Timetable";
-export function SettingsPage() {
+export function SettingsPage({ jump, onSearch }: { jump?: SettingJump; onSearch: () => void }) {
   useLanguage();
   const { data, mutate, notify, requestInstall, requestRestart, openCredits } =
       useCalix(),
@@ -528,20 +526,35 @@ export function SettingsPage() {
     [dateEraSaving, setDateEraSaving] = useState<DateEra | null>(null),
     [ankiSelection, setAnkiSelection] = useState<boolean | null>(null),
     [focusRecords, setFocusRecords] = useState<"study" | "growth" | null>(null);
-  const categories = [
-    ["profile", "내 프로필", UserRound],
-    ["appearance", "화면", Palette],
-    ["general", "일반 설정", Languages],
-    ["alarms", "알림과 소리", Bell],
-    ["calendar", "일정", CalendarDays],
-    ["semester", "학기", CalendarRange],
-    ["menus", "메뉴 활성화", SlidersHorizontal],
-    ["security", "비밀번호와 잠금", ShieldCheck],
-    ["devices", "기기 연동", Link2],
-    ["app", "앱 관리", Download],
-    ["dev", "개발자 모드", Terminal],
-  ] as const;
-  const [category, setCategory] = useState<string>("profile");
+  const [category, setCategory] = useState<string>(jump?.category ?? "profile");
+  useLayoutEffect(() => {
+    if (!jump) return;
+    setCategory(jump.category);
+    let highlight: HTMLElement | null = null;
+    let clear: ReturnType<typeof setTimeout>;
+    const frame = requestAnimationFrame(() => {
+      const tab = document.getElementById("settings-tab-" + jump.category);
+      const pane = document.getElementById("settings-pane-" + jump.category);
+      const target = jump.target ? pane?.querySelector<HTMLElement>(jump.target) : null;
+      if (!target || !target.getClientRects().length) {
+        tab?.focus({ preventScroll: true });
+        tab?.scrollIntoView({ block: "nearest" });
+        return;
+      }
+      const control = target.matches("button, input, select, textarea") ? target
+        : target.querySelector<HTMLElement>("input:not([hidden]):not(:disabled), select:not(:disabled), textarea, button:not(:disabled)");
+      (control ?? tab)?.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "nearest" });
+      highlight = target;
+      highlight.classList.add("setting-found");
+      clear = setTimeout(() => highlight?.classList.remove("setting-found"), 2200);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(clear);
+      highlight?.classList.remove("setting-found");
+    };
+  }, [jump]);
   const selectCategory = (id: string) => {
     setCategory(id);
     document.querySelector(".workspace main")?.scrollTo({ top: 0 });
@@ -568,7 +581,11 @@ export function SettingsPage() {
   };
   return (
     <>
-      <PageHeading title={t("설정")} />
+      <PageHeading title={t("설정")}>
+        <button type="button" className="settings-find" onClick={onSearch}>
+          <Search size={15} aria-hidden />{t("설정 검색")}
+        </button>
+      </PageHeading>
       <div
         className="settings-categories"
         role="tablist"
@@ -637,7 +654,7 @@ export function SettingsPage() {
               ["attendance_visible", "메뉴 표시", "사이드바에 출결 메뉴를 표시합니다."],
               ["attendance_sync", "출결 동기화", "다음 동기화부터 출결 기록을 가져옵니다."],
             ] as const).map(([key, label, description]) => (
-              <label className="menu-option" key={key}>
+              <label className="menu-option" key={key} data-setting={key}>
                 <span>
                   <strong>{t(label)}</strong>
                   <small>{t(description)}</small>
@@ -680,7 +697,7 @@ export function SettingsPage() {
         aria-labelledby="settings-tab-alarms"
         hidden={category !== "alarms"}
       >
-        <ReminderSettingsPanel active={category === "alarms"} />
+        <ReminderSettingsPanel active={category === "alarms"} jump={jump} />
       </div>
       <div
         role="tabpanel"
@@ -693,10 +710,11 @@ export function SettingsPage() {
             <Palette aria-hidden="true" />
             <h2>{t("화면")}</h2>
           </div>
-          <ThemePicker value={data.preferences.theme} onChange={theme => {
+          <div data-setting="theme"><ThemePicker value={data.preferences.theme} onChange={theme => {
             void mutate("preferences.save", { theme }).catch(() => {});
-          }} />
-          <div className="setting-row">
+          }} /></div>
+          <ClockSetting />
+          <div className="setting-row" data-setting="glass">
             <div>
               <strong>{t("글래스")}</strong>
               <small>{t("배경 블러와 반투명 패널")}</small>
@@ -715,7 +733,7 @@ export function SettingsPage() {
               <i />
             </button>
           </div>
-          <div className="setting-row">
+          <div className="setting-row" data-setting="motion">
             <strong>{t("모션 줄이기")}</strong>
             <button
               type="button"
@@ -730,7 +748,7 @@ export function SettingsPage() {
               <i />
             </button>
           </div>
-          <div className="setting-row">
+          <div className="setting-row" data-setting="font">
             <strong>{t("글꼴")}</strong>
             <select
               aria-label={t("글꼴")}
@@ -782,7 +800,7 @@ export function SettingsPage() {
               </label>
             ))}
           </fieldset>
-          <div className="setting-row">
+          <div className="setting-row" data-setting="era">
             <strong>{t("날짜 표기")}</strong>
             <select aria-label={t("날짜 표기")} value={dateEraSaving ?? data.preferences.date_era ?? "gregorian"}
               disabled={dateEraSaving !== null} onChange={event => {
@@ -806,11 +824,11 @@ export function SettingsPage() {
             <CalendarDays aria-hidden="true" />
             <h2>{t("일정")}</h2>
           </div>
-          <button className="settings-link" onClick={() => setType(true)}>{t("내 일정 카테고리")}{" "}<ArrowUpRight size={17} />
+          <button className="settings-link" data-setting="event-type" onClick={() => setType(true)}>{t("내 일정 카테고리")}{" "}<ArrowUpRight size={17} />
           </button>
-          <button className="settings-link" onClick={() => setHoliday(true)}>{t("공휴일 등록")}{" "}<ArrowUpRight size={17} />
+          <button className="settings-link" data-setting="holiday" onClick={() => setHoliday(true)}>{t("공휴일 등록")}{" "}<ArrowUpRight size={17} />
           </button>
-          <button className="settings-link" onClick={() => setSpecial(true)}>{t("특수 일정 등록")}{" "}<ArrowUpRight size={17} />
+          <button className="settings-link" data-setting="special" onClick={() => setSpecial(true)}>{t("특수 일정 등록")}{" "}<ArrowUpRight size={17} />
           </button>
         </section>
       </div>
@@ -839,16 +857,10 @@ export function SettingsPage() {
             </select>
           </div>
           <OrchardContentSettings onBackup={() => void requestFile("backup")} />
-          {[
-            ["updates", "업데이트 확인"],
-            ["backup", "개인 자료 백업"],
-            ["restore", "백업 복원"],
-            ["focus-study", "학습 기록"],
-            ["focus-growth", "육성 기록"],
-            ["credits", "앱 정보"],
-          ].map(([mode, label]) => (
+          {appLinks.map(([mode, label]) => (
             <button
               key={mode}
+              data-setting={mode}
               className="settings-link"
               disabled={fileBusy}
               onClick={() => {
@@ -863,7 +875,7 @@ export function SettingsPage() {
             </button>
           ))}
           <button
-            className="settings-link"
+            className="settings-link" data-setting="guide"
             onClick={() =>
               void rpc("app.open", { page: "guide" }).catch((e) =>
                 notify(e.message, true),
@@ -873,7 +885,7 @@ export function SettingsPage() {
           </button>
 
           <button
-            className="settings-link"
+            className="settings-link" data-setting="restart"
             onClick={() => {
               if (isTauri()) requestRestart();
               else notify("재시작은 Windows 앱에서 진행합니다.");
@@ -883,7 +895,7 @@ export function SettingsPage() {
         </section>
         <section className="glass settings-panel">
           <div className="settings-heading"><h2>{t("외부 연동")}</h2></div>
-          <label className="menu-option">
+          <label className="menu-option" data-setting="anki">
             <span>
               <strong>{t("Anki 동기화")}</strong>
               <small>{t("같은 PC의 Anki에서 덱별 카드 수를 가져옵니다.")}</small>
@@ -903,6 +915,10 @@ export function SettingsPage() {
               }}
             />
           </label>
+          <div className="setting-row anki-setup-row">
+            <strong>AnkiConnect</strong>
+            <AnkiSetup />
+          </div>
         </section>
         <ResetSettings />
       </div>

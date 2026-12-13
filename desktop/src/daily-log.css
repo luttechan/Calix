@@ -1,0 +1,723 @@
+/* Independent check-ins and private reminders */
+.planner-page .page-heading-actions {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+.planner-page button.plan-instant {
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  background: var(--accent-soft);
+  color: var(--plan-accent);
+  font-weight: 660;
+  border-radius: 11px;
+  min-height: 37px;
+  font-size: 13px;
+  padding: 8px 14px;
+}
+.planner-page button.plan-instant:hover {
+  border-color: var(--accent);
+}
+.plan-life-side {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.moment-strip,
+.sleep-moments,
+.med-actions,
+.med-list > div,
+.med-change strong,
+.moment-date,
+.dose-times > div,
+.dose-dates > .plan-input > div,
+.dose-suggest,
+.dose-notice {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+}
+.moment-strip,
+.sleep-moments,
+.dose-suggest {
+  flex-wrap: wrap;
+}
+.moment-strip {
+  gap: 5px 16px;
+}
+.plan-life .moment-strip button,
+.plan-widget .moment-strip button {
+  width: auto;
+  display: inline-flex;
+  align-items: center;
+  flex: 0 1 auto;
+  gap: 9px;
+  border: 0;
+  padding: 4px 0;
+}
+.moment-strip .day-weather > svg {
+  opacity: 0.65;
+}
+.moment-strip .mood-tag svg {
+  color: color-mix(in srgb, #fcab4d 73%, var(--ink));
+}
+.plan-checkin .moment-strip {
+  gap: 4px 12px;
+}
+.plan-checkin .home-med {
+  background: none;
+  padding: 4px 2px;
+  min-height: 25px;
+  gap: 6px;
+  color: var(--muted);
+  border: 0;
+  font-size: 13px;
+  justify-content: start;
+}
+.plan-checkin .home-med svg:first-child {
+  color: color-mix(in srgb, #f187a2 80%, var(--ink));
+}
+.plan-checkin .home-med :last-child {
+  margin-inline-start: auto;
+}
+.plan-checkin .home-med:hover {
+  color: var(--ink);
+}
+.sleep-strip {
+  border-radius: 12px;
+  background: var(--tint-bg);
+  margin: 11px 0 12px;
+  padding: 2px 12px;
+}
+.plan-life .sleep-strip .plan-sleep-entry {
+  background: none;
+  display: flex;
+  flex-wrap: wrap;
+  padding: 11px 0;
+  gap: 5px 12px;
+  margin: 0;
+  border: 0;
+  width: 100%;
+  text-align: start;
+  white-space: normal;
+}
+.sleep-strip .plan-sleep-entry:hover svg:last-child {
+  color: var(--tone);
+}
+.sleep-strip .sleep-moments {
+  justify-content: flex-end;
+  gap: 6px;
+  border-top: 1px solid var(--tint-edge);
+  padding: 7px 0;
+}
+.sleep-moments button {
+  background: var(--plan-soft);
+  padding: 6px 11px;
+  border-radius: 8px;
+  border-color: transparent;
+  color: var(--ink);
+  font-size: 12px;
+  min-height: 30px;
+}
+.sleep-moments button:hover {
+  border-color: var(--tint-edge);
+}
+.sleep-moments button.plan-text {
+  margin-inline-end: auto;
+  white-space: normal;
+  padding-inline: 2px;
+  color: var(--tone);
+}
+.moment-notes {
+  display: grid;
+  gap: 1px;
+  margin-top: 8px;
+}
+.plan-life .moment-notes button.plan-note {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  margin-top: 0;
+  align-items: center;
+  padding: 8px 5px;
+  gap: 8px;
+  min-height: 34px;
+}
+.moment-notes button:hover {
+  background: var(--plan-soft);
+}
+.moment-notes .plan-note svg:last-child {
+  color: var(--muted);
+}
+.moment-notes .plan-note span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.plan-medicine > header button small {
+  font-size: 12px;
+  font-weight: 750;
+  color: var(--tone);
+}
+.plan-medicine button.med-add {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 10px;
+  border-color: transparent;
+  border-radius: 10px;
+  font-size: 13px;
+  background: var(--tint-bg);
+  color: var(--tone);
+}
+.plan-medicine button.med-add:hover {
+  border-color: var(--tint-edge);
+}
+.med-list {
+  max-height: min(44vh, 380px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.med-list > div {
+  padding: 9px 2px;
+}
+.med-list > div + div {
+  border-top: 1px solid var(--plan-rule);
+}
+.med-day {
+  max-height: 228px;
+  margin-bottom: 9px;
+}
+.med-list.med-day > div:first-child {
+  padding-top: 0;
+}
+.med-list button.med-change {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+  justify-content: stretch;
+  justify-items: start;
+  gap: 4px;
+  padding: 3px;
+  line-height: 1.45;
+  min-height: 30px;
+  white-space: normal;
+  text-align: start;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: 14px;
+}
+.med-list button.med-change:hover {
+  background: var(--plan-soft);
+}
+.med-change strong,
+.med-change small,
+.med-change b {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.med-change strong {
+  font-weight: 650;
+}
+.med-change time {
+  font-size: 13px;
+  color: var(--tone);
+}
+.med-change b {
+  white-space: pre-wrap;
+  font-weight: 630;
+  color: var(--plan-accent);
+  font-size: 13px;
+}
+.med-change small,
+.med-list [data-paused="true"] .med-change :is(strong, b) {
+  font-size: 12px;
+  font-weight: 530;
+  color: var(--muted);
+}
+.med-actions {
+  gap: 5px;
+  flex: none;
+}
+.med-actions button,
+button.med-state,
+.dose-suggest button {
+  background: var(--plan-soft);
+  min-height: 32px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  padding: 6px 10px;
+  font-size: 13px;
+  color: var(--muted);
+  gap: 5px;
+}
+.med-state svg:last-child {
+  margin-inline-start: 4px;
+  color: var(--muted);
+}
+.med-actions button:last-child,
+[data-state="taken"] button.med-state,
+.dose-suggest button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--plan-accent);
+}
+.med-actions button:hover,
+button.med-state:hover,
+.dose-suggest button:hover {
+  border-color: var(--accent);
+}
+.plan-modal.moment-dialog {
+  width: min(457px, 94vw);
+}
+.moment-dialog .plan-form {
+  gap: 16px;
+}
+.moment-date {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  font-weight: 530;
+}
+.moment-date > svg {
+  color: var(--plan-accent);
+}
+.moment-date strong {
+  font-size: 14px;
+  color: var(--ink);
+  margin-left: auto;
+}
+.moment-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+}
+.moment-grid button {
+  font-size: 13px;
+  font-weight: 590;
+  line-height: 1.3;
+  flex-direction: column;
+  gap: 9px;
+  padding: 9px 5px;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-height: 81px;
+  border-radius: 11px;
+  background: var(--plan-soft);
+  border-color: transparent;
+}
+.moment-grid button svg {
+  color: var(--tone);
+}
+.moment-grid button:hover {
+  background: var(--tint-bg);
+  border-color: var(--tint-edge);
+}
+.moment-choice {
+  background: var(--plan-soft);
+  border-radius: 11px;
+  padding: 4px;
+}
+.moment-choice button {
+  min-height: 34px;
+  flex: auto;
+}
+.moment-dialog .plan-form label.journal-temp,
+.moment-dialog .plan-form label.dose-toggle,
+.moment-dialog .plan-form label.moment-time {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.moment-time input {
+  margin-left: auto;
+  max-width: 155px;
+}
+.moment-dialog .plan-form .dose-toggle input[type="checkbox"] {
+  height: 17px;
+  width: 17px;
+  min-height: 0;
+  accent-color: var(--accent);
+  padding: 0;
+  flex: none;
+  cursor: pointer;
+}
+.dose-suggest {
+  max-height: 90px;
+  overflow: auto;
+  gap: 5px;
+}
+.dose-suggest button {
+  white-space: normal;
+  text-align: start;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.dose-suggest svg,
+.dose-notice svg,
+.dose-times button {
+  flex: none;
+}
+.dose-times {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.dose-times > div:only-child {
+  grid-column: 1/-1;
+}
+.dose-times > div,
+.dose-dates > .plan-input > div {
+  gap: 3px;
+}
+.dose-times input {
+  min-width: 0;
+}
+.med-repeat .plan-input {
+  min-width: 0;
+}
+.med-repeat button.dose-until {
+  min-height: 42px;
+  background: var(--plan-soft);
+  border: 1px dashed var(--plan-rule);
+  padding-inline: 5px;
+  font-size: 13px;
+  white-space: normal;
+  line-height: 1.3;
+}
+.med-repeat button.dose-until:hover {
+  border-color: var(--accent);
+}
+.dose-range {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: -7px;
+}
+.dose-notice {
+  align-items: start;
+  line-height: 1.55;
+  background: var(--plan-soft);
+  color: var(--muted);
+  padding: 10px 12px;
+  font-size: 12px;
+  border-radius: 9px;
+  margin: 0;
+}
+.dose-notice svg {
+  margin-top: 2px;
+}
+.dose-notice[data-off="true"],
+.moment-dialog small[role="alert"] {
+  color: var(--plan-warn);
+}
+.plan-form .input-need {
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.4;
+  color: var(--plan-accent);
+}
+@container (max-width:835px) {
+  .planner-page .page-heading-actions {
+    gap: 6px;
+  }
+  .planner-page button.plan-instant {
+    padding: 6px 9px;
+    min-height: 33px;
+  }
+  .plan-life-side {
+    gap: 12px;
+  }
+}
+@media (max-width: 540px) {
+  .moment-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .moment-grid button {
+    min-height: 62px;
+  }
+  .dose-times,
+  .moment-dialog .dose-dates {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .med-day > div {
+    flex-wrap: wrap;
+  }
+}
+
+.agenda-layout .glass.agenda-moments {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-height: 49px;
+  padding: 11px 16px;
+  border-radius: 13px;
+}
+.agenda-moments button.plan-text {
+  min-width: 0;
+}
+.agenda-moments button.plan-text:last-child {
+  flex: 1 1 120px;
+  justify-content: space-between;
+}
+.agenda-moments button.plan-text:last-child > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agenda-moments button.plan-text > svg {
+  flex: none;
+}
+
+.moment-dialog .plan-form label:is(.journal-temp, .moment-time, .dose-toggle) {
+  flex-direction: row;
+  justify-content: start;
+}
+.moment-dialog .dose-toggle {
+  cursor: pointer;
+}
+.moment-dialog .plan-form label.dose-toggle input[type="checkbox"] {
+  margin: 0;
+}
+.moment-dialog .plan-day {
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.moment-dialog .plan-day > button:not(.icon-button) {
+  min-height: 35px;
+  padding: 5px 10px;
+}
+.moment-dialog .plan-day .icon-button {
+  width: 28px;
+  height: 34px;
+}
+.plan-day-group .plan-day button[aria-pressed="true"] {
+  color: var(--plan-accent);
+  background: var(--accent-soft);
+  opacity: 1;
+  border-color: transparent;
+}
+.plan-day-group .plan-day button[aria-pressed="false"] {
+  background: var(--plan-soft);
+}
+fieldset.moment-field {
+  display: grid;
+  gap: 14px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  min-width: 0;
+}
+.alcohol-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 5px;
+  border-bottom: 1px solid var(--plan-rule);
+}
+.alcohol-row > span,
+.reading-list button > span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 570;
+  color: var(--ink);
+}
+.alcohol-row > span svg {
+  color: color-mix(in srgb, #d883bf 76%, var(--ink));
+}
+.alcohol-row .moment-choice {
+  padding: 3px;
+  gap: 3px;
+}
+.alcohol-row .moment-choice button {
+  padding: 5px 11px;
+  min-height: 29px;
+  font-size: 13px;
+}
+.moment-dialog .alcohol-row {
+  border-top: 1px solid var(--plan-rule);
+  padding: 14px 0 0;
+  border-bottom: none;
+}
+.reading-add,
+.reading-glucose {
+  display: grid;
+  gap: 9px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+}
+.reading-add button {
+  justify-content: start;
+  gap: 7px;
+  font-size: 13px;
+  line-height: 1.4;
+  padding: 8px 13px;
+  min-height: 38px;
+  border-color: transparent;
+  color: var(--tone);
+  background: var(--tint-bg);
+  border-radius: 10px;
+}
+.reading-add button:hover {
+  border-color: var(--tint-edge);
+}
+.reading-add button svg:last-child {
+  margin-left: auto;
+}
+.reading-list {
+  display: grid;
+  max-height: 210px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-bottom: 10px;
+}
+.reading-list button {
+  background: none;
+  display: grid;
+  grid-template-columns: minmax(60px, auto) minmax(0, 1fr) auto;
+  text-align: start;
+  border: 0;
+  padding: 10px 5px;
+  white-space: normal;
+  line-height: 1.4;
+  font-size: 13px;
+  color: var(--muted);
+  min-height: 43px;
+  gap: 14px;
+  border-radius: 8px;
+}
+.reading-list button:hover {
+  background: var(--plan-soft);
+}
+.reading-list button small {
+  display: block;
+  font-size: 12px;
+  font-weight: 480;
+  overflow-wrap: anywhere;
+  margin-top: 4px;
+}
+.reading-list button b {
+  color: var(--ink);
+  font-size: 15px;
+}
+.reading-list button svg {
+  color: var(--tone);
+}
+.reading-list button[data-kind="pressure"] svg {
+  color: color-mix(in srgb, #f187a2 75%, var(--ink));
+}
+.reading-glucose {
+  grid-template-columns: 1fr auto;
+}
+.moment-dialog label.reading-value > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  position: relative;
+}
+.reading-value input {
+  font-size: 18px;
+  font-weight: 660;
+  padding-right: 54px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.reading-glucose .reading-value input {
+  padding-right: 12px;
+}
+.reading-value > span:last-child small {
+  position: absolute;
+  right: 13px;
+  font-size: 12px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.measurement-form .plan-input button {
+  padding: 6px 8px;
+}
+.measurement-form .moment-choice {
+  gap: 2px;
+}
+@media (max-width: 440px) {
+  .reading-glucose {
+    grid-template-columns: 1fr;
+  }
+}
+
+.moment-dialog .plan-form label.moment-time {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(132px, 49%);
+  gap: 12px;
+  text-align: start;
+}
+.moment-dialog .plan-form label.moment-time input {
+  max-width: 100%;
+  min-width: 0;
+}
+.moment-dialog .plan-form label.journal-temp {
+  display: grid;
+  grid-template-columns: 1fr minmax(84px, 128px) auto;
+  gap: 8px;
+}
+.moment-dialog .plan-form label.journal-temp input {
+  max-width: 100%;
+}
+.moment-dialog .plan-form label.dose-toggle {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+}
+.moment-dialog .plan-day button[aria-pressed]:first-of-type {
+  margin-left: auto;
+}
+.moment-dialog .plan-day button.icon-button + button[aria-pressed] {
+  margin-inline-start: auto;
+}
+input:required + small.input-need,
+.plan-modal .input-need {
+  margin-inline-start: 3px;
+}
+
+.modal.plan-modal.reading-history {
+  width: min(574px, calc(100% - 32px));
+}
+.reading-history .plan-tools {
+  gap: 10px;
+  margin: 0 0 12px;
+}
+.reading-history .plan-filters button {
+  font-size: 13px;
+  padding: 6px 10px;
+  min-height: 31px;
+}
+.reading-history .reading-list {
+  align-content: start;
+  height: clamp(160px, 46vh, 420px);
+  max-height: none;
+  scrollbar-gutter: stable;
+  margin: 10px -9px 0 0;
+  padding-right: 6px;
+  border-top: 1px solid var(--plan-rule);
+}
+.reading-history .reading-list button {
+  width: 100%;
+  padding: 10px 8px;
+}
+.reading-history .reading-list button.plan-text {
+  display: flex;
+  justify-content: center;
+  color: var(--plan-accent);
+}
+.reading-history h3 {
+  font-size: 13px;
+  color: var(--tone);
+  font-weight: 660;
+  margin: 15px 8px 4px;
+}
+.reading-history .reading-list p {
+  text-align: center;
+  margin-block-start: min(16vh, 134px);
+}

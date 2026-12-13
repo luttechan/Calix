@@ -6,6 +6,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "desktop"))
 from engine_api import EngineAPI
+from learning_calendar import __version__
 from learning_calendar.models import Course, Event
 from learning_calendar.preferences import read_settings
 from learning_calendar.updates import BETA_API, LATEST_API, RELEASES, select_release, version_key
@@ -231,7 +232,7 @@ def test_bootstrap_json_never_loads_qt_widgets_or_private_diary(engine):
     data = engine.dispatch("bootstrap", {})
     json.dumps(data, ensure_ascii=False)
     assert (
-        data["version"] == "1.9.6"
+        data["version"] == __version__
         and len(data["events"]) == 2
         and not data["tasks"]
         and engine.vault is None
@@ -619,7 +620,7 @@ def test_stdio_round_trip_and_clean_exit_use_temporary_data(tmp_path):
     )
     assert result.returncode == 0, result.stderr
     messages = [json.loads(line) for line in result.stdout.splitlines()]
-    assert next(r for r in messages if r.get("id") == 1)["result"]["version"] == "1.9.6"
+    assert next(r for r in messages if r.get("id") == 1)["result"]["version"] == __version__
 
 
 def test_quit_exits_cleanly_while_host_keeps_stdin_open(tmp_path):
@@ -878,3 +879,17 @@ def test_autosave_interval_is_saved_and_validated(engine):
     assert engine.bootstrap()["preferences"]["autosave_minutes"] == 3
     engine.dispatch("preferences.save", {"autosave_minutes": 0})
     assert read_settings(engine.settings_path)["autosave_minutes"] == 0
+
+
+def test_valid_backup_can_repair_unreadable_home_without_losing_raw_copy(engine, tmp_path):
+    from learning_calendar import assistant_home as home
+    from learning_calendar.local_backup import read_backup
+    path = tmp_path / "house.calix"
+    home.chest_status(engine.store, "set", 8)
+    engine.dispatch("backup.export", {"path": str(path)})
+    damaged = '{"owned":["moon-mug"],'
+    engine.store.set_meta(home.KEY, damaged)
+    assert engine.dispatch("backup.restore", {"path": str(path)})
+    assert home.chest_status(engine.store) == 8
+    recovery = next(engine.folder.glob("recovery-*.calix"))
+    assert read_backup(recovery)["quarantined_orchard"][home.KEY] == damaged

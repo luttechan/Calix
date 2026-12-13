@@ -8,6 +8,7 @@ import shutil
 import sys
 from tempfile import TemporaryDirectory
 from threading import Thread
+from time import sleep
 from zipfile import ZipFile
 
 from learning_calendar.updates import RELEASES, version_key
@@ -24,6 +25,20 @@ def manifest(raw):
         raise ValueError("과수원 콘텐츠의 버전을 확인하세요.")
     version_key(raw["version"])
     return raw
+
+
+def _publish_artwork(source, target):
+    # Windows may still have a just-extracted file or the active marker open.
+    delays = iter((0.05, 0.1, 0.2, 0.4, 0.8))
+    while True:
+        try:
+            source.replace(target)
+            return
+        except OSError as exc:
+            delay = next(delays, None)
+            if delay is None or getattr(exc, "winerror", None) not in (5, 32, 33):
+                raise
+            sleep(delay)
 
 
 class OrchardPack:
@@ -128,10 +143,10 @@ class OrchardPack:
                     shutil.copyfileobj(source, output)
         version_dir = self.root / spec["sha256"]
         if not version_dir.exists():
-            staging.replace(version_dir)
+            _publish_artwork(staging, version_dir)
         pending = scratch / "active"
         pending.write_text(spec["sha256"], encoding="ascii")
-        pending.replace(self.root / "active")
+        _publish_artwork(pending, self.root / "active")
         for old in self.root.iterdir():
             if old != version_dir and self._cache_directory(old):
                 shutil.rmtree(old, ignore_errors=True)
@@ -160,7 +175,7 @@ class OrchardPack:
 
 def remove_records(api):
     from datetime import datetime
-    from learning_calendar import assistant_bond, assistant_home
+    from learning_calendar import assistant_bond, assistant_home, home_memories, home_fusion
     from learning_calendar.focus_progression import PRACTICE_KEY, ROOM_BONUS_KEY
     from learning_calendar.local_backup import write_backup
 
@@ -174,7 +189,7 @@ def remove_records(api):
         units = store.db.execute("SELECT COALESCE(SUM(seconds), 0) FROM focus_sessions").fetchone()[0] // 600
         for table in ("focus_feeding", "focus_petting"):
             store.db.execute(f"DELETE FROM {table}")
-        keys = (assistant_bond.KEY, assistant_home.KEY, assistant_home.NAMES_KEY, assistant_home.CHEST_POINTS_KEY,
+        keys = (assistant_bond.KEY, home_memories.KEY, home_fusion.KEY, assistant_home.KEY, assistant_home.NAMES_KEY, assistant_home.CHEST_POINTS_KEY,
                 assistant_home.CHEST_SLOTS_KEY, PRACTICE_KEY, ROOM_BONUS_KEY, "focus_oath_baseline_seconds", "focus_care_growth",
                 "focus_cheek_stress", "focus_watered_day", "focus_grape", "focus_pet_appearance", "focus_admin_tier",
                 "focus_admin_tier_anchor", "focus_master_growth", "focus_test_point_adjustment", "focus_test_oath_hours")

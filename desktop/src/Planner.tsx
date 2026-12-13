@@ -1,0 +1,145 @@
+import { type ReactNode } from "react";
+import { ChartNoAxesColumn, CalendarRange, HeartPulse, Layers, LibraryBig, Target } from "lucide-react";
+import { useCalix } from "./App";
+import { PageHeading } from "./PageHeading";
+import { HomeClock } from "./HomeClock";
+import { AnkiReview, HomeAnki } from "./AnkiReview";
+import { Agenda, HomeAgenda } from "./PlannerAgenda";
+import { Daily, HomeDaily, QuickRecord } from "./PlannerDaily";
+import { Goals, HomeGoal } from "./PlannerGoals";
+import { Library, HomeBook } from "./PlannerBooks";
+import { Insights, HomeFocus } from "./PlannerStats";
+import { PlanError, PlanLoading } from "./PlannerControls";
+import { usePlanner } from "./usePlanner";
+import { type PlannerTab, plannerTabs, type StudyLaunch, checkIn } from "./plannerData";
+import { t, useLanguage } from "./i18n";
+import "./planner.css";
+import "./daily-log.css";
+
+const tabDetails = {
+  agenda: ["공부 계획", CalendarRange, "스터디 플래너 주간 계획표 시험 디데이 복습"],
+  goals: ["목표", Target, "방학 기간 목표 달성 체크리스트"],
+  daily: [
+    "생활 기록",
+    HeartPulse,
+    "취침 기상 수면 패턴 식사 메뉴 날씨 기분 습관 루틴 일지 약 복용 알림 음주 혈당 혈압 맥박",
+  ],
+  insights: [
+    "학습 통계",
+    ChartNoAxesColumn,
+    "공부량 월간 집중량 잔디 달력 종합 스터디 캘린더 사진 첨부 스토리 만들기",
+  ],
+  library: ["내 서재", LibraryBig, "독서 책갈피 좋아하는 구절"],
+  anki: ["Anki", Layers, "안키 덱 복습 미결 밀린 카드 AnkiConnect"],
+} as const;
+export const plannerMenu = () =>
+  plannerTabs.map((target) => {
+    const [label, icon, alias] = tabDetails[target];
+    return {
+      id: "planner" as const,
+      target,
+      title: t(label),
+      alias: [alias, t(alias), t("플래너")].join(" "),
+      icon,
+    };
+  });
+type WorkspaceProps = {
+  today: string;
+  initialDay?: string;
+  study: StudyLaunch;
+  open: (tab: PlannerTab) => void;
+};
+
+export function HomeBoard({ children, today, open, study }: WorkspaceProps & { children: ReactNode }) {
+  const { data } = useCalix();
+  const { plan, actions } = usePlanner(today);
+  const anki = data.preferences.anki_sync;
+  return (
+    <>
+      <div className="home-start">
+        <div className="home-lead glass">
+          <HomeClock day={today} weather={plan ? checkIn(plan).weather : ""} />
+          {plan ? (
+            <HomeAgenda plan={plan} actions={actions} open={() => open("agenda")} study={study} />
+          ) : (
+            <div className="home-agenda" aria-busy />
+          )}
+        </div>
+        <div className="home-start-stats glass">
+          {plan ? (
+            <HomeFocus plan={plan} open={() => open("insights")} start={() => study()} />
+          ) : (
+            <PlanLoading actions={actions} />
+          )}
+          {children}
+        </div>
+      </div>
+      {plan && (
+        <>
+          <PlanError actions={actions} />
+          <div className="plan-widgets glass" data-anki={!!anki}>
+            <HomeGoal plan={plan} actions={actions} open={() => open("goals")} />
+            <HomeDaily plan={plan} actions={actions} open={() => open("daily")} />
+            <HomeBook plan={plan} actions={actions} open={() => open("library")} />
+            {anki && <HomeAnki open={() => open("anki")} />}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+function Workspace({
+  today,
+  tab,
+  study,
+  initialDay,
+}: {
+  today: string;
+  tab: PlannerTab;
+  study: StudyLaunch;
+  initialDay?: string;
+}) {
+  const { plan, actions } = usePlanner(today, true, initialDay);
+  if (!plan) return <PlanLoading actions={actions} />;
+  const Content =
+    tab === "library" ? Library : tab === "insights" ? Insights : tab === "daily" ? Daily : Goals;
+  return (
+    <>
+      <PlanError actions={actions} />
+      {tab === "agenda" ? (
+        <Agenda plan={plan} actions={actions} study={study} />
+      ) : (
+        <Content plan={plan} actions={actions} />
+      )}
+    </>
+  );
+}
+
+export function PlannerPage({ today, tab, open, study, initialDay }: WorkspaceProps & { tab: PlannerTab }) {
+  useLanguage();
+  return (
+    <section className="planner-page">
+      <PageHeading title={t("플래너")}>
+        <div className="plan-tabs" role="group" aria-label={t("플래너")}>
+          {plannerTabs.map((id) => {
+            const [name, Icon] = tabDetails[id];
+            return (
+              <button key={id} type="button" aria-pressed={tab === id} onClick={() => open(id)}>
+                <Icon size={16} aria-hidden="true" />
+                {t(name)}
+              </button>
+            );
+          })}
+        </div>
+        <QuickRecord key={tab} today={today} />
+      </PageHeading>
+      <div className="planner-content" key={tab}>
+        {tab === "anki" ? (
+          <AnkiReview expanded />
+        ) : (
+          <Workspace today={today} initialDay={initialDay} tab={tab} study={study} />
+        )}
+      </div>
+    </section>
+  );
+}

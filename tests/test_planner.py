@@ -1,0 +1,287 @@
+from copy import deepcopy
+from pathlib import Path
+
+import pytest
+
+from learning_calendar import planner
+from learning_calendar.storage import Store
+
+
+@pytest.fixture
+def store(monkeypatch):
+    monkeypatch.setattr(planner, "today_key", lambda: "2028-03-01")
+    db = Store(":memory:")
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+def read(store, **p):
+    return planner.dispatch(store, "planner.read", p)
+
+
+def save(store, kind, **row):
+    return planner.dispatch(store, "planner.save", dict(rev=planner._rev(store), kind=kind, item=row))
+
+
+def remove(store, kind, ident):
+    return planner.dispatch(store, "planner.delete", dict(rev=planner._rev(store), kind=kind, id=ident))
+
+
+def goal(store, metric, **fields):
+    result = save(store, "goal", **dict({"title": "방학 계획", "metric": metric, "target": 10,
+                                        "start": "2028-02-01", "end": "2028-03-31"}, **fields))
+    return next(g for g in result["goals"] if g["id"] == result["changed"])
+
+
+def test_months_are_unbounded_by_recent_timer_history_and_focus_is_read_only(store):
+    days = [("a", "2024-06-06", 1000, 0), ("b", "2028-02-01", 58, 1),
+            ("c", "2028-02-29", 600, 0), ("c", "2028-03-01", 300, 0), ("d", "2028-03-01", 550, 1)]
+    with store.db:
+        for key, day, seconds, review in days:
+            ident = key * 32 + day
+            store.db.execute("INSERT INTO focus_sessions VALUES(?,?,?)", (ident, day, seconds))
+            store.db.execute("INSERT INTO focus_activities VALUES(?,?,?)", (ident, "수학" if review else "일본어", review))
+        store.db.execute("INSERT INTO focus_rest VALUES('2028-03-01',700)")
+    snapshot = read(store)
+    assert snapshot["days"]["2028-03-01"] == {"seconds": 850, "sessions": 1, "review": 550, "rest": 700}
+    assert snapshot["days"]["2028-02-29"]["sessions"] == 1
+    assert snapshot["daySubjects"] == snapshot["subjects"] == [
+        {"title": "수학", "seconds": 550}, {"title": "일본어", "seconds": 300}]
+    assert read(store, day="2024-06-30")["days"]["2024-06-06"]["seconds"] == 1000
+    assert goal(store, "focus")["value"] == 25
+    assert goal(store, "review")["value"] == 10
+    assert goal(store, "studyDays")["value"] == 2
+    assert goal(store, "focus", start="2028-03-02")["value"] == 0
+    assert store.db.execute("SELECT SUM(seconds) FROM focus_sessions").fetchone()[0] == 2508
+    assert not store.get_meta("focus_stage")
+
+
+def test_targets_are_mutable_and_preserve_progress_across_archive(store):
+    checklist = goal(store, "steps", steps=[{"text": "자료 읽기", "done": True}, {"text": "정리", "done": False}])
+    assert checklist["target"] == 2 and checklist["value"] == 1
+    count = goal(store, "count", count=4, unit="문제", pinned=True)
+    assert goal(store, "pages", pinned=True)["pinned"]
+    assert sum(row["pinned"] for row in read(store)["goals"]) == 1
+    save(store, "goal", id=count["id"], count=14, archived=True)
+    assert any(g["archived"] and g["value"] == 14 and not g["pinned"] for g in read(store)["goals"])
+    save(store, "goal", id=count["id"], archived=False)
+    assert all(not g["archived"] for g in read(store)["goals"])
+    assert len(remove(store, "goal", checklist["id"])["goals"]) == 2
+
+
+def test_routine_and_meal_states_are_independent_of_timer(store):
+    habit = save(store, "habit", title="산책", weekdays=[0, 2, 4], start="2028-02-28")["changed"]
+    save(store, "day", id="2028-02-28", bed="23:15", wake="06:30", meals=[1, 2, 0], checks=[habit])
+    changed = save(store, "day", id="2028-02-28", meals=[1, 2, 1])
+    assert changed["journal"]["2028-02-28"]["checks"] == [habit]
+    assert changed["journal"]["2028-02-28"]["wake"] == "06:30" and not changed["days"]
+    with pytest.raises(ValueError):
+        save(store, "day", id="2028-02-29", checks=[habit])
+    save(store, "habit", id=habit, archived=True)
+    assert read(store)["journal"]["2028-02-28"]["checks"] == [habit]
+    remove(store, "habit", habit)
+    assert read(store)["journal"]["2028-02-28"]["checks"] == []
+    assert remove(store, "day", "2028-02-28")["journal"] == {}
+
+
+def test_shelf_progress_quotes_and_book_completion(store, monkeypatch):
+    book = save(store, "book", state="reading", title="바다", page=72, total=300, pinned=True)["changed"]
+    assert read(store)["days"] == {}
+    quote = save(store, "quote", book=book, text="다시 읽고 싶은 문장\n두 번째 줄", star=True)["changed"]
+    save(store, "quote", book=book, text="세 번째 줄")
+    assert read(store)["favorite"]["id"] == quote
+    assert len(planner.dispatch(store, "planner.quotes", dict(book=book, rev=planner._rev(store)))) == 2
+    save(store, "book", id=book, page=105)
+    save(store, "book", id=book, page=100)
+    assert read(store)["days"]["2028-03-01"]["pages"] == 28
+    monkeypatch.setattr(planner, "today_key", lambda: "2028-03-02")
+    save(store, "book", id=book, page=92)
+    assert read(store)["days"]["2028-03-01"]["pages"] == 20
+    second = save(store, "book", state="reading", title="두 번째 책", pinned=True)["changed"]
+    assert read(store)["books"][0]["id"] == second and read(store)["favorite"] is None
+    save(store, "book", id=book, state="finished")
+    assert goal(store, "pages")["value"] == 228
+    assert goal(store, "books")["value"] == 1
+    assert goal(store, "books", start="2028-03-03")["value"] == 0
+    remove(store, "book", book)
+    assert planner.export_records(store)["quote"] == []
+
+
+def test_snapshot_compares_revision_and_rejects_other_workspace(store):
+    rev = read(store)["rev"]
+    with pytest.raises(ValueError):
+        planner.dispatch(store, "planner.save", {"rev": rev, "kind": "day", "item": {"id": "2028-03-01", "bed": "26:30"}})
+    assert read(store)["rev"] == rev
+    goal(store, "focus")
+    with pytest.raises(ValueError, match="새로고침"):
+        planner.dispatch(store, "planner.delete", dict(rev=rev, kind="goal", id=read(store)["goals"][0]["id"]))
+    other = Store(":memory:")
+    try:
+        with pytest.raises(ValueError, match="새로고침"):
+            planner.dispatch(other, "planner.save", dict(rev=read(store)["rev"], kind="day", item={"id": "2028-02-28"}))
+    finally:
+        other.close()
+    assert len(read(store)["goals"]) == 1
+
+
+@pytest.mark.parametrize("kind,row", [
+    ("day", {"id": "2028-02-30"}), ("day", {"id": "2028-03-02"}),
+    ("day", {"id": "2028-03-01", "meals": [True, 1, 0]}),
+    ("day", {"id": "2028-03-01", "meals": [1, 2]}),
+    ("day", {"id": "2028-03-01", "bed": "25:00", "wake": "11:00"}),
+    ("day", {"id": "2028-03-01", "bed": "11:00", "wake": "11:00"}),
+    ("day", {"id": "2028-03-01", "wake": "09:60"}),
+    ("habit", {"title": "운동", "start": "2028-02-29", "weekdays": []}),
+    ("book", {"state": "reading", "title": " ", "total": 1, "page": 0}),
+    ("book", {"state": "reading", "title": "책", "total": 1, "page": 2}),
+    ("book", {"state": "reading", "title": "책", "total": True}),
+    ("quote", {"book": "0"*32, "text": "기억"}),
+    ("goal", {"metric": "focus", "start": "2028-03-01", "end": "2028-02-29", "title": "계획", "target": 10}),
+    ("goal", {"metric": "count", "start": "2028-03-01", "end": "2028-03-02", "title": "계획", "target": 0}),
+    ("goal", {"metric": "studyDays", "start": "2028-03-01", "end": "2028-03-02", "title": "계획", "target": 3}),
+])
+def test_invalid_payloads_are_rejected_without_changes(store, kind, row):
+    before = planner.export_records(store)
+    with pytest.raises(ValueError):
+        save(store, kind, **row)
+    assert before == planner.export_records(store)
+
+
+def test_backup_is_account_local_and_validated(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / 'desktop'))
+    from engine_api import EngineAPI
+    from learning_calendar.local_backup import read_backup, restore_backup
+    monkeypatch.setattr(planner, "today_key", lambda: "2028-03-01")
+    api = EngineAPI(tmp_path)
+    try:
+        db = api.store
+        book = save(db, "book", title="기억", state="reading")["changed"]
+        save(db, "quote", book=book, text="나의 문장")
+        goal(db, "studyDays")
+        medicine = save(db, "medicine", name="비공개", start="2028-02-01", times=["17:00"])["changed"]
+        save(db, "day", id="2028-02-29", note="저녁 산책", meals=[0, 1, 2], alcohol="no",
+             doses=[dict(medicine=medicine, name="비공개", slot="17:00", state="taken")],
+             readings=[dict(kind="glucose", unit="mmol/L", value=5.5),
+                       dict(kind="pressure", systolic=118, diastolic=70, pulse=80)])
+        expected = planner.export_records(db)
+        original = api.dispatch("planner.read", {})
+        path = tmp_path / "test.calix"
+        api.dispatch("backup.export", {"path": str(path)})
+        backup = read_backup(path)
+        assert backup["planner"] == expected
+        bad = deepcopy(backup)
+        bad["planner"]["quote"][0]["book"] = "1"*32
+        with pytest.raises(ValueError):
+            restore_backup(bad, db, tmp_path)
+        assert planner.export_records(db) == expected
+        remove(db, "book", book)
+        remove(db, "medicine", medicine)
+        remove(db, "day", "2028-02-29")
+        api.dispatch("backup.restore", {"path": str(path)})
+        assert planner.export_records(db) == expected and read(db)["rev"] != original["rev"]
+        del backup["planner"]
+        restore_backup(backup, db, tmp_path)
+        assert planner.export_records(db) == expected
+        api.switch_store(tmp_path / "other.db")
+        other = api.dispatch("planner.read", {})
+        assert other["books"] == [] and not other["medicines"] and not other["journal"]
+        api.switch_store(tmp_path / "learning.db")
+        assert planner.export_records(api.store) == expected
+    finally:
+        api.close()
+
+
+def test_clock_theme_preferences_round_trip(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / 'desktop'))
+    from engine_api import EngineAPI
+    from learning_calendar.preferences import HOME_CLOCKS, read_settings
+    assert len(set(HOME_CLOCKS)) == 24
+    api = EngineAPI(tmp_path)
+    try:
+        assert api.dispatch("bootstrap", {})["preferences"]["home_clock"] == "plain"
+        for theme in HOME_CLOCKS:
+            api.dispatch("preferences.save", {"home_clock": theme})
+            assert api.dispatch("bootstrap", {})["preferences"]["home_clock"] == theme
+            assert read_settings(tmp_path / "settings.json")["home_clock"] == theme
+        with pytest.raises(ValueError):
+            api.dispatch("preferences.save", {"home_clock": "unknown"})
+    finally:
+        api.close()
+
+
+
+def test_detailed_meals_weather_and_partial_edits(store):
+    day = "2028-03-01"
+    food = [dict(menu="잡곡밥, 된장국", at="08:02"), {}, {}]
+    save(store, "day", id=day, meals=[1, 2, 0], foods=food, snacks=[dict(menu="요거트", at="16:00")],
+         weather="snow", temperature=-3, mood=2, water=3, win="강의 3개", tomorrow="4강 복습")
+    snapshot = save(store, "day", id=day, bed="23:50", wake="06:30", quality=3)
+    entry = snapshot["journal"][day]
+    assert entry["foods"][0] == food[0] and entry["snacks"][0]["at"] == "16:00"
+    assert entry["weather"] == "snow" and entry["temperature"] == -3
+    assert entry["mood"] == 2 and entry["water"] == 3 and entry["quality"] == 3
+    assert save(store, "day", id=day, water=4)["journal"][day]["win"] == "강의 3개"
+    assert not snapshot["days"]
+    with pytest.raises(ValueError):
+        save(store, "day", id=day, meals=[0, 2, 0])
+    assert save(store, "day", id=day, meals=[0, 0, 0], foods=[{}, {}, {}])["journal"][day]["snacks"]
+
+
+def test_week_rollover_backlog_schedule_and_restore(store):
+    rows = [dict(title="오답 정리", subject="통계", category="review", day=day, at="08:30", duration=25)
+            for day in ("2028-02-28", "2028-02-29", "2028-03-01", "2028-03-04")]
+    rows += [dict(title="중간고사", category="exam", day="2028-04-10")]
+    snapshot = planner.dispatch(store, "planner.schedule", dict(items=rows + rows, rev=read(store)["rev"]))
+    assert len(snapshot["created"]) == 5 and len(snapshot["blocks"]) == 4 and len(snapshot["backlog"]) == 2
+    assert snapshot["recentSubjects"] == ["통계"]
+    assert snapshot["upcomingExams"][0]["title"] == "중간고사"
+    assert not snapshot["days"]
+    with pytest.raises(ValueError):
+        planner.dispatch(store, "planner.schedule", dict(items=rows, rev=snapshot["rev"]))
+    assert read(store)["rev"] == snapshot["rev"]
+    with pytest.raises(ValueError):
+        save(store, "block", id=snapshot["created"][3], done=True)
+    save(store, "block", id=snapshot["created"][0], done=True)
+    after = save(store, "block", id=snapshot["created"][1], day="2028-04-11")
+    assert after["backlog"] == [] and len(after["blocks"]) == 3
+    assert len(read(store, day="2028-04-11")["blocks"]) == 2
+    saved = planner.export_records(store)
+    remove(store, "block", snapshot["created"][4])
+    assert not read(store)["upcomingExams"]
+    with store.db:
+        planner.restore_records(store, saved)
+    assert planner.export_records(store) == saved
+    assert read(store)["upcomingExams"] == snapshot["upcomingExams"]
+
+
+def test_batch_is_atomic_and_does_not_create_fake_study_records(store):
+    original = read(store)
+    with pytest.raises(ValueError):
+        planner.dispatch(store, "planner.schedule", dict(rev=original["rev"], items=[
+            dict(title="자료 정리", day="2028-03-01"),
+            dict(title="오답 관리", day="2028-03-02", at="23:59", duration=10),
+        ]))
+    assert original == read(store)
+    save(store, "block", day="2028-03-01", title="복습", duration=110, done=True)
+    assert not read(store)["days"] and not read(store)["daySubjects"]
+
+
+@pytest.mark.parametrize("item", [
+    dict(foods=[{}, {}, "밥"]), dict(weather="hot"), dict(temperature="5"), dict(mood=7),
+    dict(temperature=True), dict(temperature=-100.1), dict(temperature=70.1), dict(temperature=3.75),
+    dict(snacks=[dict(menu="단팥빵", at="08:60")]), dict(snacks=[dict(menu="")]), dict(water=-1),
+])
+def test_invalid_diary_values(store, item):
+    with pytest.raises(ValueError):
+        save(store, "day", id="2028-03-01", **item)
+    assert read(store)["journal"] == {}
+
+
+def test_daily_temperature_accepts_tenths(store):
+    day = "2028-03-01"
+    save(store, "day", id=day, temperature=-3.6)
+    updated = save(store, "day", id=day, water=1)
+    assert updated["journal"][day]["temperature"] == -3.6
+    assert save(store, "day", id=day, temperature=None)["journal"][day]["temperature"] is None

@@ -7,6 +7,7 @@ import tempfile
 from pathlib import Path
 from PySide6.QtCore import QObject, QTimer, QUrl
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkRequest, QNetworkReply
+from learning_calendar import __version__ as VERSION
 from learning_calendar.updates import (
     BETA_API,
     LATEST_API,
@@ -19,8 +20,6 @@ from learning_calendar.updates import (
     version_key,
     MAX_INSTALLER,
 )
-
-VERSION = "1.9.6"
 
 
 class UpdateService(QObject):

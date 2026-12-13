@@ -1,3 +1,5 @@
+import { RegaliaPanel, type Wardrobe } from "./Regalia";
+import { wardrobeName } from "./regaliaCatalog";
 import { useState } from "react";
 import { Check, Frame, Image, Lock, Orbit, Sparkles, Sprout, Star } from "lucide-react";
 import { Modal } from "./App";
@@ -7,13 +9,6 @@ import { focusScenes, hyperRewards, inventoryScenes, oathScenes, readFocusInvent
 import { t } from "./i18n";
 
 export const oathTitles = ["Custos Arcani", "Viator Stellarum", "Heres Aeternitatis"] as const;
-export const growthFrames = [
-  { id: "summit", level: 8, name: "소요산 테두리", tint: "#64bf9e" },
-  { id: "nectar", level: 12, name: "신들의 테두리", tint: "#fbb477" },
-  { id: "quintessence", level: 16, name: "제5원소 테두리", tint: "#c7a4f8" },
-  { id: "chalice", level: 20, name: "성배 테두리", tint: "#ffe497" },
-] as const;
-
 const tabs = [
   { id: "orchard", name: "과수원 배경", icon: Sprout },
   { id: "profile", name: "프로필 배경", icon: Image },
@@ -22,7 +17,7 @@ const tabs = [
   { id: "frame", name: "성장 테두리", icon: Frame },
 ] as const;
 
-export function FocusInventory({ sceneryDays, hyperDays, hyperRank, oathRank, orchard, onOrchard, spaceBackground, onSpaceBackground, card, onCard, level, frame, onFrame, seal, claimed, onSeal, onClose }: {
+export function FocusInventory({ sceneryDays, hyperDays, hyperRank, oathRank, orchard, onOrchard, spaceBackground, onSpaceBackground, card, onCard, wardrobe, seal, claimed, onSeal, onClose }: {
   sceneryDays: number;
   hyperDays: number;
   hyperRank: number;
@@ -33,9 +28,7 @@ export function FocusInventory({ sceneryDays, hyperDays, hyperRank, oathRank, or
   onSpaceBackground: (value: Destination | null) => void;
   card: string;
   onCard: (value: string) => void;
-  level: number;
-  frame: string;
-  onFrame: (id: string) => void;
+  wardrobe: Wardrobe;
   seal: number;
   claimed: readonly number[];
   onSeal: (rank: number) => void;
@@ -61,7 +54,7 @@ export function FocusInventory({ sceneryDays, hyperDays, hyperRank, oathRank, or
     <div className="focus-inventory-body">
       <div className="focus-mode segmented focus-inventory-tabs" aria-label={t("인벤토리")}>
         {tabs.map(({ id, name, icon: Icon }) => <button type="button" key={id} aria-pressed={slot === id} onClick={() => setSlot(id)}>
-          <Icon size={15} aria-hidden="true" />{t(name)}
+          <Icon size={15} aria-hidden="true" />{id === "frame" ? wardrobeName() : t(name)}
         </button>)}
       </div>
       {slot === "orchard" && <div className="focus-mode segmented orchard-background-tabs" role="group" aria-label={t("과수원 배경")}>
@@ -86,13 +79,7 @@ export function FocusInventory({ sceneryDays, hyperDays, hyperRank, oathRank, or
               : !owned && <small>{t("받기")}</small>}
           </button></li>;
         })}
-      </ul> : slot === "frame" ? <ul className="focus-scene-list" aria-label={t("성장 테두리")}>
-        <li><button type="button" aria-pressed={!frame} onClick={() => onFrame("")}><Frame size={15} /><span>{t("기본")}</span></button></li>
-        {growthFrames.map(item => <li key={item.id}><button type="button" disabled={level < item.level} aria-pressed={frame === item.id} onClick={() => onFrame(item.id)}>
-          <Frame size={16} style={{color: item.tint}} aria-hidden="true" /><span>{t(item.name)}</span>
-          <small>{level < item.level && <Lock size={12} aria-hidden="true" />}Lv. {item.level}</small>
-        </button></li>)}
-      </ul> : <>
+      </ul> : slot === "frame" ? <RegaliaPanel wardrobe={wardrobe}/> : <>
       <p>{isCard ? t("하루 4시간 집중 {0}일", [hyperDays]) : t("공부한 날 {0}일", [sceneryDays])}</p>
       <ul className="focus-scene-list" aria-label={t(label)}>
         <li><button type="button" aria-pressed={(slot !== "orchard" || !spaceBackground) && selected === (isCard ? "0" : "")} onClick={() => equip(isCard ? "0" : "")}>

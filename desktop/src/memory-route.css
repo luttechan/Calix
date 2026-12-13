@@ -1,0 +1,72 @@
+/* The two visits to the desk share the same field of view. */
+.route-film.homebound { width:min(100vw,177.777778vh); max-width:none; max-height:none;
+  border:0; border-radius:0; box-shadow:none; background:#0d0a13; }
+.route-film.homebound::backdrop { background:#0d0a13; }
+.route-film[data-plate] .route-shot, .route-film :is(.reunion-portrait,.reunion-recognition) {
+  background-size:contain; background-repeat:no-repeat; background-position:center;
+  object-fit:contain; object-position:center; image-rendering:auto;
+}
+:root .route-film[data-scene=reunion] img.reunion-portrait[data-familiar] { scale:1; }
+.route-film[data-scene=reunion] img.reunion-recognition { animation:memo-recognition .9s cubic-bezier(.3,.1,.3,1) both; }
+.route-film[data-scene=last-page] .route-shot { animation:memo-in .58s both; }
+.route-film[data-scene=last-page] .memo-pressed {
+  position:absolute; left:33%; top:54%; width:8.4%; transform:matrix(1,-.16,.35,.83,0,0); transform-origin:center;
+  filter:sepia(.45) brightness(.78) drop-shadow(0 3px 3px #441520aa); animation:memo-slip 2.4s ease-in-out both;
+}
+.route-film .memo-relic dd { display:flex; align-items:center; gap:.4em; font-size:clamp(15px,1.6vw,25px); }
+.route-film .memo-relic canvas { width:1.64em; }
+.route-film .route-pause {
+  position:absolute; right:108px; top:14px; width:40px; height:40px; display:grid; place-items:center;
+  padding:0!important; z-index:2;
+}
+.route-film .route-pause:not(:has(~ .route-audio)) { right:61px; }
+.route-film.genesis .route-pause { color:#fff; background:#26212df2; border-color:#ccb98c; }
+.route-film .route-pause[aria-pressed=true] { border-color:#ffedc3; color:#ffedc3; background:#332739eb; }
+.route-film[data-scene=nothing] .route-pause:not(:hover,:focus-visible,[aria-pressed=true]) { opacity:.32; }
+.route-film:is([data-scene=farewell],[data-scene=reunion]) .route-frame { container-type:inline-size; }
+.route-film[data-plate] .route-shot { animation:memo-parting 7s ease-out both; }
+.route-film[data-plate] .route-farewell-line, .route-film[data-scene=reunion] .reunion-dialogue {
+  inset:auto 0 0; text-align:start; border:0; padding:3cqw 9cqw 2.4cqw;
+  color:#fffbf0; box-shadow:none; border-radius:0; align-items:center;
+  background:linear-gradient(transparent,#130d1ad1 35%,#0d0814fa);
+}
+.route-film[data-plate] .route-farewell-line {
+  padding:4cqw 6cqw 1.4cqw;
+  background:linear-gradient(90deg, #12081bdd 0%, #180916a3 34%,transparent 57%) bottom left/100% 74% no-repeat;
+  mask-image:linear-gradient(transparent,#000 40%);
+}
+.route-film[data-plate] .route-farewell-line p { max-width:46%; text-wrap:balance; }
+.route-film:is([data-plate],[data-scene=reunion]) :is(.route-farewell-line,.reunion-line) strong {
+  font-weight:700; font-size:clamp(13px,1.22cqw,21px); display:inline-flex; gap:12px; align-items:center;
+  color:#ffd6a4; letter-spacing:.025em; text-shadow:0 1px 3px #3d1717;
+}
+.route-film[data-plate] .route-farewell-line strong { color:#ffbdae; }
+.route-film:is([data-plate],[data-scene=reunion]) :is(.route-farewell-line,.reunion-line) strong::after {
+  content:""; width:5cqw; height:1px; background:linear-gradient(90deg,currentColor,transparent);
+}
+.route-film:is([data-plate],[data-scene=reunion]) :is(.route-farewell-line,.reunion-line) p {
+  font-size:clamp(15px,1.58cqw,26px); line-height:1.47; font-weight:520;
+  word-break:keep-all; overflow-wrap:anywhere; text-shadow:0 2px 5px #160c12;
+}
+.route-film .reunion-next { align-self:end; padding: .64em 1.3em; line-height:1.4;
+  font-size:clamp(13px,1.1cqw,19px); background:#291a29bf; color:#ffe6ad; font-weight:620; }
+@keyframes memo-slip { 0% {opacity:0;translate:0 -24%} 40%,90% {opacity:1;translate:0 0} 100% {opacity:.62} }
+@keyframes memo-recognition { 0% { opacity:0; } 100% { opacity:1; } }
+@keyframes memo-parting { 0%,100% {opacity:0} 12%,89% {opacity:1} }
+@media(max-width:800px),(max-height:520px) {
+  .route-film .route-pause { width:32px; height:32px; top:6px; right:78px; }
+  .route-film .route-pause:not(:has(~ .route-audio)) { right:42px; }
+  .route-film[data-plate] .route-farewell-line, .route-film[data-scene=reunion] .reunion-dialogue {
+    padding:3cqw 5cqw 2cqw;
+  }
+  .route-film[data-plate] .route-farewell-line {
+    mask-image:none; padding-block:4cqw 2cqw;
+    background:linear-gradient(transparent,#100913c9 35%,#110b16f2);
+  }
+  .route-film[data-plate] .route-farewell-line p { max-width:none; }
+}
+:root[data-reduce-motion] .route-film :is(.memo-pressed,.reunion-recognition),
+:root[data-reduce-motion] .route-film[data-plate] .route-shot { animation:none; }
+@media(prefers-reduced-motion:reduce) {
+  .route-film :is(.memo-pressed,.reunion-recognition),.route-film[data-plate] .route-shot { animation:none; }
+}

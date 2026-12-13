@@ -85,6 +85,11 @@ const sceneMotion = {
   temple: "embers", sealedArchive: "embers", starHall: "stars", eternalTemple: "embers",
 } as const;
 
+// Use the original scene for wide dollhouse openings as well as the orchard.
+export function landscapeSource(scene: "orchard" | "city" | "commute" | "river" | "overlook" | "library") {
+  return art[scene][0];
+}
+
 function SceneAmbience({ scene }: { scene?: FocusScene }) {
   const motion = scene ? sceneMotion[scene] : "wind";
   const count = motion === "rain" ? 32 : 12;
@@ -97,6 +102,18 @@ function SceneAmbience({ scene }: { scene?: FocusScene }) {
       "--scene-duration": `${motion === "rain" ? .65 + (index % 6) * .12 : 4.2 + (index % 6) * 1.38}s`,
     } as CSSProperties} />)}
   </span>;
+}
+
+export async function storyLandscape(load: (url: string) => Promise<HTMLImageElement>, scene?: FocusScene) {
+  const frame = document.createElement("canvas");
+  if (scene === "sealedArchive" || scene === "eternalTemple") {
+    paintSanctuary(frame, scene);
+  } else {
+    const [source, tile] = scene ? art[scene] : [launchCampus] as const;
+    paintPixelTile(frame, await load(source), tile);
+    if (scene === "city") drawCityStars(frame);
+  }
+  return frame;
 }
 
 export function FocusScenery({ scene }: { scene?: FocusScene }) {
@@ -138,7 +155,7 @@ export const hyperRewards = [
   { id: 3, days: 300, name: "Hyper III", tint: "#ffd685" },
 ] as const;
 
-export function readFocusInventory(key: "profile" | "orchard" | "card" | "stars" | "claimed-seals" | "frame", fallback = "") {
+export function readFocusInventory(key: "profile" | "orchard" | "card" | "stars" | "claimed-seals" | "frame" | "title" | "nameplate", fallback = "") {
   try {
     const saved = localStorage.getItem("calix-focus-" + key);
     if (saved !== null) return saved;
@@ -149,7 +166,7 @@ export function readFocusInventory(key: "profile" | "orchard" | "card" | "stars"
   return fallback;
 }
 
-export function saveFocusInventory(key: "profile" | "orchard" | "card" | "stars" | "claimed-seals" | "frame", value: string) {
+export function saveFocusInventory(key: "profile" | "orchard" | "card" | "stars" | "claimed-seals" | "frame" | "title" | "nameplate", value: string) {
   try { localStorage.setItem("calix-focus-" + key, value); }
   catch { /* Keep in-memory selection. */ }
 }

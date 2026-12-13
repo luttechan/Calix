@@ -7,6 +7,7 @@ from datetime import datetime
 from urllib.parse import urlsplit
 import time
 
+from learning_calendar import __version__ as VERSION
 from engine_logging import SecretSafeFormatter
 
 
@@ -70,7 +71,7 @@ class Diagnostics(logging.Handler):
 
         return dict(
             schema=1,
-            version="1.9.6",
+            version=VERSION,
             python=platform.python_version(),
             platform=platform.system(),
             architecture=platform.machine(),

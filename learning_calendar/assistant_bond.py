@@ -45,10 +45,15 @@ def validate_bonds(value):
     raise ValueError("어시스턴트 호감도 기록을 확인하세요.")
 
 
-def read_bonds(store):
+def read_bonds(store, *, strict=False):
+    raw = store.get_meta(KEY, None)
+    if raw is None:
+        return _empty()
     try:
-        return validate_bonds(loads(store.get_meta(KEY, "{}")))
-    except (ValueError, TypeError):
+        return validate_bonds(loads(raw))
+    except (ValueError, TypeError, RecursionError):
+        if strict:
+            raise ValueError("호감도 기록을 읽을 수 없어 원본을 유지했습니다.") from None
         return _empty()
 
 
@@ -77,7 +82,7 @@ def interact(store, assistant, action, gift=None):
     with store.db:
         # Claim and update in one transaction, including when the same action is retried.
         store.db.execute("BEGIN IMMEDIATE")
-        record = read_bonds(store)
+        record = read_bonds(store, strict=True)
         current = bond_state(store, assistant, record=record, day=day)
         if current["next"] is None or action in current["used"]:
             return {**current, "earned": 0}

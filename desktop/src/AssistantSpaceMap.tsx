@@ -1,3 +1,6 @@
+import { FinalRouteMap, type FinalRoute, type RouteFinish, landingArt, worlds } from "./FinalRoute";
+import type { RouteCompanion } from "./RouteReunion";
+import { FirstSky } from "./WorldEnd";
 import type { CSSProperties, ReactNode } from "react";
 import { Orbit, Play } from "lucide-react";
 import { t, useLanguage } from "./i18n";
@@ -8,6 +11,9 @@ export type SpaceChart = {
   current: string | null;
   level: number;
   points: number;
+  finalRoute?: FinalRoute;
+  worldEndAvailable?: boolean;
+  worldEndCompleted?: boolean;
   departurePending: boolean;
   departureWatched: boolean;
   chapters: { name: string; destinations: Destination[] }[];
@@ -27,6 +33,8 @@ export const spacePictureUrl = (id: string) => artworks[`./assets/space-scenes/$
 
 export function SpacePicture({ item }: { item: Pick<Destination, "id"> }) {
   const src = spacePictureUrl(item.id);
+  if (item.id === "returned-orchard") return <img className="home-space-art" src={landingArt} alt="" />;
+  if (item.id === "first-sky") return <FirstSky />;
   return <img className="home-space-art" alt="" src={src} width={1600} height={900} draggable={false} />;
 }
 
@@ -62,43 +70,49 @@ function Constellation({ destinations, selected, current, onSelect }: {
   </div>;
 }
 
-export function AssistantSpaceMap({ chart, selection, inactive, details, onSelect, onMove, onReplay }: {
-  chart: SpaceChart; selection?: string; inactive: boolean; onSelect: (id: string) => void;
+export function AssistantSpaceMap({ memory, chart, selection, inactive, details, onSelect, onMove, onReplay, onFinish, cast, cryingFruit, companion, onOpenOrchard }: {
+  memory?: number; chart: SpaceChart; selection?: string; inactive: boolean; onSelect: (id: string) => void;
+  cast?: ReactNode; cryingFruit?: ReactNode; companion: RouteCompanion; onOpenOrchard: () => void; onFinish: RouteFinish;
   details: (id: string) => ReactNode;
   onMove: (id: string) => void; onReplay: () => void;
 }) {
   const language = useLanguage();
+  const unlockedWorlds = worlds.filter(world=>chart.finalRoute && chart.finalRoute.done>=world.first);
+  const finalMap = unlockedWorlds.find(world=>world.id===selection);
   const all = chart.chapters.flatMap(chapter => chapter.destinations);
   const item = all.find(entry => entry.id === selection) ?? all.find(entry => entry.id === chart.current) ?? all.at(-1);
   const replay = chart.departureWatched && <button type="button" className="home-space-replay" onClick={onReplay} disabled={inactive}>
     <Play size={15} aria-hidden="true" />{t("첫 출항 다시 보기")}
   </button>;
-  if (!item) return <div className="home-space-gate" role="region" aria-label={t("별의 항로")}>
+  if (!item && !chart.worldEndAvailable) return <div className="home-space-gate" role="region" aria-label={t("별의 항로")}>
     <Orbit size={24} aria-hidden="true" />
     <h3>{t("별의 항로")}</h3>
     <p>{t("발견한 우주 지역이 없습니다.")}</p>
     {replay}
   </div>;
 
-  const group = chart.chapters.find(chapter => chapter.destinations[0].chapter === item.chapter);
-  const current = chart.current === item.id;
+  const group = chart.chapters.find(chapter => chapter.destinations[0].chapter === item?.chapter);
+  const current = chart.current === item?.id;
   return <section className="home-map-section" aria-label={t("별의 항로")}>
-    <header className="home-map-heading">
+    <header className="home-map-heading studio-star-heading">
       <h3><Orbit size={18} aria-hidden="true" />{t("별의 항로")}</h3>
       <div className="home-space-chapters" role="group" aria-label={t("항로 선택")}>
-      {chart.chapters.map(chapter => <button key={chapter.name} type="button" aria-pressed={group === chapter}
+      {chart.chapters.map(chapter => <button key={chapter.name} type="button" aria-pressed={!finalMap && group === chapter}
         onClick={() => onSelect(chapter.destinations.find(entry => entry.id === chart.current)?.id ?? chapter.destinations[0].id)}>
         {t(chapter.name)}
       </button>)}
+      {unlockedWorlds.map(world=><button key={world.id} className={`route-tab ${world.color}`} type="button"
+        aria-pressed={finalMap===world} onClick={()=>onSelect(world.id)}>{t(world.name)}</button>)}
       </div>
       <span>{t("발견한 지역 {0}곳", [all.length])}</span>
       {replay}
     </header>
-    <div className="home-map">
+    {finalMap && chart.finalRoute ? <FinalRouteMap initialStage={memory} key={selection} world={finalMap} route={chart.finalRoute} destinations={all} finish={onFinish} cast={cast} cryingFruit={cryingFruit} companion={companion} onOpenOrchard={onOpenOrchard}/> : item && <div className="home-map">
       <Constellation destinations={group?.destinations ?? [item]} selected={item.id} current={chart.current} onSelect={onSelect} />
       <MapLocation picture={<SpacePicture item={item} />} name={destinationName(item, language)}
         subtitle={language === "ko" ? item.title : undefined} current={current} details={details(item.id)}
         disabled={inactive} onMove={() => onMove(item.id)} />
-    </div>
+    </div>}
+
   </section>;
 }

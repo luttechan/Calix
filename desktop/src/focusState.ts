@@ -31,6 +31,11 @@ export function focusSeconds(state: FocusState, elapsedSinceRead: number) {
   return state.mode === "free" ? elapsed : Math.max(0, state.duration - elapsed);
 }
 
+export function hasFocusSession(state: FocusState | null) {
+  return Boolean(state && (state.napping || (!state.finished &&
+    (state.running || state.session_id || (state.elapsed_ms ?? state.elapsed * 1000) > 0))));
+}
+
 export function nextFocusTick(state: FocusState, elapsedSinceRead: number) {
   return Math.ceil(1000 - elapsedMilliseconds(state, elapsedSinceRead) % 1000);
 }
@@ -55,7 +60,7 @@ export function crossedFocusAlarm(previous: number, remaining: number, selected:
   if (remaining <= 0 || remaining > previous) return undefined;
   // Do not announce stale marks if the display was briefly suspended.
   return focusAlarmThresholds.find(seconds => selected.includes(seconds) && !fired.has(seconds)
-    && seconds <= previous && seconds >= remaining && seconds - remaining <= 2);
+    && seconds < previous && seconds >= remaining && seconds - remaining <= 2);
 }
 
 export function napSeconds(state: FocusState | null, sinceSample: number) {

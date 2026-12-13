@@ -1,0 +1,191 @@
+.study-photo-tray {
+  display: grid;
+  gap: 10px;
+  margin: 2px 0 18px;
+  border-bottom: 1px solid var(--plan-rule);
+  padding: 0 0 16px;
+  min-width: 0;
+}
+.study-photo-tray > div:first-child,
+.study-photo-tray strong,
+.album-view-actions,
+.album-error {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.study-photo-tray > div:first-child {
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 12px;
+}
+.study-photo-tray strong {
+  color: var(--ink);
+  font-size: 14px;
+}
+.study-photo-tray strong svg,
+.album-view-actions button svg {
+  color: var(--plan-accent);
+}
+.study-photo-tray input[hidden] {
+  display: none;
+}
+.photo-reel {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.photo-reel button {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--plan-soft);
+  color: var(--muted);
+  border-radius: 12px;
+  border: 1px solid var(--plan-rule);
+  min-height: 0;
+  padding: 0;
+  min-width: 0;
+}
+.photo-reel .photo-upload {
+  border: 1px dashed color-mix(in srgb, var(--plan-accent) 47%, transparent);
+  font-size: 13px;
+  background: color-mix(in srgb, var(--plan-accent) 6%, transparent);
+  color: var(--plan-accent);
+}
+.photo-reel .photo-upload:only-child {
+  grid-column: 1/-1;
+  aspect-ratio: auto;
+  min-height: 43px;
+}
+.photo-reel button:hover:enabled {
+  border-color: var(--plan-accent);
+  box-shadow: 0 2px 8px #070e2219;
+}
+.photo-reel img,
+.stats-grid .month-cell img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.photo-reel button > img + svg {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  filter: drop-shadow(0 1px 4px #261312bb);
+  color: #fff2ac;
+  stroke-width: 2.5;
+}
+.album-view-actions {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+.album-view-actions > span {
+  margin-right: auto;
+}
+.album-view-actions .album-remove,
+.album-view-actions .album-remove svg {
+  color: color-mix(in srgb, #e06376 80%, var(--ink));
+}
+.album-photo-frame {
+  display: grid;
+  place-items: center;
+  max-height: 60vh;
+  margin-bottom: 16px;
+  background: var(--plan-soft);
+  overflow: hidden;
+  border-radius: 12px;
+  min-height: 160px;
+}
+.album-photo-frame img {
+  max-height: 60vh;
+  max-width: 100%;
+  object-fit: contain;
+}
+.album-photo-frame img[data-ready="false"] {
+  opacity: 0.5;
+}
+.modal.plan-modal.study-photo-dialog {
+  width: min(860px, calc(100% - 36px));
+}
+.album-error {
+  font-size: 13px;
+  flex-wrap: wrap;
+  color: var(--plan-warn);
+}
+.album-error button {
+  min-height: 29px;
+  padding: 5px 8px;
+  font-size: 13px;
+}
+.month-map > header h2 {
+  min-width: max-content;
+}
+.month-map > header .month-previous {
+  margin-left: 2px;
+  font-size: 12px;
+}
+.month-map .month-cell:has(img) {
+  overflow: hidden;
+  isolation: isolate;
+  color: white;
+  background: #111728;
+}
+.month-cell img {
+  z-index: -2;
+}
+.month-cell:has(img)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(to bottom, #0b102e85, transparent 53%, #0a102674);
+}
+.month-cell:has(img) span,
+.month-cell:has(img) small {
+  color: white;
+  text-shadow: 0 1px 4px #030518df;
+}
+.month-cell:has(img) i {
+  background: white;
+  outline-color: #1417204d;
+}
+.month-cell:has(img)[aria-pressed="true"] {
+  outline: 2px solid var(--plan-accent);
+  outline-offset: 1px;
+}
+.month-map .story-open,
+.calendar-toolbar-meta .calendar-to-study {
+  border-color: var(--plan-rule, var(--border));
+  color: var(--plan-accent, var(--accent));
+  font-size: 13px;
+  min-height: 35px;
+  background: var(--accent-soft);
+  padding: 6px 12px;
+  line-height: 1.35;
+}
+.month-map .story-open:hover,
+.calendar-toolbar-meta .calendar-to-study:hover {
+  border-color: var(--plan-accent, var(--accent));
+}
+@container (max-width:1090px) {
+  .month-map > header .month-previous {
+    display: none;
+  }
+}
+@media (max-width: 1040px) {
+  .calendar-toolbar-meta .calendar-to-study {
+    font-size: 12px;
+    padding-inline: 9px;
+  }
+  .calendar-toolbar-meta {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
