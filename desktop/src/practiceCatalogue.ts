@@ -69,7 +69,7 @@ for(const [i,name] of ["Academic","General Training"].entries()){
   }
 }
 add("english","teps","TEPS","","tepsReg teps",
-  [s("청해",40),s("어휘 및 문법",25),s("독해",40)],
+  [s("청해",40),s("어휘·문법·독해",65)],
   [f("청해",40,240),f("어휘",30,60),f("문법",30,60),f("독해",35,240)],{keywords:"텝스 뉴텝스",note:scaleNote});
 for(const [level,grammar,gm,listen,lm,read,rm] of [[2,26,20,26,30,28,40],[1,0,0,30,30,60,70],[3,22,20,24,20,24,40],[4,20,20,20,15,20,25],[5,16,15,16,15,18,25]]){
   add("english","gtelp-"+level,"G-TELP","Level "+level,"gtelp glt",

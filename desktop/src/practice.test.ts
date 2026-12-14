@@ -65,6 +65,17 @@ describe("practice templates", () => {
       }
     }
   });
+  it("gives TEPS one uninterrupted 65-minute written block", () => {
+    const p = preset("teps");
+    const clock = schedule(p);
+    expect(clock.phases.map(({ kind, start, end }) => [kind, start / minute, end / minute])).toEqual([
+      ["exam", 0, 40],
+      ["exam", 40, 105],
+    ]);
+    expect(clock.work).toBe(105 * minute);
+    expect(clock.cues.map(({ at }) => at / minute)).toEqual([0, 40, 105]);
+    expect(p.fields.map(({ name }) => name)).toEqual(["청해", "어휘", "문법", "독해"]);
+  });
   it("copies templates and omits skipped periods and the final break", () => {
     const p = preset("toeic-lr");
     p.stages[0].minutes = 1;

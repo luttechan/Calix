@@ -2457,6 +2457,7 @@ export const messages: Readonly<Record<string, readonly [string, string]>> = {
   "듣기 검토 2분 포함. 말하기는 별도 시간에 연습할 수 있습니다.": ["Includes 2 minutes to check listening answers. Speaking can be taken separately.", "リスニングの見直し2分を含みます。スピーキングは個別に練習できます。"],
   "청해": ["Listening", "聴解"],
   "어휘 및 문법": ["Vocabulary and grammar", "語彙と文法"],
+  "어휘·문법·독해": ["Vocabulary, grammar, and reading", "語彙・文法・読解"],
   "독해": ["Reading", "読解"],
   "어휘": ["Vocabulary", "語彙"],
   "문법": ["Grammar", "文法"],
