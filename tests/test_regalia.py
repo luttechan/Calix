@@ -17,6 +17,21 @@ def account(tmp_path):
         db.db.close()
 
 
+def test_collector_keeps_first_edition_credit_by_id(account):
+    store, clock = account
+    house = home.read_home(store)
+    assert len(home.ORIGINAL_COLLECTION) == 804
+    house["owned"] = sorted(home.ORIGINAL_COLLECTION)
+    store.set_meta(home.KEY, json.dumps(house))
+    result = regalia.progress(clock)
+    assert result["originalCollection"] == result["collection"] == 804
+    assert result["collectionSize"] == 828
+    house["owned"][-1] = "gear-carrot"
+    store.set_meta(home.KEY, json.dumps(house))
+    result = regalia.progress(clock)
+    assert result["collection"] == 804 and not result["originalCollection"]
+
+
 def test_empty_and_legacy_profile(account):
     store, clock = account
     result = regalia.progress(clock)
@@ -66,7 +81,7 @@ def test_each_final_stage_and_region(account, done):
     assert result["regions"] == list(home.REGIONS)
     assert result["afterword"] == int(done == 8)
     assert result["relics"] == (["lock", "key"] if done > 6 else [])
-    assert result["finds"] == 30 and result["craft"] == 24
+    assert result["finds"] == 30 and result["craft"] == 36
     if done:
         assert [row["id"] for row in result["destinations"]] == list(SPACE_DESTINATIONS)
     assert store.get_meta(home.KEY) == saved

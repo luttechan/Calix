@@ -1,11 +1,20 @@
 import { type ReactNode } from "react";
-import { ChartNoAxesColumn, CalendarRange, HeartPulse, Layers, LibraryBig, Target } from "lucide-react";
+import {
+  ChartNoAxesColumn,
+  CalendarRange,
+  HeartPulse,
+  Layers,
+  LibraryBig,
+  StickyNote,
+  Target,
+} from "lucide-react";
 import { useCalix } from "./App";
 import { PageHeading } from "./PageHeading";
 import { HomeClock } from "./HomeClock";
 import { AnkiReview, HomeAnki } from "./AnkiReview";
 import { Agenda, HomeAgenda } from "./PlannerAgenda";
 import { Daily, HomeDaily, QuickRecord } from "./PlannerDaily";
+import { PlannerMemos } from "./PlannerMemos";
 import { Goals, HomeGoal } from "./PlannerGoals";
 import { Library, HomeBook } from "./PlannerBooks";
 import { Insights, HomeFocus } from "./PlannerStats";
@@ -15,9 +24,11 @@ import { type PlannerTab, plannerTabs, type StudyLaunch, checkIn } from "./plann
 import { t, useLanguage } from "./i18n";
 import "./planner.css";
 import "./daily-log.css";
+import "./planner-memos.css";
 
 const tabDetails = {
   agenda: ["공부 계획", CalendarRange, "스터디 플래너 주간 계획표 시험 디데이 복습"],
+  memos: ["메모장", StickyNote, "메모 포스트잇 고정 메모 책갈피"],
   goals: ["목표", Target, "방학 기간 목표 달성 체크리스트"],
   daily: [
     "생활 기록",
@@ -88,17 +99,7 @@ export function HomeBoard({ children, today, open, study }: WorkspaceProps & { c
     </>
   );
 }
-function Workspace({
-  today,
-  tab,
-  study,
-  initialDay,
-}: {
-  today: string;
-  tab: PlannerTab;
-  study: StudyLaunch;
-  initialDay?: string;
-}) {
+function Workspace({ today, tab, study, initialDay, open }: WorkspaceProps & { tab: PlannerTab }) {
   const { plan, actions } = usePlanner(today, true, initialDay);
   if (!plan) return <PlanLoading actions={actions} />;
   const Content =
@@ -107,7 +108,9 @@ function Workspace({
     <>
       <PlanError actions={actions} />
       {tab === "agenda" ? (
-        <Agenda plan={plan} actions={actions} study={study} />
+        <Agenda plan={plan} actions={actions} study={study} openMemos={() => open("memos")} />
+      ) : tab === "memos" ? (
+        <PlannerMemos plan={plan} actions={actions} />
       ) : (
         <Content plan={plan} actions={actions} />
       )}
@@ -137,7 +140,7 @@ export function PlannerPage({ today, tab, open, study, initialDay }: WorkspacePr
         {tab === "anki" ? (
           <AnkiReview expanded />
         ) : (
-          <Workspace today={today} initialDay={initialDay} tab={tab} study={study} />
+          <Workspace today={today} initialDay={initialDay} tab={tab} study={study} open={open} />
         )}
       </div>
     </section>

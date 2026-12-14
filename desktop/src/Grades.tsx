@@ -385,7 +385,7 @@ export function GradesPage() {
           ).length;
           notify(
             added
-              ? t("과목 {0}개를 가져왔습니다.", [String(added)])
+              ? t("과목 {0}개를 불러왔습니다.", [String(added)])
               : t("추가할 과목이 없습니다."),
           );
         } else notify("학점 기록을 초기화했습니다.");
@@ -638,7 +638,7 @@ export function GradesPage() {
               </strong>
             </article>
           </div>
-          <p className="grade-policy">{t("P는 취득 학점에만 반영합니다.")}</p>
+          <p className="grade-policy">{t("P는 취득 학점에만 포함됩니다.")}</p>
           <form
             id="grade-form"
             ref={form}
@@ -751,7 +751,7 @@ export function GradesPage() {
           </div>
           <details className="grade-sources">
             <summary>{t("계산 기준")}</summary>
-            <p>{t("과목별 학점과 평점의 곱을 합산한 뒤 평점 산입 학점으로 나눕니다.")}{" "}</p>
+            <p>{t("과목별 학점에 평점을 곱해 더한 뒤, 평점 계산에 포함된 총학점으로 나눕니다.")}{" "}</p>
             {(
               [
                 ["grade45", "4.5 기준 / 부산외대"],
@@ -788,7 +788,7 @@ export function GradesPage() {
         </>
       )}
       {remove && (
-        <Modal title={t("정말 삭제하시겠습니까?")} onClose={() => setRemove(null)}>
+        <Modal title={t("선택한 항목을 삭제할까요?")} onClose={() => setRemove(null)}>
           <div className="dialog-actions">
             <button type="button" onClick={() => setRemove(null)}>{t("취소")}{" "}</button>
             <button
@@ -817,7 +817,7 @@ export function GradesPage() {
       )}
       {discard && (
         <Modal
-          title={t("변경 내용을 취소하시겠습니까?")}
+          title={t("변경 사항을 취소할까요?")}
           onClose={() => setDiscard(false)}
         >
           <div className="dialog-actions">
@@ -909,8 +909,8 @@ export function GradesPage() {
           }}
         >
           <p>
-            {reset === "all" ? t("모든 학기") : semester}{t("의 입력한 성적과 평점 기준을 초기화합니다.")}{" "}</p>
-          <p className="muted">{t("자동 연결 과목은 빈 성적으로 표시됩니다.")}</p>
+            {reset === "all" ? t("모든 학기") : semester}{t("에 입력한 성적과 평점 기준을 초기화합니다.")}{" "}</p>
+          <p className="muted">{t("자동으로 연결한 과목은 성적만 비워 둡니다.")}</p>
           <div className="dialog-actions grade-confirm-actions">
             <button
               type="button"

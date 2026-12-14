@@ -111,7 +111,7 @@ export function ConfirmRemove({
       </button>
       {open && (
         <Modal
-          title={t("삭제하시겠습니까?")}
+          title={t("선택한 기록을 삭제할까요?")}
           className="plan-confirm"
           onClose={() => {
             if (!actions.busy) setOpen(false);
@@ -245,7 +245,7 @@ export function PlanDay({ plan, actions }: PlanView) {
       </div>
       {error && (
         <small role="alert">
-          {t("오늘까지의 기록만 입력할 수 있습니다.")}
+          {t("오늘과 지난 날짜에만 기록할 수 있습니다.")}
           <button
             type="button"
             className="icon-button"

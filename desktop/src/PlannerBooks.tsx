@@ -200,13 +200,13 @@ function BookEditor({ dialog, plan, actions, close, after }: DialogProps) {
           </div>
         )}
         {beyond ? (
-          <small role="alert">{t("책의 마지막 쪽을 넘었습니다.")}</small>
+          <small role="alert">{t("전체 쪽수를 초과했습니다.")}</small>
         ) : complete ? (
-          <small className="plan-hint">{t("읽은 책으로 옮깁니다.")}</small>
+          <small className="plan-hint">{t("완독한 책으로 이동합니다.")}</small>
         ) : !book && newPage > 0 ? (
-          <small className="plan-hint">{t("등록한 뒤부터 읽은 쪽수를 집계합니다.")}</small>
+          <small className="plan-hint">{t("등록 후 읽은 쪽수만 집계합니다.")}</small>
         ) : book && newPage < book.page ? (
-          <small className="plan-hint">{t("뒤로 옮긴 만큼 최근 독서량도 줄어듭니다.")}</small>
+          <small className="plan-hint">{t("읽은 위치를 앞쪽으로 옮기면 최근 독서량도 줄어듭니다.")}</small>
         ) : null}
         <SaveRow
           actions={actions}
@@ -221,14 +221,14 @@ function BookEditor({ dialog, plan, actions, close, after }: DialogProps) {
               onClick={() => setShelf(shelf === "finished" ? "reading" : "finished")}
             >
               <Check size={14} />
-              {t("다 읽었어요")}
+              {t("완독으로 표시")}
             </button>
           ) : (
             book && (
               <ConfirmRemove
                 actions={actions}
                 title={book.title}
-                detail="이 책의 구절과 독서 기록도 삭제됩니다."
+                detail="저장한 구절과 독서 기록도 함께 삭제됩니다."
                 remove={async () => {
                   if (await actions.remove("book", book.id)) {
                     close();
@@ -519,7 +519,7 @@ function BookDetails({
       ) : !shown ? (
         <span role="status">{t("불러오는 중")}</span>
       ) : !shown.length ? (
-        <div className="plan-empty">{t("저장한 구절이 없습니다.")}</div>
+        <div className="plan-empty">{t("저장한 구절 없음")}</div>
       ) : (
         <ol className="quote-list">
           {shown.map((q) => (
@@ -624,7 +624,7 @@ export function Library({ plan, actions }: PlanView) {
                   {b.pinned ? <Pin size={14} /> : <ChevronRight size={14} />}
                 </button>
               ))}
-              {!books.length && <div className="plan-empty">{t("표시할 책이 없습니다.")}</div>}
+              {!books.length && <div className="plan-empty">{t("표시할 책 없음")}</div>}
             </div>
           </section>
           {book && <BookDetails key={book.id} book={book} plan={plan} actions={actions} open={setDialog} />}
@@ -634,7 +634,7 @@ export function Library({ plan, actions }: PlanView) {
           <div>
             <LibraryBig size={27} />
             <h2>{t("지금 읽고 있는 책")}</h2>
-            <p>{t("읽은 쪽수와 좋아하는 구절을 홈에서 이어 볼 수 있어요.")}</p>
+            <p>{t("읽은 쪽수와 저장한 구절은 홈에서 확인할 수 있습니다.")}</p>
             <button type="button" onClick={() => setDialog({ type: "new" })}>
               <BookPlus size={16} />
               {t("첫 책 추가")}

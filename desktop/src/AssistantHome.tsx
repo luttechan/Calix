@@ -77,6 +77,8 @@ export type OrchardEquipment = {
   fruit: FruitEquipment;
   wallpapers: Partial<Record<AssistantId, Wallpaper>>;
 };
+type ChestAction = "open" | "open_ten" | "open_all";
+type ChestSnapshot = {boxes:number;revision:number};
 type Home = {
   interior?: Interior;
   fusion?: Fusion;
@@ -90,6 +92,8 @@ type Home = {
   draws?: HomeItem[]; opened_count?: number; rename_tickets_earned?: number;
   rarity_chances: Record<Rarity, number>;
   eligible_rarities: Rarity[];
+  star_until:number|null; star_cap:number; star_misses:number; points_chance:number;
+  item_cap:number; item_until:number|null;
   region: HomeRegion;
   regions: Record<HomeRegion, number>;
   space: SpaceChart;
@@ -151,7 +155,7 @@ const atelierSheets: Partial<Record<HomeItem["slot"], string>> = {
   wall: atelierWall, desk: atelierDesk, floor: atelierFloor, rug: atelierRug,
 };
 
-function itemName(item: HomeItem, language: string) { return item.condition === "craft" ? t(item.name) : language === "ko" ? item.name : item.en; }
+function itemName(item: HomeItem, language: string) { return item.condition === "craft" || item.id.startsWith("gear-") ? t(item.name) : language === "ko" ? item.name : item.en; }
 
 function Sprite({ sheet, columns, rows, cell, hue = 0 }: { sheet: string; columns: number; rows: number; cell: number; hue?: number }) {
   return <span className="home-item-sprite" aria-hidden="true" style={{
@@ -195,6 +199,7 @@ export function fruitGear(equipment?: FruitEquipment): FruitGear {
   return {
     weapon: weapon && { art: <HomeItemArt item={weapon} />,
       grip: weapon.id === "berry-saber" || weapon.id === "starlight-sword" || weapon.art?.cell === 5 ||
+        ["gear-carrot","gear-baton","gear-rod","gear-quill"].includes(weapon.id) ||
         (weapon.condition === "space" && weapon.relic === "blade") ? "diagonal" : "center" },
     trinket: trinket && { art: <HomeItemArt item={trinket} />,
       grip: trinket.id === "berry-parasol" ? "center" : "side" },
@@ -336,18 +341,31 @@ function HomeChest({ data, reward, opening, pending, onOpen, onCollection, onFin
   onPart:(key:string)=>void;
   onFinish:(key:string)=>void;
   data?: Home; reward?: ChestReward; opening: boolean; pending: boolean;
-  onOpen: (all: boolean) => void; onCollection: (item: HomeItem) => void;
+  onOpen: (action: ChestAction) => void; onCollection: (item: HomeItem) => void;
 }) {
   const language = useLanguage();
   const available = Boolean(data?.boxes && data.fusion);
+  const revision=data?.fusion?.revision;
+  const [review,setReview]=useState<ChestSnapshot>();
+  const reviewing=review && review.boxes===data?.boxes && review.revision===data?.fusion?.revision;
   const building=data?.interior?.building;
   const bulk = (reward?.opened ?? 0) > 1;
   const prizeRarity = order.find(rank => reward?.items.some(item => item.rarity === rank));
   const draw = reward?.items.find(item=>item.rarity===prizeRarity);
   const nextMinutes = data ? Math.ceil(data.next_roll / 60) : 0;
   const odds = data?.eligible_rarities.map(id => [id, data.rarity_chances[id]] as const) ?? [];
-  const pointsChance = 100 - odds.reduce((total, [, chance]) => total + chance, 0);
+  const pointsChance = data?.points_chance ?? 0;
   const percent = new Intl.NumberFormat(language, { maximumFractionDigits: 1 });
+  // A guaranteed collectible is also a guaranteed star if no other tier remains here.
+  const localStar = data?.item_until != null && data.star_until != null
+    && data.item_until < data.star_until && odds.length === 1 && odds[0][0] === "transcendent"
+    ? { left:data.item_until, maximum:data.item_cap-1, current:data.item_cap-data.item_until } : null;
+  const starLeft = localStar?.left ?? data?.star_until;
+  const maxMisses = localStar?.maximum ?? (data?.star_cap ?? 2) - 1;
+  const progress = localStar?.current ?? data?.star_misses ?? 0;
+  const starLabel = data?.pool===0 ? t("수집품 대신 상자당 1P")
+    : starLeft==null ? t("현재 지역에서 획득 불가")
+    : starLeft===1 ? t("다음 상자에서 확정") : t("최대 {0}개 남음",[starLeft]);
   return <section className="home-treasure" data-phase={reward ? "revealed" : opening ? "opening" : "sealed"}
     data-rarity={prizeRarity} aria-label={t("달빛 상자")}>
     <header><h3>{t("달빛 상자")}</h3>{data && <span>{t("상자 {0}개", [data.boxes.toLocaleString(language)])}</span>}</header>
@@ -371,32 +389,40 @@ function HomeChest({ data, reward, opening, pending, onOpen, onCollection, onFin
     <footer>
       <div className="home-treasure-progress">
         <span>{data ? t("다음 상자까지 집중 {0}분", [nextMinutes]) : t("불러오는 중")}</span>
-        <OrchardProgress label={t("상자 획득 진행")} value={data && data.roll_seconds - data.next_roll} max={data?.roll_seconds}
+        <OrchardProgress label={t("다음 상자까지 진행률")} value={data && data.roll_seconds - data.next_roll} max={data?.roll_seconds}
           rows={data && [[t("다음 상자까지 집중 {0}분", [nextMinutes]), t("상자 {0}개", [data.boxes.toLocaleString(language)])]]} />
       </div>
-      {(available || opening) && <div className="home-treasure-buttons">
-        <button className="home-treasure-open" type="button" disabled={pending || !available}
-          onClick={() => onOpen(false)}><Sparkles size={15} aria-hidden="true" />{t(opening ? "여는 중" : reward ? "다음 상자" : "상자 열기")}</button>
-        {(data?.boxes ?? 0) > 1 && <button className="home-treasure-open-all" type="button" disabled={pending}
-          onClick={() => onOpen(true)}><Layers2 size={15} aria-hidden="true" />{t("한 번에 열기")}</button>}
+      {data?.fusion && <div className="chest-star" data-ready={starLeft===1} data-paused={data.star_until==null}>
+        <div><Gem aria-hidden="true" size={15}/><span>{t("별사탕 보장")}</span>
+          <strong>{starLabel}</strong>
+        </div>
+        <div className="chest-star-track" role="progressbar" aria-label={t("별사탕 보장")}
+          aria-valuenow={progress} aria-valuetext={starLabel} aria-valuemin={0} aria-valuemax={maxMisses}>
+          <i style={{width:progress/maxMisses*100+"%"}}/>
+        </div>
+      </div>}
+      {(available || opening) && data?.fusion && <div className="home-treasure-buttons">
+        {reviewing?<><strong role="status">{t("남은 상자 {0}개를 모두 열까요?",[data.boxes.toLocaleString(language)])}</strong>
+          <button type="button" className="home-treasure-open-all" disabled={pending}
+            onClick={()=>setReview(undefined)}>{t("취소")}</button>
+          <button type="button" className="home-treasure-open" disabled={pending || !available}
+            onClick={()=>{setReview(undefined);onOpen("open_all")}}>{t("모두 열기")}</button>
+        </>:<>
+          <button className="home-treasure-open" type="button" disabled={pending || !available}
+            onClick={() => onOpen("open")}><Sparkles size={15} aria-hidden="true" />{t(opening ? "여는 중" : reward ? "다음 상자" : "상자 열기")}</button>
+          {data.boxes>=10 && <button type="button" className="home-treasure-open-all" disabled={pending}
+            onClick={()=>onOpen("open_ten")}>{t("{0}개 열기",[10])}</button>}
+          {data.boxes>1 && data.boxes!==10 && <button className="home-treasure-open-all" type="button" disabled={pending}
+            onClick={() => {if(revision!==undefined)setReview({boxes:data.boxes,revision})}}>
+            <Layers2 size={15} aria-hidden="true" />{t("모두 열기")}</button>}
+        </>}
       </div>}
     </footer>
-    {draw && !bulk && <button type="button" className="home-draw-collection" onClick={() => onCollection(draw)}>
-      {t("도감에서 보기")}<ChevronRight size={14}/></button>}
-    {building&&<section className="finish-loot rb-loot">
-      <header><strong>{t("개조 부품")}</strong><span>{building.owned.length} / {building.total}</span></header>
-      {!!reward?.components.length&&<div className="rb-loot-tray" role="status">
-        {reward.components.map(id=><button type="button" key={id} onClick={()=>onPart(id)} disabled={pending}
-          title={partName(id)} aria-label={t("{0} 미리보기",[partName(id)])}><ComponentArt id={id} tone={building.selected?.palette}/>{partName(id)}</button>)}
-      </div>}
-      <progress value={building.owned.length} max={building.total} aria-label={t("개조 부품")}/>
-      <small>{building.until?t("달빛 상자 {0}개 더 열면 새 부품 획득",[building.until]):t("모두 해금")}</small>
-    </section>}
-    {data?.interior&&<FinishLoot data={data.interior} won={reward?.finishes??[]} open={onFinish}/>}
-    {reward && bulk && reward.items.length > 0 && <PrizeList items={reward.items} show={onCollection}/>}
-    {data && <details className="home-treasure-odds">
-      <summary>{t("다음 상자 확률")}</summary>
-      <ul aria-label={t("상자 등급 확률")}>
+    {data?.fusion && <details className="home-treasure-odds">
+      <summary>{t("다음 상자 확률")}{data.item_until!=null && !localStar && data.star_until!==1 &&
+        <span className="chest-assurance">{data.item_until===1 ? t("다음 상자에서 새 수집품 확정") :
+          t("상자를 최대 {0}개 더 열면 새 수집품 획득",[data.item_until])}</span>}</summary>
+      <ul aria-label={t("등급별 획득 확률")}>
         {odds.map(([id, chance]) => <li key={id} data-rarity={id}>
           <span>{t(rarity[id])}</span><strong>{percent.format(chance)}%</strong>
         </li>)}
@@ -406,7 +432,24 @@ function HomeChest({ data, reward, opening, pending, onOpen, onCollection, onFin
         <span><Ticket size={14} aria-hidden="true" />{t("이름 변경권 {0}%", [data.rename_ticket_chance])}</span>
         <span>{t("집중 {0}분마다 상자 1개", [data.roll_seconds / 60])}</span>
       </div>
+      <p>{data.item_until===1 && data.star_until!==1 ? t("남은 등급의 기본 확률에 따라 추첨합니다.") :
+        t("남은 확률은 새싹에 배정합니다. 새싹이 더 없으면 대신 1P를 받습니다.")}</p>
+      {data.item_until!=null && <p>{t("남은 수집품이 있을 때 1P만 연속 {0}회 나오면 다음 상자에서 새 수집품을 받습니다.",[data.item_cap-1])}</p>}
+      <p>{t(data.star_until==null?"지역을 옮겨도 횟수는 유지됩니다.":"별사탕을 더 모을 수 있는 지역에서만 횟수를 셉니다.")}</p>
     </details>}
+    {draw && !bulk && <button type="button" className="home-draw-collection" onClick={() => onCollection(draw)}>
+      {t("도감에서 보기")}<ChevronRight size={14}/></button>}
+    {building&&<section className="finish-loot rb-loot">
+      <header><strong>{t("개조 부품")}</strong><span>{building.owned.length} / {building.total}</span></header>
+      {!!reward?.components.length&&<div className="rb-loot-tray" role="status">
+        {reward.components.map(id=><button type="button" key={id} onClick={()=>onPart(id)} disabled={pending}
+          title={partName(id)} aria-label={t("{0} 미리보기",[partName(id)])}><ComponentArt id={id} tone={building.selected?.palette}/>{partName(id)}</button>)}
+      </div>}
+      <progress value={building.owned.length} max={building.total} aria-label={t("개조 부품")}/>
+      <small>{building.until?t("달빛 상자를 {0}개 더 열면 새 부품 획득",[building.until]):t("모두 해금")}</small>
+    </section>}
+    {data?.interior&&<FinishLoot data={data.interior} won={reward?.finishes??[]} open={onFinish}/>}
+    {reward && bulk && reward.items.length > 0 && <PrizeList items={reward.items} show={onCollection}/>}
   </section>;
 }
 
@@ -416,7 +459,7 @@ function RoomPresets({data,actor,busy,execute}:{
   const [decision,setDecision]=useState<{action:LayoutAction;slot:string}>();
   const drawer=data.memories;
   const names={save_preset:"덮어쓰기",remove_preset:"삭제",apply_preset:"불러오기"};
-  const confirm={save_preset:"저장한 배치를 바꿀까요?",remove_preset:"저장한 배치를 지울까요?",apply_preset:"현재 방을 이 배치로 바꿀까요?"};
+  const confirm={save_preset:"현재 배치로 덮어쓸까요?",remove_preset:"저장한 배치를 삭제할까요?",apply_preset:"저장한 배치를 이 방에 적용할까요?"};
   async function submit(action:LayoutAction,slot:string) {
     if(await execute(action,slot))setDecision(undefined);
   }
@@ -535,31 +578,33 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
     return () => { active.current = false; };
   }, []);
 
-  const refresh = useCallback(() => {
+  const saving = useRef(false);
+  const refresh = useCallback((keepError = false) => {
     const token = ++seq.current;
     return rpc<Home>("focus.home.read", { assistant: room }).then(next => {
       if (!active.current || token !== seq.current) return;
-      setFailed("");
+      if (!keepError) setFailed("");
       setData(next);
     }).catch(error => {
       if (active.current && token === seq.current) setFailed(error instanceof Error ? error.message : String(error));
     });
   }, [room]);
   useEffect(() => {
-    const onRewardsChanged = () => { void refresh(); };
+    const onRewardsChanged = () => {
+      if (!saving.current) void refresh();
+    };
     onRewardsChanged();
     window.addEventListener("calix:focus-rewards-changed", onRewardsChanged);
     return () => window.removeEventListener("calix:focus-rewards-changed", onRewardsChanged);
   }, [refresh, studyMinute]);
 
-  const saving = useRef(false);
-  async function act(action: "remodel" | "interior" | "fuse" | "open" | "open_all" | "equip" | "clear" | "wallpaper" | "region" | "space" | "space_departure"
-    | "lighting" | "layout" | "layout_reset" | "name" | "suggest" | "arrange" | MemoryAction | LayoutAction, item?: string | Remodel | Arrangement | { slot: DecorSlot; offset: Offset } | Postcard | Recipe | null, onFused?:(result:NonNullable<Fusion["result"]>)=>void) {
+  async function act(action: "remodel" | "interior" | "fuse" | ChestAction | "equip" | "clear" | "wallpaper" | "region" | "space" | "space_departure"
+    | "lighting" | "layout" | "layout_reset" | "name" | "suggest" | "arrange" | MemoryAction | LayoutAction, item?: string | Remodel | Arrangement | { slot: DecorSlot; offset: Offset } | Postcard | Recipe | ChestSnapshot | null, onFused?:(result:NonNullable<Fusion["result"]>)=>void) {
     if (saving.current) return false;
     saving.current = true;
     setPending(true);
     if (action === "name") setNameError("");
-    const openingChest = action === "open" || action === "open_all";
+    const openingChest = action === "open" || action === "open_ten" || action === "open_all";
     if (openingChest) {
       setReward(undefined);
       setOpening(true);
@@ -612,6 +657,7 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
         const message = error instanceof Error ? error.message : String(error);
         if (action === "name") setNameError(message);
         else setFailed(message);
+        if (openingChest || action==="fuse") await refresh(true);
       }
       return false;
     } finally {
@@ -649,7 +695,7 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
     && (!category || (category.slots as readonly string[]).includes(item.slot))
     && (!rarityFilter || item.rarity === rarityFilter)
     && (!regionFilter || ((item.condition === "region" || item.condition === "space") && item.target === regionFilter))
-    && (!search || matches(item.name, item.en, t(slotNames[item.slot]), t(rarity[item.rarity]),
+    && (!search || matches(item.name, item.en, itemName(item,language), t(slotNames[item.slot]), t(rarity[item.rarity]),
       ...(item.condition === "craft" ? [t(item.name), t(craftSets[item.target][0])] : []),
       ...(item.condition === "region" || item.condition === "space" ? [regionName(item.target)] : []))));
   const pageCount = Math.max(1, Math.ceil(items.length / pageSize));
@@ -781,7 +827,7 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
     onClose={() => { if (!pending) { setEditingName(false); setDismissedName(true); } }}>
     <form className="home-name-form" onSubmit={event => { event.preventDefault(); void act("name", nameDraft); }}>
       <label>{t("소꿉집 이름")}<input value={nameDraft} maxLength={28} required disabled={pending} onChange={event => { setNameError(""); setNameDraft(event.target.value); }} /></label>
-      <p>{t("처음 정한 이름을 바꾸려면 달빛 상자에서 얻는 이름 변경권이 필요합니다.")}</p>
+      <p>{t("이름을 바꾸려면 달빛 상자에서 얻는 이름 변경권이 필요합니다.")}</p>
       {data.name && <small>{t("이름 변경권 {0}장", [data.rename_tickets])}</small>}
       {nameError && <small role="alert">{t(nameError)}</small>}
       <div className="dialog-actions">
@@ -862,7 +908,7 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
           </div>
           <div className="studio-suggest">
             {proposal && roomBonus ? <>
-              <strong role="status">{proposal.series || proposal.percent > roomBonus.percent ? t("이 방") + " +" + roomBonus.percent + "% → +" + proposal.percent + "%" : t("현재 조합이 가장 높아요.")}</strong>
+              <strong role="status">{proposal.series || proposal.percent > roomBonus.percent ? t("이 방") + " +" + roomBonus.percent + "% → +" + proposal.percent + "%" : t("현재 배치의 보너스가 가장 높습니다.")}</strong>
               <button type="button" disabled={pending} onClick={() => setProposal(undefined)}>{t("취소")}</button>
               {(proposal.series || proposal.percent > roomBonus.percent) && <button type="button" className="primary" disabled={pending}
                 onClick={() => void act("arrange", proposal.items)}><Check size={15}/>{t("적용")}</button>}
@@ -871,7 +917,7 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
                 onClick={() => void act("suggest")}><Sparkles size={15}/>{t("추천 배치")}</button>
               {undo && <button type="button" disabled={pending} onClick={() => void act("arrange", undo)}>
                 <RotateCcw size={14}/>{t("이전 배치로")}</button>}
-              {!!roomBonus?.slots && <small><Crosshair size={14}/>{t("가구를 끌거나 방향키로 옮기세요.")}</small>}
+              {!!roomBonus?.slots && <small><Crosshair size={14}/>{t("드래그 또는 방향키로 가구 이동")}</small>}
             </>}
           </div>
         </div>
@@ -887,16 +933,16 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
           <div><dt>{t("가구 테마")}</dt><dd>+{roomBonus.matching}%p</dd></div>
           <div><dt>{t("가구 수집")}</dt><dd>+{roomBonus.variety}%p</dd></div>
         </dl>
-        <small>{t("가장 높은 방의 보너스 적용 (최대 {0}%)", [bonus.limit])}</small>
+        <small>{t("방별 보너스 중 가장 높은 값만 적용 (최대 {0}%)", [bonus.limit])}</small>
       </details>}
       </section>}
       {panel==="drawer" && data?.memories && <MemoryDrawer data={data.memories} cast={{id:room,atlasBytes}} busy={pending} write={act}/>}
-      {panel==="fusion" && !data?.fusion && <p className="home-error" role="status">{t(data?"도안 복구가 필요합니다.":"불러오는 중")}</p>}
+      {panel==="fusion" && !data && !failed && <p className="home-error" role="status">{t("불러오는 중")}</p>}
       {(panel==="fusion" || panel==="box") && data && !data.fusion && <div className="home-error" role="alert">{t("도안 복구가 필요합니다.")}</div>}
       {panel==="fusion" && data?.fusion && <FusionWorkshop onSeries={theme=>void act("suggest",theme)} data={data.fusion} items={discoveries} pending={pending}
         Art={HomeItemArt} onFuse={(recipe,done)=>act("fuse",recipe,done)} onView={showItem} onBox={()=>switchPanel("box")}/>}
       {panel === "box" && <HomeChest data={data} reward={reward} opening={opening} pending={pending}
-        onOpen={all => void act(all ? "open_all" : "open")} onCollection={showItem}
+        onOpen={action => {if(data?.fusion) void act(action,{revision:data.fusion.revision,boxes:data.boxes})}} onCollection={showItem}
         onPart={key=>setRemodel(key)}
         onFinish={key=>{setFinishStart(key);switchPanel("studio");
           requestAnimationFrame(()=>document.querySelector(".finish-picker")?.scrollIntoView({block:"nearest"}))}}/>}

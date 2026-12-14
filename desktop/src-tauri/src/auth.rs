@@ -91,8 +91,8 @@ pub async fn auth_mount(app: AppHandle, webview: Webview, bounds: Bounds) -> Res
 pub async fn auth_complete(app: AppHandle, webview: Webview) -> Result<(), String> {
     trusted(&webview, &["login"])?;
     let identity = crate::campus::identity_internal(&app).await.map_err(|error| {
-        if error.contains("AUTH_REQUIRED") { "학교 로그인 후 완료를 누르세요.".to_string() }
-        else if error.contains("INVALID_JSON") { "학교 응답을 읽지 못했습니다. 잠시 후 다시 시도하세요.".to_string() }
+        if error.contains("AUTH_REQUIRED") { "학교 계정으로 로그인한 후 ‘로그인 완료’를 누르세요.".to_string() }
+        else if error.contains("INVALID_JSON") { "학교 서버의 응답을 읽지 못했습니다. 잠시 후 다시 시도하세요.".to_string() }
         else { format!("학교 로그인 상태를 확인하지 못했습니다. ({error})") }
     })?;
     app.emit_to("main", "auth:identity", identity).map_err(|_| "로그인 정보를 전달하지 못했습니다.".into())
@@ -115,7 +115,7 @@ pub async fn auth_status(app: AppHandle, webview: Webview, success: bool, messag
 #[tauri::command]
 pub async fn auth_reload(app: AppHandle, webview: Webview) -> Result<(), String> {
     trusted(&webview, &["login"])?;
-    if let Some(child) = app.get_webview("school-login") { child.reload().map_err(|_| "학교 화면을 새로고침하지 못했습니다.")?; }
+    if let Some(child) = app.get_webview("school-login") { child.reload().map_err(|_| "학교 페이지를 새로 고치지 못했습니다.")?; }
     Ok(())
 }
 

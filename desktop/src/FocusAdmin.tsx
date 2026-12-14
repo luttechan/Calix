@@ -9,10 +9,10 @@ export type KitIssue = "pulse-delay" | "pulse-timeout" | "session-ended" | "tran
 
 export function kitIssueLabel(issue: KitIssue) {
   switch (issue) {
-    case "pulse-delay": return t("Dev Kit 응답이 늦어 연결을 다시 확인하는 중입니다.");
-    case "pulse-timeout": return t("Dev Kit 응답 시간이 지났습니다. Kit에서 연결 대기를 다시 켜세요.");
-    case "session-ended": return t("Dev Kit가 연결을 종료했거나 실행 중인 Kit를 확인할 수 없습니다.");
-    case "transport": return t("Calix에서 연결 상태를 읽지 못해 다시 확인하는 중입니다.");
+    case "pulse-delay": return t("Dev Kit 응답 지연. 연결 확인 중…");
+    case "pulse-timeout": return t("Dev Kit 응답 시간 초과. Kit에서 ‘연결 대기’를 다시 켜세요.");
+    case "session-ended": return t("Dev Kit가 연결을 끊었거나 실행 상태를 확인할 수 없습니다.");
+    case "transport": return t("Dev Kit 상태 확인 실패. 연결 확인 중…");
   }
 }
 
@@ -107,7 +107,7 @@ export function FocusAdmin() {
     <DeveloperRow title={t("Master Kit 연결")} icon={Plug} action={
       <button type="button" disabled={pending} onClick={() => void toggle()}>{t(enabled ? "연결 끊기" : "연결")}</button>
     }>
-      <p className="developer-row-detail">{t(enabled ? "연결됨. Kit에서 배지와 성장 수치를 조정하세요." : "Calix Master Developer Kit에서 연결 대기를 켜세요.")}</p>
+      <p className="developer-row-detail">{t(enabled ? "Dev Kit 연결됨. 배지와 성장 수치는 Kit에서 조정합니다." : "Calix Master Developer Kit에서 ‘연결 대기’를 켜세요.")}</p>
       {issue && !enabled && <p className="developer-row-detail" role="status">{kitIssueLabel(issue)}</p>}
       <InlineError message={error} />
     </DeveloperRow>

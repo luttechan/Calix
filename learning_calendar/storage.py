@@ -206,7 +206,7 @@ class Store:
         if not title or len(title) > 200:
             raise ValueError("일정명은 1~200자로 입력하세요.")
         if len(note) > 20000:
-            raise ValueError("메모는 20,000자까지 저장할 수 있습니다.")
+            raise ValueError("메모는 20,000자 이내로 입력하세요.")
         if (
             type_id is not None
             and not self.db.execute(
@@ -286,7 +286,7 @@ class Store:
         if not title or len(title) > 200:
             raise ValueError("일정명은 1~200자로 입력하세요.")
         if len(note) > 20000:
-            raise ValueError("메모는 20,000자까지 저장할 수 있습니다.")
+            raise ValueError("메모는 20,000자 이내로 입력하세요.")
         validate_manual_period(start_at, due_at)
         if not self.db.execute(
             "SELECT 1 FROM event_types WHERE id=?", (type_id,)

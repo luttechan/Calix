@@ -30,7 +30,7 @@ export function MainSemesterControl() {
       <ChevronDown size={15} aria-hidden="true" />
     </button>
     {dialog === "change" && (
-      <Modal title={t("메인 학기를 변경하시겠습니까?")} onClose={() => { if (!saving) setDialog(null); }}>
+      <Modal title={t("메인 학기를 변경할까요?")} onClose={() => { if (!saving) setDialog(null); }}>
         <form onSubmit={(event) => {
           event.preventDefault();
           if (saving || next === data.mainTerm) return;
@@ -39,7 +39,7 @@ export function MainSemesterControl() {
             .then(() => setDialog(null)).catch(() => {}).finally(() => setSaving(false));
         }}>
           <p className="semester-warning"><TriangleAlert size={18} aria-hidden="true" />
-            <span>{t("변경 후 시작하는 동기화에서 새 Canvas 과목은 선택한 학기에 추가됩니다.")}</span>
+            <span>{t("다음 동기화부터 새 Canvas 과목을 선택한 학기에 추가합니다.")}</span>
           </p>
           <div className="form-grid semester-switch-fields">
             <div><small>{t("현재 학기")}</small><strong>{data.mainTerm}</strong></div>
@@ -128,7 +128,7 @@ function TermEditor({ setup, onClose, onSaved }: {
         }).then((name) => onSaved(String(name))).catch(() => {}).finally(() => setSaving(false));
       }}>
         {setup && <p className="semester-warning"><TriangleAlert size={18} aria-hidden="true" />
-          <span>{t("기존 시간표와 학점을 선택한 학기에 연결합니다.")}</span>
+          <span>{t("기존 시간표와 학점을 이 학기에 연결합니다.")}</span>
         </p>}
         <div className="form-grid">
           <label>{t("학년도")}<NumberField aria-label={t("학년도")} min={1900} max={2200}

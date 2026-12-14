@@ -110,7 +110,7 @@ export function OrchardContentSettings({ onBackup }: { onBackup: () => void }) {
     try {
       const result = await command("orchard.remove", { confirm: "과수원 제거" });
       setStep(0);
-      notify(t("복구 백업을 저장했습니다. {0}", [result.backup ?? ""]));
+      notify(t("복구용 백업 저장 완료. {0}", [result.backup ?? ""]));
     } catch (error) { notify(String(error), true); }
     finally { setBusy(false); }
   };
@@ -133,14 +133,14 @@ export function OrchardContentSettings({ onBackup }: { onBackup: () => void }) {
           {removalPet && <PixelFruit {...removalPet} name={t(removalPet.name)} fire={false} crying />}
         </div>
         {step === 1 ? <><strong>{t("과수원 기록을 모두 삭제할까요?")}</strong>
-          <p>{t("성장, 포인트, 호감도, 수집품과 소꿉집 꾸미기가 삭제됩니다. 집중 시간과 학습 기록은 유지됩니다.")}</p>
-          <p>{t("제거 전 복구용 백업을 자동으로 저장합니다. 개인 백업을 별도로 받아둘 수도 있습니다.")}</p>
+          <p>{t("성장 기록, 포인트, 호감도, 수집품, 소꿉집 배치가 삭제됩니다. 집중 시간과 학습 기록은 남습니다.")}</p>
+          <p>{t("제거 전에 복구용 백업을 자동으로 저장합니다. 개인 백업도 별도로 저장할 수 있습니다.")}</p>
           <div className="orchard-remove-actions">
             <button type="button" onClick={onBackup}>{t("개인 자료 백업")}</button>
             <button type="button" className="danger" onClick={() => setStep(2)}>{t("계속")}</button>
           </div></> : <>
-          <p>{t("제거하면 복구용 백업을 복원해야 과수원 기록을 다시 사용할 수 있습니다.")}</p>
-          <label>{t("확인하려면 아래에 ‘과수원 제거’를 입력하세요.")}
+          <p>{t("삭제한 과수원 기록은 백업으로만 복구할 수 있습니다.")}</p>
+          <label>{t("‘과수원 제거’를 입력하세요.")}
             <input autoFocus value={typed} disabled={busy} onChange={event => setTyped(event.target.value)} />
           </label>
           <div className="orchard-remove-actions">

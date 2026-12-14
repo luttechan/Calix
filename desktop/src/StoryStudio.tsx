@@ -163,7 +163,7 @@ export default function StoryStudio({ card, context, username, close }: Input) {
           </div>
         </div>
         <div className="story-side">
-          <div className="studio-tabs">
+          <div className="story-side-tabs">
             <button type="button" onClick={() => toggle(false)} aria-pressed={!backgroundTab}>
               <Palette size={16} />
               {t("디자인")}

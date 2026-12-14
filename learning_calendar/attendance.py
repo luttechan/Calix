@@ -173,6 +173,10 @@ def save(store, courses, payload):
                 errors.append(path)
                 continue
             sources[path] = data
+        # Cloud restores contain the displayed rows but no raw LMS payloads.
+        if errors and old.get("rows") and not old.get("sources"):
+            previous[str(course.id)] = dict(old, stale=True)
+            continue
         try:
             rows = project(course, sources)
         except (ValueError, TypeError, AttributeError):

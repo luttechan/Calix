@@ -2,11 +2,11 @@
 
 <p align="center">부산외국어대학교 Canvas 일정 관리와 스터디 플래너</p>
 
-<p align="center"><a href="https://github.com/luttechan/Calix/releases/tag/v1.9.8"><strong>Windows 다운로드</strong></a>　<a href="https://luttechan.github.io/calix/guide/">사용 설명서</a>　<a href="https://luttechan.github.io/calix/">공식 사이트</a></p>
+<p align="center"><a href="https://github.com/luttechan/Calix/releases/tag/v1.9.9"><strong>Windows 다운로드</strong></a>　<a href="https://luttechan.github.io/calix/guide/">사용 설명서</a>　<a href="https://luttechan.github.io/calix/">공식 사이트</a></p>
 
-<p align="center">Windows 10 / 11 x64　|　1.9.8</p>
+<p align="center">Windows 10 / 11 x64　|　1.9.9</p>
 
-<p align="center"><img src="docs/images/aurora-198.webp" alt="Calix Aurora 1.9.8 홈과 스터디 플래너" width="1040"></p>
+<p align="center"><img src="docs/images/aurora-198.webp" alt="Calix Aurora 홈과 스터디 플래너" width="1040"></p>
 
 ## 주요 기능
 
@@ -15,14 +15,19 @@
 | Canvas | 과목별 과제, 영상, 제출 상태, 교수 코멘트, 출결 동기화 |
 | 일정 | 달력, 마감 보드, 체크리스트, 학기별 시간표, 사용자 카테고리 |
 | 학습 | 집중 타이머, 학점 계산, Anki 복습량 예측 |
-| 플래너 | 공부 계획, 목표, 생활 기록, 학습 통계, 내 서재 |
-| 실전 모의고사 | 수능, 어학 시험, 자격시험, 사용자 시간표, 가채점, 응시 기록 |
+| 플래너 | 공부 계획, 메모장, 오늘의 한 줄, 목표, 생활 기록, 학습 통계, 내 서재 |
+| 실전 모의고사 | 수능, 어학 시험, 자격시험, 사용자 시간표, 가채점, 응시 기록, 학습 시간 반영 |
 | 별빛 과수원 | 과일 키우기, 소꿉집 꾸미기, 아이템 합성, 학습 기록 이미지 저장 |
 | 보관 | 일기장, 저장 데이터 암호화, 백업과 복원 |
+| [CalixCloud](docs/CALIX_CLOUD.md) | Calix Account로 Windows PC 간 기록 동기화 |
+
+학습 기록은 PC에 저장됩니다. 다른 PC와의 동기화는 **설정 → 기기 연동 → Calix Account**에서 시작합니다. 다른 PC에서 복원하려면 첫 동기화 때 표시되는 복구 키가 필요합니다.
+
+AnkiConnect 설치 후 **설정 → 앱 관리 → 외부 연동 → Anki 동기화**와 **Anki 학습 자동 기록**을 켜면 첫 카드부터 시간을 잽니다. 학습 화면을 벗어나거나 Anki를 닫으면 타이머가 멈춥니다. 학습 기록에서 파란색 **Anki** 배지와 덱 이름을 확인할 수 있습니다.
 
 [변경 이력](https://github.com/luttechan/Calix/releases)
 
-[Full Pack](https://github.com/luttechan/Calix/releases/download/v1.9.8/Calix-1.9.8-Setup-x64.exe)에는 별빛 과수원이 포함됩니다. [Light Pack](https://github.com/luttechan/Calix/releases/download/v1.9.8/Calix-1.9.8-Lite-Setup-x64.exe)은 앱에서 과수원을 별도로 설치할 수 있습니다.
+[Full Pack](https://github.com/luttechan/Calix/releases/download/v1.9.9/Calix-1.9.9-Setup-x64.exe)에는 별빛 과수원이 포함됩니다. [Light Pack](https://github.com/luttechan/Calix/releases/download/v1.9.9/Calix-1.9.9-Lite-Setup-x64.exe)은 앱에서 과수원을 별도로 설치할 수 있습니다.
 
 <details>
 <summary>소스 실행</summary>
@@ -46,3 +51,5 @@ Lutté Laurent, Lutein Studio
 Pretendard 기반 Calix Sans. © 2021 Kil Hyung-jin. [SIL OFL 1.1](asset/style/Pretendard-OFL.txt)
 
 Noto Sans SC / TC. © 2014–2021 Adobe. [SIL OFL 1.1](asset/style/NotoSansCJK-OFL.txt)
+
+Cinzel. © 2020 The Cinzel Project Authors. [SIL OFL 1.1](desktop/public/fonts/cinzel/OFL.txt)

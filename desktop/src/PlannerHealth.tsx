@@ -180,8 +180,8 @@ export function MeasurementEditor({ plan, actions, target, close }: EditProps) {
           <small role="alert">
             {t(
               glucose
-                ? "양수로 입력하세요. 소수 둘째 자리까지 입력할 수 있습니다."
-                : "한 자리에서 세 자리까지의 양의 정수를 입력하세요.",
+                ? "0보다 큰 수만 입력하세요. 소수점 이하 두 자리까지 가능합니다."
+                : "1~999 사이의 정수를 입력하세요.",
             )}
           </small>
         )}
@@ -207,7 +207,7 @@ export function MeasurementEditor({ plan, actions, target, close }: EditProps) {
           {t("메모")}
           <input value={note} maxLength={160} onChange={(e) => setNote(e.target.value)} />
         </label>
-        {full && <small role="alert">{t("저장할 수 있는 기록 수를 초과했습니다.")}</small>}
+        {full && <small role="alert">{t("더 이상 기록을 추가할 수 없습니다.")}</small>}
         <SaveRow valid={valid && !full} actions={actions} close={close}>
           {value && <ConfirmRemove title={title + " " + at} actions={actions} remove={() => update()} />}
         </SaveRow>
@@ -317,7 +317,7 @@ function MeasurementHistory({ plan, actions, close }: PlanView & { close: () => 
         <span>{t("{0}회", [rows.length])}</span>
       </div>
       <div className="reading-list" key={kind + period} data-tone="sky">
-        {!rows.length && <p className="plan-hint">{t("이 기간에 측정 기록이 없습니다.")}</p>}
+        {!rows.length && <p className="plan-hint">{t("선택한 기간에 측정 기록 없음")}</p>}
         {rows.slice(0, limit).map((item, i) => (
           <div key={item.day + "-" + item.index}>
             {rows[i - 1]?.day !== item.day && <h3>{formatDate(item.day, "long")}</h3>}

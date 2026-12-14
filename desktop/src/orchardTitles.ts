@@ -45,7 +45,7 @@ const epithets: Record<string, readonly [string,string,string,string]> = {
 
 export type Ledger = Counts & {
   grape: boolean; oath: number; hyper: number; bond: number; collection: number;
-  collectionSize: number; craft: number; finds: number; furniture: number; equipment: number;
+  collectionSize: number; originalCollection?: number; craft: number; finds: number; furniture: number; equipment: number;
   interiors: {structure: number; paper: number; surface: number};
   assignments: number; videos: number; terms: number; checklist: number; watered: boolean;
   destinations: {id: string; name: string; title: string; latin: string; chapter: number}[];
@@ -205,6 +205,8 @@ export function earnedTitles(data: Ledger): Honor[] {
   hypers.slice(0,data.hyper).forEach((name,i)=>add("feat","hyper-"+i,label(name),hyperRewards[i].name,6));
   oathScenes.slice(0,data.oath).forEach((scene,i)=>add("feat",scene.id,t(scene.name),t("성배의 두 번째 서약"),13));
   if (data.graduated) add("study","graduate","Ad Astra",t("졸업"),19);
+  const catalogTarget = data.collection === data.collectionSize ? data.collectionSize
+    : data.originalCollection || data.collectionSize;
   const goals: [Group, string, number, number, Text, string][] = [
     ["home","rain",Number(data.watered),1,["단비","Sweet Rain","恵みの雨","甘霖","甘霖"],"물 주기"],
     ["home","craft",data.craft,1,["견습 공방장","Apprentice","見習い職人","见习工匠","見習工匠"],"합성"],
@@ -214,7 +216,7 @@ export function earnedTitles(data: Ledger): Honor[] {
     ["home","plans",data.interiors.structure,5,["공중정원의 건축가","Sky Architect","空中庭園の建築家","空中花园建筑师","空中花園建築師"],"집 구조"],
     ["home","paper",data.interiors.paper,5,["벽 너머의 화가","Muralist","壁画家","壁画师","壁畫師"],"벽지"],
     ["home","floor",data.interiors.surface,5,["모자이크 장인","Mosaic Master","モザイク職人","镶嵌大师","鑲嵌大師"],"바닥재"],
-    ["home","catalog",data.collection,data.collectionSize,["만물 수집가","Collector of All","万物の蒐集家","万物收藏家","萬物收藏家"],"소꿉 도감"],
+    ["home","catalog",data.collection,catalogTarget,["만물 수집가","Collector of All","万物の蒐集家","万物收藏家","萬物收藏家"],"소꿉 도감"],
     ["space","all-finds",data.finds,30,["은하의 고고학자","Galactic Archaeologist","銀河の考古学者","银河考古学家","銀河考古學家"],"지역 수집품"],
     ["study","tasks",data.assignments,30,["마감의 지배자","Deadline Tamer","締切の支配者","截止日主宰","截止日主宰"],"과제 제출"],
     ["study","movie",data.videos,50,["엔딩까지","Through the Credits","最後の一秒まで","看完片尾","看完片尾"],"영상 수강"],

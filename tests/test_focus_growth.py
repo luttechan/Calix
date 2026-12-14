@@ -814,7 +814,7 @@ def test_goal_limit_cost_and_korean_midnight(clock):
     assert save(10)["free"] == 3
     for amount, remaining in [(11,2),(12,1),(13,0)]:
         assert save(amount)["free"] == remaining
-    with pytest.raises(ValueError, match="2개"):
+    with pytest.raises(ValueError, match=r"^목표를 바꾸려면 2P가 필요합니다\.$"):
         save(14)
     with pytest.raises(ValueError, match="부족"):
         save(14, True)
@@ -987,3 +987,136 @@ def test_history_search_filters_before_paging_and_totals(clock):
     for invalid in (None, 12, ["과제"], "가" * 161):
         with pytest.raises(ValueError):
             timer.history_page(1, invalid)
+
+
+def test_anki_switch_exit_and_restore(clock, monkeypatch):
+    timer, time, store = clock
+    now = 100.0
+    monkeypatch.setattr(focus.time, "monotonic", lambda: now)
+    timer.command(dict(action="configure", mode="pomodoro", activity="계획", work=32, short=7, long=20))
+    config = store.get_meta("focus_config")
+    assert not timer.observe_anki(None)
+    assert timer.observe_anki("영어::독해")
+    assert timer.state()["activity"] == "Anki / 영어::독해"
+    first = timer.key
+    for _ in range(3):
+        now += 1
+        time.actual += timedelta(seconds=1)
+        assert not timer.observe_anki("영어::독해")
+        timer.tick()
+    assert timer.observe_anki("단어")
+    assert timer.key != first and timer.state()["elapsed"] == 0
+    now += 2
+    time.actual += timedelta(seconds=2)
+    assert timer.observe_anki(None)
+    assert not timer.active and not timer.key and not timer.state()["anki"]
+    assert (timer.mode, timer.work, timer.activity, timer.review) == ("pomodoro", 32 * 60, "계획", False)
+    assert timer.totals()[0]["seconds"] == 5
+    assert [(r["title"], r["seconds"]) for r in timer.history()] == [("Anki / 영어::독해", 3), ("Anki / 단어", 2)]
+    assert store.db.execute("SELECT COUNT(*) FROM focus_activities WHERE review=1").fetchone()[0] == 2
+    assert store.get_meta("focus_config") == config
+
+
+def test_anki_manual_priority_pause_reset_and_rest(clock):
+    timer, _, _store = clock
+    timer.command({"action": "start"})
+    manual_key = timer.key
+    assert not timer.observe_anki("A")
+    timer.command({"action": "pause"})
+    assert not timer.observe_anki("A") and timer.key == manual_key
+    timer.command({"action": "reset"})
+    assert timer.observe_anki("A")
+    timer.command({"action": "pause"})
+    assert not timer.observe_anki("A") and not timer.running
+    timer.command({"action": "start"})
+    assert timer.running and timer.state()["anki"]
+    timer.command({"action": "reset"})
+    assert not timer.observe_anki("A") and not timer.running
+    timer.observe_anki(None)
+    assert timer.observe_anki("A")
+    timer.command({"action": "nap_start"})
+    assert not timer.observe_anki("A") and timer.napping
+    timer.observe_anki(None)
+    assert timer.napping and not timer.anki_deck
+
+
+def test_anki_sleep_and_lock_do_not_add_time(clock, monkeypatch):
+    timer, time, _store = clock
+    now, sleeping, locked = 10.0, 0, False
+    timer.session_locked = lambda: locked
+    timer.sleep_clock = lambda: sleeping
+    timer.count_sleep = True
+    monkeypatch.setattr(focus.time, "monotonic", lambda: now)
+    assert timer.observe_anki("A")
+    now += 1
+    time.actual += timedelta(seconds=1)
+    timer.tick()
+    sleeping = 180
+    now += 180
+    time.actual += timedelta(seconds=180)
+    assert timer.observe_anki("A")
+    locked = True
+    now += 1
+    time.actual += timedelta(seconds=1)
+    assert timer.observe_anki("A")
+    assert not timer.active and not timer.observe_anki("A")
+    assert timer.totals()[0]["seconds"] == 1
+
+
+def test_anki_history_week_shares_current_tick_across_search_and_pages(clock, monkeypatch):
+    timer, time, store = clock
+    elapsed = 16.0
+    monkeypatch.setattr(focus.time, "monotonic", lambda: elapsed)
+    time.actual = datetime(2026, 12, 7, 0, 0, 1, tzinfo=KST)
+    with store.db:
+        store.db.execute("INSERT INTO focus_sessions VALUES (?, ?, ?)", ("prior", "2026-12-06", 100))
+        for i in range(22):
+            store.db.execute("INSERT INTO focus_sessions VALUES (?, ?, ?)", (str(i), "2026-12-07", 2))
+            subject = f"subject {i}" if i else "Anki 입문"
+            store.db.execute("INSERT INTO focus_activities VALUES (?, ?, ?)", (str(i), subject, 0))
+    assert timer.observe_anki("일본어::단어")
+    elapsed += 3
+    time.actual += timedelta(seconds=3)
+    page = timer.history_page(2, include_week=True)
+    assert page["page"] == 2 and page["count"] == 24
+    assert page["currentWeek"] == {"start": "2026-12-07", "seconds": 47}
+    assert page["totalSeconds"] == 147
+    for _ in range(5):
+        elapsed += 1
+        time.actual += timedelta(seconds=1)
+        assert not timer.observe_anki("일본어::단어")
+    assert timer.history_page(1, "anki")["count"] == 2
+    filtered = timer.history_page(1, "Anki /", include_week=True)
+    assert filtered["totalSeconds"] == 8 and filtered["currentWeek"]["seconds"] == 52
+    assert timer.history_page(1, "anki / 일본어")["totalSeconds"] == 8
+    assert timer.history_page(1, "Anki / 입문")["count"] == 0
+    assert timer.history_page(1, "2026/12/07")["totalSeconds"] == 52
+    assert timer.history_page(1, "2026.12.07")["totalSeconds"] == 52
+    assert timer.history_page(1, "missing", include_week=True)["currentWeek"] == filtered["currentWeek"]
+    assert "currentWeek" not in timer.history_page(1)
+    assert timer.observe_anki(None)
+    elapsed += 45
+    assert timer.history_page(1, include_week=True)["currentWeek"] == filtered["currentWeek"]
+
+
+def test_anki_history_does_not_credit_time_after_lost_reviewer(clock, monkeypatch):
+    timer, time, _ = clock
+    elapsed = 8.0
+    monkeypatch.setattr(focus.time, "monotonic", lambda: elapsed)
+    assert timer.observe_anki("카드 복습")
+    elapsed += 2
+    time.actual += timedelta(seconds=2)
+    page = timer.history_page(1, include_week=True)
+    assert page["currentWeek"]["seconds"] == page["totalSeconds"] == 2
+    elapsed += 6
+    time.actual += timedelta(seconds=6)
+    assert timer.history_page(1, include_week=True) == page
+    assert not timer.running and timer.anki_deck is None
+    assert not timer.key and not timer.elapsed and timer.activity == ""
+    assert not timer.observe_anki(None)
+    assert timer.observe_anki("영어")
+    elapsed += 9
+    assert timer.observe_anki(None)
+    assert timer.history_page(1, include_week=True) == page
+    assert not timer.anki_deck and not timer.key
+    assert timer.command({"action": "start"})["running"]

@@ -20,7 +20,7 @@ type Snapshot = {
   alertOnly: boolean;
   countUp: boolean;
   speech?: string;
-  studyLabel?: "pomodoro" | "personal" | "task";
+  studyLabel?: "pomodoro" | "personal" | "task" | "anki";
   napping?: boolean;
   napSeconds?: number;
   napTickAt?: number | null;
@@ -92,7 +92,7 @@ function render(value: Snapshot) {
   rest.title = t(value.napping ? "휴식 끝내기" : "잠시 휴식");
   rest.setAttribute("aria-label", rest.title);
   rest.innerHTML = moonIcon;
-  phase.textContent = t(value.phase === "break" ? "휴식"
+  phase.textContent = value.studyLabel === "anki" ? "Anki" : t(value.phase === "break" ? "휴식"
     : value.studyLabel === "task" ? "과제" : value.countUp ? "개인 학습" : "뽀모도로");
   const action = value.running ? t("일시정지") : t("계속");
   toggle.title = action;

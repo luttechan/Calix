@@ -162,6 +162,10 @@ class FocusClock:
         self.reset_rest_alert()
         self.activity = ""
         self.review = False
+        self.anki_deck = None
+        self._before_anki = None
+        self._dismissed_anki = None
+        self._anki_seen = 0.0
         try:
             config = json.loads(store().get_meta("focus_config", "{}"))
             if config.get("mode") in ("free", "pomodoro") and all(
@@ -180,6 +184,55 @@ class FocusClock:
     @property
     def active(self):
         return self.running or self.napping
+
+    @property
+    def accepts_anki(self):
+        # A paused manual session, an unfinished Pomodoro or a rest belongs to the user.
+        return self.anki_deck is not None or not (
+            self.active or self.key or self.elapsed or self.round or self.phase != "focus"
+        )
+
+    def end_anki(self):
+        if self.anki_deck is None:
+            return False
+        self.tick()
+        if self.anki_deck is not None:  # A stalled reviewer can expire in tick().
+            self._restore_before_anki()
+        return True
+
+    def _restore_before_anki(self):
+        self.running = False
+        self.mode, self.preset, self.activity, self.review = self._before_anki
+        self._before_anki = self.anki_deck = None
+        self.elapsed = 0.0
+        self.key = self.day = ""
+        self.credited = {}
+        self.focus_remainder = 0
+        self.reset_rest_alert()
+
+    def observe_anki(self, deck):
+        """Run only on the engine thread. Return whether the UI needs a new snapshot."""
+        if not deck or self.session_locked():
+            self._dismissed_anki = None
+            return self.end_anki()
+        if deck == self._dismissed_anki or not self.accepts_anki:
+            return False
+        self._dismissed_anki = None
+        now = time.monotonic()
+        if deck == self.anki_deck and now - self._anki_seen <= 5:
+            self._anki_seen = now
+            return False  # Includes an explicit pause. Never resume it on a poll.
+        self.end_anki()
+        self._before_anki = self.mode, self.preset, self.activity, self.review
+        self.anki_deck, self._anki_seen = deck, now
+        self.mode, self.preset = "free", "personal"
+        self.activity, self.review = ("Anki / " + deck)[:160], True
+        try:
+            self.command({"action": "start"})
+        except Exception:
+            self.end_anki()
+            raise
+        return True
 
     def reset_rest_alert(self):
         self.rest_alert_due = None
@@ -211,7 +264,11 @@ class FocusClock:
             return False
         if self.running:
             locked = self.session_locked()
-            count_suspension = slept and self.count_sleep and self.phase == "focus"
+            if self.anki_deck is not None and now - self._anki_seen > 5:
+                # Discard the unconfirmed interval and release the manual timer.
+                self._restore_before_anki()
+                return False
+            count_suspension = slept and self.count_sleep and self.phase == "focus" and self.anki_deck is None
             awake_gap = delta - suspended
             if not count_suspension and (locked or slept or delta > MAX_AWAKE_GAP):
                 self.running = False
@@ -314,6 +371,7 @@ class FocusClock:
             finished=self.mode != "free" and self.elapsed >= limit,
             comments=read_comments(self.store()),
             activity=self.activity,
+            anki=self.anki_deck is not None,
         )
 
     def goal_record(self):
@@ -348,7 +406,7 @@ class FocusClock:
         if record and changed_time:
             if changes >= FREE_GOAL_CHANGES:
                 if allow_charge is not True:
-                    raise ValueError("목표를 바꾸려면 집중 포인트 2개가 필요합니다.")
+                    raise ValueError("목표를 바꾸려면 2P가 필요합니다.")
                 if self.rewards()["paidBalance"] < GOAL_CHANGE_COST:
                     raise ValueError("집중 포인트가 부족합니다.")
                 spent += GOAL_CHANGE_COST
@@ -369,6 +427,10 @@ class FocusClock:
         if action not in ("start", "pause", "reset", "next", "configure", "begin", "comments", "nap_start", "nap_end"):
             raise ValueError("집중 모드 명령을 확인하세요.")
         self.tick()
+        if self.anki_deck is not None and action in ("reset", "next", "nap_start"):
+            if action != "nap_start":
+                self._dismissed_anki = self.anki_deck
+            self.end_anki()
         if action == "nap_start":
             if self.session_locked():
                 raise ValueError("Windows 잠금을 해제한 뒤 타이머를 시작하세요.")
@@ -410,7 +472,7 @@ class FocusClock:
             if self.running or self.elapsed or self.key or (action == "begin" and self.round):
                 raise ValueError("현재 세션을 마친 뒤 변경하세요.")
             if action == "begin" and self.session_locked():
-                raise ValueError("Windows 잠금을 해제한 뒤 집중을 계속하세요.")
+                raise ValueError("Windows 잠금을 푼 뒤 학습을 재개하세요.")
             if p.get("mode") not in ("pomodoro", "free"):
                 raise ValueError("집중 모드를 확인하세요.")
             for k in ("work", "short", "long"):
@@ -453,7 +515,7 @@ class FocusClock:
             self.reset_rest_alert()
         else:
             if self.session_locked():
-                raise ValueError("Windows 잠금을 해제한 뒤 집중을 계속하세요.")
+                raise ValueError("Windows 잠금을 푼 뒤 학습을 재개하세요.")
             if self.state()["finished"]:
                 raise ValueError("다음 세션을 선택하세요.")
             if not self.key:
@@ -618,7 +680,7 @@ class FocusClock:
                 result[f"{kind}_days"] = days
         return result
 
-    def history_page(self, page, query=""):
+    def history_page(self, page, query="", *, include_week=False):
         if type(page) is not int or page < 1:
             raise ValueError("올바른 학습 기록 페이지를 선택하세요.")
         if not isinstance(query, str) or len(query) > 160:
@@ -632,7 +694,9 @@ class FocusClock:
         for term in terms:
             filters.append("""AND (instr(lower(replace(COALESCE(a.title, ''), ' ', '')), lower(?))
                                  OR instr(f.day, ?))""")
-            params.extend((term, term.replace(".", "-").replace("/", "-")))
+            # A standalone slash in "Anki / deck" must not match every ISO date.
+            day_term = term.replace(".", "-").replace("/", "-") if any(c.isdigit() for c in term) else None
+            params.extend((term, day_term))
         grouped = f"""
             SELECT f.day, COALESCE(a.title, '') AS title, SUM(f.seconds) AS seconds
             FROM focus_sessions f LEFT JOIN focus_activities a ON a.id = f.id
@@ -647,8 +711,18 @@ class FocusClock:
         page = min(page, pages)
         rows = db.execute(f"{grouped} ORDER BY day DESC, seconds DESC, title LIMIT ? OFFSET ?",
                           (*params, size, (page - 1) * size))
-        return {"page": page, "pages": pages, "rows": [dict(row) for row in rows],
-                "count": count, "totalSeconds": seconds}
+        result = {"page": page, "pages": pages, "rows": [dict(row) for row in rows],
+                  "count": count, "totalSeconds": seconds}
+        if include_week:
+            # Use the same clock tick as the list, independent of the search and page.
+            today = datetime.now(KST).date()
+            monday = today - timedelta(days=today.weekday())
+            week_seconds = db.execute(
+                "SELECT COALESCE(SUM(seconds), 0) FROM focus_sessions WHERE seconds > 0 AND day BETWEEN ? AND ?",
+                (monday.isoformat(), (monday + timedelta(days=6)).isoformat()),
+            ).fetchone()[0]
+            result["currentWeek"] = {"start": monday.isoformat(), "seconds": week_seconds}
+        return result
 
     def test_days_override(self, kind):
         raw = self.store().get_meta(f"focus_test_{kind}_days")
@@ -957,7 +1031,7 @@ class FocusClock:
         today = datetime.now(KST).date()
         state = self.rewards(today=today)
         if state["balance"] < 1:
-            raise ValueError("먹이를 주려면 1포인트가 필요합니다.")
+            raise ValueError("먹이를 주려면 1P가 필요합니다.")
         if count > state["balance"]:
             raise ValueError("먹이를 줄 포인트가 부족합니다.")
         free = min(count, state["free"])

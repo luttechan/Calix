@@ -20,6 +20,9 @@ type Rules = {
   boxMinutes: number;
   buildingInterval: number; buildingStart: number; buildingTotal: number;
   renameTicketChance: number;
+  starGuarantee:number; itemGuarantee:number;
+  interiorChance:number; interiorGuarantee:number;
+  fusion:{success:number;stay:number;downgrade:number;breakage:number;cap:number}[];
   rarity: Record<"common" | "rare" | "legendary" | "transcendent", number>;
   room: { rarity: Rules["rarity"]; complete: number; pair: number; set: number; catalogSize: number; catalogBonus: number; limit: number };
   practice: { daily: [minutes: number, points: number][]; weekly: [days: number, points: number][]; weeklyMinutes: number };
@@ -103,7 +106,7 @@ function OrchardHelp({ earnedTier, onClose }: { earnedTier: number; onClose: () 
       case 0: return <div className="orchard-help-tables">
         <RulesTable title={t("집중")} icon={<Target size={17} />} rows={[
           { name: t("집중 포인트"), value: t("집중 10분마다 1 P") },
-          { name: t("집중 성장"), value: t("10분마다 1~1.75점 (누적 집중 1,000시간까지 증가)") },
+          { name: t("집중 성장"), value: t("10분당 1~1.75점 (누적 집중 1,000시간까지 증가)") },
           { name: t("하루 학습 보너스"), value: bonusTotals(rules.practice.daily, "{0}분 +{1}") },
           { name: t("주간 학습 보너스"), value: t("하루 {0}분 이상", [rules.practice.weeklyMinutes]) + " (" +
             bonusTotals(rules.practice.weekly, "{0}일 +{1}") + ")" },
@@ -116,7 +119,7 @@ function OrchardHelp({ earnedTier, onClose }: { earnedTier: number; onClose: () 
           { name: t("물 주기"), value: t("하루 1회 (성장 +{0}, 스트레스 −2)", [format(rules.care.water)]) },
           { name: t("쓰다듬기"), value: t("하루 {0}회 (성장 +{1})", [rules.care.pets, format(rules.care.pet)]) },
           { name: t("볼 당기기"), value: t("토마토 스트레스 {0} 도달 시 성장 −{1}", [rules.care.stress, format(rules.care.penalty)]) },
-          { name: t("펫 해금"), value: t("필요 점수 도달 후 먹이 1개") },
+          { name: t("펫 해금"), value: t("목표 점수 도달 후 먹이 1개") },
           { name: t("포도"), value: t("토마토에게 먹이를 줄 때마다 1%") },
         ]} />
       </div>;
@@ -131,7 +134,7 @@ function OrchardHelp({ earnedTier, onClose }: { earnedTier: number; onClose: () 
           { name: t("산책하기"), value: "+" + rules.bondPoints.walk },
           { name: t("선물"), value: "+" + rules.bondPoints.gift + " / " + t("좋아하는 선물 +1") },
           { name: t("함께 공부"), value: t("집중 {0}분에 +{1}", [rules.bondMinutes, rules.bondPoints.study]) },
-          { name: t("하루 횟수"), value: t("행동별 1회, 함께 공부는 하루 총 1회") },
+          { name: t("하루 횟수"), value: t("행동별 1회, 함께 공부하기는 하루 1회") },
           { name: t("호감도 등급"), value: rules.bondRanks.map(format).join(" / ") },
         ]} />
         <RulesTable title={t("소꿉집 성장 보너스")} icon={<Armchair size={17} />} rows={[
@@ -139,7 +142,7 @@ function OrchardHelp({ earnedTier, onClose }: { earnedTier: number; onClose: () 
           { name: t("배치 완성"), value: t("4칸 배치 +{0}%p", [rules.room.complete]) },
           { name: t("지역 테마"), value: t("같은 지역 또는 항로 구간 2~3개 +{0}%p, 4개 +{1}%p", [rules.room.pair, rules.room.set]) },
           { name: t("가구 수집"), value: t("배치한 유형마다 {0}종 수집 시 +{1}%p", [rules.room.catalogSize, rules.room.catalogBonus]) },
-          { name: t("적용 기준"), value: t("가장 높은 방의 보너스 적용 (최대 {0}%)", [rules.room.limit]) },
+          { name: t("적용 기준"), value: t("방별 보너스 중 가장 높은 값만 적용 (최대 {0}%)", [rules.room.limit]) },
           { name: t("돌봄"), value: t("먹이, 물, 쓰다듬기에 적용") },
         ]} />
         <RulesTable title={t("과수원 지도")} icon={<Image size={17} />} rows={
@@ -150,16 +153,29 @@ function OrchardHelp({ earnedTier, onClose }: { earnedTier: number; onClose: () 
         <RulesTable title={t("달빛 상자")} icon={<Package size={17} />} rows={[
           { name: t("상자 지급"), value: t("집중 {0}분마다 상자 1개", [rules.boxMinutes]) },
           { name: t("개조 부품"), value: t("기본 {0}종 / 전체 {1}종", [rules.buildingStart, rules.buildingTotal]) },
-          { name: t("부품 지급"), value: t("달빛 상자 {0}개마다 미보유 부품 1종", [rules.buildingInterval]) },
+          { name: t("부품 지급"), value: t("달빛 상자 {0}개마다 새 부품 1종", [rules.buildingInterval]) },
           ...rarity.map(({ id, name, tint }) => ({ name: t(name), tint, value: `${rules.rarity[id]}%` })),
+          { name: t("별사탕 보장"), value: t("획득 가능한 상자 {0}개 이내", [rules.starGuarantee]) },
+          { name: t("수집품 보장"), value: <>{t("남은 수집품이 있을 때 1P만 연속 {0}회 나오면 다음 상자에서 새 수집품을 받습니다.",[rules.itemGuarantee-1])}
+            <br/>{t("남은 등급의 기본 확률에 따라 추첨합니다.")}</> },
+          { name: t("실내 장식"), value: rules.interiorChance+"% / "+t("달빛 상자 {0}개 이내에 새 장식 획득", [rules.interiorGuarantee]) },
           { name: t("이름 변경권"), value: `${rules.renameTicketChance}%` },
-          { name: t("등급 확률"), value: t("남은 확률은 새싹에 배정, 새싹 소진 시 1P") },
+          { name: t("등급 확률"), value: t("남은 확률은 새싹에 배정합니다. 새싹이 더 없으면 대신 1P를 받습니다.") },
+        ]} />
+        <RulesTable title={t("합성 공방")} icon={<Sparkles size={17} />} columns={["재료 등급","획득 확률"]} rows={[
+          ...rules.fusion.map((rule,i)=>({
+            name:t(rarity[i].name), tint:rarity[i].tint,
+            value:<>{t("승급")} {rule.success}% / {t("유지")} {rule.stay}%<br/>
+              {t("강등")} {rule.downgrade}% / {t("파괴")} {rule.breakage}%<br/>
+              {t("{0}회 안에 확정 승급",[rule.cap])}</>
+          })),
+          { name:t("도안 소모"), value:<>{t("승급 시 3장 소모, 유지 시 첫 도안만 소모")}<br/>{t("강등 시 하위 도안 1장 획득, 파괴 시 3장 소멸")}</> },
         ]} />
         <RulesTable title={t("소꿉 도감")} icon={<BookOpen size={17} />} rows={[
           { name: t("수집품"), value: t("방 가구, 펫 무기와 장신구") },
           { name: t("중복"), value: t("보유한 수집품은 상자에서 제외") },
-          { name: t("지역 앨범"), value: t("발견한 지역 수집품만 표시") },
-          { name: t("별의 항로"), value: t("현재 목적지의 수집품 우선, 이후 같은 구역의 지난 목적지 수집품 획득 가능") },
+          { name: t("지역 앨범"), value: t("발견한 지역의 수집품만 표시") },
+          { name: t("별의 항로"), value: t("현재 목적지의 수집품 우선. 이후 같은 구역에서 지나온 목적지의 수집품도 획득 가능") },
         ]} />
       </div>;
       case 4: return <div className="orchard-help-tables orchard-help-three orchard-help-scores">
@@ -175,9 +191,9 @@ function OrchardHelp({ earnedTier, onClose }: { earnedTier: number; onClose: () 
         <RulesTable title={t("성장 카드와 성좌")} icon={<Droplets size={17} />} rows={[
           ...hyperRewards.map(({ name, tint }, index) => {
             const [days, hours, weeks] = rules.hyper[index];
-            return { name, tint, value: t("4시간 집중 {0}일 또는 주 {1}시간 {2}주 (주 3일 이상)", [days, hours, weeks]) };
+            return { name, tint, value: t("하루 4시간 집중 {0}일 또는 주 {1}시간 집중 {2}주 (주 3일 이상)", [days, hours, weeks]) };
           }),
-          { name: t("Hyper 주간 기준"), value: t("하루 {0}분 이상 공부한 날이 주 3일 이상", [rules.practice.weeklyMinutes]) },
+          { name: t("Hyper 주간 기준"), value: t("하루 {0}분 이상, 주 3일 이상 집중", [rules.practice.weeklyMinutes]) },
           ...growthFrames.map(({ name, tint, level }) => ({ name: t(name), tint, value: `Lv. ${level}` })),
         ]} />
         <RulesTable title={t("성배의 두 번째 서약")} icon={<Star size={17} />} rows={[
@@ -188,7 +204,7 @@ function OrchardHelp({ earnedTier, onClose }: { earnedTier: number; onClose: () 
       </div>;
       case 6: return <div className="orchard-help-tables">
         <RulesTable title={t("특별 배지")} icon={<Medal size={17} />} rows={["Calix QA Tester", "Calix Developer"].map(name =>
-          ({ key: name, name, value: t("개발자가 Dev Kit로 지급") }))} />
+          ({ key: name, name, value: t("Dev Kit에서 개발자가 지급") }))} />
         {orchardBadgeRequirements(earnedTier, format).map(({ id, label, badges }) =>
           <RulesTable key={id} title={label} icon={<Medal size={17} />} rows={badges.map(({ id, icon: Icon, name, description }) =>
             ({ key: id, name: <><Icon size={14} aria-hidden="true" />{name}</>, value: description }))} />

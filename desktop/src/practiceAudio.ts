@@ -17,7 +17,7 @@ export const broadcastCount = () => broadcastUrls.size;
 export const slotIds = ["english", ...Array.from({ length: 10 }, (_, i) => "slot" + (i + 1))] as const;
 export type SoundPrefs = { volume: number; muted: boolean };
 export const initialSound: SoundPrefs = { volume: 35, muted: false };
-type LocalFile = { name: string; file: Blob };
+export type LocalFile = { name: string; file: Blob };
 const settingKey = (profile: string) => "calix:exam-sound:" + profile;
 export function readSound(profile: string) {
   try {
@@ -76,7 +76,7 @@ function slot<T>(
     };
   });
 }
-function localCue(profile: string, id: string): Promise<LocalFile | undefined> {
+export function localCue(profile: string, id: string): Promise<LocalFile | undefined> {
   return slot(profile, "readonly", (store) => store.get(id));
 }
 export async function listCues(profile: string) {
@@ -97,7 +97,7 @@ export async function saveCue(profile: string, id: string, file?: File) {
     !/\.(mp3|wav|m4a|ogg|aac)$/i.test(file.name)
   )
     throw new Error(
-      id === "english" ? "180MB 이하의 오디오 파일을 선택하세요." : "24MB 이하의 오디오 파일을 선택하세요.",
+      id === "english" ? "음원은 180MB 이하만 등록할 수 있습니다." : "음원은 24MB 이하만 등록할 수 있습니다.",
     );
   const url = URL.createObjectURL(file);
   try {
@@ -128,7 +128,7 @@ async function clipData(profile: string, clip: Clip): Promise<Blob | null> {
   if (clip === "english" || (typeof clip === "string" && clip.startsWith("slot"))) {
     const user = await localCue(profile, clip);
     if (!user && clip === "english") return null;
-    if (!user) throw new Error("선택한 종료음이 없습니다.");
+    if (!user) throw new Error("선택한 종료음을 찾지 못했습니다.");
     return user.file;
   }
   const index = clip === "maiden" ? 0 : clip === "west" ? 32 : typeof clip === "number" ? clip : -1;
@@ -314,4 +314,15 @@ export class ExamPlayer {
       return this.paused || fail();
     }
   }
+}
+
+// One IndexedDB transaction, including removals. No partially replaced playlist.
+export async function restoreCues(profile:string, files:Record<string,LocalFile>) {
+  await slot(profile,"readwrite",store=>{
+    for (const key of slotIds) {
+      if (files[key]) store.put(files[key],key);
+      else store.delete(key);
+    }
+    return store.count();
+  });
 }

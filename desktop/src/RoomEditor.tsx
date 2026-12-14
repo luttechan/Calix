@@ -563,10 +563,10 @@ export function RoomEditor({
             </button>
           )}
           {slot === "curtain" && current && !p.window && (
-            <small>{t("커튼을 고르면 아치창이 함께 설치됩니다.")}</small>
+            <small>{t("커튼 선택 시 아치창도 함께 설치됩니다.")}</small>
           )}
           {!!building.until && (
-            <div className="rb-hint">{t("달빛 상자 {0}개 더 열면 새 부품 획득", [building.until])}</div>
+            <div className="rb-hint">{t("달빛 상자를 {0}개 더 열면 새 부품 획득", [building.until])}</div>
           )}
         </div>
       </div>

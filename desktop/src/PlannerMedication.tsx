@@ -33,8 +33,8 @@ function ReminderInfo() {
     <p className="dose-notice" data-off={enabled === false}>
       {enabled === false ? <BellOff size={15} /> : <Bell size={15} />}
       {enabled === false
-        ? t("설정에서 알림을 켜야 복용 알림을 받을 수 있습니다.")
-        : t("Calix가 실행 중이고 잠금이 풀려 있을 때 알립니다.")}
+        ? t("복약 알림을 받으려면 설정에서 알림을 켜세요.")
+        : t("Calix가 실행 중이고 앱 잠금이 풀려 있을 때만 알립니다.")}
     </p>
   );
 }
@@ -156,7 +156,7 @@ export function DoseEditor({ plan, actions, close, initial }: EditorProps & { in
           {t("메모")}
           <input value={value.note} maxLength={160} onChange={(e) => patch({ note: e.target.value })} />
         </label>
-        {full && <p role="alert">{t("저장할 수 있는 기록 수를 초과했습니다.")}</p>}
+        {full && <p role="alert">{t("더 이상 기록을 추가할 수 없습니다.")}</p>}
         <SaveRow valid={!full} actions={actions} close={close}>
           {index >= 0 && (
             <ConfirmRemove
@@ -254,7 +254,7 @@ function ReminderEditor({ plan, actions, initial, close }: EditorProps & { initi
               </div>
             ))}
           </div>
-          {duplicate && <small role="alert">{t("같은 시각이 두 번 들어갔습니다.")}</small>}
+          {duplicate && <small role="alert">{t("중복된 알림 시각이 있습니다.")}</small>}
         </div>
         <div className="plan-two dose-dates">
           <div className="plan-input">
@@ -286,7 +286,7 @@ function ReminderEditor({ plan, actions, initial, close }: EditorProps & { initi
         </div>
         <small className="dose-range" role={past ? "alert" : undefined}>
           {past
-            ? t("종료일은 시작일 이후로 선택하세요.")
+            ? t("종료일이 시작일보다 빠릅니다.")
             : until
               ? t("{0}까지 매일", [formatDate(until, "long")])
               : t("직접 끌 때까지 매일")}
@@ -306,7 +306,7 @@ function ReminderEditor({ plan, actions, initial, close }: EditorProps & { initi
           {initial && (
             <ConfirmRemove
               title={initial.name}
-              detail="반복 알림만 삭제됩니다. 복용 기록은 남습니다."
+              detail="반복 알림만 삭제하고 복용 기록은 남깁니다."
               actions={actions}
               remove={async () => {
                 const result = await actions.remove("medicine", initial.id);

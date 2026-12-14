@@ -485,3 +485,48 @@ def test_medication_timer_waits_for_unlock_then_delivers_once(service, monkeypat
     assert len(sent) == 1 and sent[0]["sound"] == ""
     assert sent[0]["events"][0]["key"] == f"calix:medicine:2028-02-29:{change['changed']}:13:50"
     assert "private medication" not in str(sent)
+
+
+def test_anki_reviewer_events_and_stale_results(service, monkeypatch):
+    instance, output = service
+    g = instance.handle.__func__.__globals__
+    api, waiting = g["api"], []
+    deck = "의학::해부학"
+
+    class Worker:
+        def __init__(self, target, daemon):
+            self.target = target
+
+        def start(self):
+            waiting.append(self.target)
+
+    monkeypatch.setitem(g, "threading", SimpleNamespace(Thread=Worker))
+    monkeypatch.setattr("learning_calendar.anki.review_deck", lambda: deck)
+    instance.poll_anki_review()
+    assert not waiting
+    instance.handle(dict(id=1, method="preferences.save", params=dict(anki_sync=True)))
+    instance.poll_anki_review()
+    instance.poll_anki_review()
+    assert len(waiting) == 1
+    waiting.pop()()
+    assert api.focus.running and api.focus.activity == "Anki / 의학::해부학"
+    assert output[-1]["event"] == "focus-resumed"
+    deck = None
+    instance.poll_anki_review()
+    waiting.pop()()
+    assert not api.focus.active and output[-1]["event"] == "focus-paused"
+    deck = "A"
+    instance.poll_anki_review()
+    instance.handle(dict(id=2, method="preferences.save", params=dict(anki_auto_focus=False)))
+    instance.handle(dict(id=3, method="preferences.save", params=dict(anki_auto_focus=True)))
+    waiting.pop()()
+    assert not api.focus.active
+    instance.poll_anki_review()
+    waiting.pop()()
+    assert api.focus.active
+    instance.handle(dict(id=4, method="preferences.save", params=dict(anki_sync=False)))
+    assert not api.focus.active and not instance.review_enabled
+    instance.handle(dict(id=5, method="preferences.save", params=dict(anki_sync=True)))
+    monkeypatch.setattr("learning_calendar.practice.has_active", lambda _store: True)
+    instance.poll_anki_review()
+    assert not waiting

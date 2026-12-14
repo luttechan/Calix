@@ -1,4 +1,4 @@
-const invalid = "PNG, JPG, WebP 사진을 선택하세요.";
+const invalid = "사진은 PNG, JPG, WebP 형식만 지원합니다.";
 
 export function imageType(header: Uint8Array): string {
   if (
@@ -20,7 +20,7 @@ export function imageType(header: Uint8Array): string {
 
 export async function readAvatar(file: File): Promise<string> {
   if (!file.size || file.size > 5 * 1024 * 1024)
-    throw Error("5MB 이하의 사진을 선택하세요.");
+    throw Error("프로필 사진은 5MB 이하여야 합니다.");
   const type = imageType(new Uint8Array(await file.slice(0, 12).arrayBuffer()));
   const url = URL.createObjectURL(file.slice(0, file.size, type));
   const image = new Image();
@@ -29,7 +29,7 @@ export async function readAvatar(file: File): Promise<string> {
     try {
       await image.decode();
     } catch {
-      throw Error("사진을 읽지 못했습니다. 다른 파일을 선택하세요.");
+      throw Error("사진 파일을 열 수 없습니다. 다른 파일을 선택하세요.");
     }
     if (
       !image.naturalWidth ||

@@ -20,6 +20,7 @@ import {
   Sunrise,
 } from "lucide-react";
 import { Modal } from "./App";
+import { MemoEditor } from "./PlannerMemos";
 import { DateField } from "./ChecklistDeadline";
 import { t, locale } from "./i18n";
 import {
@@ -68,7 +69,9 @@ const weekLabels = () => Array.from({ length: 7 }, (_, i) => weekdayLabel(addDay
 
 function MomentPicker({ today, close }: { today: string; close: () => void }) {
   const [target, setTarget] = useState<Moment>();
+  const [memo, setMemo] = useState(false);
   const { plan, actions } = usePlanner(today, false);
+  if (plan && memo) return <MemoEditor actions={actions} close={close} />;
   if (plan && target) return <LogEditor target={target} plan={plan} actions={actions} close={close} />;
   return (
     <Modal title={t("지금 기록")} className="plan-modal moment-dialog" onClose={close}>
@@ -78,7 +81,7 @@ function MomentPicker({ today, close }: { today: string; close: () => void }) {
             <PlanDay plan={plan} actions={actions} />
             <PlanError actions={actions} />
             <fieldset className="moment-field" disabled={actions.busy}>
-              <MomentChoices onPick={setTarget} />
+              <MomentChoices onPick={setTarget} addMemo={() => setMemo(true)} />
               <AlcoholRow plan={plan} actions={actions} done={close} />
             </fieldset>
           </>
@@ -270,7 +273,7 @@ function HabitEditor({ initial, plan, actions, close }: PlanView & { initial?: H
             <ConfirmRemove
               actions={actions}
               title={initial.title}
-              detail="이 습관의 체크 기록도 함께 삭제됩니다."
+              detail="이 습관의 실천 기록도 삭제됩니다."
               remove={async () => {
                 if (await actions.remove("habit", initial.id)) {
                   close();
@@ -336,7 +339,7 @@ function Habits({ plan, actions }: PlanView) {
                         ? t("{0}부터", [habit.start])
                         : [
                             info.done + " / " + info.expected,
-                            info.consecutive ? t("최근 30일 중 {0}회 연속", [info.consecutive]) : "",
+                            info.consecutive ? t("최근 30일 동안 {0}회 연속", [info.consecutive]) : "",
                           ]
                             .filter(Boolean)
                             .join("   ")}
@@ -417,7 +420,7 @@ function Habits({ plan, actions }: PlanView) {
               <i key={i}>{on && <Check size={13} />}</i>
             ))}
           </div>
-          {t("요일별로 반복할 습관 추가")}
+          {t("요일별 반복 습관 추가")}
         </button>
       )}
       {editor !== undefined && (
@@ -666,10 +669,16 @@ export function Daily(view: PlanView) {
           <AlcoholRow {...view} />
           <div className="moment-notes">
             {(Object.keys(noteNames) as (keyof typeof noteNames)[]).map((key) => (
-              <button key={key} type="button" className="plan-note" onClick={() => setEditing({ part: key })}>
+              <button
+                key={key}
+                type="button"
+                className="plan-note"
+                data-entry={key}
+                onClick={() => setEditing({ part: key })}
+              >
                 <NotebookPen size={14} />
-                <b>{t(noteNames[key])}</b>
-                <span>{entry[key]}</span>
+                <b>{key === "oneLine" && plan.day !== plan.today ? t("한 줄 기록") : t(noteNames[key])}</b>
+                <span title={key === "oneLine" && entry.oneLine ? entry.oneLine : undefined}>{entry[key]}</span>
                 {entry[key] ? <Pencil size={13} /> : <Plus size={13} />}
               </button>
             ))}

@@ -146,7 +146,7 @@ export function VesperPairing() {
             <span className="vesper-pairing-icon" aria-hidden="true"><Smartphone size={23} /></span>
             <div><h3>Calix Vesper</h3><span>iPhone</span></div>
           </div>
-          <p className="vesper-pairing-status">{t("같은 Wi-Fi에서 Vesper와 연결하세요.")}</p>
+          <p className="vesper-pairing-status">{t("Vesper와 같은 Wi-Fi에 연결하세요.")}</p>
           {interfaces.length > 1 && <label>{t("네트워크 주소")}
             <select value={host || interfaces[0]} disabled={!!code || pending} onChange={event => setHost(event.target.value)}>
               {interfaces.map(address => <option key={address}>{address}</option>)}
@@ -155,11 +155,11 @@ export function VesperPairing() {
           {status.phase === "approval" && <div className="vesper-pairing-approval">
             <span>{status.name}</span>
             <strong>{status.code}</strong>
-            <p>{t("iPhone의 확인 코드와 같으면 승인하세요.")}</p>
+            <p>{t("iPhone의 코드와 일치하면 승인하세요.")}</p>
           </div>}
           {status.phase === "complete" && <p className="vesper-pairing-result" role="status">
             <Check size={16} aria-hidden="true" />{t("연동 완료")}
-            {status.conflicts ? <span>{t("양쪽에서 수정된 항목 {0}개를 각각 보존했습니다.", [status.conflicts])}</span> : null}
+            {status.conflicts ? <span>{t("양쪽에서 수정한 항목 {0}개는 두 버전 모두 보관했습니다.", [status.conflicts])}</span> : null}
           </p>}
           <div className="vesper-pairing-actions">
             {status.phase === "approval" ? <button type="button" className="primary" disabled={pending}
@@ -174,8 +174,8 @@ export function VesperPairing() {
             }}><Clipboard size={15} aria-hidden="true" />{t("연동 주소 복사")}</button>}
           </div>
           {code && showLink && <input readOnly aria-label={t("연동 주소")} value={code.uri} onFocus={event => event.currentTarget.select()} />}
-          {expired && <p role="status">{t("QR이 만료되었습니다.")}</p>}
-          {failed && <p className="danger" role="alert">{t(failed === "approval" ? "연동을 완료하지 못했습니다." : "QR을 생성하지 못했습니다.")}</p>}
+          {expired && <p role="status">{t("QR 코드가 만료됐습니다.")}</p>}
+          {failed && <p className="danger" role="alert">{t(failed === "approval" ? "연동을 완료하지 못했습니다." : "QR 코드를 만들지 못했습니다.")}</p>}
         </div>
         {code && status.phase === "waiting" && (
           <figure className="vesper-pairing-code">

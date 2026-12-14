@@ -367,14 +367,14 @@ export function ClockEditor({ onClose, clock, children, preview }: EditorProps) 
         (!["image/webp", "image/png", "image/jpeg", "image/avif", "image/bmp"].includes(file.type) ||
           file.size > 40 * 1024 * 1024)
       )
-        throw new Error("40MB 이하의 JPG, PNG, WebP, AVIF, BMP 사진을 선택하세요.");
+        throw new Error("사진은 40MB 이하의 JPG, PNG, WebP, AVIF, BMP만 지원합니다.");
       url = file ? URL.createObjectURL(file) : photo;
       if (file) resources.current.add(url);
       const image = new Image();
       image.src = url;
       await image.decode();
       if (!image.naturalWidth || image.naturalWidth * image.naturalHeight > 65_000_000)
-        throw new Error("사진 해상도를 줄여 주세요.");
+        throw new Error("사진 해상도를 낮춘 뒤 다시 선택하세요.");
       setCrop({ image, pos: centered });
     } catch (e) {
       if (url && resources.current.delete(url)) URL.revokeObjectURL(url);

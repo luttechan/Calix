@@ -6,11 +6,11 @@ const close = document.querySelector("#close");
 const confirm = document.querySelector("#confirm");
 const progress = document.querySelector(".progress");
 const phases = {
-  runtime: "실행 환경을 확인하는 중",
-  checking: "기존 설치를 확인하는 중",
-  installing: "설치 파일을 복사하는 중",
-  finishing: "설치를 마무리하는 중",
-  removing: "Calix Aurora를 제거하는 중",
+  runtime: "실행 환경 확인 중",
+  checking: "기존 설치 확인 중",
+  installing: "설치 파일 복사 중",
+  finishing: "설치 마무리 중",
+  removing: "프로그램 파일 제거 중",
 };
 
 close.addEventListener("click", () => core.invoke("close_setup"));
@@ -27,7 +27,7 @@ async function perform(removing) {
   delete panel.dataset.result;
   panel.setAttribute("aria-busy", "true");
   title.textContent = removing ? "Calix Aurora 제거 중" : "Calix Aurora 설치";
-  status.textContent = removing ? "제거를 준비하는 중" : "설치를 준비하는 중";
+  status.textContent = removing ? "제거 준비 중" : "설치 준비 중";
   try {
     unlisten = await event.listen("setup-phase", ({ payload }) => {
       if (phases[payload]) status.textContent = phases[payload];
@@ -36,12 +36,12 @@ async function perform(removing) {
     await core.invoke("perform_setup");
     panel.dataset.result = "success";
     title.textContent = removing ? "제거 완료" : "설치 완료";
-    status.textContent = removing ? "일정, 학습 기록 및 설정은 보관했습니다." : "Calix Aurora를 사용할 수 있습니다.";
+    status.textContent = removing ? "일정, 학습 기록과 설정은 이 PC에 남아 있습니다." : "Windows 시작 메뉴에서 Calix Aurora를 실행하세요.";
     progress.setAttribute("aria-valuenow", "100");
     if (!removing) setTimeout(() => void core.invoke("close_setup"), 1400);
   } catch (error) {
     panel.dataset.result = "error";
-    title.textContent = removing ? "제거를 완료할 수 없습니다" : "설치를 완료할 수 없습니다";
+    title.textContent = removing ? "제거 실패" : "설치 실패";
     status.textContent = String(error);
     if (removing) {
       confirm.textContent = "다시 시도";
@@ -61,7 +61,7 @@ async function start() {
   if (!removing) return perform(false);
   document.title = "Calix Aurora 제거";
   title.textContent = "Calix Aurora를 제거할까요?";
-  status.textContent = "일정, 학습 기록 및 설정은 보관됩니다.";
+  status.textContent = "일정, 학습 기록과 설정은 이 PC에 남습니다.";
   progress.hidden = true;
   progress.setAttribute("aria-label", "제거 진행");
   panel.dataset.mode = "remove";

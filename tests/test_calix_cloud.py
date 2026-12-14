@@ -1,0 +1,1260 @@
+import json
+import sys
+import time
+from pathlib import Path
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "desktop"))
+from engine_api import EngineAPI
+from learning_calendar import calix_cloud_client as client, cloud_snapshot as snap, local_backup
+
+UID = "3b690383-9356-4367-928a-61ff18a8a247"
+
+
+@pytest.fixture
+def devices(tmp_path, monkeypatch):
+    state = {"revision": 0}
+
+    def auth(*a, **kw):
+        if kw.get("register"):
+            return None
+        return dict(
+            uid=UID,
+            access="test-access",
+            refresh="test-refresh",
+            email="test@example.invalid",
+            expires=time.time() + 1200,
+        )
+
+    def put(token, rev, data):
+        if state["revision"] != rev:
+            raise client.CloudError("stale")
+        state.update(revision=rev + 1, body=data, savedAt="2026-12-14T11:00:00Z")
+        return state.copy()
+
+    monkeypatch.setattr(client, "authenticate", auth)
+    monkeypatch.setattr(client, "head", lambda token: state.copy())
+    monkeypatch.setattr(client, "append", put)
+    a, b = [EngineAPI(tmp_path / name) for name in ("a", "b")]
+    try:
+        for dev in (a, b):
+            assert call(dev, "privacy")["answered"] is False
+            assert call(dev, "login")["error"] == "consent"
+            accept(dev)
+        yield a, b, state
+    finally:
+        a.close()
+        b.close()
+
+
+def call(device, op, **kw):
+    answer = device.dispatch("cloud." + op, kw)
+    for _ in range(150):
+        assert "test-access" not in str(answer) and "test-refresh" not in str(answer)
+        if answer.get("state") != "busy":
+            return answer
+        time.sleep(0.005)
+        answer = device.dispatch("cloud.poll", {})
+    pytest.fail("timeout")
+
+
+def accept(a, health=False):
+    assert (
+        call(a, "consent", version=snap.NOTICE, allowed=True, transfer=True, age=True, health=health)["state"]
+        == "saved"
+    )
+
+
+def login(a):
+    result = call(a, "login", email="test@example.invalid", password="test-only-password")
+    assert result.get("email") == "test@example.invalid", result
+
+
+def change(device, seconds):
+    with device.store.db as db:
+        db.execute(
+            "INSERT INTO focus_sessions(id,day,seconds) VALUES (?,?,?)",
+            (f"{seconds:032x}", "2026-08-25", seconds),
+        )
+
+
+def publish(a):
+    login(a)
+    p = call(a, "check")
+    if a.security.material:
+        assert p["error"] == "protected"
+        p = call(a, "verify", password="source-locked-12345")
+    assert p["state"] == "upload", p
+    key = p["recoveryKey"]
+    r = call(a, "apply", token=p["token"], confirm=key[-6:])
+    assert r["state"] == "uploaded", r
+    assert Path(r["backup"]).is_file()
+    assert (
+        local_backup.read_backup(
+            r["backup"], password="source-locked-12345" if a.security.material else None
+        )["version"]
+        >= 7
+    )
+    return key
+
+
+def test_two_devices(devices):
+    a, b, server = devices
+    assert call(a, "signup", email="a", password="x")["state"] == "verify"
+    change(a, 1800)
+    a.store.set_meta("focus_stage", "7")
+    a.store.set_meta("unrelated_secret", "local-only")
+    key = publish(a)
+    assert call(a, "check")["state"] == "current"
+    assert "local-only" not in str(client.decrypt(server["body"], key, UID, 1))
+    assert key.encode() not in (a.folder / "calix-cloud.dpapi").read_bytes()
+    del a.cloud
+    assert call(a, "check")["state"] == "current"
+    login(b)
+    assert call(b, "check")["state"] == "unlock"
+    assert call(b, "unlock", key=client.new_key())["error"] == "key"
+    b.store.set_meta("private", "keep")
+    p = call(b, "unlock", key=key)
+    assert p["state"] == "download", p
+    assert not b.store.get_meta("focus_stage")
+    r = call(b, "apply", token=p["token"])
+    assert r["state"] == "downloaded", r
+    assert b.store.get_meta("private") == "keep"
+    assert b.store.get_meta("focus_stage") == "7"
+    assert (
+        snap.capture(b.store)["records"]["focus_sessions"]
+        == snap.capture(a.store)["records"]["focus_sessions"]
+    )
+    assert call(b, "check")["state"] == "current"
+    change(b, 1600)
+    assert call(b, "apply", token=call(b, "check")["token"])["state"] == "uploaded"
+    assert call(a, "check")["state"] == "download"
+    change(a, 900)
+    assert call(a, "check")["error"] == "conflict"
+    assert len(snap.capture(a.store)["records"]["focus_sessions"]) == 2
+
+
+def test_existing_local_never_overwritten(devices):
+    a, b, state = devices
+    change(a, 100)
+    key = publish(a)
+    change(b, 500)
+    login(b)
+    before = snap.capture(b.store)
+    call(b, "check")
+    assert call(b, "unlock", key=key)["error"] == "conflict"
+    assert snap.capture(b.store) == before
+    assert state["revision"] == 1
+
+
+def test_preview_expiry_and_failure(devices, monkeypatch):
+    a, b, state = devices
+    login(a)
+    p = call(a, "check")
+    change(a, 300)
+    assert call(a, "apply", token=p["token"], confirm=p["recoveryKey"][-6:])["error"] == "stale"
+    p = call(a, "check")
+    monkeypatch.setattr(local_backup, "write_backup", lambda *a, **k: (_ for _ in ()).throw(OSError()))
+    assert call(a, "apply", token=p["token"], confirm=p["recoveryKey"][-6:])["error"] == "local"
+    assert state["revision"] == 0
+    a.focus.running = True
+    assert call(a, "check")["error"] == "active"
+    a.focus.running = False
+
+
+def test_ownership_and_integrity(devices):
+    a, b, state = devices
+    key = publish(a)
+    for uid, rev in [(UID, 2), ("someone-else", 1)]:
+        with pytest.raises(client.CloudError):
+            client.decrypt(state["body"], key, uid, rev)
+    a.cloud.account["uid"] = "someone-else"
+    assert call(a, "check")["error"] == "account"
+    v = snap.capture(a.store)
+    v["records"]["journals"] = []
+    with pytest.raises(client.CloudError):
+        snap.validated(v, a.store)
+
+
+def test_stale_write(devices):
+    a, b, state = devices
+    login(a)
+    p = call(a, "check")
+    publish(b)
+    old = state.copy()
+    assert call(a, "apply", token=p["token"], confirm=p["recoveryKey"][-6:])["error"] == "stale"
+    assert state == old
+
+
+def test_full_scope_and_decline(devices):
+    from learning_calendar import planner, study_photos
+    import struct
+
+    a, b, state = devices
+    assert call(a, "consent", version=snap.NOTICE, allowed=True)["error"] == "consent"
+    for dev in (a, b):
+        accept(dev, True)
+    value = dict(date="2026-10-30", title="일기", body="본문", html="<p>본문</p>")
+    ident = a.dispatch("diary.save", {"value": value})
+    planner.dispatch(
+        a.store,
+        "planner.save",
+        dict(
+            rev=planner._rev(a.store),
+            kind="day",
+            item=dict(id="2026-10-30", bed="23:15", wake="06:30", meals=[1, 2, 0]),
+        ),
+    )
+    with a.store.db as db:
+        db.execute(
+            "insert into grade_items values(?,?,?,?,?,?,?)",
+            ("2026", "manual:" + "a" * 32, "학습", 3, "A+", "전공", 0),
+        )
+
+    def photo(w, h):
+        frame = bytes([0, 0, 0, 157, 1, 42]) + struct.pack("<HHH", w, h, 1)
+        return study_photos._url(
+            b"RIFF" + struct.pack("<I", len(frame) + 12) + b"WEBPVP8 " + struct.pack("<I", len(frame)) + frame
+        )
+
+    study_photos.dispatch(
+        a.store,
+        "album.add",
+        dict(
+            day="2026-10-30",
+            context=planner.context(a.store),
+            photos=[dict(image=photo(1024, 1296), thumb=photo(192, 192))],
+            expected=[],
+        ),
+    )
+    key = publish(a)
+    login(b)
+    call(b, "check")
+    p = call(b, "unlock", key=key)
+    assert p["state"] == "download", p
+    r = call(b, "apply", token=p["token"])
+    assert r["state"] == "downloaded", r
+    assert b.dispatch("diary.read", {"id": ident}) == value
+    assert study_photos.manifest(b.store.db) == study_photos.manifest(a.store.db)
+    assert planner.export_records(b.store)["day"] == planner.export_records(a.store)["day"]
+    assert b.store.db.execute("select grade from grade_items").fetchone()[0] == "A+"
+    call(b, "consent", version=snap.NOTICE, allowed=False)
+    assert call(b, "check")["error"] == "consent"
+    assert b.dispatch("diary.read", {"id": ident}) == value
+    assert not (b.folder / "calix-cloud.dpapi").exists()
+
+
+def test_secret_diary_rewrap(devices):
+    a, b, state = devices
+    for dev, pw in [(a, "source-locked-12345"), (b, "destination-12345")]:
+        dev.dispatch("security.setup", dict(password=pw, mode="password", policy=dev.security.policy))
+    a.dispatch("vault.unlock", {"password": "source-locked-12345"})
+    item = a.dispatch(
+        "diary.save", dict(secret=True, value=dict(date="2026-10-30", title="비밀", body="내용", html=""))
+    )
+    key = publish(a)
+    login(b)
+    assert call(b, "check")["error"] == "protected"
+    assert call(b, "verify", password="destination-12345")["state"] == "unlock"
+    p = call(b, "unlock", key=key)
+    assert p["state"] == "download", p
+    assert call(b, "apply", token=p["token"])["state"] == "downloaded"
+    b.dispatch("vault.unlock", {"password": "destination-12345"})
+    assert b.dispatch("diary.read", dict(id=item, secret=True))["title"] == "비밀"
+
+
+def test_large_authenticated_parts(monkeypatch):
+    import os, base64
+
+    state = {"revision": 0}
+    chunks = {}
+
+    def mock(path, data, token):
+        if path.endswith("save_chunk"):
+            chunks[data["p_part"]] = data["p_data"]
+            return True
+        if path.endswith("_chunk"):
+            return {"body": chunks[data["p_part"]]}
+        if path.endswith("_put"):
+            state.update(revision=1, savedAt="now", body=data["p_body"])
+            return 1
+        return state.copy()
+
+    monkeypatch.setattr(client, "request", mock)
+    raw = base64.b64encode(os.urandom(2300000)).decode()
+    key = client.new_key()
+    saved = client.append("token", 0, client.encrypt(raw, key, UID, 1))
+    assert len(chunks) > 1 and client.decrypt(saved["body"], key, UID, 1) == raw
+    chunks[next(iter(chunks))] = "corrupt"
+    with pytest.raises(client.CloudError):
+        client.head("token")
+
+
+def test_password_boundary(monkeypatch):
+    calls = []
+
+    def request(path, data):
+        calls.append(path)
+        return {}
+
+    monkeypatch.setattr(client, "request", request)
+    for candidate in ("abcde", "가" * 25, "12345"):
+        with pytest.raises(client.CloudError):
+            client.authenticate("test@example.invalid", candidate, register=True)
+    assert calls == []
+    for valid in ("123456", "가" * 6, "a" * 72):
+        assert client.authenticate("test@example.invalid", valid, register=True) is None
+    assert calls == ["/auth/v1/signup"] * 3
+
+
+def test_health_consent_not_inferred(devices):
+    from learning_calendar import planner
+
+    a, b, state = devices
+    for dev, day in [(a, "2026-01-01"), (b, "2026-01-02")]:
+        planner.dispatch(
+            dev.store,
+            "planner.save",
+            dict(
+                rev=planner._rev(dev.store),
+                kind="day",
+                item=dict(id=day, bed="23:15", wake="06:30", meals=[1, 2, 0]),
+            ),
+        )
+    change(a, 750)
+    saved = planner.export_records(b.store)["day"]
+    key = publish(a)
+    decoded = client.decrypt(state["body"], key, UID, 1)
+    assert not {"day", "medicine", "habit"}.intersection(decoded["records"]["planner"])
+    login(b)
+    call(b, "check")
+    p = call(b, "unlock", key=key)
+    assert call(b, "apply", token=p["token"])["state"] == "downloaded"
+    assert planner.export_records(b.store)["day"] == saved
+
+
+def test_portable_profile_and_school_history(devices):
+    from learning_calendar import clock_style, attendance, graduation, preferences
+    from learning_calendar.models import Course, Event
+
+    a, b, state = devices
+    a.settings.update(
+        nickname="토끼",
+        department="컴퓨터공학과",
+        graduation_year=2020,
+        graduation_month=2,
+        greeting="좋은 아침",
+        developer_mode=True,
+        beta_updates=True,
+        attendance_sync=True,
+        anki_sync=True,
+        autosave_minutes=15,
+    )
+    a.store.set_meta("onboarding_finished_on", "2020-01-01")
+    a.store.set_meta(
+        "focus_config", json.dumps(dict(mode="free", work=35, short=5, long=10, preset="personal"))
+    )
+    a.holidays.save("2026-02-25", "졸업식")
+    a.holidays.set_birthday(True)
+    for exam, scene in [(False, "orbit"), (True, "metro")]:
+        with a.store.db:
+            clock_style.save(a.store, dict(clock_style.DEFAULT, scene=scene), exam=exam)
+    course = Course(5, "한국문학")
+    entry = Event(
+        "assignment:5:27",
+        5,
+        "한국문학",
+        "assignment",
+        "보고서",
+        None,
+        True,
+        url="https://canvas.bufs.ac.kr/courses/5/assignments/27?token=private-token",
+        lms_data=dict(
+            grade="A", comments=[dict(author="교수", text="좋아요", created_at=None)], token="private-token"
+        ),
+    )
+    video = Event("movie:5:35", 5, "한국문학", "movie", "3주차", None, False)
+    a.store.apply_batch([course], {(5, "assignment"): [entry], (5, "movie"): [video]})
+    a.store.db.execute("UPDATE events SET starred=1 WHERE kind='movie'")
+    with a.store.db:
+        attendance.save(
+            a.store,
+            [course],
+            {
+                "responses": {
+                    "/learningx/api/v1/courses/5/lessons": {
+                        "data": [
+                            dict(week_position=1, lessons=[dict(lesson_position=2, token="private-token")])
+                        ]
+                    }
+                }
+            },
+        )
+    assert attendance.read(a.store)
+    change(a, 460)
+    graduation.dispatch(a.store, a.settings, "confirm", dict(confirmed=True, date="2020-02-05"))
+    graduation.dispatch(a.store, a.settings, "progress", dict(scene=6, complete=True))
+    ui = {
+        "calix-focus-profile": "rain",
+        "calix-focus-claimed-seals": "1,2",
+        "calix-orchard-assistant": "clone",
+    }
+    measured = call(a, "measure", display=ui)
+    assert "sizes" in measured, measured
+    assert state["revision"] == 0
+    login(a)
+    p = call(a, "check", display=ui)
+    assert p["state"] == "upload", p
+    assert measured["sizes"] == p["sizes"]
+    key = p["recoveryKey"]
+    assert call(a, "apply", display=ui, token=p["token"], confirm=key[-6:])["state"] == "uploaded"
+    assert len(state["body"]) == p["sizes"]["body"]
+    saved = client.decrypt(state["body"], key, UID, 1)
+    assert "private-token" not in str(saved)
+    assert "developer_mode" not in str(saved)
+    login(b)
+    call(b, "check")
+    p = call(b, "unlock", key=key)
+    assert p["state"] == "download", p
+    result = call(b, "apply", token=p["token"])
+    assert result["state"] == "downloaded", result
+    assert result["display"] == ui
+    assert (
+        not b.settings["developer_mode"] and not b.settings["anki_sync"] and not b.settings["attendance_sync"]
+    )
+    assert b.settings["department"] == "컴퓨터공학과" and b.settings["autosave_minutes"] == 15
+    assert preferences.read_settings(b.settings_path)["nickname"] == "토끼"
+    assert json.loads(b.store.get_meta(graduation.KEY)) == json.loads(a.store.get_meta(graduation.KEY))
+    assert b.store.get_meta("onboarding_finished_on") == "2020-01-01"
+    assert b.holidays.birthday_enabled and b.holidays.overrides == a.holidays.overrides
+    assert len(b.store.events()) == 2
+    assert next(e for e in b.store.events() if e.kind == "movie").starred
+    assert b.store.recent_changes() == a.store.recent_changes()
+    assert attendance.read(b.store) == attendance.read(a.store)
+    assert [clock_style.read(b.store, e)["scene"] for e in (False, True)] == ["orbit", "metro"]
+    assert json.loads(b.store.get_meta("focus_config"))["work"] == 35
+    assert call(b, "check", display=ui)["state"] == "current"
+
+
+def test_cloud_restore_keeps_legacy_missing_fields(devices):
+    a, b, state = devices
+    a.settings["nickname"] = "로컬"
+    snap2 = snap.capture(a.store, a)
+    snap2["schema"] = 2
+    for k in snap.EXTENDED:
+        del snap2["records"][k]
+    key = client.new_key()
+    state.update(body=client.encrypt(snap2, key, UID, 1), savedAt="2020-01-01", revision=1)
+    b.settings["nickname"] = "기존"
+    login(b)
+    call(b, "check")
+    p = call(b, "unlock", key=key)
+    assert p["state"] == "download", p
+    assert call(b, "apply", token=p["token"])["state"] == "downloaded"
+    assert b.settings["nickname"] == "기존"
+    assert call(b, "check")["state"] == "upload"
+
+
+def test_invalid_extension_rejected_before_changes(devices):
+    a, b, state = devices
+    source = snap.capture(a.store, a)
+    source["records"]["portable"]["settings"]["active_db"] = "wrong.db"
+    with pytest.raises(client.CloudError):
+        snap.validated(source, b.store, b)
+    assert call(a, "measure", display={"secret": "no"})["error"] == "invalid"
+    assert not state["revision"]
+
+
+def test_settings_rollback_after_attached_write_error(devices, monkeypatch):
+    from learning_calendar import cloud_portable
+
+    a, b, state = devices
+    a.settings["nickname"] = "원본"
+    key = publish(a)
+    login(b)
+    call(b, "check")
+    p = call(b, "unlock", key=key)
+    before = snap.capture(b.store, b)
+
+    def fail(db, data, schedule):
+        db.set_meta("graduation_ending", "bad", _commit=False)
+        raise OSError("disk")
+
+    monkeypatch.setattr(cloud_portable, "restore", fail)
+    assert call(b, "apply", token=p["token"])["error"] == "local"
+    assert snap.capture(b.store, b) == before
+    assert not b.store.get_meta(snap.LINK)
+
+
+def test_cloud_audio_roundtrip(devices):
+    import base64
+
+    a, b, server = devices
+    a.dispatch(
+        "timetable.save",
+        dict(
+            course_id=42,
+            title="과거 과목",
+            day=1,
+            start_time="09:00",
+            end_time="10:30",
+            room="A",
+            color="#528CC8",
+        ),
+    )
+    login(a)
+    parts = [base64.b64encode(piece).decode() for piece in (b"a" * snap.cloud_cues.SLICE, b"tail")]
+
+    def stage():
+        token = call(a, "beginAudio")["stage"]
+        for i, part in enumerate(parts):
+            assert (
+                call(a, "addAudio", stage=token, slot="english", index=i, part=part, name="test.ogg")["state"]
+                == "accepted"
+            )
+        return token
+
+    sizes = call(a, "measure", stage=stage())["sizes"]
+    p = call(a, "check", stage=stage())
+    assert p["state"] == "upload", p
+    key = p["recoveryKey"]
+    assert call(a, "apply", token=p["token"], confirm=key[-6:])["error"] == "stale"
+    assert server["revision"] == 0
+    r = call(a, "apply", token=p["token"], confirm=key[-6:], stage=stage())
+    assert r["state"] == "uploaded", r
+    assert len(server["body"]) == sizes["body"]
+    b.bootstrap()
+    login(b)
+    assert call(b, "check")["state"] == "unlock"
+    preview = call(b, "unlock", key=key)
+    assert preview["state"] == "download", preview
+    assert preview["media"] == {"english": {"name": "test.ogg", "count": 2}}
+    token = preview["token"]
+    assert call(b, "readAudio", token="bad", slot="english", index=0)["error"] == "stale"
+    for i, part in enumerate(parts):
+        assert call(b, "readAudio", token=token, slot="english", index=i)["part"] == part
+    result = call(b, "apply", token=token)
+    assert result["state"] == "downloaded", result
+    assert call(b, "readAudio", token=token, slot="english", index=0)["error"] == "stale"
+    assert "과거 과목" in json.dumps(snap.capture(b.store, b), ensure_ascii=False)
+
+
+def test_audio_stage_revoked(devices):
+    a, _, _ = devices
+    t = call(a, "beginAudio")["stage"]
+    assert (
+        call(a, "addAudio", stage=t, slot="english", index=1, part="bQ==", name="test.ogg")["error"]
+        == "stale"
+    )
+    accept(a, health=True)
+    assert call(a, "measure", stage=t)["error"] == "stale"
+
+
+def test_canvas_identifiers(devices):
+    from learning_calendar.models import Course, Event
+
+    a, b, _ = devices
+    ids = ["movie:5:canvas-file:44", "movie:5:video-42"]
+    records = [Event(k, 5, "문학", "movie", "강의", None, False) for k in ids]
+    a.store.apply_batch([Course(5, "문학")], {(5, "movie"): records})
+    with a.store.db:
+        a.store.db.executemany(
+            "INSERT INTO event_customizations(event_key,note) VALUES(?,?)", [(k, "메모") for k in ids]
+        )
+    key = publish(a)
+    login(b)
+    call(b, "check")
+    p = call(b, "unlock", key=key)
+    assert call(b, "apply", token=p["token"])["state"] == "downloaded"
+    assert {e.key for e in b.store.events()} == set(ids)
+    assert a.store.local_customizations() == b.store.local_customizations()
+
+
+def sync(dev, key=None, password=None, display=None):
+    """Exercise the same automatic continuation as the desktop Sync button."""
+    ui = {} if display is None else display
+    p = call(dev, "check", reconcile=True, display=ui)
+    if p.get("error") == "protected" and password:
+        p = call(dev, "verify", password=password, reconcile=True, display=ui)
+    if p["state"] == "unlock" and key:
+        p = call(dev, "unlock", key=key, display=ui)
+    for _ in range(2):
+        if p.get("recoveryKey") or p.get("error") or p["state"] not in ("download", "merge", "upload"):
+            break
+        p = call(dev, "apply", token=p["token"], display=ui)
+    return p
+
+
+def _sessions(dev):
+    return sorted(r[0] for r in dev.store.db.execute("SELECT seconds FROM focus_sessions"))
+
+
+def test_sync_existing_pcs_and_repeat(devices):
+    a, b, server = devices
+    a.settings.update(nickname="동기화", department="음악학")
+    change(a, 800)
+    change(b, 500)
+    key = publish(a)
+    login(b)
+    r = sync(b, key)
+    assert r["state"] == "downloaded" and r["merged"], r
+    assert _sessions(b) == [500, 800]
+    assert b.settings["nickname"] == "동기화"
+    assert [v["seconds"] for v in local_backup.read_backup(r["backup"])["focus_sessions"]] == [500]
+    assert sync(a)["state"] == "downloaded"
+    assert _sessions(a) == _sessions(b)
+    assert sync(b)["state"] == sync(a)["state"] == "current"
+    assert server["revision"] == 2
+    assert b.store.get_meta(snap.CACHE) == server["body"]
+    assert "동기화" not in b.store.get_meta(snap.CACHE)
+    accept(b)
+    call(b, "consent", version=snap.NOTICE, allowed=False)
+    assert not b.store.get_meta(snap.CACHE)
+
+
+def test_sync_same_item_different_fields_and_deletion(devices):
+    a, b, state = devices
+
+    def add(dev, title):
+        return dev.dispatch("event.add", dict(title=title, type_id=1))
+
+    common = add(a, "공통 일정")
+    removed = add(a, "정리할 일정")
+    key = publish(a)
+    login(b)
+    assert sync(b, key)["state"] == "downloaded"
+    a.dispatch("event.save", dict(key=common, title="변경된 제목"))
+    b.dispatch("event.save", dict(key=common, title="공통 일정", note="PC 메모"))
+    with a.store.db:
+        a.store.db.execute("UPDATE events SET active=0 WHERE key=?", (removed,))
+    new = add(b, "새 일정")
+    assert sync(a)["state"] == "uploaded"
+    r = sync(b)
+    assert r.get("merged"), r
+    assert sync(a)["state"] == "downloaded"
+    for dev in (a, b):
+        assert dev.event(common).title == "변경된 제목" and dev.event(common).note == "PC 메모"
+        assert dev.event(new).title == "새 일정"
+        assert not dev.store.db.execute(
+            "SELECT 1 FROM events WHERE active=1 AND key=?", (removed,)
+        ).fetchone()
+        assert sync(dev)["state"] == "current"
+
+
+@pytest.mark.parametrize("saved_before", [True, False])
+def test_sync_timer_durations_and_selected_mode(devices, saved_before):
+    a, b, server = devices
+
+    def configure(dev, preset, work, short, long):
+        dev.focus.command(dict(
+            action="configure",
+            mode="pomodoro" if preset == "pomodoro" else "free",
+            preset=preset, work=work, short=short, long=long,
+        ))
+
+    if saved_before:
+        configure(a, "personal", 30, 4, 15)
+    key = publish(a)
+    login(b)
+    assert sync(b, key)["state"] in ("current", "downloaded")
+    configure(a, "task", 50, 4 if saved_before else 5, 15)
+    configure(b, "pomodoro", 30 if saved_before else 25, 8, 20)
+    assert sync(a)["state"] == "uploaded"
+    assert sync(b).get("merged")
+    assert sync(a)["state"] == "downloaded"
+    revision = server["revision"]
+    for dev in (a, b):
+        assert (dev.focus.mode, dev.focus.preset) == ("free", "task")
+        assert (dev.focus.work, dev.focus.short, dev.focus.long) == (3000, 480, 1200)
+        assert sync(dev)["state"] == "current"
+    assert server["revision"] == revision
+
+
+def test_sync_same_session_and_earned_progress(devices):
+    from learning_calendar import assistant_home as house
+
+    a, b, state = devices
+    change(a, 1800)
+    a.store.set_meta("focus_stage", "6")
+    assert house.chest_status(a.store) == 1
+    key = publish(a)
+    login(b)
+    r = sync(b, key)
+    assert r["state"] == "downloaded", r
+    with b.store.db:
+        b.store.db.execute("UPDATE focus_sessions SET seconds=2100")
+    change(a, 1900)
+    change(b, 2200)
+    a.store.set_meta("focus_stage", "8")
+    b.store.set_meta("focus_stage", "7")
+    assert house.chest_status(a.store) == 2 and house.chest_status(b.store) == 2
+    assert house.chest_status(a.store, "remove", 1) == 1
+    assert sync(a)["state"] == "uploaded"
+    r = sync(b)
+    assert r.get("merged"), r
+    assert sync(a)["state"] == "downloaded"
+    for dev in (a, b):
+        assert _sessions(dev) == [1900, 2100, 2200]
+        assert dev.store.get_meta("focus_stage") == "8"
+        assert house.chest_status(dev.store) == 2
+        assert house.chest_status(dev.store) == 2
+        assert dev.focus.rewards()["earnedTier"] == 8
+
+
+def test_sync_independent_vaults_and_parallel_edits(devices):
+    a, b, state = devices
+    pa, pb = "source-locked-12345", "destination-12345"
+
+    def diary(dev, title, ident=None, secret=True):
+        return dev.dispatch(
+            "diary.save",
+            dict(id=ident, secret=secret, value=dict(date="2026-10-30", title=title, body="내용", html="")),
+        )
+
+    for dev, password in ((a, pa), (b, pb)):
+        dev.dispatch("security.setup", dict(password=password, mode="password", policy=dev.security.policy))
+        dev.dispatch("vault.unlock", dict(password=password))
+    id1 = diary(a, "가")
+    id2 = diary(b, "나")
+    key = publish(a)
+    login(b)
+    r = sync(b, key, pb)
+    assert r.get("merged"), r
+    assert sync(a, password=pa)["state"] == "downloaded"
+    for dev, pw in ((a, pa), (b, pb)):
+        dev.dispatch("vault.unlock", dict(password=pw))
+        assert dev.dispatch("diary.read", dict(id=id2, secret=True))["title"] == "나"
+        assert dev.dispatch("diary.read", dict(id=id1, secret=True))["title"] == "가"
+    diary(a, "수정 1", id1)
+    diary(b, "수정 2", id1)
+    assert sync(a)["state"] == "uploaded"
+    r = sync(b)
+    assert r.get("merged"), r
+    b.dispatch("vault.unlock", dict(password=pb))
+    assert {e["title"] for e in b.vault.summaries()} == {"수정 1", "수정 2", "나"}
+    assert sync(b)["state"] == "current"
+
+
+def test_sync_planner_stickies_across_devices(devices):
+    from learning_calendar import planner
+
+    a, b, _ = devices
+
+    def write(device, **data):
+        return device.dispatch("planner.save", dict(
+            kind="memo", item=data, rev=planner._rev(device.store)))["changed"]
+
+    def read(device):
+        return {m["text"]: m for m in planner.export_records(device.store)["memo"]}
+
+    ident = write(a, text="책 1")
+    write(a, text="도서관")
+    write(b, text="다른 기기")
+    key = publish(a)
+    login(b)
+    assert sync(b, key).get("merged")
+    assert all(m["pinned"] for m in read(b).values()) and len(read(b)) == 3
+    assert sync(a)["state"] == "downloaded"
+    write(a, id=ident, color="sky")
+    write(b, id=ident, text="책 2")
+    assert sync(a)["state"] == "uploaded"
+    assert sync(b).get("merged")
+    assert read(b)["책 2"]["color"] == "sky"
+    assert sync(a)["state"] == "downloaded"
+    write(a, id=ident, text="책 3")
+    write(b, id=ident, text="책 4")
+    assert sync(a)["state"] == "uploaded"
+    assert sync(b).get("merged")
+    assert set(read(b)) == {"책 3", "책 4", "도서관", "다른 기기"}
+    assert sync(a)["state"] == "downloaded" and read(a) == read(b)
+    assert sync(b)["state"] == "current"
+    b.dispatch("planner.delete", dict(kind="memo", id=ident, rev=planner._rev(b.store)))
+    assert sync(b)["state"] == "uploaded" and sync(a)["state"] == "downloaded"
+    assert len(read(a)) == 3 and read(a) == read(b)
+
+
+def test_sync_health_same_day_and_scope(devices):
+    from learning_calendar import planner
+
+    a, b, server = devices
+    accept(a, True)
+    accept(b, True)
+
+    def day(dev, **extra):
+        planner.dispatch(
+            dev.store,
+            "planner.save",
+            dict(rev=planner._rev(dev.store), kind="day", item=dict(id="2026-10-30", **extra)),
+        )
+
+    day(a, note="메모", oneLine="맑은 날", meals=[1, 0, 0], readings=[dict(kind="glucose", value=92)])
+    day(
+        b,
+        bed="23:30",
+        wake="07:00",
+        meals=[0, 1, 0],
+        readings=[dict(kind="pressure", systolic=117, diastolic=74)],
+    )
+    key = publish(a)
+    login(b)
+    r = sync(b, key)
+    assert r.get("merged"), r
+    row = planner.export_records(b.store)["day"][0]
+    assert row["oneLine"] == "맑은 날"
+    assert row["note"] == "메모" and row["wake"] == "07:00" and row["meals"] == [1, 1, 0]
+    assert len(row["readings"]) == 2
+    before = dict(server)
+    accept(a, False)
+    assert sync(a)["error"] == "health"
+    assert server == before
+    assert len(planner.export_records(a.store)["day"][0]["readings"]) == 1
+
+
+def test_sync_stale_while_uploading_keeps_both(devices):
+    a, b, server = devices
+    change(a, 850)
+    change(b, 900)
+    key = publish(a)
+    login(b)
+    assert call(b, "check", reconcile=True)["state"] == "unlock"
+    p = call(b, "unlock", key=key)
+    assert p["state"] == "merge", p
+    p = call(b, "apply", token=p["token"])
+    assert p["state"] == "download", p
+    change(b, 750)
+    assert call(b, "apply", token=p["token"])["error"] == "stale"
+    assert _sessions(b) == [750, 900]
+    r = sync(b)
+    assert r.get("merged"), r
+    assert _sessions(b) == [750, 850, 900]
+
+
+def test_sync_revision_rollback_and_wrong_owner(devices):
+    a, b, server = devices
+    change(a, 500)
+    key = publish(a)
+    older = server.copy()
+    login(b)
+    assert sync(b, key)["state"] == "downloaded"
+    change(b, 850)
+    assert sync(b)["state"] == "uploaded"
+    server.update(older)
+    assert sync(b)["error"] == "stale"
+    b.store.set_meta("canvas_user_id", "11")
+    assert sync(b)["error"] == "owner"
+    assert _sessions(b) == [500, 850]
+
+
+@pytest.mark.parametrize("start", ["09:00", "09:30"])
+def test_sync_timetable_overlap_keeps_both(devices, start):
+    a, b, server = devices
+    a.store.add_timetable(0, 2, "09:00", "10:00", title="수학")
+    b.store.add_timetable(0, 2, start, "10:30", title="회계")
+    key = publish(a)
+    login(b)
+    original = server.copy()
+    r = sync(b, key)
+    assert r.get("error") == "overlap", r.get("state")
+    assert [t["title"] for t in b.store.timetable()] == ["회계"]
+    assert server == original
+    b.store.remove_timetable(b.store.timetable()[0]["id"])
+    b.store.add_timetable(0, 2, "10:00", "10:30", title="회계")
+    assert sync(b).get("merged")
+    assert sync(a)["state"] == "downloaded"
+    assert [t["title"] for t in a.store.timetable()] == ["수학", "회계"]
+    assert sync(b)["state"] == "current"
+
+
+def test_sync_no_double_spend_on_shared_balance(devices):
+    from learning_calendar import assistant_home as house
+
+    a, b, server = devices
+    change(a, 7200)
+    assert house.chest_status(a.store) == 4
+    key = publish(a)
+    login(b)
+    assert sync(b, key)["state"] == "downloaded"
+    for dev in (a, b):
+        assert house.chest_status(dev.store, "remove", 1) == 3
+    a.settings.update(department="원예학과")
+    b.settings.update(nickname="별빛")
+    assert sync(a)["state"] == "uploaded"
+    assert sync(b).get("merged")
+    assert sync(a)["state"] == "downloaded"
+    for dev in (a, b):
+        assert house.chest_status(dev.store) == 3
+        assert dev.settings["nickname"] == "별빛" and dev.settings["department"] == "원예학과"
+        assert sync(dev)["state"] == "current"
+
+
+def test_sync_keeps_lms_edit_and_star(devices):
+    from learning_calendar.models import Course, Event
+
+    a, b, state = devices
+    event = "assignment:5:72"
+    a.store.apply_batch(
+        [Course(5, "학술 활동")],
+        {(5, "assignment"): [Event(event, 5, "학술 활동", "assignment", "보고서", None, False)]},
+    )
+    key = publish(a)
+    login(b)
+    assert sync(b, key)["state"] == "downloaded"
+    with a.store.db:
+        a.store.db.execute(
+            "UPDATE events SET updated_at='2028-01-09T22:00:00+09:00', title='중간 보고서', completed=1 WHERE key=?",
+            (event,),
+        )
+    with b.store.db:
+        b.store.db.execute("UPDATE events SET starred=1 WHERE key=?", (event,))
+    assert sync(a)["state"] == "uploaded"
+    assert sync(b).get("merged")
+    assert sync(a)["state"] == "downloaded"
+    for dev in (a, b):
+        stored = dev.event(event)
+        assert stored.starred and stored.completed and stored.title == "중간 보고서"
+
+
+def test_sync_keyed_category_collisions():
+    from learning_calendar.cloud_merge import _bind_ids
+
+    a = [dict(id=4, name="산책"), dict(id=5, name="공부"), dict(id=6, name="일기")]
+    b = [dict(id=4, name="공부"), dict(id=5, name="산책"), dict(id=6, name="출근")]
+    refs = [dict(kind=r["id"]) for r in a]
+    _bind_ids(a, b, [], [(refs, "kind")])
+    assert [r["id"] for r in a] == [5, 4, 7]
+    assert [r["kind"] for r in refs] == [5, 4, 7]
+
+
+def test_sync_first_pairing_nonempty_health_fields():
+    from learning_calendar.cloud_merge import _day
+    from learning_calendar.planner import _daily
+
+    x = _daily(
+        dict(
+            quality=4,
+            water=7,
+            mood=3,
+            temperature=0,
+            wake="07:00",
+            meals=[0, 1, 0],
+            foods=[{}, dict(menu="국수"), {}],
+        )
+    )
+    y = _daily(dict(bed="23:00", weather="snow", meals=[0, 1, 0], foods=[{}, dict(at="12:00"), {}]))
+    r = _day(x, y, None)
+    assert (r["quality"], r["water"], r["mood"]) == (4, 7, 3)
+    assert r["temperature"] == 0 and r["weather"] == "snow"
+    assert r["bed"] == "23:00" and r["wake"] == "07:00"
+    assert r["foods"][1] == {"at": "12:00", "menu": "국수"}
+    assert _daily(r) == r
+
+
+def test_sync_lost_response_resume_after_restart(devices, monkeypatch):
+    from learning_calendar import assistant_home as home
+
+    a, b, state = devices
+    change(a, 10800)
+    assert home.chest_status(a.store) == 6
+    key = publish(a)
+    login(b)
+    assert sync(b, key)["state"] == "downloaded"
+    change(a, 559)
+    change(b, 815)
+    a.settings["nickname"] = "첫 PC"
+    b.settings["department"] = "원예학과"
+    assert sync(a)["state"] == "uploaded"
+    put = client.append
+
+    def received_but_offline(*args):
+        put(*args)
+        raise client.CloudError("network")
+
+    monkeypatch.setattr(client, "append", received_but_offline)
+    r = sync(b)
+    assert r["error"] == "network"
+    assert _sessions(b) == [815, 10800] and state["revision"] == 3
+    assert "원예학과" not in b.store.get_meta(snap.RETRY)
+    assert b.store.get_meta(snap.RETRY)
+    assert Path(r["backup"]).is_file()
+    monkeypatch.setattr(client, "append", put)
+    del b.cloud
+    assert sync(b)["state"] == "downloaded"
+    assert not b.store.get_meta(snap.RETRY)
+    assert _sessions(b) == [559, 815, 10800]
+    assert home.chest_status(b.store) == 6
+    assert b.settings["nickname"] == "첫 PC" and b.settings["department"] == "원예학과"
+    assert sync(a)["state"] == "downloaded"
+    assert sync(b)["state"] == "current" and state["revision"] == 3
+
+
+def test_sync_interrupted_then_more_edits(devices):
+    a, b, state = devices
+    change(a, 450)
+    key = publish(a)
+    login(b)
+    assert sync(b, key)["state"] == "downloaded"
+    a.settings["nickname"] = "첫 PC"
+    b.settings["department"] = "원예학과"
+    assert sync(a)["state"] == "uploaded"
+    p = call(b, "check", reconcile=True)
+    assert p["state"] == "merge"
+    assert call(b, "apply", token=p["token"])["state"] == "download"
+    del b.cloud
+    b.settings["department"] = "두 번째 수정"
+    change(b, 830)
+    r = sync(b)
+    assert r["state"] == "downloaded" and r["merged"] and not b.store.get_meta(snap.RETRY)
+    assert _sessions(b) == [450, 830]
+    assert b.settings["nickname"] == "첫 PC" and b.settings["department"] == "두 번째 수정"
+    assert sync(b)["state"] == "current"
+
+
+def test_sync_simultaneous_revision_race(devices):
+    a, b, server = devices
+    change(a, 500)
+    key = publish(a)
+    login(b)
+    assert sync(b, key)["state"] == "downloaded"
+    change(b, 950)
+    stale = call(b, "check", reconcile=True)
+    change(a, 600)
+    assert sync(a)["state"] == "uploaded"
+    safe = server.copy()
+    race = call(b, "apply", token=stale["token"])
+    assert race["error"] == "stale" and race["retry"]
+    assert server == safe and _sessions(b) == [500, 950]
+    assert sync(b).get("merged")
+    assert _sessions(b) == [500, 600, 950]
+    assert sync(a)["state"] == "downloaded"
+
+
+def test_sync_revoke_clears_pending_merge(devices):
+    a, b, server = devices
+    accept(a, True)
+    accept(b, True)
+    change(a, 510)
+    change(b, 660)
+    key = publish(a)
+    login(b)
+    call(b, "check", reconcile=True)
+    p = call(b, "unlock", key=key)
+    assert call(b, "apply", token=p["token"])["state"] == "download"
+    assert b.store.get_meta(snap.RETRY)
+    accept(b, False)
+    assert not b.store.get_meta(snap.CACHE) and not b.store.get_meta(snap.RETRY)
+    assert sync(b)["error"] == "health"
+    assert _sessions(b) == [660]
+
+
+def test_sync_room_parts_and_promotion_progress(devices):
+    from learning_calendar import assistant_home as home, home_fusion as fusion, home_interiors, room_build
+
+    a, b, _server = devices
+    for dev, idx, slot, piece in ((a, 0, "paper", "fern"), (b, 1, "surface", "jade")):
+        house = home.read_home(dev.store)
+        house["owned"] = ["seedling"]
+        dev.store.set_meta(home.KEY, json.dumps(house))
+        patterns = fusion.read(dev.store, house["owned"])
+        patterns.update(star_misses=41 + idx, item_misses=7 + idx, revision=3 - idx)
+        patterns["misses"][idx] = 4
+        parts = patterns["interior"] = home_interiors.fresh()
+        parts.update(owned=[piece], rooms={"clone": {slot: piece}},
+                     presets={"clone": {str(idx + 1): {slot: piece}}})
+        parts["building"] = dict(room_build.fresh(), owned=[room_build.BONUS[idx]])
+        dev.store.set_meta(fusion.KEY, json.dumps(fusion.validate(patterns, house["owned"])))
+    key = publish(a)
+    login(b)
+    assert sync(b, key).get("merged")
+    assert sync(a)["state"] == "downloaded"
+    for dev in (a, b):
+        ledger = fusion.read(dev.store, ["seedling"])
+        assert ledger["misses"] == [4, 4, 0] and ledger["star_misses"] == 42
+        assert ledger["item_misses"] == 8
+        interior = ledger["interior"]
+        assert set(interior["building"]["owned"]) == set(room_build.BONUS[:2])
+        assert interior["rooms"]["clone"] == dict(paper="fern", surface="jade")
+        assert set(interior["presets"]["clone"]) == {"1", "2"}
+        assert sync(dev)["state"] == "current"
+    for dev, won in ((a, True), (b, False)):
+        house = home.read_home(dev.store)
+        ledger = fusion.read(dev.store, house["owned"])
+        ledger.update(star_misses=0 if won else 64, item_misses=1 if won else 20, revision=4 if won else 8)
+        ledger["misses"][1] = 0 if won else 5
+        if won:
+            house["owned"].append("star-compass")
+            dev.store.set_meta(home.KEY, json.dumps(house))
+        dev.store.set_meta(fusion.KEY, json.dumps(ledger))
+    assert sync(a)["state"] == "uploaded"
+    assert sync(b).get("merged")
+    sync(a)
+    for dev in (a, b):
+        house = home.read_home(dev.store)
+        ledger = fusion.read(dev.store, house["owned"])
+        assert "star-compass" in house["owned"]
+        assert ledger["star_misses"] == ledger["misses"][1] == 0
+        assert ledger["item_misses"] == 1
+
+
+def test_sync_room_slots_goal_and_grades(devices):
+    from learning_calendar import assistant_home as home, planner, grades
+    from learning_calendar.models import Course
+
+    a, b, server = devices
+    term = a.store.timetable_config()["main"]
+    for dev, slot, item, number in [(a, "desk", "ribbon-lamp", 1), (b, "floor", "cocoa-stove", 2)]:
+        house = home.read_home(dev.store)
+        house.update(owned=[item], rooms={"clone": {slot: item, "layout": {slot: [number, 3]}}})
+        dev.store.set_meta(home.KEY, json.dumps(home.validate_home(house)))
+        dev.store.apply_batch([Course(number, "강의" + str(number))], {(number, "assignment"): []})
+        dev.store.set_meta(grades.ROSTERS, json.dumps({term: [number]}))
+        with dev.store.db as db:
+            db.execute(
+                "INSERT INTO grade_items VALUES(?,?,?,?,?,?,?)",
+                (term, "manual:" + str(number) * 32, "과목" + str(number), 3, "A+", "전공", 0),
+            )
+    key = publish(a)
+    login(b)
+    assert sync(b, key).get("merged")
+    assert sync(a)["state"] == "downloaded"
+    for dev in (a, b):
+        layout = home.read_home(dev.store)["rooms"]["clone"]
+        assert layout["desk"] == "ribbon-lamp" and layout["floor"] == "cocoa-stove"
+        assert layout["layout"] == {"floor": [2, 3], "desk": [1, 3]}
+        assert sorted(grades.course_rosters(dev.store)[term]) == [1, 2]
+        assert dev.store.db.execute("SELECT COUNT(*) FROM grade_items").fetchone()[0] == 2
+        assert sync(dev)["state"] == "current"
+    from learning_calendar.cloud_merge import _goal
+
+    def goal(first, second):
+        return planner._goal(
+            dict(
+                metric="steps",
+                title="기말",
+                start="2026-08-20",
+                end="2026-09-20",
+                steps=[dict(text="독해", done=first), dict(text="문법", done=second)],
+            )
+        )
+
+    assert _goal(goal(True, False), goal(False, True), goal(False, False)) == goal(True, True)
+
+
+def test_sync_plain_journal_collision_retry(devices):
+    a, b, state = devices
+
+    def write(dev, title, ident=None):
+        return dev.dispatch(
+            "diary.save", dict(id=ident, value=dict(date="2026-10-30", title=title, body="본문", html=""))
+        )
+
+    ident = write(a, "원본")
+    key = publish(a)
+    login(b)
+    assert sync(b, key)["state"] == "downloaded"
+    write(a, "버전 1", ident)
+    write(b, "버전 2", ident)
+    assert sync(a)["state"] == "uploaded"
+    assert sync(b).get("merged")
+    assert sync(a)["state"] == "downloaded"
+    for dev in (a, b):
+        entries = snap.capture(dev.store, dev)["records"]["journals"]
+        assert sorted(e["title"] for e in entries) == ["버전 1", "버전 2"]
+        assert len({e["id"] for e in entries}) == 2
+        assert sync(dev)["state"] == "current"
+
+
+def test_sync_photo_limit_and_covers():
+    from learning_calendar.cloud_merge import _photos
+
+    def batch(n, start):
+        return [dict(id=i, day="2026-12-14", cover=i == start) for i in range(start, start + n)]
+
+    photos = _photos(batch(2, 0), batch(2, 2), None)
+    assert len(photos) == 4 and sum(p["cover"] for p in photos) == 1
+    with pytest.raises(client.CloudError, match="photoLimit"):
+        _photos(batch(3, 0), batch(2, 3), None)
+
+
+def test_sync_corrupt_ancestor_stops_safely(devices):
+    a, b, server = devices
+    change(a, 500)
+    key = publish(a)
+    login(b)
+    assert sync(b, key)["state"] == "downloaded"
+    change(a, 900)
+    assert sync(a)["state"] == "uploaded"
+    change(b, 1200)
+    prior = server.copy()
+    b.store.set_meta(snap.CACHE, "not-an-ancestor")
+    r = sync(b)
+    assert r["error"] == "invalid" and server == prior
+    assert _sessions(b) == [500, 1200] and _sessions(a) == [500, 900]
+
+
+def test_sync_legacy_v1_keeps_new_local_fields(devices):
+    a, b, state = devices
+    change(a, 510)
+    key = client.new_key()
+    v1 = snap.capture(a.store)
+    state.update(body=client.encrypt(v1, key, UID, 1), savedAt="2026-01-01", revision=1)
+    b.settings.update(department="천문학과")
+    login(b)
+    ident = b.dispatch("diary.save", dict(value=dict(date="2026-10-30", title="오늘", body="내용", html="")))
+    r = sync(b, key)
+    assert r["state"] == "downloaded" and r["merged"]
+    assert b.settings["department"] == "천문학과" and _sessions(b) == [510]
+    assert b.dispatch("diary.read", dict(id=ident))["title"] == "오늘"
+    assert sync(b)["state"] == "current"
+    latest = client.decrypt(state["body"], key, UID, 2)
+    assert latest["schema"] == 3 and latest["records"]["journals"][0]["title"] == "오늘"
+
+
+def test_sync_older_server_missing_planner_is_not_a_delete(devices):
+    from learning_calendar import planner
+
+    a, b, server = devices
+    accept(a, True)
+    planner.dispatch(
+        a.store,
+        "planner.save",
+        dict(rev=planner._rev(a.store), kind="day", item=dict(id="2026-05-05", note="기록 유지", water=4)),
+    )
+    key = publish(a)
+    # An older device can make a valid change to study data without a
+    # health section. It cannot express a deletion of that section.
+    change(b, 610)
+    old = snap.capture(b.store)
+    del old["records"]["planner"]["memo"]
+    server.update(body=client.encrypt(old, key, UID, 2), savedAt="2026-05-06", revision=2)
+    assert sync(a).get("merged")
+    assert _sessions(a) == [610]
+    assert planner.export_records(a.store)["day"][0]["note"] == "기록 유지"
+    assert sync(a)["state"] == "current"
+
+
+def test_sync_preserve_vault_edited_while_other_pc_clears_it():
+    from learning_calendar.cloud_merge import _vault
+
+    previous = dict(header="legacy", entries=[])
+    changed = dict(header="legacy", entries=[{"id": "new"}])
+    assert _vault(changed, None, previous) == changed
+    assert _vault(None, changed, previous) == changed
+    assert _vault(previous, None, previous) is None
+    assert _vault(None, previous, previous) is None
+
+
+def test_sync_delete_and_modify_preserves_edit(devices):
+    a, b, server = devices
+    ident = a.dispatch("event.add", dict(title="새 일정", type_id=1))
+    key = publish(a)
+    login(b)
+    assert sync(b, key)["state"] == "downloaded"
+    with a.store.db:
+        a.store.db.execute("UPDATE events SET active=0 WHERE key=?", (ident,))
+    change(a, 955)
+    b.dispatch("event.save", dict(key=ident, title="새 일정", note="오프라인 수정"))
+    assert sync(a)["state"] == "uploaded"
+    assert sync(b).get("merged")
+    assert sync(a)["state"] == "downloaded"
+    assert a.event(ident).note == "오프라인 수정" and _sessions(b) == [955]
+    assert sync(b)["state"] == "current"

@@ -36,7 +36,7 @@ test("all earned stages, souvenirs and activities have distinct equippable title
   const metrics = Object.fromEntries(Object.keys(goals).map(key=>[key,99_000_000]));
   const data = {
     ...metrics, level:30, grape:true, hyper:3, oath:3, departure:true, graduated:true, watered:true,
-    bond:5, collection:804, collectionSize:804, furniture:700, craft:24, finds:30, equipment:70,
+    bond:5, collection:828, collectionSize:828, furniture:712, craft:36, finds:30, equipment:70,
     interiors:{structure:14,paper:17,surface:17}, assignments:80, videos:100, terms:5, checklist:101,
     regions:["orchard","city","commute","river","library","overlook"],
     destinations:Array.from({length:30},(_,i)=>({id:"port-"+i, name:"port", title:"title", chapter:Math.floor(i/6), latin:"port"})),
@@ -45,6 +45,11 @@ test("all earned stages, souvenirs and activities have distinct equippable title
   expect(forms.length).toBe(produce.length);
   expect(finale.length).toBe(data.routeLength);
   const earned=earnedTitles(data);
+  const legacy={...data,collection:804,originalCollection:804};
+  const collector=(ledger:Ledger)=>earnedTitles(ledger).some(row=>row.outfit.id==="home/catalog");
+  expect(collector(data)).toBe(true);
+  expect(collector(legacy)).toBe(true);
+  expect(collector({...legacy,originalCollection:0})).toBe(false);
   expect(earned.filter(row=>row.outfit.storySet)).toHaveLength(16);
   const witness=earned.find(row=>row.outfit.id==="story/witness")!.outfit;
   expect(available(witness,{focused_seconds:5000*3600,shared_days:729})).toBe(false);

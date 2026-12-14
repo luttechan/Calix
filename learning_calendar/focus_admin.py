@@ -15,6 +15,7 @@ from .secure_session import _protect
 
 APPROVED_KIT_SHA256 = "200e0488a0c4acdf1469361b1cea55076914d5ce3f912856b6d321e9ea110137"
 APPROVED_KIT_103_SHA256 = "b21fc2255fb762487bf6cbaf8352fd101ef94cb4d594d4c5ec98fc0a088ed724"
+APPROVED_KIT_104_SHA256 = "ade5d9fe16349d47c6a872d6f9e244e8d7ed9d2f46fcbe9911f012222271e899"
 PULSE_TTL = 6
 PULSE_RETRY_WINDOW = 18
 _ID = re.compile(r"[0-9a-f]{32}")
@@ -120,7 +121,7 @@ class FocusAdmin:
                 return None
             if verify_file or session is None:
                 with image.open("rb") as executable:
-                    allowed = (APPROVED_KIT_SHA256, APPROVED_KIT_103_SHA256)
+                    allowed = (APPROVED_KIT_SHA256, APPROVED_KIT_103_SHA256, APPROVED_KIT_104_SHA256)
                     if file_digest(executable, "sha256").hexdigest() not in allowed:
                         return None
             # Read the server identity once for this Windows process lifetime.
@@ -207,7 +208,7 @@ class FocusAdmin:
                 self.ticket, self.session = ticket, session
                 self.last_verified = monotonic()
                 return
-        raise ValueError("Calix Master Developer Kit에서 연결 대기를 켜세요.")
+        raise ValueError("Calix Master Developer Kit에서 ‘연결 대기’를 켜세요.")
 
     def _check_link(self, *, verify_file=False):
         if self.ticket is None:
@@ -278,8 +279,17 @@ class FocusAdmin:
                 raise ValueError("Unknown Calix Master Developer Kit action.")
             changed = action != "status"
             rewards = focus.rewards()
-            from .focus import FRUIT_TIERS
+            from .focus import FRUIT_TIERS, OATH_TIERS
+            from .cloud_snapshot import consent, LINK
+            privacy = consent(focus.store())
+            sync = json.loads(focus.store().get_meta(LINK) or "{}")
+            exam = focus.store().db.execute(
+                "SELECT coalesce(sum(f.seconds),0) FROM focus_sessions f JOIN focus_activities a ON f.id=a.id WHERE a.title LIKE '실전 모의고사 / %'"
+            ).fetchone()[0]
             response["status"] = {
+                "cloud": {"answered": bool(privacy), "allowed": bool(privacy.get("allowed")),
+                          "health": bool(privacy.get("health")), "revision": sync.get("revision",0)},
+                "examSeconds": exam, "oathLimit": OATH_TIERS[-1],
                 "balance": rewards["paidBalance"], "level": focus.tier_override(), "visibleLevel": rewards["tier"] + 1,
                 "maxLevel": len(FRUIT_TIERS),
                 "score": rewards["stageGrowth"], "scenery": focus.test_days_override("scenery"),

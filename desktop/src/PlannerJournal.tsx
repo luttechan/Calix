@@ -18,6 +18,7 @@ import {
   Meh,
   Moon,
   NotebookPen,
+  PenLine,
   Pencil,
   Pill,
   Plus,
@@ -26,6 +27,7 @@ import {
   Snowflake,
   Soup,
   Star,
+  StickyNote,
   Sun,
   Sunrise,
   Thermometer,
@@ -67,7 +69,12 @@ const weatherIcons = {
 };
 const moods = [Frown, Annoyed, Meh, Smile, Laugh];
 const moodLabels = ["많이 지침", "울적함", "보통", "좋음", "아주 좋음"];
-export const noteNames = { win: "잘한 일", tomorrow: "내일 할 일", note: "하루 메모" };
+export const noteNames = {
+  oneLine: "오늘의 한 줄",
+  win: "잘한 일",
+  tomorrow: "내일 할 일",
+  note: "하루 메모",
+};
 export type Moment =
   | { part: "meal" | "snack"; index: number }
   | {
@@ -260,7 +267,7 @@ function DishEditor({
                   onChange={(e) => set({ ...food, at: e.target.value })}
                 />
               </div>
-              {!valid && <small className="plan-hint">{t("메뉴나 시각 중 하나는 필요합니다.")}</small>}
+              {!valid && <small className="plan-hint">{t("메뉴나 식사 시각 중 하나를 입력하세요.")}</small>}
             </>
           )}
         </>
@@ -566,6 +573,41 @@ function SingleEntry({ plan, actions, close, target }: MomentProps) {
         </label>
       ),
     });
+  if (part === "oneLine") {
+    return make({
+      title: entry.id === plan.today ? t("오늘의 한 줄") : t("{0}의 한 줄", [formatDate(entry.id)]),
+      commit: () => save({ oneLine: entry.oneLine }),
+      valid: entry.oneLine.trim() !== checkIn(plan, entry.id).oneLine,
+      body: (
+        <div className="memo-one-line">
+          <input
+            autoFocus
+            type="text"
+            aria-label={t("한 줄 기록")}
+            maxLength={80}
+            placeholder={t("한 줄 작성")}
+            value={entry.oneLine}
+            onChange={(e) => patch({ oneLine: e.target.value.replace(/[\u0085\u2028\u2029]/g, " ") })}
+            onPaste={(e) => {
+              const pasted = e.clipboardData.getData("text");
+              if (!/[\r\n\t\u0085\u2028\u2029]/.test(pasted)) return;
+              e.preventDefault();
+              const field = e.currentTarget;
+              const start = field.selectionStart ?? field.value.length;
+              const end = field.selectionEnd ?? start;
+              const text = pasted
+                .replace(/[\r\n\t\u0085\u2028\u2029]+/g, " ")
+                .slice(0, field.maxLength - field.value.length + end - start)
+                .replace(/[\uD800-\uDBFF]$/, "");
+              field.setRangeText(text, start, end, "end");
+              patch({ oneLine: field.value });
+            }}
+          />
+          <small>{entry.oneLine.length} / 80</small>
+        </div>
+      ),
+    });
+  }
   if (part in noteNames) {
     const key = part as keyof typeof noteNames;
     return make({
@@ -595,51 +637,69 @@ export function LogEditor(props: MomentProps) {
   return <SingleEntry {...props} />;
 }
 
-export function MomentChoices({ onPick }: { onPick: (target: Moment) => void }) {
+export function MomentChoices({
+  onPick,
+  addMemo,
+}: {
+  onPick: (target: Moment) => void;
+  addMemo: () => void;
+}) {
   return (
-    <div className="moment-grid">
-      {mealIcons.map((Icon, index) => (
-        <button key={index} type="button" data-tone="amber" onClick={() => onPick({ part: "meal", index })}>
-          <Icon size={20} />
-          {t(mealLabels[index])}
+    <>
+      <div className="memo-quick">
+        <button type="button" onClick={addMemo}>
+          <StickyNote size={16} />
+          {t("메모 추가")}
         </button>
-      ))}
-      <button type="button" data-tone="lemon" onClick={() => onPick({ part: "snack", index: -1 })}>
-        <Cookie size={20} />
-        {t("간식")}
-      </button>
-      <button type="button" data-tone="sky" onClick={() => onPick({ part: "glucose" })}>
-        <Droplet size={20} />
-        {t("혈당")}
-      </button>
-      <button type="button" data-tone="rose" onClick={() => onPick({ part: "pressure" })}>
-        <Activity size={20} />
-        {t("혈압")}
-      </button>
-      <button type="button" data-tone="rose" onClick={() => onPick({ part: "medicine" })}>
-        <Pill size={20} />
-        {t("약 복용")}
-      </button>
-      <button type="button" data-tone="sky" onClick={() => onPick({ part: "water" })}>
-        <GlassWater size={20} />
-        {t("물")}
-      </button>
-      <button type="button" data-tone="iris" onClick={() => onPick({ part: "sleep" })}>
-        <Moon size={20} />
-        {t("수면")}
-      </button>
-      <button type="button" data-tone="mint" onClick={() => onPick({ part: "weather" })}>
-        <CloudSun size={20} />
-        {t("날씨")}
-      </button>
-      <button type="button" data-tone="amber" onClick={() => onPick({ part: "mood" })}>
-        <Smile size={20} />
-        {t("기분")}
-      </button>
-      <button type="button" data-tone="mint" onClick={() => onPick({ part: "note" })}>
-        <NotebookPen size={20} />
-        {t("하루 메모")}
-      </button>
-    </div>
+        <button type="button" onClick={() => onPick({ part: "oneLine" })}>
+          <PenLine size={16} />
+          {t("한 줄 기록")}
+        </button>
+      </div>
+      <div className="moment-grid">
+        {mealIcons.map((Icon, index) => (
+          <button key={index} type="button" data-tone="amber" onClick={() => onPick({ part: "meal", index })}>
+            <Icon size={20} />
+            {t(mealLabels[index])}
+          </button>
+        ))}
+        <button type="button" data-tone="lemon" onClick={() => onPick({ part: "snack", index: -1 })}>
+          <Cookie size={20} />
+          {t("간식")}
+        </button>
+        <button type="button" data-tone="sky" onClick={() => onPick({ part: "glucose" })}>
+          <Droplet size={20} />
+          {t("혈당")}
+        </button>
+        <button type="button" data-tone="rose" onClick={() => onPick({ part: "pressure" })}>
+          <Activity size={20} />
+          {t("혈압")}
+        </button>
+        <button type="button" data-tone="rose" onClick={() => onPick({ part: "medicine" })}>
+          <Pill size={20} />
+          {t("약 복용")}
+        </button>
+        <button type="button" data-tone="sky" onClick={() => onPick({ part: "water" })}>
+          <GlassWater size={20} />
+          {t("물")}
+        </button>
+        <button type="button" data-tone="iris" onClick={() => onPick({ part: "sleep" })}>
+          <Moon size={20} />
+          {t("수면")}
+        </button>
+        <button type="button" data-tone="mint" onClick={() => onPick({ part: "weather" })}>
+          <CloudSun size={20} />
+          {t("날씨")}
+        </button>
+        <button type="button" data-tone="amber" onClick={() => onPick({ part: "mood" })}>
+          <Smile size={20} />
+          {t("기분")}
+        </button>
+        <button type="button" data-tone="mint" onClick={() => onPick({ part: "note" })}>
+          <NotebookPen size={20} />
+          {t("하루 메모")}
+        </button>
+      </div>
+    </>
   );
 }

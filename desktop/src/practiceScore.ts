@@ -26,7 +26,7 @@ export function evaluate(f: Field, m: Mark, band = false, lower = 0) {
   const wrong: number[] = [],
     correct: number[] = [];
   if (comparison) {
-    if (answers.length !== f.count || key.length !== f.count) error = "정답과 내 답의 개수를 확인하세요.";
+    if (answers.length !== f.count || key.length !== f.count) error = "정답 수와 제출한 답의 수가 일치하는지 확인하세요.";
     else if (key.some((x) => ["-", "?", "."].includes(x))) error = "정답에는 빈칸을 사용할 수 없습니다.";
     else key.forEach((item, i) => (item === "*" || item === answers[i] ? correct : wrong).push(i + 1));
   }
@@ -36,12 +36,12 @@ export function evaluate(f: Field, m: Mark, band = false, lower = 0) {
       points.some((n) => !(n > 0 && n <= f.full)) ||
       round(points.reduce((n, v) => n + v, 0)) !== f.full
     )
-      error = "문항별 배점의 개수와 합계를 확인하세요.";
-    else if (!comparison) error = "배점을 계산하려면 정답과 내 답을 입력하세요.";
+      error = "문항별 배점 수와 배점 합계를 확인하세요.";
+    else if (!comparison) error = "배점별 점수를 계산하려면 정답과 내 답을 입력하세요.";
   }
   const hits = comparison ? (error ? null : correct.length) : m.hits;
   if (hits !== null && (!Number.isInteger(hits) || hits < 0 || hits > f.count))
-    error = "맞힌 개수를 확인하세요.";
+    error = "맞힌 문항 수를 확인하세요.";
   const automatic =
     f.method === "equal" && hits !== null && f.count
       ? (f.full * hits) / f.count

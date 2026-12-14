@@ -163,7 +163,7 @@ export function Browse({
         })}
         {!options.size && (
           <div className="exam-empty">
-            <p>{t("검색 결과가 없습니다.")}</p>
+            <p>{t("일치하는 메모 없음")}</p>
             <button
               type="button"
               onClick={() => {
@@ -300,7 +300,7 @@ function RemoveConfirm({
     <Modal title={t("삭제할까요?")} className="exam-dialog exam-small" onClose={cancel}>
       <div className="exam-body">
         <b>{subject}</b>
-        <p className="exam-hint">{t("삭제한 항목은 되돌릴 수 없습니다.")}</p>
+        <p className="exam-hint">{t("삭제 후에는 복구할 수 없습니다.")}</p>
       </div>
       <div className="exam-foot">
         <button type="button" onClick={cancel}>
@@ -346,8 +346,8 @@ export function SavedPapers(props: ListProps & { close: () => void; choose: (p: 
         {list && !list.count && (
           <div className="exam-empty">
             <Bookmark size={26} />
-            <strong>{t("저장한 시간표가 없습니다.")}</strong>
-            <p>{t("시험 시간과 휴식 시간을 조정한 뒤 시간표 저장을 누르세요.")}</p>
+            <strong>{t("저장한 시간표 없음")}</strong>
+            <p>{t("시험 시간과 쉬는 시간을 정한 뒤 ‘시간표 저장’을 누르세요.")}</p>
           </div>
         )}
         {pager}
@@ -406,8 +406,8 @@ export function Attempts(
       {list && !list.count && (
         <div className="exam-empty">
           <NotebookPen size={26} />
-          <strong>{t("아직 응시 기록이 없습니다.")}</strong>
-          <p>{t("이미 풀어 본 시험도 직접 기록할 수 있습니다.")}</p>
+          <strong>{t("응시 기록 없음")}</strong>
+          <p>{t("이미 치른 시험은 직접 입력할 수 있습니다.")}</p>
         </div>
       )}
       {list?.items.map((item) => (

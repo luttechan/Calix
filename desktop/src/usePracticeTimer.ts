@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { isTauri } from "@tauri-apps/api/core";
 import { rpc } from "./bridge";
+import { invalidateMenuReads } from "./menuReads";
 import { type Paper, type Run, type RunResponse, type Action, type Attempt, revision } from "./practiceModel";
 import { type Clip, type Schedule, schedule, elapsedAt, phaseAt, dueCue } from "./practiceTime";
 import {
@@ -108,7 +109,7 @@ export function usePracticeTimer(context: string, finished: (a: Attempt) => void
     void p.play(clip, (ok) => {
       if (!alive.current || player.current !== p) return;
       playingNow(undefined);
-      if (!ok) warn("소리를 재생할 수 없습니다. 음원과 오디오 장치를 확인하세요.");
+      if (!ok) warn("재생 실패. 음원과 오디오 장치를 확인하세요.");
     });
   }, []);
   const stop = useCallback(() => {
@@ -160,7 +161,7 @@ export function usePracticeTimer(context: string, finished: (a: Attempt) => void
           const files = await listCues(id);
           if (live) setSlots(files);
         } catch {
-          if (live) warn("이 기기에 저장한 시험 음원을 불러올 수 없습니다.");
+          if (live) warn("저장한 시험 음원을 불러오지 못했습니다.");
         }
       } catch (e) {
         if (live) setError(errorText(e));
@@ -198,6 +199,10 @@ export function usePracticeTimer(context: string, finished: (a: Attempt) => void
             });
       if (!alive.current) return false;
       const at = Date.now();
+      if (kind !== "start") {
+        invalidateMenuReads("focus.totals", "focus.achievements");
+        window.dispatchEvent(new Event("calix:focus-rewards-changed"));
+      }
       const active = res.active;
       if (res.finished && orig) {
         // The scheduled end cue may already be playing. Let it finish over the result.

@@ -1269,7 +1269,7 @@ dialog.focus-inventory-dialog { width: min(620px, calc(100vw - 32px)); }
 }
 .focus-history-pager > div { margin-inline-start: auto; }
 .focus-history-pager span { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.focus-record-page { list-style: none; margin: 12px 0 0; padding: 0; }
+.focus-record-page { list-style: none; margin: 12px 0 0; padding: 0; container-type: inline-size; }
 .focus-record-page li {
   display: grid;
   grid-template-columns: minmax(94px, auto) minmax(0, 1fr) auto;
@@ -1281,6 +1281,35 @@ dialog.focus-inventory-dialog { width: min(620px, calc(100vw - 32px)); }
 }
 .focus-record-page time { color: var(--muted); }
 .focus-record-page li > span { overflow-wrap: anywhere; }
+.anki-record-title {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+}
+.anki-record-title bdi { min-width: 0; line-height: 1.5; }
+.anki-record-badge {
+  flex: none;
+  padding: 1px 7px;
+  border: 1px solid #699de0;
+  border-radius: 6px;
+  background: #eaf3ff;
+  color: #15519b;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+:root:is([data-theme="dark"], [data-theme="aurora"], [data-theme="aurora-dusk"]) .anki-record-badge {
+  background: #193453;
+  border-color: #558ed7;
+  color: #b9dcff;
+}
+@container (max-width: 420px) {
+  .focus-record-page li { grid-template-columns: minmax(0, 1fr) auto; row-gap: 5px; }
+  .focus-record-page li > span { grid-column: 1 / -1; grid-row: 2; }
+  .focus-record-page li > strong { grid-column: 2; grid-row: 1; }
+}
 .focus-record-page li > strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .focus-growth-records { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
 .focus-growth-records dt { color: var(--muted); font-size: 12px; }
@@ -1562,6 +1591,24 @@ dialog.focus-inventory-dialog { width: min(620px, calc(100vw - 32px)); }
   padding: 0;
   border: 0;
 }
+.anki-dock-label, .anki-study-label {
+  overflow: hidden;
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  letter-spacing: normal;
+}
+.anki-study-label {
+  margin-inline: auto;
+  width: fit-content;
+  max-width: min(100%, 420px);
+  padding: 9px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--accent);
+  font-weight: 700;
+}
 .study-page .study-presets {
   width: min(100%, 420px);
   margin: 0 auto;
@@ -1612,7 +1659,35 @@ dialog.focus-inventory-dialog { width: min(620px, calc(100vw - 32px)); }
   min-width: 0;
   font-size: 11px;
 }
-.study-page .focus-weekly-days li span { overflow-wrap: anywhere; line-height: 1.2; }
+.study-page .focus-weekly { container: weekly / inline-size; }
+.study-page .study-week-actions .week-range {
+  display: block;
+  margin-inline: 0;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+.study-page .week-range > span { white-space: nowrap; }
+.study-page .focus-weekly-days li span {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+  letter-spacing: -.03em;
+}
+@container weekly (max-width: 347px) {
+  .study-page .study-week-actions { gap: 3px; }
+  .study-page .study-week-actions .week-range { font-size: 12px; }
+  .study-page .focus-weekly-days { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 8px; }
+  .study-page .focus-weekly-days li {
+    grid-template-columns: 2.2em minmax(0, 1fr) 15px;
+    align-items: center;
+    min-height: 26px;
+    padding: 4px 6px;
+  }
+  .study-page .focus-weekly-days li time { justify-self: start; }
+}
+@container weekly (min-width: 348px) and (max-width: 389px) {
+  .study-page .focus-weekly-days li span { font-size: 10.5px; }
+}
 .study-page .focus-weekly-days li[data-complete="true"] { color: var(--accent); }
 .study-records { display: grid; gap: 16px; }
 .study-metrics-heading { display: flex; justify-content: end; margin-bottom: 9px; }

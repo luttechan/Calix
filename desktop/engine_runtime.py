@@ -93,6 +93,7 @@ def main():
     class Service(QObject):
         incoming = Signal(object)
         anki_finished = Signal(object)
+        anki_reviewed = Signal(object)
         anv_finished = Signal(object)
 
         def __init__(self):
@@ -103,6 +104,10 @@ def main():
             self.anki_busy = False
             self.anv_busy = False
             self.anki_generation = 0
+            self.review_generation = 0
+            self.review_enabled = False
+            self.review_pending = False
+            self.anki_reviewed.connect(self.finish_anki_review)
             self.task = None
             self.maintenance = None
             self.maintenance_state = dict(phase="idle")
@@ -130,6 +135,10 @@ def main():
             self.focus_timer = QTimer(self)
             self.focus_timer.setInterval(1000)
             self.focus_timer.timeout.connect(self.tick_focus)
+            self.review_timer = QTimer(self)
+            self.review_timer.setInterval(1000)
+            self.review_timer.timeout.connect(self.poll_anki_review)
+            self.sync_review_timer()
             self.collection_timer = QTimer(self)
             self.collection_timer.setSingleShot(True)
             self.collection_timer.timeout.connect(
@@ -352,7 +361,7 @@ def main():
                                 remainingSeconds=params.get("remainingSeconds"),
                             )
                 elif method == "session.import":
-                    raise ValueError("학교 로그인 창에서 완료를 누르세요.")
+                    raise ValueError("학교 로그인 창에서 ‘로그인 완료’를 누르세요.")
                 elif method == "session.restore":
                     result = False
                 elif method == "session.prepare":
@@ -487,11 +496,12 @@ def main():
                         enabled=api.settings.get("developer_mode") is True,
                     )
                 else:
-                    if method.startswith("backup.") and (
+                    if (method.startswith("backup.") or method in ("cloud.check", "cloud.apply", "cloud.unlock", "cloud.verify", "cloud.measure")) and (
                         self.task or self.collector or self.restore_token
                     ):
                         raise ValueError("동기화가 끝난 뒤 다시 시도하세요.")
                     result = api.dispatch(method, params)
+                self.sync_review_timer()
                 if api.focus.active and not self.focus_timer.isActive():
                     self.focus_timer.start()
                 response = dict(id=request["id"], result=result)
@@ -521,6 +531,75 @@ def main():
             else:
                 emit(response)
             self.publish_rest_alert()
+
+        def sync_review_timer(self):
+            enabled = (not self.closing and api.settings.get("anki_sync") is True
+                       and api.settings.get("anki_auto_focus", True) is True)
+            if enabled == self.review_enabled:
+                return
+            self.review_enabled = enabled
+            self.review_generation += 1
+            if enabled:
+                self.review_timer.start()
+            else:
+                self.review_timer.stop()
+                self.apply_anki_review(None)
+
+        def accepts_review(self):
+            from learning_calendar import practice
+            return (not self.closing and self.review_enabled
+                    and api.focus.accepts_anki and not api.security.state()["locked"]
+                    and not api.session_locked() and not practice.has_active(api.store))
+
+        def apply_anki_review(self, deck):
+            if not api.focus.observe_anki(deck):
+                return
+            state = api.focus.state()
+            if api.focus.active:
+                self.focus_timer.start()
+            else:
+                self.focus_timer.stop()
+            self.notify("focus-resumed" if state["running"] else "focus-paused", state=state)
+
+        def poll_anki_review(self):
+            if not self.accepts_review():
+                self.apply_anki_review(None)
+                return
+            if self.review_pending:
+                return
+            from learning_calendar.anki import review_deck
+            from time import monotonic
+            generation, clock, started = self.review_generation, api.focus, monotonic()
+
+            def fetch():
+                try:
+                    deck = review_deck()
+                except Exception:
+                    deck = None
+                try:
+                    self.anki_reviewed.emit((generation, clock, started, deck))
+                except RuntimeError:
+                    pass  # Qt was destroyed while the local request was pending.
+
+            self.review_pending = True
+            try:
+                threading.Thread(target=fetch, daemon=True).start()
+            except RuntimeError:
+                self.review_pending = False
+                self.apply_anki_review(None)
+
+        def finish_anki_review(self, payload):
+            from time import monotonic
+            generation, clock, started, deck = payload
+            self.review_pending = False
+            if self.closing or generation != self.review_generation or clock is not api.focus:
+                return
+            if monotonic() - started > 2 or not self.accepts_review():
+                deck = None
+            try:
+                self.apply_anki_review(deck)
+            except ValueError:
+                self.apply_anki_review(None)
 
         def read_anki(self, request_id, reply, *, forecast=False, install=False):
             if not install and api.settings.get("anki_sync") is not True:
@@ -822,6 +901,7 @@ def main():
             if self.closing:
                 return
             self.closing = True
+            self.review_timer.stop()
             self.reminder_timer.stop()
             self.restart_sync = False
             self.restore_token = None

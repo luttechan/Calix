@@ -11,7 +11,7 @@ import "./anki-review.css";
 export const ANKI_CODE="2055492159";
 type Forecast={overdue:number;today:number;pending:number;tomorrow:number;ifSkipped:number};
 const standard=[["new","새 카드"],["learning","학습 중"],["review","복습"]] as const;
-const timing=[["overdue","기한 지남"],["today","오늘 예정"],["pending","오늘 남음"],["tomorrow","내일 예정"],["ifSkipped","오늘 쉬면 내일"]] as const;
+const timing=[["overdue","기한 지남"],["today","오늘 예정"],["pending","오늘 남음"],["tomorrow","내일 예정"],["ifSkipped","오늘 미루면 내일"]] as const;
 type Counts=Record<(typeof standard)[number][0],number>;
 type Deck=Counts&{id:number;name:string;forecast?:Forecast};
 type Review={decks:Deck[];totals:Counts;forecast?:Forecast;forecastError?:string};
@@ -51,7 +51,7 @@ export function AnkiSetup({retry}:{retry?:()=>void}){
       await navigator.clipboard.writeText(ANKI_CODE);
       setCopied(true);
     }catch{
-      setError("설치 코드를 직접 복사하세요.")
+      setError("자동 복사 실패. 설치 코드를 직접 선택해 복사하세요.")
     }
   }
   const link=(page:string)=>void rpc("app.open",{page}).catch(e=>setError(e.message));
@@ -61,16 +61,16 @@ export function AnkiSetup({retry}:{retry?:()=>void}){
     </button>
     {open&&<Modal title={t("AnkiConnect 설치")} onClose={close} className="anki-install-modal">
       <div className="anki-setup-body">
-        <p>{t("Anki가 실행 중이라면 먼저 연결을 확인하세요.")}</p>
+        <p>{t("Anki 실행 후 ‘연결 확인’을 누르세요.")}</p>
         <button type="button" disabled={busy} className="primary" onClick={()=>void check()}><Link2 size={15}/>{t("연결 확인")}</button>
         <div className="anki-package">
           <strong>AnkiConnect</strong>
-          <p>{t("공식 설치 파일을 다운로드 폴더에 저장한 뒤 Anki에서 엽니다. 설치를 승인하고 Anki를 다시 실행하세요.")}</p>
+          <p>{t("설치 파일은 다운로드 폴더에 저장됩니다. Anki에서 설치를 승인한 뒤 재시작하세요.")}</p>
           <div>{!file&&<button type="button" disabled={busy} onClick={()=>void install()}><ArrowDownToLine size={15}/>{t("설치 파일 받기")}</button>}
             <button className="quiet" type="button" onClick={()=>link("ankiConnect")}>AnkiWeb<ArrowUpRight size={14}/></button>
           </div>
           {file&&<div className="anki-file" role="status"><strong>{file.file}</strong>
-            {t(file.opened?"Anki를 다시 실행한 뒤 연결을 확인하세요.":"Anki에서 도구 → 추가 기능 → 파일에서 설치를 열고 받은 파일을 선택하세요.")}</div>}
+            {t(file.opened?"Anki 재시작 후 연결을 확인하세요.":"Anki의 ‘도구 → 추가 기능 → 파일에서 설치’ 메뉴에서 다운로드한 파일을 선택하세요.")}</div>}
         </div>
         <div className="anki-code">
           <div><strong>{t("코드로 설치")}</strong><small>{t("Anki에서 도구 → 추가 기능 → 추가 기능 다운로드")}</small></div>
@@ -133,7 +133,7 @@ export function HomeAnki({open}:{open:()=>void}){
     {forecast?<button className="anki-home-data" type="button" onClick={open}>
       <span>{t("오늘 남음")}<b>{t("{0}장",[numberOf(forecast.pending)])}</b></span>
       <span>{t("기한 지남")}<b>{numberOf(forecast.overdue)}</b></span>
-      <span>{t("오늘 쉬면 내일")}<b>{numberOf(forecast.ifSkipped)}</b></span>
+      <span>{t("오늘 미루면 내일")}<b>{numberOf(forecast.ifSkipped)}</b></span>
     </button>:<button type="button" className="plan-new-widget" title={error?t(error):undefined} onClick={open}>
       <Link2 size={18}/>{t(loading?"불러오는 중":error?"Anki 연결 확인":"복습 현황")}</button>}
   </section>
@@ -164,7 +164,7 @@ export function AnkiReview({expanded=false}:{expanded?:boolean}){
         }}><Link2 size={15}/>{t("Anki 연결")}</button>}
     </div>
     {(!enabled||error)&&<div className="anki-offline">
-      <p role="status">{error?t(error):t("이 PC에서 열린 Anki 덱의 복습 일정을 확인합니다.")}</p>
+      <p role="status">{error?t(error):t("이 PC의 Anki에서 덱별 복습 일정을 불러옵니다.")}</p>
       <AnkiSetup retry={()=>void refresh()}/>
     </div>}
     {enabled&&counts&&review&&<>
@@ -183,11 +183,11 @@ export function AnkiReview({expanded=false}:{expanded?:boolean}){
         </div>)}
       </dl>
       <div className="anki-carry">
-        <span><Timer size={14}/>{t("내일 새로 돌아오는 복습 {0}장",[numberOf(forecast.tomorrow)])}</span>
+        <span><Timer size={14}/>{t("내일 추가되는 복습 카드 {0}장",[numberOf(forecast.tomorrow)])}</span>
         <span>{numberOf(forecast.pending)} + {numberOf(forecast.tomorrow)} = <b>{t("{0}장",[numberOf(forecast.ifSkipped)])}</b></span>
       </div>
-      <p className="anki-note">{t("Anki 복습일 기준 예상치입니다. 학습 중인 카드, 보류 카드와 묻힌 카드는 제외하며 일일 한도는 적용하지 않습니다.")}</p></>:
-        <p className="anki-note" role="status">{t("덱은 연결됐지만 복습 일정을 읽지 못했습니다. AnkiConnect를 최신 버전으로 업데이트하세요.")}</p>}
+      <p className="anki-note">{t("Anki의 날짜 전환 시각을 기준으로 계산합니다. 학습 중이거나 보류된 카드, 묻어 둔 카드는 제외하며 일일 한도는 적용하지 않습니다.")}</p></>:
+        <p className="anki-note" role="status">{t("복습 일정을 읽지 못했습니다. AnkiConnect를 업데이트하세요.")}</p>}
       {decks.length?<details className="anki-review-decks" open={expanded||undefined}>
         <summary>{t("덱별 현황")} <small>{t("{0}개",[numberOf(decks.length)])}</small></summary>
         <div className="anki-deck-filters">
@@ -212,7 +212,7 @@ export function AnkiReview({expanded=false}:{expanded?:boolean}){
           </table>
         </div>
         {!rows.length&&<p className="anki-note">{t("검색 결과 없음")}</p>}
-        <p className="anki-note">{t("상위 덱은 하위 덱의 카드를 포함합니다.")}</p>
+        <p className="anki-note">{t("상위 덱 집계에 하위 덱 포함")}</p>
       </details>:<p className="muted">{t("집계할 덱 없음")}</p>}
     </>}
   </section>;

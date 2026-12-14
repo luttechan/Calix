@@ -224,13 +224,13 @@ def test_box_draws_are_unique_and_include_only_eligible_items(orchard, monkeypat
     empty = home.visit(orchard, "clone", 1, 0, "open")
     assert empty["new"] is None
     assert (empty["boxes"], empty["points_earned"], home.chest_points(orchard)) == (499 - len(available), 1, 1)
-    assert len(home.CATALOG) == len(home.BY_ID) == 804
-    assert len({item["name"] for item in home.CATALOG}) == 804
+    assert len(home.CATALOG) == len(home.BY_ID) == 828
+    assert len({item["name"] for item in home.CATALOG}) == 828
     assert {item["furniture"] for item in home.ROOM_FURNITURE} == set(range(50))
     assert {item["slot"] for item in home.ROOM_FURNITURE} == set(home.DECOR_SLOTS)
     new_regions = Counter(item["target"] for item in home.ROOM_FURNITURE + home.ROOM_COLLECTIONS if item["condition"] == "region")
     assert Counter(item["target"] for item in home.CATALOG if item["condition"] == "region") == {
-        region: 25 + new_regions[region] for region in home.REGIONS
+        region: 27 + new_regions[region] for region in home.REGIONS
     }
 
 
@@ -242,9 +242,9 @@ def test_space_finds_use_destination_and_rarity_and_can_be_equipped(orchard, mon
     earth = home.visit(orchard, "clone", 20, 400, "open", growth=300_000)
     assert earth["new"]["condition"] != "space"
     for room, name, tier, draw in [
-        ("clone", "rima-caeli", "rare", 61), ("gana", "atrium-omnium", "transcendent", 99),
+        ("clone", "rima-caeli", "rare", 905), ("gana", "atrium-omnium", "transcendent", 999),
     ]:
-        monkeypatch.setattr(home, "randbelow", lambda ceiling: draw if ceiling == 100 else ceiling - 1)
+        monkeypatch.setattr(home, "randbelow", lambda ceiling: draw if ceiling == home.DRAW_SCALE else ceiling - 1)
         moved = home.visit(orchard, room, 20, 400, "space", name, growth=300_000)
         assert not any(item["id"] == f"find-{name}" for item in moved["catalog"])
         assert list(moved["eligible_rarities"]) == list(home.RARITY_CHANCES)
@@ -295,18 +295,18 @@ def test_room_equipment_is_separate_and_survives_backup(orchard, tmp_path):
 
 def test_box_picks_rarity_before_items_regardless_of_group_size(monkeypatch):
     chances = Counter()
-    for roll in range(100):
-        monkeypatch.setattr(home, "randbelow", lambda ceiling: roll if ceiling == 100 else 0)
+    for roll in range(home.DRAW_SCALE):
+        monkeypatch.setattr(home, "randbelow", lambda ceiling: roll if ceiling == home.DRAW_SCALE else 0)
         groups = {rarity: [rarity] * count for rarity, count in
                   zip(home.RARITY_CHANCES, [12, 7, 5, 1])}
         chances[home._draw_item(groups)] += 1
-    assert chances == {"common": 60, "rare": 30, "legendary": 9, "transcendent": 1}
+    assert chances == {"common": 903, "rare": 80, "legendary": 15, "transcendent": 2}
 
     chances.clear()
-    for roll in range(100):
-        monkeypatch.setattr(home, "randbelow", lambda ceiling: roll if ceiling == 100 else 0)
+    for roll in range(home.DRAW_SCALE):
+        monkeypatch.setattr(home, "randbelow", lambda ceiling: roll if ceiling == home.DRAW_SCALE else 0)
         chances[home._draw_item({"transcendent": ["star"], "legendary": ["moon"]})] += 1
-    assert chances == {None: 90, "moon": 9, "star": 1}
+    assert chances == {None: 983, "moon": 15, "star": 2}
 
     monkeypatch.setattr(home, "randbelow", lambda ceiling: ceiling - 1)
     assert home._draw_item({"common": ["lamp"], "transcendent": ["carpet"]}) == "carpet"
@@ -646,15 +646,15 @@ def test_each_available_tier_has_the_same_odds_in_single_and_bulk_draws(monkeypa
         groups = {key: [key] for i, key in enumerate(home.RARITY_CHANCES) if mask & (1 << i)}
         weights = home._drop_weights(groups)
         assert set(weights) == set(groups)
-        expected = {k: n for k, n in home.RARITY_CHANCES.items() if k in groups and k != "common"}
-        expected["common" if "common" in groups else None] = 100 - sum(expected.values())
+        expected = {k: n for k, n in home.RARITY_WEIGHTS.items() if k in groups and k != "common"}
+        expected["common" if "common" in groups else None] = home.DRAW_SCALE - sum(expected.values())
         single = Counter()
-        for roll in range(100):
-            monkeypatch.setattr(home, "randbelow", lambda n: roll if n == 100 else 0)
+        for roll in range(home.DRAW_SCALE):
+            monkeypatch.setattr(home, "randbelow", lambda n: roll if n == home.DRAW_SCALE else 0)
             single[home._draw_item(groups)] += 1
         assert single == expected
         ceiling = sum(weights.values())
-        bulk = Counter({None: 100 - ceiling})
+        bulk = Counter({None: home.DRAW_SCALE - ceiling})
         for roll in range(ceiling):
             monkeypatch.setattr(home, "randbelow", lambda n: roll if n == ceiling else 0)
             bulk[home._draw_item(groups, ceiling)] += 1
@@ -663,10 +663,9 @@ def test_each_available_tier_has_the_same_odds_in_single_and_bulk_draws(monkeypa
 
 def test_no_sprouts_left_does_not_promote_buds_to_a_guarantee(monkeypatch):
     groups = {"rare": ["flower"]}
-    assert home._drop_weights(groups) == {"rare": 30}
-    monkeypatch.setattr(home, "randbelow", lambda n: min(30, n - 1))
+    assert home._drop_weights(groups) == {"rare": 80}
+    monkeypatch.setattr(home, "randbelow", lambda n: min(80, n - 1))
     assert home._draw_item(groups) is None
-    monkeypatch.setattr(home.CHEST_RANDOM, "random", lambda: 0.99)
     assert home._unseal(3, [], groups, {}, None, None) == ([], 3, groups)
 
 

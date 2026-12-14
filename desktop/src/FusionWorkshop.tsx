@@ -9,12 +9,12 @@ const levels=["common","rare","legendary","transcendent"] as const;
 const names=["새싹","꽃봉오리","달열매","별사탕"];
 const slots={wall:"벽 장식",desk:"책상 위",floor:"바닥 가구",rug:"러그"};
 type Slot=keyof typeof slots;
-type Outcome={kind:"success"|"miss"|"break";spent:number;item?:string;patternOnly?:boolean};
+type Outcome={kind:"success"|"stay"|"downgrade"|"break";spent:number;item?:string;patternOnly?:boolean};
 export type Recipe={ids:string[];theme:string;revision:number};
 export type Fusion={
   stock:Record<string,number>; revision:number; result?:Outcome;
-  odds:{success:number;breakage:number;misses:number;cap:number}[];
-  sets:{theme:string;remaining:Slot[]}[];
+  odds:{success:number;stay:number;downgrade:number;breakage:number;misses:number;cap:number}[];
+  sets:{theme:string;tier:number;remaining:Slot[]}[];
 };
 type Props={
   data:Fusion;items:HomeItem[];pending:boolean;
@@ -25,7 +25,8 @@ type Props={
 export function FusionWorkshop({data,items,pending,onFuse,onView,onBox,onSeries,Art}:Props){
   const language=useLanguage();
   const [tier,setTier]=useState(0);
-  const [side,setSide]=useState(0);
+  const firstOpen=(index:number)=>Math.max(0,data.sets.filter(s=>s.tier===index).findIndex(s=>s.remaining.length>0));
+  const [side,setSide]=useState(()=>firstOpen(0));
   const [keys,setKeys]=useState<string[]>([]);
   const [search,setSearch]=useState("");
   const [cursor,setCursor]=useState(0);
@@ -38,28 +39,32 @@ export function FusionWorkshop({data,items,pending,onFuse,onView,onBox,onSeries,
   const lock=useRef(false);
   const heading=useRef<HTMLDivElement>(null);
   const byId=new Map(items.map(i=>[i.id,i]));
-  const name=(item:HomeItem)=>item.condition==="craft"?t(item.name):language==="ko"?item.name:item.en;
+  const name=(item:HomeItem)=>item.condition==="craft"||item.id.startsWith("gear-")?t(item.name):language==="ko"?item.name:item.en;
   const totals=levels.map(l=>items.reduce((n,i)=>n+(i.rarity===l?(data.stock[i.id]??0):0),0));
   const choices=items.filter(i=>i.rarity===levels[tier]&&data.stock[i.id]>0);
   const term=search.normalize("NFKC").trim().toLocaleLowerCase();
   const visible=choices.filter(i=>!term||[name(i),i.name,i.en].some(s=>s.normalize("NFKC").toLocaleLowerCase().includes(term)));
   const pages=Math.max(1,Math.ceil(visible.length/8)),page=Math.min(cursor,pages-1);
   const picks=keys.map(k=>byId.get(k)).filter((i):i is HomeItem=>!!i);
-  const family=data.sets[tier*2+side],rule=data.odds[tier];
+  const batch=data.sets.filter(s=>s.tier===tier);
+  const family=batch[side],rule=data.odds[tier];
   const copy=family.remaining.length===0;
   const complete=copy&&tier===2;
   const slot=picks[0]?.slot as Slot;
   const target=Object.hasOwn(slots,slot)&&(family.remaining.includes(slot)||copy)?t(slots[slot]):t("무작위");
   const ready=!pending&&!working&&!complete&&keys.length===3&&picks.length===3&&keys.every(k=>consumed(keys,k)<=data.stock[k]);
   const prize=result?.item?byId.get(result.item):undefined;
-  const odds=[rule.success,100-rule.success-rule.breakage,rule.breakage];
-  const batch=data.sets.slice(tier*2,tier*2+2);
+  const odds=[rule.success,rule.stay,rule.downgrade,rule.breakage];
+  const costs=rule.success===100?t("도안 3장 소모"):t(tier===0
+    ?"등급을 유지하면 첫 도안만 소모합니다. 파괴되면 3장 모두 사라집니다."
+    :"등급을 유지하면 첫 도안만 소모합니다. 강등되면 3장이 하위 등급 도안 1장으로 바뀝니다. 파괴되면 3장 모두 사라집니다.");
+  const canFill=visible.some(i=>data.stock[i.id]>consumed(keys,i.id));
   const busy=working||pending;
   function reset(){
     setKeys([]);setConfirm(undefined);setResult(undefined);setCursor(0);setSearch("");
   }
   function chooseTier(i:number){
-    reset();setTier(i);setSide(data.sets[i*2].remaining.length?0:1);
+    reset();setTier(i);setSide(firstOpen(i));
   }
   async function submit(){
     if(lock.current||!ready||confirm!==data.revision)return;
@@ -108,27 +113,30 @@ export function FusionWorkshop({data,items,pending,onFuse,onView,onBox,onSeries,
         })}
       </div>
       <strong>{working?t("합성 중"):complete?t("세트 완성"):keys.length?
-        copy?t("{0} 도안 획득",[target]):target===t("무작위")?t("무작위 제작"):t("{0} 우선 제작",[target]):t("같은 등급의 도안 3장을 선택하세요.")}</strong></>:
+        copy?t("{0} 도안 획득",[target]):target===t("무작위")?t("무작위 제작"):t("{0} 우선 제작",[target]):t("같은 등급의 도안 3장 선택")}</strong></>:
       <div className="fusion-reveal" role="status">
         <div className="fusion-burst" aria-hidden="true">{Array.from({length:16},(_,i)=><i key={i} style={{"--a":i*22.5+"deg","--r":i%2?54:78} as CSSProperties}/>)}</div>
         {prize?<span><Art item={prize}/></span>:result.kind==="break"?<div className="fusion-cracks"><i/><i/><i/></div>:<Undo2 size={40}/>}
-        <b>{prize?name(prize):t(result.kind==="break"?"도안 파괴":"합성 실패")}</b>
-        <small>{prize?t(result.patternOnly?"{0} 도안 +1":"{0} 승급 성공",[t(names[tier+1])]):t(result.spent===3?"도안 3장 소멸":"두 번째와 세 번째 도안을 돌려받았습니다.")}</small>
+        <b>{prize?name(prize):t(result.kind==="break"?"도안 파괴":"등급 유지")}</b>
+        <small>{result.kind==="downgrade"?t("강등 / {0} 도안 +1",[t(names[tier-1])])
+          :result.kind==="success"?t(result.patternOnly?"{0} 도안 +1":"{0} 승급 성공",[t(names[tier+1])])
+          :t(result.kind==="break"?"도안 3장 소멸":"첫 도안 소모 / 나머지 2장 유지")}</small>
       </div>}
     </div>
-    <div className="fusion-progress">
+    {!complete&&<><div className="fusion-progress">
       <strong>{result&&<small>{t("다음 승급 확률")}</small>}{t(names[tier])}<ArrowRight size={14}/>{t(names[tier+1])}</strong>
       <small>{rule.success===100?t("이번 합성은 확정 승급"):t("{0}회 안에 확정 승급",[rule.cap-rule.misses])}</small>
     </div>
     <div className="fusion-meter" aria-hidden="true">{odds.map((n,i)=><i key={i} style={{width:n+"%"}}/>)}</div>
-    <div className="fusion-chances">{["승급","실패","파괴"].map((s,i)=><small key={s}><i/>{t(s)} <b>{odds[i]}%</b></small>)}</div>
+    <div className="fusion-chances">{["승급","유지","강등","파괴"].map((s,i)=><small key={s}><i/>{t(s)} <b>{odds[i]}%</b></small>)}</div></>}
     {result?<div className="fusion-actions">
       {prize&&<button type="button" onClick={()=>onView(prize)}>{t("도감에서 보기")}</button>}
+      {ready&&<button type="button" onClick={()=>{setResult(undefined);centerStage()}}>{t("같은 조합")}</button>}
       <button type="button" className="primary" onClick={()=>reset()}>{t("계속")}</button>
     </div>:confirm!==undefined?<div className="fusion-review">
-      <strong>{t(complete?"세트 완성":copy?"완성한 세트에서는 상위 도안만 나옵니다.":"도안 3장을 합성할까요?")}</strong>
-      <p>{t("승급과 파괴는 3장, 실패는 첫 도안만 소모합니다.")}</p>
-      <small><LockKeyhole size={13}/>{t("원본과 방 배치는 유지됩니다.")}</small>
+      <strong>{t(complete?"세트 완성":copy?"세트를 완성한 경우 상위 등급 도안만 나옵니다.":"도안 3장을 합성할까요?")}</strong>
+      <p>{costs}</p>
+      <small><LockKeyhole size={13}/>{t("소장품과 방 배치는 유지됩니다.")}</small>
       {confirm!==data.revision&&!working&&<p role="alert">{t("도안 수량이 바뀌었습니다. 다시 선택하세요.")}</p>}
       <div className="fusion-actions">
         <button type="button" onClick={()=>setConfirm(undefined)} disabled={busy}>{t("취소")}</button>
@@ -142,8 +150,8 @@ export function FusionWorkshop({data,items,pending,onFuse,onView,onBox,onSeries,
         <label><Search size={14}/><input type="search" aria-label={t("도안 검색")} placeholder={t("도안 검색")}
           value={search} onChange={e=>{setCursor(0);setSearch(e.target.value)}}/></label>
         {keys.length>0&&<button type="button" title={t("선택 해제")} aria-label={t("선택 해제")} disabled={busy} onClick={()=>setKeys([])}><X size={15}/></button>}
-        <button type="button" disabled={busy||keys.length===3||totals[tier]<3}
-          onClick={()=>setKeys(fillPatterns(choices,data.stock,keys))}><Layers size={14}/>{t("자동 선택")}</button>
+        <button type="button" disabled={busy||keys.length===3||totals[tier]<3||!canFill}
+          onClick={()=>setKeys(fillPatterns(visible,data.stock,keys))}><Layers size={14}/>{t("자동 선택")}</button>
       </div>
       <div className="fusion-stock">
         {visible.slice(page*8,page*8+8).map(item=>{
@@ -167,11 +175,12 @@ export function FusionWorkshop({data,items,pending,onFuse,onView,onBox,onSeries,
     </div></>}
     <details className="fusion-help" open={totals[tier]<3&&!result||undefined}>
       <summary>{t("도안과 합성 규칙")}</summary>
-      <p>{t("달빛 상자를 열면 도안도 받습니다. 기존 소장품은 달열매 등급까지 한 장씩 지급됩니다.")}</p>
-      <p>{t("첫 도안과 같은 위치의 미보유 가구를 우선 제작합니다. 없으면 세트 안에서 무작위로 정합니다.")}</p>
-      <p>{t("승급과 파괴는 3장, 실패는 첫 도안만 소모합니다.")} {t("원본과 방 배치는 유지됩니다.")}</p>
-      <p>{t("승급하지 못할 때마다 같은 등급의 다음 승급 확률이 10%p 오릅니다.")}</p>
-      <p>{t("완성한 세트에서는 상위 도안만 나옵니다.")} {t("별사탕 세트를 완성하면 해당 합성이 종료됩니다.")}</p>
+      <p>{t("달빛 상자에서 도안도 나옵니다. 기존 소장품은 달열매 등급까지 도안을 한 장씩 받습니다.")}</p>
+      <p>{t("첫 도안과 배치 위치가 같은 미보유 가구를 먼저 제작합니다. 해당 가구가 없으면 같은 세트에서 무작위로 선택합니다.")}</p>
+      <p>{t("승급 시 3장 소모, 유지 시 첫 도안만 소모")}</p>
+      <p>{t("강등 시 하위 도안 1장 획득, 파괴 시 3장 소멸")}</p>
+      <p>{t("소장품과 방 배치는 유지됩니다.")} {t("확정 승급까지의 합성 횟수는 재료 등급별로 집계합니다.")}</p>
+      <p>{t("세트를 완성한 경우 상위 등급 도안만 나옵니다.")} {t("별사탕 세트를 완성하면 해당 세트의 합성은 종료됩니다.")}</p>
     </details>
   </section>
 }

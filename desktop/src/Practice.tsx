@@ -247,7 +247,7 @@ export default function Practice({
     (paper.code !== "custom" || edited ? problem : "") ||
     timer.error ||
     timer.notice ||
-    (missing ? "교시 설정에서 누락된 종료음을 다시 선택하세요." : "");
+    (missing ? "교시 설정에서 빠진 종료음을 다시 선택하세요." : "");
   const first = clock.phases.find((p) => p.kind === "exam");
   const sample = clockText(first ? first.end - first.start : 0);
   const editAttempt = (item?: Attempt) => {
@@ -506,9 +506,9 @@ export default function Practice({
         />
       )}
       {sheet === "reset" && pending && (
-        <Modal title={t("시간표를 바꿀까요?")} className="exam-dialog exam-small" onClose={clear}>
+        <Modal title={t("시험 시간표를 교체할까요?")} className="exam-dialog exam-small" onClose={clear}>
           <div className="exam-body">
-            <p>{t("저장하지 않은 시간표 변경 사항이 사라집니다.")}</p>
+            <p>{t("저장하지 않은 시간표 수정 내용이 사라집니다.")}</p>
           </div>
           <div className="exam-foot">
             <button type="button" onClick={clear}>

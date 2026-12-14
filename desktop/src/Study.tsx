@@ -67,7 +67,7 @@ const watch = (f: () => void) => {
   };
 };
 const publish = (s: FocusState, resync = false) => {
-  if (current?.running && (!s.running || current.phase !== s.phase || current.round !== s.round)) {
+  if (current?.running && (!s.running || current.phase !== s.phase || current.round !== s.round || current.session_id !== s.session_id)) {
     invalidateMenuReads("focus.totals", "focus.achievements");
   }
   if (resync || !sameRunningFocus(clockSample, s)) {
@@ -87,7 +87,7 @@ async function read(resync = false) {
   if (id === request) publish(s, resync);
 }
 async function command(action: string, extra: Record<string, unknown> = {}) {
-  if (commandPending) throw new Error(t("처리 중인 작업이 많습니다. 잠시 후 다시 시도하세요."));
+  if (commandPending) throw new Error(t("처리할 요청이 많습니다. 잠시 후 다시 시도하세요."));
   commandPending = true;
   ++request;
   try {
@@ -222,14 +222,14 @@ const stageEmoji = ["🍅", "🍌", "🥭", "🥝", "🍍", "🍲", "🍡", "⛰
   "🌟", "🍯", "🧪", "🌳", "💧", "🔮", "🌌", "☀️", "♾️", "🏆"] as const;
 const CALIX_TIER = 19;
 const earlyStageDescriptions = [
-  "별빛 과수원에서 가장 먼저 만나는 친구예요.",
-  "노란 껍질이 초승달처럼 휘어 있어요.",
-  "오렌지빛 속살에 달콤한 향이 나요.",
-  "갈색 껍질 안에 초록빛 과육과 작은 씨가 있어요.",
-  "뾰족한 잎 아래 새콤달콤한 과육이 숨어 있어요.",
-  "따끈한 국물에 얼얼한 향신료가 어우러져요.",
-  "여러 과일이 반짝이는 설탕 옷을 입었어요.",
-  "별빛 과수원에서 소요산 너머로 가는 길을 열어요.",
+  "별빛 과수원의 첫 열매",
+  "초승달처럼 휜 노란 껍질",
+  "달콤한 향이 나는 주황빛 과육",
+  "초록빛 과육 속에 촘촘히 박힌 검은 씨",
+  "뾰족한 잎과 새콤달콤한 노란 과육",
+  "향신료가 듬뿍 든 얼얼한 국물",
+  "바삭한 설탕옷을 입힌 과일 꼬치",
+  "소요산 너머로 이어지는 길목",
 ] as const;
 
 function tooltipVerticalBounds(anchor: HTMLElement) {
@@ -498,7 +498,7 @@ export function ProfileOrchardFruit() {
   const { ratio, remaining } = stageProgress(reward);
   const needed = new Intl.NumberFormat(locale(), { maximumFractionDigits: 2 }).format(remaining);
   const caption = reward?.next === null ? t("최종 단계")
-    : remaining > 0 ? t("성장 {0} 남음", [needed]) : t("먹이를 주면 레벨업");
+    : remaining > 0 ? t("{0}점 남음", [needed]) : t("먹이를 주면 레벨업");
   return <div className="my-page-fruit" role="group" aria-label={t("성장 단계")}>
     <div className="my-page-fruit-art" aria-hidden="true">
       <span className="focus-pixel-idle">
@@ -782,19 +782,19 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
   const growthPercent = new Intl.NumberFormat(locale(), { style: "percent", maximumFractionDigits: 1 });
   const progress = reward && <div className="focus-level">
     <div className="focus-level-readout">
-      <strong>{nextName ? t("다음 레벨, {0}", [t(nextName)]) : t("최종 단계")}</strong>
-      {nextName && <span aria-live="polite">{remaining === 0 ? t("먹이를 주면 레벨업") : t("성장 {0} 남음", [growthFormat.format(remaining)])}</span>}
+      <strong>{nextName ? t("다음 단계 {0}", [t(nextName)]) : t("최종 단계")}</strong>
+      {nextName && <span aria-live="polite">{remaining === 0 ? t("먹이를 주면 레벨업") : t("{0}점 남음", [growthFormat.format(remaining)])}</span>}
     </div>
     <OrchardProgress label={t("성장 단계")} value={levelProgress}
       rows={[[t("현재 단계 성장률"), growthPercent.format(levelProgress)],
-        [t("총 누적 성장률"), reward.growthMax ? growthPercent.format(Math.min(1, reward.growth / reward.growthMax)) : "—"],
+        [t("누적 성장률"), reward.growthMax ? growthPercent.format(Math.min(1, reward.growth / reward.growthMax)) : "—"],
         [t("누적 성장 점수"), growthFormat.format(reward.growth)]]} />
     <div className="focus-level-readout">
-      <span>{required === null ? t("성장 점수") + " " + growthFormat.format(reward.growth) : t("단계 성장 {0} / {1}", [growthFormat.format(earned), growthFormat.format(required)])}</span>
+      <span>{required === null ? t("성장 점수") + " " + growthFormat.format(reward.growth) : t("성장 점수 {0} / {1}", [growthFormat.format(earned), growthFormat.format(required)])}</span>
     </div>
     {Boolean(reward.roomGrowthPercent || reward.practice?.today) && <div className="focus-level-readout">
-      {Boolean(reward.roomGrowthPercent) && <small>{t("소꿉집 성장 +{0}%", [reward.roomGrowthPercent ?? 0])}</small>}
-      {Boolean(reward.practice?.today) && <small>{t("오늘 학습 성장 +{0}", [reward.practice?.today ?? 0])}</small>}
+      {Boolean(reward.roomGrowthPercent) && <small>{t("소꿉집 보너스 +{0}%", [reward.roomGrowthPercent ?? 0])}</small>}
+      {Boolean(reward.practice?.today) && <small>{t("오늘 학습 보너스 +{0}", [reward.practice?.today ?? 0])}</small>}
     </div>}
   </div>;
 
@@ -836,7 +836,7 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
   const actions = reward && <div className="focus-pet-care">
     <div className="focus-pet-wallet">
       <span><Coins size={17} aria-hidden="true" />{t("{0} P", [growthFormat.format(reward.balance - reward.free)])}</span>
-      {reward.free > 0 && <span>{t("오늘 무료 {0} P", [reward.free])}</span>}
+      {reward.free > 0 && <span>{t("오늘 무료 먹이 {0}P", [reward.free])}</span>}
     </div>
     <div className="orchard-food-picker" role="group" aria-label={t("먹이")}>
       <div className="orchard-food-caption"><span>{t("먹이")}</span>{canFeed && <strong>{t(food.label)}</strong>}</div>
@@ -845,7 +845,7 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
           aria-pressed={food === option} disabled={busy} onClick={() => setFood(option)}>
           <span className="orchard-emoji" aria-hidden="true">{option.emoji}</span>
         </button>)}
-      </div> : <p className="orchard-food-empty" role="status">{t("먹이 포인트 없음")}</p>}
+      </div> : <p className="orchard-food-empty" role="status">{t("먹이에 쓸 포인트가 없습니다.")}</p>}
     </div>
     <div className="orchard-care-grid">
       <div className="orchard-care-tile" data-action="feed" data-empty={!canFeed}>
@@ -1282,9 +1282,12 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
     document.addEventListener("visibilitychange", refreshClock);
     const off = subscribe((e) => {
       if (e.event === "data-changed") void read().catch(() => {});
-      if ((e.event === "focus-paused" || e.event === "focus-resumed") && e.state) publish(e.state as FocusState, true);
+      if ((e.event === "focus-paused" || e.event === "focus-resumed") && e.state) {
+        ++request;
+        publish(e.state as FocusState, true);
+      }
       if (e.event === "focus-rest-alert" && typeof e.minutes === "number") {
-        const message = t("휴식한 지 {0}분 지났어요.", [e.minutes]);
+        const message = t("휴식 {0}분 경과", [e.minutes]);
         if (isTauri()) {
           setRestAlert(message);
           clearTimeout(clearRestAlert.current);
@@ -1357,7 +1360,7 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
   const showAlarm = alarm !== undefined && state?.running && state.mode === "pomodoro" && state.phase === "focus" && !state.finished;
   const { tier: currentTier, grape: currentGrape } = equippedPet(reward);
   const alertNotice = showAlarm && !isTauri() ? <aside className="focus-countdown-notice"
-    aria-live="polite" aria-label={t("집중 종료까지 {0} 남았습니다.", [alarmLabel(alarm)])}>
+    aria-live="polite" aria-label={t("집중 종료까지 {0} 남음", [alarmLabel(alarm)])}>
     <StudyPixelSprite tier={currentTier} grape={currentGrape} />
     <output>{timerText(seconds, true)}</output>
   </aside> : null;
@@ -1398,7 +1401,7 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
       notice: showAlarm,
       alertOnly: !widgetVisible,
       countUp: sample.mode === "free",
-      studyLabel: sample.preset === "task" ? "task" : sample.mode === "free" ? "personal" : "pomodoro",
+      studyLabel: sample.anki ? "anki" : sample.preset === "task" ? "task" : sample.mode === "free" ? "personal" : "pomodoro",
       napping: Boolean(sample.napping),
       napSeconds: napSeconds(sample, since),
       napTickAt: sample.napping ? Date.now() + Math.ceil(1000 - ((sample.nap_elapsed_ms ?? 0) + since) % 1000) : null,
@@ -1444,8 +1447,8 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
         <>
           <div className="focus-brand">
             <img src="/assets/icons/calix.svg" alt="Calix" />
-            <span>
-              {state.napping ? t("휴식 중") : state.phase === "break"
+            <span className={state.anki ? "anki-dock-label" : undefined} title={state.anki ? state.activity : undefined}>
+              {state.anki ? state.activity : state.napping ? t("휴식 중") : state.phase === "break"
                 ? t("휴식")
                 : state.mode === "free"
                   ? t(state.preset === "task" ? "과제" : "개인 학습")
@@ -1517,9 +1520,26 @@ function HistoryError({ retry }: { retry: () => void }) {
   </div>;
 }
 
-type HistoryPage = { pages: number; page: number; count: number; totalSeconds: number; rows: History[] };
+function HistoryTitle({ title }: { title: string }) {
+  const prefix = "Anki / ";
+  const deck = title.startsWith(prefix) ? title.slice(prefix.length).trim() : "";
+  if (!deck) return <span>{title || t("집중")}</span>;
+  return <span className="anki-record-title">
+    <span className="anki-record-badge">Anki</span>{" "}
+    <bdi dir="auto">{deck}</bdi>
+  </span>;
+}
 
-export function FocusHistoryList({ hideTitle = false }: { hideTitle?: boolean }) {
+type HistoryWeek = { start: string; seconds: number };
+type HistoryPage = {
+  pages: number; page: number; count: number; totalSeconds: number; rows: History[];
+  currentWeek?: HistoryWeek;
+};
+
+export function FocusHistoryList({ hideTitle = false, onWeek }: {
+  hideTitle?: boolean;
+  onWeek?: (week?: HistoryWeek) => void;
+}) {
   useLanguage();
   const state = useFocus();
   const [page, setPage] = useState(1);
@@ -1543,22 +1563,29 @@ export function FocusHistoryList({ hideTitle = false }: { hideTitle?: boolean })
     const load = () => {
       const id = ++sequence;
       setFailed(false);
-      void rpc<HistoryPage>("focus.history.page", { page, query })
+      void rpc<HistoryPage>("focus.history.page", { page, query, includeWeek: !!onWeek })
         .then(value => {
           if (sequence !== id) return;
           setResult({ ...value, query });
+          onWeek?.(value.currentWeek);
           if (page !== value.page) setPage(value.page);
-        }).catch(() => { if (sequence === id) setFailed(true); });
+        }).catch(() => {
+          if (sequence !== id) return;
+          setFailed(true);
+          onWeek?.();
+        });
     };
     load();
     const interval = state?.running ? setInterval(load, 30_000) : undefined;
     window.addEventListener("calix:focus-rewards-changed", load);
+    window.addEventListener("focus", load);
     return () => {
       ++sequence;
       clearInterval(interval);
       window.removeEventListener("calix:focus-rewards-changed", load);
+      window.removeEventListener("focus", load);
     };
-  }, [page, query, retry, state?.running, state?.phase, state?.round]);
+  }, [page, query, retry, state?.running, state?.phase, state?.round, state?.session_id, onWeek]);
   const pages = result?.pages ?? 1;
   const clear = () => { setFilter(""); field.current?.focus(); };
   const pager = <PagePicker label={t("학습 기록 페이지")} page={page} pages={pages}
@@ -1568,7 +1595,7 @@ export function FocusHistoryList({ hideTitle = false }: { hideTitle?: boolean })
       {!hideTitle && <h2>{t("학습 기록")}</h2>}
       <div className="record-filter">
         <Search size={15} aria-hidden="true" />
-        <input ref={field} type="search" aria-label={t("학습 기록 검색")} placeholder={t("과목, 과제, 날짜 검색")}
+        <input ref={field} type="search" aria-label={t("학습 기록 검색")} placeholder={t("과목, 과제, 덱 이름, 날짜 검색")}
           maxLength={160} value={filter} onChange={event => setFilter(event.target.value)}
           onKeyDown={event => {
             if (event.key === "Escape" && filter && !event.nativeEvent.isComposing) {
@@ -1590,7 +1617,7 @@ export function FocusHistoryList({ hideTitle = false }: { hideTitle?: boolean })
       : <ol className="focus-record-page">
         {visible.rows.map(row => <li key={row.day + ":" + row.title}>
           <time dateTime={row.day}>{formatDate.format(new Date(row.day + "T00:00:00Z"))}</time>
-          <span>{row.title || t("집중")}</span><strong>{goalTime(row.seconds)}</strong>
+          <HistoryTitle title={row.title} /><strong>{goalTime(row.seconds)}</strong>
         </li>)}
       </ol>}
     {visible && !failed && pages > 1 && visible.rows.length > 8 && <div className="record-footer">
@@ -1796,7 +1823,7 @@ export function OrchardPage({ onOpenMap }: { onOpenMap: () => void }) {
       window.removeEventListener("focus", refresh);
       window.removeEventListener("calix:focus-rewards-changed", refreshProgress);
     };
-  }, [state?.running, state?.round, state?.phase, notify]);
+  }, [state?.running, state?.round, state?.phase, state?.session_id, notify]);
 
 
 
@@ -2009,6 +2036,7 @@ export function StudyPage({ view, entry, onInsights }: {
   const [target, setTarget] = useState(draft?.target ?? "");
   const totalsRequest = useRef(0);
   const [weekRetry, setWeekRetry] = useState(0);
+  const [recordWeek, setRecordWeek] = useState<HistoryWeek>();
   const [history, setHistory] = useState<{ week: string; rows: History[]; failed?: boolean }>();
   const [achievements, setAchievements] = useState<Achievements>();
 
@@ -2084,13 +2112,13 @@ export function StudyPage({ view, entry, onInsights }: {
     if (editingActivity && state) view.current = { preset, work, short, long, subject, category, activity, target };
   }, [view, editingActivity, !!state, preset, work, short, long, subject, category, activity, target]);
   useLayoutEffect(() => {
-    if (state && (!editingActivity || !draft)) {
+    if (state && !state.anki && (!editingActivity || !draft)) {
       setPreset(state.preset ?? (state.mode === "pomodoro" ? "pomodoro" : "personal"));
       setWork(state.work);
       setShort(state.short);
       setLong(state.long);
     }
-  }, [state?.mode, state?.preset, state?.work, state?.short, state?.long, editingActivity, draft]);
+  }, [state?.mode, state?.preset, state?.work, state?.short, state?.long, editingActivity, draft, state?.anki]);
   const openedEntry = useRef<StudyEntry | undefined>(undefined);
   useLayoutEffect(() => {
     if (!entry || openedEntry.current === entry) return;
@@ -2103,7 +2131,7 @@ export function StudyPage({ view, entry, onInsights }: {
     }
     if ("block" in entry) {
       if (!canChooseFocusActivity()) {
-        notify(t("진행 중인 학습을 마친 뒤 계획을 선택하세요."));
+        notify(t("현재 학습을 마친 뒤 계획을 선택하세요."));
         return;
       }
       const item = entry.block;
@@ -2150,7 +2178,7 @@ export function StudyPage({ view, entry, onInsights }: {
       window.removeEventListener("calix:focus-rewards-changed", refresh);
       window.removeEventListener("focus", refresh);
     };
-  }, [state?.running, state?.phase, state?.round]);
+  }, [state?.running, state?.phase, state?.round, state?.session_id]);
   useEffect(() => {
     if (!state?.running || state.phase !== "focus" || untilGoal <= 0 || untilGoal > 30) return;
     let alive = true;
@@ -2201,7 +2229,9 @@ export function StudyPage({ view, entry, onInsights }: {
   });
   const metrics = weeklyMetrics(data.events, weekStart, weekEnd);
   const studyDays = weekDays.filter(row => row.seconds >= 600).length;
-  const weekSeconds = weekDays.reduce((sum, row) => sum + row.seconds, 0);
+  const weekSeconds = offset === 0 && recordWeek?.start === weekStart
+    ? recordWeek.seconds
+    : weekDays.reduce((sum, row) => sum + row.seconds, 0);
   const dateFormatter = new Intl.DateTimeFormat(locale(), { timeZone: "UTC", month: "short", day: "numeric", weekday: "short" });
   const formatDay = (day: string) => dateFormatter.format(new Date(day + "T00:00:00Z"));
   const weekdayFormatter = new Intl.DateTimeFormat(locale(), { timeZone: "UTC", weekday: "short" });
@@ -2253,7 +2283,7 @@ export function StudyPage({ view, entry, onInsights }: {
       <ChevronLeft size={17} aria-hidden="true" />
     </button>
     <span className="week-range">
-      {formatDay(weekStart)} ~ {formatDay(weekEnd)}
+      <span>{formatDay(weekStart)}</span> ~ <span>{formatDay(weekEnd)}</span>
     </span>
     <button className="icon-button focus-tooltip" type="button"
       onClick={() => setOffset(value => Math.min(0, value + 1))}
@@ -2322,13 +2352,15 @@ export function StudyPage({ view, entry, onInsights }: {
             </div>
           </header>
           <fieldset className="study-session-fields" disabled={starting}>
-            <div className="segmented focus-mode study-presets" role="group" aria-label={t("학습 모드")}>
+            {state?.anki ? <div className="anki-study-label" title={state.activity}>
+              {state.activity}
+            </div> : <div className="segmented focus-mode study-presets" role="group" aria-label={t("학습 모드")}>
               {studyPresets.map(({ id, label, icon: Icon }) => <button type="button" key={id}
                 aria-pressed={preset === id} className={preset === id ? "selected" : undefined}
                 disabled={!editingActivity && preset !== id} onClick={() => setPreset(id)}>
                 <Icon size={15} aria-hidden="true" />{t(label)}
               </button>)}
-            </div>
+            </div>}
             <div className="focus-readouts"><FocusReadout state={state} editing={editingActivity} mode={mode} work={work} /><NapReadout /></div>
             {state?.mode === "pomodoro" && !state.napping && !editingActivity && (
               <p className="study-phase">{t(state.phase === "focus" ? "집중" : state.round % 4 === 0 ? "긴 휴식" : "짧은 휴식")}
@@ -2375,7 +2407,7 @@ export function StudyPage({ view, entry, onInsights }: {
                   onChange={event => setActivity(event.target.value)} aria-label={t("학습 항목 이름")} placeholder={t("학습 항목 이름")} />}
               </div>}
             </div>}
-            {!editingActivity && state?.activity && <p className="focus-current-activity">{state.activity}</p>}
+            {!editingActivity && !state?.anki && state?.activity && <p className="focus-current-activity">{state.activity}</p>}
             <div className="study-timer-buttons">
               {editingActivity && <button type="button" className="primary" disabled={!state || !canStart || starting}
                 onClick={() => void startFocus()}>
@@ -2430,7 +2462,9 @@ export function StudyPage({ view, entry, onInsights }: {
             <ol className="focus-weekly-days">
               {weekDays.map(({ day, seconds }) => <li key={day} data-today={day === dateKey()} data-complete={seconds >= 600}>
                 <time dateTime={day} title={formatDay(day)}>{weekdayFormatter.format(new Date(day + "T00:00:00Z"))}</time>
-                <span title={seconds > 0 ? goalTime(seconds) : undefined}>{seconds > 0 ? goalTime(seconds) : "—"}</span>
+                <span title={seconds > 0 ? goalTime(seconds) : undefined} aria-label={seconds > 0 ? goalTime(seconds) : undefined}>
+                  {seconds > 0 ? timerText(seconds, true) : "—"}
+                </span>
                 {seconds >= 600 && <Check size={15} aria-label={t("달성")} />}
               </li>)}
             </ol>
@@ -2447,7 +2481,7 @@ export function StudyPage({ view, entry, onInsights }: {
         </aside>
       </div>
       {recordsOpen && <div className="study-records">
-        <section className="glass focus-history focus-week-history"><FocusHistoryList /></section>
+        <section className="glass focus-history focus-week-history"><FocusHistoryList onWeek={setRecordWeek} /></section>
 
         <section className="study-metrics-section">
           <header className="study-metrics-heading">{weekNavigation}

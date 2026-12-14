@@ -1,4 +1,4 @@
-# Calix Aurora 1.9.8
+# Calix Aurora 1.9.9
 
 React + TypeScript / Tauri. Python 엔진은 표준 입출력으로 연결합니다.
 
@@ -44,3 +44,7 @@ Growth scenes use Noto Serif KR and Allura. [Noto Serif KR OFL](../asset/style/g
 배포용 웹 빌드는 `pnpm exec vite build --configLoader runner --mode orchard-slim` 다음에 `python tools/pack_orchard.py`를 실행합니다. `CALIX_FFMPEG`에 libwebp 인코더를 포함한 FFmpeg 실행 파일 경로를 지정하면 큰 배경을 원본 해상도의 WebP로 묶습니다. 지정하지 않으면 원본 PNG를 사용합니다.
 
 Full Pack과 Light Pack에는 동일한 웹 빌드와 `orchard-pack.json`을 사용합니다. Full Pack은 `CALIX_ORCHARD_FULL=1`로 준비한 `calix-orchard.zip`을 포함합니다. 배포 전에 전체 설치기가 기존 업데이트 한도인 220 MiB를 넘지 않는지 확인합니다.
+
+## 동기화
+
+[Calix Account와 CalixCloud](../docs/CALIX_CLOUD.md)

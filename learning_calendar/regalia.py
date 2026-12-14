@@ -50,6 +50,8 @@ def progress(clock):
         "memories": sorted({key for page in drawer.values() for key in page["earned"]}),
         "bond": sum(points >= step for step in assistant_bond.RANKS) if points else 0,
         "collection": len(owned), "collectionSize": len(home.BY_ID),
+        "originalCollection": (len(home.ORIGINAL_COLLECTION)
+                               if home.ORIGINAL_COLLECTION.issubset(record["owned"]) else 0),
         "finds": len({item["target"] for item in owned if item["condition"] == "space"}),
         "craft": sum(item["condition"] == "craft" for item in owned),
         "furniture": sum(item["slot"] in home.DECOR_SLOTS for item in owned),

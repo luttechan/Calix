@@ -313,7 +313,7 @@ export function DiaryPage({ active = true }: { active?: boolean }) {
                 <strong>{entry.title}</strong>
               </button>
             ))}
-            {!entries.length && <p className="empty">{t("아직 기록이 없습니다.")}</p>}
+            {!entries.length && <p className="empty">{t("작성한 일기 없음")}</p>}
           </aside>
           <div className="journal-paper">
             <div className="journal-meta">
@@ -390,7 +390,7 @@ export function DiaryPage({ active = true }: { active?: boolean }) {
         </section>
       )}
       {remove && (
-        <Modal title={t("정말 삭제하시겠습니까?")} onClose={() => setRemove(false)}>
+        <Modal title={t("선택한 항목을 삭제할까요?")} onClose={() => setRemove(false)}>
           <p className="muted">{title}</p>
           <div className="dialog-actions">
             <span />

@@ -180,7 +180,7 @@ impl Drop for Workspace {
 }
 
 fn invalid_payload() -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, "설치 파일이 손상되었습니다. 설치기를 다시 다운로드하세요.")
+    io::Error::new(io::ErrorKind::InvalidData, "설치 파일이 손상됐습니다. 설치 파일을 다시 받으세요.")
 }
 
 fn phase(path: &Path) -> Option<&'static str> {
@@ -218,7 +218,7 @@ fn watch_package(mut installer: process::Child, status_path: &Path, report: impl
     loop {
         if let Some(status) = installer.try_wait()? {
             if status.success() && phase(status_path) != Some("complete") {
-                return Err(io::Error::other("작업이 완료되기 전에 종료되었습니다."));
+                return Err(io::Error::other("작업이 끝나기 전에 종료됐습니다."));
             }
             return Ok(status);
         }
@@ -245,7 +245,7 @@ fn run_removal(report: impl Fn(&str)) -> io::Result<ExitStatus> {
     for name in ["calix-desktop.exe", "calix-engine.exe"] {
         let binary = root.join(name);
         if binary.exists() && OpenOptions::new().write(true).open(binary).is_err() {
-            return Err(io::Error::other("실행 중인 Calix를 닫고 다시 시도하세요."));
+            return Err(io::Error::other("Calix를 종료한 뒤 다시 시도하세요."));
         }
     }
     let workspace = Workspace::new()?;
@@ -260,7 +260,7 @@ fn run_removal(report: impl Fn(&str)) -> io::Result<ExitStatus> {
     if status.success() && ["calix-desktop.exe", "calix-engine.exe", "uninstall.exe"]
         .iter().any(|name| root.join(name).exists())
     {
-        return Err(io::Error::other("제거하지 못한 파일이 있습니다. 실행 중인 Calix를 닫고 다시 시도하세요."));
+        return Err(io::Error::other("일부 파일을 제거하지 못했습니다. Calix를 종료한 뒤 다시 시도하세요."));
     }
     Ok(status)
 }
@@ -305,7 +305,7 @@ async fn perform_setup(app: tauri::AppHandle) -> Result<(), String> {
         }
     })
     .await;
-    let status = result.map_err(|_| "설치 프로세스를 시작하지 못했습니다.".to_owned())
+    let status = result.map_err(|_| "설치 프로그램을 실행하지 못했습니다.".to_owned())
         .and_then(|result| result.map_err(|error| error.to_string()));
     let code = status.as_ref().ok().and_then(ExitStatus::code).unwrap_or(2);
     setup.exit_code.store(code, Ordering::Release);
@@ -315,7 +315,7 @@ async fn perform_setup(app: tauri::AppHandle) -> Result<(), String> {
     if status.success() {
         Ok(())
     } else {
-        Err(format!("실행 중인 Calix를 닫고 다시 시도하세요. (오류 {code})"))
+        Err(format!("Calix를 종료한 뒤 다시 시도하세요. (오류 {code})"))
     }
 }
 
@@ -330,7 +330,7 @@ fn close_setup(app: tauri::AppHandle) {
 fn main() {
     if env::args_os().skip(1).any(|arg| arg.eq_ignore_ascii_case("/UNINSTALL-LAUNCH")) {
         if launch_removal().is_err() {
-            show_error("Calix 제거 파일을 시작하지 못했습니다.");
+            show_error("Calix 제거 프로그램을 실행하지 못했습니다.");
             process::exit(2);
         }
         return;
@@ -383,14 +383,14 @@ fn main() {
             // An installed machine may have had WebView2 removed separately.
             let confirm = unsafe { MessageBoxW(
                 std::ptr::null_mut(),
-                wide("Calix Aurora를 제거하시겠습니까? 일정, 학습 기록 및 설정은 보관됩니다.").as_ptr(),
+                wide("Calix Aurora를 제거할까요? 일정, 학습 기록과 설정은 이 PC에 남습니다.").as_ptr(),
                 wide("Calix Aurora 제거").as_ptr(),
                 0x124,
             ) };
             if confirm == 6 {
                 match run_removal(|_| {}) {
                     Ok(status) if status.success() => {}
-                    _ => { show_error("Calix를 제거하지 못했습니다. 실행 중인 Calix를 닫고 다시 시도하세요."); process::exit(2); }
+                    _ => { show_error("제거 실패. Calix를 종료한 뒤 다시 시도하세요."); process::exit(2); }
                 }
             }
         }
@@ -400,7 +400,7 @@ fn main() {
             match result {
                 Ok(status) if status.success() => {}
                 _ => {
-                    show_error("설치를 시작하지 못했습니다. WebView2 실행 환경과 설치 파일을 확인하세요.");
+                    show_error("설치 실패. WebView2 런타임과 설치 파일을 확인하세요.");
                     process::exit(2);
                 }
             }

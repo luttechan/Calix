@@ -154,18 +154,18 @@ def check(api, trigger, now=None):
         parse_datetime(event.due_at).date() == now.date() for event, _, _ in selected
     )
     title = (
-        "마감이 얼마 남지 않았어요."
+        "긴급 마감 일정"
         if urgent
-        else "오늘의 할 일이 있어요!" if today else "다가오는 할 일이 있어요!"
+        else "오늘 마감 일정" if today else "다가오는 마감 일정"
     )
-    label = "와 ".join(
+    label = ", ".join(
         f'{"과제" if kind=="assignment" else "영상"} {n}개'
         for kind, n in count.items()
         if n
     )
     return dict(
         title=title,
-        message=f"{label}를 확인해 주세요.",
+        message=label,
         urgent=urgent,
         due_today=today,
         theme=api.settings.get("theme", "pink"),

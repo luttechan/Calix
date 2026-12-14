@@ -75,7 +75,7 @@ class BrowserClient(CampusClient):
             or "error" in response
             or not isinstance(response.get("data"), list)
         ):
-            raise ValueError("과목 응답을 확인하지 못했습니다. 기존 일정을 유지합니다.")
+            raise ValueError("과목 정보를 읽지 못해 기존 일정을 유지합니다.")
         return response["data"]
 
     def _get(self, *args, **kwargs):

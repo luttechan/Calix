@@ -122,7 +122,7 @@ export function BlockEditor({ initial, plan, actions, close }: EditView) {
               value={title}
               autoFocus
               required
-              placeholder={t("예: 3단원 기출 15문제")}
+              placeholder={t("예: 3단원 기출문제 15개")}
               maxLength={96}
               onChange={(e) => change({ title: e.target.value })}
             />
@@ -200,12 +200,12 @@ export function BlockEditor({ initial, plan, actions, close }: EditView) {
             {badDate
               ? t("날짜를 확인하세요.")
               : tooLate
-                ? t("자정을 넘는 계획은 이틀로 나눠주세요.")
+                ? t("자정을 넘는 계획은 이틀로 나눠 등록하세요.")
                 : t("시간이 겹치는 계획") + "  " + conflict.map((x) => x.title).join(", ")}
           </div>
         ) : null}
         {item.done && day > plan.today && (
-          <p className="plan-hint">{t("이동하면 완료 표시가 해제됩니다.")}</p>
+          <p className="plan-hint">{t("계획을 옮기면 완료 표시가 해제됩니다.")}</p>
         )}
         {!item.id && category !== "exam" && (
           <div className="plan-label block-reviews">

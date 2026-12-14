@@ -110,7 +110,7 @@ export function validatePaper(p: Paper) {
     p.stages.reduce((t, s, i, a) => t + s.minutes + (i === a.length - 1 ? 0 : s.rest + s.prep), p.intro) >
     1440
   )
-    return "시험과 쉬는 시간을 합쳐 24시간 이내로 설정하세요.";
+    return "시험과 쉬는 시간을 합쳐 24시간을 넘길 수 없습니다.";
   if (
     !p.fields.length ||
     p.fields.some(
@@ -131,10 +131,10 @@ export function validatePaper(p: Paper) {
     p.target > 100000 ||
     p.fields.some((f) => !validNumber(f.full) || !validNumber(f.cut))
   )
-    return "점수는 소수점 셋째 자리까지 입력하세요.";
+    return "점수는 소수점 이하 세 자리까지 입력할 수 있습니다.";
   if (p.fields.some((f) => !f.count && ["equal", "points"].includes(f.method)))
     return "자동 채점에 필요한 문항 수를 입력하세요.";
-  if (p.fields.reduce((sum, f) => sum + f.count, 0) > 2000) return "전체 문항 수는 2,000개까지입니다.";
+  if (p.fields.reduce((sum, f) => sum + f.count, 0) > 2000) return "문항은 총 2,000개까지 등록할 수 있습니다.";
   return "";
 }
 

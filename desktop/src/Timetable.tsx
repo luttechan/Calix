@@ -508,7 +508,7 @@ export function TimetablePage({ onOpenHome, viewState }: {
         </Modal>
       )}
       {deleteId !== null && (
-        <Modal title={t("정말 삭제하시겠습니까?")} onClose={() => setDeleteId(null)}>
+        <Modal title={t("선택한 항목을 삭제할까요?")} onClose={() => setDeleteId(null)}>
           <div className="dialog-actions">
             <span />
             <button onClick={() => setDeleteId(null)}>{t("취소")}</button>

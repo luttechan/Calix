@@ -38,7 +38,7 @@ pub enum Phase { Focus, Break }
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
-pub enum StudyLabel { Pomodoro, Personal, Task }
+pub enum StudyLabel { Pomodoro, Personal, Task, Anki }
 
 #[derive(Default)]
 pub struct FocusWidget {

@@ -55,7 +55,7 @@ const entries: SettingJump[] = [
   { category: "menus", label: "출결", target: "[data-setting=attendance_visible]", keywords: "출석 메뉴 표시" },
   { category: "menus", label: "출결 동기화", target: "[data-setting=attendance_sync]" },
   { category: "app", label: "자동 저장 주기", target: ".settings-autosave", keywords: "자동저장 간격 autosave" },
-  { category: "app", label: "Anki 동기화", target: "[data-setting=anki]", keywords: "안키 AnkiConnect 설치 덱 복습" },
+  { category: "app", label: "Anki 동기화", target: "[data-setting=anki]", keywords: "안키 AnkiConnect 설치 덱 복습 자동 기록 학습 시간 타이머" },
   { category: "app", label: "사용 설명서", target: "[data-setting=guide]", keywords: "도움말 매뉴얼 가이드" },
   { category: "app", label: "재시작", target: "[data-setting=restart]", keywords: "다시 시작" },
   ...appLinks.map(([mode, label]) => ({ category: "app" as const, label, target: "[data-setting=" + mode + "]",
@@ -63,7 +63,7 @@ const entries: SettingJump[] = [
 ];
 
 const aliases: Partial<Record<SettingJump["category"], string>> = {
-  security: "보안 암호 자동잠금 잠금시간 PIN", devices: "Vesper 베스퍼 연결 페어링 QR", semester: "학기 설정", dev: "개발자 dev kit",
+  security: "보안 암호 자동잠금 잠금시간 PIN", devices: "Calix Account 계정 가입 로그인 클라우드 동기화 복구 키 Vesper 베스퍼 연결 페어링 QR", semester: "학기 설정", dev: "개발자 dev kit",
 };
 
 // Search only locates a control. Opening backup, reset or other actions still requires a separate click.

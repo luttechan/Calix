@@ -82,29 +82,29 @@ def dispatch(store, settings, action, params):
         if ending and ending["state"] != "available":
             return ending
         if not ending or params.get("confirmed") is not True:
-            raise ValueError("졸업 여부를 확인해주세요.")
+            raise ValueError("졸업 여부를 확인하세요.")
         try:
             actual = date.fromisoformat(params["date"])
         except (ValueError, TypeError, KeyError):
-            raise ValueError("졸업일을 확인해주세요.") from None
+            raise ValueError("졸업일을 확인하세요.") from None
         if not date(1900, 1, 1) <= actual <= today:
-            raise ValueError("졸업일을 확인해주세요.")
+            raise ValueError("졸업일을 확인하세요.")
         ending = {
             "state": "unlocked", "scene": 0,
             "snapshot": snapshot(store, settings, actual.isoformat()),
         }
     elif action == "progress":
         if not ending or ending["state"] == "available":
-            raise ValueError("졸업 여부를 확인해주세요.")
+            raise ValueError("졸업 여부를 확인하세요.")
         if ending["state"] == "completed":
             return ending
         scene = params.get("scene")
         if type(scene) is not int or not 0 <= scene < SCENE_COUNT:
-            raise ValueError("감상 위치를 확인해주세요.")
+            raise ValueError("재생 위치를 확인하세요.")
         if params.get("complete") is True and scene == SCENE_COUNT - 1:
             ending.update(state="completed", completed_on=today.isoformat())
         ending["scene"] = scene
     else:
-        raise ValueError("졸업 기록 요청을 확인해주세요.")
+        raise ValueError("졸업 기록 요청을 확인하세요.")
     store.set_meta(KEY, json.dumps(ending, ensure_ascii=False))
     return ending

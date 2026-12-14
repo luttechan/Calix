@@ -98,7 +98,7 @@ def _spring(store, record, entry, action, target, day):
             raise ValueError("후일담 순서를 확인하세요.")
         if target["chapter"] == done:
             if days < EPILOGUE_DAYS[done]:
-                raise ValueError("후일담을 열기 위한 학습 기록을 확인하세요.")
+                raise ValueError("후일담에 필요한 학습 기록을 확인하세요.")
             if done == 0:
                 stop = target.get("stop")
                 if not isinstance(stop, str) or stop not in record["return_stops"]:

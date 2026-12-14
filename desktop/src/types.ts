@@ -105,6 +105,7 @@ export type Preferences = {
   attendance_visible: boolean;
   attendance_sync: boolean;
   anki_sync?: boolean;
+  anki_auto_focus?: boolean;
   home_clock?: import("./clockThemes").ClockId;
   developer_mode: boolean;
   beta_updates?: boolean;

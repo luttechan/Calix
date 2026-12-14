@@ -103,8 +103,8 @@ export function useAssistantBond(assistant: AssistantId, studyMinute: number, no
         setLoadFailed(undefined);
         setRecord(next);
         if (next.earned) {
-          const text = next.rank > (state?.rank ?? 1) ? t("{0} 단계 달성! 추억이 열렸어요.", [t(rankNames[next.rank - 1])])
-            : next.favorite ? t("좋아하는 선물! 호감도 +{0}", [next.earned])
+          const text = next.rank > (state?.rank ?? 1) ? t("{0} 달성! 새 추억 해금", [t(rankNames[next.rank - 1])])
+            : next.favorite ? t("좋아하는 선물로 호감도 +{0}", [next.earned])
             : t("호감도 +{0}", [next.earned]);
           setMessage({ assistant, text });
         }
@@ -134,7 +134,7 @@ export function AssistantBond({ assistant, name, bond, onGift }: {
   const studyReady = state != null && state.study_seconds >= state.study_target;
   const giftDone = state?.used.includes("gift") ?? false;
   const giftUnavailable = pending || giftDone || !canGrow;
-  const studyTitle = state?.study_claimed ? t("오늘 집중 보상 받음") : t("오늘 집중 {0} / {1}분", [
+  const studyTitle = state?.study_claimed ? t("오늘 집중 보상 받음") : t("오늘 집중 시간 {0} / {1}분", [
     Math.floor((state?.study_seconds ?? 0) / 60),
     (state?.study_target ?? 600) / 60,
   ]);
@@ -176,7 +176,7 @@ export function AssistantBond({ assistant, name, bond, onGift }: {
     <div className="assistant-bond-notice">
       <span className="assistant-bond-feedback" role="status" title={message || undefined}>{message}</span>
       {!message && state && !state.study_claimed && canGrow && <small className="assistant-bond-status"
-        data-study-ready={studyReady || undefined}>{studyReady ? t("오늘 집중 보상 받기 가능") : studyTitle}</small>}
+        data-study-ready={studyReady || undefined}>{studyReady ? t("오늘의 집중 보상 수령 가능") : studyTitle}</small>}
     </div>
     {dialog === "gift" && <Modal title={t("{0}에게 선물하기", [name])} onClose={() => setDialog(undefined)}>
       <div className="assistant-bond-gifts">

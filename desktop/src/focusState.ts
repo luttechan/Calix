@@ -2,6 +2,7 @@ export const DEFAULT_FOCUS_COMMENTS = { heading: "집중 타이머", focus_end: 
 export type FocusComments = typeof DEFAULT_FOCUS_COMMENTS;
 export type FocusState = {
   activity?: string;
+  anki?: boolean;
   comments?: FocusComments;
   session_id?: string;
   running: boolean;

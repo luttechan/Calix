@@ -26,7 +26,7 @@ pub fn directory(app: &AppHandle) -> Result<std::path::PathBuf, String> {
 fn worker(app: &AppHandle) -> Result<WebviewWindow, String> {
     if let Some(view) = app.get_webview_window("campus-worker") { return Ok(view); }
     let gate = app.state::<crate::auth::AuthGate>();
-    let _guard = gate.0.lock().map_err(|_| "수집 화면을 준비하지 못했습니다.")?;
+    let _guard = gate.0.lock().map_err(|_| "학사 정보를 불러올 창을 준비하지 못했습니다.")?;
     if let Some(view) = app.get_webview_window("campus-worker") { return Ok(view); }
     WebviewWindowBuilder::new(app, "campus-worker", WebviewUrl::External("https://canvas.bufs.ac.kr/".parse().unwrap()))
         .title("Calix 동기화").inner_size(1280.0, 900.0).visible(false).focused(false).skip_taskbar(true)
@@ -34,7 +34,7 @@ fn worker(app: &AppHandle) -> Result<WebviewWindow, String> {
         .initialization_script_for_all_frames(format!("{}\n{}",AGENT.replace("__CALIX_MEDIA_RULES__", MEDIA_RULES),CANVAS_MODULES))
         .on_navigation(crate::auth::campus)
         .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
-        .build().map_err(|e| format!("수집 브라우저를 열지 못했습니다. ({e})"))
+        .build().map_err(|e| format!("학사 정보 조회용 브라우저를 열지 못했습니다. ({e})"))
 }
 
 fn current(app: &AppHandle, epoch: u64) -> Result<(), String> {

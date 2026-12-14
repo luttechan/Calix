@@ -96,7 +96,7 @@ def test_master_kit_requires_its_live_signed_process_and_blocks_old_tester(tmp_p
         assert send("chests-add", 20)["status"]["boxes"] == 20
         assert send("chests-remove", 3)["status"]["boxes"] == 17
         assert send("chests-set", 4)["status"]["boxes"] == 4
-        assert send("status", None)["status"]["rarity"]["transcendent"] == 1
+        assert send("status", None)["status"]["rarity"]["transcendent"] == 0.2
         adjusted = tester.dispatch("focus.rewards", {})
         assert (adjusted["points"], adjusted["growth"], adjusted["free"]) == (
             initial["points"], initial["growth"], initial["free"]

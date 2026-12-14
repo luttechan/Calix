@@ -1,6 +1,6 @@
 import { locale, t } from "./i18n";
 
-export const plannerTabs = ["agenda", "goals", "daily", "insights", "library", "anki"] as const;
+export const plannerTabs = ["agenda", "memos", "goals", "daily", "insights", "library", "anki"] as const;
 export type PlannerTab = (typeof plannerTabs)[number];
 export const colors = ["mint", "sky", "rose", "amber", "iris", "lemon"] as const;
 export const colorNames = ["민트", "하늘", "장미", "주황", "보라", "레몬"] as const;
@@ -88,6 +88,7 @@ export type CheckIn = {
   foods: Food[];
   snacks: Food[];
   checks: string[];
+  oneLine: string;
   note: string;
   win: string;
   tomorrow: string;
@@ -159,7 +160,16 @@ export type Planner = {
   subjects: Subject[];
   daySubjects: Subject[];
 };
+export type PlannerMemo = {
+  id: string;
+  text: string;
+  color: Color;
+  pinned: boolean;
+  updated: string;
+};
+
 export type PlannerEntities = {
+  memo: PlannerMemo;
   block: Block;
   goal: Goal;
   habit: Habit;
@@ -243,6 +253,7 @@ export const checkIn = (plan: Planner, day = plan.day): CheckIn =>
     foods: [0, 1, 2].map(() => ({ menu: "", at: "" })),
     snacks: [],
     checks: [],
+    oneLine: "",
     note: "",
     win: "",
     tomorrow: "",

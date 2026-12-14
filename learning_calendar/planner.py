@@ -1,4 +1,4 @@
-"""Account-local goals, daily check-ins and reading records.
+"""Account-local goals, sticky notes, daily check-ins and reading records.
 
 Each mutation touches one collected item (and its dependants) under a store
 transaction. Timer data is queried read-only; planner actions never award points.
@@ -8,12 +8,13 @@ from __future__ import annotations
 import calendar
 import json
 import re
+import unicodedata
 import uuid
 from datetime import date, datetime, timedelta
 
 from .models import KST
 
-LIMITS = {"goal": 500, "habit": 100, "day": 36525, "book": 2000, "quote": 20000, "block": 100000, "medicine": 100}
+LIMITS = {"goal": 500, "habit": 100, "day": 36525, "book": 2000, "quote": 20000, "block": 100000, "medicine": 100, "memo": 2000}
 METRICS = ("focus", "studyDays", "review", "pages", "books", "count", "steps")
 COLORS = ("mint", "sky", "rose", "amber", "iris", "lemon")
 INVALID = "입력한 기록을 확인하세요."
@@ -98,7 +99,7 @@ def _goal(row):
             raise ValueError("단계를 한 개 이상 입력하세요.")
     target = len(steps) if steps else _integer(row.get("target"), 1)
     if metric == "studyDays" and (date.fromisoformat(end) - date.fromisoformat(start)).days + 1 < target:
-        raise ValueError("목표 일수가 기간보다 깁니다.")
+        raise ValueError("목표 일수가 설정한 기간을 초과합니다.")
     return dict(
         title=_text(row.get("title"), 80, required=True),
         start=start, end=end, metric=metric, target=target, steps=steps,
@@ -128,7 +129,7 @@ def _block(row):
         _clock(at, "시작 시각을 확인하세요.")
         hour, minute = map(int, at.split(":"))
         if hour * 60 + minute + duration > 1440:
-            raise ValueError("자정을 넘는 계획은 이틀로 나눠주세요.")
+            raise ValueError("자정을 넘는 계획은 이틀로 나눠 등록하세요.")
     return dict(
         day=_day(row.get("day")), at=at, duration=duration,
         title=_text(row.get("title"), 96, required=True),
@@ -158,7 +159,7 @@ def _medicine(row):
     start = _day(row.get("start"))
     until = row.get("until", "")
     if until != "" and _day(until) < start:
-        raise ValueError("종료일은 시작일 이후로 선택하세요.")
+        raise ValueError("종료일이 시작일보다 빠릅니다.")
     times = [_clock(v, "알림 시각을 확인하세요.") for v in _list(row.get("times"), 8)]
     if not times or len(set(times)) != len(times):
         raise ValueError("알림 시각을 확인하세요.")
@@ -215,6 +216,9 @@ def _reading(row):
 
 
 def _daily(row):
+    one_line = _text(row.get("oneLine", ""), 80)
+    if len(one_line.splitlines()) > 1:
+        raise ValueError(INVALID)
     bed, wake = row.get("bed", ""), row.get("wake", "")
     if bed != "":
         _clock(bed)
@@ -252,6 +256,7 @@ def _daily(row):
         mood=_integer(row.get("mood", 0), 0, 5), checks=checks,
         alcohol=_choice(row.get("alcohol", ""), ("", "yes", "no")),
         readings=[_reading(v) for v in _list(row.get("readings", []), 256)],
+        oneLine=one_line,
         note=_text(row.get("note", ""), 600, lines=True),
         win=_text(row.get("win", ""), 320, lines=True),
         tomorrow=_text(row.get("tomorrow", ""), 320, lines=True),
@@ -286,7 +291,37 @@ def _quote(row):
                 page=_integer(row.get("page", 0)), star=_flag(row.get("star", False)), day=_day(row.get("day")))
 
 
-CLEAN = {"goal": _goal, "habit": _habit, "day": _daily, "book": _book, "quote": _quote, "block": _block, "medicine": _medicine}
+def _memo(row):
+    updated = _text(row.get("updated"), 32, required=True)
+    stamp = datetime.fromisoformat(updated)
+    if stamp.replace(tzinfo=KST).isoformat(timespec="microseconds") != updated:
+        raise ValueError(INVALID)
+    return dict(
+        text=_text(row.get("text"), 2000, required=True, lines=True),
+        color=_choice(row.get("color", "lemon"), COLORS),
+        pinned=_flag(row.get("pinned", True)),
+        updated=updated,
+    )
+
+
+def _memos(db, params):
+    # Keep notes out of home widgets, date changes and unrelated planner reads.
+    def normalized(value):
+        return unicodedata.normalize("NFKC", value).casefold()
+
+    preview = _flag(params.get("preview", False))
+    limit = 3 if preview else 12
+    page = _integer(params.get("page", 1), 1, LIMITS["memo"])
+    query = normalized(_text(params.get("query", ""), 100))
+    notes = [m for m in _items(db, "memo") if (not preview or m["pinned"])
+             and (not query or query in normalized(m["text"]))]
+    notes.sort(key=lambda m: (m["pinned"], m["updated"], m["id"]), reverse=True)
+    pages = max(1, (len(notes) + limit - 1) // limit)
+    page = min(page, pages)
+    return dict(items=notes[(page - 1) * limit:page * limit], total=len(notes), page=page, pages=pages)
+
+
+CLEAN = {"memo": _memo, "goal": _goal, "habit": _habit, "day": _daily, "book": _book, "quote": _quote, "block": _block, "medicine": _medicine}
 
 
 def _validate(kind, row):
@@ -318,16 +353,16 @@ def export_records(store):
 
 
 def validate_records(records):
-    if not isinstance(records, dict) or set(records) not in (set(LIMITS), set(LIMITS) - {"medicine"}):
+    if not isinstance(records, dict) or not (set(LIMITS) - {"medicine", "memo"} <= set(records) <= set(LIMITS)):
         raise ValueError(INVALID)
     result = {}
     ids = {}
     for kind, limit in LIMITS.items():
-        if kind == "medicine" and kind not in records:
+        if kind not in records:
             continue
         rows = [_validate(kind, row) for row in _list(records[kind], limit)]
         ids[kind] = {row["id"] for row in rows}
-        if (len(ids[kind]) != len(rows) or sum(row.get("pinned", False) for row in rows) > 1
+        if (len(ids[kind]) != len(rows) or (kind != "memo" and sum(row.get("pinned", False) for row in rows) > 1)
                 or any(row.get("archived") and row.get("pinned") for row in rows)):
             raise ValueError(INVALID)
         result[kind] = rows
@@ -346,20 +381,31 @@ def _put(db, kind, item):
     """, (kind, item["id"], parent, json.dumps(item, ensure_ascii=False, separators=(",", ":"))))
 
 
-def restore_records(store, records):
+def restore_records(store, records, *, study_only=False):
     # Within the same transaction as grades, calendars and focus history.
     checked = validate_records(records)
+    # A missing collection belongs to an older version. Only an explicit
+    # empty collection may clear records already stored on this device.
+    preserve = []
     if "medicine" not in checked:
-        # Backups made before health logging cannot supersede existing health entries.
         checked["medicine"] = list(_items(store.db, "medicine"))
+        preserve.extend(("night", "doses", "alcohol", "readings"))
+    if "memo" not in checked:
+        checked["memo"] = list(_items(store.db, "memo"))
+        preserve.append("oneLine")
+    if preserve and not study_only:
         days = {item["id"]: item for item in checked["day"]}
         for row in _items(store.db, "day"):
-            keep = {key: row[key] for key in ("night", "doses", "alcohol", "readings") if row.get(key)}
+            keep = {key: row[key] for key in preserve if row.get(key)}
             if keep:
                 entry = days.setdefault(row["id"], dict(id=row["id"], **_daily({})))
                 entry.update(keep)
         checked["day"] = list(days.values())
-    store.db.execute("DELETE FROM planner_items")
+    if study_only:
+        checked = {k: checked[k] for k in ("goal", "book", "quote", "block", "memo")}
+        store.db.executemany("DELETE FROM planner_items WHERE kind=?", [(k,) for k in checked])
+    else:
+        store.db.execute("DELETE FROM planner_items")
     for kind, items in checked.items():
         for item in reversed(items):
             _put(store.db, kind, item)
@@ -414,7 +460,7 @@ def _save(db, kind, raw, today):
     if kind == "day":
         ident = _day(item.get("id"))
         if ident > today:
-            raise ValueError("오늘까지의 기록만 입력할 수 있습니다.")
+            raise ValueError("오늘과 지난 날짜에만 기록할 수 있습니다.")
         old = db.execute("SELECT data FROM planner_items WHERE kind='day' AND id=?", (ident,)).fetchone()
         before = json.loads(old[0]) if old else {}
     elif item.get("id") is None:
@@ -423,9 +469,11 @@ def _save(db, kind, raw, today):
         ident = _id(item["id"])
         before = _get(db, kind, ident)
     if not before and db.execute("SELECT count(*) FROM planner_items WHERE kind=?", (kind,)).fetchone()[0] >= LIMITS[kind]:
-        raise ValueError("저장할 수 있는 기록 수를 초과했습니다.")
+        raise ValueError("더 이상 기록을 추가할 수 없습니다.")
     item = {**before, **item, "id": ident}
-    if kind == "book":
+    if kind == "memo":
+        item["updated"] = datetime.now(KST).isoformat(timespec="microseconds")
+    elif kind == "book":
         item["updated"] = today
         if item.get("state") == "finished":
             item["finished"] = before.get("finished") or today
@@ -440,11 +488,11 @@ def _save(db, kind, raw, today):
         if before and before["book"] != item["book"]:
             raise ValueError(INVALID)
         if book["total"] and _integer(item.get("page", 0)) > book["total"] and item.get("page") != before.get("page"):
-            raise ValueError("책의 마지막 쪽을 넘었습니다.")
+            raise ValueError("전체 쪽수를 초과했습니다.")
         if not before:
             count = db.execute("SELECT COUNT(*) FROM planner_items WHERE kind='quote' AND parent=?", (item["book"],))
             if count.fetchone()[0] >= 500:
-                raise ValueError("책 한 권에 구절을 500개까지 저장할 수 있습니다.")
+                raise ValueError("구절은 책 한 권당 500개까지 저장할 수 있습니다.")
     elif kind == "goal" and item.get("archived"):
         item["pinned"] = False
     item = _validate(kind, item)
@@ -468,7 +516,7 @@ def _save(db, kind, raw, today):
     elif kind == "block":
         if item["done"] and item["day"] > today:
             raise ValueError("아직 시작하지 않은 날입니다.")
-    if item.get("pinned"):
+    if kind in ("book", "goal") and item.get("pinned"):
         for other in list(_items(db, kind)):
             if other["id"] != ident and other.get("pinned"):
                 _put(db, kind, {**other, "pinned": False})
@@ -651,6 +699,8 @@ def dispatch(store, method, p):
         return _read(store, day)
     if p.get("rev") != _rev(store):
         raise ValueError(STALE)
+    if method == "planner.memos":
+        return _memos(store.db, p)
     if method == "planner.quotes":
         ident = _id(p.get("book"))
         _get(store.db, "book", ident)

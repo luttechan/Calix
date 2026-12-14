@@ -1,0 +1,398 @@
+/* The date strip owns the daily line. Sticky notes follow the planner across dates. */
+.planner-page .agenda-week:has(> .agenda-line) {
+  padding-block-end: 0;
+}
+.agenda-week button.agenda-line {
+  display: grid;
+  grid-template-columns: 16px max-content minmax(0, 1fr) 16px;
+  align-items: center;
+  width: 100%;
+  min-height: 48px;
+  margin: 10px 0 0;
+  padding: 0;
+  gap: 10px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: inset 0 1px var(--plan-rule);
+  background: transparent;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 20px;
+  text-align: start;
+}
+.agenda-line b {
+  font: inherit;
+  font-weight: 650;
+}
+.agenda-line span {
+  min-width: 0;
+  margin-inline-start: 4px;
+  font-weight: 480;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.agenda-week button.agenda-line > svg,
+.plan-life .moment-notes button.plan-note > svg {
+  place-self: center;
+  margin: 0;
+}
+.plan-life .moment-notes {
+  grid-template-columns: 16px max-content minmax(0, 1fr) 16px;
+  column-gap: 10px;
+}
+.plan-life .moment-notes button.plan-note {
+  grid-column: 1 / -1;
+  grid-template-columns: 16px 7em minmax(0, 1fr) 16px;
+  grid-template-columns: subgrid;
+  column-gap: inherit;
+  padding: 9px 0;
+  align-items: center;
+  line-height: 20px;
+}
+.plan-life .moment-notes button.plan-note > b {
+  white-space: nowrap;
+  margin: 0;
+  font-weight: 650;
+}
+.plan-life .moment-notes button.plan-note > span {
+  min-width: 0;
+  margin-inline-start: 4px;
+}
+.plan-life .moment-notes button.plan-note[data-entry="oneLine"] > span {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.agenda-line svg:first-child,
+.agenda-line:hover svg:last-child,
+.memo-board h2 svg {
+  color: var(--plan-accent);
+}
+.agenda-line span:not([title]),
+.agenda-line span[title=""],
+.agenda-line svg:last-child {
+  color: var(--muted);
+}
+.memo-quick {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.memo-quick button {
+  min-height: 41px;
+  font-size: 14px;
+}
+.memo-quick svg {
+  color: var(--plan-accent);
+}
+.memo-one-line {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.memo-one-line small,
+.memo-paper small {
+  color: var(--muted);
+  text-align: end;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.memo-board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.memo-board > header,
+.memo-board h2,
+.memo-pages,
+.memo-options,
+.memo-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.memo-board > header {
+  flex-wrap: wrap;
+}
+.memo-board h2 {
+  color: var(--ink);
+  margin: 0 auto 0 0;
+  font-size: 17px;
+  font-weight: 690;
+}
+.memo-board h2 small {
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--muted);
+}
+.memo-dock {
+  margin-top: 3px;
+  gap: 9px;
+}
+.memo-dock h2 {
+  font-size: 15px;
+}
+.memo-dock > header {
+  gap: 17px;
+  padding-inline: 4px;
+}
+.memo-dock .memo-add {
+  color: var(--plan-accent);
+}
+.memo-board .memo-search {
+  color: var(--muted);
+  border: 1px solid var(--plan-rule);
+  border-radius: 10px;
+  background: var(--plan-soft);
+  padding: 0 8px 0 12px;
+  width: clamp(200px, 32cqi, 330px);
+  gap: 7px;
+  height: 40px;
+}
+.memo-search:focus-within {
+  border-color: var(--accent);
+}
+.memo-search input {
+  color: var(--ink);
+  font-size: 14px;
+  width: 0;
+  flex: 1;
+  border: none;
+  padding: 8px 0;
+  min-height: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.memo-search input:focus {
+  box-shadow: none;
+  outline: 0;
+  background: transparent;
+}
+.memo-search button,
+.memo-paper button.memo-pin {
+  width: 30px;
+  height: 30px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+}
+.memo-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+}
+.memo-dock .memo-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.memo-paper {
+  --corner: 20px;
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--tint) 19%, var(--surface)),
+    color-mix(in srgb, var(--tint) 11%, var(--surface))
+  );
+  border-radius: 12px 12px 0 12px;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--corner)), calc(100% - var(--corner)) 100%, 0 100%);
+  box-shadow: inset 0 0 0 1px var(--tint-edge);
+}
+.memo-paper::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: var(--corner);
+  height: var(--corner);
+  pointer-events: none;
+  border-start-start-radius: 5px;
+  background: color-mix(in srgb, var(--tint) 59%, var(--surface));
+  box-shadow: -2px -2px 6px #0001;
+}
+.memo-paper:has(:focus-visible),
+.memo-grid .memo-paper:hover {
+  box-shadow: inset 0 0 0 2px var(--tone);
+}
+.memo-paper .memo-read {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: stretch;
+  text-align: left;
+  background: transparent;
+  gap: 13px;
+  width: 100%;
+  min-height: 184px;
+  border: 0;
+  border-radius: inherit;
+  padding: 15px 18px 22px;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 495;
+  line-height: 1.55;
+}
+.memo-paper .memo-read:is(:hover, :focus-visible) {
+  background: var(--plan-soft);
+}
+.memo-paper time {
+  align-self: flex-start;
+  font-size: 12px;
+  font-weight: 630;
+  line-height: 18px;
+  color: color-mix(in srgb, var(--ink) 76%, var(--tint));
+}
+.memo-paper .memo-read span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.memo-dock .memo-read {
+  min-height: 108px;
+  gap: 6px;
+  padding: 13px 17px 17px;
+  font-size: 14px;
+}
+.memo-dock .memo-read span {
+  -webkit-line-clamp: 2;
+}
+.memo-paper button.memo-pin {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  color: color-mix(in srgb, var(--ink) 60%, var(--tint));
+}
+.memo-pin[aria-pressed="true"] svg {
+  transform: rotate(26deg);
+}
+.memo-paper button.memo-pin[aria-pressed="true"] {
+  color: var(--tone);
+}
+.memo-search button:hover,
+.memo-paper button.memo-pin:hover {
+  background: var(--plan-soft);
+  color: var(--ink);
+}
+.memo-grid .memo-empty {
+  grid-column: 1 / -1;
+  margin: 0;
+  text-align: center;
+  font-size: 14px;
+  color: var(--muted);
+  padding-block: 66px;
+}
+.memo-grid button.memo-empty {
+  border: 1px dashed var(--plan-rule);
+  background: var(--plan-soft);
+  border-radius: 15px;
+  flex-direction: column;
+  gap: 13px;
+}
+.memo-grid button.memo-empty:is(:focus-visible, :hover) {
+  border-color: var(--accent);
+  color: var(--plan-accent);
+}
+.memo-pages {
+  justify-content: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+.memo-editor .memo-paper {
+  display: grid;
+  gap: 8px;
+  padding: 12px 20px 15px;
+  min-width: 0;
+}
+.memo-editor .memo-paper textarea {
+  padding: 2px 0;
+  height: clamp(150px, 27vh, 280px);
+  border: 0;
+  border-radius: 0;
+  resize: none;
+  line-height: 28px;
+  font-family: inherit;
+  font-size: 16px;
+  color: var(--ink);
+  background: repeating-linear-gradient(transparent 0 27px, var(--plan-rule) 27px 28px) local;
+  outline: 0;
+  box-shadow: none;
+}
+.memo-editor .memo-paper small {
+  padding-inline-end: 6px;
+}
+.memo-options {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding-inline-start: 3px;
+}
+.memo-options > button {
+  font-size: 13px;
+  min-height: 35px;
+}
+.memo-options > button[aria-pressed="true"] {
+  color: var(--plan-accent);
+  border-color: currentColor;
+  background: var(--plan-soft);
+}
+@container (max-width: 1090px) {
+  .memo-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .planner-page .plan-tabs > button {
+    padding-inline: 8px;
+  }
+}
+/* Keep the title and Quick log together when the tabs need a second row. */
+@container (max-width: 940px) {
+  .app-shell .workspace .planner-page > .page-heading {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    row-gap: 4px;
+  }
+  .planner-page .page-heading .page-heading-actions {
+    display: contents;
+  }
+  .planner-page .plan-instant {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
+  .planner-page .plan-tabs {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-content: flex-start;
+    gap: 2px;
+  }
+}
+@container (max-width: 795px) {
+  .memo-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .memo-dock .memo-grid {
+    gap: 10px;
+  }
+}
+@container (max-width: 560px) {
+  .memo-board .memo-search {
+    order: 3;
+    width: 100%;
+  }
+  .memo-grid,
+  .memo-dock .memo-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .memo-paper .memo-read {
+    min-height: 108px;
+  }
+}

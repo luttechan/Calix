@@ -128,7 +128,7 @@ function SubjectMark({ f, m, update, row, band }: GradeRow) {
       </div>
       {shown && compare && (
         <div className="exam-answers">
-          <p>{t("문항 순서대로 입력하세요. 빈 답은 - 로, 복수 자리 답은 띄어쓰기로 구분합니다.")}</p>
+          <p>{t("문항 순서대로 입력하세요. 빈 답은 ‘-’로 표시하고 두 자리 이상인 답은 띄어 쓰세요.")}</p>
           <label>
             {t("정답")}
             <textarea
@@ -373,11 +373,11 @@ export function AssessmentDialog({
           {paper.target > 0 && <small>{t("기준 {0}점", [paper.target])}</small>}
         </div>
         {paper.fields.some((f) => f.method === "scale") && (
-          <p className="exam-hint">{t("환산 점수는 회차별 성적표나 공식 환산표를 보고 입력하세요.")}</p>
+          <p className="exam-hint">{t("성적표나 해당 회차의 공식 환산표에 나온 점수를 입력하세요.")}</p>
         )}
         {paper.fields.some((f) => f.method === "points") && (
           <p className="exam-hint">
-            {t("문항별 배점을 입력하면 점수를 계산합니다. 배점을 모르면 점수만 기록할 수 있습니다.")}
+            {t("배점을 입력하면 점수가 자동으로 계산됩니다. 배점을 모르면 점수만 입력하세요.")}
           </p>
         )}
         {paper.rule === "rating" ? (
@@ -459,14 +459,14 @@ export function AssessmentDialog({
           aria-label={t("시험 후기")}
           maxLength={2500}
           value={assessment.note}
-          placeholder={t("헷갈린 문제나 다음에 바꿀 점")}
+          placeholder={t("헷갈린 문제, 다음 시험에서 보완할 점")}
           onChange={(e) => patch({ note: e.target.value })}
         />
       </div>
       <div className="exam-foot">
         {discard ? (
           <>
-            <span>{t("수정한 내용을 버릴까요?")}</span>
+            <span>{t("변경 사항을 버릴까요?")}</span>
             <button type="button" onClick={() => ask(false)}>
               {t("계속 작성")}
             </button>
@@ -489,7 +489,7 @@ export function AssessmentDialog({
                   </span>
                 )}
                 {result.level && <b>{t("{0}급", [result.level])}</b>}
-                {justFinished && !dirty && <small>{t("응시 시간이 저장됐습니다.")}</small>}
+                {justFinished && !dirty && <small>{t("학습 기록에는 풀이 시간만 반영했습니다.")}</small>}
               </div>
             )}
             <button type="button" disabled={saving} onClick={dismiss}>

@@ -183,12 +183,12 @@ export async function rpc<T = unknown>(
   if (stopping && method !== "quit") throw new Error("종료 중입니다.");
   if (!child) throw new Error("일정 서비스를 시작하지 못했습니다.");
   if (pending.size >= 128)
-    throw new Error("처리 중인 작업이 많습니다. 잠시 후 다시 시도하세요.");
+    throw new Error("처리할 요청이 많습니다. 잠시 후 다시 시도하세요.");
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => {
       pending.delete(id);
       if (!method.startsWith("diagnostics.")) transportFailure(`RPC timed out: ${method}`);
-      reject(new Error("처리 시간이 초과되었습니다."));
+      reject(new Error("요청 시간이 초과됐습니다."));
     }, timeout);
     pending.set(id, {
       resolve: (value) => resolve(value as T),
@@ -236,7 +236,7 @@ export async function stopEngine(install = false) {
     };
     timer = setTimeout(() => {
       stopped.delete(done);
-      reject(new Error("동기화 종료를 기다리는 중입니다."));
+      reject(new Error("동기화 종료 대기 중…"));
     }, 20000);
     stopped.add(done);
   });

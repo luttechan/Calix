@@ -202,6 +202,7 @@ class EngineAPI:
                         ("attendance_visible", False),
                         ("attendance_sync", False),
                         ("anki_sync", False),
+                        ("anki_auto_focus", True),
                         ("glass", True),
                         ("reduce_motion", False),
                         ("autosave_minutes", 5),
@@ -358,6 +359,11 @@ class EngineAPI:
         if not isinstance(method, str) or not isinstance(p, dict):
             raise ValueError("요청을 확인하세요.")
         self.security.require(method)
+        if method.startswith("cloud."):
+            from engine_cloud import Cloud
+            if getattr(getattr(self, "cloud", None), "store", None) is not self.store:
+                self.cloud = Cloud(self)
+            return self.cloud.dispatch(self, method[6:], p)
         if method in ("orchard.status", "orchard.toggle", "orchard.remove"):
             if self.security.state()["locked"]:
                 raise ValueError("먼저 잠금을 해제하세요.")
@@ -435,6 +441,8 @@ class EngineAPI:
                 if scope == "main" and p.get("idle") is True and self.security.keep_open():
                     return self.security.state()
                 self.security.lock(scope)
+                if getattr(self, "cloud", None):
+                    self.cloud.clear_preview()
                 self._stop_vesper()
                 if scope in ("main", "diary"):
                     self._lock_vault()
@@ -449,7 +457,19 @@ class EngineAPI:
             from learning_calendar.grades import dispatch
             return dispatch(self.store, method, p)
         if method.startswith("practice."):
+            if method == "practice.start" or (method == "practice.control" and p.get("action") == "resume"):
+                if p.get("context") != planner.context(self.store):
+                    raise ValueError(planner.STALE)
+                if self.focus.active:
+                    raise ValueError("집중 타이머를 일시정지한 뒤 시험을 시작하세요.")
+                if method == "practice.start":
+                    self.focus.rewards()
             return practice.dispatch(self.store, method, p)
+        if method in ("planner.read", "focus.totals", "focus.achievements", "focus.home.read",
+                      "focus.history", "focus.history.page", "focus.orchard.log", "focus.orchard.badges",
+                      "focus.goal.read", "focus.regalia", "focus.home.interact", "focus.rewards",
+                      "backup.export", "album.summary"):
+            practice.checkpoint(self.store)
         if method == "clock.photo":
             if p.get("context") != planner.context(self.store):
                 raise ValueError(planner.STALE)
@@ -466,7 +486,7 @@ class EngineAPI:
                 self.focus.tick()
             return study_photos.dispatch(self.store, method, p)
         if method.startswith("planner."):
-            if method != "planner.quotes":
+            if method not in ("planner.quotes", "planner.memos"):
                 self.focus.tick()
             return planner.dispatch(self.store, method, p)
         if method == "attendance.read":
@@ -510,13 +530,17 @@ class EngineAPI:
         if method == "focus.state":
             return self.focus.state()
         if method == "focus.command":
+            if p.get("action") in ("start", "begin", "nap_start") and practice.counting(self.store):
+                raise ValueError("실전 모의고사를 일시정지한 뒤 집중 타이머를 시작하세요.")
             return self.focus.command(p)
         if method == "focus.totals":
             return self.focus.totals()
         if method == "focus.history":
             return self.focus.history(p.get("start"), p.get("end"))
         if method == "focus.history.page":
-            return self.focus.history_page(p.get("page", 1), p.get("query", ""))
+            return self.focus.history_page(
+                p.get("page", 1), p.get("query", ""), include_week=p.get("includeWeek") is True
+            )
         if method == "focus.orchard.log":
             return self.focus.orchard_log()
         if method == "focus.qa.status":
@@ -617,7 +641,7 @@ class EngineAPI:
         if method == "focus.appearance":
             return self.focus.set_pet_appearance(p.get("appearance"))
         if method == "focus.guide":
-            from learning_calendar import assistant_bond, assistant_home, focus, focus_progression, orchard_space, room_build
+            from learning_calendar import assistant_bond, assistant_home, focus, focus_progression, home_fusion, home_interiors, orchard_space, room_build
 
             return {
                 "growth": focus.FRUIT_TIERS,
@@ -639,6 +663,9 @@ class EngineAPI:
                 "buildingTotal": len(room_build.STARTERS) + len(room_build.BONUS),
                 "boxMinutes": assistant_home.ROLL_SECONDS // 60, "rarity": assistant_home.RARITY_CHANCES,
                 "renameTicketChance": assistant_home.RENAME_TICKET_CHANCE,
+                "starGuarantee": home_fusion.STAR_CAP, "itemGuarantee": home_fusion.COLLECTION_CAP,
+                "interiorChance": home_interiors.CHANCE, "interiorGuarantee": home_interiors.GUARANTEE,
+                "fusion": [home_fusion.odds(i, 0) for i in range(len(home_fusion.RULES))],
                 "regions": assistant_home.REGIONS,
                 "bondRanks": assistant_bond.RANKS, "bondPoints": assistant_bond.POINTS,
                 "bondMinutes": assistant_bond.STUDY_SECONDS // 60,
@@ -721,7 +748,7 @@ class EngineAPI:
                 with path.open("rb") as stream:
                     protected = stream.read(25).startswith(b"Calix password backup v1")
                 if protected:
-                    raise ValueError("먼저 앱 비밀번호를 설정한 뒤 암호화 백업을 복원하세요.")
+                    raise ValueError("암호화 백업을 복원하려면 앱 비밀번호를 먼저 설정하세요.")
             if self.vault:
                 self.vault.close()
                 self.vault = None
@@ -1013,6 +1040,7 @@ class EngineAPI:
                 key: p.get(key, self.settings.get(key, False))
                 for key in ("attendance_visible", "attendance_sync", "anki_sync")
             }
+            menu_settings["anki_auto_focus"] = p.get("anki_auto_focus", self.settings.get("anki_auto_focus", True))
             if any(type(value) is not bool for value in menu_settings.values()):
                 raise ValueError("메뉴 활성화 설정을 확인하세요.")
             settings = dict(

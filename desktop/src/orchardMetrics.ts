@@ -11,7 +11,7 @@ export const goals = {
   hyper_days: ["하루 4시간 이상 집중 {0}일", 1],
   level: ["성장 Lv. {0} 도달", 1],
   rest_days: ["하루 1분 이상 휴식 {0}일", 1],
-  shared_days: ["10분 이상 집중하고 돌본 날 {0}일", 1],
+  shared_days: ["10분 이상 집중하고 과일을 돌본 날 {0}일", 1],
   longest_streak: ["하루 10분 이상 집중 {0}일 연속", 1],
   longest_endurance_streak: ["하루 4시간 이상 집중 {0}일 연속", 1],
   deep_days: ["하루 6시간 이상 집중 {0}일", 1],

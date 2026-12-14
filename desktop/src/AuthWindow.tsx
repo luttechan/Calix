@@ -129,14 +129,14 @@ export function AuthWindow() {
               </div>
             )}
             {!isTauri() && (
-              <div className="auth-placeholder">{t("학교 로그인은 Windows 앱에서 지원합니다.")}{" "}</div>
+              <div className="auth-placeholder">{t("학교 로그인은 Windows 앱에서 이용하세요.")}{" "}</div>
             )}
           </div>
         </div>
         <footer className="auth-footer">
           <div role="status" className={error ? "danger" : "muted"}>
             {(error && t(error)) ||
-              (busy ? t("로그인 확인 중") : t("로그인 후 완료를 누르세요."))}
+              (busy ? t("로그인 확인 중") : t("학교 계정으로 로그인한 뒤 ‘로그인 완료’를 누르세요."))}
           </div>
           <button
             className="quiet"

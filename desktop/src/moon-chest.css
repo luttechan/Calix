@@ -55,8 +55,32 @@
 .home-treasure .home-treasure-odds summary { font-weight:630; padding:10px 0; }
 .home-treasure .home-draw-collection { background:transparent; border-color:#efd8a53b; color:#ffe8b5; justify-self:end; padding:7px 12px; }
 .home-treasure .home-draw-collection:hover { color:#fff4d6; background:#ffffff15; }
-.home-layout .home-treasure>footer { align-items:center; gap:12px; }
-.home-treasure .home-treasure-buttons button { font-size:13px; min-height:37px; padding-inline:13px; }
+.home-layout .home-treasure>footer {display:grid;grid-template-columns:minmax(0,1fr);gap:13px}
+.home-treasure .home-treasure-buttons {width:100%;gap:7px}
+.home-treasure .home-treasure-buttons button {flex:1 1 0;min-width:0;min-height:40px;padding-inline:7px;font-size:13px;line-height:1.35;white-space:normal;overflow-wrap:anywhere;word-break:keep-all}
+.home-treasure .home-treasure-buttons button svg {flex:none}
+.home-treasure .home-treasure-buttons>strong {flex-basis:100%;font-size:13px;color:#ffe4af;text-align:center}
+.chest-star {display:grid;gap:6px;font-size:13px;color:#dbc3ff;font-variant-numeric:tabular-nums}
+.chest-star>div:first-child{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.chest-star strong{font-weight:650;margin-left:auto;color:#f1e3ff}
+.chest-star-track{height:6px;overflow:hidden;background:#483c5a;border-radius:4px}
+.chest-star-track i{display:block;height:100%;background:linear-gradient(90deg,#a687f8,#f0c6fd);border-radius:inherit}
+.chest-star[data-paused=true] strong{color:#c2b7cf;font-weight:500}
+.chest-star[data-paused=true] .chest-star-track i{background:#9186a4}
+.chest-star[data-ready=true] strong{color:#ffdc92}
+.chest-star[data-ready=true] .chest-star-track{box-shadow:0 0 9px #edb9ff66}
+.home-treasure-odds .chest-assurance {
+  margin-inline-start: 12px; font-size:12px; font-weight:550; color:#ffdf9e;
+  display:inline-block; max-width:calc(100% - 12px); white-space:normal; text-wrap:balance;
+}
+.home-treasure-odds p{font-size:12px;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere}
+@container crafts (max-width:369px) {
+  .home-treasure .home-treasure-buttons button svg{display:none}
+  .home-treasure .home-treasure-buttons button{font-size:12px;padding-inline:3px}
+}
+@media (prefers-reduced-motion:no-preference){
+  :root:not([data-reduce-motion]) .chest-star-track i{transition:width .32s ease-out}
+}
 .prize-browser { display:grid; gap:10px; padding-top:12px; border-top:1px solid #ffdaae26; }
 .prize-browser header,.prize-browser header>div,.prize-tabs { display:flex; align-items:center; gap:6px; justify-content:space-between; }
 .prize-browser h4 { margin:0; font-size:15px; font-weight:650; color:#fff0d6; }

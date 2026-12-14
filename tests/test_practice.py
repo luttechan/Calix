@@ -57,7 +57,7 @@ def test_timer_deadlines_before_and_after_restart(desk):
     assert result["spent"] == 136000 and result["label"] == "3회"
     assert not call("active")["active"]
     assert call("read", kind="record")["count"] == 1
-    assert store.db.execute("SELECT COUNT(*) AS n FROM focus_sessions").fetchone()["n"] == 0
+    assert store.db.execute("SELECT SUM(seconds) AS n FROM focus_sessions").fetchone()["n"] == 136
     assert call("audioKey") == call("audioKey")
     with pytest.raises(ValueError):
         practice.dispatch(store, "practice.read", dict(kind="record", context="old"))
@@ -181,3 +181,62 @@ def test_expired_papers_do_not_keep_the_app_awake(desk):
     now[0] += practice.DAY
     assert not practice.counting(store)
     assert practice.has_active(store)
+
+
+def test_study_credit_across_midnight(desk):
+    from datetime import datetime
+    from learning_calendar.models import KST
+    store, now, call = desk
+    now[0] = int(datetime(2026, 12, 14, 23, 59, 30, tzinfo=KST).timestamp()*1000)
+    run = call("start", paper=example())["active"]
+    now[0] += 61_500
+    practice.checkpoint(store)
+    practice.checkpoint(store)
+    now[0] += 1_500
+    paused = call("control", action="pause", **rid(run))["active"]
+    now[0] += 600000
+    done = call("control", action="finish", **rid(paused))["finished"]
+    assert done["spent"] == 63000
+    assert [tuple(row) for row in store.db.execute("SELECT day,seconds FROM focus_sessions ORDER BY day")] == [
+        ("2026-12-14",30),("2026-12-15",33)]
+    assert store.db.execute("SELECT title FROM focus_activities LIMIT 1").fetchone()[0]=="실전 모의고사 / 연습 시험"
+    with pytest.raises(ValueError):
+        call("control", action="finish", **rid(paused))
+    call("save",kind="record",paper=example(),stamp=now[0],spent=180000)
+    assert store.db.execute("SELECT SUM(seconds) FROM focus_sessions").fetchone()[0]==63
+
+
+def test_engine_mock_exam_rewards_and_overlap(tmp_path,monkeypatch):
+    from engine_api import EngineAPI
+    api=EngineAPI(tmp_path)
+    clock=[1797188400000]
+    monkeypatch.setattr(practice,"_now",lambda:clock[0])
+    try:
+        context=planner.context(api.store)
+        paper=example()
+        paper["stages"][0]["minutes"]=30
+        initial=api.focus.rewards()["paidBalance"]
+        run=api.dispatch("practice.start",dict(context=context,paper=paper))["active"]
+        with pytest.raises(ValueError,match="실전 모의고사"):
+            api.dispatch("focus.command",dict(action="start"))
+        clock[0] += 600_000
+        assert api.dispatch("focus.history", {})[0]["seconds"] == 600
+        clock[0] += 1200_000
+        assert api.dispatch("focus.rewards",{})["paidBalance"]==initial+3
+        api.dispatch("practice.control",dict(context=context,action="finish",**rid(run)))
+        assert api.focus.rewards()["paidBalance"]==initial+3
+        from datetime import datetime
+        from learning_calendar import assistant_home
+        from learning_calendar.models import KST
+        day = datetime.fromtimestamp(clock[0]/1000, KST).date().isoformat()
+        snapshot = api.dispatch("planner.read", {"day": day})
+        assert snapshot["days"][day]["seconds"] == 1800
+        assert snapshot["daySubjects"] == [{"title": "실전 모의고사 / 연습 시험", "seconds": 1800}]
+        assert assistant_home.chest_status(api.store) == 1
+        assert assistant_home.chest_status(api.store) == 1
+        api.focus.running=True
+        with pytest.raises(ValueError,match="집중 타이머"):
+            api.dispatch("practice.start",dict(context=context,paper=paper))
+        api.focus.running=False
+    finally:
+        api.close()

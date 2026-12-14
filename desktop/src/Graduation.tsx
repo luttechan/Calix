@@ -198,7 +198,7 @@ export function GraduationExperience() {
           setPlaying(true);
         }
       }}>
-        <p>{t("졸업하셨다면 실제 졸업일을 입력해 주세요.")}</p>
+        <p>{t("졸업한 경우 실제 졸업일을 입력하세요.")}</p>
         <label>{t("졸업일")}<input type="date" required min="1900-01-01" max={localDate()}
           value={graduationDate} onChange={event => setGraduationDate(event.target.value)} /></label>
         <label className="graduation-confirm"><input type="checkbox" required checked={confirmed}

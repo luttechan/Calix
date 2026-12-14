@@ -1,3 +1,4 @@
+import { CloudConsent } from "./CloudConsent";
 import "./navigation-polish.css";
 import { OmniumRealm, realmLabel } from "./OmniumRealm";
 import { calixCredit } from "./calixCredit";
@@ -122,6 +123,7 @@ const CachedChecklist = memo(ChecklistPage);
 const GraduationExperience = lazy(() => import("./Graduation").then(module => ({ default: module.GraduationExperience })));
 type ContextValue = {
   data: Snapshot;
+  refresh: () => Promise<void>;
   mutate: (
     method: string,
     params?: Record<string, unknown>,
@@ -587,7 +589,7 @@ export function App() {
   };
   const openLogin = async () => {
     if (!isTauri()) {
-      notify("로그인은 Windows 앱에서 진행합니다.");
+      notify("학교 로그인은 Windows 앱에서만 가능합니다.");
       return;
     }
     await rpc("session.prepare");
@@ -622,13 +624,13 @@ export function App() {
         else if (!options?.quiet) notify((e as Error).message, true);
         throw e;
       }
-      if (method === "data.reset" || method === "backup.restore" || method === "security.setup" ||
+      if (method === "data.reset" || method === "backup.restore" || method === "cloud.apply" || method === "security.setup" ||
           method === "security.configure") invalidateMenuReads();
       else if (method === "preferences.save" && "anki_sync" in params) invalidateMenuReads("anki.forecast", "anki.read");
       else if (method.startsWith("semester.") || method.startsWith("timetable.term."))
         invalidateMenuReads("grades.read", "semester.roster");
       else if (method === "holiday.save" || method === "special.save") invalidateMenuReads("calendar.year");
-      if (method === "data.reset" || method === "backup.restore") {
+      if (method === "data.reset" || method === "backup.restore" || method === "cloud.apply") {
         timetableView.current = null;
         studyView.current = null;
         setStudyEntry(undefined);
@@ -636,7 +638,7 @@ export function App() {
       try {
         await refresh();
       } catch {
-        if (!options?.quiet) notify("저장됨 / 목록을 다시 불러오지 못했습니다.", true);
+        if (!options?.quiet) notify("저장했지만 목록을 새로 고치지 못했습니다.", true);
       }
       return result;
     },
@@ -917,7 +919,7 @@ export function App() {
   useEffect(() => {
     medicineOpen.current = day => {
       if (document.querySelector("dialog[open]")) {
-        notify("현재 창을 닫고 생활 기록을 열어 주세요.");
+        notify("이 창을 닫은 뒤 생활 기록을 여세요.");
         return;
       }
       void navigate("planner", "daily", undefined, day);
@@ -1008,6 +1010,7 @@ export function App() {
       data
         ? {
             data: { ...data, version: appVersion },
+            refresh,
             mutate,
             notify,
             soundError,
@@ -1037,7 +1040,7 @@ export function App() {
             },
           }
         : null,
-    [data, appVersion, mutate, notify, openEvent, soundError, autosaves],
+    [data, appVersion, refresh, mutate, notify, openEvent, soundError, autosaves],
   );
   const locked = data?.security?.locked === true;
   const exitAction = !locked && restart ? "restart" : !locked && install ? "install" : "quit";
@@ -1070,7 +1073,7 @@ export function App() {
   };
   const exitDialog = exit && (
     <Modal
-      title={exitAction === "restart" ? t("재시작하시겠습니까?") : exitAction === "install" ? t("업데이트를 설치하시겠습니까?") : t("종료하시겠습니까?")}
+      title={exitAction === "restart" ? t("Calix를 다시 시작할까요?") : exitAction === "install" ? t("업데이트를 설치할까요?") : t("Calix를 종료할까요?")}
       onClose={closeExit}
     >
       {exitError && <p role="alert" className="danger">{exitError}</p>}
@@ -1261,6 +1264,7 @@ export function App() {
           ) : (
             <Context.Provider key={stateGeneration} value={context}>
               <OrchardPackSync active={!data?.security?.locked} />
+              {!requiresSetup && (!data.privateDiaryMigration || diaryMigrationDismissed) && <CloudConsent startup/>}
               {newProfile ? <Onboarding key="onboarding" /> :
                 needsAcademics && <Onboarding key="academic-setup" academicOnly />}
               {data.privateDiaryMigration && !requiresSetup && !diaryMigrationDismissed &&
@@ -2225,7 +2229,7 @@ function DeleteEventDialog({ event, onClose, onDeleted }: {
 }) {
   const { mutate } = useCalix();
   const [deleting, setDeleting] = useState(false);
-  return <Modal title={t("정말 삭제하시겠습니까?")} onClose={() => { if (!deleting) onClose(); }}>
+  return <Modal title={t("선택한 항목을 삭제할까요?")} onClose={() => { if (!deleting) onClose(); }}>
     <p>{event.title}</p>
     <div className="dialog-actions">
       <button autoFocus disabled={deleting} onClick={onClose}>{t("취소")}</button>
@@ -2380,7 +2384,7 @@ function EventDetails({
                 </p>
               )}
               {event.lms_data.feedback_available === false && (
-                <p className="muted">{t("코멘트 확인 실패, 다시 동기화")}{" "}</p>
+                <p className="muted">{t("코멘트 확인 실패. 다시 동기화하세요.")}{" "}</p>
               )}
               {event.lms_data.rubric?.map((r, i) => (
                 <blockquote key={`rubric-${i}`}>

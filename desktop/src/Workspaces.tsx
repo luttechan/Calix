@@ -35,6 +35,7 @@ import type { Task } from "./types";
 import { ThemePicker } from "./ThemePicker";
 import { ClockSetting } from "./HomeClock";
 import { AnkiSetup } from "./AnkiReview";
+import { CalixCloud } from "./CalixCloud";
 import { VesperPairing } from "./VesperPairing";
 import { ChangedNumber } from "./ChangedNumber";
 const taskCollator = new Intl.Collator("ko", { numeric: true });
@@ -292,7 +293,7 @@ export function ChecklistPage() {
       </section>
       {batch && <BatchImport onClose={() => setBatch(false)} />}
       {remove && (
-        <Modal title={t("정말 삭제하시겠습니까?")} onClose={() => setRemove(null)}>
+        <Modal title={t("선택한 항목을 삭제할까요?")} onClose={() => setRemove(null)}>
           <p className="muted">{remove.title}</p>
           <div className="dialog-actions">
             <span />
@@ -525,6 +526,7 @@ export function SettingsPage({ jump, onSearch }: { jump?: SettingJump; onSearch:
     [languageSaving, setLanguageSaving] = useState<Language | null>(null),
     [dateEraSaving, setDateEraSaving] = useState<DateEra | null>(null),
     [ankiSelection, setAnkiSelection] = useState<boolean | null>(null),
+    [ankiFocus, setAnkiFocus] = useState<boolean | null>(null),
     [focusRecords, setFocusRecords] = useState<"study" | "growth" | null>(null);
   const [category, setCategory] = useState<string>(jump?.category ?? "profile");
   useLayoutEffect(() => {
@@ -561,7 +563,7 @@ export function SettingsPage({ jump, onSearch }: { jump?: SettingJump; onSearch:
   };
   const requestFile = async (mode: string) => {
     if (!isTauri()) {
-      notify("파일 선택은 Windows 앱에서 진행합니다.");
+      notify("파일 선택은 Windows 앱에서만 가능합니다.");
       return;
     }
     setFileBusy(true);
@@ -639,6 +641,7 @@ export function SettingsPage({ jump, onSearch }: { jump?: SettingJump; onSearch:
       )}
       {category === "devices" && (
         <div role="tabpanel" id="settings-pane-devices" aria-labelledby="settings-tab-devices">
+          <CalixCloud key={data.plannerContext} />
           <VesperPairing />
         </div>
       )}
@@ -651,8 +654,8 @@ export function SettingsPage({ jump, onSearch }: { jump?: SettingJump; onSearch:
           <section className="glass settings-panel menu-settings">
             <div className="settings-heading"><SlidersHorizontal aria-hidden="true" /><h2>{t("출결")}</h2></div>
             {([
-              ["attendance_visible", "메뉴 표시", "사이드바에 출결 메뉴를 표시합니다."],
-              ["attendance_sync", "출결 동기화", "다음 동기화부터 출결 기록을 가져옵니다."],
+              ["attendance_visible", "메뉴 표시", "사이드바에 출결 메뉴 표시"],
+              ["attendance_sync", "출결 동기화", "다음 동기화부터 출결 기록 포함"],
             ] as const).map(([key, label, description]) => (
               <label className="menu-option" key={key} data-setting={key}>
                 <span>
@@ -888,7 +891,7 @@ export function SettingsPage({ jump, onSearch }: { jump?: SettingJump; onSearch:
             className="settings-link" data-setting="restart"
             onClick={() => {
               if (isTauri()) requestRestart();
-              else notify("재시작은 Windows 앱에서 진행합니다.");
+              else notify("앱 재시작은 Windows에서만 가능합니다.");
             }}
           >{t("재시작")}{" "}<ArrowUpRight size={17} />
           </button>
@@ -898,14 +901,14 @@ export function SettingsPage({ jump, onSearch }: { jump?: SettingJump; onSearch:
           <label className="menu-option" data-setting="anki">
             <span>
               <strong>{t("Anki 동기화")}</strong>
-              <small>{t("같은 PC의 Anki에서 덱별 카드 수를 가져옵니다.")}</small>
+              <small>{t("이 PC의 Anki 덱별 카드 수와 복습 일정 조회")}</small>
             </span>
             <input
               type="checkbox"
               role="switch"
               aria-label={t("Anki 동기화")}
               checked={ankiSelection ?? data.preferences.anki_sync === true}
-              disabled={ankiSelection !== null}
+              disabled={ankiSelection !== null || ankiFocus !== null}
               onChange={(event) => {
                 const enabled = event.target.checked;
                 setAnkiSelection(enabled);
@@ -915,6 +918,23 @@ export function SettingsPage({ jump, onSearch }: { jump?: SettingJump; onSearch:
               }}
             />
           </label>
+          {data.preferences.anki_sync && <label className="menu-option" data-setting="anki-focus">
+            <span>
+              <strong>{t("Anki 학습 자동 기록")}</strong>
+              <small>{t("첫 카드부터 ‘Anki / 덱 이름’으로 기록합니다. 학습 화면을 벗어나거나 Anki를 닫으면 멈춥니다.")}</small>
+            </span>
+            <input type="checkbox" role="switch" aria-label={t("Anki 학습 자동 기록")}
+              checked={ankiFocus ?? data.preferences.anki_auto_focus !== false}
+              disabled={ankiSelection !== null || ankiFocus !== null}
+              onChange={(event) => {
+                const enabled = event.target.checked;
+                setAnkiFocus(enabled);
+                void mutate("preferences.save", { anki_auto_focus: enabled })
+                  .catch(() => {})
+                  .finally(() => setAnkiFocus(null));
+              }}
+            />
+          </label>}
           <div className="setting-row anki-setup-row">
             <strong>AnkiConnect</strong>
             <AnkiSetup />
@@ -1000,10 +1020,10 @@ export function SettingsPage({ jump, onSearch }: { jump?: SettingJump; onSearch:
       )}
       {restore && (
         <Modal
-          title={t("백업을 복원하시겠습니까?")}
+          title={t("백업을 복원할까요?")}
           onClose={() => setRestore(null)}
         >
-          <p className="muted">{t("현재 자료를 백업 파일로 바꿉니다.")}</p>
+          <p className="muted">{t("현재 자료를 백업에 저장된 내용으로 덮어씁니다.")}</p>
           <label>{t("백업 비밀번호")}<input type="password" autoComplete="current-password" placeholder={t("암호화된 백업만 입력")} value={backupPassword} onChange={event => setBackupPassword(event.target.value)} /></label>
           <div className="dialog-actions">
             <span />

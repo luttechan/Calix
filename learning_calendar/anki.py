@@ -1,4 +1,4 @@
-"""Read study counts from the local AnkiConnect add-on."""
+"""Read study counts and reviewer state from the local AnkiConnect add-on."""
 
 import json
 from http.client import HTTPConnection, HTTPException
@@ -25,11 +25,11 @@ def _result(reply):
     raise ValueError("Anki의 프로필과 AnkiConnect 상태를 확인하세요.")
 
 
-def _request(action, params=None):
+def _request(action, params=None, *, timeout=3):
     payload = {"action": action, "version": 6}
     if params is not None:
         payload["params"] = params
-    connection = HTTPConnection("127.0.0.1", 8765, timeout=3)
+    connection = HTTPConnection("127.0.0.1", 8765, timeout=timeout)
     try:
         connection.request(
             "POST", "/",
@@ -51,6 +51,22 @@ def _request(action, params=None):
     except (ValueError, RecursionError) as error:
         raise ValueError(INVALID_RESPONSE) from error
     return _result(result)
+
+
+def review_deck():
+    """A deck overview or browser never starts a timer. Return only the reviewer's deck."""
+    try:
+        card = _request("guiCurrentCard", timeout=1)
+    except ValueError:
+        # Includes the normal "not reviewing" reply, closing Anki and connection loss.
+        return None
+    if not isinstance(card, dict) or type(card.get("cardId")) is not int or card["cardId"] <= 0:
+        return None
+    name = card.get("deckName")
+    if not isinstance(name, str) or len(name) > 4096:
+        return None
+    name = " ".join(name.split())
+    return name if name and name.isprintable() else None
 
 
 def _read_stats(deck_names, default_deck):

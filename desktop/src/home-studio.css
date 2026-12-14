@@ -34,7 +34,7 @@
   border-color: color-mix(in srgb,var(--studio-rose) 42%, transparent); background: var(--studio-wash); color: var(--ink);
 }
 .studio-light button[aria-pressed=true] svg { color: var(--studio-rose); }
-.studio-tabs { align-items: stretch; padding: 9px; background: var(--studio-wash); border-bottom: 1px solid var(--line); gap: 4px; }
+.studio-tabs { align-items: stretch; padding: 11px; background: var(--studio-wash); border-bottom: 1px solid var(--line); gap: 8px; }
 .studio-tabs button {
   flex: 1 1 0; padding: 10px 3px; min-width: 0; display: flex; flex-direction: column; gap: 7px;
   color: var(--muted); border: 1px solid transparent; background: transparent; position: relative;
@@ -83,8 +83,11 @@
 .studio-slot[data-suggested] { border-color: var(--studio-rose); background: var(--studio-wash); }
 .studio-slot[data-suggested] button:disabled { opacity: 1; }
 .home-layout .home-fruit { grid-template-columns: minmax(0,1fr); right: 27%; width: 15%; bottom: 14%; }
+.home-layout .home-scene:has(.home-decor[data-slot=floor]) .home-fruit { right: 29.3%; width:14%; }
 .home-layout .home-fruit > * { width: 100%; min-width: 0; }
 .home-layout .home-decor[data-slot=desk] { width: 11%; left: 26%; bottom: 27.8%; }
+.home-decor:is([data-item=craft-vinyl-desk],[data-item=craft-reef-desk]) .craft-sprite { translate:0 14%; }
+.home-decor[data-item=craft-moonmill-desk] .craft-sprite { translate:0 11%; }
 .home-layout .home-decor[data-slot=floor] { right: 15%; width: 15%; }
 .home-layout .home-decor { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr); }
 .home-layout .home-movable { border-color: transparent; background: transparent; z-index: 1; }

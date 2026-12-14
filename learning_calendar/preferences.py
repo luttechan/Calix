@@ -113,6 +113,14 @@ def valid_graduation_month(value):
 
 
 def read_settings(path: str | Path) -> dict:
+    try:
+        settings = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        settings = {}
+    return normalize_settings(settings)
+
+
+def normalize_settings(settings) -> dict:
     from .reminders import DEFAULTS, validate as validate_reminders
 
     defaults = {
@@ -120,6 +128,7 @@ def read_settings(path: str | Path) -> dict:
         "attendance_visible": False,
         "attendance_sync": False,
         "anki_sync": False,
+        "anki_auto_focus": True,
         "window_width": 1240,
         "window_height": 840,
         "active_db": "learning.db",
@@ -146,7 +155,6 @@ def read_settings(path: str | Path) -> dict:
         "onboarding_complete": False,
     }
     try:
-        settings = json.loads(Path(path).read_text(encoding="utf-8"))
         if isinstance(settings, dict):
             try:
                 reminders = validate_reminders(settings.get("reminders", {}))
@@ -172,6 +180,7 @@ def read_settings(path: str | Path) -> dict:
                 "attendance_visible",
                 "attendance_sync",
                 "anki_sync",
+                "anki_auto_focus",
                 "onboarding_complete",
                 "developer_mode",
                 "developer_acknowledged",
@@ -273,6 +282,7 @@ def write_settings(path: str | Path, settings: dict):
             "attendance_visible",
             "attendance_sync",
             "anki_sync",
+            "anki_auto_focus",
             "glass",
             "reduce_motion",
             "autosave_minutes",

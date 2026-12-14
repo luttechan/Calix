@@ -33,7 +33,7 @@ def _orchard_snapshot(store, recovery):
         )
     except (TypeError, ValueError, RecursionError) as exc:
         if not recovery:
-            raise ValueError("과수원 기록을 확인하세요. 기존 백업은 그대로 유지됩니다.") from exc
+            raise ValueError("과수원 기록에 오류가 있습니다. 기존 백업은 유지됩니다.") from exc
         # An invalid local save must not prevent restoring a valid backup.
         # Preserve these related fields in the protected recovery archive.
         # They are never automatically imported into another profile.
@@ -50,8 +50,7 @@ def _timer_config(value):
     return {k: value[k] for k in ("mode", "work", "short", "long")} | {"preset": preset}
 
 
-def write_backup(path, store, folder, *, recovery=False):
-    folder = Path(folder)
+def _personal_records(store, *, recovery=False):
     from .grades import course_rosters, initialize
     from .focus import COUNT_SLEEP_KEY, read_activity_names, read_comments, read_subjects, read_rest_alert
     initialize(store)
@@ -73,6 +72,14 @@ def write_backup(path, store, folder, *, recovery=False):
             "SELECT key,course_id,title,start_at,due_at,completed,note,starred,type_id,series_id FROM events WHERE manual=1 AND active=1",
         ),
     )
+    # Legacy time slots may retain a course id after the roster disappears.
+    # Keep the original association when a slot still has its own display name.
+    known = {0, *(course["id"] for course in schedule["courses"])}
+    for row in schedule["timetable"]:
+        cid = row["course_id"]
+        if cid not in known and row["title"].strip():
+            schedule["courses"].append(dict(id=cid, name=row["title"].strip(), alias=""))
+            known.add(cid)
     from .checklist_store import backup_state
     from .planner import export_records
     from . import practice
@@ -123,6 +130,12 @@ def write_backup(path, store, folder, *, recovery=False):
             payload["focus_config"] = _timer_config(json.loads(config))
         except (TypeError, ValueError, RecursionError):
             pass  # The focus clock also ignores an invalid optional preset.
+    return payload
+
+
+def write_backup(path, store, folder, *, recovery=False):
+    folder = Path(folder)
+    payload = _personal_records(store, recovery=recovery)
     holiday_path = folder / "holidays.db"
     if holiday_path.is_file():
         db = sqlite3.connect(holiday_path)
@@ -143,6 +156,11 @@ def write_backup(path, store, folder, *, recovery=False):
                     )
         finally:
             db.close()
+    _append_diaries(payload, folder)
+    _write_archive(payload, store, folder, path)
+
+
+def _append_diaries(payload, folder):
     normal = folder / "journals.db"
     if normal.is_file():
         db = sqlite3.connect(normal)
@@ -163,6 +181,9 @@ def write_backup(path, store, folder, *, recovery=False):
     if private.is_file():
         db = sqlite3.connect(private)
         try:
+            # A rolled-back first ATTACH can leave an empty database, not a vault.
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' LIMIT 1").fetchone():
+                return
             header = db.execute("SELECT header FROM vault WHERE id=1").fetchone()
             if header:
                 payload["vault"] = dict(
@@ -174,6 +195,9 @@ def write_backup(path, store, folder, *, recovery=False):
                 )
         finally:
             db.close()
+
+
+def _write_archive(payload, store, folder, path):
     from . import study_photos
     photos = study_photos.manifest(store.db)
     if photos:
@@ -193,6 +217,20 @@ def write_backup(path, store, folder, *, recovery=False):
         header = json.loads((folder / "app-lock.json").read_bytes())["header"].encode()
         data = b"Calix password backup v1\0" + len(header).to_bytes(4, "big") + header + secure_db.seal(data, key)
     secure_db.atomic_write(path, data)
+
+
+def _school_event_key(key):
+    from .parsers import item_identifier
+    match = re.fullmatch(r"(assignment|movie):([0-9]{1,19}):(.+)",key)
+    if not match:
+        return False
+    kind, _, identifier = match.groups()
+    if kind == "movie" and re.fullmatch(r"canvas-(file|page|externalurl|externaltool):[0-9]{1,19}", identifier):
+        return True
+    try:
+        return item_identifier(identifier) == identifier
+    except ValueError:
+        return False
 
 
 def _string(value, limit, empty=True):
@@ -228,11 +266,14 @@ def _id(value):
 
 
 def read_backup(path, owner="", password=None, *, diary_destination_key=None):
+    return _read_bytes(Path(path).read_bytes(), owner, password, diary_destination_key=diary_destination_key)
+
+
+def _read_bytes(raw, owner="", password=None, *, diary_destination_key=None, cloud_key=None):
     from .diary_crypto import app_bound_header, open_app_diary_key, wipe, wrap_diary_for_app
 
-    source_key = None
+    source_key = bytearray(cloud_key) if cloud_key is not None else None
     try:
-        raw = Path(path).read_bytes()
         prefix = b"Calix password backup v1\0"
         if raw.startswith(prefix):
             from .app_security import unlock_app_material
@@ -373,7 +414,7 @@ def read_backup(path, owner="", password=None, *, diary_destination_key=None):
         if value.get("focus_stage", "") not in ("", *(str(i) for i in range(len(FRUIT_TIERS)))):
             raise ValueError("성장 단계를 확인하세요.")
         if value.get("focus_pet_appearance", "") not in ("", "grape", *(str(i) for i in range(len(FRUIT_TIERS)))):
-            raise ValueError("펫 외형을 확인하세요.")
+            raise ValueError("펫의 외형 정보를 확인하세요.")
 
         baseline = value.get("focus_growth_baseline", "")
         if not isinstance(baseline, str) or (baseline and (len(baseline) > 80 or growth_baseline(baseline) is None)):
@@ -456,7 +497,7 @@ def read_backup(path, owner="", password=None, *, diary_destination_key=None):
         for row in _list(schedule.get("customizations", [])):
             key = _string(row["event_key"], 160, False)
             if (
-                re.fullmatch(r"(assignment|movie):[0-9]+:[0-9]+", key) is None
+                not _school_event_key(key)
                 or key in edited
             ):
                 raise ValueError("학교 일정 번호를 확인하세요.")
@@ -620,11 +661,12 @@ def read_backup(path, owner="", password=None, *, diary_destination_key=None):
         wipe(source_key)
 
 
-def restore_backup(value, store, folder):
+def restore_backup(value, store, folder, *, cloud=False):
     """Call only with read_backup's validated result and after a recovery backup."""
     if "study_photos" in value:
         from . import study_photos
-        study_photos.validate(value["study_photos"])
+        if not cloud or value["study_photos"]:
+            study_photos.validate(value["study_photos"])
     # Reject dangling book and habit references before attaching optional databases.
     if "practice" in value:
         from . import practice
@@ -666,7 +708,7 @@ def restore_backup(value, store, folder):
                         practice.restore_records(store, value["practice"])
                     if "planner" in value:
                         from .planner import restore_records
-                        restore_records(store, value["planner"])
+                        restore_records(store, value["planner"], study_only=cloud and not value.get("include_health"))
                     if "study_photos" in value:
                         study_photos.restore(db, value["study_photos"])
                     if "clock_scene" in value:
@@ -900,6 +942,13 @@ def restore_backup(value, store, folder):
                                 or term_config["main"],
                             ),
                         )
+                    if cloud and "portable" in value:
+                        from .cloud_portable import restore
+                        restore(store, value["portable"], schedule)
+                        if "focus_config" not in value:
+                            db.execute("DELETE FROM meta WHERE key='focus_config'")
+                    if cloud and "journals" not in value:
+                        return
                     db.execute("DELETE FROM diary_restore.entries")
                     db.executemany(
                         "INSERT INTO diary_restore.entries(id,date,title,body,html) VALUES(?,?,?,?,?)",

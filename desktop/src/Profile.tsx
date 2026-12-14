@@ -152,7 +152,7 @@ export function Onboarding({ academicOnly = false }: { academicOnly?: boolean })
           <span aria-hidden="true"><GraduationCap size={22} /></span>
           <div>
             <h2 id="calix-setup-title">{t("학업 정보")}</h2>
-            <p>{t("내 프로필에서 언제든 수정할 수 있어요.")}</p>
+            <p>{t("학업 정보는 내 프로필에서 수정할 수 있습니다.")}</p>
           </div>
         </header>
         <AcademicFields department={department} setDepartment={setDepartment} year={year} setYear={setYear}
@@ -234,7 +234,7 @@ export function Onboarding({ academicOnly = false }: { academicOnly?: boolean })
             <ArrowRight size={17} />
           </button>
         </div>
-        <div className="setup-progress" aria-label={t("{0}/2 단계", [String(step + 1)])}>
+        <div className="setup-progress" aria-label={t("{0}/2단계", [String(step + 1)])}>
           <i className={step === 0 ? "active" : ""} />
           <i className={step === 1 ? "active" : ""} />
         </div>
@@ -447,7 +447,7 @@ export function ProfileSettings() {
             />
           </label>
           <p className="muted profile-placeholder">
-            {t("{닉네임}")}{" "}{t("은 닉네임으로 바뀝니다.")}{" "}</p>
+            {t("{닉네임}")}{" "}{t("자리에 내 닉네임이 표시됩니다.")}{" "}</p>
           <div className="greeting-preview">
             {greetingDisplay.replaceAll("{닉네임}", nickname || t("나"))}
           </div>
@@ -505,16 +505,16 @@ export function ResetSettings() {
       </section>
       {reset && (
         <Modal
-          title={t("모든 자료를 삭제하시겠습니까?")}
+          title={t("앱의 모든 자료를 삭제할까요?")}
           onClose={() => {
             if (!resetting) setReset(false);
           }}
         >
           <div className="reset-warning">
             <Trash2 size={30} />
-            <strong>{t("초기화 후 복구할 수 없습니다.")}</strong>
-            <p>{t("학습 기록과 육성 기록도 모두 삭제됩니다. 먼저 개인 자료를 백업하세요.")}</p>
-            <p>{t("모든 계정의 앱 자료와 로그인 정보가 삭제됩니다. 별도로 내보낸 백업 파일은 유지됩니다.")}{" "}</p>
+            <strong>{t("초기화한 자료는 복구할 수 없습니다.")}</strong>
+            <p>{t("학습 기록과 육성 기록도 모두 삭제됩니다. 필요한 자료는 먼저 백업하세요.")}</p>
+            <p>{t("이 PC의 모든 Calix 계정 자료와 로그인 정보가 삭제됩니다. 따로 내보낸 백업 파일은 남습니다.")}{" "}</p>
           </div>
           <label className="reset-confirm">
             <input
@@ -524,7 +524,7 @@ export function ResetSettings() {
               onChange={(event) => setConfirmed(event.target.checked)}
             />{t("복구할 수 없음을 확인했습니다.")}{" "}</label>
           <label className="reset-confirm-field">
-            {t("계속하려면 ‘초기화’를 입력하세요.")}
+            {t("삭제하려면 ‘초기화’를 입력하세요.")}
             <input value={confirmation} disabled={!confirmed || resetting} autoComplete="off"
               onChange={event => setConfirmation(event.target.value)} />
           </label>

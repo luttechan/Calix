@@ -106,7 +106,7 @@
   accent-color: var(--accent);
 }
 .story-formats,
-.studio-tabs {
+.story-side-tabs {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 3px;
@@ -120,7 +120,7 @@
 .story-formats {
   max-width: 415px;
 }
-.share-studio :is(.story-formats, .studio-tabs) > button {
+.share-studio :is(.story-formats, .story-side-tabs) > button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -136,17 +136,17 @@
   line-height: 1.25;
   flex-wrap: wrap;
 }
-.share-studio .story-formats > button {
+.share-studio :is(.story-formats, .story-side-tabs) > button {
   font-size: 13px;
 }
 .story-formats small {
   font-size: 12px;
   opacity: 0.84;
 }
-.share-studio :is(.story-formats, .studio-tabs) > button:hover {
+.share-studio :is(.story-formats, .story-side-tabs) > button:hover {
   color: var(--ink);
 }
-.share-studio :is(.story-formats, .studio-tabs) > button[aria-pressed="true"] {
+.share-studio :is(.story-formats, .story-side-tabs) > button[aria-pressed="true"] {
   background: var(--surface);
   color: var(--ink);
   box-shadow: 0 1px 5px #0b183d17;
@@ -159,7 +159,7 @@
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
 }
-.studio-tabs {
+.story-side-tabs {
   grid-template-columns: 1fr 1fr;
   margin: 22px 0 0;
   width: calc(100% - 2 * var(--pad));
@@ -492,7 +492,7 @@
     padding: 16px;
     gap: 13px;
   }
-  .studio-tabs {
+  .story-side-tabs {
     margin: 13px 0 0;
   }
   .studio-scroll {
@@ -524,7 +524,7 @@
   .story-formats {
     gap: 1px;
   }
-  .share-studio .story-formats > button {
+  .share-studio :is(.story-formats, .story-side-tabs) > button {
     font-size: 12px;
     padding: 5px;
   }
@@ -540,7 +540,7 @@
   .share-studio .story-adjust {
     min-height: 25px;
   }
-  .story-side .studio-tabs {
+  .story-side .story-side-tabs {
     margin-top: 10px;
   }
   .story-side .story-scenery {

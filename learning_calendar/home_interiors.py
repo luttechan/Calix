@@ -11,7 +11,7 @@ PARTS = {
     "surface": ("honey", "walnut", "birch", "jade", "dusk", "chess", "petal",
                   "parquet", "lagoon", "tatami", "mosaic", "velvet", "deck", "mint", "ice", "cork", "slate"),
 }
-CHANCE = 20
+CHANCE = 5
 GUARANTEE = 5
 POOL = {piece: slot for slot, pieces in PARTS.items() for piece in pieces}
 ACTIONS = ("remodel", "interior", "wallpaper", "save_preset", "remove_preset", "apply_preset")

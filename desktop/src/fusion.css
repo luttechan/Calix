@@ -2,11 +2,15 @@
 .home-layout .studio-tabs button {overflow-wrap:normal}
 .home-layout .studio-tabs button span {word-break:keep-all;overflow-wrap:anywhere}
 @container crafts (max-width:540px){
-  .home-layout .studio-tabs {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:7px}
-  .home-layout .studio-tabs button {flex-direction:row;align-items:center;justify-content:center;min-height:38px;padding:6px 2px;gap:5px}
+  .home-layout .studio-tabs {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:12px;gap:8px 10px}
+  .home-layout .studio-tabs button {flex-direction:row;align-items:center;justify-content:center;min-height:42px;padding:7px 3px;gap:7px}
   .home-layout .studio-tabs button svg {width:16px;height:16px;flex-shrink:0}
   .home-layout .studio-tabs button b {position:static;font-size:10px;max-width:48px;overflow:hidden;text-overflow:ellipsis}
   .home-layout .studio-tabs .memo-unread {left:6%;top:10%}
+  .home-layout .studio-tabs button:has(> b) {gap:4px;padding-inline:1px}
+}
+@container crafts (max-width:359px){
+  .home-layout .studio-tabs {grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 .craft-link {margin:0 15px 15px;font-size:13px;gap:8px;padding:9px 14px}
 .craft-link{flex-wrap:wrap}.craft-link b{font-size:12px;color:var(--studio-rose)}
@@ -14,6 +18,10 @@
 .craft-sprite {line-height:0;filter:drop-shadow(0 2px 0 #31173335)}
 .craft-sprite svg {display:block;max-width:none;max-height:none}
 .home-scene .craft-ensemble {position:absolute;inset:0;pointer-events:none;z-index:2;overflow:hidden;--glint:#ffd991}
+.craft-ensemble[data-set=vinyl]{--glint:#ff99a4}
+.craft-ensemble[data-set=vinyl] i{clip-path:polygon(37% 0,100% 0,100% 74%,70% 74%,70% 54%,88% 54%,88% 23%,49% 32%,49% 100%,12% 100%,12% 74%,37% 74%);width:1.6%}
+.craft-ensemble[data-set=reef] i{clip-path:none;border:1px solid #a6faff;background:#75ecff33;box-shadow:inset 1px 1px #e1ffff;border-radius:50%}
+.craft-ensemble[data-set=moonmill]{--glint:#ffdd92}
 .craft-ensemble[data-set=post] {--glint:#ffa25d}
 .craft-ensemble[data-set=shower],.craft-ensemble[data-set=weather] {--glint:#88f2ff}
 .craft-ensemble[data-set=festival]{--glint:#ff98a1}
@@ -38,10 +46,11 @@
 .fusion-tiers i,.fusion-chances i{width:8px;height:8px;flex:none;border-radius:50%;background:#85c49e}
 .fusion-tiers button:nth-child(2) i{background:#e48caa}
 .fusion-tiers button:nth-child(3) i{background:#e5a84d}
-.fusion-sets{align-items:stretch}
-.fusion-sets button{flex:1 1 0;min-width:0;padding:10px 12px;text-align:left;color:var(--muted)}
-.fusion-sets strong{font-weight:620;word-break:keep-all}
-.fusion-sets small{margin-left:auto;font-variant-numeric:tabular-nums}
+.fusion-sets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
+.fusion-sets button{min-width:0;display:grid;grid-template-columns:1fr auto;padding:9px 11px;text-align:left;gap:4px;color:var(--muted)}
+.fusion-sets button svg{grid-row:1}
+.fusion-sets strong{grid-column:1/-1;font-weight:620;word-break:keep-all;overflow-wrap:anywhere}
+.fusion-sets small{grid-column:2;grid-row:1;font-variant-numeric:tabular-nums}
 .fusion-sets button[aria-pressed=true]{background:var(--studio-wash);color:var(--ink);border-color:var(--studio-rose)}
 .fusion-sets button[aria-pressed=true] svg{color:var(--studio-rose)}
 .fusion-stage{display:grid;align-content:center;justify-items:center;position:relative;isolation:isolate;overflow:hidden;min-height:164px;gap:13px;border-radius:14px;outline:0;background:radial-gradient(ellipse at 50% 65%,var(--stage),#1c1c31 67%,#131122);color:var(--tint);padding:12px}
@@ -64,9 +73,28 @@
 .fusion-progress svg{color:var(--studio-rose)}
 .fusion-meter{height:7px;border-radius:7px;overflow:hidden;display:flex;margin:-3px 0}
 .fusion-meter i:first-child,.fusion-chances small:first-child i{background:var(--good)}
-.fusion-meter i:nth-child(2),.fusion-chances small:nth-child(2) i{background:#b29a7a}
+.fusion-meter i:nth-child(2),.fusion-chances small:nth-child(2) i{background:#a291d2}
+.fusion-meter i:nth-child(3),.fusion-chances small:nth-child(3) i{background:#e7a54d}
 .fusion-meter i:last-child,.fusion-chances small:last-child i{background:var(--danger)}
-.fusion-chances{justify-content:space-between}
+.fusion-chances{justify-content:space-between;flex-wrap:wrap;row-gap:4px}
+.fusion-stage[data-phase=downgrade]{--stage:#673822;--tint:#ffd09a}
+.fusion-stage[data-phase=stay]{--stage:#3e345d;--tint:#e8dcff}
+.fusion-stage[data-phase=break]{--stage:#592336;--tint:#ffc3bc}
+.fusion-reveal small{overflow-wrap:anywhere;word-break:keep-all}
+.fusion-actions{flex-wrap:wrap}
+.fusion .fusion-actions button{flex-basis:88px}
+@container crafts (max-width:445px){
+ .fusion-chances{display:grid;grid-template-columns:1fr 1fr;column-gap:18px}
+ .fusion-chances b{margin-left:auto}
+ .fusion-sets button{padding:7px}
+}
+@container crafts (max-width:360px){
+ .fusion-sets button{padding:7px 3px;text-align:center}
+ .fusion-sets button small{grid-column:1/-1;justify-self:center}
+ .fusion-sets strong{font-size:12px}
+ .fusion .fusion-sets button svg{display:none}
+ .fusion-search button{padding-inline:6px}
+}
 .fusion-chances small{gap:5px}.fusion-chances b{color:var(--ink);font-variant-numeric:tabular-nums}
 .fusion-search label{margin:0;flex-direction:row;position:relative;flex:1;min-width:0;display:flex;align-items:center}
 .fusion-search label svg{position:absolute;top:50%;transform:translateY(-50%);left:11px;color:var(--muted)}
@@ -98,7 +126,7 @@
 .fusion-cracks i{width:19px;height:40px;background:#ef9a87;clip-path:polygon(0 0,100% 0,100% 52%,63% 32%,69% 73%,0 100%)}
 .fusion-cracks i:first-child{rotate:-26deg;translate:0 6px}.fusion-cracks i:last-child{rotate:26deg;translate:0 6px}
 @container crafts (max-width:405px){
- .fusion{padding:11px;gap:10px}.fusion-sets button{padding:8px 5px;font-size:12px}.fusion-sets button svg{display:none}
+ .fusion{padding:11px;gap:10px}.fusion-sets button{padding:8px 5px;font-size:12px}.fusion-sets button svg{width:14px;height:14px}
  .fusion-tiers button{font-size:12px}.fusion-stock{gap:5px}.fusion-chances small{font-size:11px}
 }
 @keyframes fuse-spin{to{transform:rotate(360deg);opacity:.85}}
@@ -106,6 +134,8 @@
 @keyframes fuse-light{0%,45%,100%{opacity:0}78%{opacity:1}}
 @keyframes fuse-reveal{0%{opacity:.1;scale:.56}68%{scale:1.07}100%{opacity:1;scale:1}}
 @keyframes fuse-dust{0%{opacity:1}100%{translate:0 0;transform:translateY(calc(-1px * var(--r)));opacity:0}}
+@keyframes fuse-fall{0%{opacity:0;translate:0 -24px}60%{translate:0 6px}100%{opacity:1;translate:0 0}}
+@keyframes fuse-stay{from{transform:rotate(-115deg);opacity:0}to{transform:rotate(0);opacity:1}}
 @keyframes fuse-break{0%{opacity:0;translate:0 -17px}100%{opacity:1}}
 @media (prefers-reduced-motion:no-preference){
  .fusion-stage[data-phase=working] .fusion-orbit{animation:fuse-spin 1.25s cubic-bezier(.7,.05,.5,1) infinite}
@@ -114,6 +144,8 @@
  .fusion-stage[data-phase=working] .fusion-cards button:last-child{--dx:calc(-58px - clamp(8px,3cqi,19px))}
  .fusion-stage[data-phase=working]::after{background:radial-gradient(circle,#fffde6,var(--tint) 7%,transparent 36%);animation:fuse-light 1.25s ease both}
  .fusion-reveal{animation:fuse-reveal .46s ease-out}
+ .fusion-stage[data-phase=downgrade] .fusion-reveal{animation:fuse-fall .48s ease-out}
+ .fusion-stage[data-phase=stay] .fusion-reveal>svg{animation:fuse-stay .48s ease-out}
  .fusion-stage[data-phase=success] .fusion-burst i{animation:fuse-dust .8s ease-out both}
  .fusion-stage[data-phase=break] .fusion-cracks i{animation:fuse-break .4s ease-out}
 }

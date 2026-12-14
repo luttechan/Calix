@@ -149,6 +149,86 @@ def test_invalid_payloads_are_rejected_without_changes(store, kind, row):
     assert before == planner.export_records(store)
 
 
+def memos(store, **params):
+    return planner.dispatch(store, "planner.memos", dict(rev=planner._rev(store), **params))
+
+
+def test_stickies_are_independent_of_date_searchable_and_paginated(store):
+    ids = [save(store, "memo", text=f"Read {i}\n연습", color="sky", pinned=i % 2 == 0)["changed"]
+           for i in range(14)]
+    rev = planner._rev(store)
+    assert "memo" not in read(store, day="2027-01-01")
+    preview = memos(store, preview=True)
+    assert preview["total"] == 7 and len(preview["items"]) == 3
+    assert all(m["pinned"] for m in preview["items"])
+    assert len(memos(store)["items"]) == 12
+    result = memos(store, page=100)
+    assert (result["page"], result["pages"], len(result["items"])) == (2, 2, 2)
+    assert memos(store, query="ＲＥＡＤ 1")["total"] == 5
+    assert memos(store, query="ㅇㅕㄴ")["total"] == 0
+    assert memos(store, query="연습")["total"] == 14
+    assert memos(store, query="%_")["total"] == 0
+    assert planner._rev(store) == rev
+    save(store, "memo", id=ids[0], text="8권 31화까지")
+    assert memos(store, query="31화")["items"][0]["color"] == "sky"
+    save(store, "memo", id=ids[0], pinned=False)
+    assert memos(store, preview=True)["total"] == 6
+    assert memos(store, query="31화")["total"] == 1
+    remove(store, "memo", ids[0])
+    assert memos(store, query="31화") == dict(items=[], total=0, page=1, pages=1)
+    with pytest.raises(ValueError, match="새로고침"):
+        planner.dispatch(store, "planner.memos", dict(rev=rev))
+
+
+def test_one_line_preserves_other_fields_and_past_dates(store):
+    day = "2028-02-29"
+    save(store, "day", id=day, note="원래 메모", water=3)
+    save(store, "day", id=day, oneLine=" 어제의 한 줄 ")
+    save(store, "day", id="2028-03-01", oneLine="오늘")
+    days = read(store)["journal"]
+    assert days[day]["oneLine"] == "어제의 한 줄"
+    assert days["2028-03-01"]["oneLine"] == "오늘"
+    save(store, "day", id=day, oneLine="")
+    save(store, "day", id="2028-03-01", oneLine="")
+    days = read(store)["journal"]
+    assert "2028-03-01" not in days
+    assert days[day]["note"] == "원래 메모" and days[day]["water"] == 3
+
+
+@pytest.mark.parametrize("kind, row", [
+    ("memo", dict(text=" \n")), ("memo", dict(text="x" * 2001)),
+    ("memo", dict(text="abc", color="red")), ("memo", dict(text="abc", pinned=1)),
+    ("day", dict(id="2028-03-01", oneLine="two\nlines")),
+    ("day", dict(id="2028-03-01", oneLine="two\u2028lines")),
+    ("day", dict(id="2028-03-01", oneLine="가" * 81)),
+    ("day", dict(id="2028-03-02", oneLine="future")),
+])
+def test_invalid_note_has_no_side_effects(store, kind, row):
+    rev = planner._rev(store)
+    with pytest.raises(ValueError):
+        save(store, kind, **row)
+    assert rev == planner._rev(store) and not any(planner.export_records(store).values())
+
+
+def test_older_planner_backup_preserves_notes_but_explicit_deletion_wins(store):
+    day = "2028-02-29"
+    save(store, "day", id=day, note="old")
+    old = planner.export_records(store)
+    del old["memo"], old["day"][0]["oneLine"]
+    save(store, "memo", text="책갈피")
+    save(store, "day", id=day, oneLine="어제", note="new")
+    save(store, "day", id="2028-03-01", oneLine="오늘")
+    with store.db:
+        planner.restore_records(store, old)
+    days = read(store)["journal"]
+    assert days[day]["note"] == "old" and days[day]["oneLine"] == "어제"
+    assert days["2028-03-01"]["oneLine"] == "오늘"
+    assert memos(store)["total"] == 1
+    with store.db:
+        planner.restore_records(store, dict(old, memo=[]), study_only=True)
+    assert memos(store)["total"] == 0 and read(store)["journal"] == days
+
+
 def test_backup_is_account_local_and_validated(tmp_path, monkeypatch):
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / 'desktop'))
     from engine_api import EngineAPI
@@ -165,6 +245,9 @@ def test_backup_is_account_local_and_validated(tmp_path, monkeypatch):
              doses=[dict(medicine=medicine, name="비공개", slot="17:00", state="taken")],
              readings=[dict(kind="glucose", unit="mmol/L", value=5.5),
                        dict(kind="pressure", systolic=118, diastolic=70, pulse=80)])
+        memo = save(db, "memo", text="서재", color="mint")["changed"]
+        save(db, "memo", text="다음에 읽을 책")
+        save(db, "day", id="2028-02-29", oneLine="퇴근길은 산책")
         expected = planner.export_records(db)
         original = api.dispatch("planner.read", {})
         path = tmp_path / "test.calix"
@@ -177,6 +260,7 @@ def test_backup_is_account_local_and_validated(tmp_path, monkeypatch):
             restore_backup(bad, db, tmp_path)
         assert planner.export_records(db) == expected
         remove(db, "book", book)
+        remove(db, "memo", memo)
         remove(db, "medicine", medicine)
         remove(db, "day", "2028-02-29")
         api.dispatch("backup.restore", {"path": str(path)})
@@ -186,6 +270,9 @@ def test_backup_is_account_local_and_validated(tmp_path, monkeypatch):
         assert planner.export_records(db) == expected
         api.switch_store(tmp_path / "other.db")
         other = api.dispatch("planner.read", {})
+        assert api.dispatch("planner.memos", {"rev": other["rev"]})["total"] == 0
+        with pytest.raises(ValueError):
+            api.dispatch("planner.memos", {"rev": original["rev"]})
         assert other["books"] == [] and not other["medicines"] and not other["journal"]
         api.switch_store(tmp_path / "learning.db")
         assert planner.export_records(api.store) == expected

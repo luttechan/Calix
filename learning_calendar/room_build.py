@@ -95,7 +95,7 @@ def remodel(state, assistant, request, frames):
         raise ValueError("방 개조 기록을 확인하세요.")
     rooms = state["rooms"]
     if rooms.get(assistant) != request["before"]:
-        raise ValueError("방 구조가 바뀌었습니다. 다시 열어 주세요.")
+        raise ValueError("방 구조가 변경됐습니다. 꾸미기 화면을 다시 여세요.")
     plan = request["after"]
     if plan is None:
         rooms.pop(assistant, None)

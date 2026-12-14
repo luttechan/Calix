@@ -28,8 +28,8 @@ def request():
     return dict(ids=["ribbon-lamp", "seedling", "peach-rug"], theme="bakery", revision=0)
 
 
-@pytest.mark.parametrize("roll,kind,loss", [(0, "success", 3), (79, "success", 3), (80, "miss", 1),
-                                         (94, "miss", 1), (95, "break", 3), (99, "break", 3)])
+@pytest.mark.parametrize("roll,kind,loss", [(0, "success", 3), (31, "success", 3), (32, "stay", 1),
+                                         (91, "stay", 1), (92, "break", 3), (99, "break", 3)])
 def test_draw_is_atomic(db, monkeypatch, roll, kind, loss):
     old = visit(db)
     monkeypatch.setattr(craft, "randbelow", lambda n: roll if n == 100 else 0)
@@ -74,13 +74,13 @@ def test_full_set_and_repeat_materials(db, monkeypatch):
     assert sum(entry["stock"].values()) == 5
     items = {home.BY_ID[k]["slot"]: k for k in owned[1:]}
     assert home._score_room(items, Counter())["matching"] == 8
-    assert len(craft.ITEMS) == len({x["name"] for x in craft.ITEMS}) == 24
+    assert len(craft.ITEMS) == len({x["name"] for x in craft.ITEMS}) == 36
 
 
 @pytest.mark.parametrize("tier", [0, 1, 2])
 def test_all_rolls_and_guarantees(db, tier, monkeypatch):
     keys = [item["id"] for item in home.CATALOG if item["rarity"] == craft.TIERS[tier]][:3]
-    theme = craft.COLLECTIONS[tier*2][0]
+    theme = craft.THEMES[tier][0]
     for misses in range(craft.RULES[tier][2]):
         rule = craft.odds(tier, misses)
         counts = Counter()
@@ -91,8 +91,19 @@ def test_all_rolls_and_guarantees(db, tier, monkeypatch):
             owned = keys[:]
             result = craft.combine(entry, owned, dict(request(), theme=theme, ids=keys))
             counts[result["kind"]] += 1
+            if result["kind"] == "downgrade":
+                assert result["spent"] == 3
+                assert home.BY_ID[result["item"]]["rarity"] == craft.TIERS[tier-1]
+                assert entry["stock"] == {result["item"]: 1}
+            elif result["kind"] == "break":
+                assert not entry["stock"]
+            elif result["kind"] == "stay":
+                assert entry["stock"] == dict.fromkeys(keys[1:], 1)
+            assert owned[:3] == keys
             craft.validate(entry, owned)
-        assert counts["success"] == rule["success"] and counts["break"] == rule["breakage"]
+        assert counts == Counter(success=rule["success"], stay=rule["stay"],
+                                 downgrade=rule["downgrade"], **{"break": rule["breakage"]})
+        assert sum(counts.values()) == 100
     assert counts["success"] == 100
 
 
@@ -150,7 +161,7 @@ def test_corrupted_workshop_isolated(db):
     assert visit(db)["fusion"] is None
     assert visit(db,"equip","seedling")["equipment"]["rooms"]["clone"]["desk"]["id"] == "seedling"
     before = home.read_home(db)
-    for op in ("open","open_all","fuse"):
+    for op in ("open", "open_ten", "open_all", "fuse"):
         with pytest.raises(ValueError):
             visit(db, op, request())
         assert home.read_home(db) == before

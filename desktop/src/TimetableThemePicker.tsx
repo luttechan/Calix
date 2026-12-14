@@ -73,7 +73,7 @@ export function TimetableThemePicker({ style, recommended, presets, selectedPres
     {open && <Modal title={heading} className="timetable-theme-dialog" onClose={close}>
       {confirmation ? <div className="timetable-theme-confirmation">
         <ThemeSwatch theme={confirmation.style.theme} slots={confirmation.style.slots} />
-        <p role="status">{t("시간표 테마를 ‘{0}’(으)로 바꿀까요?", [confirmation.name])}</p>
+        <p role="status">{t("‘{0}’ 테마를 시간표에 적용할까요?", [confirmation.name])}</p>
         <div className="dialog-actions">
           <button type="button" disabled={pending} onClick={() => setConfirmation(null)}>{t("취소")}</button>
           <button type="button" className="primary" autoFocus disabled={pending} onClick={() => apply(confirmation.style)}>{t("변경")}</button>

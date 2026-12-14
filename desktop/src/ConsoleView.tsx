@@ -65,7 +65,7 @@ export function ConsoleView({
       {(state.force || state.error) && <div className="console-notices">
       {state.force && (
         <div className="console-prompt" role="alert">
-          <span>{t("동기화가 이미 진행 중입니다.")}</span>
+          <span>{t("동기화 진행 중")}</span>
           <button type="button" disabled={state.requesting} onClick={() => onAction("dismiss")}>{t("취소")}</button>
           <button type="button" disabled={state.requesting} onClick={() => onAction("force")}>{t("동기화 다시 시작")}</button>
         </div>
@@ -73,7 +73,7 @@ export function ConsoleView({
       <InlineError message={state.error} />
       </div>}
       <div className="console-logs" ref={list} aria-label={t("실행 로그")} tabIndex={0}>
-        {visible.length === 0 && <p>{state.rows.length ? t("일치하는 로그가 없습니다.") : t("기록된 로그가 없습니다.")}</p>}
+        {visible.length === 0 && <p>{state.rows.length ? t("일치하는 로그가 없습니다.") : t("저장된 로그가 없습니다.")}</p>}
         {visible.map((row) => (
           <div key={row.id} className="console-line" data-level={row.level ?? "info"}>
             <time dateTime={row.time}>{new Date(row.time).toLocaleTimeString(locale(), { hour12: false })}</time>

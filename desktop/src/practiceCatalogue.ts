@@ -29,24 +29,24 @@ for(const year of [2027,2028]){
   const counts=[45,30,45,20,revised?25:20,revised?25:20,revised?20:30];
   const scores=parts.map((p,i)=>weighted(p.name,counts[i],i<3?100:50));
   const options={intro:35,rule:"separate" as const,keywords:"수능 수학능력시험 모평 모의고사 고3 한국사 국어 수학 영어 탐구",
-    note:revised?"통합사회와 통합과학 각 40분. 개편된 탐구와 5교시는 종소리로 안내합니다.":"탐구 두 과목 사이에 문제지 회수 2분이 포함됩니다."};
+    note:revised?"통합사회와 통합과학 각 40분. 개편된 탐구와 5교시는 종소리로 안내합니다.":"탐구 과목 사이 문제지 회수 시간 2분 포함"};
   const src=revised?"csatNew csat":"csat csatBell csatScore";
   add("entrance","csat-"+year,"대학수학능력시험",year+"학년도",src,parts,scores,options);
   if(revised){
     add("entrance","csat-2028-career","대학수학능력시험","2028학년도 직업탐구",src,
       [...parts.slice(0,4),s("직업탐구",40,70,10,"career"),parts[6]],
       [...scores.slice(0,4),weighted("직업탐구",25,50),scores[6]],
-      {...options,note:"직업탐구 종료 후 5교시까지 대기 시간이 포함됩니다."})
+      {...options,note:"직업탐구 종료 후 5교시까지 대기 시간 포함"})
   }else{
     add("entrance","csat-2027-one","대학수학능력시험","2027학년도 탐구 1과목",src,
       [...parts.slice(0,3),s("한국사",30,32,15,"history"),s("탐구",30,18,10,"second"),parts[6]],
       [...scores.slice(0,4),weighted("탐구",20,50),scores[6]],
-      {...options,note:"탐구 1과목 응시자는 16시 7분부터 풀이합니다."})
+      {...options,note:"탐구 한 과목 응시자는 16시 7분부터 문제를 풉니다."})
   }
 }
 
-const scaleNote="정답 수와 환산 점수를 따로 기록합니다.";
-const approx="회차에 따라 시간이 달라질 수 있습니다.";
+const scaleNote="정답 수와 환산 점수 별도 기록";
+const approx="회차에 따라 시험 시간이 다를 수 있습니다.";
 add("english","toeic-lr","TOEIC","Listening & Reading","toeic score",
   [s("Listening",45),s("Reading",75)],[f("Listening",100,495),f("Reading",100,495)],
   {keywords:"토익 LC RC",note:scaleNote});
@@ -55,7 +55,7 @@ add("english","toeic-w","TOEIC","Writing","write",[s("Writing",60)],[manual("Wri
 add("english","toefl-26","TOEFL iBT","2026 개정","toefl toeflScore",
   [s("Reading",30),s("Listening",29),s("Writing",23),s("Speaking",8)],
   [f("Reading",50,6),f("Listening",47,6),manual("Writing",6,12),manual("Speaking",6,11)],
-  {rule:"band",keywords:"토플",note:"적응형 시험의 기준 시간입니다. 영역별 1~6점, 0.5점 단위."});
+  {rule:"band",keywords:"토플",note:"적응형 시험 기준 시간. 영역별 1~6점, 0.5점 단위"});
 add("english","toefl-23","TOEFL iBT","기존 120점제","toeflOld toeflScore",
   [s("Reading",35),s("Listening",36),s("Speaking",16),s("Writing",29)],
   [f("Reading",20,30),f("Listening",28,30),manual("Speaking",30,4),manual("Writing",30,2)],{keywords:"토플",note:scaleNote});
@@ -65,7 +65,7 @@ for(const [i,name] of ["Academic","General Training"].entries()){
     add("english","ielts-"+i+"-"+j,"IELTS",name+" / "+form,i?"ieltsG ielts":"ieltsTime ielts",
       [s("Listening",30,0,paper?10:2),s("Reading",60),s("Writing",60),s("Speaking",14)],
       [f("Listening",40,9),f("Reading",40,9),manual("Writing",9,2),manual("Speaking",9)],
-      {rule:"band",keywords:"아이엘츠",note:paper?"듣기 답안 옮겨 적기 10분 포함. 말하기는 별도 시간에 연습할 수 있습니다.":"듣기 검토 2분 포함. 말하기는 별도 시간에 연습할 수 있습니다."})
+      {rule:"band",keywords:"아이엘츠",note:paper?"듣기 답안 옮겨 적기 10분 포함. 말하기는 별도 연습 가능":"듣기 검토 시간 2분 포함. 말하기는 별도 연습 가능"})
   }
 }
 add("english","teps","TEPS","","tepsReg teps",
@@ -75,15 +75,15 @@ for(const [level,grammar,gm,listen,lm,read,rm] of [[2,26,20,26,30,28,40],[1,0,0,
   add("english","gtelp-"+level,"G-TELP","Level "+level,"gtelp glt",
     [...(grammar?[s("문법",gm)]:[]),s("청취",lm),s("독해 및 어휘",rm)],
     [...(grammar?[equal("문법",grammar)]:[]),equal("청취",listen),equal("독해 및 어휘",read)],
-    {rule:"mean",keywords:"지텔프",note:"영역별 정답률을 평균한 연습 점수입니다."})
+    {rule:"mean",keywords:"지텔프",note:"연습 점수는 영역별 정답률의 평균입니다."})
 }
 add("english","pte","PTE Academic","","pte pteSc",[s("Speaking & Writing",84),s("Reading",30),s("Listening",39)],
-  [manual("Overall",90)],{keywords:"피티이",note:"영역별 최장 시간 기준입니다. 종합 점수는 성적표에서 확인하세요."});
+  [manual("Overall",90)],{keywords:"피티이",note:"영역별 최장 시간 기준. 종합 점수는 성적표에서 확인"});
 add("english","det","Duolingo English Test","","det",[s("기기 점검",5),s("Adaptive Test",45),s("Writing & Speaking Sample",10)],
   [manual("Overall",160)],{keywords:"듀오링고 DET",note:approx});
 for(const [i,lang] of ["영어","일본어","중국어","러시아어","스페인어","한국어","베트남어"].entries()){
   add(i===0?"english":i===3||i===4?"europe":"asia","opic-"+i,"OPIc",lang,"opic",[s("말하기",40)],[manual("등급")],
-    {rule:"rating",keywords:"오픽 오피아이씨",note:"오리엔테이션을 제외한 시간입니다."});
+    {rule:"rating",keywords:"오픽 오피아이씨",note:"오리엔테이션 시간 제외"});
 }
 for(const [i,[reading,writing,listening,speaking,nr,nl]] of [[60,0,30,10,32,25],[45,45,30,12,32,25],[75,80,40,14,52,30],[90,90,40,15,56,30],[90,90,40,16,53,30]].entries()){
   const label=["A2 Key","B1 Preliminary","B2 First","C1 Advanced","C2 Proficiency"][i];
@@ -91,7 +91,7 @@ for(const [i,[reading,writing,listening,speaking,nr,nl]] of [[60,0,30,10,32,25],
   add("english","cambridge-"+i,"Cambridge English",label,["camA","camB","camF","camC","camPro"][i],
     [s(i===0?"Reading & Writing":i===1?"Reading":"Reading & Use of English",reading),...(writing?[s("Writing",writing)]:[]),s("Listening",listening),s("Speaking",speaking)],
     [f("Reading",nr,max),...(i>=2?[manual("Use of English",max)]:[]),manual("Writing",max),f("Listening",nl,max),manual("Speaking",max)],
-    {rule:"cambridge",keywords:"캠브리지",note:"말하기는 2인 기준입니다. 영역별 Cambridge English Scale 점수를 입력하세요."})
+    {rule:"cambridge",keywords:"캠브리지",note:"말하기는 2인 기준입니다. 영역별로 Cambridge English Scale 점수를 입력하세요."})
 }
 
 for (const [i,parts] of [[110,55],[105,50],[30,70,40],[25,55,35],[20,40,30]].entries()){
@@ -99,7 +99,7 @@ for (const [i,parts] of [[110,55],[105,50],[30,70,40],[25,55,35],[20,40,30]].ent
   const scoreNames=i<3?["언어지식","독해","청해"]:["언어지식 및 독해","청해"];
   add("asia","jlpt-n"+(i+1),"JLPT","N"+(i+1),"jlpt jlptScore",
     parts.map((min,j)=>s(names[j],min)),scoreNames.map((n,j)=>i>=3&&!j?manual(n,120,0,38):manual(n,60,0,19)),
-    {target:[100,90,95,90,80][i],keywords:"일본어 능력시험 일능시",note:"시험장별 휴식 시간은 직접 지정하세요. 등급별 총점과 영역별 기준을 함께 판정합니다."})
+    {target:[100,90,95,90,80][i],keywords:"일본어 능력시험 일능시",note:"쉬는 시간은 시험장에 맞게 설정하세요. 총점과 영역별 기준을 모두 적용합니다."})
 }
 add("asia","jpt","JPT","","jpt",[s("청해",45),s("독해",50)],[f("청해",100,495),f("독해",100,495)],{note:scaleNote,keywords:"일본어"});
 add("asia","bjt","BJT","비즈니스 일본어","bjt bjtSc",[s("청해",45),s("청독해",30),s("독해",30)],
@@ -112,7 +112,7 @@ for(const [version,formats] of [paperHSK,classicHSK].entries()){
     add("asia","hsk-"+(version?2:3)+"-"+grade,version?"HSK 2.0":"HSK 3.0",grade+"급",version?"hskOld hskOldScore":"hsk hsk"+grade,
       [s("인적 사항",5),s("듣기",l),s("답안 작성",transfer),s("독해",r),...(w?[s("쓰기",w)]:[])],
       [f("듣기",nL),f("독해",nR),...(w?[f("쓰기",nW)]:[])],
-      {keywords:"중국어 한어수평고시 PBT",note:"지필 시험 기준으로 인적 사항 기재와 답안 작성 시간이 포함됩니다.",target:version?(w?180:120):0})
+      {keywords:"중국어 한어수평고시 PBT",note:"지필 시험 기준. 인적 사항과 답안 작성 시간 포함",target:version?(w?180:120):0})
   }
 }
 for(const [i,time] of [15,20,23,23].entries())add("asia","hsk-oral-"+(i+3),"HSK 3.0 구술",(i+3)+"급","hskSpeak hskSpeech",[s("말하기",time)],[manual("말하기")],{keywords:"중국어 HSKK"});
@@ -197,7 +197,7 @@ for(const [i,[r,l,w,o,nr,nl]] of [[45,25,25,10,25,25],[60,40,45,12,25,25],[70,40
   const option=["A1","A2","B1","B2","C1"][i];
   add("europe","dele-"+option.toLowerCase(),"DELE",option,"dele"+option.toLowerCase(),
     [s("독해",r),s("듣기",l),s("쓰기",w,0,o),s("말하기",o)],
-    [f("독해",nr,25),f("듣기",nl,25),manual("쓰기",25),manual("말하기",25)],{keywords:"스페인어 델레",note:"말하기 준비 시간을 포함합니다."});
+    [f("독해",nr,25),f("듣기",nl,25),manual("쓰기",25),manual("말하기",25)],{keywords:"스페인어 델레",note:"말하기 준비 시간 포함"});
 }
 add("europe","dele-c2","DELE","C2","delec2",[s("독해 및 듣기",105),s("통합 쓰기",150,0,30),s("통합 말하기",20)],
   [f("독해 및 듣기",52,33.33),manual("통합 쓰기",33.33),manual("통합 말하기",33.34)],{keywords:"스페인어 델레",rule:"separate"});
@@ -210,7 +210,7 @@ for (const [i,[listening,reading,writing,prep,speaking]] of [[20,30,30,10,7],[25
 }
 add("europe","tcf","TCF","Tout public","tcf",
   [s("듣기",25),s("언어 구조",15),s("독해",45)],
-  [f("필수 영역",76,699)],{keywords:"프랑스어",note:"지필 시험 필수 영역 기준입니다."});
+  [f("필수 영역",76,699)],{keywords:"프랑스어",note:"지필 시험의 필수 영역 기준"});
 for(const [i,[r,l,w,prep,o]] of [[25,20,20,0,15],[30,30,30,0,15],[65,40,60,15,15],[65,40,75,15,15],[65,40,75,20,20],[80,35,80,15,15]].entries()){
   const level=["A1","A2","B1","B2","C1","C2"][i];
   const rest=i>=2?15:0;

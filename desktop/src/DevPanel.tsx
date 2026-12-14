@@ -88,7 +88,7 @@ export function DevPanel({ active }: { active: boolean }) {
         if (state.phase === "working") timer = setTimeout(poll, 400);
         else if (state.phase === "complete" && state.report && maintenance) {
           setReport(state.report);
-          setMessage("데이터베이스 정리가 완료되었습니다. 결과를 확인하세요.");
+          setMessage("데이터베이스 정리를 마쳤습니다.");
         } else if (state.phase === "error")
           setMessage(state.message || t("데이터베이스 정리에 실패했습니다."));
       } catch {
@@ -124,7 +124,7 @@ export function DevPanel({ active }: { active: boolean }) {
     try {
       await action();
     } catch {
-      setMessage("작업에 실패했습니다. Calix Console에서 자세한 정보를 확인하세요.");
+      setMessage("작업 실패. 자세한 내용은 Calix Console에서 확인하세요.");
     } finally {
       setPending(false);
     }
@@ -132,16 +132,16 @@ export function DevPanel({ active }: { active: boolean }) {
   const tools = [
     [
       "Calix Console",
-      "실행 기록, 오류, 동기화 로그를 별도 창에서 봅니다.",
+      "실행, 오류, 동기화 로그를 별도 창에서 열기",
       () => window.dispatchEvent(new Event("calix:developer-console")),
     ],
     [
       "WebView DevTools",
-      "화면, 네트워크, JavaScript 콘솔을 검사합니다.",
+      "화면, 네트워크, JavaScript 콘솔 검사",
       () =>
         void run(async () => {
           if (!isTauri()) {
-            setMessage("Windows 앱에서 이용할 수 있습니다.");
+            setMessage("Windows 앱 전용");
             return;
           }
           await invoke("developer_devtools");
@@ -149,7 +149,7 @@ export function DevPanel({ active }: { active: boolean }) {
     ],
     [
       "동기화 진단",
-      "네트워크 요청 없이 기기의 동기화 상태를 확인합니다.",
+      "서버에 접속하지 않고 이 기기의 동기화 상태 확인",
       () =>
         void run(async () =>
           setReport(await rpc<object>("diagnostics.snapshot")),
@@ -157,22 +157,22 @@ export function DevPanel({ active }: { active: boolean }) {
     ],
     [
       "동기화 다시 시작",
-      "진행 중인 동기화를 중단하고 다시 시작합니다.",
+      "진행 중인 동기화를 중단한 뒤 재시작",
       () => setForce(true),
     ],
     [
       "성능 모니터",
-      "엔진 메모리와 화면 프레임률을 측정합니다.",
+      "엔진 메모리 사용량과 화면 프레임률 측정",
       () => setMonitoring((value) => !value),
     ],
     [
       "진단 정보 내보내기",
-      "실행 상태와 로그를 저장합니다. 로그인 정보는 제외합니다.",
+      "실행 상태와 로그 저장 (로그인 정보 제외)",
       () =>
         void run(async () => {
           const result = await rpc<object>("diagnostics.snapshot");
           if (!isTauri()) {
-            setMessage("Windows 앱에서 이용할 수 있습니다.");
+            setMessage("Windows 앱 전용");
             return;
           }
           const saved = await invoke<boolean>("developer_export", {
@@ -183,17 +183,17 @@ export function DevPanel({ active }: { active: boolean }) {
     ],
     [
       "데이터베이스 검사",
-      "SQLite의 무결성과 데이터 참조를 검사합니다.",
+      "SQLite 무결성 및 데이터 참조 검사",
       () => setOperation("integrity"),
     ],
     [
       "동기화 캐시 초기화",
-      "동기화 캐시를 비우고 다음 동기화에서 과목을 다시 확인합니다.",
+      "캐시 삭제 후 다음 동기화에서 과목 재확인",
       () => setOperation("clear_sync_cache"),
     ],
     [
       "데이터베이스 최적화",
-      "복구용 사본을 저장한 뒤 SQLite 쿼리 계획을 갱신합니다.",
+      "복구용 사본 저장 후 SQLite 쿼리 계획 갱신",
       () => setOperation("optimize"),
     ],
   ] as const;
@@ -218,7 +218,7 @@ export function DevPanel({ active }: { active: boolean }) {
         </div>
         <p className="dev-warning dev-access-warning">
           <TriangleAlert size={17} aria-hidden="true" />
-          <span>{t("개발자 도구 사용 중 데이터가 손실되거나 Calix를 사용할 수 없게 될 수 있습니다.")}</span>
+          <span>{t("개발자 도구 사용 시 데이터가 손실되거나 Calix가 실행되지 않을 수 있습니다.")}</span>
         </p>
       </section>
       {unlocked && (
@@ -227,7 +227,7 @@ export function DevPanel({ active }: { active: boolean }) {
             <FlaskConical aria-hidden="true" />
             <div>
               <h2>{t("베타 업데이트")}</h2>
-              <p>{t("업데이트를 확인할 때 베타 버전도 포함합니다.")}</p>
+              <p>{t("업데이트 확인 시 베타 버전 포함")}</p>
             </div>
             <button
               type="button"
@@ -265,7 +265,7 @@ export function DevPanel({ active }: { active: boolean }) {
         </div>
       )}
       {unlocked && maintenance && (
-        <p role="status">{t("데이터베이스를 정리하는 중입니다.")}</p>
+        <p role="status">{t("데이터베이스 정리 중…")}</p>
       )}
       {unlocked && monitoring && (
         <output className="dev-metrics">
@@ -304,7 +304,7 @@ export function DevPanel({ active }: { active: boolean }) {
           onClose={() => setForce(false)}
         >
           <p>
-            {t("진행 중인 동기화를 중단하고 새로 시작합니다.")}
+            {t("진행 중인 동기화를 중단하고 처음부터 다시 시작합니다.")}
           </p>
           <div className="dialog-actions">
             <span />
@@ -332,7 +332,7 @@ export function DevPanel({ active }: { active: boolean }) {
           onClose={() => setEnableWarning(false)}
         >
           <p>
-            {t("개발자 도구 사용 중 데이터가 손실되거나 Calix를 사용할 수 없게 될 수 있습니다.")}
+            {t("개발자 도구 사용 시 데이터가 손실되거나 Calix가 실행되지 않을 수 있습니다.")}
           </p>
           <p className="muted">Enable only if you understand these risks.</p>
           <div className="dialog-actions">
@@ -358,14 +358,14 @@ export function DevPanel({ active }: { active: boolean }) {
         >
           <p>
             {operation === "integrity"
-              ? t("사용 중인 학습 데이터베이스를 읽기 전용으로 검사합니다.")
+              ? t("현재 학습 데이터베이스를 읽기 전용으로 검사합니다.")
               : operation === "clear_sync_cache"
-                ? t("동기화 캐시를 초기화하면 다음 동기화에서 과목을 다시 확인합니다.")
-                : t("사용 중인 데이터베이스의 SQLite 쿼리 계획을 갱신합니다.")}
+                ? t("캐시를 지우면 다음 동기화에서 과목을 다시 확인합니다.")
+                : t("현재 데이터베이스의 SQLite 쿼리 계획을 갱신합니다.")}
           </p>
           {operation !== "integrity" && (
             <p className="dev-warning">
-              {t("복구용 사본을 저장한 뒤 내부 데이터가 변경됩니다. 작업을 중단하지 마세요.")}
+              {t("복구용 사본을 저장한 뒤 데이터를 변경합니다. 완료될 때까지 앱을 종료하지 마세요.")}
             </p>
           )}
           <div className="dialog-actions">

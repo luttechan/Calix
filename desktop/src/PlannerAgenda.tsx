@@ -18,6 +18,7 @@ import {
   ListChecks,
   NotebookPen,
   Pencil,
+  PenLine,
   Play,
   Plus,
   RotateCcw,
@@ -48,6 +49,7 @@ import {
   type Planner,
   type StudyLaunch,
 } from "./plannerData";
+import { PlannerMemos } from "./PlannerMemos";
 import { BlockEditor, CopyWeek } from "./PlannerBlock";
 import { LogEditor, WeatherBadge, MoodBadge, type Moment } from "./PlannerJournal";
 
@@ -133,7 +135,8 @@ export function HomeAgenda({ plan, actions, open, study }: Show & { open: () => 
   );
 }
 
-function WeekStrip({ plan, actions }: PlanView) {
+function WeekStrip({ plan, actions, onLine }: PlanView & { onLine: () => void }) {
+  const line = plan.journal[plan.day]?.oneLine;
   const dates = weekDays(plan.day);
   const week = dates.map((day) => {
     const blocks = sortedBlocks(plan, day);
@@ -224,6 +227,14 @@ function WeekStrip({ plan, actions }: PlanView) {
           </button>
         ))}
       </div>
+      {plan.day <= plan.today && (
+        <button type="button" className="agenda-line" onClick={onLine} disabled={actions.busy}>
+          <PenLine size={16} />
+          <b>{plan.day === plan.today ? t("오늘의 한 줄") : t("{0}의 한 줄", [formatDate(plan.day)])}</b>
+          <span title={line}>{line || t("한 줄 작성")}</span>
+          {line ? <Pencil size={14} /> : <Plus size={16} />}
+        </button>
+      )}
     </section>
   );
 }
@@ -367,7 +378,7 @@ function LinkPanel({ plan, actions, edit }: PlanView & { edit: Edit }) {
               </div>
             ))
           ) : (
-            <p className="plan-hint">{t("이번 주 마감 일정이 없습니다.")}</p>
+            <p className="plan-hint">{t("이번 주 마감 없음")}</p>
           )
         ) : filter === "exam" ? (
           <>
@@ -421,7 +432,7 @@ function LinkPanel({ plan, actions, edit }: PlanView & { edit: Edit }) {
             </div>
           ))
         ) : (
-          <p className="plan-hint">{t("미룬 계획이 없습니다.")}</p>
+          <p className="plan-hint">{t("미룬 계획 없음")}</p>
         )}
       </div>
     </section>
@@ -479,7 +490,7 @@ function StudyList({ plan, actions, edit, study, items }: Show & { edit: Edit; i
       ) : displayed.length === 0 ? (
         <div className="plan-empty">
           <CircleCheckBig size={28} />
-          {t("계획을 모두 마쳤습니다.")}
+          {t("모든 계획 완료")}
         </div>
       ) : (
         <div className="agenda-entries">
@@ -599,7 +610,7 @@ function StudyList({ plan, actions, edit, study, items }: Show & { edit: Edit; i
     </section>
   );
 }
-export function Agenda(view: Show) {
+export function Agenda(view: Show & { openMemos: () => void }) {
   const { plan, actions } = view;
   const [editing, edit] = useState<Partial<Block>>();
   const [copy, chooseCopy] = useState(false);
@@ -658,7 +669,7 @@ export function Agenda(view: Show) {
           </button>
         </div>
       </div>
-      <WeekStrip {...view} />
+      <WeekStrip {...view} onLine={() => writeDaily({ part: "oneLine" })} />
       <div className="agenda-layout">
         <div>
           <StudyList {...view} key={day} items={items} edit={edit} />
@@ -682,6 +693,7 @@ export function Agenda(view: Show) {
           <LinkPanel {...view} edit={edit} />
         </div>
       </div>
+      <PlannerMemos plan={plan} actions={actions} openMemos={view.openMemos} />
       {editing && (
         <BlockEditor
           {...view}

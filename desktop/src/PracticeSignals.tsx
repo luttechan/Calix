@@ -143,8 +143,8 @@ export function SoundWindow({
           }}
         />
         <h3>{t("내 음원")}</h3>
-        <p className="exam-hint">{t("이 기기에만 저장됩니다. 교시마다 다른 종료음을 지정할 수 있습니다.")}</p>
-        <p className="exam-hint">{t("수능 영어는 듣기 파일을 등록하면 시험 시작과 함께 재생됩니다.")}</p>
+        <p className="exam-hint">{t("교시마다 다른 종료음을 지정할 수 있습니다. CalixCloud 동기화 시 등록한 음원도 전송됩니다.")}</p>
+        <p className="exam-hint">{t("수능 영어 듣기 파일은 영어 시험이 시작되면 자동 재생됩니다.")}</p>
         {(error || timer.notice) && (
           <p role="alert" className="exam-warning">
             {t(error || timer.notice)}
@@ -247,7 +247,7 @@ export function Readiness({
       close();
     }
   };
-  const title = confirm ? t("시험을 시작할까요?") : t("먼저 소리를 확인하세요");
+  const title = confirm ? t("시험을 시작할까요?") : t("시험 음량 확인");
   return (
     <Modal
       title={title}
@@ -264,19 +264,19 @@ export function Readiness({
                 <b>
                   {t(
                     !audio
-                      ? "무음으로 시험을 진행합니다."
+                      ? "무음으로 진행합니다."
                       : csat
-                        ? "시간표에 맞춰 수능 안내 방송과 종소리가 나옵니다."
+                        ? "수능 시간표에 맞춰 안내 방송과 종소리가 재생됩니다."
                         : selected
-                          ? "시험 시작과 종료 시 소리가 납니다."
-                          : "시험이 시작될 때 소리가 납니다.",
+                          ? "시험 시작과 종료 때 알림음이 울립니다."
+                          : "시험 시작 때 알림음이 울립니다.",
                   )}
                 </b>
                 <span>
                   {t(
                     !audio
-                      ? "시험 중에도 화면 아래에서 소리를 켤 수 있습니다."
-                      : "기기 음량을 낮춘 뒤 미리 듣기로 조절하세요.",
+                      ? "시험 중에도 화면 하단에서 소리를 켤 수 있습니다."
+                      : "기기 음량을 낮추고 ‘미리 듣기’로 확인하세요.",
                   )}
                 </span>
               </div>
@@ -288,11 +288,11 @@ export function Readiness({
             </div>
             {missing && (
               <p className="exam-warning" role="alert">
-                <b>{t(missing.name)}</b> — {t("종료음이 없습니다. 다시 선택하거나 무음으로 진행하세요.")}
+                <b>{t(missing.name)}</b> — {t("종료음이 없습니다. 다시 선택하거나 무음으로 시작하세요.")}
               </p>
             )}
             {audio && csat && paper.stages.some((s) => s.call === "english") && !timer.slots.english && (
-              <p className="exam-hint">{t("영어 듣기 파일이 없어 듣기 구간은 무음으로 진행됩니다.")}</p>
+              <p className="exam-hint">{t("영어 듣기 파일이 없어 해당 구간은 무음입니다.")}</p>
             )}
             <button
               type="button"
@@ -333,7 +333,7 @@ export function Readiness({
                 ))}
             </ol>
             <p className="exam-hint">
-              {t("문제지와 필기구가 준비됐나요? 시작하면 전체 화면에서 시간이 흐릅니다.")}
+              {t("문제지와 필기구를 준비하세요. 시작하면 전체 화면에 남은 시간이 표시됩니다.")}
             </p>
           </>
         )}

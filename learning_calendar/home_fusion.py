@@ -7,8 +7,13 @@ from . import home_interiors
 
 KEY = "orchard_fusion"
 TIERS = ("common", "rare", "legendary", "transcendent")
-# Initial promotion, breakage and guarantee (attempt) by input tier.
-RULES = ((80, 5, 3), (55, 8, 4), (30, 10, 6))
+# Each tuple gives promotion %, destruction % and the guaranteed attempt.
+RULES = ((32, 8, 8), (14, 10, 16), (5, 14, 40))
+DEMOTION = (0, 16, 24)
+OLD_CAPS = (3, 4, 6)
+STAR_CAP = 500
+COLLECTION_CAP = 24
+THEMES = (("bakery", "shower", "vinyl"), ("festival", "post", "reef"), ("weather", "express", "moonmill"))
 COLLECTIONS = (
     ("bakery", "#efac75", (
         ("토끼 빵집 간판", "Bunny Bakery Sign"), ("갓 구운 토끼식빵", "Bunny Milk Loaf"),
@@ -28,11 +33,21 @@ COLLECTIONS = (
     ("express", "#c9a4f9", (
         ("은하역 양면시계", "Galaxy Station Clock"), ("새벽행 모형 열차", "Dawn Express"),
         ("별자리 승차권 기계", "Astral Ticket Machine"), ("달의 궤도 카펫", "Lunar Orbit Carpet"))),
+    ("vinyl", "#ef9478", (
+        ("고양이 네온 사인", "Cat Neon Sign"), ("체리 턴테이블", "Cherry Turntable"),
+        ("냥발 주크박스", "Paw Jukebox"), ("피아노 건반 러그", "Piano Key Rug"))),
+    ("reef", "#55d9d7", (
+        ("산호 극장 간판", "Coral Marquee"), ("진주 조개 보석함", "Pearl Clamshell"),
+        ("해파리 관람석", "Jellyfish Seat"), ("밤바다 가오리 러그", "Starlit Ray Rug"))),
+    ("moonmill", "#d3affc", (
+        ("옥토끼 보름달", "Jade Hare Moon"), ("별가루 절구", "Stardust Mortar"),
+        ("구름 수차 방앗간", "Cloud Watermill"), ("초승달 떡살 러그", "Crescent Rice Cake Rug"))),
 )
+TIER_INDEX = {theme: i for i, themes in enumerate(THEMES) for theme in themes}
 ITEMS = tuple(
     dict(id=f"craft-{theme}-{slot}", condition="craft", target=theme, name=ko, en=en,
-         rarity=TIERS[1 + i // 2], slot=slot, color=color)
-    for i, (theme, color, pieces) in enumerate(COLLECTIONS)
+         rarity=TIERS[1 + TIER_INDEX[theme]], slot=slot, color=color)
+    for theme, color, pieces in COLLECTIONS
     for slot, (ko, en) in zip(("wall", "desk", "floor", "rug"), pieces, strict=True)
 )
 LIMIT = 2**53 - 1
@@ -40,17 +55,36 @@ LIMIT = 2**53 - 1
 
 def odds(index, misses):
     base, broken, cap = RULES[index]
-    success = 100 if misses >= cap - 1 else min(100 - broken, base + 10 * misses)
-    return dict(success=success, breakage=broken if success < 100 else 0, misses=misses, cap=cap)
+    guaranteed = misses >= cap - 1
+    success = 100 if guaranteed else base
+    broken = 0 if guaranteed else broken
+    downgrade = 0 if guaranteed else DEMOTION[index]
+    return dict(success=success, breakage=broken, downgrade=downgrade,
+                stay=100-success-broken-downgrade, misses=misses, cap=cap)
 
 
 def validate(entry, owned):
     from .assistant_home import BY_ID
-    if (not isinstance(entry, dict) or set(entry) - {"interior"} != {"stock", "misses", "revision"}
+    if not isinstance(entry, dict):
+        raise ValueError("합성 도안 기록을 확인하세요.")
+    version = entry.get("version", 1)
+    if type(version) is not int or version not in (1, 2):
+        raise ValueError("합성 도안 기록을 확인하세요.")
+    required = {"stock", "misses", "revision"}
+    if version == 2:
+        required.update(("version", "star_misses"))
+        if "item_misses" in entry:
+            required.add("item_misses")
+            if type(entry["item_misses"]) is not int or not 0 <= entry["item_misses"] < COLLECTION_CAP:
+                raise ValueError("수집품 획득 기록을 확인하세요.")
+        if type(entry.get("star_misses")) is not int or not 0 <= entry["star_misses"] < STAR_CAP:
+            raise ValueError("별사탕 획득 기록을 확인하세요.")
+    caps = OLD_CAPS if version == 1 else tuple(rule[2] for rule in RULES)
+    if (set(entry) - {"interior"} != required
             or type(entry["revision"]) is not int or not 0 <= entry["revision"] <= LIMIT
             or not isinstance(entry["stock"], dict) or not entry["stock"].keys() <= set(owned)
             or not isinstance(entry["misses"], list) or len(entry["misses"]) != len(RULES)
-            or any(type(n) is not int or not 0 <= n < rule[2] for n, rule in zip(entry["misses"], RULES))
+            or any(type(n) is not int or not 0 <= n < cap for n, cap in zip(entry["misses"], caps))
             or any(key not in BY_ID or BY_ID[key]["rarity"] == TIERS[-1] or type(n) is not int
                    or not 1 <= n <= LIMIT for key, n in entry["stock"].items())):
         raise ValueError("합성 도안 기록을 확인하세요.")
@@ -59,13 +93,22 @@ def validate(entry, owned):
     return entry
 
 
+def current(entry):
+    """Keep the previous promised number of tries for a streak already in progress."""
+    if entry.get("version", 1) == 2:
+        return entry if "item_misses" in entry else dict(entry, item_misses=0)
+    return dict(entry, version=2, star_misses=0, item_misses=0, misses=[
+        rule[2] - old + n if n else 0 for n, old, rule in zip(entry["misses"], OLD_CAPS, RULES, strict=True)
+    ])
+
+
 def read(store, owned):
     from .assistant_home import BY_ID
     raw = store.get_meta(KEY)
     if not raw:
         return dict(stock={k: 1 for k in owned if BY_ID[k]["rarity"] != TIERS[-1]},
-                    misses=[0, 0, 0], revision=0)
-    return validate(loads(raw), owned)
+                    misses=[0, 0, 0], revision=0, version=2, star_misses=0, item_misses=0)
+    return current(validate(loads(raw), owned))
 
 
 def _credit(stock, key, n=1):
@@ -99,6 +142,21 @@ def _pool(theme, owned):
     return [item for item in pieces if item["id"] not in owned]
 
 
+def _lower_pattern(owned, index, first):
+    from .assistant_home import BY_ID, START_REGION
+    lower = TIERS[index - 1]
+    choices = [BY_ID[key] for key in owned if BY_ID[key]["rarity"] == lower]
+    if not choices:
+        # A new player can pull a high tier first. Never unlock gated regions
+        # via a demotion, even when the player owns no lower-tier pattern yet.
+        choices = [item for item in BY_ID.values()
+                   if item["rarity"] == lower and (item["condition"] == "start"
+                   or (item["condition"] == "region" and item["target"] == START_REGION))]
+    same_slot = [item for item in choices if item["slot"] == first["slot"]]
+    pool = same_slot or choices
+    return pool[randbelow(len(pool))]["id"]
+
+
 def combine(entry, owned, request):
     from .assistant_home import BY_ID
     if (not isinstance(request, dict) or type(request.get("revision")) is not int
@@ -114,8 +172,7 @@ def combine(entry, owned, request):
     index = TIERS.index(first["rarity"])
     if index >= len(RULES) or any(BY_ID[key]["rarity"] != first["rarity"] for key in ids):
         raise ValueError("같은 등급의 도안 3장이 필요합니다.")
-    allowed = [name for name, _, _ in COLLECTIONS[2*index:2*index+2]]
-    if theme not in allowed:
+    if theme not in THEMES[index]:
         raise ValueError("합성할 세트를 확인하세요.")
     pool = _pool(theme, owned)
     copy = not pool
@@ -127,16 +184,29 @@ def combine(entry, owned, request):
     match = [item for item in pool if item["slot"] == first["slot"]]
     rule = odds(index, entry["misses"][index])
     roll = randbelow(100)
-    win = roll < rule["success"]
-    broken = roll >= 100 - rule["breakage"]
-    # A normal miss uses only the first pattern. Even breakage counts toward the guarantee.
-    spent = 3 if win or broken else 1
+    if roll < rule["success"]:
+        kind = "success"
+    elif roll < rule["success"] + rule["stay"]:
+        kind = "stay"
+    elif roll < 100 - rule["breakage"]:
+        kind = "downgrade"
+    else:
+        kind = "break"
+    # Only patterns are consumable. On a hold, the last two stay in inventory.
+    spent = 1 if kind == "stay" else 3
     for key in ids[:spent]:
         stock[key] -= 1
         if not stock[key]:
             del stock[key]
-    result = dict(kind="success" if win else "break" if broken else "miss", spent=spent)
-    if win:
+    result = dict(kind=kind, spent=spent)
+    if kind == "downgrade":
+        key = _lower_pattern(owned, index, first)
+        known = key in owned
+        if not known:
+            owned.append(key)
+        _credit(stock, key)
+        result.update(item=key, patternOnly=known)
+    elif kind == "success":
         choices = match or pool
         reward = choices[randbelow(len(choices))]
         key = reward["id"]
@@ -145,7 +215,7 @@ def combine(entry, owned, request):
         if index < 2:
             _credit(stock, key)
         result.update(item=key, patternOnly=copy)
-    entry["misses"][index] = 0 if win else entry["misses"][index] + 1
+    entry["misses"][index] = 0 if kind == "success" else entry["misses"][index] + 1
     return result
 
 
@@ -156,5 +226,5 @@ def save(store, entry, owned):
 
 def view(entry, owned, result):
     return dict(stock=entry["stock"], misses=entry["misses"], revision=entry["revision"], result=result, odds=[odds(i, n) for i, n in enumerate(entry["misses"])],
-                sets=[dict(theme=k, remaining=[item["slot"] for item in _pool(k, owned)])
-                      for k, _, _ in COLLECTIONS])
+                sets=[dict(theme=k, tier=i, remaining=[item["slot"] for item in _pool(k, owned)])
+                      for i, themes in enumerate(THEMES) for k in themes])

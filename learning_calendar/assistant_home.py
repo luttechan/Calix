@@ -3,7 +3,6 @@
 from collections import Counter
 from datetime import datetime
 from json import dumps, loads
-from math import log1p
 from random import SystemRandom
 from secrets import randbelow
 
@@ -24,7 +23,10 @@ LEGACY_ROLL_SECONDS = 20 * 60
 MAX_BOXES = 2**31 - 1
 SLOTS = ("wall", "desk", "floor", "rug")
 FRUIT_SLOTS = ("weapon", "trinket")
-RARITY_CHANCES = {"common": 60, "rare": 30, "legendary": 9, "transcendent": 1}
+RARITY_WEIGHTS = {"common": 903, "rare": 80, "legendary": 15, "transcendent": 2}
+DRAW_SCALE = sum(RARITY_WEIGHTS.values())
+RARITY_CHANCES = {k: n * 100 / DRAW_SCALE for k, n in RARITY_WEIGHTS.items()}
+OPEN_ACTIONS = ("open", "open_ten", "open_all")
 RENAME_TICKET_CHANCE = 2
 MAX_HOME_NAME = 28
 WALLPAPERS = ("original", "berry-milk", "cocoa-check", "pear-blossom", "blueberry-stars")
@@ -192,7 +194,29 @@ CATALOG += tuple(
 )
 OUTFIT_IDS = {item["id"] for item in CATALOG if item["slot"] in ("head", "neck")}
 CATALOG = tuple(replace_outfit(item) if item["id"] in OUTFIT_IDS else item for item in CATALOG)
-CATALOG += ROOM_FURNITURE + ROOM_COLLECTIONS + home_fusion.ITEMS
+# Hand-drawn keepsakes for both fruit equipment slots in each ground area.
+REGIONAL_GEAR = tuple(
+    dict(id=key, name=ko, en=en, slot=slot, color=tint, rarity=rank, condition="region", target=place)
+    for place, key, ko, en, slot, rank, tint in (
+        ("orchard", "gear-carrot", "당근 모종삽", "Carrot Trowel", "weapon", "common", "#ef9658"),
+        ("orchard", "gear-can", "토끼 물뿌리개", "Bunny Watering Can", "trinket", "common", "#80c5a2"),
+        ("city", "gear-baton", "야광 응원봉", "Neon Light Stick", "weapon", "rare", "#bb8bfa"),
+        ("city", "gear-pass", "막차 승차권", "Last Train Ticket", "trinket", "common", "#7daebe"),
+        ("commute", "gear-frog", "청개구리 우산", "Tree Frog Umbrella", "weapon", "rare", "#70be79"),
+        ("commute", "gear-boots", "노란 장화 키링", "Rain Boot Charm", "trinket", "common", "#f1b44c"),
+        ("river", "gear-rod", "달을 낚는 낚싯대", "Moon Fishing Rod", "weapon", "legendary", "#79bde6"),
+        ("river", "gear-boat", "연꽃 종이배", "Lotus Paper Boat", "trinket", "rare", "#ed90ab"),
+        ("library", "gear-quill", "청금석 깃펜", "Lapis Quill", "weapon", "legendary", "#6994dd"),
+        ("library", "gear-diary", "리본 독서록", "Ribbon Reading Log", "trinket", "common", "#c77870"),
+        ("overlook", "gear-wheel", "저녁놀 바람개비", "Sunset Pinwheel", "weapon", "legendary", "#eea773"),
+        ("overlook", "gear-compass", "일출 나침반", "Dawn Compass", "trinket", "rare", "#eaba61"),
+    )
+)
+# The original collector title is earned by item ID. New releases must
+# neither revoke it nor let unrelated new drops replace missing IDs.
+CATALOG += ROOM_FURNITURE + ROOM_COLLECTIONS + home_fusion.ITEMS[:24]
+ORIGINAL_COLLECTION = frozenset(item["id"] for item in CATALOG)
+CATALOG += REGIONAL_GEAR + home_fusion.ITEMS[24:]
 BY_ID = {item["id"]: item for item in CATALOG}
 
 
@@ -437,12 +461,17 @@ def settle_study_boxes(store, record, day):
     cutoff = credited + new_boxes * ROLL_SECONDS
     if paid != cutoff or _read_chest_number(store, CHEST_TIME_KEY) is None:
         store.set_meta(CHEST_TIME_KEY, str(cutoff), _commit=False)
+    update_roll_counters(record, day, total, today)
+    return cutoff + ROLL_SECONDS - total
+
+
+def update_roll_counters(record, day, total, today):
+    """Derive the daily display counters without granting any boxes."""
     record["carry"] = (total - today) % ROLL_SECONDS
     record["rolls"] = (today + record["carry"]) // ROLL_SECONDS
     record["credited_seconds"] = record["rolls"] * ROLL_SECONDS
     record["roll_day"] = day
     record["misses"] = 0
-    return cutoff + ROLL_SECONDS - total
 
 
 def chest_status(store, action=None, count=None):
@@ -554,22 +583,50 @@ def _conditions(store, level, study_days):
     return {"start": 0, "bond": rank, "fruit": level, "days": study_days}
 
 
-def _drop_weights(groups):
-    weights = {rarity: chance for rarity, chance in RARITY_CHANCES.items() if groups.get(rarity)}
+def _drop_weights(groups, misses=0, item_misses=0):
+    # Integer tickets preserve the same boundaries for single and bulk rolls.
+    if groups.get("transcendent") and misses >= home_fusion.STAR_CAP - 1:
+        return {"transcendent": DRAW_SCALE}
+    weights = {rank: n for rank, n in RARITY_WEIGHTS.items() if groups.get(rank)}
     # Only sprouts absorb unavailable tiers. If exhausted, the balance pays 1P.
     if "common" in weights:
-        weights["common"] += 100 - sum(weights.values())
+        weights["common"] += DRAW_SCALE - sum(weights.values())
+    elif weights and item_misses >= home_fusion.COLLECTION_CAP - 1:
+        # On the collection guarantee distribute all 1000 tickets in proportion
+        # to the remaining tiers. The UI and the roll use these exact integers.
+        total = sum(weights.values())
+        parts = {k: divmod(n * DRAW_SCALE, total) for k, n in weights.items()}
+        weights = {k: q for k, (q, _) in parts.items()}
+        by_remainder = sorted(parts, key=lambda k: parts[k][1], reverse=True)
+        for k in by_remainder[:DRAW_SCALE - sum(weights.values())]:
+            weights[k] += 1
     return weights
 
 
-def _draw_item(groups, ceiling=100):
+def _draw_item(groups, ceiling=DRAW_SCALE, *, misses=0, item_misses=0):
     position = randbelow(ceiling)
-    for rarity, chance in _drop_weights(groups).items():
+    for rarity, chance in _drop_weights(groups, misses, item_misses).items():
         if position < chance:
             items = groups[rarity]
             return items[randbelow(len(items))]
         position -= chance
     return None
+
+
+def chest_odds(groups, patterns):
+    if patterns is None:
+        return dict(eligible_rarities=[], rarity_chances={}, points_chance=0, star_until=None, item_until=None)
+    misses = patterns["star_misses"]
+    item_misses = patterns.get("item_misses", 0)
+    weights = _drop_weights(groups, misses, item_misses)
+    item_until = home_fusion.COLLECTION_CAP - item_misses if weights and not groups.get("common") else None
+    return dict(
+        item_until=item_until,
+        eligible_rarities=list(weights),
+        rarity_chances={k: n * 100 / DRAW_SCALE for k, n in weights.items()},
+        points_chance=(DRAW_SCALE - sum(weights.values())) * 100 / DRAW_SCALE,
+        star_until=home_fusion.STAR_CAP - misses if groups.get("transcendent") else None,
+    )
 
 
 def _active_region(record, assistant, level):
@@ -592,41 +649,44 @@ def _drop_groups(owned, stats, region, destination):
             origin = SPACE_DESTINATIONS[item["target"]]
             if origin["chapter"] == destination["chapter"] and origin["cell"] <= destination["cell"]:
                 pool.append(item)
-        # Each region introduces its own find first. Earlier discoveries in this chapter can still be recovered.
-        local = [item for item in pool if item["target"] == destination["id"]]
-        if local:
-            pool = local
     ordinary = [item for item in items if item["condition"] != "space" and _eligible_item(item, stats, region)]
-    return {
-        rarity: [item for item in pool if item["rarity"] == rarity] or [item for item in ordinary if item["rarity"] == rarity]
-        for rarity in RARITY_CHANCES
-    }
+    groups = {}
+    for rank in RARITY_WEIGHTS:
+        # Priority is per tier. An unclaimed star must not block earlier
+        # moon or bud drops from the same chapter.
+        chapter = [item for item in pool if item["rarity"] == rank]
+        local = [item for item in chapter if item["target"] == destination["id"]] if destination else []
+        groups[rank] = local or chapter or [item for item in ordinary if item["rarity"] == rank]
+    return groups
 
 
-def _unseal(count, owned, groups, stats, region, destination):
+def _unseal(count, owned, groups, stats, region, destination, patterns=None):
     items = []
     remaining = count
+    misses = patterns["star_misses"] if patterns is not None else 0
+    item_misses = patterns.get("item_misses", 0) if patterns is not None else 0
+    # The same roll for a single chest and a batch. At most COLLECTION_CAP
+    # iterations per eligible collectible, even with years of backfilled boxes.
     while remaining and any(groups.values()):
-        ceiling = 100
-        if count > 1:
-            ceiling = sum(_drop_weights(groups).values())
-            if ceiling < 100:
-                # Skip the point-only draws before the next collectible.
-                remaining -= min(remaining, int(log1p(-CHEST_RANDOM.random()) / log1p(-ceiling / 100)))
-                if not remaining:
-                    break
         remaining -= 1
-        reward = _draw_item(groups, ceiling)
-        if reward is not None:
-            items.append(reward)
-            owned.append(reward["id"])
-            groups = _drop_groups(set(owned), stats, region, destination)
+        reward = _draw_item(groups, misses=misses, item_misses=item_misses)
+        if groups.get("transcendent"):
+            misses = 0 if reward and reward["rarity"] == "transcendent" else misses + 1
+        if reward is None:
+            item_misses += 1
+            continue
+        item_misses = 0
+        items.append(reward)
+        owned.append(reward["id"])
+        groups = _drop_groups(set(owned), stats, region, destination)
+    if patterns is not None:
+        patterns.update(star_misses=misses, item_misses=item_misses)
     return items, count - len(items), groups
 
 
 def visit(store, assistant, level, study_days, action="read", item_id=None, *, growth=0, departure_assistant=None):
     departure_assistant = assistant if departure_assistant is None else departure_assistant
-    if assistant not in ASSISTANTS or action not in ("read", "open", "open_all", "equip", "clear", "wallpaper", "region", "space",
+    if assistant not in ASSISTANTS or action not in ("read", *OPEN_ACTIONS, "equip", "clear", "wallpaper", "region", "space",
                                                       "world_end", "space_departure", "lighting", "layout", "layout_reset", "name", "suggest", "arrange",
                                                       "fuse", "interior", "remodel", "pin", "read_page", "save_preset", "apply_preset", "remove_preset", "spring"):
         raise ValueError("집 꾸미기 메뉴를 확인하세요.")
@@ -662,7 +722,7 @@ def visit(store, assistant, level, study_days, action="read", item_id=None, *, g
         except (ValueError, TypeError):
             # Quarantine damaged optional progress. Never silently mint replacements.
             patterns = None
-            if action in ("fuse", "open", "open_all", *home_interiors.ACTIONS):
+            if action in ("fuse", *OPEN_ACTIONS, *home_interiors.ACTIONS):
                 raise ValueError("도안 복구가 필요합니다.") from None
         interiors = patterns.setdefault("interior", home_interiors.fresh()) if patterns is not None else None
         finishes = []
@@ -708,10 +768,17 @@ def visit(store, assistant, level, study_days, action="read", item_id=None, *, g
             home_fusion.save(store, patterns, owned)
             changed = True
         groups = _drop_groups(set(owned), stats, region, drop_destination)
-        if action in ("open", "open_all") and record["boxes"]:
-            opened_count = record["boxes"] if action == "open_all" else 1
+        if action in OPEN_ACTIONS and item_id is not None:
+            if (not isinstance(item_id, dict)
+                    or type(item_id.get("revision")) is not int or item_id["revision"] != patterns["revision"]
+                    or type(item_id.get("boxes")) is not int or item_id["boxes"] != record["boxes"]):
+                raise ValueError("상자 수가 변경됐습니다. 수량을 다시 확인하세요.")
+        if action == "open_ten" and record["boxes"] < 10:
+            raise ValueError("달빛 상자가 10개 필요합니다.")
+        if action in OPEN_ACTIONS and record["boxes"]:
+            opened_count = {"open": 1, "open_ten": 10, "open_all": record["boxes"]}[action]
             record["boxes"] -= opened_count
-            items, points_earned, groups = _unseal(opened_count, owned, groups, stats, region, drop_destination)
+            items, points_earned, groups = _unseal(opened_count, owned, groups, stats, region, drop_destination, patterns)
             finishes = home_interiors.draw(interiors, opened_count)
             components = room_build.draw(interiors.setdefault("building", room_build.fresh()), opened_count)
             patterns_earned = home_fusion.chest(patterns, owned, items, opened_count)
@@ -796,6 +863,8 @@ def visit(store, assistant, level, study_days, action="read", item_id=None, *, g
             home_fusion.save(store, patterns, owned)
         if changed:
             _save_home(store, record, names)
+        # The first mutation may have created this assistant's room.
+        room = record["rooms"].get(assistant, {})
 
         return {
             "interior": home_interiors.view(interiors, assistant, finishes, components) if interiors is not None else None,
@@ -813,8 +882,9 @@ def visit(store, assistant, level, study_days, action="read", item_id=None, *, g
             "name": names["names"].get(assistant), "rename_tickets": names["tickets"], "rename_ticket_chance": RENAME_TICKET_CHANCE,
             "rename_ticket_earned": tickets_earned > 0, "chest_opened": opened_count > 0,
             "points_earned": points_earned, "patterns_earned": patterns_earned,
-            "rarity_chances": _drop_weights(groups),
-            "eligible_rarities": [rarity for rarity, items in groups.items() if items],
+            "star_cap": home_fusion.STAR_CAP, "star_misses": patterns["star_misses"] if patterns else 0,
+            "item_cap": home_fusion.COLLECTION_CAP,
+            **chest_odds(groups, patterns),
             "region": region,
             "regions": REGIONS,
             "layout": room.get("layout", {}),

@@ -325,7 +325,7 @@ export function FocusSoundButton() {
             onChange={event => setVolume(Number(event.target.value) / 100)} />
         </label>
         <div className="focus-sound-actions">
-          {!urls[choice] && <small role="status">{t("이 배경음의 음원이 아직 없습니다.")}</small>}
+          {!urls[choice] && <small role="status">{t("등록된 음원이 없습니다.")}</small>}
           {status === "error" && <small role="alert">{t("배경음을 재생하지 못했습니다.")}</small>}
           <button type="button" className="primary" disabled={!urls[choice] || pending} onClick={() => playing ? pause() : void play()}>
             {playing ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}

@@ -234,7 +234,7 @@ export function GoalEditor({
             </div>
           )}
         </div>
-        {impossible && <small role="alert">{t("목표 일수가 기간보다 깁니다.")}</small>}
+        {impossible && <small role="alert">{t("목표 일수가 설정한 기간을 초과합니다.")}</small>}
         {metric === "count" ? (
           <div className="plan-two">
             <label>
@@ -308,21 +308,21 @@ export function GoalEditor({
           <small className="plan-hint">
             {t(
               metric === "studyDays"
-                ? "하루 10분 이상 집중한 날을 셉니다."
+                ? "하루 10분 이상 집중한 날"
                 : metric === "books"
-                  ? "기간 중 완독한 책을 셉니다."
+                  ? "목표 기간에 완독한 책 수"
                   : metric === "pages"
-                    ? "책을 등록한 뒤 새로 읽은 쪽수를 합산합니다."
+                    ? "책 등록 후 읽은 쪽수 합계"
                     : metric === "review"
-                      ? "학습 타이머의 복습 기록을 합산합니다."
-                      : "학습 타이머의 집중 시간을 합산합니다.",
+                      ? "학습 타이머로 기록한 복습 시간"
+                      : "학습 타이머로 기록한 집중 시간",
             )}
           </small>
         )}
         {initial?.id &&
           initial.metric !== metric &&
           (initial.metric === "count" || initial.metric === "steps") && (
-            <small role="alert">{t("기준을 바꾸면 직접 입력한 진행 상황이 초기화됩니다.")}</small>
+            <small role="alert">{t("기준 변경 시 직접 입력한 진행 기록이 초기화됩니다.")}</small>
           )}
         <SaveRow actions={actions} close={close} valid={valid}>
           {initial?.id && (
@@ -535,8 +535,8 @@ export function Goals({ plan, actions }: PlanView) {
           <section className="glass plan-zero">
             <div>
               <Flag size={27} />
-              <h2>{t("첫 목표를 정해 보세요")}</h2>
-              <p>{t("이번 주부터 방학 전체까지, 기간은 자유롭게 정할 수 있어요.")}</p>
+              <h2>{t("등록된 목표가 없습니다")}</h2>
+              <p>{t("목표를 추가할 때 기간과 달성 기준을 정합니다.")}</p>
             </div>
             <div className="plan-starters">
               {(
@@ -578,7 +578,7 @@ export function Goals({ plan, actions }: PlanView) {
         ) : (
           <div className="glass plan-empty">
             <Flag size={24} />
-            {t("표시할 목표가 없습니다.")}
+            {t("조건에 맞는 목표 없음")}
           </div>
         )
       ) : (

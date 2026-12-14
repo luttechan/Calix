@@ -42,6 +42,9 @@ def check(exe):
         modules.append(name)
     for required in (
         "engine_api",
+        "engine_cloud",
+        "learning_calendar.cloud_snapshot",
+        "learning_calendar.calix_cloud_client",
         "engine_utility",
         "engine_runtime",
         "engine_transport",

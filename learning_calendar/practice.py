@@ -1,7 +1,6 @@
 """Local mock tests. Attempts, saved timetables and a resumable timer share one database.
 
-Exam intervals are wall-clock deadlines. They are never imported into focus or
-reward ledgers, and a skipped period never counts toward time spent working.
+Only measured exam intervals count for study. Breaks, skipped periods and manual scores do not.
 """
 from __future__ import annotations
 
@@ -100,7 +99,7 @@ def paper(obj):
     value = dict(code=code, title=_text(obj.get("title")), intro=intro, stages=stages, fields=fields,
                  rule=_choice(obj.get("rule"), RULES), target=_number(obj.get("target", 0), 100000))
     if sum(t[1] for t in intervals(value)) > DAY:
-        raise ValueError("시험과 쉬는 시간을 합쳐 24시간 이내로 설정하세요.")
+        raise ValueError("시험과 쉬는 시간을 합쳐 24시간을 넘길 수 없습니다.")
     _require(sum(f["count"] for f in fields) <= 2000)
     return value
 
@@ -232,6 +231,56 @@ def _remove(db, kind, ident):
     db.execute("DELETE FROM practice_items WHERE kind=? AND id=?", (kind, ident))
 
 
+def _credit(db, run, stop):
+    """Move the active attempt's checkpoint in the same transaction as the ledger."""
+    if not run["since"] or stop <= run["offset"]:
+        return
+    from datetime import datetime, timedelta
+    from .models import KST
+    from .focus import split_clock_interval
+
+    start = run["offset"]
+    cursor = 0
+    title = "실전 모의고사 / " + run["paper"]["title"]
+    # Include fractions earned before a pause, even across midnight.
+    carry = (_work(run["paper"], start) - run["omitted"]) % 1000
+    epoch = datetime.fromtimestamp(run["since"] // 1000, KST) + timedelta(milliseconds=run["since"] % 1000)
+    for kind, duration in intervals(run["paper"]):
+        left, right = max(cursor, start), min(stop, cursor + duration)
+        cursor += duration
+        if kind != "exam" or right <= left:
+            continue
+        a, b = (epoch + timedelta(milliseconds=n - start) for n in (left, right))
+        for day, micros in split_clock_interval(a, b):
+            seconds, carry = divmod(carry + micros // 1000, 1000)
+            if not seconds:
+                continue
+            ident = run["id"] + day
+            db.execute("""INSERT INTO focus_sessions(id,day,seconds) VALUES(?,?,?)
+                          ON CONFLICT(id) DO UPDATE SET seconds=focus_sessions.seconds+excluded.seconds""",
+                       (ident, day, seconds))
+            db.execute("INSERT OR IGNORE INTO focus_activities VALUES(?,?,0)", (ident, title))
+
+
+def checkpoint(store):
+    """Publish time for planner, backup and rewards without invalidating timer controls."""
+    if not has_active(store):
+        return
+    db = store.db
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        run = _get(db, "active")
+        if not run or not run["since"]:
+            return
+        now = _now()
+        offset = elapsed(run, now)
+        if offset <= run["offset"]:
+            return
+        _credit(db, run, offset)
+        run.update(offset=offset, since=now)
+        _write(db, "active", run)
+
+
 def _finish(db, run, offset):
     result = _put(db, "record", dict(stamp=run["stamp"], paper=run["paper"], label=run["label"],
                                      spent=_work(run["paper"], offset)-run["omitted"]))
@@ -244,10 +293,14 @@ def _control(db, p, now):
     action = _choice(p.get("action"), ("pause", "resume", "next", "finish", "complete"))
     plan = run["paper"]
     offset = elapsed(run, now)
+    _credit(db, run, offset)
     if offset == total(plan) or action == "finish":
         return _finish(db, run, offset)
     if action == "complete":
         # A client clock can reach zero a fraction of a second early.
+        if run["since"] and offset > run["offset"]:
+            run.update(offset=offset, since=now)
+            _write(db, "active", run)
         return dict(active=run)
     if action == "next":
         end = 0
@@ -291,7 +344,8 @@ def dispatch(store, method, p):
     if method == "practice.read":
         return _read(db, _choice(p.get("kind"), ("plan", "record")), p.get("page", 1), p.get("code", ""))
     if method == "practice.active":
-        return dict(active=_get(db, "active"), now=now)
+        checkpoint(store)
+        return dict(active=_get(db, "active"), now=_now())
     with db:
         if method == "practice.start":
             if _get(db, "active"):
@@ -300,6 +354,7 @@ def dispatch(store, method, p):
                                            label=p.get("label", "")))
             return dict(active=run, now=now)
         if method == "practice.control":
+            db.execute("BEGIN IMMEDIATE")
             return dict(_control(db, p, now), now=now)
         if method == "practice.delete":
             kind = _choice(p.get("kind"), ("plan", "record"))
