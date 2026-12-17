@@ -1893,14 +1893,20 @@ dialog.focus-inventory-dialog { width: min(620px, calc(100vw - 32px)); }
 }
 .orchard-play-controls button { color: inherit; background: transparent; border-color: transparent; }
 .orchard-play-controls button:enabled:hover { background: #ddeaff29; }
-.orchard-play-controls .focus-tooltip[data-tooltip]::after {
-  inset-block: auto calc(100% + 8px);
-  inset-inline: 0 auto;
+.orchard-play-controls .focus-tooltip[data-tooltip] { position: static; }
+.orchard-play-controls .focus-tooltip[data-tooltip]:disabled::after { display: none; }
+.orchard-play-controls .focus-tooltip[data-tooltip]::after,
+.orchard-play-controls .orchard-play-notice {
+  position: absolute;
+  inset-block: 50% auto;
+  inset-inline: calc(100% + 8px) auto;
+  transform: translateY(-50%);
+  width: max-content;
+  max-width: 156px;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .orchard-play-notice {
-  position: absolute;
-  inset: auto auto 58px 12px;
-  z-index: 1;
   padding: 2px 8px;
   border-radius: 7px;
   background: #0c1a2be8;

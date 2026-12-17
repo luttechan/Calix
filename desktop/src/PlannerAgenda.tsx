@@ -68,14 +68,14 @@ const countDone = (items: Block[]) => items.filter((b) => b.done).length;
 const titleOf = (b: Block) => [b.subject, b.title].filter(Boolean).join(" / ");
 const examText = (today: string, day: string) => (day === today ? "D-Day" : "D−" + dayDiff(today, day));
 
-export function HomeAgenda({ plan, actions, open, study }: Show & { open: () => void }) {
+export function HomeAgenda({ plan, actions, open, study }: Show & { open: (day?: string) => void }) {
   const [editor, setEditor] = useState(false);
   const items = sortedBlocks(plan);
   const current = items.find((b) => !b.done && b.priority) ?? items.find((b) => !b.done);
   const exam = plan.upcomingExams[0];
   return (
     <section className="home-agenda">
-      <button type="button" className="plan-jump" onClick={open}>
+      <button type="button" className="plan-jump" onClick={() => open()}>
         <ListChecks size={17} />
         {t("공부 계획")}
         {items.length > 0 && (
@@ -106,7 +106,7 @@ export function HomeAgenda({ plan, actions, open, study }: Show & { open: () => 
         )
       )}
       {exam && (
-        <button type="button" onClick={open} className="home-exam" title={exam.title}>
+        <button type="button" onClick={() => open(exam.day)} className="home-exam" title={exam.title}>
           <b>{examText(plan.today, exam.day)}</b>
           <span>{exam.title}</span>
         </button>

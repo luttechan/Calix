@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowRight, ChevronLeft, ChevronRight, Pin, Plus, Search, StickyNote, X } from "lucide-react";
-import { Modal } from "./App";
+import { Modal, useDraftExit } from "./App";
 import { rpc } from "./bridge";
 import { t } from "./i18n";
 import { ColorPicker, ConfirmRemove, SaveRow } from "./PlannerControls";
@@ -25,20 +25,15 @@ export function MemoEditor({ actions, memo, close, created }: EditProps) {
   const [text, setText] = useState(memo?.text ?? "");
   const [color, setColor] = useState<Color>(memo?.color ?? "lemon");
   const [pinned, setPinned] = useState(memo?.pinned ?? true);
-  const [discarding, setDiscarding] = useState(false);
   const dirty = memo
     ? text.trim() !== memo.text || pinned !== memo.pinned || color !== memo.color
     : Boolean(text.trim());
 
-  function cancel() {
-    if (actions.busy) return;
-    if (dirty) setDiscarding(true);
-    else close();
-  }
+  const exit = useDraftExit(close, () => dirty, actions.busy);
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (!dirty || !text.trim() || actions.busy || discarding) return;
+    if (!dirty || !text.trim() || actions.busy || exit.confirmation) return;
     if (await actions.save("memo", { id: memo?.id, text: text.trim(), color, pinned })) {
       if (!memo) created?.();
       close();
@@ -46,7 +41,7 @@ export function MemoEditor({ actions, memo, close, created }: EditProps) {
   }
 
   return (
-    <Modal className="plan-modal memo-editor" title={t(memo ? "메모 수정" : "메모 추가")} onClose={cancel}>
+    <Modal className="plan-modal memo-editor" title={t(memo ? "메모 수정" : "메모 추가")} onClose={close} beforeClose={exit.beforeClose}>
       <form className="plan-form" onSubmit={save}>
         <div className="memo-paper" data-tone={color}>
           <textarea
@@ -57,12 +52,6 @@ export function MemoEditor({ actions, memo, close, created }: EditProps) {
             value={text}
             disabled={actions.busy}
             onChange={(e) => setText(e.target.value.replace(/\t/g, " "))}
-            onKeyDown={(e) => {
-              if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                e.currentTarget.form?.requestSubmit();
-              }
-            }}
           />
           <small>
             {numberOf(text.length)} / {numberOf(2000)}
@@ -80,7 +69,7 @@ export function MemoEditor({ actions, memo, close, created }: EditProps) {
             {t("플래너에 고정")}
           </button>
         </div>
-        <SaveRow actions={actions} close={cancel} valid={dirty && Boolean(text.trim())}>
+        <SaveRow actions={actions} close={exit.cancel} valid={dirty && Boolean(text.trim())}>
           {memo && (
             <ConfirmRemove
               actions={actions}
@@ -94,22 +83,7 @@ export function MemoEditor({ actions, memo, close, created }: EditProps) {
           )}
         </SaveRow>
       </form>
-      {discarding && (
-        <Modal
-          className="plan-confirm"
-          title={t("저장하지 않고 닫을까요?")}
-          onClose={() => setDiscarding(false)}
-        >
-          <div className="dialog-actions">
-            <button type="button" onClick={() => setDiscarding(false)}>
-              {t("계속 작성")}
-            </button>
-            <button type="button" className="danger" onClick={close}>
-              {t("저장하지 않고 닫기")}
-            </button>
-          </div>
-        </Modal>
-      )}
+      {exit.confirmation}
     </Modal>
   );
 }
@@ -205,6 +179,7 @@ export function PlannerMemos({ plan, actions, openMemos }: PlanView & { openMemo
           <div className="memo-search">
             <Search size={16} />
             <input
+              data-list-search autoComplete="off"
               aria-label={t("메모 검색")}
               placeholder={t("메모 검색")}
               maxLength={100}

@@ -8,11 +8,17 @@ from . import home_interiors
 KEY = "orchard_fusion"
 TIERS = ("common", "rare", "legendary", "transcendent")
 # Each tuple gives promotion %, destruction % and the guaranteed attempt.
-RULES = ((32, 8, 8), (14, 10, 16), (5, 14, 40))
-DEMOTION = (0, 16, 24)
+RULES = ((32, 8, 8), (16, 8, 14), (7, 10, 28))
+DEMOTION = (0, 12, 18)
+STAR_CAP = 300
+COLLECTION_CAP = 16
+
+# Save-format bounds are independent of live guarantees. Keep earned streaks
+# even if the player visits a location where a reward cannot drop yet.
 OLD_CAPS = (3, 4, 6)
-STAR_CAP = 500
-COLLECTION_CAP = 24
+V2_CAPS = (8, 16, 40)
+V2_STAR_LIMIT = 500
+V2_COLLECTION_LIMIT = 24
 THEMES = (("bakery", "shower", "vinyl"), ("festival", "post", "reef"), ("weather", "express", "moonmill"))
 COLLECTIONS = (
     ("bakery", "#efac75", (
@@ -55,7 +61,8 @@ LIMIT = 2**53 - 1
 
 def odds(index, misses):
     base, broken, cap = RULES[index]
-    guaranteed = misses >= cap - 1
+    misses = min(misses, cap - 1)
+    guaranteed = misses == cap - 1
     success = 100 if guaranteed else base
     broken = 0 if guaranteed else broken
     downgrade = 0 if guaranteed else DEMOTION[index]
@@ -75,11 +82,11 @@ def validate(entry, owned):
         required.update(("version", "star_misses"))
         if "item_misses" in entry:
             required.add("item_misses")
-            if type(entry["item_misses"]) is not int or not 0 <= entry["item_misses"] < COLLECTION_CAP:
+            if type(entry["item_misses"]) is not int or not 0 <= entry["item_misses"] < V2_COLLECTION_LIMIT:
                 raise ValueError("수집품 획득 기록을 확인하세요.")
-        if type(entry.get("star_misses")) is not int or not 0 <= entry["star_misses"] < STAR_CAP:
+        if type(entry.get("star_misses")) is not int or not 0 <= entry["star_misses"] < V2_STAR_LIMIT:
             raise ValueError("별사탕 획득 기록을 확인하세요.")
-    caps = OLD_CAPS if version == 1 else tuple(rule[2] for rule in RULES)
+    caps = OLD_CAPS if version == 1 else V2_CAPS
     if (set(entry) - {"interior"} != required
             or type(entry["revision"]) is not int or not 0 <= entry["revision"] <= LIMIT
             or not isinstance(entry["stock"], dict) or not entry["stock"].keys() <= set(owned)
@@ -225,6 +232,8 @@ def save(store, entry, owned):
 
 
 def view(entry, owned, result):
-    return dict(stock=entry["stock"], misses=entry["misses"], revision=entry["revision"], result=result, odds=[odds(i, n) for i, n in enumerate(entry["misses"])],
+    rates = [odds(i, n) for i, n in enumerate(entry["misses"])]
+    return dict(stock=entry["stock"], misses=[rate["misses"] for rate in rates],
+                revision=entry["revision"], result=result, odds=rates,
                 sets=[dict(theme=k, tier=i, remaining=[item["slot"] for item in _pool(k, owned)])
                       for i, themes in enumerate(THEMES) for k in themes])

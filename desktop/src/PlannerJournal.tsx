@@ -36,7 +36,7 @@ import {
 } from "lucide-react";
 import { Modal } from "./App";
 import { t } from "./i18n";
-import { ConfirmRemove, SaveRow } from "./PlannerControls";
+import { ConfirmRemove, SaveRow, usePlannerDraft } from "./PlannerControls";
 import { MeasurementEditor } from "./PlannerHealth";
 import { DoseEditor } from "./PlannerMedication";
 import { canPair, pendingSleep, updateMeal } from "./dayRecord";
@@ -191,7 +191,7 @@ function DishEditor({
   };
   const valid = !snack || !!food.menu.trim() || !!food.at;
   return (
-    <PieceDialog
+    <PieceDialog fields={[food, state]}
       title={label}
       day={entry.id}
       actions={actions}
@@ -277,6 +277,7 @@ function DishEditor({
 }
 function PieceDialog({
   day,
+  fields,
   actions,
   close,
   title,
@@ -284,26 +285,26 @@ function PieceDialog({
   remove,
   valid = true,
   commit,
-}: Piece & Pick<MomentProps, "close" | "actions"> & { day: string }) {
+}: Piece & Pick<MomentProps, "close" | "actions"> & { day: string; fields: unknown[] }) {
   const save = async (e: FormEvent) => {
     e.preventDefault();
     if (valid && !actions.busy && (await commit())) close();
   };
+  const exit = usePlannerDraft(close, actions.busy, fields);
   return (
     <Modal
       title={title}
       className="plan-modal moment-dialog"
-      onClose={() => {
-        if (!actions.busy) close();
-      }}
+      onClose={close} beforeClose={exit.beforeClose}
     >
-      <form onSubmit={save} className="plan-form">
+      <form inert={actions.busy} onSubmit={save} className="plan-form">
         <div className="moment-date">{formatDate(day, "long")}</div>
         {body}
-        <SaveRow actions={actions} close={close} valid={valid}>
+        <SaveRow actions={actions} close={exit.cancel} valid={valid}>
           {remove}
         </SaveRow>
       </form>
+      {exit.confirmation}
     </Modal>
   );
 }
@@ -404,7 +405,7 @@ function NightEditor({ plan, actions, close }: MomentProps) {
   const canWake = !entry.bed && !entry.wake;
   const valid = !!bed && (!wake || canPair(entry, pending, wake));
   return (
-    <PieceDialog
+    <PieceDialog fields={[bed, wake]}
       title={t("취침 기록")}
       day={origin.id}
       actions={actions}
@@ -473,7 +474,7 @@ function SingleEntry({ plan, actions, close, target }: MomentProps) {
   const { part } = target;
   const patch = (values: Partial<CheckIn>) => setEntry((e) => ({ ...e, ...values }));
   const save = (values: Partial<CheckIn>) => actions.save("day", { id: entry.id, ...values });
-  const make = (piece: Piece) => <PieceDialog {...piece} day={entry.id} actions={actions} close={close} />;
+  const make = (piece: Piece) => <PieceDialog {...piece} fields={[entry]} day={entry.id} actions={actions} close={close} />;
   if (part === "weather") {
     const { weather, temperature } = entry;
     const valid =

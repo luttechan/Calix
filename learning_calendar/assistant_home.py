@@ -8,7 +8,7 @@ from secrets import randbelow
 
 from .assistant_bond import ASSISTANTS, _valid_day, read_bonds, RANKS
 from .models import KST
-from . import route_finale, home_memories, home_fusion, home_interiors, room_build
+from . import route_finale, home_memories, home_fusion, home_interiors, room_build, home_stars, star_catalog
 from .orchard_space import SPACE_DESTINATIONS, can_travel, space_chart, unlocked_chapters
 from .room_furniture import ROOM_COLLECTIONS, ROOM_FURNITURE, replace_outfit
 
@@ -23,7 +23,7 @@ LEGACY_ROLL_SECONDS = 20 * 60
 MAX_BOXES = 2**31 - 1
 SLOTS = ("wall", "desk", "floor", "rug")
 FRUIT_SLOTS = ("weapon", "trinket")
-RARITY_WEIGHTS = {"common": 903, "rare": 80, "legendary": 15, "transcendent": 2}
+RARITY_WEIGHTS = {"common": 887, "rare": 90, "legendary": 20, "transcendent": 3}
 DRAW_SCALE = sum(RARITY_WEIGHTS.values())
 RARITY_CHANCES = {k: n * 100 / DRAW_SCALE for k, n in RARITY_WEIGHTS.items()}
 OPEN_ACTIONS = ("open", "open_ten", "open_all")
@@ -515,7 +515,12 @@ def _theme(item):
     return None
 
 
-def _score_room(layout, collection):
+def _star_power(slot, item, levels):
+    return star_catalog.SLOTS[slot] * levels.get(item, 0) / star_catalog.MAX_STARS
+
+
+def _score_room(layout, collection, fruit=None, levels=None):
+    fruit, levels = fruit or {}, levels or {}
     items = [BY_ID[layout[slot]] for slot in DECOR_SLOTS if slot in layout]
     themes = Counter(_theme(item) for item in items if item["condition"] in ("region", "space", "craft"))
     furniture = sum(ROOM_GROWTH_RARITY[item["rarity"]] for item in items)
@@ -524,16 +529,22 @@ def _score_room(layout, collection):
     variety = ROOM_GROWTH_CATALOG_BONUS * sum(
         collection[item["slot"]] >= ROOM_GROWTH_CATALOG_SIZE for item in items
     )
+    base = min(furniture + complete + matching + variety, ROOM_GROWTH_LIMIT)
+    stars = {slot: _star_power(slot, (fruit if slot in FRUIT_SLOTS else layout).get(slot), levels)
+             for slot in star_catalog.SLOTS}
+    bonus = sum(stars.values())
     return {
-        "percent": min(furniture + complete + matching + variety, ROOM_GROWTH_LIMIT),
+        "percent": base + bonus, "base": base, "starBonus": bonus, "bySlot": stars,
         "slots": len(items), "furniture": furniture, "complete": complete, "matching": matching, "variety": variety,
     }
 
 
-def suggest_room(record, assistant, series=None):
+def suggest_room(record, assistant, series=None, levels=None):
     from itertools import product
 
+    levels = levels or {}
     current = record["rooms"].get(assistant, {})
+    fruit = record.get("fruit", {})
     owned = [BY_ID[key] for key in record["owned"]]
     collection = Counter(item["slot"] for item in owned)
     if series is not None:
@@ -541,40 +552,65 @@ def suggest_room(record, assistant, series=None):
                   if item["condition"] == "craft" and item["target"] == series}
         if set(layout) != set(DECOR_SLOTS):
             raise ValueError("합성할 세트를 확인하세요.")
-        return {"series": series, "items": layout, "percent": _score_room(layout, collection)["percent"]}
-    # Only the largest matching set earns a bonus. For each possible theme,
-    # compare its best pieces with the best unrestricted piece in each slot.
+        return {"series": series, "items": layout, "percent": _score_room(layout, collection, fruit, levels)["percent"]}
+    # Preserve candidates on both sides of the 40% furnishing cap. A lower
+    # rarity piece can have a better star bonus even with a matching set.
     choices = {}
+
     def rank(item):
-        return ROOM_GROWTH_RARITY[item["rarity"]], current.get(item["slot"]) == item["id"]
+        return (_star_power(item["slot"], item["id"], levels),
+                current.get(item["slot"]) == item["id"])
     for item in owned:
         slot = item["slot"]
         if slot not in DECOR_SLOTS:
             continue
-        for theme in (None, _theme(item)):
-            best = choices.setdefault(theme, {})
-            if slot not in best or rank(item) > rank(best[slot]):
-                best[slot] = item
+        for theme in {None, _theme(item)}:
+            best = choices.setdefault(theme, {}).setdefault(slot, {})
+            rarity = item["rarity"]
+            if rarity not in best or rank(item) > rank(best[rarity]):
+                best[rarity] = item
+
+    def frontier(items):
+        # Keep the best star bonus for each base score and prune strictly
+        # dominated pieces before enumerating the four-slot loadouts.
+        result, highest = [], -1
+        for item in sorted(items.values(), key=lambda i: -ROOM_GROWTH_RARITY[i["rarity"]]):
+            stars = rank(item)[0]
+            if stars > highest:
+                result.append(item)
+                highest = stars
+        return result
+
     winner = {key: current[key] for key in DECOR_SLOTS if key in current}
-    best_score = (_score_room(winner, collection)["percent"], 0)
+    best_score = (_score_room(winner, collection, fruit, levels)["percent"], 0)
     for themed in choices.values():
-        options = [[base] if slot not in themed or base == themed[slot] else [base, themed[slot]]
-                   for slot, base in choices[None].items()]
+        options = []
+        for slot, base in choices[None].items():
+            potential = frontier(base) + frontier(themed.get(slot, {}))
+            options.append(list({piece["id"]: piece for piece in potential}.values()))
         for pieces in product(*options):
             candidate = {item["slot"]: item["id"] for item in pieces}
-            score = (_score_room(candidate, collection)["percent"],
+            score = (_score_room(candidate, collection, fruit, levels)["percent"],
                      -sum(current.get(key) != value for key, value in candidate.items()))
             if score > best_score:
                 winner, best_score = candidate, score
     return {"items": winner, "percent": best_score[0]}
 
 
-def room_growth(record):
+def room_growth(record, levels=None):
     collection = Counter(BY_ID[key]["slot"] for key in record["owned"])
-    rooms = {key: _score_room(record["rooms"].get(key, {}), collection) for key in ASSISTANTS}
+    rooms = {key: _score_room(record["rooms"].get(key, {}), collection, record.get("fruit", {}), levels or {})
+             for key in ASSISTANTS}
     best = max(ASSISTANTS, key=lambda assistant: rooms[assistant]["percent"])
-    percent = rooms[best]["percent"]
-    return {"assistant": best if percent else None, "percent": percent, "limit": ROOM_GROWTH_LIMIT, "rooms": rooms}
+    winner = rooms[best]
+    return {"assistant": best if winner["slots"] and winner["percent"] else None, "percent": winner["percent"],
+            "limit": ROOM_GROWTH_LIMIT + star_catalog.BONUS_LIMIT, "rooms": rooms,
+            "base": winner["base"], "starBonus": winner["starBonus"], "bySlot": winner["bySlot"]}
+
+
+def growth_from_store(store, record=None):
+    record = record if record is not None else read_home(store)
+    return room_growth(record, home_stars.equipped_levels(store, record))
 
 
 def _conditions(store, level, study_days):
@@ -619,13 +655,13 @@ def chest_odds(groups, patterns):
     misses = patterns["star_misses"]
     item_misses = patterns.get("item_misses", 0)
     weights = _drop_weights(groups, misses, item_misses)
-    item_until = home_fusion.COLLECTION_CAP - item_misses if weights and not groups.get("common") else None
+    item_until = max(1, home_fusion.COLLECTION_CAP - item_misses) if weights and not groups.get("common") else None
     return dict(
         item_until=item_until,
         eligible_rarities=list(weights),
         rarity_chances={k: n * 100 / DRAW_SCALE for k, n in weights.items()},
         points_chance=(DRAW_SCALE - sum(weights.values())) * 100 / DRAW_SCALE,
-        star_until=home_fusion.STAR_CAP - misses if groups.get("transcendent") else None,
+        star_until=max(1, home_fusion.STAR_CAP - misses) if groups.get("transcendent") else None,
     )
 
 
@@ -684,9 +720,11 @@ def _unseal(count, owned, groups, stats, region, destination, patterns=None):
     return items, count - len(items), groups
 
 
-def visit(store, assistant, level, study_days, action="read", item_id=None, *, growth=0, departure_assistant=None):
+def visit(store, assistant, level, study_days, action="read", item_id=None, *, growth=0,
+          departure_assistant=None, earned_progress=None):
+    star_level, star_growth = earned_progress or (level, growth)
     departure_assistant = assistant if departure_assistant is None else departure_assistant
-    if assistant not in ASSISTANTS or action not in ("read", *OPEN_ACTIONS, "equip", "clear", "wallpaper", "region", "space",
+    if assistant not in ASSISTANTS or action not in ("read", "star_site", "star_up", *OPEN_ACTIONS, "equip", "clear", "wallpaper", "region", "space",
                                                       "world_end", "space_departure", "lighting", "layout", "layout_reset", "name", "suggest", "arrange",
                                                       "fuse", "interior", "remodel", "pin", "read_page", "save_preset", "apply_preset", "remove_preset", "spring"):
         raise ValueError("집 꾸미기 메뉴를 확인하세요.")
@@ -717,6 +755,18 @@ def visit(store, assistant, level, study_days, action="read", item_id=None, *, g
         next_roll = settle_study_boxes(store, record, day)
         stats = _conditions(store, level, study_days)
         owned = record["owned"]
+        try:
+            stars = home_stars.read(store, owned)
+        except (ValueError, TypeError, RecursionError):
+            stars = None
+            if action in ("star_site", "star_up"):
+                raise ValueError(home_stars.INVALID) from None
+        star_result = None
+        if action in ("star_site", "star_up"):
+            star_result = home_stars.act(store, record, stars, action, item_id, star_level, star_growth)
+        if action in ("region", "space") and home_stars.site_open(item_id, star_level, star_growth, record["route_done"]):
+            home_stars.move(store, stars, item_id)
+        levels = stars["levels"] if stars else {}
         try:
             patterns = home_fusion.read(store, owned)
         except (ValueError, TypeError):
@@ -855,6 +905,8 @@ def visit(store, assistant, level, study_days, action="read", item_id=None, *, g
         if action != "apply_preset":
             # A replay must not overwrite the keepsake left at the first farewell.
             event = "read" if action == "world_end" and before["route_done"] == record["route_done"] else action
+            if action in ("star_site", "star_up"):
+                event = "read"
             memories = home_memories.visit(store, record, assistant, study_days, event, item_id, day=day)
         if route is not None:
             route["bookmark"] = memories["pressed"] or memories["pin"] or "pencil"
@@ -870,8 +922,9 @@ def visit(store, assistant, level, study_days, action="read", item_id=None, *, g
             "interior": home_interiors.view(interiors, assistant, finishes, components) if interiors is not None else None,
             "fusion": home_fusion.view(patterns, owned, fusion) if patterns is not None else None,
             "memories": memories, "equipment": equipment(record), "catalog": [BY_ID[key] for key in reversed(owned)],
-            "roomGrowth": room_growth(record),
-            "suggestion": suggest_room(record, assistant, item_id) if action == "suggest" else None,
+            "roomGrowth": room_growth(record, levels),
+            "stars": home_stars.view(stars, record, star_level, star_growth, star_result) if stars else None,
+            "suggestion": suggest_room(record, assistant, item_id, levels) if action == "suggest" else None,
             "owned": owned, "progress": stats,
             "boxes": record["boxes"], "rolls": record["rolls"] if record["roll_day"] == day else 0,
             "roll_seconds": ROLL_SECONDS, "drop_percent": 100,
@@ -882,7 +935,8 @@ def visit(store, assistant, level, study_days, action="read", item_id=None, *, g
             "name": names["names"].get(assistant), "rename_tickets": names["tickets"], "rename_ticket_chance": RENAME_TICKET_CHANCE,
             "rename_ticket_earned": tickets_earned > 0, "chest_opened": opened_count > 0,
             "points_earned": points_earned, "patterns_earned": patterns_earned,
-            "star_cap": home_fusion.STAR_CAP, "star_misses": patterns["star_misses"] if patterns else 0,
+            "star_cap": home_fusion.STAR_CAP,
+            "star_misses": min(home_fusion.STAR_CAP - 1, patterns["star_misses"]) if patterns else 0,
             "item_cap": home_fusion.COLLECTION_CAP,
             **chest_odds(groups, patterns),
             "region": region,

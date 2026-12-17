@@ -1258,3 +1258,192 @@ def test_sync_delete_and_modify_preserves_edit(devices):
     assert sync(a)["state"] == "downloaded"
     assert a.event(ident).note == "오프라인 수정" and _sessions(b) == [955]
     assert sync(b)["state"] == "current"
+
+
+def test_sync_deduplicates_anki_deck_grants_and_keeps_time_boxes(devices):
+    from learning_calendar import anki_rewards, assistant_home as house
+
+    a, b, _ = devices
+    day = house.today_key()
+    change(a, 1800)
+    assert house.chest_status(a.store) == 1
+    key = publish(a)
+    login(b)
+    assert sync(b, key)["state"] == "downloaded"
+    assert anki_rewards.grant(a.store, day, {7: 1000, 8: 100}) == {7: 13, 8: 4}
+    assert anki_rewards.grant(b.store, day, {7: 999, 9: 50}) == {7: 12, 9: 3}
+    assert house.chest_status(a.store, "remove", 1) == 17
+    assert house.chest_status(b.store) == 16
+    assert sync(a)["state"] == "uploaded"
+    assert sync(b).get("merged")
+    assert sync(a)["state"] == "downloaded"
+    for device in (a, b):
+        assert anki_rewards.read(device.store) == {day: {"7": 13, "8": 4, "9": 3}}
+        assert anki_rewards.grant(device.store, day, {7: 2000, 8: 99, 9: 400}) == {}
+        assert house.chest_status(device.store) == 20
+        assert sync(device)["state"] == "current"
+
+
+def test_sync_study_drops_stars_and_tier_credit_roundtrip(devices, monkeypatch):
+    from learning_calendar import assistant_home as home, home_stars as stars
+
+    a, b, _ = devices
+    monkeypatch.setattr(stars, "randbelow", lambda _: 0)
+    house = home.read_home(a.store)
+    house["owned"] = ["ribbon-lamp", "postcard"]
+    a.store.set_meta(home.KEY, json.dumps(house))
+    a.store.set_meta("focus_tier_credit", "12500")
+    change(a, 3600)
+    with a.store.db:
+        stars.settle(a.store, "shared", "orchard", 3600)
+    key = publish(a)
+    login(b)
+    assert sync(b, key)["state"] == "downloaded"
+    for device, item, seconds in ((a, "postcard", 1800), (b, "ribbon-lamp", 1801)):
+        assert device.store.get_meta("focus_tier_credit") == "12500"
+        change(device, seconds)
+        home.visit(device.store, "clone", 1, 0, "star_up", dict(id=item, rev=1, star=1))
+        with device.store.db:
+            stars.settle(device.store, item, "orchard", seconds)
+    assert sync(a)["state"] == "uploaded"
+    assert sync(b).get("merged")
+    assert sync(a)["state"] == "downloaded"
+    for device in (a, b):
+        ledger = stars.read(device.store)
+        assert ledger["levels"] == {"ribbon-lamp": 1, "postcard": 1}
+        assert len(ledger["runs"]) == 3
+        assert stars._balance(ledger) == {"orchard/0": 2, "orchard/1": 4, "orchard/2": 4}
+        assert sync(device)["state"] == "current"
+
+
+def test_sync_substitute_source_and_direct_retry_do_not_reprice(devices, monkeypatch):
+    from learning_calendar import assistant_home as home, home_stars as stars, star_catalog as cat
+
+    a, b, _ = devices
+    item = "ribbon-lamp"
+    house = home.read_home(a.store)
+    house["owned"] = [item]
+    a.store.set_meta(home.KEY, json.dumps(house))
+    change(a, 3600)
+    monkeypatch.setattr(stars, "randbelow", lambda _: 0)
+    bill = cat.recipe(home.BY_ID[item], 2)
+    with a.store.db:
+        for area in ("orchard", next(iter(bill)).split("/")[0]):
+            stars.settle(a.store, "study-" + area, area, 1800 * 12)
+    first = stars.read(a.store)
+    home.visit(a.store, "clone", 1, 0, "star_up", dict(id=item, rev=first["rev"], star=1))
+    old = stars.read(a.store)
+    balance = stars._balance(old)
+    key = publish(a)
+    login(b)
+    assert sync(b, key)["state"] == "downloaded"
+    monkeypatch.setattr(stars, "randbelow", lambda n: n - 1)
+    failed = home.visit(a.store, "clone", 1, 0, "star_up",
+                        dict(id=item, rev=old["rev"], star=2, substitute="orchard"))
+    assert failed["stars"]["result"]["spent"] == {"orchard/0": 1}
+    change(b, 1800)
+    assert sync(a)["state"] == "uploaded"
+    assert sync(b).get("merged")
+    pending = stars.read(b.store)
+    assert pending["orders"][item]["2"] == ["orchard"]
+    monkeypatch.setattr(stars, "randbelow", lambda _: 0)
+    result = home.visit(b.store, "clone", 1, 0, "star_up", dict(id=item, rev=pending["rev"], star=2))
+    assert result["stars"]["result"]["spent"] == bill
+    assert sync(b)["state"] == "uploaded"
+    assert sync(a)["state"] == "downloaded"
+    balance["orchard/0"] -= 1
+    balance.subtract(bill)
+    for device in (a, b):
+        state = stars.read(device.store)
+        assert state["orders"][item]["2"] == ["orchard", None]
+        assert state["levels"][item] == 2
+        assert stars._balance(state) == balance
+        assert sync(device)["state"] == "current"
+
+
+def test_sync_failed_roll_and_guaranteed_retry_between_devices(devices, monkeypatch):
+    from learning_calendar import assistant_home as home, home_stars as stars
+
+    a, b, _ = devices
+    monkeypatch.setattr(stars, "randbelow", lambda _: 0)
+    house = home.read_home(a.store)
+    house["owned"] = ["postcard"]
+    a.store.set_meta(home.KEY, json.dumps(house))
+    change(a, 3600)
+    with a.store.db:
+        stars.settle(a.store, "together", "orchard", 3600)
+    key = publish(a)
+    login(b)
+    assert sync(b, key)["state"] == "downloaded"
+    monkeypatch.setattr(stars, "randbelow", lambda _: 99)
+    first = home.visit(a.store, "clone", 1, 0, "star_up", dict(id="postcard", rev=1, star=1))
+    assert not first["stars"]["result"]["success"]
+    change(b, 1800)
+    assert sync(a)["state"] == "uploaded"
+    assert sync(b).get("merged")
+    panel = home.visit(b.store, "clone", 1, 0)["stars"]
+    assert panel["plans"]["postcard"]["chance"] == 100
+    assert stars._balance(stars.read(b.store))["orchard/0"] == 1
+    result = home.visit(b.store, "clone", 1, 0, "star_up", dict(id="postcard", rev=panel["rev"], star=1))
+    assert result["stars"]["result"]["success"]
+    assert sync(b)["state"] == "uploaded"
+    assert sync(a)["state"] == "downloaded"
+    for device in (a, b):
+        ledger = stars.read(device.store)
+        assert ledger["levels"] == {"postcard": 1} and ledger["failures"] == {"postcard": {"1": {"v": 2, "count": 1}}}
+        assert stars._balance(ledger)["orchard/0"] == 0
+        assert sync(device)["state"] == "current"
+
+
+@pytest.mark.parametrize("legacy_first", [True, False])
+def test_old_threshold_user_merging_with_initialized_empty_orchard(devices, legacy_first):
+    from learning_calendar import cloud_merge, focus
+
+    a, b, _ = devices
+    # An existing Calix at the exact midpoint between Lv.20 and Lv.21.
+    a.store.set_meta("focus_stage", "19")
+    a.store.set_meta("focus_growth_baseline", "[0,0,3175000]")
+    a.store.set_meta(focus.CARRY_KEY, "")
+    old = snap.capture(a.store, a)
+    assert focus.CARRY_KEY not in old["records"]
+    # Looking at the timer once on a clean second device records a zero carry.
+    assert b.focus.rewards()["tierCredit"] == 0
+    new = snap.capture(b.store, b)
+    merged = cloud_merge.merge(old, new) if legacy_first else cloud_merge.merge(new, old)
+    records = merged["records"]
+    assert records["focus_stage"] == "19"
+    # Only the real pre-upgrade level is converted, regardless of merge direction.
+    for field in ("focus_stage", "focus_growth_baseline", focus.CARRY_KEY):
+        b.store.set_meta(field, records.get(field, ""))
+    result = b.focus.rewards()
+    assert result["growth"] == 31750 and result["paidBalance"] == 0
+    assert result["stageGrowth"] == (focus.FRUIT_TIERS[19] + focus.FRUIT_TIERS[20]) / 2
+    assert result["tier"] == 19 and b.focus.rewards() == result
+
+
+@pytest.mark.parametrize("legacy_first", [True, False])
+def test_migration_sync_keeps_the_old_origin_with_new_study_on_another_pc(devices, legacy_first):
+    from learning_calendar import focus
+
+    a, b, _ = devices
+    a.store.set_meta("focus_stage", "19")
+    a.store.set_meta("focus_growth_baseline", "[0,0,3175000]")
+    a.store.set_meta("focus_practice_anchor", '["2026-08-24",0]')
+    a.store.set_meta(focus.CARRY_KEY, "")
+    assert b.focus.rewards()["tierCredit"] == 0
+    # The other PC already tried a timer. It is not an empty download target.
+    change(b, 15)
+    first, other = (a, b) if legacy_first else (b, a)
+    key = publish(first)
+    login(other)
+    result = sync(other, key)
+    assert result["state"] == "downloaded" and result.get("merged"), result
+    value = other.focus.rewards()
+    assert value["growth"] == 31750 and value["stageGrowth"] == 33500
+    assert value["tier"] == 19 and value["tierCredit"] == 1750
+    assert _sessions(other) == [15]
+    assert sync(other)["state"] in ("uploaded", "current")
+    assert sync(first)["state"] == "downloaded"
+    assert first.focus.rewards()["tierCredit"] == 1750
+    for pc in (first, other):
+        assert _sessions(pc) == [15] and pc.focus.rewards()["stageGrowth"] == 33500

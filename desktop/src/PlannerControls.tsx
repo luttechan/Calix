@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Check, ChevronLeft, ChevronRight, RefreshCw, Trash2, X } from "lucide-react";
-import { Modal } from "./App";
+import { Modal, useDraftExit } from "./App";
 import { DateField } from "./ChecklistDeadline";
 import { t } from "./i18n";
 import {
@@ -54,6 +54,13 @@ export function RequiredField({ label }: { label: string }) {
       </small>
     </span>
   );
+}
+
+// Compare only the fields being edited. Opening a picker or undoing an
+// edit should not trigger a discard prompt. Nothing is persisted here.
+export function usePlannerDraft(close: () => void, busy: boolean, fields: unknown[]) {
+  const initial = useRef(fields);
+  return useDraftExit(close, () => JSON.stringify(initial.current) !== JSON.stringify(fields), busy);
 }
 
 export function SaveRow({

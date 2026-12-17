@@ -1,4 +1,4 @@
-import { type ReactNode } from "react";
+import { type ReactNode, useLayoutEffect, useState } from "react";
 import {
   ChartNoAxesColumn,
   CalendarRange,
@@ -58,7 +58,7 @@ type WorkspaceProps = {
   today: string;
   initialDay?: string;
   study: StudyLaunch;
-  open: (tab: PlannerTab) => void;
+  open: (tab: PlannerTab, day?: string) => void;
 };
 
 export function HomeBoard({ children, today, open, study }: WorkspaceProps & { children: ReactNode }) {
@@ -71,7 +71,7 @@ export function HomeBoard({ children, today, open, study }: WorkspaceProps & { c
         <div className="home-lead glass">
           <HomeClock day={today} weather={plan ? checkIn(plan).weather : ""} />
           {plan ? (
-            <HomeAgenda plan={plan} actions={actions} open={() => open("agenda")} study={study} />
+            <HomeAgenda plan={plan} actions={actions} open={day => open("agenda", day)} study={study} />
           ) : (
             <div className="home-agenda" aria-busy />
           )}
@@ -99,8 +99,17 @@ export function HomeBoard({ children, today, open, study }: WorkspaceProps & { c
     </>
   );
 }
-function Workspace({ today, tab, study, initialDay, open }: WorkspaceProps & { tab: PlannerTab }) {
-  const { plan, actions } = usePlanner(today, true, initialDay);
+function Workspace({ today, tab, study, initialDay, open, remember }: WorkspaceProps & {
+  tab: PlannerTab;
+  remember: (date: string | undefined) => void;
+}) {
+  // Preserve the planner date across tab changes. A future agenda date must
+  // never become the default for logging a meal, sleep or medical record.
+  const [start] = useState(() => initialDay && tab !== "agenda" && initialDay > today ? today : initialDay);
+  const { plan, actions } = usePlanner(today, true, start);
+  useLayoutEffect(() => {
+    if (plan) remember(plan.day === plan.today ? undefined : plan.day);
+  }, [plan, remember]);
   if (!plan) return <PlanLoading actions={actions} />;
   const Content =
     tab === "library" ? Library : tab === "insights" ? Insights : tab === "daily" ? Daily : Goals;
@@ -120,6 +129,7 @@ function Workspace({ today, tab, study, initialDay, open }: WorkspaceProps & { t
 
 export function PlannerPage({ today, tab, open, study, initialDay }: WorkspaceProps & { tab: PlannerTab }) {
   useLanguage();
+  const [selection, remember] = useState(initialDay);
   return (
     <section className="planner-page">
       <PageHeading title={t("플래너")}>
@@ -140,7 +150,7 @@ export function PlannerPage({ today, tab, open, study, initialDay }: WorkspacePr
         {tab === "anki" ? (
           <AnkiReview expanded />
         ) : (
-          <Workspace today={today} initialDay={initialDay} tab={tab} study={study} open={open} />
+          <Workspace today={today} initialDay={selection} remember={remember} tab={tab} study={study} open={open} />
         )}
       </div>
     </section>

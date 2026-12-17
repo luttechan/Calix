@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { Modal, useCalix } from "./App";
 import { DateField } from "./ChecklistDeadline";
-import { ConfirmRemove, PlanError, SaveRow } from "./PlannerControls";
+import { ConfirmRemove, PlanError, SaveRow, usePlannerDraft } from "./PlannerControls";
 import { checkIn, formatDate, kstClock, type Dose, type Medicine, type PlanView } from "./plannerData";
 import { dailyDoses, emptyDose, updateDose, type DailySlot } from "./dayRecord";
 import { t } from "./i18n";
@@ -64,15 +64,14 @@ export function DoseEditor({ plan, actions, close, initial }: EditorProps & { in
     return result;
   };
   const full = index < 0 && entry.doses.length >= 256;
+  const exit = usePlannerDraft(close, actions.busy, [value]);
   return (
     <Modal
       title={t(index < 0 ? "복용 기록" : "복용 기록 수정")}
       className="plan-modal moment-dialog"
-      onClose={() => {
-        if (!actions.busy) close();
-      }}
+      onClose={close} beforeClose={exit.beforeClose}
     >
-      <form
+      <form inert={actions.busy}
         className="plan-form"
         onSubmit={(e) => {
           e.preventDefault();
@@ -157,7 +156,7 @@ export function DoseEditor({ plan, actions, close, initial }: EditorProps & { in
           <input value={value.note} maxLength={160} onChange={(e) => patch({ note: e.target.value })} />
         </label>
         {full && <p role="alert">{t("더 이상 기록을 추가할 수 없습니다.")}</p>}
-        <SaveRow valid={!full} actions={actions} close={close}>
+        <SaveRow valid={!full} actions={actions} close={exit.cancel}>
           {index >= 0 && (
             <ConfirmRemove
               title={value.name || t("복용 기록")}
@@ -167,6 +166,7 @@ export function DoseEditor({ plan, actions, close, initial }: EditorProps & { in
           )}
         </SaveRow>
       </form>
+      {exit.confirmation}
     </Modal>
   );
 }
@@ -189,15 +189,14 @@ function ReminderEditor({ plan, actions, initial, close }: EditorProps & { initi
     )
       close();
   }
+  const exit = usePlannerDraft(close, actions.busy, [name, times, start, until, paused, showName]);
   return (
     <Modal
       title={t(initial ? "복용 알림 수정" : "매일 복용 알림")}
       className="plan-modal moment-dialog"
-      onClose={() => {
-        if (!actions.busy) close();
-      }}
+      onClose={close} beforeClose={exit.beforeClose}
     >
-      <form className="plan-form med-repeat" onSubmit={submit}>
+      <form inert={actions.busy} className="plan-form med-repeat" onSubmit={submit}>
         <label>
           <span>
             {t("약 이름")}{" "}
@@ -302,7 +301,7 @@ function ReminderEditor({ plan, actions, initial, close }: EditorProps & { initi
           </label>
         )}
         <ReminderInfo />
-        <SaveRow valid={valid} actions={actions} close={close}>
+        <SaveRow valid={valid} actions={actions} close={exit.cancel}>
           {initial && (
             <ConfirmRemove
               title={initial.name}
@@ -317,6 +316,7 @@ function ReminderEditor({ plan, actions, initial, close }: EditorProps & { initi
           )}
         </SaveRow>
       </form>
+      {exit.confirmation}
     </Modal>
   );
 }

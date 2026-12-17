@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pageNumber, quickFind } from "./quickFind";
+import { findDated, pageNumber, quickFind } from "./quickFind";
 
 describe("finding items and destinations", () => {
   it("supports Korean initials and optional spacing", () => {
@@ -13,6 +13,13 @@ describe("finding items and destinations", () => {
     expect(quickFind("red berry")("Berry soda")).toBe(false);
     expect(quickFind("a b")("a", "b")).toBe(true);
     expect(quickFind("ab")("a", "b")).toBe(false);
+  });
+  it("matches a date and title together without stripping punctuation from titles", () => {
+    for (const query of ["2026. 12. 14 ㅂㄱ", "１２１４", "12/14", "2026-12-14", "20261214"])
+      expect(findDated(query)("2026-12-14", "최종 보고서")).toBe(true);
+    expect(findDated("12/15")("2026-12-14", "보고서")).toBe(false);
+    expect(findDated("A1")("", "A-1")).toBe(false);
+    expect(findDated("")("", "")).toBe(true);
   });
   it("clamps page numbers and restores the current page on invalid input", () => {
     expect(pageNumber("５１", 1, 51)).toBe(51);

@@ -14,6 +14,7 @@ import {
 import {
   schedule,
   dueCue,
+  creditedSeconds,
   clockText,
   elapsedAt,
   hhmm,
@@ -214,6 +215,9 @@ describe("self-marking", () => {
   });
 });
 describe("home and exam clocks", () => {
+  it("counts only completed exam seconds like the learning ledger", () => {
+    expect([0, 999, 1_000, 5_923, 59_999, 60_000].map(creditedSeconds)).toEqual([0, 0, 1, 5, 59, 60]);
+  });
   it("has 10 standard faces, reading the correct Korean day across midnight", () => {
     expect(Object.keys(standardClocks)).toHaveLength(10);
     expect(Object.keys(clockNames)).toHaveLength(24);

@@ -1,5 +1,9 @@
 import type { Paper, Run, Signal, Stage, Call } from "./practiceModel";
 export const minute = 60000;
+// The learning ledger carries fractions over a pause and credits whole seconds.
+export function creditedSeconds(elapsedMs: number) {
+  return Math.floor(elapsedMs / 1000);
+}
 export type Phase = {
   kind: "intro" | "exam" | "rest" | "prep";
   start: number;

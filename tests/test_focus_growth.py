@@ -1120,3 +1120,81 @@ def test_anki_history_does_not_credit_time_after_lost_reviewer(clock, monkeypatc
     assert timer.history_page(1, include_week=True) == page
     assert not timer.anki_deck and not timer.key
     assert timer.command({"action": "start"})["running"]
+
+
+@pytest.fixture
+def anki_rewards(clock):
+    timer, time, store = clock
+    # The house was created on the real KST day before the timer fixture's
+    # simulated study. Keep both on that day, away from midnight.
+    time.actual = datetime.now(KST).replace(hour=10, minute=0, second=0, microsecond=0)
+    # This disposable database receives 1,800 ticks in a single test.
+    store.db.execute("PRAGMA synchronous = OFF")
+    return timer, time, store
+
+
+@pytest.mark.parametrize("poll_first", [False, True])
+def test_anki_recovers_one_session_across_confirmed_awake_stalls(anki_rewards, monkeypatch, poll_first):
+    timer, time, store = anki_rewards
+    start = time.actual
+    now = 0
+    monkeypatch.setattr(focus.time, "monotonic", lambda: now)
+    assert timer.observe_anki("단어")
+    key = timer.key
+    # A blackout in the main event loop can delay both Qt timers. Either can wake first.
+    for step in [1] * 185 + [9, 3, 8, 17] + [1] * 916 + [18, 4, 20] + [1] * 620:
+        now += step
+        time.actual = start + timedelta(seconds=now)
+        if not poll_first:
+            timer.tick()
+        timer.observe_anki("단어")
+        timer.tick()
+        assert timer.key == key
+    assert timer.observe_anki(None)
+    assert now == 1800
+    assert timer.history_page(1)["totalSeconds"] == now
+    assert store.db.execute("SELECT COUNT(*) FROM focus_sessions").fetchone()[0] == 1
+    for _ in range(2):
+        assert timer.rewards()["points"] == 3
+        assert assistant_home.chest_status(store) == 1
+
+
+def test_anki_pause_persists_through_delayed_poll(clock, monkeypatch):
+    timer, time, _ = clock
+    now = 0
+    monkeypatch.setattr(focus.time, "monotonic", lambda: now)
+    timer.observe_anki("덱")
+    key = timer.key
+    now += 2
+    time.actual += timedelta(seconds=2)
+    timer.command({"action": "pause"})
+    now += 9
+    time.actual += timedelta(seconds=9)
+    timer.observe_anki("덱")
+    assert (timer.running, timer.key, timer.elapsed) == (False, key, 2)
+    timer.command({"action": "start"})
+    now += 1
+    time.actual += timedelta(seconds=1)
+    timer.observe_anki(None)
+    assert timer.history_page(1)["totalSeconds"] == 3
+
+
+def test_anki_switch_fraction_reaches_rewards_without_rounding_each_deck(anki_rewards, monkeypatch):
+    timer, time, store = anki_rewards
+    now = 0.0
+    monkeypatch.setattr(focus.time, "monotonic", lambda: now)
+    timer.observe_anki("영어")
+    for n in range(12):
+        for _ in range(149):
+            now += 1
+            time.actual += timedelta(seconds=1)
+            timer.observe_anki("영어" if n % 2 == 0 else "일본어")
+            timer.tick()
+        step = 0.75 if n % 2 == 0 else 1.25
+        now += step
+        time.actual += timedelta(seconds=step)
+        timer.observe_anki("일본어" if n % 2 == 0 else "영어")
+    timer.observe_anki(None)
+    assert timer.history_page(1)["totalSeconds"] == 1800
+    assert timer.rewards()["points"] == 3
+    assert assistant_home.chest_status(store) == 1

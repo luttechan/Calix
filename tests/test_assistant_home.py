@@ -300,13 +300,13 @@ def test_box_picks_rarity_before_items_regardless_of_group_size(monkeypatch):
         groups = {rarity: [rarity] * count for rarity, count in
                   zip(home.RARITY_CHANCES, [12, 7, 5, 1])}
         chances[home._draw_item(groups)] += 1
-    assert chances == {"common": 903, "rare": 80, "legendary": 15, "transcendent": 2}
+    assert chances == {"common": 887, "rare": 90, "legendary": 20, "transcendent": 3}
 
     chances.clear()
     for roll in range(home.DRAW_SCALE):
         monkeypatch.setattr(home, "randbelow", lambda ceiling: roll if ceiling == home.DRAW_SCALE else 0)
         chances[home._draw_item({"transcendent": ["star"], "legendary": ["moon"]})] += 1
-    assert chances == {None: 983, "moon": 15, "star": 2}
+    assert chances == {None: 977, "moon": 20, "star": 3}
 
     monkeypatch.setattr(home, "randbelow", lambda ceiling: ceiling - 1)
     assert home._draw_item({"common": ["lamp"], "transcendent": ["carpet"]}) == "carpet"
@@ -663,8 +663,8 @@ def test_each_available_tier_has_the_same_odds_in_single_and_bulk_draws(monkeypa
 
 def test_no_sprouts_left_does_not_promote_buds_to_a_guarantee(monkeypatch):
     groups = {"rare": ["flower"]}
-    assert home._drop_weights(groups) == {"rare": 80}
-    monkeypatch.setattr(home, "randbelow", lambda n: min(80, n - 1))
+    assert home._drop_weights(groups) == {"rare": 90}
+    monkeypatch.setattr(home, "randbelow", lambda n: min(90, n - 1))
     assert home._draw_item(groups) is None
     assert home._unseal(3, [], groups, {}, None, None) == ([], 3, groups)
 

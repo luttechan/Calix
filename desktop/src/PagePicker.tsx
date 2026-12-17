@@ -1,7 +1,32 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight } from "lucide-react";
 import { t } from "./i18n";
 import { pageNumber } from "./quickFind";
+
+// Only explicit page changes should move the viewport. Filtering and refreshes
+// can also change the page, but must leave the active field alone.
+export function usePagedList(page: number, setPage: (index: number) => void) {
+  const list = useRef<HTMLDivElement>(null);
+  const move = useRef(false);
+  useLayoutEffect(() => {
+    if (!move.current) return;
+    move.current = false;
+    const element = list.current;
+    if (!element) return;
+    element.scrollTop = 0;
+    const viewport = element.closest("dialog, main")?.getBoundingClientRect();
+    const top = element.getBoundingClientRect().top;
+    if (viewport && (top < viewport.top || top > viewport.bottom - 90))
+      element.scrollIntoView({ block: "start", inline: "nearest", behavior: "instant" });
+    element.focus({ preventScroll: true });
+  }, [page]);
+  const go = (next: number) => {
+    if (next - 1 === page) return;
+    move.current = true;
+    setPage(next - 1);
+  };
+  return { list, go };
+}
 
 type Props = {
   page: number; pages: number; label: string; disabled?: boolean;

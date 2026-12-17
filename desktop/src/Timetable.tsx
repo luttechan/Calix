@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { Plus, Sun, Trash2, Monitor, ArrowUpRight, Paintbrush, Sparkles, Maximize2, Minimize2, CalendarRange, Ruler, Pencil, Check } from "lucide-react";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Modal, TypeBadge, useCalix } from "./App";
+import { Modal, TypeBadge, useCalix, useDraftExit } from "./App";
 import { weekdays, dueText, status } from "./dates";
 import { useTimetableScale } from "./useTimetableScale";
 import { TimeField } from "./TimeField";
@@ -659,13 +659,17 @@ function SessionEditor({
   >([]);
   const nextSlot = useRef(0);
   const [saving, setSaving] = useState(false);
+  const original = useRef(form);
+  const exit = useDraftExit(onClose, () =>
+    extra.length > 0 || (Object.keys(form) as (keyof typeof form)[]).some(key => form[key] !== original.current[key]),
+  saving);
   const field = (
     key: "title" | "professor" | "room" | "color" | "start_time" | "end_time",
     value: string,
   ) => setForm((previous) => ({ ...previous, [key]: value }));
   return (
-    <Modal title={session ? t("수업 수정") : t("수업 추가")} onClose={onClose}>
-      <form
+    <Modal title={session ? t("수업 수정") : t("수업 추가")} onClose={onClose} beforeClose={exit.beforeClose}>
+      <form inert={saving}
         onSubmit={(event) => {
           event.preventDefault();
           if (saving) return;
@@ -875,11 +879,13 @@ function SessionEditor({
               <Trash2 size={16} />{t("삭제")}{" "}</button>
           )}
           <span />
+          <button type="button" onClick={exit.cancel} disabled={saving}>{t("취소")}</button>
           <button className="primary" disabled={saving}>
             {saving ? t("저장 중") : t("저장")}
           </button>
         </div>
       </form>
+      {exit.confirmation}
     </Modal>
   );
 }

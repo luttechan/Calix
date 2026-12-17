@@ -8,11 +8,23 @@ function initials(text: string) {
 export function quickFind(query: string) {
   const words = query.trim().split(/\s+/).filter(Boolean).map(normalize);
   return (...fields: string[]) => {
+    if (!words.length) return true;
     const normalized = fields.map(normalize);
     return words.every(word => {
       const byInitial = /^[ᄀ-ᄒ]{2,}$/.test(word);
       return normalized.some(field => field.includes(word) || (byInitial && initials(field).includes(word)));
     });
+  };
+}
+
+// Search displayed calendar dates with or without separators. Avoid changing
+// unrelated title text ("A-1" and "A1" may refer to different assignments).
+export function findDated(query: string) {
+  const match = quickFind(query);
+  const includeDate = /\d/.test(query.normalize("NFKC"));
+  return (date: string, ...fields: string[]) => {
+    if (!date || !includeDate) return match(...fields);
+    return match(...fields, date, date.replaceAll("-", "."), date.replaceAll("-", "/"), date.replaceAll("-", ""));
   };
 }
 

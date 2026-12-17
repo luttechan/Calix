@@ -72,7 +72,7 @@
 .studio-slot button { padding: 9px; background: transparent; text-align: start; border: 0; font-size: 13px; min-width: 0; }
 .studio-slot button:first-child { flex: 1; display: grid; grid-template-columns: 42px minmax(0,1fr); gap: 10px; justify-items: start; min-height: 66px; }
 .studio-slot button + button { padding-inline: 6px; color: var(--muted); }
-.studio-slot button > span:last-child { min-width: 0; max-width: 100%; color: var(--muted); }
+.studio-slot button > span:last-child { min-width: 0; max-width: 100%; color: var(--muted); white-space: normal; overflow-wrap: anywhere; }
 .studio-slot strong { display: block; font-size: 13px; color: var(--ink); white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
 .studio-slot .home-item-thumb, .studio-plus { width: 42px; height: 42px; display: grid; place-items: center; }
 .studio-plus { border: 1px dashed color-mix(in srgb, var(--muted) 48%, transparent); color: var(--muted); border-radius: 9px; }
@@ -156,10 +156,17 @@
   :root:not([data-reduce-motion]) .studio-knock i + i { animation-delay: 1.03s; }
   :root:not([data-reduce-motion]) .home-collection-column > :not(nav), :root:not([data-reduce-motion]) .studio-card { animation: studio-arrival .21s ease-out; }
 }
+.home-layout .studio-tabs { scroll-margin-block-start: 12px; }
 @container dollhouse (max-width: 895px) {
   .home-layout .home-grid { grid-template-columns: minmax(0,1fr); }
   .home-layout .home-gallery { position: static; }
   .studio-address { border: 0; padding-inline-start: 0; }
+}
+@container dollhouse (min-width: 694px) and (max-width: 895px) {
+  .home-layout[data-view=room] .home-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(374px, 46%);
+  }
+  .home-layout[data-view=room] .home-gallery { position: sticky; }
 }
 @container (max-width: 475px) {
   .studio-tabs button { font-size: 12px; }
@@ -168,6 +175,9 @@
   .studio-slot button:first-child { grid-template-columns: 33px minmax(0,1fr); padding: 6px; gap: 6px; }
   .studio-slot .home-item-thumb, .studio-plus { width: 33px; height: 33px; }
   .studio-light button { padding-inline: 8px; }
+}
+@container (max-width: 390px) {
+  .studio-slots:lang(en) { grid-template-columns: minmax(0,1fr); }
 }
 
 .home-layout .home-space-chapters .route-tab[aria-pressed=true] {

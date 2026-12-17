@@ -175,7 +175,7 @@ class OrchardPack:
 
 def remove_records(api):
     from datetime import datetime
-    from learning_calendar import assistant_bond, assistant_home, home_memories, home_fusion
+    from learning_calendar import assistant_bond, assistant_home, home_memories, home_fusion, home_stars
     from learning_calendar.focus_progression import PRACTICE_KEY, ROOM_BONUS_KEY
     from learning_calendar.local_backup import write_backup
 
@@ -189,7 +189,8 @@ def remove_records(api):
         units = store.db.execute("SELECT COALESCE(SUM(seconds), 0) FROM focus_sessions").fetchone()[0] // 600
         for table in ("focus_feeding", "focus_petting"):
             store.db.execute(f"DELETE FROM {table}")
-        keys = (assistant_bond.KEY, home_memories.KEY, home_fusion.KEY, assistant_home.KEY, assistant_home.NAMES_KEY, assistant_home.CHEST_POINTS_KEY,
+        keys = (home_stars.KEY, home_stars.PENDING_KEY, "focus_tier_credit",
+                assistant_bond.KEY, home_memories.KEY, home_fusion.KEY, assistant_home.KEY, assistant_home.NAMES_KEY, assistant_home.CHEST_POINTS_KEY,
                 assistant_home.CHEST_SLOTS_KEY, PRACTICE_KEY, ROOM_BONUS_KEY, "focus_oath_baseline_seconds", "focus_care_growth",
                 "focus_cheek_stress", "focus_watered_day", "focus_grape", "focus_pet_appearance", "focus_admin_tier",
                 "focus_admin_tier_anchor", "focus_master_growth", "focus_test_point_adjustment", "focus_test_oath_hours")
@@ -199,4 +200,6 @@ def remove_records(api):
         assistant_home.skip_existing_chest_slots(store, day)
         store.set_meta("focus_stage", "0", _commit=False)
         store.set_meta("focus_growth_baseline", json.dumps([units, 0, 0]), _commit=False)
+    if hasattr(api.focus, "drops"):
+        api.focus.drops = home_stars.StudyDrop(store)
     return path

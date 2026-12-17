@@ -23,7 +23,7 @@ import {
 import { Modal } from "./App";
 import { rpc } from "./bridge";
 import { t } from "./i18n";
-import { ColorPicker, ConfirmRemove, Meter, RequiredField, SaveRow } from "./PlannerControls";
+import { ColorPicker, ConfirmRemove, Meter, RequiredField, SaveRow, usePlannerDraft } from "./PlannerControls";
 import {
   numberOf,
   percentage,
@@ -104,13 +104,14 @@ function BookEditor({ dialog, plan, actions, close, after }: DialogProps) {
       close();
     }
   };
+  const exit = usePlannerDraft(close, actions.busy, [title, author, page, total, color, shelf, pin]);
   return (
     <Modal
       title={t(quick ? "책갈피 이동" : book ? "책 정보 수정" : "책 추가")}
       className="plan-modal"
-      onClose={close}
+      onClose={close} beforeClose={exit.beforeClose}
     >
-      <form className="plan-form book-editor" onSubmit={save}>
+      <form inert={actions.busy} className="plan-form book-editor" onSubmit={save}>
         {quick ? (
           <div className="editing-book">
             <Cover color={color} title={title} />
@@ -210,7 +211,7 @@ function BookEditor({ dialog, plan, actions, close, after }: DialogProps) {
         ) : null}
         <SaveRow
           actions={actions}
-          close={close}
+          close={exit.cancel}
           valid={valid}
           label={complete && book?.state !== "finished" ? "완독" : "저장"}
         >
@@ -240,6 +241,7 @@ function BookEditor({ dialog, plan, actions, close, after }: DialogProps) {
           )}
         </SaveRow>
       </form>
+      {exit.confirmation}
     </Modal>
   );
 }
@@ -254,9 +256,10 @@ function QuoteEditor({ dialog, actions, close }: DialogProps) {
     e.preventDefault();
     if (await actions.save("quote", { book: book.id, id: quote?.id, page: +page, star, text })) close();
   };
+  const exit = usePlannerDraft(close, actions.busy, [text, star, page]);
   return (
-    <Modal title={t(quote ? "구절 수정" : "구절 추가")} className="plan-modal" onClose={close}>
-      <form className="plan-form" onSubmit={save}>
+    <Modal title={t(quote ? "구절 수정" : "구절 추가")} className="plan-modal" onClose={close} beforeClose={exit.beforeClose}>
+      <form inert={actions.busy} className="plan-form" onSubmit={save}>
         <div className="editing-book">
           <BookOpen size={18} />
           <strong>{book.title}</strong>
@@ -295,7 +298,7 @@ function QuoteEditor({ dialog, actions, close }: DialogProps) {
             {t("좋아하는 구절")}
           </button>
         </div>
-        <SaveRow actions={actions} close={close} valid={!!text.trim()}>
+        <SaveRow actions={actions} close={exit.cancel} valid={!!text.trim()}>
           {quote && (
             <ConfirmRemove
               actions={actions}
@@ -310,6 +313,7 @@ function QuoteEditor({ dialog, actions, close }: DialogProps) {
           )}
         </SaveRow>
       </form>
+      {exit.confirmation}
     </Modal>
   );
 }

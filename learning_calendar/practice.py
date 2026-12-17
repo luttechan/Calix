@@ -174,6 +174,11 @@ def _validated(kind, row):
         result["offset"] = _int(row.get("offset"), total(plan))
         result["omitted"] = _int(row.get("omitted"), _work(plan, result["offset"]))
         result["since"] = _int(row.get("since"), LAST)
+        if "study_site" in row:
+            from .star_catalog import SITES
+
+            _require(isinstance(row["study_site"], str) and row["study_site"] in SITES)
+            result["study_site"] = row["study_site"]
     if kind == "record":
         result["spent"] = _int(row.get("spent", 0), DAY)
         result["assessment"] = _assessment(row.get("assessment", {}), plan)
@@ -320,6 +325,11 @@ def _control(db, p, now):
     return dict(active=_put(db, "active", run))
 
 
+def study_site(store):
+    run = _get(store.db, "active")
+    return run.get("study_site") if run else None
+
+
 def has_active(store):
     return bool(store.db.execute("SELECT 1 FROM practice_items WHERE kind='active' LIMIT 1").fetchone())
 
@@ -329,7 +339,7 @@ def counting(store):
     return bool(run and run["since"] and elapsed(run, _now()) < total(run["paper"]))
 
 
-def dispatch(store, method, p):
+def dispatch(store, method, p, *, study_site=None):
     if p.get("context") != planner.context(store):
         raise ValueError(planner.STALE)
     db = store.db
@@ -350,12 +360,29 @@ def dispatch(store, method, p):
         if method == "practice.start":
             if _get(db, "active"):
                 raise ValueError("이미 진행 중인 시험이 있습니다.")
-            run = _put(db, "active", dict(paper=p.get("paper"), stamp=now, offset=0, since=now, omitted=0,
-                                           label=p.get("label", "")))
+            start = dict(paper=p.get("paper"), stamp=now, offset=0, since=now, omitted=0, label=p.get("label", ""))
+            if study_site:
+                start["study_site"] = study_site
+            run = _put(db, "active", start)
             return dict(active=run, now=now)
         if method == "practice.control":
+            from . import home_stars
+
             db.execute("BEGIN IMMEDIATE")
-            return dict(_control(db, p, now), now=now)
+            current = _current(db, "active", p)
+            result = dict(_control(db, p, now), now=now)
+            if result.get("finished") and current.get("study_site"):
+                # Spent excludes preparation, breaks and skipped sections. A
+                # manually entered score never goes through this path.
+                earned = db.execute(
+                    "SELECT COALESCE(SUM(seconds),0) FROM focus_sessions WHERE id GLOB ?",
+                    (current["id"] + "????-??-??",)
+                ).fetchone()[0]
+                seconds = min(earned, result["finished"]["spent"] // 1000)
+                drop = home_stars.settle(store, current["id"], current["study_site"], seconds)
+                if drop:
+                    result["materials"] = home_stars.describe(drop)
+            return result
         if method == "practice.delete":
             kind = _choice(p.get("kind"), ("plan", "record"))
             _remove(db, kind, _current(db, kind, p)["id"])

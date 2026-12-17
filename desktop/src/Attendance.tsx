@@ -1,6 +1,7 @@
 import { InlineError } from "./InlineError";
 import { t, useLanguage } from "./i18n";
 import { PageHeading } from "./PageHeading";
+import { quickFind } from "./quickFind";
 import { formatFullDate } from "./dateEra";
 import { useEffect, useMemo, useState } from "react";
 import { RefreshCw, Search, CalendarDays } from "lucide-react";
@@ -8,7 +9,7 @@ import { rpc, subscribe } from "./bridge";
 import { useCalix } from "./App";
 import { dueText } from "./dates";
 import { ChangedNumber } from "./ChangedNumber";
-import { peekMenuRead, readMenu } from "./menuReads";
+import { invalidateMenuReads, peekMenuRead, readMenu } from "./menuReads";
 
 export type AttendanceRow = {
   key: string;
@@ -70,29 +71,34 @@ export function AttendancePage() {
     };
     load();
     const off = subscribe((e) => {
-      if (e.event === "data-changed") load();
+      if (e.event === "data-changed") {
+        invalidateMenuReads("attendance.read");
+        load();
+      }
     });
     return () => {
       alive = false;
       off();
     };
   }, []);
+  const activeCourse = data.courses.some(c => String(c.id) === course) ? course : "";
+  useEffect(() => {
+    if (course !== activeCourse) setCourse(activeCourse);
+  }, [course, activeCourse]);
   const selected = useMemo(() => {
     const entries = rows ?? [];
     const coursesWithItems = new Set(
       entries.filter((row) => row.source === "item").map((row) => row.course_id),
     );
-    const search = query.trim().toLowerCase();
+    const find = quickFind(query);
     return entries
         .filter(
           (r) =>
-            (!course || String(r.course_id) === course) &&
+            (!activeCourse || String(r.course_id) === activeCourse) &&
             r.source === (source === "canvas"
               ? (coursesWithItems.has(r.course_id) ? "item" : "lesson")
               : source) &&
-            `${r.title} ${r.course_name}`
-              .toLowerCase()
-              .includes(search),
+            find(r.title ?? "", r.course_name ?? ""),
         )
         .sort((a, b) =>
           view === "date"
@@ -106,7 +112,7 @@ export function AttendancePage() {
                 : (a.week ?? 999) - (b.week ?? 999) ||
                   (a.lesson ?? 999) - (b.lesson ?? 999)),
         );
-  }, [rows, course, view, source, query]);
+  }, [rows, activeCourse, view, source, query]);
   const totals = useMemo(() => {
     const counts = { attendance: 0, excused: 0, late: 0, absent: 0, none: 0 };
     for (const { status } of selected) {
@@ -127,6 +133,7 @@ export function AttendancePage() {
         <label className="search">
           <Search size={16} />
           <input
+            type="search" autoComplete="off"
             aria-label={t("출결 검색")}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -135,7 +142,7 @@ export function AttendancePage() {
         </label>
         <select
           aria-label={t("출결 과목")}
-          value={course}
+          value={activeCourse}
           onChange={(e) => setCourse(e.target.value)}
         >
           <option value="">{t("전체 과목")}</option>

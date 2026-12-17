@@ -48,6 +48,8 @@ import { FusionWorkshop, type Recipe, type Fusion } from "./FusionWorkshop";
 import { sets as craftSets } from "./fusionText";
 import { CraftArt, tile } from "./CraftArt";
 import { motionReduced } from "./motion";
+import { Lens, StarMark, StarWorkshop } from "./StarWorkshop";
+import type { Stars, StarAction, StarRequest, StarResult } from "./starUpgrades";
 
 type RoomSlot = "wall" | "desk" | "floor" | "rug";
 type FruitSlot = "weapon" | "trinket";
@@ -81,6 +83,7 @@ type ChestAction = "open" | "open_ten" | "open_all";
 type ChestSnapshot = {boxes:number;revision:number};
 type Home = {
   interior?: Interior;
+  stars?: Stars | null;
   fusion?: Fusion;
   memories: Drawer;
   equipment: OrchardEquipment; catalog: HomeItem[]; owned: string[];
@@ -101,8 +104,8 @@ type Home = {
   lighting: Lighting;
   suggestion?: { items: Arrangement; percent: number; series?:string };
   roomGrowth: {
-    assistant: AssistantId | null; percent: number; limit: number;
-    rooms: Record<AssistantId, { percent: number; slots: number; furniture: number; complete: number; matching: number; variety: number }>;
+    assistant: AssistantId | null; percent: number; limit: number; base?: number; starBonus?: number;
+    rooms: Record<AssistantId, { percent: number; slots: number; furniture: number; complete: number; matching: number; variety: number; starBonus?: number; bySlot?: Partial<Record<HomeItem["slot"], number>> }>;
   };
 };
 export const orchardHomeTitle = "소꿉집";
@@ -114,7 +117,7 @@ const panels = [
   { id: "journal", icon: Album, name: "여행 수첩" },
   { id: "drawer", icon: Mail, name: "추억 서랍" },
 ] as const;
-type Panel = (typeof panels)[number]["id"];
+type Panel = (typeof panels)[number]["id"] | "stars";
 const slotNames = { wall: "벽 장식", desk: "책상 위", rug: "러그", floor: "바닥 가구", weapon: "과일 무기", trinket: "과일 소품" };
 const slotIcons = { wall: Wallpaper, desk: LampDesk, rug: RectangleHorizontal, floor: Armchair, weapon: Swords, trinket: Gem };
 const lights = { day: Sun, dusk: Sunset, night: Moon };
@@ -520,6 +523,9 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
   const [finishStart,setFinishStart]=useState<string>();
   const [remodel,setRemodel]=useState<string>();
   const [panel, setPanel] = useState<Panel>(startPanel);
+  const [starFocus, setStarFocus] = useState<string>();
+  const panelTabs = useRef<HTMLElement>(null);
+  const revealPanel = useRef(startPanel !== "studio");
   const [slotFilter, setSlotFilter] = useState<RoomSlot>();
   const [memory, setMemory] = useState<number>();
   const [albumIndex, setAlbumIndex] = useState(-1);
@@ -530,6 +536,7 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
   function switchPanel(next: Panel) {
     setPreview(undefined);
     setProposal(undefined);
+    revealPanel.current = true;
     setPanel(next);
   }
   const [mapSection, setMapSection] = useState<"ground" | "space">();
@@ -563,6 +570,23 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
   }, [sceneKey]);
   const previewPanel = useRef<HTMLDivElement>(null);
   const openPreview = useRef(false);
+  // Navigating between a two-column inventory and a stacked room can leave
+  // the selected tab completely outside the viewport. Keep the tab and the
+  // start of its controls together without moving an already visible panel.
+  useEffect(() => {
+    if (!revealPanel.current || view !== "room" || !data) return;
+    const frame = requestAnimationFrame(() => {
+      revealPanel.current = false;
+      const tabs = panelTabs.current;
+      const viewport = tabs?.closest("main");
+      if (!tabs || !viewport || preview) return;
+      const bounds = tabs.getBoundingClientRect();
+      const visible = viewport.getBoundingClientRect();
+      if (bounds.top < visible.top || bounds.bottom + 150 > visible.bottom)
+        tabs.scrollIntoView({ block: "start", inline: "nearest", behavior: "instant" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [view, panel, preview, data]);
   useEffect(() => {
     if (!preview) return;
     if (openPreview.current) {
@@ -579,6 +603,7 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
   }, []);
 
   const saving = useRef(false);
+  const refreshAfterSave = useRef(false);
   const refresh = useCallback((keepError = false) => {
     const token = ++seq.current;
     return rpc<Home>("focus.home.read", { assistant: room }).then(next => {
@@ -590,8 +615,10 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
     });
   }, [room]);
   useEffect(() => {
-    const onRewardsChanged = () => {
-      if (!saving.current) void refresh();
+    const onRewardsChanged = (event?: Event) => {
+      if (event instanceof CustomEvent && event.detail === saving) return;
+      if (saving.current) refreshAfterSave.current = true;
+      else void refresh();
     };
     onRewardsChanged();
     window.addEventListener("calix:focus-rewards-changed", onRewardsChanged);
@@ -599,7 +626,8 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
   }, [refresh, studyMinute]);
 
   async function act(action: "remodel" | "interior" | "fuse" | ChestAction | "equip" | "clear" | "wallpaper" | "region" | "space" | "space_departure"
-    | "lighting" | "layout" | "layout_reset" | "name" | "suggest" | "arrange" | MemoryAction | LayoutAction, item?: string | Remodel | Arrangement | { slot: DecorSlot; offset: Offset } | Postcard | Recipe | ChestSnapshot | null, onFused?:(result:NonNullable<Fusion["result"]>)=>void) {
+    | "lighting" | "layout" | "layout_reset" | "name" | "suggest" | "arrange" | MemoryAction | LayoutAction | StarAction, item?: string | Remodel | Arrangement | { slot: DecorSlot; offset: Offset } | Postcard | Recipe | ChestSnapshot | StarRequest | null, onFused?:(result:NonNullable<Fusion["result"]>)=>void,
+    onRolled?:(result:StarResult)=>void) {
     if (saving.current) return false;
     saving.current = true;
     setPending(true);
@@ -613,7 +641,7 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
     try {
       const [next] = await Promise.all([
         rpc<Home>("focus.home.interact", { assistant: room, action, item }),
-        (openingChest || action === "fuse") && !motionReduced()
+        (openingChest || action === "fuse" || action === "star_up") && !motionReduced()
           ? new Promise(resolve=>setTimeout(resolve,action === "fuse" ? 1260 : 480)) : undefined,
       ]);
       if (active.current) {
@@ -621,7 +649,11 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
         setData(next);
         setFailed("");
         if(action==="fuse" && next.fusion?.result)onFused?.(next.fusion.result);
-        if(action==="fuse" || openingChest || action==="equip" || action==="apply_preset"){
+        if (action === "star_up" && next.stars?.result) onRolled?.(next.stars.result);
+        if (["star_up", "equip", "clear", "apply_preset", "arrange"].includes(action)) {
+          window.dispatchEvent(new CustomEvent("calix:focus-rewards-changed", { detail: saving }));
+        }
+        if(action==="fuse" || action==="star_up" || openingChest || action==="equip" || action==="apply_preset"){
           invalidateMenuReads("focus.achievements");
         }
         if (openingChest && next.chest_opened) {
@@ -656,13 +688,17 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
       if (active.current) {
         const message = error instanceof Error ? error.message : String(error);
         if (action === "name") setNameError(message);
-        else setFailed(message);
-        if (openingChest || action==="fuse") await refresh(true);
+        else setFailed(action.startsWith("star_") ? t(message) : message);
+        if (openingChest || action==="fuse" || action.startsWith("star_")) await refresh(true);
       }
       return false;
     } finally {
       saving.current = false;
       if (active.current) {
+        if (refreshAfterSave.current) {
+          refreshAfterSave.current = false;
+          void refresh(true);
+        }
         setPending(false);
         if (openingChest) setOpening(false);
       }
@@ -741,6 +777,10 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
         </button>
       </li>)}</ul>}
     </div>;
+  }
+  function openStars(id?: string) {
+    setStarFocus(id);
+    switchPanel("stars");
   }
   function showItem(item: HomeItem) {
     browse("recent");
@@ -863,6 +903,9 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
         <div><small>{t(slotNames[preview.slot])} / {t(rarity[preview.rarity])}</small><strong>{itemName(preview, language)}</strong>
           {preview.condition==="craft" && <small>{t(craftSets[preview.target][0])} {4-(data?.fusion?.sets.find(s=>s.theme===preview.target)?.remaining.length??0)}/4</small>}
           {(preview.condition === "region" || preview.condition === "space") && <small>{regionName(preview.target)}</small>}
+          {data?.stars && <button type="button" className="star-shortcut" disabled={pending} onClick={() => openStars(preview.id)}>
+            <Sparkles size={14}/>{t("별빛 강화")} <StarMark level={data.stars.levels[preview.id]}/>
+          </button>}
         </div>
         <button className="primary" type="button" disabled={pending} onClick={() => void act(slots[preview.slot]?.id === preview.id ? "clear" : "equip", preview.id)}>
             {t(slots[preview.slot]?.id === preview.id ? "해제" : (decorSlots as readonly string[]).includes(preview.slot) ? "배치" : "장착")}
@@ -872,7 +915,7 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
       {panel==="studio" && data?.memories && <RoomPresets data={data} actor={room} busy={pending || !!proposal} execute={act}/>}
     </div>
     <div className="home-collection-column" data-panel={panel}>
-      <nav className="studio-tabs" aria-label={realmLabel("소꿉집")}>
+      <nav ref={panelTabs} className="studio-tabs" aria-label={realmLabel("소꿉집")}>
         {panels.map(({id, name, icon: Icon}) => <button type="button" key={id} aria-label={t(name)} data-panel={id}
           disabled={pending} aria-pressed={panel === id} onClick={() => switchPanel(id)}>
           <span className="studio-tab-icon"><Icon size={20} aria-hidden="true" />
@@ -881,6 +924,17 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
           {id === "box" && !!data?.boxes && <b title={data.boxes.toLocaleString(language)}>{data.boxes > 9999 ? data.boxes.toLocaleString(language, { notation: "compact", maximumFractionDigits: 0 }) : data.boxes.toLocaleString(language)}</b>}
         </button>)}
       </nav>
+      {data && (data.stars ? panel === "stars" ? <div>
+        <StarWorkshop data={data.stars} initial={starFocus} items={discoveries} equipped={slots}
+          label={item => itemName(item, language)} category={item => t(slotNames[item.slot]) + " / " + t(rarity[item.rarity])}
+          place={site => site.id.startsWith("end-") ? t(site.name) : regionName(site.id)}
+          render={item => <HomeItemArt item={item}/>} pending={pending}
+          submit={(action, request, onRoll) => act(action, request, undefined, onRoll)} wear={id => void act("equip", id)}
+          openBox={() => switchPanel("box")}/>
+      </div> : <button type="button" className="star-link" disabled={pending} onClick={() => openStars()}>
+        <Lens/><strong>{t("별빛 강화")}</strong>
+        <span>{t("장착 효과")} <b>+{roomBonus?.starBonus ?? 0}%</b></span><ChevronRight size={16}/>
+      </button> : data.stars === null && <p role="alert" className="home-error">{t("강화 기록을 불러오지 못했습니다.")}</p>)}
       {panel === "studio" && <section className="studio-tools" aria-label={t("방 꾸미기")}>
         {data?.interior?.building&&<RenovateButton data={data.interior.building} busy={pending||!!proposal} open={()=>setRemodel("")}/>}
         {data?.interior?<FinishPicker data={data.interior} busy={pending} start={finishStart}
@@ -898,7 +952,7 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
               return <div className="studio-slot" key={key} data-suggested={item?.id !== slots[key]?.id || undefined}>
                 <button type="button" disabled={!data || !!proposal} onClick={() => item ? showItem(item) : open()}>
                   {item ? <span className="home-item-thumb" data-rarity={item.rarity} style={{ "--item-color": item.color } as CSSProperties}>
-                    <HomeItemArt item={item} /></span> : <span className="studio-plus" aria-hidden="true"><SlotIcon size={20}/><Plus size={12}/></span>}
+                    <HomeItemArt item={item} /><StarMark level={data?.stars?.levels[item.id]}/></span> : <span className="studio-plus" aria-hidden="true"><SlotIcon size={20}/><Plus size={12}/></span>}
                   <span>{t(slotNames[key])}{item && <strong>{itemName(item, language)}</strong>}</span>
                 </button>
                 {item && !proposal && <button type="button" onClick={open} aria-label={t("{0} 바꾸기", [t(slotNames[key])])}
@@ -932,6 +986,10 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
           <div><dt>{t("배치 완성")}</dt><dd>+{roomBonus.complete}%p</dd></div>
           <div><dt>{t("가구 테마")}</dt><dd>+{roomBonus.matching}%p</dd></div>
           <div><dt>{t("가구 수집")}</dt><dd>+{roomBonus.variety}%p</dd></div>
+          {roomBonus.bySlot && <div><dt>{t("별빛 강화")}</dt><dd>+{roomBonus.starBonus ?? 0}%p</dd></div>}
+          {roomBonus.bySlot && (Object.keys(slotNames) as HomeItem["slot"][]).map(slot =>
+            roomBonus.bySlot?.[slot] ? <div key={slot} className="star-breakdown"><dt>{t(slotNames[slot])}</dt>
+              <dd>+{roomBonus.bySlot[slot]}%p</dd></div> : null)}
         </dl>
         <small>{t("방별 보너스 중 가장 높은 값만 적용 (최대 {0}%)", [bonus.limit])}</small>
       </details>}
@@ -1021,7 +1079,7 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
               <button className="home-collection-card" type="button" data-rarity={item.rarity}
                 aria-label={t("{0} 미리보기", [itemName(item, language)])} aria-pressed={preview?.id === item.id} disabled={pending}
                 title={itemName(item, language)} onClick={() => setPreview(preview?.id === item.id ? undefined : item)}>
-                <span className="home-collection-art"><HomeItemArt item={item} /></span>
+                <span className="home-collection-art"><HomeItemArt item={item} /><StarMark level={data?.stars?.levels[item.id]}/></span>
                 <strong>{itemName(item, language)}</strong>
                 {equipped && <Check size={13} role="img" aria-label={t("장착 중")} />}
               </button>

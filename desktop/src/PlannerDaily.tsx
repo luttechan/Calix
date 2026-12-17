@@ -30,6 +30,7 @@ import {
   PlanError,
   RequiredField,
   SaveRow,
+  usePlannerDraft,
   PlanLoading,
 } from "./PlannerControls";
 import {
@@ -222,9 +223,10 @@ function HabitEditor({ initial, plan, actions, close }: PlanView & { initial?: H
     e.preventDefault();
     if (await actions.save("habit", { id: initial?.id, title, start, weekdays: days, color })) close();
   };
+  const exit = usePlannerDraft(close, actions.busy, [title, color, start, [...days].sort()]);
   return (
-    <Modal title={t(initial ? "습관 수정" : "습관 추가")} className="plan-modal" onClose={close}>
-      <form className="plan-form" onSubmit={submit}>
+    <Modal title={t(initial ? "습관 수정" : "습관 추가")} className="plan-modal" onClose={close} beforeClose={exit.beforeClose}>
+      <form inert={actions.busy} className="plan-form" onSubmit={submit}>
         <label>
           <RequiredField label="습관 이름" />
           <input
@@ -268,7 +270,7 @@ function HabitEditor({ initial, plan, actions, close }: PlanView & { initial?: H
             </button>
           ))}
         </div>
-        <SaveRow valid={days.length > 0 && !!title.trim()} actions={actions} close={close}>
+        <SaveRow valid={days.length > 0 && !!title.trim()} actions={actions} close={exit.cancel}>
           {initial && (
             <ConfirmRemove
               actions={actions}
@@ -284,6 +286,7 @@ function HabitEditor({ initial, plan, actions, close }: PlanView & { initial?: H
           )}
         </SaveRow>
       </form>
+      {exit.confirmation}
     </Modal>
   );
 }

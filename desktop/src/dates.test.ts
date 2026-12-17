@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { dateKey, dueText, localInput, monthGrid, normalizeEventTiming, remaining, status, weeklyMetrics } from "./dates";
+import { dateKey, dueText, localInput, monthGrid, normalizeEventTiming, nextDeadlineChange, remaining, status, weeklyMetrics } from "./dates";
 import type { EventItem } from "./types";
 const event = (values: Partial<EventItem> = {}): EventItem => ({
   key: "a",
@@ -48,6 +48,19 @@ describe("calendar dates", () => {
     expect(cells[0]).toBe("2026-10-26");
     expect(cells[6]).toBe("2026-11-01");
     expect(new Set(cells).size).toBe(42);
+  });
+  it("updates at the next visible countdown boundary and at the exact deadline", () => {
+    const now = Date.parse("2026-11-01T10:00:00+09:00");
+    const due = (ms: number) => event({ due_at: new Date(now + ms).toISOString() });
+    const next = (ms: number) => nextDeadlineChange([due(ms)], now, true) - now;
+    expect(next(3_500)).toBe(3_500);
+    expect(next(62_000)).toBe(2_000);
+    expect(next(3_600_000)).toBe(1);
+    expect(next(3_600_300)).toBe(300);
+    expect(next(86_400_500)).toBe(501);
+    expect(nextDeadlineChange([due(62_000), due(23_000)], now, false)).toBe(now + 23_000);
+    expect(nextDeadlineChange([due(0), due(-1), event({ due_at: null }),
+      event({ due_at: "invalid" }), event({ completed: true })], now, true)).toBe(Infinity);
   });
   it("does not include past or completed schedules in remaining counts", () => {
     const now = new Date("2026-10-30T12:00:00+09:00").getTime();

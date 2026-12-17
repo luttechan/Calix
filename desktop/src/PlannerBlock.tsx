@@ -3,7 +3,7 @@ import { CalendarDays, Check, CircleAlert, Clock3, CopyPlus, Plus, Star, X } fro
 import { Modal, useCalix } from "./App";
 import { DateField } from "./ChecklistDeadline";
 import { t } from "./i18n";
-import { ConfirmRemove, ColorPicker, RequiredField, SaveRow } from "./PlannerControls";
+import { ConfirmRemove, ColorPicker, RequiredField, SaveRow, usePlannerDraft } from "./PlannerControls";
 import {
   addDays,
   blockConflicts,
@@ -78,13 +78,14 @@ export function BlockEditor({ initial, plan, actions, close }: EditView) {
       if (plan.day !== day) actions.read(day);
     }
   };
+  const exit = usePlannerDraft(close, actions.busy, [item, length, review]);
   return (
     <Modal
       className="plan-modal block-modal"
       title={t(item.id ? "공부 계획 수정" : "공부 계획 추가")}
-      onClose={close}
+      onClose={close} beforeClose={exit.beforeClose}
     >
-      <form className="plan-form" onSubmit={submit}>
+      <form inert={actions.busy} className="plan-form" onSubmit={submit}>
         <div className="plan-filters block-kind" role="group" aria-label={t("학습 유형")}>
           {(Object.keys(blockModes) as Mode[]).map((mode) => (
             <button
@@ -246,7 +247,7 @@ export function BlockEditor({ initial, plan, actions, close }: EditView) {
             {t("메모 추가")}
           </button>
         )}
-        <SaveRow actions={actions} close={close} valid={valid} label={item.id ? "저장" : "추가"}>
+        <SaveRow actions={actions} close={exit.cancel} valid={valid} label={item.id ? "저장" : "추가"}>
           {!!item.id && (
             <ConfirmRemove
               actions={actions}
@@ -261,6 +262,7 @@ export function BlockEditor({ initial, plan, actions, close }: EditView) {
           )}
         </SaveRow>
       </form>
+      {exit.confirmation}
     </Modal>
   );
 }

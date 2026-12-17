@@ -157,7 +157,10 @@ class Cloud:
             api.security.require("grades.read")
         except ValueError:
             raise CloudError("scopes") from None
-        if api.focus.active or api.focus.elapsed or practice.has_active(api.store) or api.vesper_transfer:
+        if getattr(api.focus, "_anki_checkpoint", None):
+            api.focus.tick()
+        if (api.focus.active or api.focus.elapsed or getattr(api.focus, "_anki_checkpoint", None)
+                or practice.has_active(api.store) or api.vesper_transfer):
             raise CloudError("active")
 
     @staticmethod

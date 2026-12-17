@@ -22,7 +22,7 @@ import {
 import { Modal } from "./App";
 import { DateField } from "./ChecklistDeadline";
 import { t } from "./i18n";
-import { ColorPicker, ConfirmRemove, Meter, RequiredField, SaveRow } from "./PlannerControls";
+import { ColorPicker, ConfirmRemove, Meter, RequiredField, SaveRow, usePlannerDraft } from "./PlannerControls";
 import {
   addDays,
   dayDiff,
@@ -109,9 +109,10 @@ export function GoalEditor({
     )
       close();
   };
+  const exit = usePlannerDraft(close, actions.busy, [title, color, metric, target, start, end, pinned, steps, count, unit]);
   return (
-    <Modal title={t(initial?.id ? "목표 수정" : "목표 추가")} className="plan-modal" onClose={close}>
-      <form className="plan-form goal-editor" onSubmit={submit}>
+    <Modal title={t(initial?.id ? "목표 수정" : "목표 추가")} className="plan-modal" onClose={close} beforeClose={exit.beforeClose}>
+      <form inert={actions.busy} className="plan-form goal-editor" onSubmit={submit}>
         <label>
           <RequiredField label="목표 이름" />
           <input
@@ -324,7 +325,7 @@ export function GoalEditor({
           (initial.metric === "count" || initial.metric === "steps") && (
             <small role="alert">{t("기준 변경 시 직접 입력한 진행 기록이 초기화됩니다.")}</small>
           )}
-        <SaveRow actions={actions} close={close} valid={valid}>
+        <SaveRow actions={actions} close={exit.cancel} valid={valid}>
           {initial?.id && (
             <ConfirmRemove
               actions={actions}
@@ -339,6 +340,7 @@ export function GoalEditor({
           )}
         </SaveRow>
       </form>
+      {exit.confirmation}
     </Modal>
   );
 }

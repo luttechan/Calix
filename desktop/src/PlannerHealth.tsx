@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Activity, ChevronRight, Droplet, History, HeartPulse, Pencil, Plus, Wine } from "lucide-react";
 import { Modal } from "./App";
-import { ConfirmRemove, SaveRow } from "./PlannerControls";
+import { ConfirmRemove, SaveRow, usePlannerDraft } from "./PlannerControls";
 import { readingHistory } from "./dayRecord";
 import {
   addDays,
@@ -146,15 +146,14 @@ export function MeasurementEditor({ plan, actions, target, close }: EditProps) {
     );
   }
   const title = t(readingKinds[kind]);
+  const exit = usePlannerDraft(close, actions.busy, [at, note, systolic, diastolic, pulse, sugar, unit, context]);
   return (
     <Modal
       title={t(value ? "{0} 수정" : "{0} 기록", [title])}
       className="plan-modal moment-dialog"
-      onClose={() => {
-        if (!actions.busy) close();
-      }}
+      onClose={close} beforeClose={exit.beforeClose}
     >
-      <form className="plan-form measurement-form" onSubmit={submit}>
+      <form inert={actions.busy} className="plan-form measurement-form" onSubmit={submit}>
         <div className="moment-date">
           {glucose ? <Droplet size={16} /> : <Activity size={16} />}
           {formatDate(entry.id, "long")}
@@ -208,10 +207,11 @@ export function MeasurementEditor({ plan, actions, target, close }: EditProps) {
           <input value={note} maxLength={160} onChange={(e) => setNote(e.target.value)} />
         </label>
         {full && <small role="alert">{t("더 이상 기록을 추가할 수 없습니다.")}</small>}
-        <SaveRow valid={valid && !full} actions={actions} close={close}>
+        <SaveRow valid={valid && !full} actions={actions} close={exit.cancel}>
           {value && <ConfirmRemove title={title + " " + at} actions={actions} remove={() => update()} />}
         </SaveRow>
       </form>
+      {exit.confirmation}
     </Modal>
   );
 }

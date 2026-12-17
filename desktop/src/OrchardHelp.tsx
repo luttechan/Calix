@@ -18,6 +18,13 @@ type Rules = {
   care: { feed: number; pet: number; water: number; pets: number; stress: number; penalty: number };
   goal: { free: number; cost: number };
   boxMinutes: number;
+  upgrade?: {
+    minutes: number; stars: number; bonuses: Record<string, number>; limit: number; sites: number; materials: number;
+    specialties?: number; lateSpecialties?: number;
+    rules: { base: number; step: number; interval: number; cap: number }[];
+  };
+  ankiDeckBoxes: number;
+  ankiCardsPerBox: number;
   buildingInterval: number; buildingStart: number; buildingTotal: number;
   renameTicketChance: number;
   starGuarantee:number; itemGuarantee:number;
@@ -142,9 +149,46 @@ function OrchardHelp({ earnedTier, onClose }: { earnedTier: number; onClose: () 
           { name: t("배치 완성"), value: t("4칸 배치 +{0}%p", [rules.room.complete]) },
           { name: t("지역 테마"), value: t("같은 지역 또는 항로 구간 2~3개 +{0}%p, 4개 +{1}%p", [rules.room.pair, rules.room.set]) },
           { name: t("가구 수집"), value: t("배치한 유형마다 {0}종 수집 시 +{1}%p", [rules.room.catalogSize, rules.room.catalogBonus]) },
-          { name: t("적용 기준"), value: t("방별 보너스 중 가장 높은 값만 적용 (최대 {0}%)", [rules.room.limit]) },
+          { name: t("가구 합계"), value: t("최대 +{0}%", [rules.room.limit]) },
+          { name: t("적용 기준"), value: t("방별 보너스 중 가장 높은 값만 적용 (최대 {0}%)", [rules.room.limit + (rules.upgrade?.limit ?? 0)]) },
           { name: t("돌봄"), value: t("먹이, 물, 쓰다듬기에 적용") },
         ]} />
+        {rules.upgrade && <RulesTable title={t("별빛 강화")} icon={<Star size={17}/>} rows={[
+          { name: t("수집 지역"), value: t("{0}개 지역, 전용 재료 {1}종", [rules.upgrade.sites, rules.upgrade.materials]) },
+          ...(rules.upgrade.specialties ? [
+            { name: t("지역 특산물"), value: t("총 {0}종 중 {1}종은 달의 성단부터 획득", [rules.upgrade.specialties, rules.upgrade.lateSpecialties ?? 0]) },
+            { name: t("전용 재료"), value: t("1~3성 과수원 지도 / 4~8성 별의 항로 / 9~10성 마지막 항로") },
+            { name: t("대체 재료"), value: t("2성부터 이전 지역 한 곳의 기본 재료 2종 사용") },
+            { name: t("재료 변경"), value: t("이전 지역일수록 소모량 증가, 성공률과 실패 보정 유지") },
+          ] : []),
+          { name: t("수집 기준"), value: t("한 번의 학습에서 {0}분마다 추첨, 종료 시 지급", [rules.upgrade.minutes]) },
+          { name: t("지역 변경"), value: t("학습 시작 시 확정, 변경은 다음 학습부터 적용") },
+          { name: t("강화"), value: t("최대 {0}성", [rules.upgrade.stars]) },
+          { name: t("강화 실패"), value: t("기본 재료 1개 소모, 별과 희귀 재료 유지") },
+          { name: t("재시도"), value: t("아이템과 단계별로 실패 횟수 누적") },
+          { name: t("과일 무기"), value: "+" + rules.upgrade.bonuses.weapon + "%" },
+          { name: t("과일 소품"), value: "+" + rules.upgrade.bonuses.trinket + "%" },
+          { name: t("바닥 가구"), value: "+" + rules.upgrade.bonuses.floor + "%" },
+          { name: [t("벽 장식"), t("책상 위"), t("러그")].join(" / "), value: t("각 +{0}%", [rules.upgrade.bonuses.desk]) },
+          { name: t("장착 효과"), value: t("별 수에 비례, 전 부위 최대 +{0}%", [rules.upgrade.limit]) },
+        ]}/>}
+        {rules.upgrade?.rules && <table className="orchard-rule-table orchard-upgrade-rules">
+          <caption><Sparkles size={17}/>{t("강화 성공률")}</caption>
+          <thead><tr>
+            <th scope="col">{t("목표 단계")}</th>
+            <th scope="col">{t("기본 성공률")}</th>
+            <th scope="col">{t("실패 보정")}</th>
+            <th scope="col">{t("확정 시도")}</th>
+          </tr></thead>
+          <tbody>{rules.upgrade.rules.map(({base, step, interval, cap}, i) =>
+            <tr key={i}>
+              <th scope="row">{t("{0}성", [i + 1])}</th>
+              <td>{base}%</td>
+              <td>{cap === 2 ? t("다음 시도 확정") : interval === 1 ?
+                t("매회 +{0}%p", [step]) : t("{0}회마다 +{1}%p", [interval, step])}</td>
+              <td>{t("{0}회째", [cap])}</td>
+            </tr>)}</tbody>
+        </table>}
         <RulesTable title={t("과수원 지도")} icon={<Image size={17} />} rows={
           Object.entries(homeRegions).map(([id, region]) => ({ name: t(region.name), value: `Lv. ${rules.regions[id]}` }))
         } />
@@ -152,6 +196,8 @@ function OrchardHelp({ earnedTier, onClose }: { earnedTier: number; onClose: () 
       case 3: return <div className="orchard-help-tables">
         <RulesTable title={t("달빛 상자")} icon={<Package size={17} />} rows={[
           { name: t("상자 지급"), value: t("집중 {0}분마다 상자 1개", [rules.boxMinutes]) },
+          { name: t("Anki 덱 완료"), value: t("덱마다 하루 한 번 상자 {0}개 추가", [rules.ankiDeckBoxes]) },
+          { name: t("학습 보너스"), value: t("오늘 덱에서 완료한 카드 {0}장당 상자 1개 추가", [rules.ankiCardsPerBox]) },
           { name: t("개조 부품"), value: t("기본 {0}종 / 전체 {1}종", [rules.buildingStart, rules.buildingTotal]) },
           { name: t("부품 지급"), value: t("달빛 상자 {0}개마다 새 부품 1종", [rules.buildingInterval]) },
           ...rarity.map(({ id, name, tint }) => ({ name: t(name), tint, value: `${rules.rarity[id]}%` })),

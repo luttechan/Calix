@@ -19,10 +19,11 @@ def _rows(db, query):
 
 
 def _orchard_snapshot(store, recovery):
-    from . import assistant_bond, assistant_home as home, home_memories, home_fusion
+    from . import anki_rewards, assistant_bond, assistant_home as home, home_memories, home_fusion, home_stars
     try:
         house = home.read_home(store, strict=True)
         return dict(
+            **({home_stars.KEY: home_stars.read(store, house["owned"])} if store.get_meta(home_stars.KEY) else {}),
             assistant_bonds=assistant_bond.read_bonds(store, strict=True),
             orchard_memory_drawer=home_memories.validate(json.loads(store.get_meta(home_memories.KEY, "{}"))),
             orchard_fusion=home_fusion.read(store, house["owned"]),
@@ -30,6 +31,7 @@ def _orchard_snapshot(store, recovery):
             assistant_home_names=home.read_home_names(store, strict=True),
             assistant_home_chest_seconds=home.read_chest_seconds(store),
             assistant_home_chest_points=home.chest_points(store),
+            anki_chest_days=anki_rewards.read(store),
         )
     except (TypeError, ValueError, RecursionError) as exc:
         if not recovery:
@@ -38,7 +40,8 @@ def _orchard_snapshot(store, recovery):
         # Preserve these related fields in the protected recovery archive.
         # They are never automatically imported into another profile.
         keys = (home.KEY, home.NAMES_KEY, home.CHEST_TIME_KEY, home.CHEST_SLOTS_KEY,
-                home.CHEST_POINTS_KEY, assistant_bond.KEY, home_memories.KEY, home_fusion.KEY)
+                home.CHEST_POINTS_KEY, assistant_bond.KEY, home_memories.KEY, home_fusion.KEY, anki_rewards.KEY,
+                home_stars.KEY, home_stars.PENDING_KEY)
         return {"quarantined_orchard": {key: store.get_meta(key, None) for key in keys}}
 
 
@@ -98,6 +101,7 @@ def _personal_records(store, *, recovery=False):
         focus_petting=_rows(store.db, "SELECT day,count FROM focus_petting"),
         focus_oath_baseline_seconds=store.get_meta("focus_oath_baseline_seconds"),
         focus_stage=store.get_meta("focus_stage"),
+        focus_tier_credit=store.get_meta("focus_tier_credit"),
         focus_pet_appearance=store.get_meta("focus_pet_appearance"),
         focus_goal=json.loads(store.get_meta("focus_goal", "null")),
         focus_growth_baseline=store.get_meta("focus_growth_baseline"),
@@ -334,6 +338,11 @@ def _read_bytes(raw, owner="", password=None, *, diary_destination_key=None, clo
         if "orchard_memory_drawer" in value:
             from .home_memories import validate as validate_drawer
             value["orchard_memory_drawer"] = validate_drawer(value["orchard_memory_drawer"])
+        if "anki_chest_days" in value:
+            from .anki_rewards import validate as validate_anki_chest_days
+            if "assistant_homes" not in value:
+                raise ValueError("Anki 상자 지급 기록을 확인하세요.")
+            validate_anki_chest_days(value["anki_chest_days"])
         if "assistant_homes" in value or "assistant_home_names" in value:
             from .assistant_home import split_home_names, validate_home, validate_home_names
             if "assistant_homes" in value:
@@ -348,6 +357,11 @@ def _read_bytes(raw, owner="", password=None, *, diary_destination_key=None, clo
             if "assistant_homes" not in value:
                 raise ValueError("소꿉집 기록을 확인하세요.")
             validate_fusion(value["orchard_fusion"], value["assistant_homes"]["owned"])
+        if "orchard_stars" in value:
+            from .home_stars import validate as validate_stars
+            if "assistant_homes" not in value:
+                raise ValueError("강화 기록에 소꿉집 정보가 없습니다.")
+            validate_stars(value["orchard_stars"], value["assistant_homes"]["owned"])
         for key, limit in (("assistant_home_chest_slots", (2**63 - 1) // 300),
                            ("assistant_home_chest_seconds", 2**63 - 1),
                            ("assistant_home_chest_points", 2**63 - 1)):
@@ -410,7 +424,11 @@ def _read_bytes(raw, owner="", password=None, *, diary_destination_key=None, clo
             baseline = value["focus_oath_baseline_seconds"]
             if not isinstance(baseline, str) or (baseline and re.fullmatch(r"[0-9]{1,18}", baseline) is None):
                 raise ValueError("서약 기록을 확인하세요.")
-        from .focus import growth_baseline, FRUIT_TIERS
+        from .focus import growth_baseline, FRUIT_TIERS, OLD_TIERS, CARRY_KEY
+        carry = value.get(CARRY_KEY, "")
+        maximum = 100 * max(new - old for new, old in zip(FRUIT_TIERS, OLD_TIERS, strict=True))
+        if not isinstance(carry, str) or (carry and (not re.fullmatch("[0-9]{1,6}", carry) or int(carry) > maximum)):
+            raise ValueError("성장 단계 이관 기록을 확인하세요.")
         if value.get("focus_stage", "") not in ("", *(str(i) for i in range(len(FRUIT_TIERS)))):
             raise ValueError("성장 단계를 확인하세요.")
         if value.get("focus_pet_appearance", "") not in ("", "grape", *(str(i) for i in range(len(FRUIT_TIERS)))):
@@ -807,7 +825,7 @@ def restore_backup(value, store, folder, *, cloud=False):
                         db.executemany("INSERT INTO focus_petting VALUES(?,?)",
                                        [(r["day"], r["count"]) for r in value["focus_petting"]])
                     if "focus_sessions" in value:
-                        keys = ("focus_stage", "focus_pet_appearance", "focus_oath_baseline_seconds", "focus_growth_baseline",
+                        keys = ("focus_stage", "focus_tier_credit", "focus_pet_appearance", "focus_oath_baseline_seconds", "focus_growth_baseline",
                                 "focus_care_growth", "focus_room_growth_bonus", "focus_practice_anchor",
                                 "focus_watered_day", "focus_cheek_stress")
                         db.executemany("INSERT OR REPLACE INTO meta VALUES(?,?)", [(key, value.get(key, "")) for key in keys])
@@ -831,7 +849,10 @@ def restore_backup(value, store, folder, *, cloud=False):
                                    ("assistant_bonds", json.dumps(value["assistant_bonds"])))
                     if "assistant_homes" in value and "orchard_fusion" not in value:
                         db.execute("DELETE FROM meta WHERE key=?", ("orchard_fusion",))
-                    for key in ("assistant_homes", "assistant_home_names", "orchard_memory_drawer", "orchard_fusion"):
+                    if "assistant_homes" in value:
+                        store.set_meta("anki_chest_days", json.dumps(value.get("anki_chest_days", {})), _commit=False)
+                        db.execute("DELETE FROM meta WHERE key IN ('orchard_stars', 'orchard_session_drop')")
+                    for key in ("assistant_homes", "assistant_home_names", "orchard_memory_drawer", "orchard_fusion", "orchard_stars"):
                         if key in value:
                             db.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", (key, json.dumps(value[key])))
                     for key in ("assistant_home_chest_slots", "assistant_home_chest_seconds", "assistant_home_chest_points"):

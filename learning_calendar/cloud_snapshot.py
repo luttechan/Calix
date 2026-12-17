@@ -51,6 +51,9 @@ def consent(store):
 def capture(store, api=None, ui=None, cues=None):
     data = local_backup._personal_records(store)
     records = {k: data[k] for k in FIELDS}
+    for key in ("anki_chest_days", "orchard_stars", "focus_tier_credit"):
+        if data.get(key):
+            records[key] = data[key]
     records["planner"] = {k: data["planner"][k] for k in STUDY}
     if api is None:
         return {"schema": 1, "records": records}
@@ -107,7 +110,8 @@ def validated(snapshot, store, api=None):
         records = snapshot["records"]
         kinds = set(STUDY) | ({"day", "habit", "medicine"} if health else set())
         keys = (FIELDS | EXTRA if full else FIELDS) | (EXTENDED if extended else set())
-        if set(records) != keys or set(records["planner"]) not in (kinds, kinds - {"memo"}):
+        optional = {"anki_chest_days", "orchard_stars", "focus_tier_credit"}
+        if set(records) - optional != keys or set(records["planner"]) not in (kinds, kinds - {"memo"}):
             raise CloudError("schema")
         owner = store.get_meta("canvas_user_id")
         if owner and owner != records["schedule"]["owner"]:
@@ -178,6 +182,8 @@ def blank(snapshot):
     records = snapshot["records"]
     if (
         records["focus_sessions"]
+        or records.get("anki_chest_days")
+        or records.get("orchard_stars")
         or records["schedule"]["events"]
         or records["schedule"]["timetable"]
         or any(records["planner"].values())

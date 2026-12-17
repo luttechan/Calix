@@ -5,10 +5,12 @@ import uuid
 import json
 from secrets import randbelow
 from datetime import date, datetime, timedelta, time as day_time
+from typing import NamedTuple
 from .models import KST
 from .orchard_space import earned_space_title
 from .route_finale import BIG_BANG_STAGE, RETURN_SIGNAL_STAGE, STAGES as FINAL_ROUTE_STAGES
-from .assistant_home import read_home, room_growth
+from .assistant_home import read_home, growth_from_store
+from .home_stars import StudyDrop
 from .focus_progression import (
     PRACTICE_KEY, ROOM_BONUS_KEY, hyper_trials, longest_hyper_weeks, parse_practice_anchor,
     practice_progress, save_practice_anchor, weekly_focus,
@@ -19,19 +21,31 @@ DEFAULT_REST_ALERT_MINUTES = 10
 MAX_REST_ALERT_MINUTES = 180
 COUNT_SLEEP_KEY = "focus_count_sleep"
 MAX_AWAKE_GAP = 120
+ANKI_REVIEW_GRACE = 5
 PET_DAILY_LIMIT = 3
 FEED_GROWTH = 200
 WATER_GROWTH = 400
 PET_GROWTH = 200
 CHEEK_STRESS_LIMIT = 6
 CHEEK_GROWTH_PENALTY = 25
-FRUIT_TIERS = (
+OLD_TIERS = (
     0, 24, 70, 150, 276, 450, 620, 730,
     1_500, 2_400, 3_500, 4_850, 6_500, 8_500,
     11_500, 15_000, 18_600, 22_500, 26_700, 31_500,
     32_000, 33_300, 34_900, 36_700, 38_600,
     40_600, 42_650, 44_750, 47_050, 49_500,
 )
+# Compare the old and new curves exactly once for a pre-upgrade save. Carry
+# affects level bars and feeding only. No points, study hours or travel
+# entitlements are fabricated, and previously reached levels never fall.
+FRUIT_TIERS = (
+    0, 24, 70, 150, 276, 450, 620, 730,
+    1_500, 2_450, 3_600, 5_000, 6_700, 8_800,
+    11_600, 15_000, 18_900, 23_200, 27_900, 32_800,
+    34_200, 35_700, 37_300, 39_000, 40_800,
+    42_700, 44_700, 46_900, 49_300, 51_900,
+)
+CARRY_KEY = "focus_tier_credit"
 CALIX_STAGE = 19
 OATH_TIERS = (320, 700, 1_200)
 MICROSECOND = timedelta(microseconds=1)
@@ -44,6 +58,28 @@ def split_clock_interval(start, end):
         stop = min(midnight, end)
         yield start.date().isoformat(), (stop - start) // MICROSECOND
         start = stop
+
+
+def _care_bonus(base, percent):
+    # A half percent of 2 growth is exactly 1 hundredth. Don't persist "1.0".
+    return base * round(percent * 2) // 200
+
+
+def tier_credit(store, gross, recorded):
+    raw = store.get_meta(CARRY_KEY)
+    if raw.isascii() and raw.isdecimal() and len(raw) <= 6:
+        return int(raw)
+    carry = 0
+    if recorded and gross >= OLD_TIERS[8] * 100:
+        i = max(i for i, threshold in enumerate(OLD_TIERS) if gross >= threshold * 100)
+        progressed = gross - OLD_TIERS[i] * 100
+        if i + 1 < len(OLD_TIERS):
+            before = OLD_TIERS[i + 1] - OLD_TIERS[i]
+            after = FRUIT_TIERS[i + 1] - FRUIT_TIERS[i]
+            progressed = (progressed * after + before - 1) // before
+        carry = max(0, FRUIT_TIERS[i] * 100 + progressed - gross)
+    store.set_meta(CARRY_KEY, str(carry))
+    return carry
 
 
 def cumulative_focus_growth(units):
@@ -131,12 +167,26 @@ def validate_goal_record(record):
     return {"goal": validate_goal(record.get("goal")), "day": day, "changes": changes, "spent": spent}
 
 
+class _AnkiCheckpoint(NamedTuple):
+    """In-memory only. Never award an unconfirmed interval on exit or restart."""
+    deck: str
+    seen: float
+    mark: float
+    sleep_mark: float
+    key: str
+    day: str
+    elapsed: float
+    credited: dict[str, int]
+    remainder: int
+
+
 class FocusClock:
     def __init__(self, store, *, session_locked=lambda: False, sleep_clock=lambda: 0.0):
         self.store = store
         from .assistant_home import ensure_home
 
         ensure_home(store())
+        self.drops = StudyDrop(store())
         self.session_locked = session_locked
         self.sleep_clock = sleep_clock
         self.count_sleep = store().get_meta(COUNT_SLEEP_KEY) == "1"
@@ -166,6 +216,8 @@ class FocusClock:
         self._before_anki = None
         self._dismissed_anki = None
         self._anki_seen = 0.0
+        self._anki_uncertain = False
+        self._anki_checkpoint = None
         try:
             config = json.loads(store().get_meta("focus_config", "{}"))
             if config.get("mode") in ("free", "pomodoro") and all(
@@ -192,23 +244,45 @@ class FocusClock:
             self.active or self.key or self.elapsed or self.round or self.phase != "focus"
         )
 
-    def end_anki(self):
-        if self.anki_deck is None:
-            return False
-        self.tick()
-        if self.anki_deck is not None:  # A stalled reviewer can expire in tick().
-            self._restore_before_anki()
-        return True
+    def miss_anki_review(self):
+        # Keep a short network hiccup invisible. Only the next active card can
+        # confirm the missing time. tick() releases the controls after 5 s.
+        if self.running and self.anki_deck is not None:
+            self._anki_uncertain = True
 
-    def _restore_before_anki(self):
+    def end_anki(self):
+        active = self.anki_deck is not None
+        if active:
+            self.tick()
+            if self.anki_deck is not None:
+                self._restore_before_anki()
+        if self._anki_checkpoint:
+            self.drops.finish(self.store())
+        self._anki_checkpoint = None
+        return active
+
+    def _restore_before_anki(self, *, finish=True):
+        if finish:
+            self.drops.finish(self.store())
         self.running = False
         self.mode, self.preset, self.activity, self.review = self._before_anki
         self._before_anki = self.anki_deck = None
+        self._anki_uncertain = False
         self.elapsed = 0.0
         self.key = self.day = ""
         self.credited = {}
         self.focus_remainder = 0
         self.reset_rest_alert()
+
+    def _expire_anki(self, now, sleep_now):
+        # A sluggish event loop can delay both Qt timers. Preserve the exact
+        # session boundary even when the focus timer wakes before the reviewer.
+        if not self.session_locked() and sleep_now - self.sleep_mark < 0.1 and now - self._anki_seen <= MAX_AWAKE_GAP:
+            self._anki_checkpoint = _AnkiCheckpoint(
+                self.anki_deck, self._anki_seen, self.mark, self.sleep_mark, self.key,
+                self.day, self.elapsed, self.credited, self.focus_remainder,
+            )
+        self._restore_before_anki(finish=self._anki_checkpoint is None)
 
     def observe_anki(self, deck):
         """Run only on the engine thread. Return whether the UI needs a new snapshot."""
@@ -219,14 +293,40 @@ class FocusClock:
             return False
         self._dismissed_anki = None
         now = time.monotonic()
-        if deck == self.anki_deck and now - self._anki_seen <= 5:
-            self._anki_seen = now
-            return False  # Includes an explicit pause. Never resume it on a poll.
-        self.end_anki()
+        if deck == self.anki_deck:
+            if not self.running:  # An explicit pause must survive even a long outage.
+                self._anki_seen = now
+                return False
+            if now - self._anki_seen <= MAX_AWAKE_GAP and self.sleep_clock() - self.sleep_mark < 0.1:
+                self._anki_seen = now
+                self._anki_uncertain = False
+                return False
+
+        saved = self._anki_checkpoint
+        carry = 0
+        if self.anki_deck is not None:
+            self.tick()
+            if self.running and not self._anki_uncertain:
+                # Anki may change subdecks on every card. Only round the total.
+                carry = self.focus_remainder
+            if self.anki_deck is not None:
+                self._restore_before_anki(finish=not self.running or self._anki_uncertain)
+        self._anki_checkpoint = None
         self._before_anki = self.mode, self.preset, self.activity, self.review
         self.anki_deck, self._anki_seen = deck, now
         self.mode, self.preset = "free", "personal"
         self.activity, self.review = ("Anki / " + deck)[:160], True
+        if (saved and saved.deck == deck and now - saved.seen <= MAX_AWAKE_GAP
+                and now - saved.mark <= MAX_AWAKE_GAP and self.sleep_clock() - saved.sleep_mark < 0.1):
+            self.key, self.day, self.elapsed = saved.key, saved.day, saved.elapsed
+            self.credited, self.focus_remainder = saved.credited, saved.remainder
+            self.mark, self.sleep_mark = saved.mark, saved.sleep_mark
+            self.running = True
+            self.tick()
+            return True
+        if saved:
+            self.drops.finish(self.store())
+        self.focus_remainder = carry
         try:
             self.command({"action": "start"})
         except Exception:
@@ -250,6 +350,18 @@ class FocusClock:
         delta = max(0, now - self.mark)
         suspended = min(delta, max(0, sleep_now - self.sleep_mark))
         slept = suspended >= 0.1
+        if self._anki_checkpoint and (
+            slept or self.session_locked() or now - self._anki_checkpoint.seen > MAX_AWAKE_GAP
+        ):
+            self.drops.finish(self.store())
+            self._anki_checkpoint = None
+        if self.running and self.anki_deck is not None:
+            if self.session_locked() or slept:
+                self._restore_before_anki()
+            elif now - self._anki_seen > ANKI_REVIEW_GRACE:
+                self._expire_anki(now, sleep_now)
+            elif self._anki_uncertain:
+                return False  # Leave mark untouched until the reviewer confirms the gap.
         self.mark, self.sleep_mark = now, sleep_now
         if self.napping:
             if self.session_locked() or slept or delta > MAX_AWAKE_GAP:
@@ -264,10 +376,6 @@ class FocusClock:
             return False
         if self.running:
             locked = self.session_locked()
-            if self.anki_deck is not None and now - self._anki_seen > 5:
-                # Discard the unconfirmed interval and release the manual timer.
-                self._restore_before_anki()
-                return False
             count_suspension = slept and self.count_sleep and self.phase == "focus" and self.anki_deck is None
             awake_gap = delta - suspended
             if not count_suspension and (locked or slept or delta > MAX_AWAKE_GAP):
@@ -318,6 +426,9 @@ class FocusClock:
                             "INSERT OR IGNORE INTO focus_activities VALUES(?,?,?)",
                             (self.key + day, self.activity, int(self.review)),
                         )
+                        self.drops.track(store, whole)
+            if self.mode == "pomodoro" and self.phase == "focus" and self.elapsed >= limit:
+                self.drops.finish(self.store())
             return count_suspension
         return False
 
@@ -427,6 +538,11 @@ class FocusClock:
         if action not in ("start", "pause", "reset", "next", "configure", "begin", "comments", "nap_start", "nap_end"):
             raise ValueError("집중 모드 명령을 확인하세요.")
         self.tick()
+        if self._anki_checkpoint and action != "comments":
+            if action in ("pause", "reset", "next"):
+                self._dismissed_anki = self._anki_checkpoint.deck
+            self.drops.finish(self.store())
+            self._anki_checkpoint = None
         if self.anki_deck is not None and action in ("reset", "next", "nap_start"):
             if action != "nap_start":
                 self._dismissed_anki = self.anki_deck
@@ -496,6 +612,7 @@ class FocusClock:
                 return self.command({"action": "start"})
         elif action in ("reset", "next"):
             self.running = False
+            self.drops.finish(self.store())
             self.reset_rest_alert()
             if action == "next" and self.mode == "pomodoro":
                 if self.phase == "focus":
@@ -522,9 +639,8 @@ class FocusClock:
                 self.key = uuid.uuid4().hex
                 self.day = datetime.now(KST).date().isoformat()
             store = self.store()
-            if (not store.get_meta("focus_stage") or growth_baseline(store.get_meta("focus_growth_baseline")) is None
-                    or parse_practice_anchor(store.get_meta(PRACTICE_KEY)) is None):
-                self.rewards()
+            if self.phase == "focus" and self.drops.key is None:
+                self.drops.begin(store, self.key, self.rewards())
             self.running = True
             self.mark = time.monotonic()
         return self.state()
@@ -911,8 +1027,10 @@ class FocusClock:
         practice = practice_progress(focus_days, anchor, today)
         home_bonus = self.saved_growth(ROOM_BONUS_KEY)
         growth_hundredths += practice["earned"] * 100 + home_bonus
+        carry = tier_credit(store, growth_hundredths, recorded)
         home = read_home(store)
-        room_percent = room_growth(home)["percent"]
+        room = growth_from_store(store, home)
+        room_percent = room["percent"]
         if earned_tier >= CALIX_STAGE and not store.get_meta("focus_oath_baseline_seconds"):
             focus_seconds = store.db.execute("SELECT COALESCE(SUM(seconds), 0) FROM focus_sessions").fetchone()[0]
             store.set_meta("focus_oath_baseline_seconds", str(focus_seconds))
@@ -928,7 +1046,7 @@ class FocusClock:
         goal = self.goal_record()
         paid_balance = max(0, points - paid + offset - (goal["spent"] if goal else 0))
         anchor = store.get_meta("focus_admin_tier_anchor")
-        display = growth_hundredths - penalty
+        display = growth_hundredths - penalty + (carry if override is None else 0)
         if override is not None and anchor.isascii() and anchor.isdecimal() and int(anchor) < FRUIT_TIERS[tier] * 100:
             display = FRUIT_TIERS[tier] * 100 + max(0, display - int(anchor))
         preview = self.growth_preview()
@@ -943,9 +1061,10 @@ class FocusClock:
         chosen = store.get_meta("focus_pet_appearance")
         appearance = chosen if chosen in self.pet_appearances(earned_tier, grape) else None
         return dict(stageGrowth=display / 100, points=points, growth=growth, balance=free + paid_balance,
-                    growthMax=FRUIT_TIERS[-1],
-                    practice=practice, roomGrowthPercent=room_percent, roomGrowthEarned=home_bonus / 100,
-                    foodGrowth=(FEED_GROWTH + FEED_GROWTH * room_percent // 100) / 100,
+                    growthMax=FRUIT_TIERS[-1], tierCredit=carry / 100,
+                    practice=practice, roomGrowthPercent=room_percent, roomStarPercent=room["starBonus"],
+                    roomGrowthEarned=home_bonus / 100,
+                    foodGrowth=(FEED_GROWTH + _care_bonus(FEED_GROWTH, room_percent)) / 100,
                     spaceTitle=({"name": "귀환자", "chapter": 6} if home["route_done"] == len(FINAL_ROUTE_STAGES) else
                                 {"name": "첫 빛을 본 자", "chapter": 5} if home["world_end"]
                                 else earned_space_title(earned_tier + 1, growth)),
@@ -1006,7 +1125,7 @@ class FocusClock:
                 store.set_meta("focus_watered_day", day, _commit=False)
                 store.set_meta("focus_cheek_stress", f"{day}:{max(0, reward['stress'] - 2)}", _commit=False)
                 store.set_meta("focus_care_growth", str(self.care_growth() + WATER_GROWTH), _commit=False)
-                self.add_room_growth(WATER_GROWTH * reward["roomGrowthPercent"] // 100)
+                self.add_room_growth(_care_bonus(WATER_GROWTH, reward["roomGrowthPercent"]))
         return self.rewards()
 
     def pet(self):
@@ -1022,7 +1141,7 @@ class FocusClock:
             if not result.rowcount:
                 raise ValueError("오늘 쓰다듬기를 모두 사용했습니다.")
             store.set_meta("focus_care_growth", str(self.care_growth() + PET_GROWTH), _commit=False)
-            self.add_room_growth(PET_GROWTH * room_growth(read_home(store))["percent"] // 100)
+            self.add_room_growth(_care_bonus(PET_GROWTH, growth_from_store(store)["percent"]))
         return self.rewards()
 
     def feed(self, count=1):
@@ -1037,7 +1156,7 @@ class FocusClock:
         free = min(count, state["free"])
         grape = state["grape"]
         raw_growth = round((state["growth"] + state["growth_penalty"]) * 100)
-        room_bonus = FEED_GROWTH * state["roomGrowthPercent"] // 100
+        room_bonus = _care_bonus(FEED_GROWTH, state["roomGrowthPercent"])
         growth_per_food = FEED_GROWTH + room_bonus
         if not grape and state["earnedTier"] == 0:
             until_next_tier = max(0, (FRUIT_TIERS[1] * 100 - raw_growth + growth_per_food - 1) // growth_per_food)
@@ -1049,7 +1168,7 @@ class FocusClock:
                 free_used=free_used + excluded.free_used, paid=paid + excluded.paid
             """, (today.isoformat(), free, count - free))
             self.add_room_growth(count * room_bonus)
-            score = raw_growth + count * growth_per_food
+            score = raw_growth + round(state["tierCredit"] * 100) + count * growth_per_food
             unlocked = max(i for i, threshold in enumerate(FRUIT_TIERS) if score >= threshold * 100)
             if state["earnedTier"] < CALIX_STAGE:
                 unlocked = min(CALIX_STAGE, unlocked)
@@ -1065,5 +1184,6 @@ class FocusClock:
 
     def close(self):
         self.tick()
+        self.drops.finish(self.store())
         self.running = self.napping = False
         self.resume_focus_after_nap = False

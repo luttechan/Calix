@@ -530,3 +530,212 @@ def test_anki_reviewer_events_and_stale_results(service, monkeypatch):
     monkeypatch.setattr("learning_calendar.practice.has_active", lambda _store: True)
     instance.poll_anki_review()
     assert not waiting
+
+
+@pytest.fixture
+def reviewer(service, monkeypatch):
+    """Drive the service and real HTTP parser, without touching a user's Anki port."""
+    import time
+    from learning_calendar import anki
+    instance, output = service
+    g = instance.handle.__func__.__globals__
+    api = g["api"]
+    current = SimpleNamespace(now=100.0, card="단어", blocked=False, latency=0, waiting=[])
+    monkeypatch.setattr(time, "monotonic", lambda: current.now)
+    monkeypatch.setattr(api, "session_locked", lambda: current.blocked)
+    api.focus.session_locked = api.session_locked
+    api.focus.sleep_clock = lambda: 0.0
+
+    class Timer:
+        # No Qt event dispatcher in this fixture. Fire callbacks explicitly.
+        active = False
+
+        def start(self):
+            self.active = True
+
+        def stop(self):
+            self.active = False
+
+        def isActive(self):
+            return self.active
+
+    instance.focus_timer = Timer()
+
+    class Worker:
+        def __init__(self, target, daemon):
+            self.start = lambda: current.waiting.append(target)
+
+    class Connection:
+        def __init__(self, host, port, timeout):
+            assert (host, port) == ("127.0.0.1", 8765)
+
+        def request(self, *args):
+            if current.card == "closed":
+                raise ConnectionRefusedError()
+
+        def getresponse(self):
+            current.now += current.latency
+            if current.card == "timeout":
+                raise TimeoutError()
+            if current.card == "bad":
+                return SimpleNamespace(status=200, read=lambda _: b"{")
+            card = {"cardId": 7, "deckName": current.card} if current.card else None
+            reply = dict(result=card, error=None if card else "Gui review is not currently active.")
+            return SimpleNamespace(status=200, read=lambda _: json.dumps(reply).encode())
+
+        def close(self):
+            pass
+
+    def poll(card="단어", step=1, delay=0):
+        current.now += step
+        current.card, current.latency = card, delay
+        instance.poll_anki_review()
+        if current.waiting:
+            current.waiting.pop()()
+
+    monkeypatch.setitem(g, "threading", SimpleNamespace(Thread=Worker))
+    monkeypatch.setattr(anki, "HTTPConnection", Connection)
+    instance.handle(dict(id=1, method="preferences.save", params=dict(anki_sync=True)))
+    return api.focus, current, poll, instance, output
+
+
+@pytest.mark.parametrize("fault,delay", [("timeout", 1), ("bad", 0), ("단어", 2.5)])
+def test_anki_uncertain_reply_is_not_a_reviewer_exit(reviewer, fault, delay):
+    timer, _, poll, instance, output = reviewer
+    poll()
+    key = timer.key
+    poll()
+    instance.tick_focus()
+    poll(fault, delay=delay)
+    poll()
+    assert timer.key == key and timer.running
+    assert not any(item.get("event") == "focus-paused" for item in output)
+    poll(None)
+    assert not timer.active and timer.history_page(1)["totalSeconds"] == int(4 + delay)
+
+
+@pytest.mark.parametrize("exit_signal", ["closed", None])
+def test_anki_does_not_credit_unconfirmed_time_on_close(reviewer, exit_signal):
+    timer, _, poll, instance, output = reviewer
+    poll()
+    poll()
+    instance.tick_focus()
+    for _ in range(10):
+        poll("timeout")
+        instance.tick_focus()
+    poll(exit_signal)
+    assert not timer.running and not timer.anki_deck
+    assert timer.history_page(1)["totalSeconds"] == 1
+    assert sum(s.get("event") == "focus-paused" for s in output) == 1
+
+
+def test_anki_reset_is_not_undone_by_timeout(reviewer):
+    timer, _, poll, _, _ = reviewer
+    poll()
+    timer.command({"action": "reset"})
+    poll("timeout")
+    poll()
+    assert not timer.running
+    poll(None)
+    poll()
+    assert timer.running
+
+
+def test_anki_chests_only_commit_to_the_active_unlocked_profile(reviewer, monkeypatch):
+    from learning_calendar import anki, anki_rewards, assistant_home
+    timer, state, _, instance, output = reviewer
+    sizes = {22: 1000, 55: 100}
+    monkeypatch.setattr(anki, "completed_decks", lambda day, claimed: {
+        deck: cards for deck, cards in sizes.items() if deck not in claimed
+    })
+    instance.poll_anki_chests()
+    instance.poll_anki_chests()
+    assert len(state.waiting) == 1
+    state.blocked = True
+    state.waiting.pop()()
+    store = timer.store()
+    assert anki_rewards.read(store) == {}
+    state.blocked = False
+    instance.poll_anki_chests()
+    instance.handle(dict(id=3, method="preferences.save", params=dict(anki_sync=False)))
+    instance.handle(dict(id=4, method="preferences.save", params=dict(anki_sync=True)))
+    state.waiting.pop()()
+    assert not anki_rewards.read(store)
+    for _ in range(2):
+        instance.poll_anki_chests()
+        state.waiting.pop()()
+    events = [event for event in output if event.get("event") == "anki-chests"]
+    assert [(e["decks"], e["boxes"]) for e in events] == [(2, 17)]
+    assert assistant_home.chest_status(store) == 17
+    rows = [{"id": n} for n in (22, 55, 66)]
+    instance.finish_anki((instance.anki_generation, store, output.append,
+                          {"id": 5, "result": {"decks": rows}}, False))
+    assert [row.get("chests") for row in rows] == [13, 4, None]
+    assert not timer.active
+
+
+def test_anki_expiry_while_reading_history_notifies_other_views(reviewer):
+    timer, state, poll, instance, output = reviewer
+    poll()
+    state.now += 8
+    timer.history_page(1)
+    assert not timer.running
+    instance.tick_focus()
+    poll(None)
+    assert sum(row.get("event") == "focus-paused" for row in output) == 1
+
+
+def test_anki_late_confirmed_exit_cannot_recover_an_old_card(reviewer):
+    timer, _, poll, instance, output = reviewer
+    poll()
+    old = timer.key
+    poll()
+    instance.tick_focus()
+    poll(None, delay=3.1)
+    assert not timer.running
+    poll()
+    assert timer.running and timer.key != old
+    poll(None)
+    assert sum(row.get("event") == "focus-paused" for row in output) == 2
+
+
+@pytest.mark.parametrize("parked", [False, True])
+def test_anki_lock_before_the_next_review_discards_the_time_gap(reviewer, parked):
+    timer, state, poll, instance, _ = reviewer
+    poll()
+    old = timer.key
+    poll()
+    instance.tick_focus()
+    if parked:
+        state.now += 7
+        timer.tick()
+    state.now += 1
+    state.blocked = True
+    timer.tick()
+    state.now += 12
+    state.blocked = False
+    poll()
+    assert timer.running and timer.key != old
+    poll(None)
+    assert timer.history_page(1)["totalSeconds"] == 2
+
+
+@pytest.mark.parametrize("cause", ["suspend", "too_long", "other_deck", "incomplete"])
+def test_anki_unconfirmed_gap_uses_no_credit_after_interruptions(reviewer, cause):
+    timer, state, poll, instance, output = reviewer
+    poll()
+    prev = timer.key
+    poll()
+    instance.tick_focus()
+    state.now += 8
+    timer.tick()
+    if cause == "suspend":
+        timer.sleep_clock = lambda: 4.0
+    elif cause == "too_long":
+        state.now += 125
+    elif cause == "incomplete":
+        poll("closed")
+    poll("새 덱" if cause == "other_deck" else "단어")
+    assert timer.running and timer.key != prev
+    poll(None)
+    assert timer.history_page(1)["totalSeconds"] == 2

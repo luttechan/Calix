@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowDownToLine, ArrowUpRight, Check, ChevronRight, Clipboard, Layers, Link2, RefreshCw, Search, Timer } from "lucide-react";
+import { ArrowDownToLine, ArrowUpRight, Check, ChevronRight, Clipboard, Gift, Layers, Link2, RefreshCw, Search, Timer } from "lucide-react";
 import { Modal, useCalix } from "./App";
 import { rpc } from "./bridge";
 import { t, useLanguage } from "./i18n";
@@ -13,7 +13,7 @@ type Forecast={overdue:number;today:number;pending:number;tomorrow:number;ifSkip
 const standard=[["new","새 카드"],["learning","학습 중"],["review","복습"]] as const;
 const timing=[["overdue","기한 지남"],["today","오늘 예정"],["pending","오늘 남음"],["tomorrow","내일 예정"],["ifSkipped","오늘 미루면 내일"]] as const;
 type Counts=Record<(typeof standard)[number][0],number>;
-type Deck=Counts&{id:number;name:string;forecast?:Forecast};
+type Deck=Counts&{id:number;name:string;forecast?:Forecast;chests?:number};
 type Review={decks:Deck[];totals:Counts;forecast?:Forecast;forecastError?:string};
 type Handoff={file:string;opened:boolean};
 
@@ -89,7 +89,8 @@ function useAnki(enabled:boolean){
   const [loading,setLoading]=useState(enabled);
   const current=useRef(0);
   const fetching=useRef(false);
-  const refresh=useCallback(async(force=false)=>{
+  const awarded=useRef(false);
+  const refresh=useCallback(async(force=false):Promise<void>=>{
     if(!enabled||fetching.current)return;
     const seq=++current.current;
     fetching.current=true;
@@ -104,7 +105,10 @@ function useAnki(enabled:boolean){
         setError((e as Error).message||"Anki 데이터를 가져오지 못했습니다.");
       }
     }finally{
-      if(seq===current.current){setLoading(false);fetching.current=false}
+      if(seq===current.current){
+        setLoading(false);fetching.current=false;
+        if(awarded.current){awarded.current=false;void refresh()}
+      }
     }
   },[enabled]);
   useEffect(()=>{
@@ -112,8 +116,15 @@ function useAnki(enabled:boolean){
     const start=window.setTimeout(()=>void refresh(),0);
     const resync=()=>{if(!document.hidden&&!document.querySelector("dialog[open]"))void refresh()};
     const timer=window.setInterval(resync,90_000);
+    const onAward=()=>{
+      if(fetching.current)awarded.current=true;
+      else void refresh();
+    };
+    window.addEventListener("calix:anki-chests",onAward);
     window.addEventListener("focus",resync);
     return ()=>{
+      window.removeEventListener("calix:anki-chests",onAward);
+      awarded.current=false;
       window.removeEventListener("focus",resync);
       clearTimeout(start);clearInterval(timer);
       fetching.current=false;current.current++;
@@ -204,7 +215,13 @@ export function AnkiReview({expanded=false}:{expanded?:boolean}){
             <thead><tr><th scope="col">{t("덱")}</th>{(showForecast?timing:standard).map(([key,name])=><th key={key} scope="col">{t(name)}</th>)}</tr></thead>
             <tbody>
               {rows.map(d=><tr key={d.id} data-selected={d.id===current?.id}>
-                <th scope="row"><button type="button" title={d.name} onClick={()=>pick(d.id===current?.id?undefined:d.id)}>{d.name.replaceAll("::"," / ")}</button></th>
+                <th scope="row"><button type="button" title={d.name} onClick={()=>pick(d.id===current?.id?undefined:d.id)}>
+                  <span>{d.name.replaceAll("::"," / ")}</span>
+                  {!!d.chests&&<span className="anki-deck-reward" role="img"
+                    title={t("오늘 받은 달빛 상자 {0}개",[d.chests])} aria-label={t("오늘 받은 달빛 상자 {0}개",[d.chests])}>
+                    <Gift size={13} aria-hidden="true"/>+{d.chests}
+                  </span>}
+                </button></th>
                 {showForecast?timing.map(([key])=><td key={key}>{d.forecast?numberOf(d.forecast[key]):"—"}</td>):
                   standard.map(([key])=><td key={key}>{numberOf(d[key])}</td>)}
               </tr>)}

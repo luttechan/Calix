@@ -24,7 +24,7 @@ import {
   revision,
 } from "./practiceModel";
 import { report, ratings, displayPoint, type evaluate } from "./practiceScore";
-import { minute } from "./practiceTime";
+import { creditedSeconds, minute } from "./practiceTime";
 import { errorText, type ExamController } from "./usePracticeTimer";
 const korea = 9 * 60 * minute;
 const when = (s: number) => new Date(s + korea).toISOString().slice(0, 16);
@@ -346,7 +346,7 @@ export function AssessmentDialog({
           {existing ? (
             <div>
               <span>{t("풀이 시간")}</span>
-              <strong>{spent ? duration(Math.ceil(spent / 1000)) : t("1분 미만")}</strong>
+              <strong>{spent >= 1000 ? duration(creditedSeconds(spent)) : t("{0}초", [0])}</strong>
             </div>
           ) : (
             <label>

@@ -1,4 +1,4 @@
-type Growth = { growth: number; stageGrowth?: number; current?: number; next: number | null };
+type Growth = { growth: number; stageGrowth?: number; tierCredit?: number; current?: number; next: number | null };
 
 export function stageProgress(reward: Growth | null) {
   if (!reward || reward.next === null) {
@@ -22,8 +22,9 @@ export function feedPreview(state: FeedState, count: number) {
   const cost = count - free;
   const growth = Math.round((state.foodGrowth ?? 2) * 100);
   // Unlock checks use gross growth in hundredths, before the daily stress deduction.
-  const current = Math.round((state.growth + (state.growth_penalty ?? 0)) * 100);
-  const normal = state.earnedTier === state.tier && (state.stageGrowth ?? state.growth) === state.growth;
+  const levelScore = Math.round(state.growth * 100) + Math.round((state.tierCredit ?? 0) * 100);
+  const current = levelScore + Math.round((state.growth_penalty ?? 0) * 100);
+  const normal = state.earnedTier === state.tier && Math.round((state.stageGrowth ?? state.growth) * 100) === levelScore;
   const toNext = normal && state.next !== null && growth > 0
     ? Math.max(1, Math.ceil((Math.round(state.next * 100) - current) / growth)) : 0;
   return { free, cost, gain: count * growth / 100, left: state.balance - state.free - cost, toNext };

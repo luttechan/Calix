@@ -1076,7 +1076,11 @@ label textarea {
   justify-content: flex-end;
   gap: 6px 14px;
 }
+.hidden-schedule-search { margin: 0 0 12px; }
 .hidden-schedule-list {
+  max-height: max(132px, 100dvh - 280px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   display: grid;
   gap: 8px;
 }
@@ -1168,8 +1172,8 @@ label textarea {
   background: #d95a7710;
 }
 .more-events {
-  font-size: 9px;
-  min-height: 16px;
+  font-size: 11px;
+  min-height: 24px;
   padding: 0 5px;
   border: 0;
   background: transparent;
@@ -1301,6 +1305,16 @@ label textarea {
   min-height: 16px;
   margin-left: 14px;
 }
+.toast .undo-hide {
+  font-size: 12px;
+  min-height: 28px;
+  margin-left: 4px;
+  padding: 3px 9px;
+  border-radius: 7px;
+  color: inherit;
+  border: 1px solid currentColor;
+}
+.toast .undo-hide:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
 .toast-error { background: #782838; color: #fff; }
 .credit-profile {
   display: grid;
@@ -1991,19 +2005,34 @@ label textarea {
 .diary-workspace {
   display: grid;
   grid-template-columns: 230px minmax(0, 1fr);
-  min-height: 590px;
-  overflow: hidden;
+  --paper-height: max(410px, calc(100dvh - 212px));
+  min-height: var(--paper-height);
+  overflow: clip;
 }
-.journal-list {
-  padding: 23px 14px;
+.journal-sidebar {
+  min-width: 0;
+  position: sticky;
+  align-self: start;
+  top: 0;
+  height: var(--paper-height);
+  display: flex;
+  flex-direction: column;
+  padding: 16px 10px 12px;
   background: color-mix(in srgb, var(--surface) 18%, transparent);
   border-right: 1px solid var(--line);
 }
+.journal-list {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding: 2px;
+}
 .journal-list-title {
+  min-height: 34px;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 9px 18px;
+  padding: 0 4px 6px 9px;
   color: var(--muted);
   font-size: 11px;
 }
@@ -2033,8 +2062,13 @@ label textarea {
 .journal-list strong {
   font-size: 13px;
   font-weight: 500;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 .journal-paper {
+  min-width: 0;
   padding: 27px 34px;
 }
 .journal-meta {

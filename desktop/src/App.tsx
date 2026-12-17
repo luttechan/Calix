@@ -98,6 +98,7 @@ import {
   monthGrid,
   monthName,
   remaining,
+  nextDeadlineChange,
   shiftMonth,
   status,
   isExcusedMovie,
@@ -107,7 +108,8 @@ import { calendarPeriod, dayDistance, layoutCalendarWeek, orderedRange, shiftCal
 import type { Snapshot, EventItem, Page, SecurityState } from "./types";
 import { ChecklistPage, TimetablePage, SettingsPage } from "./Workspaces";
 import { findSettings, type SettingJump } from "./settingsFind";
-import { quickFind } from "./quickFind";
+import { findDated, quickFind } from "./quickFind";
+import { PagePicker, usePagedList } from "./PagePicker";
 import type { TimetableViewState } from "./Timetable";
 import { MainSemesterControl } from "./SemesterSettings";
 import { DeveloperConsole } from "./DeveloperConsole";
@@ -132,6 +134,7 @@ type ContextValue = {
   notify: (message: string, error?: boolean) => void;
   soundError: () => void;
   openEvent: (key: string) => void;
+  hideEvent: (key: string) => void;
   leave: RefObject<(() => Promise<void>) | null>;
   autosaves: Set<() => Promise<void>>;
   draft: RefObject<(() => Promise<void>) | null>;
@@ -164,6 +167,7 @@ export function Modal({
   closeLabel = "닫기",
   className = "",
   headerActions,
+  beforeClose,
   windowDrag = false,
 }: {
   title: string;
@@ -172,6 +176,7 @@ export function Modal({
   wide?: boolean;
   closeLabel?: string;
   headerActions?: ReactNode;
+  beforeClose?: () => boolean;
   windowDrag?: boolean;
   className?: string;
 }) {
@@ -183,6 +188,18 @@ export function Modal({
   useLayoutEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
+    // React autoFocus runs before showModal, while the form is still inert.
+    if (dialog && document.activeElement?.closest("header") === dialog.firstElementChild) {
+      const editable = dialog.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
+        'input[data-initial-focus], form input:not([type]), form input:is([type=text], [type=search], [type=number]), form textarea',
+      );
+      for (const input of Array.from(editable)) {
+        if (input.closest("dialog") !== dialog || input.disabled || input.readOnly || !input.getClientRects().length) continue;
+        if (input.getBoundingClientRect().top < dialog.getBoundingClientRect().bottom)
+          input.focus({ preventScroll: true });
+        break;
+      }
+    }
     return () => {
       dialog?.close();
       closing.current?.cancel();
@@ -191,7 +208,7 @@ export function Modal({
   }, []);
   const requestClose = () => {
     const dialog = ref.current;
-    if (closing.current) return;
+    if (closing.current || (beforeClose && !beforeClose())) return;
     if (!dialog || motionReduced()) {
       onClose();
       return;
@@ -220,6 +237,19 @@ export function Modal({
     <dialog
       ref={ref}
       aria-label={title}
+      onKeyDown={event => {
+        if (!beforeClose || event.defaultPrevented || event.nativeEvent.isComposing ||
+            !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey ||
+            (event.key.toLowerCase() !== "s" && event.key !== "Enter")) return;
+        const target = event.target as HTMLElement;
+        if (target.closest("dialog") !== event.currentTarget) return;
+        const form = target.closest("form");
+        if (!form) return;
+        event.preventDefault();
+        if (event.repeat || form.inert) return;
+        const submit = form.querySelector<HTMLButtonElement>('button.primary:is([type="submit"], :not([type]))');
+        if (submit && !submit.disabled) form.requestSubmit(submit);
+      }}
       className={["modal", wide && "wide", className].filter(Boolean).join(" ")}
       onCancel={(e) => {
         e.preventDefault();
@@ -243,6 +273,34 @@ export function Modal({
     </dialog>
   );
 }
+function DiscardDialog({ resume, discard, selection }: {
+  resume: () => void; discard: () => void; selection?: boolean;
+}) {
+  return (
+    <Modal title={t(selection ? "선택을 취소하고 닫을까요?" : "저장하지 않고 닫을까요?")} onClose={resume} className="plan-confirm">
+      <div className="dialog-actions">
+        <button type="button" onClick={resume}>{t(selection ? "계속 선택" : "계속 작성")}</button>
+        <button type="button" className="danger" onClick={discard}>{t(selection ? "선택 취소 후 닫기" : "저장하지 않고 닫기")}</button>
+      </div>
+    </Modal>
+  );
+}
+
+export function useDraftExit(close: () => void, modified: () => boolean, saving: boolean, kind: "form" | "selection" = "form") {
+  const [asking, setAsking] = useState(false);
+  const beforeClose = () => {
+    if (saving) return false;
+    if (!modified()) return true;
+    setAsking(true);
+    return false;
+  };
+  return {
+    beforeClose,
+    cancel: () => { if (beforeClose()) close(); },
+    confirmation: asking && <DiscardDialog selection={kind === "selection"} resume={() => setAsking(false)} discard={close} />,
+  };
+}
+
 export function TypeBadge({ event }: { event: EventItem }) {
   useLanguage();
   return (
@@ -275,15 +333,16 @@ export function EventRows({
   limit?: number;
 }) {
   useLanguage();
-  const { data, openEvent, mutate } = useCalix(),
+  const { data, openEvent, hideEvent } = useCalix(),
     [index, setIndex] = useState(0);
   const [context, setContext] = useState<(MenuPosition & { item: EventItem }) | null>(null);
   useEffect(() => setContext(null), [data.events]);
   const count = Math.ceil(events.length / limit),
     page = Math.min(index, Math.max(0, count - 1)),
     start = limit < 50 ? 0 : page * limit;
+  const pager = usePagedList(page, setIndex);
   return (
-    <div className="event-table">
+    <div className="event-table" ref={pager.list} tabIndex={-1}>
       <div className="event-table-head">
         <span>{t("유형")}</span>
         <span>{t("과목")}</span>
@@ -301,8 +360,8 @@ export function EventRows({
             {...contextTrigger(e.title, position => setContext({ ...position, item: e }), context?.item.key === e.key)}
           >
             <TypeBadge event={e} />
-            <span className="muted">{e.course_name || t("개인 일정")}</span>
-            <span className="event-name">{e.title}</span>
+            <span className="muted" title={e.course_name || t("개인 일정")}>{e.course_name || t("개인 일정")}</span>
+            <span className="event-name" title={e.title}>{e.title}</span>
             <span className="muted">{dueText(e.due_at)}</span>
             <span
               className={
@@ -310,7 +369,7 @@ export function EventRows({
                   ? "attendance-status excused"
                   : !e.completed &&
                 e.due_at &&
-                new Date(e.due_at).getTime() < Date.now()
+                new Date(e.due_at).getTime() <= Date.now()
                   ? "danger"
                   : "muted"
               }
@@ -322,7 +381,7 @@ export function EventRows({
       })}
       {context && <CalendarContextMenu menu={context} onClose={() => setContext(null)} actions={[
         { label: "상세 일정", icon: <FileText size={15} />, run: () => openEvent(context.item.key) },
-        { label: "숨기기", icon: <EyeOff size={15} />, run: () => void mutate("event.hide", { key: context.item.key, hidden: true }).catch(() => {}) },
+        { label: "숨기기", icon: <EyeOff size={15} />, run: () => hideEvent(context.item.key) },
       ]} />}
       {!events.length && <div className="empty">{t("일정 없음")}</div>}
       {limit >= 50 && count > 1 && (
@@ -331,22 +390,7 @@ export function EventRows({
             {start + 1}–{Math.min(start + limit, events.length)} /{" "}
             {events.length}
           </span>
-          <button
-            className="icon-button"
-            aria-label={t("이전 목록")}
-            disabled={!page}
-            onClick={() => setIndex(page - 1)}
-          >
-            <ChevronLeft size={17} />
-          </button>
-          <button
-            className="icon-button"
-            aria-label={t("다음 목록")}
-            disabled={page >= count - 1}
-            onClick={() => setIndex(page + 1)}
-          >
-            <ChevronRight size={17} />
-          </button>
+          <PagePicker page={page + 1} pages={count} label={t("일정 목록")} onChange={pager.go} />
         </div>
       )}
     </div>
@@ -378,13 +422,24 @@ function WorkspaceSearch({ events, upcoming, onClose, onSelect, menu, onNavigate
   events: EventItem[]; upcoming: EventItem[]; onClose: () => void; onSelect: (key: string) => void;
 }) {
   const [query, setQuery] = useState("");
+  const [limit, setLimit] = useState(12);
   const field = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const reveal = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (list.current) list.current.scrollTop = 0;
+  }, [query]);
+  useLayoutEffect(() => {
+    if (reveal.current === null) return;
+    list.current?.querySelectorAll<HTMLButtonElement>(".event-match")[reveal.current]?.focus();
+    reveal.current = null;
+  }, [limit]);
   useLayoutEffect(() => field.current?.focus(), []);
   const needle = query.trim();
   const find = quickFind(needle);
+  const matchEvent = findDated(needle);
   const matches = settingsOnly ? [] : needle
-    ? events.filter(event => find(event.title, event.course_name ?? "")).slice(0, 12)
+    ? events.filter(event => matchEvent(event.due_at ? dateKey(event.due_at) : "", event.title, event.course_name ?? ""))
     : upcoming.slice(0, 6);
   const destinations = settingsOnly ? [] : needle
     ? menu.filter(link => find(link.title, link.alias))
@@ -396,7 +451,10 @@ function WorkspaceSearch({ events, upcoming, onClose, onSelect, menu, onNavigate
     <div className="workspace-search-field">
       <Search size={18} aria-hidden="true" />
       <input ref={field} type="search" aria-label={title} placeholder={title}
-        value={query} onChange={event => setQuery(event.target.value)}
+        autoComplete="off" value={query} onChange={event => {
+          setQuery(event.target.value);
+          setLimit(12);
+        }}
         onKeyDown={event => {
           if (event.nativeEvent.isComposing || empty) return;
           if (event.key === "ArrowDown") {
@@ -405,8 +463,7 @@ function WorkspaceSearch({ events, upcoming, onClose, onSelect, menu, onNavigate
           }
           if (event.key === "Enter") {
             event.preventDefault();
-            if (!needle && matches.length) onSelect(matches[0].key);
-            else if (needle) list.current?.querySelector("button")?.click();
+            list.current?.querySelector("button")?.click();
           }
         }} />
     </div>
@@ -421,7 +478,7 @@ function WorkspaceSearch({ events, upcoming, onClose, onSelect, menu, onNavigate
         else buttons[index + (event.key === "ArrowDown" ? 1 : -1)]?.focus();
       }}>
       {!!destinations.length&&<div className="calix-jumps">
-        {destinations.map(({id,title,icon:Icon,target})=><button type="button" key={target??id} onClick={()=>onNavigate(id,target)}>
+        {destinations.map(({id,title,icon:Icon,target})=><button type="button" key={id + ":" + (target ?? "")} onClick={()=>onNavigate(id,target)}>
           <Icon size={16} aria-hidden="true"/>{title}</button>)}
       </div>}
       {settings.length > 0 && !settingsOnly && <h3>{t("설정")}</h3>}
@@ -434,11 +491,15 @@ function WorkspaceSearch({ events, upcoming, onClose, onSelect, menu, onNavigate
         <ChevronRight size={15} aria-hidden="true" />
       </button>)}
       {matches.length>0 && <h3>{t(needle?"일정 검색":"남은 일정")}</h3>}
-      {matches.map(event => <button type="button" key={event.key} onClick={() => onSelect(event.key)}>
+      {matches.slice(0, limit).map(event => <button type="button" className="event-match" key={event.key} onClick={() => onSelect(event.key)}>
         <TypeBadge event={event} />
         <span><strong>{event.title}</strong><small>{event.course_name}</small></span>
         {event.due_at && <time dateTime={event.due_at}>{dueText(event.due_at)}</time>}
       </button>)}
+      {matches.length > limit && <button className="match-more" type="button" onClick={() => {
+        reveal.current = limit;
+        setLimit(current => current + 24);
+      }}>{t("더 보기")} <small>{limit} / {matches.length}</small></button>}
       {empty && <p role="status">{t(needle ? "검색 결과 없음" : "남은 일정 없음")}</p>}
     </div>
   </Modal>;
@@ -451,6 +512,25 @@ async function readWorkspaceSnapshot(): Promise<Snapshot> {
     events: snapshot.events.map(normalizeEventTiming),
     hiddenEvents: snapshot.hiddenEvents?.map(normalizeEventTiming),
   };
+}
+
+function useDeadlineRefresh(events: EventItem[], countdown: boolean) {
+  // Re-arm if a long deadline outlives the maximum browser timeout.
+  const [revision, redraw] = useState(0);
+  const next = nextDeadlineChange(events, Date.now(), countdown);
+  useEffect(() => {
+    const update = () => { if (!document.hidden) redraw(n => n + 1); };
+    const timer = Number.isFinite(next)
+      ? window.setTimeout(update, Math.min(2_147_483_647, Math.max(0, next - Date.now()) + 16))
+      : undefined;
+    window.addEventListener("focus", update);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", update);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [next, revision]);
 }
 
 export function App() {
@@ -474,7 +554,7 @@ export function App() {
   const privacyLocked = useRef(false);
   const lockScreenShown = useRef(false);
   const navigationRequest = useRef(0);
-  const medicineOpen = useRef<(day: string) => void>(() => {});
+  const reminderOpen = useRef<(key: string) => void>(() => {});
   const [plannerVisit, setPlannerVisit] = useState<{day: string; id: number}>();
   const refreshRequest = useRef(0);
   const lockRequest = useRef(false);
@@ -485,7 +565,7 @@ export function App() {
     [shortcuts, setShortcuts] = useState(false),
     [selected, setSelected] = useState<string | null>(null),
     [addDate, setAddDate] = useState<{ end: string; start?: string } | null>(null),
-    [toast, setToast] = useState<{message: string; error: boolean; qa?: boolean} | null>(null),
+    [toast, setToast] = useState<{message: string; error: boolean; qa?: boolean; hiddenKey?: string} | null>(null),
     [searchOpen, setSearchOpen] = useState<boolean | "settings">(false),
     [settingsJump, setSettingsJump] = useState<SettingJump>(),
     [busy, setBusy] = useState(false),
@@ -573,14 +653,14 @@ export function App() {
   useEffect(() => {
     if (!errorSound.current.enabled || reminders?.volume === 0) stopErrorCue();
   }, [reminders?.enabled, reminders?.sound, reminders?.volume]);
-  const notify = useCallback((message: string, error = false, qa = false) => {
-    setToast({message: t(message), error, qa});
+  const notify = useCallback((message: string, error = false, qa = false, hiddenKey?: string) => {
+    setToast({message: t(message), error, qa, hiddenKey});
     if (error) {
       soundError();
       window.dispatchEvent(new CustomEvent("calix:ui-error", { detail: message }));
     }
     if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(null), 4500);
+    toastTimer.current = setTimeout(() => setToast(null), hiddenKey ? 8000 : 4500);
   }, [soundError]);
   const consoleOpenError = useCallback(() => notify("Calix Console을 열지 못했습니다.", true), [notify]);
   const finishEditing = async () => {
@@ -847,21 +927,7 @@ export function App() {
     let active = true;
     let stop: (() => void) | undefined;
     void listen<{ key: string }>("reminder:open", (event) => {
-      if (active && !privacyLocked.current) {
-        setSearchOpen(false);
-        const medicine = /^calix:medicine:(\d{4}-\d{2}-\d{2}):[a-f0-9]{32}:\d\d:\d\d$/.exec(event.payload.key);
-        if (medicine) medicineOpen.current(medicine[1]);
-        else if (event.payload.key) setSelected(event.payload.key);
-        else
-          void finishEditing()
-            .then(() => {
-              if (!active) return;
-              setSelected(null);
-              setAddDate(null);
-              setPage("calendar");
-            })
-            .catch((error) => notify(error.message, true));
-      }
+      if (active) reminderOpen.current(event.payload.key);
     }).then((clean) => {
       if (active) stop = clean;
       else clean();
@@ -876,21 +942,24 @@ export function App() {
   const [openedPractice, setOpenedPractice] = useState(false);
   const [plannerTab,setPlannerTab]=useState<PlannerTab>("agenda");
   const navigate = async (next: Page, target: RoomTarget | "history" | PlannerTab | StudyEntry = "room", setting?: SettingJump, logDay?: string) => {
-    if (lockRequest.current) return;
+    if (lockRequest.current || privacyLocked.current || exitLock.current) return;
+    if (page === next && next === "diary") return;
     const request = ++navigationRequest.current;
+    const cancelled = () => request !== navigationRequest.current || lockRequest.current || privacyLocked.current || exitLock.current;
     try {
       await finishEditing();
-      if (request !== navigationRequest.current) return;
+      if (cancelled()) return;
       if ((page === "grades" || page === "timetable") && page !== next &&
           data?.security?.policy[page] && data.security.unlocked.includes(page)) {
         if (page === "grades") invalidateMenuReads("grades.read");
         await rpc("security.lock", { scope: page });
         await refresh();
       }
-      setSelected(null);
-      setAddDate(null);
-      if (request === navigationRequest.current) {
-        setPlannerVisit(logDay ? {day: logDay, id: request} : undefined);
+      if (!cancelled()) {
+        setSelected(null);
+        setAddDate(null);
+        if (logDay) setPlannerVisit({day: logDay, id: request});
+        else if (next !== "planner" || page !== "planner") setPlannerVisit(undefined);
         if (next === "planner" && typeof target === "string") {
           const tab = plannerTabs.find(id => id === target);
           if (tab) setPlannerTab(tab);
@@ -917,12 +986,19 @@ export function App() {
   };
 
   useEffect(() => {
-    medicineOpen.current = day => {
+    reminderOpen.current = key => {
+      if (privacyLocked.current || lockRequest.current || exitLock.current) return;
+      const medicine = /^calix:medicine:(\d{4}-\d{2}-\d{2}):[a-f0-9]{32}:\d\d:\d\d$/.exec(key);
       if (document.querySelector("dialog[open]")) {
-        notify("이 창을 닫은 뒤 생활 기록을 여세요.");
+        if (medicine) notify("이 창을 닫은 뒤 생활 기록을 여세요.");
         return;
       }
-      void navigate("planner", "daily", undefined, day);
+      setSearchOpen(false);
+      if (medicine) void navigate("planner", "daily", undefined, medicine[1]);
+      else if (key && data?.events.some(event => event.key === key)) {
+        ++navigationRequest.current;
+        setSelected(key);
+      } else void navigate("calendar");
     };
   });
 
@@ -957,6 +1033,16 @@ export function App() {
     const handler = (event: KeyboardEvent) => {
       if (!data || data.security?.locked || event.repeat || event.isComposing || document.querySelector('dialog[open]')) return;
       const key = event.key.toLowerCase();
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && key === "f") {
+        const fields = main.current?.querySelectorAll<HTMLInputElement>('input[type="search"], input[data-list-search]');
+        const field = Array.from(fields ?? []).find(input => !input.disabled && !input.closest("[inert]") && input.getClientRects().length);
+        if (field) {
+          event.preventDefault();
+          field.focus();
+          field.select();
+        }
+        return;
+      }
       if ((event.ctrlKey || event.metaKey) && key === "k") {
         event.preventDefault();
         setSearchOpen(true);
@@ -987,6 +1073,7 @@ export function App() {
         : [],
     [data],
   );
+  useDeadlineRefresh(sorted, !!selected || ["home", "deadlines", "assignments", "videos", "courses"].includes(page));
   const today = useKoreanDay(),
     pending = remaining(sorted),
     todayEvents = pending.filter(
@@ -1005,6 +1092,11 @@ export function App() {
     setSearchOpen(false);
     setSelected(key);
   }, []);
+  const hideEvent = useCallback((key: string) => {
+    void mutate("event.hide", { key, hidden: true })
+      .then(() => notify("일정을 숨겼습니다.", false, false, key))
+      .catch(() => {});
+  }, [mutate, notify]);
   const context = useMemo(
     () =>
       data
@@ -1015,6 +1107,7 @@ export function App() {
             notify,
             soundError,
             openEvent,
+            hideEvent,
             leave,
             draft,
             autosaves,
@@ -1040,7 +1133,7 @@ export function App() {
             },
           }
         : null,
-    [data, appVersion, refresh, mutate, notify, openEvent, soundError, autosaves],
+    [data, appVersion, refresh, mutate, notify, openEvent, hideEvent, soundError, autosaves],
   );
   const locked = data?.security?.locked === true;
   const exitAction = !locked && restart ? "restart" : !locked && install ? "install" : "quit";
@@ -1280,7 +1373,7 @@ export function App() {
                     <MainSemesterControl />
                     <HomeProfilePhoto />
                   </PageHeading>
-                  <HomeBoard key={data.plannerContext} today={today} open={tab => void navigate("planner", tab)} study={block => void navigate("study", block ? { block } : "room")}>
+                  <HomeBoard key={data.plannerContext} today={today} open={(tab, day) => void navigate("planner", tab, undefined, day)} study={block => void navigate("study", block ? { block } : "room")}>
                     <section className="glass home-summary" aria-label={t("남은 일정")}>
                     {([
                       ["오늘 할 일", todayEvents.length, CalendarDays, "calendar"],
@@ -1435,7 +1528,7 @@ export function App() {
         {id:"my-page",title:profileName,alias:t("마이페이지"),icon:UserRound},
       ]} onNavigate={(next, target, setting) => { setSearchOpen(false); void navigate(next, target, setting); }} events={sorted} upcoming={pending} onClose={() => setSearchOpen(false)} onSelect={openEvent} />}
       {shortcuts && <Modal title={t("단축키")} onClose={() => setShortcuts(false)}>
-        <dl className="shortcut-list">{[["Alt + N", "일정 추가"], ["Alt + R", "동기화 / 중단"], ["Alt + L", "화면 잠금"], ["Alt + 1~6", "홈 / 달력 / 과제 / 영상 / 시간표 / 학점"], ["Ctrl + K", "메뉴, 설정, 일정 검색"], ["?", "단축키 안내"]].map(([key, label]) => <div key={key}><dt><kbd>{key}</kbd></dt><dd>{t(label)}</dd></div>)}</dl>
+        <dl className="shortcut-list">{[["Alt + N", "일정 추가"], ["Alt + R", "동기화 / 중단"], ["Alt + L", "화면 잠금"], ["Alt + 1~6", "홈 / 달력 / 과제 / 영상 / 시간표 / 학점"], ["Ctrl + K", "메뉴, 설정, 일정 검색"], ["Ctrl + F", "목록 검색"], ["Ctrl + S", "저장"], ["?", "단축키 안내"]].map(([key, label]) => <div key={key}><dt><kbd>{key}</kbd></dt><dd>{t(label)}</dd></div>)}</dl>
       </Modal>}
       <SyncNotice
         sound={Boolean(
@@ -1456,6 +1549,11 @@ export function App() {
             {toast.error ? <X size={17} /> : <Check size={17} />}
             {toast.message}
           </>}
+          {toast.hiddenKey && data?.hiddenEvents?.some(event => event.key === toast.hiddenKey) &&
+            <button className="undo-hide" type="button" onClick={() => {
+              setToast(null);
+              void mutate("event.hide", { key: toast.hiddenKey, hidden: false }).catch(() => {});
+            }}><Undo2 size={15} aria-hidden="true" />{t("실행 취소")}</button>}
           <button aria-label={t("알림 닫기")} onClick={() => setToast(null)}>
             <X size={15} />
           </button>
@@ -1535,16 +1633,23 @@ function EventListPage({
 }) {
   useLanguage();
   const [filter, setFilter] = useState<EventFilter>("all");
+  const [query, setQuery] = useState("");
+  const find = findDated(query);
   const [view, setView] = useState<"all" | "course">("all");
   const [course, setCourse] = useState("all");
   const courses = useMemo(
     () => groupByCourse(events.filter((event) => event.kind === kind)),
     [events, kind],
   );
+  const activeCourse = courses.some(({ id }) => String(id) === course) ? course : "all";
+  useEffect(() => {
+    if (course !== activeCourse) setCourse(activeCourse);
+  }, [course, activeCourse]);
   const rows = events.filter(
     (event) =>
       event.kind === kind &&
-      (course === "all" || String(event.course_id) === course),
+      (activeCourse === "all" || String(event.course_id) === activeCourse) &&
+      (!query.trim() || find(event.due_at ? dateKey(event.due_at) : "", event.title, event.course_name ?? "")),
   );
   const now = Date.now();
   const filtered = rows.filter((event) =>
@@ -1582,7 +1687,7 @@ function EventListPage({
           </div>
           <select
             aria-label={t("강의 선택")}
-            value={course}
+            value={activeCourse}
             onChange={(event) => setCourse(event.target.value)}
           >
             <option value="all">{t("전체 강의")}</option>
@@ -1592,6 +1697,11 @@ function EventListPage({
               </option>
             ))}
           </select>
+          <div className="event-list-search">
+            <Search size={16} aria-hidden="true" />
+            <input type="search" autoComplete="off" value={query} aria-label={t("일정, 과목 검색")}
+              placeholder={t("일정, 과목 검색")} onChange={e => setQuery(e.currentTarget.value)} />
+          </div>
         </div>
         <div className="event-status-filters" aria-label={t("일정 상태")}>
           {options.map(([value, label]) => (
@@ -1612,19 +1722,24 @@ function EventListPage({
           ))}
         </div>
       </div>
-      {view === "all" ? (
+      {!filtered.length && (query.trim() || activeCourse !== "all" || filter !== "all") ? (
+        <div className="glass empty event-no-matches">
+          <span role="status">{t("검색 결과 없음")}</span>
+          <button type="button" onClick={() => { setQuery(""); setCourse("all"); setFilter("all"); }}>{t("필터 초기화")}</button>
+        </div>
+      ) : view === "all" ? (
         <section className="glass list-panel">
-          <EventRows key={`${kind}:${course}:${filter}`} events={filtered} />
+          <EventRows key={`${kind}:${activeCourse}:${filter}:${query}`} events={filtered} />
         </section>
       ) : (
         <div className="course-event-groups">
           {groupByCourse(filtered).map((group) => (
-            <details className="glass course-event-group" key={group.id} open>
+            <details className="glass course-event-group" key={`${group.id}:${query}`} open>
               <summary>
                 <strong>{group.name}</strong>
                 <span className="count-pill">{group.events.length}{t("개")}</span>
               </summary>
-              <EventRows key={`${course}:${filter}`} events={group.events} />
+              <EventRows key={`${activeCourse}:${filter}`} events={group.events} />
             </details>
           ))}
           {!filtered.length && (
@@ -1793,7 +1908,7 @@ function CalendarPage({
   onAdd: (end: string, start?: string) => void;
 }) {
   useLanguage();
-  const { data, openEvent, mutate, notify } = useCalix(),
+  const { data, openEvent, hideEvent, mutate, notify } = useCalix(),
     [month, setMonth] = useState(dateKey().slice(0, 7)),
     [day, setDay] = useState(dateKey()),
     [kind, setKind] = useState("all");
@@ -1806,8 +1921,19 @@ function CalendarPage({
   const [menu, setMenu] = useState<CalendarMenu | null>(null);
   const [remove, setRemove] = useState<(MenuPosition & { event: EventItem }) | null>(null);
   const [showHidden, setShowHidden] = useState(false);
+  const [hiddenQuery, setHiddenQuery] = useState("");
+  const [restoreError, setRestoreError] = useState("");
+  const dayDetail = useRef<HTMLElement>(null);
   const [restoring, setRestoring] = useState<string | null>(null);
   const hiddenEvents = data.hiddenEvents ?? [];
+  const matchHidden = findDated(hiddenQuery);
+  const hiddenRows = !hiddenQuery.trim() ? hiddenEvents : hiddenEvents.filter(item =>
+    matchHidden(item.due_at ? dateKey(item.due_at) : "", item.title, item.course_name ?? ""));
+  const closeHidden = () => {
+    setShowHidden(false);
+    setHiddenQuery("");
+    setRestoreError("");
+  };
   const finishDrag = useCallback(() => {
     const current = drag.current;
     drag.current = null;
@@ -1923,7 +2049,10 @@ function CalendarPage({
 
   const viewDay = (key: string) => {
     setDay(key);
-    requestAnimationFrame(() => document.querySelector(".day-detail")?.scrollIntoView({ block: "nearest" }));
+    requestAnimationFrame(() => {
+      dayDetail.current?.scrollIntoView({ block: "start", behavior: "instant" });
+      dayDetail.current?.focus({ preventScroll: true });
+    });
   };
 
   const beginDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -2114,7 +2243,7 @@ function CalendarPage({
                     {...contextActions(e, key)}
                     data-calendar-move={e.manual ? e.key : undefined}
                     data-drag-source={preview?.event?.key === e.key || undefined}
-                    className={`calendar-event ${e.kind} ${isExcusedMovie(e) ? "excused" : e.completed ? "completed" : ""} ${!e.completed && e.kind === "assignment" && e.due_at && new Date(e.due_at).getTime() < Date.now() ? "late" : ""}`}
+                    className={`calendar-event ${e.kind} ${isExcusedMovie(e) ? "excused" : e.completed ? "completed" : ""} ${!e.completed && e.kind === "assignment" && e.due_at && new Date(e.due_at).getTime() <= Date.now() ? "late" : ""}`}
                     title={`${e.title} / ${status(e)}`}
                     onClick={(click) => {
                       click.stopPropagation();
@@ -2131,14 +2260,11 @@ function CalendarPage({
                 {((buckets.get(key)?.length ?? 0) > 3 || week.hidden[weekday] > 0) && (
                   <button
                     className="more-events"
+                    title={t("이 날짜의 일정 보기")}
+                    aria-label={t("{0} 일정", [key]) + " +" + (Math.max(0, (buckets.get(key)?.length ?? 0) - 3) + week.hidden[weekday])}
                     onClick={event => {
                       event.stopPropagation();
-                      setDay(key);
-                      requestAnimationFrame(() =>
-                        document
-                          .querySelector(".day-detail")
-                          ?.scrollIntoView({ block: "nearest" }),
-                      );
+                      viewDay(key);
                     }}
                   >+{Math.max(0, (buckets.get(key)?.length ?? 0) - 3) + week.hidden[weekday]}{t("개")}</button>
                 )}
@@ -2177,14 +2303,21 @@ function CalendarPage({
           </div>}
         </div>
       </section>
-      <section className="glass day-detail">
+      <section className="glass day-detail" ref={dayDetail} tabIndex={-1} aria-label={t("{0} 일정", [day])}>
         <div className="section-heading">
           <h2>
             {Number(day.slice(5, 7))}{t("월")}{" "}{Number(day.slice(8))}{t("일")}{" "}</h2>
-          <button className="text-button" onClick={() => onAdd(day)}>
-            <Plus size={16} />{t("일정 추가")}{" "}</button>
+          <div className="toolbar">
+            <button type="button" className="text-button" onClick={() => {
+              const anchor = calendarGrid.current?.querySelector<HTMLButtonElement>(`[data-calendar-date="${day}"] [data-calendar-add]`);
+              anchor?.scrollIntoView({ block: "center", behavior: "instant" });
+              anchor?.focus({ preventScroll: true });
+            }}><CalendarDays size={16} />{t("달력으로")}</button>
+            <button className="text-button" onClick={() => onAdd(day)}>
+              <Plus size={16} />{t("일정 추가")}{" "}</button>
+          </div>
         </div>
-        <EventRows events={shownEvents} />
+        <EventRows key={`${day}:${kind}`} events={shownEvents} />
       </section>
       {menu && <CalendarContextMenu menu={menu} onClose={() => setMenu(null)} actions={(() => {
         const item = menu.event;
@@ -2195,22 +2328,35 @@ function CalendarPage({
         ];
         const actions: ContextAction[] = [
           { label: item.manual ? "수정" : "상세 일정", icon: item.manual ? <Pencil size={15} /> : <FileText size={15} />, run: () => open(item, menu.day) },
-          { label: "숨기기", icon: <EyeOff size={15} />, run: () => void mutate("event.hide", { key: item.key, hidden: true }).catch(() => {}) },
+          { label: "숨기기", icon: <EyeOff size={15} />, run: () => hideEvent(item.key) },
         ];
         if (item.manual) actions.push({ label: "삭제", icon: <Trash2 size={15} />, danger: true, run: () => setRemove({ ...menu, event: item }) });
         return actions;
       })()} />}
-      {showHidden && <Modal title={t("숨긴 일정")} onClose={() => setShowHidden(false)}>
-        <div className="hidden-schedule-list">
-          {hiddenEvents.map(item => <div className="hidden-schedule-row" key={item.key}>
+      {showHidden && <Modal title={t("숨긴 일정")} onClose={closeHidden} beforeClose={() => !restoring}>
+        <input type="search" autoComplete="off" data-initial-focus className="hidden-schedule-search"
+          aria-label={t("일정, 과목 검색")} placeholder={t("일정, 과목 검색")}
+          value={hiddenQuery} onChange={event => setHiddenQuery(event.target.value)} />
+        {restoreError && <small className="danger" role="alert">{restoreError}</small>}
+        <div className="hidden-schedule-list" key={hiddenQuery}>
+          {hiddenRows.map(item => <div className="hidden-schedule-row" key={item.key}>
             <TypeBadge event={item} />
-            <div><strong>{item.title}</strong><small>{item.course_name}</small></div>
+            <div><strong>{item.title}</strong>
+              <small>{[item.course_name, item.due_at && dueText(item.due_at)].filter(Boolean).join(" / ")}</small>
+            </div>
             <button type="button" disabled={restoring !== null} onClick={() => {
               setRestoring(item.key);
-              void mutate("event.hide", { key: item.key, hidden: false }).catch(() => {}).finally(() => setRestoring(null));
+              setRestoreError("");
+              void mutate("event.hide", { key: item.key, hidden: false }, { inlineError: true })
+                .then(() => {
+                  if (hiddenEvents.length === 1) closeHidden();
+                  else if (hiddenRows.length === 1) setHiddenQuery("");
+                })
+                .catch(error => setRestoreError((error as Error).message))
+                .finally(() => setRestoring(null));
             }}><Eye size={15} />{t("다시 표시")}</button>
           </div>)}
-          {!hiddenEvents.length && <div className="empty">{t("일정 없음")}</div>}
+          {!hiddenRows.length && <div className="empty">{t(hiddenQuery ? "검색 결과 없음" : "일정 없음")}</div>}
         </div>
       </Modal>}
       {remove && <DeleteEventDialog event={remove.event} onDeleted={() => setRemove(null)}
@@ -2279,6 +2425,10 @@ function EventDetails({
     [start, setStart] = useState(event.start_at ? dateKey(event.start_at) : ""),
     [due, setDue] = useState(localInput(event.due_at)),
     [remove, setRemove] = useState(false);
+  const [discard, setDiscard] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const invalid = !title.trim() ? t("일정 이름을 입력하세요.")
+    : event.manual && start && (!due || due.slice(0, 10) < start) ? t("시작일과 종료일을 확인하세요.") : "";
   const [marking, setMarking] = useState(false);
   const schoolCompletion = !event.manual && (event.kind === "assignment" || event.kind === "movie");
   const canMark = schoolCompletion && (event.manually_completed || (!event.completed && !isExcusedMovie(event)));
@@ -2287,6 +2437,8 @@ function EventDetails({
     saveRef = useRef<() => Promise<void>>(async () => {});
   const save = (quiet = false) => {
     if (pending.current) return pending.current;
+    if (invalid) return Promise.resolve(false);
+    setSaveError("");
     const task = (async () => {
       setSaving(true);
       try {
@@ -2297,11 +2449,12 @@ function EventDetails({
           type_id: type ? Number(type) : null,
           ...(event.manual ? { start_at: start ? `${start}T00:00:00+09:00` : null,
             due_at: due ? due + ":00+09:00" : null } : {}),
-        }, { quiet });
+        }, { quiet, inlineError: !quiet });
         setDirty(false);
         if (!quiet) notify("저장됨");
         return true;
-      } catch {
+      } catch (error) {
+        setSaveError(error instanceof Error && error.message ? error.message : t("일정을 저장하지 못했습니다."));
         return false;
       } finally {
         setSaving(false);
@@ -2314,8 +2467,7 @@ function EventDetails({
     return task;
   };
   useAutoSave(async () => {
-    if (!dirty || pending.current || remove || marking || !title.trim() ||
-        (start && (!due || due.slice(0, 10) < start))) return;
+    if (!dirty || pending.current || remove || discard || marking || invalid) return;
     await save(true);
   });
   saveRef.current = async () => {
@@ -2329,28 +2481,30 @@ function EventDetails({
       if (draft.current === guard) draft.current = null;
     };
   }, [draft]);
-  const close = () => {
-    if (!dirty) onClose();
-    else
-      void save().then((ok) => {
-        if (ok) onClose();
-      });
+  const beforeClose = () => {
+    if (pending.current || marking || remove || discard) return false;
+    if (!dirty) return true;
+    if (invalid || saveError) setDiscard(true);
+    else void save().then(ok => { if (ok) onClose(); });
+    return false;
   };
   return (
     <>
-      <Modal title={t("상세 일정")} onClose={close}>
+      <Modal title={t("상세 일정")} onClose={onClose} beforeClose={beforeClose}>
         <div className="detail-context">
           <TypeBadge event={event} />
           <span>{event.course_name || t("개인 일정")}</span>
           <span className={isExcusedMovie(event) ? "count-pill attendance-status excused" : "count-pill"}>{status(event)}</span>
         </div>
         <form
+          onChange={() => setSaveError("")}
           onSubmit={(e) => {
             e.preventDefault();
-            void save();
+            if (!marking && !invalid) void save();
           }}
         >
           <label>{t("일정 이름")}{" "}<input
+              aria-invalid={!title.trim()}
               autoFocus
               maxLength={200}
               required
@@ -2365,6 +2519,7 @@ function EventDetails({
           {event.manual ? (
               <ManualEventDates start={start} due={due} disabled={saving}
                 onChange={(nextStart, nextDue) => {
+                  setSaveError("");
                   setStart(nextStart);
                   setDue(nextDue);
                   setDirty(true);
@@ -2439,19 +2594,21 @@ function EventDetails({
             <button
               type="button"
               className="import-single"
-              disabled={added || saving}
-              onClick={() =>
+              disabled={added || saving || marking || !!invalid}
+              onClick={() => {
+                setMarking(true);
                 void (async () => {
                   if (dirty && !(await save())) return;
                   await mutate("checklist.import", { keys: [event.key] });
                   notify("체크리스트에 추가됨");
-                })().catch(() => {})
-              }
+                })().catch(() => {}).finally(() => setMarking(false));
+              }}
             >
               {added ? <Check size={17} /> : <Plus size={17} />}{" "}
               {added ? t("체크리스트에 추가됨") : t("체크리스트에 추가")}
             </button>
           )}
+          {(invalid || saveError) && <small className="danger" role="alert">{invalid || saveError}</small>}
           <div className="dialog-actions">
             {event.url && (
               <button
@@ -2468,23 +2625,26 @@ function EventDetails({
               <button
                 type="button"
                 className="danger"
+                disabled={saving || marking}
                 onClick={() => setRemove(true)}
               >{t("삭제")}{" "}</button>
             )}
             {event.manual && (
               <button
                 type="button"
-                onClick={() =>
+                disabled={saving || marking}
+                onClick={() => {
+                  setMarking(true);
                   void mutate("event.complete", {
                     key: event.key,
                     completed: !event.completed,
-                  }).catch(() => {})
-                }
+                  }).catch(() => {}).finally(() => setMarking(false));
+                }}
               >
                 {event.completed ? t("완료 취소") : t("완료")}
               </button>
             )}
-            {canMark && <button type="button" disabled={marking} onClick={() => {
+            {canMark && <button type="button" disabled={saving || marking} onClick={() => {
               setMarking(true);
               void mutate("event.markLocal", { key: event.key, completed: !event.manually_completed })
                 .catch(() => {}).finally(() => setMarking(false));
@@ -2493,13 +2653,14 @@ function EventDetails({
               {t(event.manually_completed ? "수동 표시 해제" : event.kind === "movie" ? "시청 완료로 표시" : "제출 완료로 표시")}
             </button>}
             <span />
-            {dirty && <small>{t("수정 중")}</small>}
-            <button type="submit" className="primary" disabled={saving}>
+            {dirty && !invalid && !saveError && <small>{t("수정 중")}</small>}
+            <button type="submit" className="primary" disabled={saving || marking || !!invalid}>
               {saving ? t("저장 중") : t("저장")}
             </button>
           </div>
         </form>
       </Modal>
+      {discard && <DiscardDialog resume={() => setDiscard(false)} discard={onClose} />}
       {remove && (
         <DeleteEventDialog event={{ key: event.key, title }} onClose={() => setRemove(false)} onDeleted={onClose} />
       )}
@@ -2518,17 +2679,29 @@ function AddEvent({
   useLanguage();
   const { data, mutate, draft } = useCalix();
   const [saving, setSaving] = useState(false);
+  const [addError, setAddError] = useState("");
   const [start, setStart] = useState(initialStart ?? "");
   const [due, setDue] = useState(`${initialDate}T23:59`);
   const formRef = useRef<HTMLFormElement>(null),
     pending = useRef<Promise<unknown> | null>(null),
     saveRef = useRef<() => Promise<void>>(async () => {});
+  const exit = useDraftExit(onClose, () => {
+    if (!formRef.current) return false;
+    const form = new FormData(formRef.current);
+    return Boolean(String(form.get("title") || "").trim() || String(form.get("note") || "").trim()
+      || Number(form.get("course")) || String(form.get("type") ?? "") !== String(data.types[0]?.id ?? "")
+      || start !== (initialStart ?? "") || due !== `${initialDate}T23:59`);
+  }, saving);
   const save = () => {
     if (pending.current) return pending.current;
     const element = formRef.current;
     if (!element || !element.reportValidity())
       return Promise.reject(new Error("일정 이름을 입력하세요."));
     const form = new FormData(element);
+    const invalid = !String(form.get("title") || "").trim() ? t("일정 이름을 입력하세요.")
+      : start && (!due || due.slice(0, 10) < start) ? t("시작일과 종료일을 확인하세요.") : "";
+    setAddError(invalid);
+    if (invalid) return Promise.reject(new Error(invalid));
     setSaving(true);
     const task = mutate("event.add", {
       title: form.get("title"),
@@ -2537,8 +2710,12 @@ function AddEvent({
       start_at: start ? `${start}T00:00:00+09:00` : null,
       due_at: due ? `${due}:00+09:00` : null,
       note: form.get("note"),
-    })
+    }, { inlineError: true })
       .then(onClose)
+      .catch(error => {
+        setAddError(error instanceof Error && error.message ? error.message : t("일정을 저장하지 못했습니다."));
+        throw error;
+      })
       .finally(() => {
         pending.current = null;
         setSaving(false);
@@ -2568,9 +2745,10 @@ function AddEvent({
     };
   }, [draft]);
   return (
-    <Modal title={t("일정 추가")} onClose={onClose}>
+    <Modal title={t("일정 추가")} onClose={onClose} beforeClose={exit.beforeClose}>
       <form
         ref={formRef}
+        onChange={() => setAddError("")}
         onSubmit={(e) => {
           e.preventDefault();
           void save().catch(() => {});
@@ -2578,6 +2756,7 @@ function AddEvent({
       >
         <label>{t("일정 이름")}{" "}<input
             name="title"
+            disabled={saving}
             autoFocus
             required
             maxLength={200}
@@ -2585,7 +2764,7 @@ function AddEvent({
           />
         </label>
         <div className="form-grid">
-          <label>{t("유형")}{" "}<select name="type">
+          <label>{t("유형")}{" "}<select name="type" disabled={saving}>
               {data.types.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.name}
@@ -2593,7 +2772,7 @@ function AddEvent({
               ))}
             </select>
           </label>
-          <label>{t("과목")}{" "}<select name="course">
+          <label>{t("과목")}{" "}<select name="course" disabled={saving}>
               <option value="0">{t("개인 일정")}</option>
               {data.courses.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -2604,15 +2783,17 @@ function AddEvent({
           </label>
         </div>
         <ManualEventDates start={start} due={due} disabled={saving}
-          onChange={(nextStart, nextDue) => { setStart(nextStart); setDue(nextDue); }} />
-        <label>{t("메모")}{" "}<textarea name="note" rows={4} maxLength={20000} />
+          onChange={(nextStart, nextDue) => { setAddError(""); setStart(nextStart); setDue(nextDue); }} />
+        <label>{t("메모")}{" "}<textarea name="note" disabled={saving} rows={4} maxLength={20000} />
         </label>
+        {addError && <small className="danger" role="alert">{addError}</small>}
         <div className="dialog-actions">
           <span />
-          <button type="button" onClick={onClose}>{t("취소")}{" "}</button>
+          <button type="button" onClick={exit.cancel} disabled={saving}>{t("취소")}{" "}</button>
           <button className="primary" disabled={saving}>{t("추가")}{" "}</button>
         </div>
       </form>
+      {exit.confirmation}
     </Modal>
   );
 }

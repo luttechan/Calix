@@ -1,8 +1,10 @@
 import { languageOptions, t, useLanguage, type Language } from "./i18n";
 import { PageHeading } from "./PageHeading";
+import { PagePicker, usePagedList } from "./PagePicker";
+import { quickFind } from "./quickFind";
 import { ColorField } from "./ColorField";
 import { dateEras, type DateEra } from "./dateEra";
-import { useLayoutEffect, useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { appLinks, categories, type SettingJump } from "./settingsFind";
 import {
   Plus,
@@ -16,7 +18,7 @@ import {
   ArrowUpRight,
   Languages,
 } from "lucide-react";
-import { Modal, TypeBadge, useCalix } from "./App";
+import { Modal, TypeBadge, useCalix, useDraftExit } from "./App";
 import { OrchardContentSettings } from "./OrchardContent";
 import { rpc } from "./bridge";
 import { InlineCell } from "./InlineCell";
@@ -43,6 +45,9 @@ export function ChecklistPage() {
   useLanguage();
   const { data, mutate, notify } = useCalix();
   const columns = useChecklistWidths();
+  const [reveal, setReveal] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const newRow = useRef<HTMLTableRowElement>(null);
   const [listPage, setListPage] = useState(0),
     [section, setSection] = useState(1),
     [search, setSearch] = useState(""),
@@ -56,6 +61,17 @@ export function ChecklistPage() {
       key: "due_at",
       descending: false,
     });
+  const selectSection = (id: number) => {
+    setSection(id);
+    setListPage(0);
+    setReveal(null);
+  };
+  useLayoutEffect(() => {
+    if (data.sections.length && !data.sections.some(s => s.id === section)) {
+      selectSection(data.sections[0].id);
+    }
+  }, [data.sections, section]);
+  const find = useMemo(() => quickFind(search), [search]);
   const rows = useMemo(
     () =>
       data.tasks
@@ -63,10 +79,7 @@ export function ChecklistPage() {
           (t) =>
             t.section_id === section &&
             (!pending || t.status_kind === "open") &&
-            [t.title, t.category, t.role, t.professor, t.note]
-              .join(" ")
-              .toLocaleLowerCase()
-              .includes(search.toLocaleLowerCase()),
+            find(t.title, t.category ?? "", t.role ?? "", t.professor ?? "", t.note ?? ""),
         )
         .sort((a, b) => {
           const x = a[sort.key] ?? "",
@@ -76,11 +89,37 @@ export function ChecklistPage() {
             (sort.descending ? -1 : 1)
           );
         }),
-    [data.tasks, section, search, pending, sort],
+    [data.tasks, section, find, pending, sort],
   );
   const pageCount = Math.max(1, Math.ceil(rows.length / 25)),
     currentPage = Math.min(listPage, pageCount - 1),
     visibleRows = rows.slice(currentPage * 25, currentPage * 25 + 25);
+  const pager = usePagedList(currentPage, setListPage);
+  // A new task can land on any page when the table is sorted.
+  useLayoutEffect(() => {
+    if (!reveal) {
+      if (listPage !== currentPage) setListPage(currentPage);
+      return;
+    }
+    const index = rows.findIndex(row => row.id === reveal);
+    if (index < 0) return;
+    const page = Math.floor(index / 25);
+    if (listPage !== page) {
+      setListPage(page);
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      const row = newRow.current;
+      if (row?.getClientRects().length && !document.querySelector("dialog[open]")) {
+        const field = row.querySelector<HTMLButtonElement>(".task-title .cell-value");
+        field?.scrollIntoView({ block: "center", inline: "nearest" });
+        field?.click();
+        row.querySelector<HTMLInputElement>(".task-title input:not([type=checkbox])")?.select();
+      }
+      setReveal(null);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [rows, reveal, currentPage, listPage]);
   const suggestions = useMemo(() => {
     const unique = (values: string[]) => [...new Set(values.filter(Boolean))];
     return {
@@ -100,11 +139,17 @@ export function ChecklistPage() {
       <PageHeading title={t("체크리스트")}>
         <button
           className="primary"
-          onClick={() =>
-            void mutate("checklist.add", { section_id: section }).catch(
-              () => {},
-            )
-          }
+          disabled={adding}
+          onClick={async () => {
+            if (adding) return;
+            setAdding(true);
+            try {
+              const id = await mutate("checklist.add", { section_id: section });
+              setSearch("");
+              setReveal(String(id));
+            } catch { /* mutate reports the failure */ }
+            finally { setAdding(false); }
+          }}
         >
           <Plus size={17} />{t("할 일 추가")}{" "}</button>
       </PageHeading>
@@ -114,7 +159,7 @@ export function ChecklistPage() {
             <button
               className={s.id === section ? "selected" : ""}
               key={s.id}
-              onClick={() => setSection(s.id)}
+              onClick={() => selectSection(s.id)}
             >
               {s.id === 1 && s.name === "수업" ? t("수업") : s.name}
               <small>
@@ -145,20 +190,21 @@ export function ChecklistPage() {
       <section className="glass checklist-panel">
         <div className="checklist-tools">
           <input
+            type="search" autoComplete="off"
             aria-label={t("할 일 검색")}
             placeholder={t("할 일 검색")}
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => { setSearch(e.target.value); setListPage(0); setReveal(null); }}
           />
           <label className="checkbox-label">
             <input
               type="checkbox"
               checked={pending}
-              onChange={(e) => setPending(e.target.checked)}
+              onChange={(e) => { setPending(e.target.checked); setListPage(0); }}
             />{t("미완료만")}{" "}</label>
           <span className="muted"><ChangedNumber value={rows.length} />{t("개")}</span>
         </div>
-        <div className="table-scroll">
+        <div className="table-scroll" ref={pager.list} tabIndex={-1}>
           <table className="checklist-table" data-resized={Boolean(columns.widths)} style={columns.tableWidth ? {width: columns.tableWidth, minWidth: columns.tableWidth} : undefined}>
             {columns.widths && <colgroup>{columns.widths.map((width, index) => <col key={index} style={{width}} />)}<col style={{width:columns.actionWidth}} /></colgroup>}
             <thead>
@@ -174,13 +220,14 @@ export function ChecklistPage() {
                 ].map(([key, title], index) => (
                   <th key={key} aria-sort={sort.key === key ? (sort.descending ? "descending" : "ascending") : "none"}>
                     <button
-                      onClick={() =>
+                      onClick={() => {
+                        setListPage(0);
                         setSort({
                           key: key as keyof Task,
                           descending:
                             sort.key === key ? !sort.descending : false,
-                        })
-                      }
+                        });
+                      }}
                     >
                       {t(title)}
                       {sort.key === key ? (
@@ -195,7 +242,7 @@ export function ChecklistPage() {
             </thead>
             <tbody>
               {visibleRows.map((task) => (
-                <tr key={task.id}>
+                <tr key={task.id} ref={reveal === task.id ? newRow : undefined}>
                   <td>
                     <div className="task-title">
                       <input
@@ -277,17 +324,7 @@ export function ChecklistPage() {
         </div>
         {pageCount > 1 && (
           <div className="pagination">
-            <span>
-              {currentPage + 1} / {pageCount}
-            </span>
-            <button
-              disabled={!currentPage}
-              onClick={() => setListPage(currentPage - 1)}
-            >{t("이전")}{" "}</button>
-            <button
-              disabled={currentPage >= pageCount - 1}
-              onClick={() => setListPage(currentPage + 1)}
-            >{t("다음")}{" "}</button>
+            <PagePicker page={currentPage + 1} pages={pageCount} label={t("체크리스트")} onChange={pager.go} />
           </div>
         )}
       </section>
@@ -320,7 +357,7 @@ export function ChecklistPage() {
               const name = new FormData(e.currentTarget).get("name");
               void mutate("section.save", { name })
                 .then((id) => {
-                  setSection(Number(id));
+                  selectSection(Number(id));
                   setSectionEdit(false);
                 })
                 .catch(() => {});
@@ -405,16 +442,38 @@ function BatchImport({ onClose }: { onClose: () => void }) {
     [kind, setKind] = useState("all"),
     [keys, setKeys] = useState(new Set<string>()),
     [saving, setSaving] = useState(false);
+  const [selectedOnly, setSelectedOnly] = useState(false);
+  const [error, setError] = useState("");
   const imported = new Set(data.tasks.map((t) => t.source_key));
-  const rows = data.events.filter(
-    (e) =>
-      !e.manual &&
-      !imported.has(e.key) &&
-      (kind === "all" || e.kind === kind) &&
-      (e.title + " " + e.course_name).includes(query),
+  const available = data.events.filter(e => !e.manual && !imported.has(e.key));
+  const selected = available.filter(e => keys.has(e.key));
+  const reviewing = selectedOnly && selected.length > 0;
+  const find = quickFind(query);
+  const rows = reviewing ? selected : available.filter(e =>
+    (kind === "all" || e.kind === kind) && find(e.title, e.course_name ?? ""),
   );
+  const checked = rows.filter(e => keys.has(e.key)).length;
+  const filtered = kind !== "all" || query.trim() !== "";
+  const allChecked = rows.length > 0 && checked === rows.length;
+  const toggleResults = () => {
+    const next = new Set(keys);
+    for (const row of rows) {
+      if (allChecked) next.delete(row.key);
+      else next.add(row.key);
+    }
+    setKeys(next);
+  };
+  const exit = useDraftExit(onClose, () => selected.length > 0, saving, "selection");
   const pageCount = Math.max(1, Math.ceil(rows.length / 50)),
     currentPage = Math.min(page, pageCount - 1);
+  const pager = usePagedList(currentPage, setPage);
+  useLayoutEffect(() => {
+    if (pager.list.current) pager.list.current.scrollTop = 0;
+  }, [query, kind, reviewing, pager.list]);
+  useLayoutEffect(() => {
+    if (page !== currentPage) setPage(currentPage);
+    if (!selected.length) setSelectedOnly(false);
+  }, [page, currentPage, selected.length]);
   const toggle = (key: string) =>
     setKeys((previous) => {
       const next = new Set(previous);
@@ -423,25 +482,26 @@ function BatchImport({ onClose }: { onClose: () => void }) {
       return next;
     });
   return (
-    <Modal title={t("일괄 가져오기")} onClose={onClose} wide>
-      <div className="import-toolbar">
+    <Modal title={t("일괄 가져오기")} onClose={onClose} beforeClose={exit.beforeClose} className="checklist-import" wide>
+      <div className="import-toolbar" inert={saving}>
         <input
+          type="search" data-initial-focus autoComplete="off" disabled={reviewing}
           aria-label={t("가져올 일정 검색")}
           placeholder={t("일정 또는 과목 검색")}
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => { setQuery(e.target.value); setPage(0); }}
         />
         <select
-          aria-label={t("가져올 유형")}
+          disabled={reviewing} aria-label={t("가져올 유형")}
           value={kind}
-          onChange={(e) => setKind(e.target.value)}
+          onChange={(e) => { setKind(e.target.value); setPage(0); }}
         >
           <option value="all">{t("모든 유형")}</option>
           <option value="assignment">{t("과제")}</option>
           <option value="movie">{t("영상")}</option>
         </select>
       </div>
-      <div className="import-list">
+      <div className="import-list" ref={pager.list} tabIndex={-1} inert={saving}>
         {rows.slice(currentPage * 50, currentPage * 50 + 50).map((e) => (
           <label key={e.key} className="import-row">
             <input
@@ -457,56 +517,46 @@ function BatchImport({ onClose }: { onClose: () => void }) {
             <small>{dueText(e.due_at)}</small>
           </label>
         ))}
-        {!rows.length && <div className="empty">{t("가져올 일정 없음")}</div>}
+        {!rows.length && <div className="empty">{t(available.length ? "검색 결과 없음" : "가져올 일정 없음")}</div>}
       </div>
-      {pageCount > 1 && (
-        <div className="pagination">
-          <span>
-            {currentPage + 1} / {pageCount}
-          </span>
-          <button
-            disabled={!currentPage}
-            onClick={() => setPage(currentPage - 1)}
-          >{t("이전")}{" "}</button>
-          <button
-            disabled={currentPage >= pageCount - 1}
-            onClick={() => setPage(currentPage + 1)}
-          >{t("다음")}{" "}</button>
-        </div>
-      )}
+      <div className="selection-tools" inert={saving}>
+        <button type="button" aria-pressed={reviewing} disabled={!selected.length}
+          onClick={() => { setSelectedOnly(!reviewing); setPage(0); }}>
+          <Check size={15} aria-hidden="true" />{t("선택한 일정만")} <span>{selected.length}</span>
+        </button>
+        {!reviewing && <span aria-live="polite">{filtered
+          ? t("검색 결과 {0}개 중 {1}개 선택", [String(rows.length), String(checked)])
+          : t("전체 {0}개", [String(rows.length)])}</span>}
+        {pageCount > 1 && <PagePicker page={currentPage + 1} pages={pageCount} label={t("일괄 가져오기")} onChange={pager.go} />}
+      </div>
+      {error && <small className="danger" role="alert">{error}</small>}
       <div className="dialog-actions">
-        <button
-          onClick={() => setKeys(new Set([...keys, ...rows.map((e) => e.key)]))}
-        >{t("전체 선택")}{" "}</button>
-        <button
-          onClick={() =>
-            setKeys(
-              (previous) =>
-                new Set(
-                  [...previous].filter(
-                    (key) => !rows.some((e) => e.key === key),
-                  ),
-                ),
-            )
-          }
-        >{t("선택 해제")}{" "}</button>
+        {!reviewing && <button type="button" disabled={saving || !rows.length} onClick={toggleResults}>
+          {allChecked
+            ? t(filtered ? "검색 결과 선택 해제" : "선택 해제")
+            : t(filtered ? "검색 결과 선택" : "전체 선택")}
+        </button>}
+        {selected.length > 0 && (reviewing || !allChecked || selected.length > checked) && <button type="button" disabled={saving}
+          onClick={() => { setKeys(new Set()); setPage(0); }}>{t("전체 해제")}</button>}
         <span />
-        <small>{keys.size}{t("개 선택")}</small>
+        <small>{selected.length}{t("개 선택")}</small>
         <button
           className="primary"
-          disabled={!keys.size || saving}
+          disabled={!selected.length || saving}
           onClick={() => {
             setSaving(true);
-            void mutate("checklist.import", { keys: [...keys] })
-              .then((count) => {
-                notify(`${count}개 추가됨`);
+            setError("");
+            void mutate("checklist.import", { keys: selected.map(e => e.key) }, { inlineError: true })
+              .then(count => {
+                notify(t("{0}개 추가됨", [String(count)]));
                 onClose();
               })
-              .catch(() => {})
+              .catch(error => setError((error as Error).message))
               .finally(() => setSaving(false));
           }}
         >{t("가져오기")}{" "}</button>
       </div>
+      {exit.confirmation}
     </Modal>
   );
 }

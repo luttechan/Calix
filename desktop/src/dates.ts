@@ -117,6 +117,28 @@ export function status(event: EventItem, now = Date.now()): string {
   if (diff < 86400000) return t("{0}시간 남음", [Math.ceil(diff / 3600000)]);
   return t("{0}일 남음", [Math.max(1, Math.floor(diff / 86400000))]);
 }
+// Schedule the next visible change, even when the user leaves a list open.
+// Under a day status() rounds up, while whole days round down.
+export function nextDeadlineChange(events: readonly EventItem[], now: number, countdown: boolean) {
+  let next = Infinity;
+  for (const event of events) {
+    if (event.completed || !event.due_at) continue;
+    const due = Date.parse(event.due_at);
+    const left = due - now;
+    if (!(left > 0)) continue;
+    next = Math.min(next, due);
+    if (!countdown) continue;
+    if (left >= 86_400_000) {
+      next = Math.min(next, now + left % 86_400_000 + 1);
+    } else {
+      const unit = left >= 3_600_000 ? 3_600_000 : 60_000;
+      next = Math.min(next, now + (left % unit || unit));
+      if (unit === 3_600_000) next = Math.min(next, due - unit + 1);
+    }
+  }
+  return next;
+}
+
 export function remaining(events: EventItem[], now = Date.now()) {
   return events.filter(
     (e) => !e.completed && (!validTimestamp(e.due_at) || Date.parse(e.due_at) > now),

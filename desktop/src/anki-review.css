@@ -43,8 +43,11 @@
 .anki-table-scroll thead th{position:sticky;z-index:1;top:0;background:color-mix(in srgb,var(--surface) 94%,var(--ink));color:var(--muted);font-size:13px;font-weight:590;}
 .anki-table-scroll :is(td,th):first-child {text-align:left;}
 .anki-table-scroll th[scope=row]{width:42%;padding:0;min-width:150px;max-width:54cqw;}
-.anki-table-scroll th button {display:block;min-height:40px;width:100%;text-align:start;
+.anki-table-scroll th button {display:flex;align-items:center;justify-content:flex-start;gap:8px;min-height:40px;width:100%;text-align:start;
   background:none;border:none;color:var(--ink);font-size:14px;font-weight:550;padding:11px clamp(6px,1.2cqw,16px);white-space:normal;overflow-wrap:anywhere;word-break:keep-all;}
+.anki-table-scroll th button > span:first-child {min-width:0;}
+.anki-deck-reward {display:inline-flex;align-items:center;gap:4px;flex:none;margin-inline-start:auto;white-space:nowrap;
+  border-radius:7px;background:var(--plan-soft);color:var(--plan-accent);font-size:12px;font-weight:700;padding:3px 6px;}
 .anki-table-scroll tbody tr:hover {background:var(--plan-soft);}
 .anki-table-scroll tbody tr[data-selected=true] {background:var(--accent-soft);color:var(--plan-accent);}
 .anki-table-scroll tr[data-selected=true] button {color:var(--plan-accent);font-weight:710;}

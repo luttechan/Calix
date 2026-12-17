@@ -3,7 +3,8 @@ import { PageHeading } from "./PageHeading";
 import { ColorField } from "./ColorField";
 import { CredentialPrompt, PrivateDiaryMigration, SecuritySettings } from "./Security";
 import { pinLength } from "./PinKeypad";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { findDated } from "./quickFind";
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { TextStyle } from "@tiptap/extension-text-style";
@@ -19,6 +20,7 @@ import {
   Trash2,
   Check,
   BookOpen,
+  Search,
 } from "lucide-react";
 import { Modal, useAutoSave, useCalix } from "./App";
 import { rpc } from "./bridge";
@@ -36,10 +38,36 @@ export function DiaryPage({ active = true }: { active?: boolean }) {
     [title, setTitle] = useState(""),
     [date, setDate] = useState(dateKey()),
     [dirty, setDirty] = useState(false),
-    [busy, setBusy] = useState(false),
+    [pending, setBusy] = useState(false),
+    [locking, setLocking] = useState(false),
     [error, setError] = useState(""),
     [remove, setRemove] = useState(false);
+  const busy = pending || locking;
+  const [query, setQuery] = useState("");
+  const list = useRef<HTMLDivElement>(null);
+  const paper = useRef<HTMLDivElement>(null);
+  const saveButton = useRef<HTMLButtonElement>(null);
+  const filtered = useMemo(() => {
+    if (!query.trim()) return entries;
+    const find = findDated(query);
+    return entries.filter(entry => find(entry.date, entry.title ?? ""));
+  }, [entries, query]);
+  useLayoutEffect(() => {
+    if (list.current) list.current.scrollTop = 0;
+  }, [query, secret, unlocked]);
+  useEffect(() => {
+    if (!active || (secret && !unlocked)) return;
+    const shortcut = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey ||
+          event.isComposing || event.key.toLowerCase() !== "s" || document.querySelector("dialog[open]")) return;
+      event.preventDefault();
+      if (!event.repeat) saveButton.current?.click();
+    };
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, [active, secret, unlocked]);
   const loading = useRef(false),
+    closing = useRef<Promise<void> | null>(null),
     accessRevision = useRef(0),
     saveRef = useRef<() => Promise<void>>(async () => {}),
     dirtyRef = useRef(false),
@@ -62,20 +90,42 @@ export function DiaryPage({ active = true }: { active?: boolean }) {
       }
     },
   });
-  const reload = async (currentSecret = secret) =>
-    setEntries(await rpc<Summary[]>("diary.list", { secret: currentSecret }));
+  const reload = async (currentSecret = secret) => {
+    const request = accessRevision.current;
+    const list = await rpc<Summary[]>("diary.list", { secret: currentSecret });
+    if (request === accessRevision.current && secretRef.current === currentSecret) setEntries(list);
+  };
+  const loadDocument = (html: string) => {
+    if (!editor || editor.isDestroyed) return;
+    loading.current = true;
+    try {
+      editor.commands.setContent(html, { emitUpdate: false });
+      // setContent replaces the text but retains undo/redo. Reinitialize plugin
+      // state at each document boundary, including lock, delete and new entry.
+      const state = editor.state;
+      editor.view.updateState(state.reconfigure({ plugins: [] }).reconfigure({ plugins: state.plugins }));
+    } finally {
+      loading.current = false;
+    }
+  };
   const clear = () => {
+    setQuery("");
     setId(null);
+    setRemove(false);
     setTitle("");
     setDate(dateKey());
-    loading.current = true;
-    editor?.commands.clearContent(false);
-    loading.current = false;
+    loadDocument("");
     setDirty(false);
     dirtyRef.current = false;
   };
   const saveEntry = async (quiet: boolean) => {
     if (!editor || !dirtyRef.current) return;
+    // Leaving an untouched new page must not create an entry in either journal.
+    if (!id && !title.trim() && !editor.getText().trim() && !editor.getHTML().includes("<hr")) {
+      setDirty(false);
+      dirtyRef.current = false;
+      return;
+    }
     const value = {
       date,
       title: title.trim() || "제목 없음",
@@ -113,18 +163,31 @@ export function DiaryPage({ active = true }: { active?: boolean }) {
   useAutoSave(() => busy || remove ? Promise.resolve() : save(true), active && (!secret || unlocked));
   saveRef.current = save;
   secretRef.current = secret;
-  useEffect(() => {
-    if (!active) return;
-    const guard = async () => {
-      await saveRef.current();
-      if (secretRef.current) {
-        accessRevision.current++;
-        await rpc("vault.lock");
+  // Manual lock, blur and navigation can overlap. Conceal the editor first
+  // and share one save/lock operation. A failed save keeps the draft intact.
+  const lockDiary = () => {
+    if (closing.current) return closing.current;
+    if (!secretRef.current) return Promise.resolve();
+    ++accessRevision.current;
+    setLocking(true);
+    setRemove(false);
+    const task = saveRef.current()
+      .then(() => rpc("vault.lock"))
+      .then(() => {
         clear();
         setEntries([]);
         setUnlocked(false);
-      }
-    };
+      })
+      .finally(() => {
+        closing.current = null;
+        setLocking(false);
+      });
+    closing.current = task;
+    return task;
+  };
+  useEffect(() => {
+    if (!active) return;
+    const guard = () => secretRef.current ? lockDiary() : saveRef.current();
     leave.current = guard;
     return () => {
       if (leave.current === guard) leave.current = null;
@@ -138,17 +201,7 @@ export function DiaryPage({ active = true }: { active?: boolean }) {
     const lock = () => {
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
-        if (!secretRef.current) return;
-        accessRevision.current++;
-        void saveRef
-          .current()
-          .then(() => rpc("vault.lock"))
-          .then(() => {
-            clear();
-            setEntries([]);
-            setUnlocked(false);
-          })
-          .catch((e) => notify(e.message, true));
+        void lockDiary().catch((e) => notify(e.message, true));
       }, 500);
     };
     const visibility = () => {
@@ -164,10 +217,13 @@ export function DiaryPage({ active = true }: { active?: boolean }) {
   }, [editor]);
   const switchMode = async (next: boolean) => {
     if (next === secret || busy) return;
+    const request = ++accessRevision.current;
     try {
       await save();
-      accessRevision.current++;
+      if (request !== accessRevision.current) return;
+      setBusy(true);
       await rpc("vault.lock");
+      if (request !== accessRevision.current) return;
       clear();
       setSecret(next);
       secretRef.current = next;
@@ -177,6 +233,8 @@ export function DiaryPage({ active = true }: { active?: boolean }) {
       else await reload(false);
     } catch (e) {
       notify((e as Error).message, true);
+    } finally {
+      setBusy(false);
     }
   };
   const unlockDiary = async (password: string) => {
@@ -202,15 +260,18 @@ export function DiaryPage({ active = true }: { active?: boolean }) {
   };
   const open = async (key: string) => {
     if (busy) return;
+    const request = ++accessRevision.current;
     try {
       await save();
+      if (request !== accessRevision.current) return;
       setBusy(true);
       const value = await rpc<Journal>("diary.read", { secret, id: key });
-      loading.current = true;
+      // The vault may have been locked while the engine was reading.
+      if (request !== accessRevision.current) return;
       setId(key);
       setDate(value.date);
       setTitle(value.title);
-      editor?.commands.setContent(
+      loadDocument(
         DOMPurify.sanitize(
           value.html ||
             `<p>${value.body.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll("\n", "</p><p>")}</p>`,
@@ -219,13 +280,14 @@ export function DiaryPage({ active = true }: { active?: boolean }) {
             FORBID_ATTR: ["src", "srcset"],
           },
         ),
-        { emitUpdate: false },
       );
-      loading.current = false;
       setDirty(false);
       dirtyRef.current = false;
+      const main = paper.current?.closest("main");
+      if (main && paper.current && paper.current.getBoundingClientRect().top < main.getBoundingClientRect().top)
+        main.scrollTop = 0;
     } catch (e) {
-      notify((e as Error).message, true);
+      if (request === accessRevision.current) notify((e as Error).message, true);
     } finally {
       setBusy(false);
     }
@@ -236,11 +298,11 @@ export function DiaryPage({ active = true }: { active?: boolean }) {
         <div className="toolbar">
           <div className="segmented diary-mode" role="group" aria-label={t("일기장")}>
             <button type="button" className={!secret ? "selected" : ""} aria-pressed={!secret}
-              onClick={() => void switchMode(false)}>
+              disabled={busy} onClick={() => void switchMode(false)}>
               <BookOpen size={15} aria-hidden="true" /><span>{t("일반 일기")}</span>
             </button>
             <button type="button" className={secret ? "selected" : ""} aria-pressed={secret}
-              onClick={() => void switchMode(true)}>
+              disabled={busy} onClick={() => void switchMode(true)}>
               <Lock size={15} aria-hidden="true" /><span>{t("비밀 일기")}</span>
             </button>
           </div>
@@ -248,21 +310,20 @@ export function DiaryPage({ active = true }: { active?: boolean }) {
             <button
               className="primary"
               disabled={busy}
-              onClick={() =>
-                void save()
-                  .then(() => {
-                    clear();
-                    setTitle("");
-                    setDirty(true);
-                    dirtyRef.current = true;
-                  })
-                  .catch((e) => notify(e.message, true))
-              }
+              onClick={() => {
+                const request = ++accessRevision.current;
+                void save().then(() => {
+                  if (request !== accessRevision.current) return;
+                  clear();
+                  document.querySelector<HTMLInputElement>(".journal-title")?.focus();
+                }).catch((e) => notify(e.message, true));
+              }}
             >
               <Plus size={17} />{t("새 일기")}{" "}</button>
           )}
         </div>
       </PageHeading>
+      {locking && <p className="empty" role="status">{t("잠금")}</p>}
       {secret && !unlocked ? (
         <section className="glass vault-panel">
           <div className="vault-symbol">
@@ -278,44 +339,46 @@ export function DiaryPage({ active = true }: { active?: boolean }) {
               onSubmit={password => void unlockDiary(password)} />}
         </section>
       ) : (
-        <section className="glass diary-workspace">
-          <aside className="journal-list">
+        <section className="glass diary-workspace" style={locking ? { display: "none" } : undefined}>
+          <aside className="journal-sidebar">
             <div className="journal-list-title">
               <BookOpen size={17} />
-              <span>{entries.length}{t("개 기록")}</span>
+              <span role="status">{query.trim() && `${filtered.length} / `}{entries.length}{t("개 기록")}</span>
               {secret && (
                 <button
                   className="icon-button"
                   title={t("잠금")}
-                  onClick={() =>
-                    void save()
-                      .then(() => rpc("vault.lock"))
-                      .then(() => {
-                        clear();
-                        setUnlocked(false);
-                        setEntries([]);
-                      })
-                      .catch((e) => notify(e.message, true))
-                  }
+                  disabled={locking}
+                  onClick={() => void lockDiary().catch((e) => notify(e.message, true))}
                 >
                   <Lock size={15} />
                 </button>
               )}
             </div>
-            {entries.map((entry) => (
-              <button
-                disabled={busy}
-                key={entry.id}
-                className={id === entry.id ? "selected" : ""}
-                onClick={() => void open(entry.id)}
-              >
-                <small>{entry.date.replaceAll("-", ". ")}</small>
-                <strong>{entry.title}</strong>
-              </button>
-            ))}
-            {!entries.length && <p className="empty">{t("작성한 일기 없음")}</p>}
+            <div className="journal-search">
+              <Search size={15} aria-hidden="true" />
+              <input type="search" autoComplete="off" spellCheck={false} aria-label={t("일기 검색")}
+                placeholder={t("제목, 날짜 검색")} value={query} onChange={e => setQuery(e.currentTarget.value)} />
+            </div>
+            <div className="journal-list" ref={list}>
+              {filtered.map((entry) => (
+                <button
+                  disabled={busy}
+                  key={entry.id}
+                  aria-current={id === entry.id ? "true" : undefined}
+                  title={entry.title}
+                  className={id === entry.id ? "selected" : ""}
+                  onClick={() => void open(entry.id)}
+                >
+                  <small>{entry.date.replaceAll("-", ". ")}</small>
+                  <strong>{entry.title}</strong>
+                </button>
+              ))}
+              {!entries.length && <p className="empty">{t("작성한 일기 없음")}</p>}
+              {!!entries.length && !filtered.length && <p className="empty">{t("검색 결과 없음")}</p>}
+            </div>
           </aside>
-          <div className="journal-paper">
+          <div className="journal-paper" ref={paper}>
             <div className="journal-meta">
               <DateField
                 disabled={busy}
@@ -327,10 +390,10 @@ export function DiaryPage({ active = true }: { active?: boolean }) {
                   dirtyRef.current = true;
                 }}
               />
-              <span>{busy ? t("저장 중") : dirty ? t("수정 중") : t("저장됨")}</span>
+              <span>{busy ? t("저장 중") : dirty ? t("수정 중") : id ? t("저장됨") : t("새 일기")}</span>
               <button
                 className="icon-button"
-                disabled={!id}
+                disabled={!id || busy}
                 title={t("일기 삭제")}
                 onClick={() => setRemove(true)}
               >
@@ -351,30 +414,33 @@ export function DiaryPage({ active = true }: { active?: boolean }) {
               }}
             />
             <div className="format-bar">
-              <button
+              <button disabled={busy}
                 title={t("굵게 (Ctrl+B)")}
                 aria-pressed={editor?.isActive("bold")}
                 onClick={() => editor?.chain().focus().toggleBold().run()}
               >
                 <Bold size={16} />
               </button>
-              <button
+              <button disabled={busy}
                 title={t("기울임 (Ctrl+I)")}
                 aria-pressed={editor?.isActive("italic")}
                 onClick={() => editor?.chain().focus().toggleItalic().run()}
               >
                 <Italic size={16} />
               </button>
-              <button
+              <button disabled={busy}
                 title={t("밑줄 (Ctrl+U)")}
                 aria-pressed={editor?.isActive("underline")}
                 onClick={() => editor?.chain().focus().toggleUnderline().run()}
               >
                 <Underline size={16} />
               </button>
-              <ColorField label={t("글자 색")} onChange={value => editor?.chain().setColor(value).run()} />
+              <ColorField label={t("글자 색")} disabled={busy} onChange={value => editor?.chain().setColor(value).run()} />
               <span />
               <button
+                ref={saveButton}
+                title={t("저장") + " (Ctrl+S)"}
+                aria-keyshortcuts="Control+S"
                 className="save-entry"
                 disabled={busy || !dirty}
                 onClick={() =>
@@ -397,15 +463,19 @@ export function DiaryPage({ active = true }: { active?: boolean }) {
             <button onClick={() => setRemove(false)}>{t("취소")}</button>
             <button
               className="primary"
-              onClick={() =>
+              disabled={busy}
+              onClick={() => {
+                const request = ++accessRevision.current;
+                setBusy(true);
                 void mutate("diary.delete", { secret, id })
                   .then(() => {
+                    if (request !== accessRevision.current) return;
                     clear();
-                    setRemove(false);
                     return reload();
                   })
                   .catch((e) => notify(e.message, true))
-              }
+                  .finally(() => setBusy(false));
+              }}
             >{t("삭제")}{" "}</button>
           </div>
         </Modal>

@@ -1,6 +1,7 @@
 import { locale, t, useLanguage } from "./i18n";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { TypeBadge, useCalix } from "./App";
+import { quickFind } from "./quickFind";
 import { ChevronRight, FileText, ListFilter, Search, Video } from "lucide-react";
 import type { EventItem } from "./types";
 import { deadlineGroup, orderByDeadline } from "./overviewState";
@@ -56,20 +57,12 @@ function Items({ items }: { items: EventItem[] }) {
 export function DeadlinePage() {
   useLanguage();
   const { data } = useCalix();
-  const [now, setNow] = useState(() => new Date()),
-    [query, setQuery] = useState(""),
+  const now = new Date();
+  const [query, setQuery] = useState(""),
     [kind, setKind] = useState("all"),
     [planning, setPlanning] = useState(false),
     [planningOpened, setPlanningOpened] = useState(false);
-  useEffect(() => {
-    const update = () => setNow(new Date());
-    const timer = setInterval(update, 30000);
-    window.addEventListener("focus", update);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener("focus", update);
-    };
-  }, []);
+  const find = useMemo(() => quickFind(query), [query]);
   const items = useMemo(
     () =>
       orderByDeadline(
@@ -77,12 +70,10 @@ export function DeadlinePage() {
           (e) =>
             !e.completed &&
             (kind === "all" || e.kind === kind) &&
-            (e.title + " " + e.course_name)
-              .toLocaleLowerCase()
-              .includes(query.trim().toLocaleLowerCase()),
+            find(e.title, e.course_name ?? ""),
         ),
       ),
-    [data.events, kind, query],
+    [data.events, kind, find],
   );
   return (
     <>
@@ -107,6 +98,7 @@ export function DeadlinePage() {
           <label className="deadline-search">
             <Search size={16} aria-hidden="true" />
             <input
+              type="search" autoComplete="off"
               aria-label={t("마감 일정 검색")}
               placeholder={t("일정, 과목 검색")}
               value={query}
@@ -159,6 +151,7 @@ export function CourseOverviewPage() {
   const [query, setQuery] = useState(""),
     [onlyPending, setOnlyPending] = useState(false);
   const groups = useMemo(() => {
+    const find = quickFind(query);
     const names = new Map(data.courses.map((c) => [c.id, c.name]));
     data.events.forEach((e) => {
       if (!names.has(e.course_id))
@@ -172,9 +165,7 @@ export function CourseOverviewPage() {
       }))
       .filter(
         (c) =>
-          c.name
-            .toLocaleLowerCase()
-            .includes(query.trim().toLocaleLowerCase()) &&
+          find(c.name) &&
           (!onlyPending || c.items.some((e) => !e.completed)),
       )
       .sort((a, b) => a.name.localeCompare(b.name, "ko"));
@@ -185,6 +176,7 @@ export function CourseOverviewPage() {
     <section className="overview-page">
       <div className="overview-tools">
         <input
+          type="search" autoComplete="off"
           aria-label={t("과목 검색")}
           placeholder={t("과목 검색")}
           value={query}

@@ -62,22 +62,38 @@ export function usePlanner(today: string, refreshOn = true, initialDay?: string)
     const selected = !state ? initialDay : followToday ? today : state.day;
     // Keep the entry date stable while an editor is open across midnight.
     if (!state || !document.querySelector("dialog[open]")) void read(selected);
+    // A timer can finish while the user is changing days or editing a record.
+    // Wait for that operation and refresh the selected day, not the previous one.
+    let pending = false;
+    let retry: number | undefined;
     const refresh = () => {
-      if (!document.hidden && refreshOn && !document.querySelector("dialog[open]") && !writing.current)
-        void read(current.current?.day === current.current?.today ? today : undefined, true);
+      if (!refreshOn || document.hidden) return;
+      // Fullscreen exams and quick entry close after the completion event.
+      // A detached dialog doesn't bubble its close event to the document.
+      if (writing.current || readInFlight.current || document.querySelector("dialog[open]")) {
+        if (pending && retry === undefined)
+          retry = window.setTimeout(() => { retry = undefined; if (pending) refresh(); }, 250);
+        return;
+      }
+      pending = false;
+      void read(current.current?.day === current.current?.today ? today : undefined, true);
     };
+    const afterLog = () => { pending = true; refresh(); };
+    const resume = () => { if (pending) refresh(); };
     const timer = window.setInterval(refresh, 60_000);
     window.addEventListener("focus", refresh);
-    const afterLog = () => {
-      void read(undefined, true);
-    };
     window.addEventListener("calix:quick-logged", afterLog);
+    window.addEventListener("calix:focus-rewards-changed", afterLog);
+    document.addEventListener("visibilitychange", resume);
     return () => {
       active.current = false;
       request.current++;
       window.clearInterval(timer);
       window.removeEventListener("focus", refresh);
+      window.clearTimeout(retry);
       window.removeEventListener("calix:quick-logged", afterLog);
+      window.removeEventListener("calix:focus-rewards-changed", afterLog);
+      document.removeEventListener("visibilitychange", resume);
     };
   }, [read, today, refreshOn, initialDay]);
   async function change(

@@ -463,7 +463,9 @@ class EngineAPI:
                 if self.focus.active:
                     raise ValueError("집중 타이머를 일시정지한 뒤 시험을 시작하세요.")
                 if method == "practice.start":
-                    self.focus.rewards()
+                    from learning_calendar.home_stars import departure
+
+                    return practice.dispatch(self.store, method, p, study_site=departure(self.store, self.focus.rewards()))
             return practice.dispatch(self.store, method, p)
         if method in ("planner.read", "focus.totals", "focus.achievements", "focus.home.read",
                       "focus.history", "focus.history.page", "focus.orchard.log", "focus.orchard.badges",
@@ -613,9 +615,14 @@ class EngineAPI:
             study_days = self.store.db.execute("""
                 SELECT COUNT(*) FROM (SELECT day FROM focus_sessions GROUP BY day HAVING SUM(seconds) >= 600)
             """).fetchone()[0]
-            return assistant_home.visit(self.store, assistant, level, study_days,
-                                        p.get("action") if method == "focus.home.interact" else "read", p.get("item"),
-                                        growth=growth, departure_assistant=departure_assistant)
+            result = assistant_home.visit(self.store, assistant, level, study_days,
+                                          p.get("action") if method == "focus.home.interact" else "read", p.get("item"),
+                                          growth=growth, departure_assistant=departure_assistant,
+                                          earned_progress=(rewards["earnedTier"] + 1, rewards["growth"]) if testing else None)
+            if result.get("stars") is not None:
+                drops = getattr(self.focus, "drops", None)
+                result["stars"]["active"] = (drops.site if drops else None) or practice.study_site(self.store)
+            return result
         if method in ("focus.bond.read", "focus.bond.interact"):
             from learning_calendar import assistant_bond
 
@@ -641,6 +648,7 @@ class EngineAPI:
         if method == "focus.appearance":
             return self.focus.set_pet_appearance(p.get("appearance"))
         if method == "focus.guide":
+            from learning_calendar import anki_rewards, star_catalog
             from learning_calendar import assistant_bond, assistant_home, focus, focus_progression, home_fusion, home_interiors, orchard_space, room_build
 
             return {
@@ -656,12 +664,20 @@ class EngineAPI:
                     "catalogSize": assistant_home.ROOM_GROWTH_CATALOG_SIZE, "catalogBonus": assistant_home.ROOM_GROWTH_CATALOG_BONUS,
                     "limit": assistant_home.ROOM_GROWTH_LIMIT,
                 },
+                "upgrade": {"minutes": star_catalog.BLOCK // 60, "stars": star_catalog.MAX_STARS,
+                            "rules": [rule._asdict() for rule in star_catalog.UPGRADE_RULES],
+                            "bonuses": star_catalog.SLOTS, "limit": star_catalog.BONUS_LIMIT,
+                            "specialties": sum(len(row) for row in star_catalog.SPECIALTIES.values()),
+                            "lateSpecialties": sum(len(row) - 1 for row in star_catalog.SPECIALTIES.values()),
+                            "sites": len(star_catalog.SITES), "materials": len(star_catalog.MATERIALS)},
                 "practice": {"daily": focus_progression.DAILY_PRACTICE, "weekly": focus_progression.WEEKLY_PRACTICE,
                              "weeklyMinutes": focus_progression.PRACTICE_MINUTES},
                 "hyper": focus_progression.HYPER_REQUIREMENTS,
                 "buildingInterval": room_build.INTERVAL, "buildingStart": len(room_build.STARTERS),
                 "buildingTotal": len(room_build.STARTERS) + len(room_build.BONUS),
                 "boxMinutes": assistant_home.ROLL_SECONDS // 60, "rarity": assistant_home.RARITY_CHANCES,
+                "ankiDeckBoxes": anki_rewards.BOXES_PER_DECK,
+                "ankiCardsPerBox": anki_rewards.CARDS_PER_BOX,
                 "renameTicketChance": assistant_home.RENAME_TICKET_CHANCE,
                 "starGuarantee": home_fusion.STAR_CAP, "itemGuarantee": home_fusion.COLLECTION_CAP,
                 "interiorChance": home_interiors.CHANCE, "interiorGuarantee": home_interiors.GUARANTEE,

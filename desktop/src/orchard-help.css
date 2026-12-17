@@ -44,9 +44,15 @@
 .orchard-rule-table th, .orchard-rule-table td {
   text-align: start; padding: 7px 10px; border-block-end: 1px solid var(--line); overflow-wrap: anywhere;
 }
+.orchard-rule-table:lang(ko) :is(th, td) { word-break: keep-all; text-wrap: pretty; }
 .orchard-rule-table tbody tr:last-child > * { border-block-end: 0; }
 .orchard-rule-table thead { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .orchard-rule-table tbody th { font-weight: 600; width: 43%; }
+.orchard-upgrade-rules tbody th { width:auto; }
+.orchard-upgrade-rules :is(th,td) { text-align:center; padding-inline:5px; font-variant-numeric:tabular-nums; }
+.orchard-upgrade-rules tbody td:first-of-type { font-weight:700; }
+.orchard-upgrade-rules tbody tr:nth-last-child(-n+3) { background:color-mix(in srgb, var(--accent) 5%, transparent); }
+.orchard-upgrade-rules tbody tr:last-child { background:color-mix(in srgb, var(--accent) 11%, transparent); }
 .orchard-rule-table th i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-inline-end: 6px; }
 .orchard-guide-pet { display: flex; align-items: center; gap: 5px; }
 .orchard-guide-pet > .focus-pixel-fruit { flex: 0 0 22px; width: 22px; }

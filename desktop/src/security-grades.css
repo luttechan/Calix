@@ -20,7 +20,7 @@
 .grade-import-list input { flex: none; margin: 0; }
 .grade-import-list span { overflow-wrap: anywhere; }
 .grade-table { border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--surface); }
-.grade-row, .grade-table-head { display: grid; grid-template-columns: minmax(150px, 1fr) 80px 110px 88px 100px; align-items: start; gap: 12px; padding: 12px 16px; }
+.grade-row, .grade-table-head { display: grid; grid-template-columns: minmax(150px, 1fr) 80px 110px 88px 130px; align-items: start; gap: 12px; padding: 12px 16px; }
 .grade-table-head { color: var(--muted); font-size: 12px; background: color-mix(in srgb, var(--accent) 5%, var(--surface)); }
 .grade-row { border-top: 1px solid var(--line); }
 .grade-row.excluded { background: color-mix(in srgb, var(--muted) 6%, var(--surface)); }
@@ -159,7 +159,7 @@
 @container (max-width: 780px) {
   .grade-toolbar-actions { margin-inline-start: 0; }
   .grade-table-head { display: none; }
-  .grade-row { grid-template-columns: repeat(3, minmax(0, 1fr)) 100px; gap: 14px; padding: 16px; }
+  .grade-row { grid-template-columns: repeat(3, minmax(0, 1fr)) 130px; gap: 14px; padding: 16px; }
   .grade-course { grid-column: 1 / -1; }
   .grade-actions { align-self: start; padding-top: 25px; min-height: 67px; }
   .grade-field-label { display: block; }

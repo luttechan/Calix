@@ -529,8 +529,38 @@ def _streak(left, right):
     return 0 if not left or not right else max(left, right)
 
 
+def _growth_origin(a, b, result):
+    """An initialized timer is not a new point of origin for a migrated profile."""
+    from .focus import CARRY_KEY, growth_baseline
+
+    def progress(r):
+        # Session rows are merged separately. Even a PC with new study may
+        # have only a zero origin. Replacing a legacy origin with that would
+        # wipe pre-counter points. Prefer the already earned stage first.
+        stage = int(r["focus_stage"] or 0)
+        baseline = any(growth_baseline(r["focus_growth_baseline"]) or ())
+        active = bool(
+            r["focus_sessions"] or r["focus_feeding"] or r["focus_petting"]
+            or int(r["focus_care_growth"] or 0) or int(r["focus_room_growth_bonus"] or 0)
+        )
+        return stage, baseline, active
+
+    left, right = progress(a), progress(b)
+    if left != right:
+        earned = a if left > right else b
+        for key in ("focus_growth_baseline", "focus_practice_anchor", "focus_oath_baseline_seconds"):
+            result[key] = earned[key]
+        # Old clients have no credit field. Let the first read calculate their
+        # exact progress from the original score, once, after the merge.
+        if CARRY_KEY not in earned and not any(int(r.get(CARRY_KEY) or 0) for r in (a, b)):
+            result.pop(CARRY_KEY, None)
+            return
+    if CARRY_KEY in a or CARRY_KEY in b:
+        result[CARRY_KEY] = str(max(int(r.get(CARRY_KEY) or 0) for r in (a, b)))
+
+
 def _orchard(a, b, old, result):
-    from . import home_fusion
+    from . import anki_rewards, home_fusion, home_stars
     from .assistant_home import BY_ID, ROLL_SECONDS, MAX_BOXES, update_roll_counters
 
     # Portable progress is earned. Device/test overrides never enter a snapshot.
@@ -565,11 +595,20 @@ def _orchard(a, b, old, result):
     day = house["roll_day"]
     limit = sum(r["seconds"] for r in result["focus_sessions"] if r["day"] <= day)
     paid = max(sx, sy)
+    # A review can be synced onto both machines. Count an identical daily
+    # completion once; different decks and earned time remain additive.
+    ledger = anki_rewards.KEY
+    claims, (gain_x, gain_y, gain) = anki_rewards.merge(
+        a.get(ledger, {}), b.get(ledger, {}), old.get(ledger, {})
+    )
+    if claims:
+        result[ledger] = claims
     if prior and min(sx, sy) >= s0:
         distinct = max(0, limit - s0) // ROLL_SECONDS
         paid = max(paid, min(sx + sy - s0, s0 + distinct * ROLL_SECONDS))
         base = prior["boxes"]
-        costs = [base + (credit - s0) // ROLL_SECONDS - row["boxes"] for credit, row in ((sx, x), (sy, y))]
+        costs = [base + (credit - s0) // ROLL_SECONDS + extra - row["boxes"]
+                 for credit, extra, row in ((sx, gain_x, x), (sy, gain_y, y))]
         # Both PCs can observe the same deduction (e.g. retry after an
         # interrupted local apply). A balance isn't a transaction log.
         # Only count separate spending when both produced distinct drops.
@@ -581,14 +620,15 @@ def _orchard(a, b, old, result):
         outcomes = (outcome(a), outcome(b), outcome(old))
         independent = outcomes[0] != outcomes[1] and outcomes[2] not in outcomes[:2]
         spent = sum(max(n, 0) for n in costs) if independent else max(*costs, 0)
-        boxes = base + (paid - s0) // ROLL_SECONDS - spent
+        boxes = base + (paid - s0) // ROLL_SECONDS + gain - spent
         if min(costs) < 0:  # A manual grant is a balance, not a second income stream.
             boxes += -min(costs)
     elif not sx and not sy:
-        boxes = max(x["boxes"], y["boxes"])
+        boxes = max(x["boxes"] - gain_x, y["boxes"] - gain_y) + gain
     else:
         boxes = min(
-            row["boxes"] + (paid - credit) // ROLL_SECONDS for credit, row in ((sx, x), (sy, y)) if credit
+            row["boxes"] + (paid - credit) // ROLL_SECONDS + gain - extra
+            for credit, extra, row in ((sx, gain_x, x), (sy, gain_y, y)) if credit
         )
     result[sec] = paid if a[sec] is not None or b[sec] is not None else None
     house["boxes"] = min(MAX_BOXES, max(0, boxes))
@@ -596,6 +636,16 @@ def _orchard(a, b, old, result):
         today = sum(r["seconds"] for r in result["focus_sessions"] if r["day"] == day)
         update_roll_counters(house, day, limit, today)
     result["assistant_homes"] = house
+    _growth_origin(a, b, result)
+    if home_stars.KEY in a or home_stars.KEY in b:
+        try:
+            result[home_stars.KEY] = home_stars.merge(
+                a.get(home_stars.KEY), b.get(home_stars.KEY), old.get(home_stars.KEY), house["owned"]
+            )
+        except (ValueError, TypeError, RecursionError):
+            # Spending the same material on two different upgrades while
+            # offline must never cause silent loss or a negative inventory.
+            raise CloudError("conflict") from None
     key = "assistant_home_names"
     result[key] = dict(
         names=_fields(a[key]["names"], b[key]["names"], old.get(key, {}).get("names")),

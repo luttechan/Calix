@@ -53,7 +53,7 @@ def test_old_save_preserves_remaining_promises_and_backs_up_new_meter(db, tmp_pa
     legacy = dict(stock={}, misses=[2, 2, 0], revision=46)
     db.set_meta(craft.KEY, json.dumps(legacy))
     odds = visit(db)["fusion"]["odds"]
-    assert [row["cap"] - row["misses"] for row in odds] == [1, 2, 40]
+    assert [row["cap"] - row["misses"] for row in odds] == [1, 2, 28]
     assert json.loads(db.get_meta(craft.KEY)) == legacy
     ledger = craft.read(db, [])
     ledger["star_misses"] = craft.STAR_CAP - 2
@@ -74,8 +74,8 @@ def test_old_save_preserves_remaining_promises_and_backs_up_new_meter(db, tmp_pa
     assert win["fusion"]["odds"] == odds
 
 
-@pytest.mark.parametrize("first,count,won,after", [(0, 499, 0, 499), (0, 500, 1, 0), (0, 501, 1, 1),
-                                                  (498, 10, 1, 8), (499, 10, 1, 9), (0, 1000, 2, 0)])
+@pytest.mark.parametrize("first,count,won,after", [(0, 299, 0, 299), (0, 300, 1, 0), (0, 301, 1, 1),
+                                                  (298, 10, 1, 8), (299, 10, 1, 9), (0, 600, 2, 0)])
 def test_points_only_runs_stop_at_exact_guarantee(monkeypatch, first, count, won, after):
     # No natural pulls. Force a moon at each collection guarantee right up
     # to the exact star guarantee, for both short and very long runs.
@@ -139,7 +139,7 @@ def test_collection_meter_persists_across_backup_and_resets_on_drop(db, tmp_path
     assert old["item_misses"] == 10
     old.pop("item_misses")
     assert craft.current(craft.validate(old, state["owned"]))["item_misses"] == 0
-    for n in (None, -1, True, 0.5, craft.COLLECTION_CAP):
+    for n in (None, -1, True, 0.5, 24):
         with pytest.raises(ValueError):
             craft.validate(dict(old, item_misses=n), state["owned"])
     archive = tmp_path / "collection.calix"
@@ -243,3 +243,66 @@ def test_new_sets_are_reachable_and_every_gear_slot_can_be_worn(db):
         assert [r["theme"] for r in series if r["tier"] == tier] == list(themes)
         for theme in themes:
             assert {x["slot"] for x in craft.ITEMS if x["target"] == theme} == set(home.DECOR_SLOTS)
+
+
+def test_adjusted_rates_and_guarantee_boundaries():
+    assert home.RARITY_CHANCES == {"common": 88.7, "rare": 9, "legendary": 2, "transcendent": 0.3}
+    assert (craft.STAR_CAP, craft.COLLECTION_CAP) == (300, 16)
+    assert craft.STAR_CAP <= craft.V2_STAR_LIMIT and craft.COLLECTION_CAP <= craft.V2_COLLECTION_LIMIT
+    expected = [(32, 60, 0, 8, 8), (16, 64, 12, 8, 14), (7, 65, 18, 10, 28)]
+    for tier, (success, stay, down, broken, cap) in enumerate(expected):
+        assert cap <= craft.V2_CAPS[tier]
+        assert craft.odds(tier, cap - 2) == dict(success=success, stay=stay, downgrade=down,
+                                                breakage=broken, misses=cap - 2, cap=cap)
+        assert craft.odds(tier, cap - 1)["success"] == 100
+
+
+@pytest.mark.parametrize("misses", [299, 300, 499])
+def test_pre_balance_progress_survives_restore_and_grants_once(db, tmp_path, monkeypatch, misses):
+    # Old saves can exceed the new caps. The recorded counters stay intact
+    # until the player actually opens a qualifying box or uses the workshop.
+    state = home.read_home(db)
+    state["owned"] = [i["id"] for i in home.CATALOG if i["rarity"] == "common"] + ["time-mirror"]
+    db.set_meta(home.KEY, json.dumps(state))
+    ledger = dict(version=2, stock={"time-mirror": 6}, revision=92, misses=[7, 15, 39],
+                  star_misses=misses, item_misses=23)
+    db.set_meta(craft.KEY, json.dumps(ledger))
+    path = tmp_path / "pre-balance.calix"
+    write_backup(path, db, tmp_path)
+    restore_backup(read_backup(path), db, tmp_path)
+    ready = visit(db)
+    assert ready["item_until"] == ready["star_until"] == 1
+    assert ready["rarity_chances"] == {"transcendent": 100}
+    assert ready["star_misses"] == ready["star_cap"] - 1
+    assert all(r["success"] == 100 and r["cap"] - r["misses"] == 1 for r in ready["fusion"]["odds"])
+    assert json.loads(db.get_meta(craft.KEY)) == ledger
+    monkeypatch.setattr(home, "randbelow", lambda n: 0)
+    first = visit(db, "open", expected(ready))
+    assert first["new"]["rarity"] == "transcendent"
+    assert first["star_until"] == 300 and first["item_until"] == 16
+    assert first["boxes"] == ready["boxes"] - 1
+    monkeypatch.setattr(craft, "randbelow", lambda n: n - 1)
+    data = dict(ids=["time-mirror"] * 3, theme="weather", revision=first["fusion"]["revision"])
+    fused = visit(db, "fuse", data)
+    assert fused["fusion"]["result"]["kind"] == "success"
+    assert fused["fusion"]["odds"][2]["success"] == 7
+    assert json.loads(db.get_meta(craft.KEY))["misses"] == [7, 15, 0]
+    assert set(state["owned"]).issubset(fused["owned"])
+    with pytest.raises(ValueError):
+        visit(db, "fuse", data)
+    assert visit(db)["fusion"]["stock"] == fused["fusion"]["stock"]
+
+
+def test_points_streak_without_star_gets_an_item_on_16th_box(monkeypatch):
+    monkeypatch.setattr(home, "randbelow", lambda n: n - 1)
+    stats = dict(start=0, bond=4, days=365, fruit=20)
+    owned = [i["id"] for i in home.CATALOG if i["rarity"] in ("common", "transcendent")]
+    groups = home._drop_groups(set(owned), stats, "orchard", None)
+    ledger = dict(star_misses=450, item_misses=0)
+    items, points, groups = home._unseal(15, owned, groups, stats, "orchard", None, ledger)
+    assert not items and points == 15
+    assert home.chest_odds(groups, ledger)["item_until"] == 1
+    assert home.chest_odds(groups, ledger)["star_until"] is None
+    items, points, groups = home._unseal(1, owned, groups, stats, "orchard", None, ledger)
+    assert len(items) == 1 and points == 0
+    assert ledger == dict(star_misses=450, item_misses=0)

@@ -53,6 +53,7 @@ import { invalidateMenuReads, peekMenuRead, readMenu, rememberMenuRead } from ".
 import { DEFAULT_FOCUS_COMMENTS, crossedFocusAlarm, focusAlarmThresholds, focusSeconds, hasFocusSession, napSeconds, nextFocusTick, sameRunningFocus, timerText, type FocusComments, type FocusState } from "./focusState";
 import { FocusSoundButton } from "./FocusSound";
 import { OrchardProgress } from "./OrchardProgress";
+import { tooltipVerticalBounds, useOrchardTooltip } from "./orchardTooltip";
 import { OrchardParade } from "./OrchardParade";
 export { weeklyMetrics };
 
@@ -67,7 +68,10 @@ const watch = (f: () => void) => {
   };
 };
 const publish = (s: FocusState, resync = false) => {
-  if (current?.running && (!s.running || current.phase !== s.phase || current.round !== s.round || current.session_id !== s.session_id)) {
+  const settled = (current?.running &&
+    (!s.running || current.phase !== s.phase || current.round !== s.round || current.session_id !== s.session_id)) ||
+    (current?.napping && !s.napping);
+  if (settled) {
     invalidateMenuReads("focus.totals", "focus.achievements");
   }
   if (resync || !sameRunningFocus(clockSample, s)) {
@@ -76,6 +80,7 @@ const publish = (s: FocusState, resync = false) => {
   }
   current = s;
   for (const f of watchers) f();
+  if (settled) window.dispatchEvent(new Event("calix:focus-rewards-changed"));
 };
 let request = 0;
 let commandPending = false;
@@ -232,76 +237,18 @@ const earlyStageDescriptions = [
   "소요산 너머로 이어지는 길목",
 ] as const;
 
-function tooltipVerticalBounds(anchor: HTMLElement) {
-  let top = 0;
-  let bottom = window.innerHeight;
-  for (let parent = anchor.parentElement; parent; parent = parent.parentElement) {
-    if (getComputedStyle(parent).overflowY !== "visible") {
-      const bounds = parent.getBoundingClientRect();
-      top = Math.max(top, bounds.top);
-      bottom = Math.min(bottom, bounds.bottom);
-    }
-    if (parent.matches(":modal, :popover-open")) break;
-  }
-  return { top, bottom };
-}
 
 function GrowthStageRow({ tier, current, reached, onReplay }: {
   tier: number; current: boolean; reached: boolean; onReplay?: () => void;
 }) {
   const descriptionId = useId();
-  const tooltip = useRef<HTMLDivElement>(null);
-  const tracking = useRef<AbortController>(null);
-  useEffect(() => () => tracking.current?.abort(), []);
+  const { tooltip, trigger, close } = useOrchardTooltip("below");
   const name = t(produce[tier]);
   const description = t(earlyStageDescriptions[tier] ?? lateStageDescriptions[tier - earlyStageDescriptions.length]);
-  const close = () => {
-    tracking.current?.abort();
-    tracking.current = null;
-    if (tooltip.current?.matches(":popover-open")) tooltip.current.hidePopover();
-  };
-  const show = (row: HTMLLIElement) => {
-    const tip = tooltip.current;
-    if (!tip) return;
-    const place = () => {
-      const { left, right, top, bottom } = row.getBoundingClientRect();
-      const visible = tooltipVerticalBounds(row);
-      if (bottom <= visible.top || top >= visible.bottom) {
-        close();
-        return;
-      }
-      if (!tip.matches(":popover-open")) tip.showPopover();
-      const { width, height } = tip.getBoundingClientRect();
-      const x = Math.max(8, Math.min((left + right - width) / 2, window.innerWidth - width - 8));
-      const y = bottom + height + 8 < window.innerHeight ? bottom + 6 : Math.max(8, top - height - 6);
-      tip.style.left = x + "px";
-      tip.style.top = y + "px";
-    };
-    if (tracking.current) return;
-    tracking.current = new AbortController();
-    const { signal } = tracking.current;
-    // Keyboard focus may scroll the row into view after dispatching focus.
-    requestAnimationFrame(() => {
-      if (signal.aborted || !tip.isConnected) return;
-      place();
-      if (signal.aborted) return;
-      window.addEventListener("scroll", place, { capture: true, passive: true, signal });
-      window.addEventListener("resize", place, { signal });
-    });
-  };
+
   return <li tabIndex={0} aria-current={current ? "step" : undefined} data-reached={reached}
     aria-describedby={descriptionId}
-    onPointerEnter={event => show(event.currentTarget)}
-    onPointerLeave={event => { if (!event.currentTarget.contains(document.activeElement)) close(); }}
-    onFocus={event => show(event.currentTarget)}
-    onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) close(); }}
-    onKeyDown={event => {
-      if (event.key === "Escape" && tooltip.current?.matches(":popover-open")) {
-        event.preventDefault();
-        event.stopPropagation();
-        close();
-      }
-    }}>
+    {...trigger}>
     <span className="focus-stage-emoji" aria-hidden="true">{stageEmoji[tier]}</span>
     <span>{tier + 1}</span><span className="focus-stage-name">{name}</span>
     {onReplay && <button className="icon-button focus-stage-replay" type="button"
@@ -441,6 +388,7 @@ function CalixFinale({ tier }: { tier: number }) {
 
 type Rewards = { points: number; growth: number; balance: number; free: number; tier: number; earnedTier: number; appearance?: string | null; streak: number;
   roomGrowthPercent?: number; foodGrowth?: number; growthMax?: number; practice?: { earned: number; today: number; weekDays: number };
+  tierCredit?: number; stageGrowth?: number; roomStarPercent?: number;
   fed: number; pets_left?: number; pets_limit?: number; grape: boolean; fire: boolean; current?: number; stress?: number; stress_limit?: number; growth_penalty?: number; watered_today?: boolean; next: number | null;
   spaceTitle?: { name: string; chapter: number } | null };
 type History = { day: string; title: string; seconds: number };
@@ -787,8 +735,10 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
     </div>
     <OrchardProgress label={t("성장 단계")} value={levelProgress}
       rows={[[t("현재 단계 성장률"), growthPercent.format(levelProgress)],
-        [t("누적 성장률"), reward.growthMax ? growthPercent.format(Math.min(1, reward.growth / reward.growthMax)) : "—"],
-        [t("누적 성장 점수"), growthFormat.format(reward.growth)]]} />
+        [t("누적 성장률"), reward.growthMax ? growthPercent.format(Math.min(1, (reward.growth + (reward.tierCredit ?? 0)) / reward.growthMax)) : "—"],
+        [t("누적 성장 점수"), growthFormat.format(reward.growth)],
+        ...(reward.tierCredit ? [[t("기존 등급 보정"), "+" + growthFormat.format(reward.tierCredit)] as [string, string]] : []),
+        ...(reward.roomStarPercent ? [[t("별빛 강화"), "+" + growthFormat.format(reward.roomStarPercent) + "%p"] as [string, string]] : [])]} />
     <div className="focus-level-readout">
       <span>{required === null ? t("성장 점수") + " " + growthFormat.format(reward.growth) : t("성장 점수 {0} / {1}", [growthFormat.format(earned), growthFormat.format(required)])}</span>
     </div>
@@ -948,12 +898,12 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
           <button type="button" className="icon-button focus-tooltip" disabled={Boolean(play)} aria-label={t("인사하기")}
             data-tooltip={t("인사하기") + (bond.state?.next && !bond.state.used.includes("greet") ? " / " + t("호감도 +{0}", [2]) : "")}
             onClick={() => playTogether("greet")}><Hand size={17} aria-hidden="true" /></button>
+          {play && <span className="orchard-play-notice" role="status">{t(play === "walk" ? "산책 중" : "안녕!")}</span>}
         </div>
-        {play && <span className="orchard-play-notice" role="status">{t(play === "walk" ? "산책 중" : "안녕!")}</span>}
       </>}
     </div>
     <section ref={growthPanel} data-hud={section} className="focus-game-hud" aria-label={t("성장 단계")}
-      tabIndex={expanded ? 0 : undefined}>
+      tabIndex={0}>
       <div className="orchard-profile-card">
         <div className="focus-pet-card orchard-growth-summary" {...styleFor(wardrobe.border)} data-growth-frame={frame || undefined} data-hyper={hyper || undefined}>
           {wardrobe.border ? <Filigree item={wardrobe.border}/> : frame && <FrameCorners />}
@@ -1285,6 +1235,18 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
       if ((e.event === "focus-paused" || e.event === "focus-resumed") && e.state) {
         ++request;
         publish(e.state as FocusState, true);
+      }
+      if (e.event === "study-materials" && typeof e.place === "string" && Array.isArray(e.items)) {
+        window.dispatchEvent(new Event("calix:focus-rewards-changed"));
+        const results = e.items.flatMap(row => row && typeof row.name === "string" && Number.isInteger(row.count) && row.count > 0
+          ? [t(row.name) + " +" + row.count] : []);
+        if (results.length) notify(t("{0} 수집", [t(e.place)]) + "  " + results.join(", "));
+      }
+      if (e.event === "anki-chests" && typeof e.decks === "number" && typeof e.boxes === "number") {
+        invalidateMenuReads("anki.read", "anki.forecast");
+        window.dispatchEvent(new Event("calix:anki-chests"));
+        window.dispatchEvent(new Event("calix:focus-rewards-changed"));
+        notify(t("Anki 덱 {0}개 완료, 달빛 상자 +{1}개", [e.decks, e.boxes]));
       }
       if (e.event === "focus-rest-alert" && typeof e.minutes === "number") {
         const message = t("휴식 {0}분 경과", [e.minutes]);

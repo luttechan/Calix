@@ -38,7 +38,7 @@ import {
 import { stampText, briefScore } from "./PracticeGrade";
 import { papers, categories, byCode } from "./practiceCatalogue";
 import { duration } from "./plannerData";
-import { schedule } from "./practiceTime";
+import { creditedSeconds, schedule } from "./practiceTime";
 import { errorText } from "./usePracticeTimer";
 
 const icons = {
@@ -105,6 +105,14 @@ export function Browse({
       <div className="exam-search">
         <Search size={16} />
         <input
+          data-list-search autoComplete="off"
+          onKeyDown={event => {
+            if (!event.nativeEvent.isComposing && event.key === "Escape" && q) {
+              event.stopPropagation();
+              event.preventDefault();
+              search("");
+            }
+          }}
           aria-label={t("시험 검색")}
           placeholder={t("시험명 또는 자격증 검색")}
           value={q}
@@ -417,7 +425,7 @@ export function Attempts(
             {item.label && <span>{item.label}</span>}
             <time>
               {stampText(item.stamp)}
-              {item.spent ? " / " + duration(Math.ceil(item.spent / 1000)) : ""}
+              {item.spent ? " / " + (item.spent >= 1000 ? duration(creditedSeconds(item.spent)) : t("{0}초", [0])) : ""}
             </time>
           </div>
           <div className="exam-score">

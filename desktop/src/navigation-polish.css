@@ -32,7 +32,7 @@
 .home-layout .home-grid{align-items:start}
 .home-layout .home-gallery .home-scene{flex:none;align-self:start;aspect-ratio:4/3}
 .learning-page.orchard-page .orchard-stage .focus-game-field{height:var(--scene-height);min-height:0}
-.learning-page.orchard-page .orchard-stage .focus-game-hud{height:var(--scene-height);overflow-y:auto;scrollbar-gutter:stable;padding:13px;gap:10px}
+.learning-page.orchard-page .orchard-stage .focus-game-hud{height:var(--scene-height);overflow-y:auto;overscroll-behavior-y:auto;scrollbar-gutter:stable;padding:13px;gap:10px}
 .focus-game-grid .focus-game-hud[data-hud]>.hud-switch{position:sticky;top:0;z-index:4;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;padding:4px;background:linear-gradient(color-mix(in srgb,var(--ink) 5%,var(--surface)) 0 100%);box-shadow:0 -10px 0 var(--surface);border:1px solid var(--line)}
 .focus-game-hud[data-hud]>.hud-switch button{padding:6px 2px;gap:4px;min-height:34px;border:1px solid transparent;border-radius:8px;color:var(--muted);background:transparent;font-size:13px;white-space:normal;word-break:keep-all;line-height:1.2}
 .focus-game-hud[data-hud]>.hud-switch button:hover{color:var(--ink)}
@@ -99,9 +99,46 @@
  .learning-page.orchard-page .focus-game-hud[data-hud] .focus-pet-care{gap:13px}
 }
 
-@media(min-width:780px) and (max-width:980px) and (max-height:720px){
- .learning-page.orchard-page .orchard-stage .focus-game-hud{gap:6px;padding-block:6px}
- .learning-page.orchard-page .focus-game-hud .focus-pet-care{gap:5px}
+.learning-page.orchard-page .orchard-stage .focus-game-hud[data-hud]>.hud-switch{box-shadow:0 -6px 0 var(--surface)}
+
+/* Fit the sixteen destinations into short windows. Keep a usable minimum
+   and let the rail scroll when a larger text size needs more room. */
+.app-shell .sidebar nav{container:calix-nav / size}
+@container calix-nav (max-height:692px){
+ .app-shell .sidebar nav .navigation-group{gap:0}
+ .app-shell .sidebar nav .navigation-group+.navigation-group{margin-top:3px}
+ .app-shell .sidebar nav .nav-label{padding-block:2px 1px;line-height:16px}
+ .app-shell .sidebar nav button{min-height:clamp(24px,calc((100cqh - 90px) / 16),34px);padding-block:2px}
+}
+@container calix-nav (max-width:90px) and (max-height:608px){
+ .app-shell .sidebar nav .navigation-group+.navigation-group{padding-top:2px;margin-top:2px}
+ .app-shell .sidebar nav button{min-height:clamp(24px,calc((100cqh - 16px) / 16),34px);padding-block:0}
+}
+
+.focus-game-grid .focus-game-hud[data-hud] .orchard-care-tile button span{min-width:0;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:980px){
+ .focus-game-grid .focus-game-hud[data-hud] .orchard-care-tile:lang(ja) button{font-size:13px;gap:5px}
+}
+@media(min-width:780px) and (max-height:760px){
+ .learning-page.orchard-page .orchard-stage .focus-game-hud{gap:6px;padding-block:4px}
+ .orchard-page .orchard-stage .focus-game-hud .orchard-profile-card{margin-top:19px}
+ .orchard-page .orchard-stage .focus-game-hud .orchard-growth-summary.focus-pet-card{
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;
+  gap:3px 6px;padding:6px 10px;
+ }
+ .orchard-page .orchard-stage .orchard-growth-summary > .focus-pet-title{padding-inline-end:0}
+ .orchard-page .orchard-stage .focus-game-hud .orchard-profile-card .focus-card-badges{gap:4px}
+ .orchard-page .orchard-stage .focus-game-hud .orchard-profile-card .focus-card-badges small{font-size:11px;padding-inline:5px}
+ .orchard-page .orchard-stage .focus-game-hud .orchard-profile-card .focus-space-title{min-width:0}
+ .orchard-page .orchard-stage .focus-game-hud .orchard-profile-card .focus-level{
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;
+  flex:1 0 100%;min-width:0;gap:2px 4px;
+ }
+ .orchard-page .orchard-stage .focus-game-hud .focus-level > :is(.focus-level-readout:first-child,.orchard-progress){flex:1 0 100%}
+ .orchard-page .orchard-stage .focus-game-hud .focus-level > .orchard-progress ~ .focus-level-readout{flex:0 1 auto;width:auto}
+ .learning-page.orchard-page .orchard-stage .focus-game-hud[data-hud] .focus-pet-care{padding:6px;gap:5px}
+ .learning-page.orchard-page .orchard-stage .focus-game-hud[data-hud] .orchard-care-tile{min-height:50px;gap:2px;padding:4px 6px}
+ .learning-page.orchard-page .orchard-stage .focus-game-hud[data-hud] .orchard-care-tile button{min-height:24px;padding-block:0}
 }
 
 /* Keep the contact shadow below the moving sprite, including atlas pets and equipment. */
