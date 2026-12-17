@@ -144,7 +144,7 @@ class EngineAPI:
         if state["locked"]:
             return dict(
                 version=VERSION, events=[], hiddenEvents=[], courses=[], types=[], sessions=[],
-                timetableTerms=[], mainTerm="", timetableConfigured=False,
+                timetableTerms=[], mainTerm="", timetableConfigured=False, coursesByTerm={}, semesterArchives=[],
                 sections=[], statuses=[], tasks=[], offDays=[], journals=[],
                 holidays={}, specialDates={}, lastSync="", syncSummary="",
                 security=state,
@@ -159,9 +159,15 @@ class EngineAPI:
                                  date_era=self.settings.get("date_era", "gregorian"),
                                  catholic=False, birthday=False, avatar=self.settings.get("avatar", "")),
             )
-        all_events = self.store.events()
-        events = [e for e in all_events if not e.hidden]
+        from learning_calendar import grades, semester_archive
+
         semesters = self.store.timetable_config()
+        courses_by_term = {
+            name: [asdict(course) for course in courses]
+            for name, courses in grades.courses_by_term(self.store, semesters).items()
+        }
+        all_events = self.store.events(semester=semesters["main"])
+        events = [e for e in all_events if not e.hidden]
         year = datetime.now(KST).year
         return dict(
             version=VERSION,
@@ -174,7 +180,9 @@ class EngineAPI:
                 for e in events
             ],
             hiddenEvents=[asdict(e) for e in all_events if e.hidden],
-            courses=[asdict(c) for c in self.store.courses()],
+            courses=courses_by_term[semesters["main"]],
+            coursesByTerm=courses_by_term,
+            semesterArchives=semester_archive.index(self.store),
             types=self.store.event_types(),
             security=state,
             sessions=[] if self.security.material and self.security.policy["timetable"] and "timetable" not in self.security.scopes else self.store.timetable(all_terms=True),
@@ -251,7 +259,7 @@ class EngineAPI:
         )
 
     def event(self, key):
-        value = next((e for e in self.store.events() if e.key == key), None)
+        value = next((e for e in self.store.current_events() if e.key == key), None)
         if value is None:
             raise ValueError("일정을 찾지 못했습니다.")
         return value
@@ -262,7 +270,7 @@ class EngineAPI:
                 (
                     r
                     for r in self.checklist.rows(
-                        section["id"], self.store.events(), self.store.timetable()
+                        section["id"], self.store.current_events(), self.store.timetable()
                     )
                     if r["id"] == key
                 ),
@@ -494,7 +502,10 @@ class EngineAPI:
         if method == "attendance.read":
             from learning_calendar.attendance import read
 
-            return read(self.store)
+            from learning_calendar.grades import other_course_ids
+
+            excluded = other_course_ids(self.store, self.store.timetable_config()["main"])
+            return [row for row in read(self.store) if row["course_id"] not in excluded]
         if method.startswith("focus.admin."):
             developer = self.settings.get("developer_mode") and self.settings.get("developer_acknowledged")
             if method == "focus.admin.poll":
@@ -859,7 +870,7 @@ class EngineAPI:
                 or any(not isinstance(k, str) for k in keys)
             ):
                 raise ValueError("일정을 선택하세요.")
-            available = {e.key: e for e in self.store.events()}
+            available = {e.key: e for e in self.store.current_events()}
             return self.checklist.import_events(
                 [available[k] for k in dict.fromkeys(keys) if k in available]
             )
@@ -914,6 +925,10 @@ class EngineAPI:
         if method == "timetable.delete":
             self.store.remove_timetable(p["id"])
             return True
+        if method == "semester.archive":
+            from learning_calendar.semester_archive import read
+
+            return read(self.store, p.get("name"), p.get("savedAt"))
         if method == "semester.roster":
             from learning_calendar.grades import roster_with_legacy
 
@@ -933,7 +948,9 @@ class EngineAPI:
             from learning_calendar.timetable_terms import update
 
             year, term = p.get("year"), p.get("term")
-            if not method.endswith("main"):
+            changing = method.endswith("main")
+            create = changing and p.get("create") is True
+            if not changing or create:
                 if (
                     type(year) is not int
                     or not 1900 <= year <= 2200
@@ -949,8 +966,17 @@ class EngineAPI:
                     else f"{year}학년도 {term} 계절학기"
                 )
             else:
-                name = p["name"]
-            return update(self.store, method.rsplit(".", 1)[1], name)
+                name = p.get("name")
+            switching = changing and name != self.store.timetable_config()["main"]
+            if switching and (
+                self.focus.active or self.focus.key or self.focus.round or practice.has_active(self.store)
+            ):
+                raise ValueError("학습 타이머나 모의고사를 종료한 뒤 학기를 변경하세요.")
+            result = update(self.store, method.rsplit(".", 1)[1], name, previous=p.get("previous"), create=create)
+            if switching:
+                # A widget can call "start" without a new subject selection.
+                self.focus.activity, self.focus.course_id, self.focus.review = "", 0, False
+            return result
         if method == "timetable.off":
             days = p["days"]
             if not isinstance(days, list) or any(

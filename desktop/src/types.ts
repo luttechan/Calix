@@ -181,6 +181,8 @@ export type Snapshot = {
   events: EventItem[];
   hiddenEvents?: EventItem[];
   courses: Course[];
+  coursesByTerm?: Record<string, Course[]>;
+  semesterArchives?: { name: string; savedAt: string }[];
   types: { id: number; name: string; color: string }[];
   sessions: Session[];
   timetableTerms: { name: string; offDays: number[] }[];

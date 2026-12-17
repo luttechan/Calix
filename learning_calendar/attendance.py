@@ -139,9 +139,14 @@ def save(store, courses, payload):
         previous = {}
     if not isinstance(previous, dict):
         previous = {}
+    from .grades import other_course_ids
+
+    excluded = other_course_ids(store, store.timetable_config()["main"])
     responses = payload.get("responses", {})
     now = datetime.now(KST).isoformat()
     for course in courses:
+        if course.id in excluded:
+            continue
         old = previous.get(str(course.id), {})
         sources = dict(old.get("sources", {}))
         errors = []
@@ -188,14 +193,23 @@ def save(store, courses, payload):
             stale=bool(errors),
             updated_at=now if not errors else old.get("updated_at", ""),
         )
-    # Drop no-longer-enrolled courses from the displayed projection.
-    previous = {
-        str(c.id): previous[str(c.id)] for c in courses if str(c.id) in previous
-    }
+        # A closed course can still be listed with all its lessons withdrawn.
+        # Only the end-of-term record may use the former attendance in that case.
+        last_rows = old.get("rows") or old.get("last_rows")
+        if not rows and last_rows:
+            previous[str(course.id)]["last_rows"] = last_rows
+    # e-Class can remove a course before the user closes the semester.
+    # Retain its last projected rows, not the raw response, until it returns.
+    present = {str(c.id) for c in courses if c.id not in excluded}
+    for key, value in list(previous.items()):
+        if key not in present and isinstance(value, dict):
+            previous[key] = dict(rows=value.get("rows", []), stale=True, updated_at=value.get("updated_at", ""))
+            if value.get("last_rows"):
+                previous[key]["last_rows"] = value["last_rows"]
     store.set_meta(KEY, json.dumps(previous, ensure_ascii=False), _commit=False)
 
 
-def read(store):
+def read(store, *, for_archive=False):
     try:
         values = json.loads(store.get_meta(KEY, "{}"))
         return [
@@ -205,7 +219,7 @@ def read(store):
                 updated_at=value.get("updated_at", ""),
             )
             for value in values.values()
-            for row in value.get("rows", [])
+            for row in (value.get("rows") or (value.get("last_rows", []) if for_archive else []))
         ]
     except (ValueError, TypeError, AttributeError):
         return []

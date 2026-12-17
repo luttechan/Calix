@@ -108,7 +108,7 @@ def check(api, trigger, now=None):
                     muted.add(stage)
         except (AttributeError, OSError):
             pass
-    rows = [row for row in pending(api.store.events(), settings, now) if row[1] not in muted]
+    rows = [row for row in pending(api.store.current_events(), settings, now) if row[1] not in muted]
     try:
         history = json.loads(api.store.get_meta("reminder_history", "{}"))
         if not isinstance(history, dict):

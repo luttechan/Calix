@@ -1,5 +1,6 @@
 import { semesterName, t, useLanguage } from "./i18n";
 import { PageHeading } from "./PageHeading";
+import { SetMainSemester } from "./SemesterSettings";
 import { ColorField } from "./ColorField";
 import {sessionLanes} from "./planningState";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
@@ -234,11 +235,12 @@ export function TimetablePage({ onOpenHome, viewState }: {
     return () => { clearTimeout(timer); window.removeEventListener("focus", update); };
   }, [nextDeadline, now]);
   const name = (s: Session) =>
-    s.title || data.courses.find((c) => c.id === s.course_id)?.name || "수업";
+    s.title || (data.coursesByTerm?.[term.name] ?? data.courses).find((c) => c.id === s.course_id)?.name ||
+    Object.values(data.coursesByTerm ?? {}).flat().find((c) => c.id === s.course_id)?.name || t("수업");
   const work = (s: Session) => {
     const count = workloads.get(s.course_id) || { assignment: 0, movie: 0 };
     return (
-      s.course_id > 0 && (
+      term.name === data.mainTerm && s.course_id > 0 && (
         <div className="session-work">
           <span>{t("과제")}{" "}<ChangedNumber value={count.assignment} /></span>
           <span>{t("영상")}{" "}<ChangedNumber value={count.movie} /></span>
@@ -262,6 +264,7 @@ export function TimetablePage({ onOpenHome, viewState }: {
               {semesterName(termOption.name)}{termOption.name === data.mainTerm ? t(" (메인)") : ""}
             </option>)}
           </select>
+          <SetMainSemester name={term.name} />
           <div className="timetable-tools" role="group" aria-label={t("시간표")}>
             <button type="button" className="icon-button" aria-pressed={days === 7}
               aria-label={t("주간")} data-tooltip={t(days === 7 ? "주중만 보기" : "주간 보기")}
@@ -544,7 +547,7 @@ function SessionViewer({
   const [filter, setFilter] = useState<"pending" | "all" | "done">("pending");
   const courseEvents = data.events.filter(
     (e) =>
-      e.course_id === session.course_id &&
+      session.semester === data.mainTerm && e.course_id === session.course_id &&
       session.course_id > 0 &&
       (e.kind === "assignment" || e.kind === "movie"),
   );
@@ -621,7 +624,9 @@ function SessionViewer({
           );
         })}
       </div> : <p className="session-events-empty" role="status">
-        {session.course_id <= 0 ? t("연결된 강의 없음") : courseEvents.length === 0 ? t("과제, 영상 없음") : filter === "pending" ? t("미완료 일정 없음") : t("완료 일정 없음")}
+        {session.course_id <= 0 ? t("연결된 강의 없음") :
+          session.semester !== data.mainTerm && data.semesterArchives?.some(row => row.name === session.semester)
+            ? t("다른 학기의 과제와 영상은 학기 기록에서 확인하세요.") : courseEvents.length === 0 ? t("과제, 영상 없음") : filter === "pending" ? t("미완료 일정 없음") : t("완료 일정 없음")}
       </p>}
     </Modal>
   );
@@ -640,11 +645,14 @@ function SessionEditor({
 }) {
   useLanguage();
   const { data, mutate } = useCalix();
+  const catalog = data.coursesByTerm?.[semester] ?? data.courses;
+  const preserved = session && Object.values(data.coursesByTerm ?? {}).flat().find(c => c.id === session.course_id);
+  const courses = preserved && !catalog.some(c => c.id === preserved.id) ? [...catalog, preserved] : catalog;
   const [form, setForm] = useState({
     course_id: session?.course_id || 0,
     title:
       session?.title ||
-      data.courses.find((c) => c.id === session?.course_id)?.name ||
+      courses.find((c) => c.id === session?.course_id)?.name ||
       "",
     is_online: !!session?.is_online,
     day: session?.day || 0,
@@ -708,14 +716,14 @@ function SessionEditor({
                 ...previous,
                 course_id: id,
                 title: id
-                  ? data.courses.find((c) => c.id === id)?.name ||
+                  ? courses.find((c) => c.id === id)?.name ||
                     previous.title
                   : previous.title,
               }));
             }}
           >
             <option value={0}>{t("직접 입력")}</option>
-            {data.courses.map((c) => (
+            {courses.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>

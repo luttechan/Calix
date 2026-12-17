@@ -761,8 +761,17 @@ def merge(local, remote, common=None):
             result[key] = _rows(a[key], b[key], old.get(key), ident, rule)
     sessions = {r["id"] for r in result["focus_sessions"]}
     result["focus_activities"] = [r for r in result["focus_activities"] if r["id"] in sessions]
+    # These menus belong to the selected semester. Merging a past term's
+    # choices into a fresh one would undo the switch during the next sync.
+    term = result["schedule"]["timetable_config"]["main"]
+    left = a["schedule"]["timetable_config"]
+    right = b["schedule"]["timetable_config"]
+    prior_term = old.get("schedule", {}).get("timetable_config", {}).get("main")
     for k in ("focus_subjects", "focus_tasks"):
-        result[k] = _union(a[k], b[k], old.get(k))
+        if left["confirmed"] and right["confirmed"] and left["main"] != right["main"]:
+            result[k] = a[k] if left["main"] == term else b[k]
+        else:
+            result[k] = _union(a[k], b[k], old.get(k) if term == prior_term else None)
     key = "grade_canvas_rosters"
     if key in b:
         previous = old.get(key, {})

@@ -88,10 +88,11 @@ def initialize(store):
     )
 
 
-def update(store, operation, name, days=None):
+def update(store, operation, name, days=None, *, previous=None, create=False):
+    if operation == "main":
+        return switch(store, name, previous, create)
     value = config(store)
-    previous = value["main"]
-    if operation in ("add", "main") and not value.get("confirmed", False):
+    if operation == "add" and not value.get("confirmed", False):
         raise ValueError("먼저 학기를 설정하세요.")
     if operation == "configure":
         if value.get("confirmed", False):
@@ -109,6 +110,7 @@ def update(store, operation, name, days=None):
         validate(value)
         with store.db:
             store.db.execute("UPDATE timetable SET semester=? WHERE semester=?", (name, old))
+            store.db.execute("UPDATE focus_semesters SET semester=? WHERE semester=?", (name, old))
             tables = {row[0] for row in store.db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             if "grade_items" in tables:
                 store.db.execute("UPDATE grade_items SET semester=? WHERE semester=?", (name, old))
@@ -130,16 +132,36 @@ def update(store, operation, name, days=None):
         term = next((t for t in value["terms"] if t["name"] == name), None)
         if term is None:
             raise ValueError("학기를 선택하세요.")
-        if operation == "main":
-            value["main"] = name
-        elif operation == "off":
+        if operation == "off":
             term["offDays"] = days
         else:
             raise ValueError("지원하지 않는 요청입니다.")
     with store.db:
-        if value["main"] != previous:
-            from .grades import anchor_cached_roster
-
-            anchor_cached_roster(store, previous)
         write(store, value)
+    return name
+
+
+def switch(store, name, previous, create):
+    """Commit the archive, subject lists and new term together, or none of them."""
+    from .grades import anchor_cached_roster
+    from .semester_archive import close_semester
+
+    with store.db:
+        store.db.execute("BEGIN IMMEDIATE")
+        value = config(store)
+        current = value["main"]
+        if not value["confirmed"]:
+            raise ValueError("먼저 학기를 설정하세요.")
+        if previous is not None and previous != current:
+            raise ValueError("현재 학기가 바뀌었습니다. 다시 확인하세요.")
+        if create:
+            value["terms"].append({"name": name, "offDays": []})
+        if not any(term["name"] == name for term in value["terms"]):
+            raise ValueError("학기를 선택하세요.")
+        value["main"] = name
+        validate(value)
+        if current != name:
+            anchor_cached_roster(store, current)
+            close_semester(store, current, name)
+            write(store, value)
     return name

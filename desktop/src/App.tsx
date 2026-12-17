@@ -708,7 +708,7 @@ export function App() {
           method === "security.configure") invalidateMenuReads();
       else if (method === "preferences.save" && "anki_sync" in params) invalidateMenuReads("anki.forecast", "anki.read");
       else if (method.startsWith("semester.") || method.startsWith("timetable.term."))
-        invalidateMenuReads("grades.read", "semester.roster");
+        invalidateMenuReads("grades.read", "semester.roster", "attendance.read");
       else if (method === "holiday.save" || method === "special.save") invalidateMenuReads("calendar.year");
       if (method === "data.reset" || method === "backup.restore" || method === "cloud.apply") {
         timetableView.current = null;
@@ -1370,7 +1370,7 @@ export function App() {
                 <section className="home-page">
                   <PageHeading title={(data.preferences.greeting === "{닉네임}님, 오셨군요!"
                     ? t(data.preferences.greeting) : data.preferences.greeting).replaceAll("{닉네임}", data.preferences.nickname || t("나"))}>
-                    <MainSemesterControl />
+                    <MainSemesterControl key={JSON.stringify([data.plannerContext, data.mainTerm])} />
                     <HomeProfilePhoto />
                   </PageHeading>
                   <HomeBoard key={data.plannerContext} today={today} open={(tab, day) => void navigate("planner", tab, undefined, day)} study={block => void navigate("study", block ? { block } : "room")}>

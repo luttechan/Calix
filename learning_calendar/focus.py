@@ -211,6 +211,7 @@ class FocusClock:
         self.rest_alert_minutes = read_rest_alert(store())
         self.reset_rest_alert()
         self.activity = ""
+        self.course_id = 0
         self.review = False
         self.anki_deck = None
         self._before_anki = None
@@ -426,6 +427,10 @@ class FocusClock:
                             "INSERT OR IGNORE INTO focus_activities VALUES(?,?,?)",
                             (self.key + day, self.activity, int(self.review)),
                         )
+                        if not before:
+                            from .semester_archive import tag_session
+
+                            tag_session(store.db, self.key + day, 0 if self.anki_deck is not None else self.course_id)
                         self.drops.track(store, whole)
             if self.mode == "pomodoro" and self.phase == "focus" and self.elapsed >= limit:
                 self.drops.finish(self.store())
@@ -598,6 +603,17 @@ class FocusClock:
             review = p.get("review", False)
             if not isinstance(activity, str) or len(activity) > 160 or (activity and not activity.isprintable()) or type(review) is not bool:
                 raise ValueError("학습 항목을 확인하세요.")
+            course_id = p.get("course_id", 0)
+            if type(course_id) is not int or course_id < 0:
+                raise ValueError("과목을 확인하세요.")
+            if course_id:
+                from .grades import roster_with_legacy
+
+                store = self.store()
+                main = store.timetable_config()["main"]
+                if course_id not in roster_with_legacy(store, main).get(main, ()):
+                    raise ValueError("현재 학기의 과목을 선택하세요.")
+            self.course_id = course_id
             self.activity, self.review = activity.strip(), review
             self.mode = p["mode"]
             self.preset = "pomodoro" if self.mode == "pomodoro" else "task" if p.get("preset") == "task" else "personal"

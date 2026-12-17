@@ -2221,6 +2221,7 @@ export function StudyPage({ view, entry, onInsights }: {
     setStarting(true);
     try {
       await command("begin", { mode, preset, work, short, long, activity: [...activeTitle].slice(0, 160).join(""),
+        course_id: (preset === "task" ? canvasTask?.course_id : canvasCourse?.id) ?? 0,
         review: preset !== "task" && category === "review" });
     } catch (error) {
       notify(String(error), true);

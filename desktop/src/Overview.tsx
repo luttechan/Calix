@@ -2,6 +2,7 @@ import { locale, t, useLanguage } from "./i18n";
 import { useMemo, useState } from "react";
 import { TypeBadge, useCalix } from "./App";
 import { quickFind } from "./quickFind";
+import { SemesterArchiveButton } from "./SemesterArchive";
 import { ChevronRight, FileText, ListFilter, Search, Video } from "lucide-react";
 import type { EventItem } from "./types";
 import { deadlineGroup, orderByDeadline } from "./overviewState";
@@ -172,7 +173,7 @@ export function CourseOverviewPage() {
   }, [data.courses, data.events, query, onlyPending]);
   return (
     <>
-    <PageHeading title={t("과목별 현황")} />
+    <PageHeading title={t("과목별 현황")}><SemesterArchiveButton /></PageHeading>
     <section className="overview-page">
       <div className="overview-tools">
         <input

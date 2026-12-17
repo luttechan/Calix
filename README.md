@@ -2,9 +2,9 @@
 
 <p align="center">부산외국어대학교 Canvas 일정 관리와 스터디 플래너</p>
 
-<p align="center"><a href="https://github.com/luttechan/Calix/releases/tag/v1.9.10"><strong>Windows 다운로드</strong></a>　<a href="https://luttechan.github.io/calix/guide/">사용 설명서</a>　<a href="https://luttechan.github.io/calix/">공식 사이트</a></p>
+<p align="center"><a href="https://github.com/luttechan/Calix/releases/tag/v1.9.11"><strong>Windows 다운로드</strong></a>　<a href="https://luttechan.github.io/calix/guide/">사용 설명서</a>　<a href="https://luttechan.github.io/calix/">공식 사이트</a></p>
 
-<p align="center">Windows 10 / 11 x64　|　1.9.10</p>
+<p align="center">Windows 10 / 11 x64　|　1.9.11</p>
 
 <p align="center"><img src="docs/images/aurora-198.webp" alt="Calix Aurora 홈과 스터디 플래너" width="1040"></p>
 
@@ -12,7 +12,7 @@
 
 | 영역 | 기능 |
 | --- | --- |
-| Canvas | 과목별 과제, 영상, 제출 상태, 교수 코멘트, 출결 동기화 |
+| Canvas | 과목별 과제, 영상, 제출 상태, 교수 코멘트, 출결 동기화, 학기별 기록 보관 |
 | 일정 | 달력, 마감 보드, 체크리스트, 학기별 시간표, 사용자 카테고리 |
 | 학습 | 집중 타이머, 학점 계산, Anki 자동 기록과 복습량 예측 |
 | 플래너 | 공부 계획, 메모장, 오늘의 한 줄, 목표, 생활 기록, 학습 통계, 내 서재 |
@@ -29,9 +29,11 @@ Anki 덱의 오늘 분량을 모두 끝내면 덱마다 하루 한 번 달빛 �
 
 **소꿉집 → 별빛 강화**에서 지역별 재료로 아이템을 최대 10성까지 강화할 수 있습니다. 재료는 학습을 시작한 지역에서 한 번의 학습당 30분마다 추첨해 종료 시 지급합니다.
 
+**학기 기록**　홈에서 현재 학기를 눌러 다음 학기를 선택하고 **저장하고 전환**을 누르세요. 과목, 과제, 영상과 출결, 학습 내역은 이 PC에 남습니다. **과목별 현황 → 학기 기록**에서 지난 학기를 열 수 있습니다. 다른 PC로 옮길 때는 로컬 백업을 사용하세요.
+
 [변경 이력](https://github.com/luttechan/Calix/releases)
 
-[Full Pack](https://github.com/luttechan/Calix/releases/download/v1.9.10/Calix-1.9.10-Setup-x64.exe)에는 별빛 과수원이 포함됩니다. [Light Pack](https://github.com/luttechan/Calix/releases/download/v1.9.10/Calix-1.9.10-Lite-Setup-x64.exe)은 앱에서 과수원을 별도로 설치할 수 있습니다.
+[Full Pack](https://github.com/luttechan/Calix/releases/download/v1.9.11/Calix-1.9.11-Setup-x64.exe)에는 별빛 과수원이 포함됩니다. [Light Pack](https://github.com/luttechan/Calix/releases/download/v1.9.11/Calix-1.9.11-Lite-Setup-x64.exe)은 앱에서 과수원을 별도로 설치할 수 있습니다.
 
 <details>
 <summary>소스 실행</summary>

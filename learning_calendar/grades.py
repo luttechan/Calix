@@ -42,18 +42,33 @@ def course_rosters(store):
 
 def roster_with_legacy(store, main):
     rosters = course_rosters(store)
-    if not rosters:
-        ids = [course.id for course in store.courses()]
-        if ids:
-            rosters = {main: ids}
+    # A pre-roster profile or a partial backup can contain unassigned courses.
+    known = {cid for ids in rosters.values() for cid in ids}
+    missing = {course.id for course in store.courses()} - known
+    if missing:
+        rosters[main] = sorted(set(rosters.get(main, ())) | missing)
     return rosters
 
 
 def anchor_cached_roster(store, main):
-    if not course_rosters(store):
-        rosters = roster_with_legacy(store, main)
-        if rosters:
-            store.set_meta(ROSTERS, json.dumps(rosters, ensure_ascii=False), _commit=False)
+    rosters = roster_with_legacy(store, main)
+    if rosters != course_rosters(store):
+        store.set_meta(ROSTERS, json.dumps(rosters, ensure_ascii=False), _commit=False)
+
+
+def other_course_ids(store, semester):
+    rosters = course_rosters(store)
+    return {cid for ids in rosters.values() for cid in ids}.difference(rosters.get(semester, ()))
+
+
+def courses_by_term(store, config):
+    courses = store.courses()
+    roster = roster_with_legacy(store, config["main"])
+    by_term = {}
+    for term in config["terms"]:
+        ids = set(roster.get(term["name"], ()))
+        by_term[term["name"]] = [c for c in courses if c.id in ids]
+    return by_term
 
 
 def move_canvas_courses(store, params):
@@ -103,11 +118,8 @@ def rows(store, semester):
     saved = {row["id"]: dict(row) for row in store.db.execute(
         "SELECT * FROM grade_items WHERE semester=?", (semester,))}
     courses = {course.id: canvas_grade_title(course.name) for course in store.courses()}
-    rosters = course_rosters(store)
+    rosters = roster_with_legacy(store, store.timetable_config()["main"])
     linked = rosters.get(semester, [])
-    # Older versions only saved the list of extracted courses, without a roster per semester.
-    if not rosters and semester == store.timetable_config()["main"]:
-        linked = list(courses)
     other_names = {course_name_key(item["title"]) for key, item in saved.items() if not key.startswith("course:")}
     result = []
     for course_id in dict.fromkeys(linked):

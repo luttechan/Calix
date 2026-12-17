@@ -139,7 +139,10 @@ def _personal_records(store, *, recovery=False):
 
 def write_backup(path, store, folder, *, recovery=False):
     folder = Path(folder)
+    from . import semester_archive
+
     payload = _personal_records(store, recovery=recovery)
+    payload["semester_history"] = semester_archive.export_local(store)
     holiday_path = folder / "holidays.db"
     if holiday_path.is_file():
         db = sqlite3.connect(holiday_path)
@@ -388,6 +391,10 @@ def _read_bytes(raw, owner="", password=None, *, diary_destination_key=None, clo
             if date.fromisoformat(day).isoformat() != day:
                 raise ValueError("집중 기록의 날짜를 확인하세요.")
             _integer(row.get("seconds"), 0, 86400)
+        if "semester_history" in value:
+            from . import semester_archive
+
+            semester_archive.validate_local(value["semester_history"], focus_ids)
         rest_days = set()
         for row in _list(value.get("focus_rest", []), 100000):
             day = _string(row.get("day"), 10, False)
@@ -713,6 +720,13 @@ def restore_backup(value, store, folder, *, cloud=False):
                 # SQLite's rollback journal coordinates these databases as one
                 # transaction. No user-provided SQL/schema enters this connection.
                 with db:
+                    from . import semester_archive
+
+                    current = store.timetable_config()
+                    incoming = schedule.get("timetable_config", current)
+                    if cloud and current["confirmed"] and current["main"] != incoming["main"]:
+                        db.execute("BEGIN IMMEDIATE")
+                        semester_archive.close_semester(store, current["main"], incoming["main"])
                     if "grades" in value:
                         db.execute("DELETE FROM grade_items")
                         db.executemany("INSERT INTO grade_items VALUES(?,?,?,?,?,?,?)",
@@ -810,6 +824,7 @@ def restore_backup(value, store, folder, *, cloud=False):
                         )
                         db.executemany("INSERT INTO focus_activities VALUES(?,?,?)",
                                        [(r["id"], r["title"], r["review"]) for r in value.get("focus_activities", [])])
+                    semester_archive.restore_local(store, value.get("semester_history"))
                     if "focus_rest" in value:
                         db.execute("DELETE FROM focus_rest")
                         db.executemany("INSERT INTO focus_rest VALUES(?,?)",

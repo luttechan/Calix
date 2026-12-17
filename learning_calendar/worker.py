@@ -155,7 +155,10 @@ class SyncTask(QThread):
                 store.set_meta("sync_partial", "1" if warnings else "0", _commit=False)
                 summary = sync_summary(warnings, course_checks)
                 store.set_meta("sync_summary", summary, _commit=False)
-                snapshot = Snapshot(store.events(), store.courses())
+                from .grades import courses_by_term
+
+                config = store.timetable_config()
+                snapshot = Snapshot(store.current_events(), courses_by_term(store, config)[config["main"]])
                 if self.cancel_event.is_set():
                     raise SyncCancelled("취소됨")
             self.success.emit(

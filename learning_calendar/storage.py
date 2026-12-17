@@ -26,6 +26,13 @@ CREATE TABLE IF NOT EXISTS planner_items (
   PRIMARY KEY(kind, id)
 );
 CREATE INDEX IF NOT EXISTS idx_planner_parent ON planner_items(kind,parent);
+CREATE TABLE IF NOT EXISTS semester_archives (
+  semester TEXT NOT NULL, saved_at TEXT NOT NULL, data TEXT NOT NULL,
+  PRIMARY KEY(semester,saved_at)
+);
+CREATE TABLE IF NOT EXISTS focus_semesters (
+  session_id TEXT PRIMARY KEY, semester TEXT NOT NULL, course_id INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS focus_sessions (id TEXT PRIMARY KEY, day TEXT NOT NULL, seconds INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS focus_activities (id TEXT PRIMARY KEY, title TEXT NOT NULL, review INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS focus_rest (day TEXT PRIMARY KEY, seconds INTEGER NOT NULL);
@@ -132,7 +139,13 @@ class Store:
             for row in self.db.execute("SELECT * FROM courses ORDER BY name")
         ]
 
-    def events(self, include_inactive: bool = False) -> list[Event]:
+    def current_events(self) -> list[Event]:
+        return self.events(semester=self.timetable_config()["main"])
+
+    def events(self, include_inactive: bool = False, *, semester=None) -> list[Event]:
+        from .grades import other_course_ids
+
+        excluded = other_course_ids(self, semester) if semester is not None else set()
         where = "" if include_inactive else "WHERE e.active=1"
         rows = self.db.execute(
             f"""SELECT e.*, CASE WHEN e.manual=1 AND e.course_id=0 THEN '개인 일정' ELSE COALESCE(NULLIF(c.alias,''),c.name,'과목 '||e.course_id) END course_name,
@@ -170,7 +183,7 @@ class Store:
                 manually_completed=bool(r["manually_completed"]),
                 hidden=bool(r["hidden"]),
             )
-            for r in rows
+            for r in rows if r["course_id"] not in excluded
         ]
 
     def set_event_local_state(self, key: str, *, manually_completed=None, hidden=None):
@@ -764,12 +777,24 @@ class Store:
                 ):
                     raise ValueError("일정의 과목 또는 유형이 일치하지 않습니다.")
         with self.db if _commit else nullcontext():
+            from .grades import anchor_cached_roster, other_course_ids, record_canvas_roster
+
+            config = self.timetable_config()
+            anchor_cached_roster(self, config["main"])
+            if grade_semester not in {term["name"] for term in config["terms"]}:
+                grade_semester = config["main"]
+            # e-Class may continue returning closed courses with empty item lists.
+            # Only the owning semester may refresh an already assigned course.
+            excluded = other_course_ids(self, grade_semester)
+            courses = [course for course in courses if course.id not in excluded]
             for course in courses:
                 self.db.execute(
                     "INSERT INTO courses(id,name) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name",
                     (course.id, course.name),
                 )
             for (cid, kind), entries in batches.items():
+                if cid in excluded:
+                    continue
                 existing = {
                     r["key"]: r
                     for r in self.db.execute(
@@ -867,7 +892,5 @@ class Store:
             self.db.execute(
                 "INSERT OR REPLACE INTO meta VALUES (?,?)", ("last_sync", now)
             )
-            from .grades import record_canvas_roster
-
             record_canvas_roster(self, courses, grade_semester)
         return totals

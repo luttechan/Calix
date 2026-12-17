@@ -207,8 +207,8 @@ export function GradesPage() {
   }, []);
   const count = sheet ? changeCount(sheet) : 0;
   const courseStamp = useMemo(() => JSON.stringify([
-    data.lastSync, data.mainTerm, data.courses,
-  ]), [data.lastSync, data.mainTerm, data.courses]);
+    data.lastSync, data.mainTerm, data.coursesByTerm ?? data.courses,
+  ]), [data.lastSync, data.mainTerm, data.coursesByTerm, data.courses]);
   const importChoices = useMemo(() => {
     const ids = new Set(sheet?.items.map((item) => item.id));
     const names = new Set(
@@ -216,12 +216,13 @@ export function GradesPage() {
         .filter((item) => !item.id.startsWith("course:"))
         .map((item) => item.title.trim().replace(/\s+/g, " ").toLowerCase()),
     );
-    return data.courses.filter(
+    const catalog = data.coursesByTerm ? Object.values(data.coursesByTerm).flat() : data.courses;
+    return [...new Map(catalog.map(course => [course.id, course])).values()].filter(
       (course) =>
         !ids.has(`course:${course.id}`) &&
         !names.has(course.name.trim().replace(/\s+/g, " ").toLowerCase()),
     );
-  }, [data.courses, sheet?.items]);
+  }, [data.coursesByTerm, data.courses, sheet?.items]);
   const load = useCallback(
     async (term: string) => {
       const id = ++request.current;
@@ -538,7 +539,9 @@ export function GradesPage() {
             className="button primary"
             disabled={!sheet || pending || !importChoices.length}
             onClick={() =>
-              setImportIds(new Set(importChoices.map((course) => course.id)))
+              setImportIds(new Set(importChoices.filter(course =>
+                (data.coursesByTerm?.[semester] ?? data.courses).some(entry => entry.id === course.id),
+              ).map((course) => course.id)))
             }
           >
             <Download size={16} aria-hidden="true" />{" "}{t("과목 일괄 가져오기")}{" "}</button>
@@ -864,6 +867,9 @@ export function GradesPage() {
                   }}
                 />
                 <span>{course.name}</span>
+                <small>{Object.entries(data.coursesByTerm ?? {})
+                  .filter(([, courses]) => courses.some(entry => entry.id === course.id))
+                  .map(([name]) => semesterName(name)).join(", ")}</small>
               </label>
             ))}
           </div>

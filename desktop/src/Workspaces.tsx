@@ -125,9 +125,9 @@ export function ChecklistPage() {
     return {
       category: unique([...data.tasks.map((task) => task.category), ...data.courses.map((course) => course.name)]),
       role: unique([...data.tasks.map((task) => task.role), "작성", "자료 조사", "발표", "검토"]),
-      professor: unique([...data.tasks.map((task) => task.professor), ...data.sessions.map((session) => session.professor)]),
+      professor: unique([...data.tasks.map((task) => task.professor), ...data.sessions.filter((session) => session.semester === data.mainTerm).map((session) => session.professor)]),
     };
-  }, [data.tasks, data.courses, data.sessions]);
+  }, [data.tasks, data.courses, data.sessions, data.mainTerm]);
   const save = (task: Task, field: string, value: unknown) => {
     if (task[field as keyof Task] !== value)
       void mutate("checklist.save", { id: task.id, field, value }).catch(

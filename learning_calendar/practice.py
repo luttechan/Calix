@@ -264,7 +264,10 @@ def _credit(db, run, stop):
             db.execute("""INSERT INTO focus_sessions(id,day,seconds) VALUES(?,?,?)
                           ON CONFLICT(id) DO UPDATE SET seconds=focus_sessions.seconds+excluded.seconds""",
                        (ident, day, seconds))
-            db.execute("INSERT OR IGNORE INTO focus_activities VALUES(?,?,0)", (ident, title))
+            if db.execute("INSERT OR IGNORE INTO focus_activities VALUES(?,?,0)", (ident, title)).rowcount:
+                from .semester_archive import tag_session
+
+                tag_session(db, ident)
 
 
 def checkpoint(store):
