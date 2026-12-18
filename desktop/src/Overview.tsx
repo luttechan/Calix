@@ -197,15 +197,19 @@ export function CourseOverviewPage() {
             percent = course.items.length
               ? Math.round((done / course.items.length) * 100)
               : 0;
+          const progress = (kind: EventItem["kind"]) => {
+            const items = course.items.filter(item => item.kind === kind);
+            return `${items.filter(item => item.completed).length}/${items.length}`;
+          };
           return (
             <article className="overview-card" key={course.id}>
               <h2>{course.name}</h2>
               <div className="course-counts">
-                <span className="type-badge assignment">{t("과제")}{" "}<ChangedNumber value={pending.filter((e) => e.kind === "assignment").length} />
+                <span className="type-badge assignment">{t("과제")}{" "}<ChangedNumber value={progress("assignment")} />
                 </span>
-                <span className="type-badge movie">{t("영상")}{" "}<ChangedNumber value={pending.filter((e) => e.kind === "movie").length} />
+                <span className="type-badge movie">{t("영상")}{" "}<ChangedNumber value={progress("movie")} />
                 </span>
-                <span>{t("완료")}{" "}<ChangedNumber value={`${done}/${course.items.length}`} />
+                <span>{t("전체 완료")}{" "}<ChangedNumber value={`${done}/${course.items.length}`} />
                 </span>
               </div>
               <progress

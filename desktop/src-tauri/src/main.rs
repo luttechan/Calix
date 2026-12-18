@@ -22,7 +22,8 @@ fn practice_broadcast(app: tauri::AppHandle, webview: tauri::Webview, path: Stri
     -> Result<tauri::ipc::Response, String>
 {
     let missing = || "Exam audio asset is unavailable".to_owned();
-    if webview.label() != "main" || clip > 32 {
+    auth::trusted(&webview, &["main"])?;
+    if clip > 32 {
         return Err(missing());
     }
     let stem = match clip {
@@ -52,9 +53,7 @@ fn practice_broadcast(app: tauri::AppHandle, webview: tauri::Webview, path: Stri
 #[tauri::command]
 fn focus_sound_asset(app: tauri::AppHandle, webview: tauri::Webview, path: String) -> Result<tauri::ipc::Response, String> {
     let missing = || "Focus audio asset is unavailable".to_string();
-    if webview.label() != "main" {
-        return Err(missing());
-    }
+    auth::trusted(&webview, &["main"])?;
     let tracks = ["alpha", "beta", "gamma", "delta", "theta", "rain", "fireplace",
                   "city", "inside-car", "airplane", "white-noise"];
     if let Some(name) = path.strip_prefix("/assets/") {
@@ -212,8 +211,17 @@ async fn developer_export(app: tauri::AppHandle, webview: tauri::Webview, report
     let selected = app.dialog().file().set_parent(&parent).add_filter("JSON report", &["json"])
         .set_file_name("Calix-diagnostics.json").blocking_save_file();
     let Some(selected) = selected else { return Ok(false); };
-    let path = selected.into_path().map_err(|_| "Invalid destination.")?;
-    std::fs::write(path, content).map_err(|_| "Unable to save diagnostics report.")?;
+    let mut path = selected.into_path().map_err(|_| "Invalid destination.")?;
+    if path.extension().is_none() {
+        path.set_extension("json");
+        if path.exists() {
+            return Err("같은 이름의 파일이 있습니다. 다른 이름으로 저장하세요.".into());
+        }
+    }
+    if !path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("json")) {
+        return Err("파일 형식을 확인하세요.".into());
+    }
+    study_image::save(&path, &content).map_err(|_| "파일을 저장하지 못했습니다.")?;
     Ok(true)
 }
 
@@ -311,12 +319,25 @@ fn verify_taskbar_identity(app: &tauri::App, title: &str) -> Result<String, Stri
 }
 
 #[tauri::command]
-async fn privacy_lock(app: tauri::AppHandle) {
+async fn privacy_lock(app: tauri::AppHandle, webview: tauri::Webview) -> Result<(), String> {
+    auth::trusted(&webview, &["main"])?;
     close_developer_console(&app);
     if let Some(window) = app.get_webview_window("main") { window.close_devtools(); }
     if let Some(window) = app.get_webview_window("login") { let _ = window.hide(); }
     let _ = focus_widget::dismiss(app.clone(), false).await;
     let _ = reminder::dismiss_window(app).await;
+    Ok(())
+}
+
+// Diagnostic switches should never truncate a file named on the command line.
+fn write_check_result(path: &std::path::Path, report: &serde_json::Value) -> std::io::Result<()> {
+    use std::io::Write;
+    if !path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("json")) {
+        return Err(std::io::ErrorKind::InvalidInput.into());
+    }
+    let mut output = std::fs::OpenOptions::new().create_new(true).write(true).open(path)?;
+    output.write_all(report.to_string().as_bytes())?;
+    output.sync_all()
 }
 
 fn main() {
@@ -345,7 +366,7 @@ fn main() {
         .manage(auth::AuthGate(std::sync::Mutex::new(())))
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![privacy_lock, practice_broadcast, focus_sound_asset, external_media::external_media_session, focus_widget::focus_widget_update, focus_widget::focus_widget_ready, focus_widget::focus_widget_payload, focus_widget::focus_widget_action, reminder::reminder_show, reminder::reminder_payload, reminder::reminder_ready, reminder::reminder_close, reminder::reminder_snooze_today, reminder::reminder_open_event, developer_console, developer_console_publish, developer_console_action, developer_disable, developer_devtools, developer_export, study_image::save_study_image, campus::campus_identity, campus::campus_collect, campus::campus_cancel, campus::campus_debug, quit_app, restart_app, app_ready, auth::auth_open, auth::auth_mount, auth::auth_complete, auth::auth_status, auth::auth_reload, auth::auth_logout, auth::backup_file])
+        .invoke_handler(tauri::generate_handler![privacy_lock, practice_broadcast, focus_sound_asset, external_media::external_media_session, focus_widget::focus_widget_update, focus_widget::focus_widget_ready, focus_widget::focus_widget_payload, focus_widget::focus_widget_action, reminder::reminder_show, reminder::reminder_payload, reminder::reminder_ready, reminder::reminder_close, reminder::reminder_snooze_today, reminder::reminder_open_event, developer_console, developer_console_publish, developer_console_action, developer_disable, developer_devtools, developer_export, study_image::save_study_image, study_image::save_references, campus::campus_identity, campus::campus_collect, campus::campus_cancel, campus::campus_debug, quit_app, restart_app, app_ready, auth::auth_open, auth::auth_mount, auth::auth_complete, auth::auth_status, auth::auth_reload, auth::auth_logout, auth::backup_file, auth::research_folder])
         .setup(move |app| {
             if let Some(path) = check.clone() {
                 #[cfg(windows)]
@@ -366,8 +387,8 @@ fn main() {
                         }
                     }
                     let passed = report["passed"].as_bool() == Some(true);
-                    let _=std::fs::write(path,report.to_string());
-                    handle.exit(if passed {0}else{1});
+                    let saved = write_check_result(std::path::Path::new(&path), &report).is_ok();
+                    handle.exit(if passed && saved {0}else{1});
                 });
                 return Ok(());
             }
@@ -429,6 +450,17 @@ fn main() {
 #[cfg(test)]
 mod developer_gate_tests {
     use super::*;
+    #[test]
+    fn diagnostic_checks_create_only_new_json_files() {
+        let path = std::env::temp_dir().join(format!("calix-{}-check.json", std::process::id()));
+        let report = serde_json::json!({"passed":true});
+        assert!(write_check_result(&path.with_extension("db"), &report).is_err());
+        write_check_result(&path, &report).unwrap();
+        assert!(write_check_result(&path, &serde_json::json!({})).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), report.to_string());
+        std::fs::remove_file(path).unwrap();
+    }
+
     #[test]
     fn developer_tools_require_explicit_boolean_consent() {
         assert!(developer_settings_enabled(&serde_json::json!({"developer_mode":true,"developer_acknowledged":true})));

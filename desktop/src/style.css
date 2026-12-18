@@ -824,6 +824,20 @@ label textarea {
 .completed {
   opacity: 0.46;
 }
+.event-row.completed,
+.session-event-row.completed {
+  opacity: 1;
+  color: var(--muted);
+}
+.event-row.completed .event-name {
+  font-weight: 500;
+}
+.event-row > .danger {
+  color: #a6304b !important;
+}
+:root:is([data-theme="dark"], [data-theme="aurora"], [data-theme="aurora-dusk"]) .event-row > .danger {
+  color: #ff9fb3 !important;
+}
 .today-panel {
   display: flex;
   flex-direction: column;
@@ -3019,9 +3033,6 @@ label textarea {
 }
 .session-event-metadata small {
   font-size: 11px;
-}
-.session-event-row.completed {
-  opacity: 0.48;
 }
 @media (max-width: 800px) {
   .session-event-lists {

@@ -1198,3 +1198,44 @@ def test_anki_switch_fraction_reaches_rewards_without_rounding_each_deck(anki_re
     assert timer.history_page(1)["totalSeconds"] == 1800
     assert timer.rewards()["points"] == 3
     assert assistant_home.chest_status(store) == 1
+
+
+def test_history_search_matches_display_dates_initials_and_width(clock):
+    timer, _, store = clock
+    with store.db:
+        for i, day in enumerate(["2026-12-02", "2026-12-22", "2026-02-12"]):
+            key = f"review-{i}"
+            store.db.execute("INSERT INTO focus_sessions VALUES (?,?,?)", (key, day, 100 + i))
+            store.db.execute("INSERT INTO focus_activities VALUES (?,?,?)", (key, "Anki / 자료 구조 A-1", 1))
+    for term in ("2026. 12. 2.", "2026년 12월 2일", "2026年12月2日", "20261202", "12/2", "１２／０２", "1202"):
+        for name in (" ㅈㄹㄱㅈ", " ＡＮＫＩ / 자료구조"):
+            assert timer.history_page(1, term + name)["totalSeconds"] == 100, term + name
+    assert timer.history_page(1, "A1")["count"] == 0
+    assert timer.history_page(1, "A-1")["count"] == 3
+    assert timer.history_page(1, "2026-12-2")["count"] == 1
+
+
+def test_anki_subdeck_change_while_paused_waits_for_resume(clock, monkeypatch):
+    timer, time, _ = clock
+    now = 10.
+    monkeypatch.setattr(focus.time, "monotonic", lambda: now)
+    assert timer.observe_anki("외국어::문법")
+    first = timer.key
+    now += 2.75
+    time.actual += timedelta(seconds=2.75)
+    timer.command({"action": "pause"})
+    drop = timer.drops.key
+    assert first == drop
+    assert timer.observe_anki("외국어::회화")
+    assert not timer.running and first != timer.key and timer.key
+    assert timer.drops.key == drop
+    now += 9
+    time.actual += timedelta(seconds=9)
+    assert not timer.observe_anki("외국어::회화")
+    assert timer.history_page(1)["totalSeconds"] == 2
+    timer.command({"action": "start"})
+    now += .5
+    time.actual += timedelta(seconds=.5)
+    timer.observe_anki(None)
+    assert timer.history_page(1)["totalSeconds"] == 3
+    assert timer.history_page(1, "회화")["totalSeconds"] == 1

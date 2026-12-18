@@ -16,6 +16,12 @@ use std::{
     time::Duration,
 };
 use tauri::{Emitter, Manager, WindowEvent};
+use windows_sys::Win32::System::Registry::{
+    RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ, RRF_SUBKEY_WOW6464KEY,
+};
+
+const WORKER: &str = "calix-remove-core.exe";
+const REMOVE_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Calix";
 
 const FOOTER: &[u8; 16] = b"CALIX-NSIS-BIN\0\0";
 const FOOTER_SIZE: u64 = 56;
@@ -44,7 +50,7 @@ fn show_error(message: &str) {
         MessageBoxW(
             std::ptr::null_mut(),
             wide(message).as_ptr(),
-            wide("Calix Aurora 설치").as_ptr(),
+            wide("Calix Aurora").as_ptr(),
             0x10,
         );
     }
@@ -98,6 +104,7 @@ struct Options {
     silent: bool,
     passive: bool,
     advanced: bool,
+    update: bool,
     removing: bool,
 }
 
@@ -108,6 +115,7 @@ impl Options {
             silent: false,
             passive: false,
             advanced: false,
+            update: false,
             removing: false,
         };
         for arg in env::args_os().skip(1) {
@@ -116,6 +124,7 @@ impl Options {
                 break;
             }
             options.silent |= arg.eq_ignore_ascii_case("/S");
+            options.update |= arg.eq_ignore_ascii_case("/UPDATE");
             options.passive |= arg.eq_ignore_ascii_case("/P") || arg.eq_ignore_ascii_case("/UPDATE");
             options.advanced |= arg.eq_ignore_ascii_case("/OPTIONS");
             options.removing |= arg.eq_ignore_ascii_case("/UNINSTALL");
@@ -232,15 +241,64 @@ fn watch_package(mut installer: process::Child, status_path: &Path, report: impl
     }
 }
 
+fn invalid_location() -> io::Error {
+    io::Error::other("등록된 Calix 설치 위치를 확인할 수 없습니다.")
+}
+
+// Do not trust a directory passed in from the environment or command line.
+fn installed_at(root: &Path) -> io::Result<()> {
+    if !root.is_absolute() || root.parent().is_none() {
+        return Err(invalid_location());
+    }
+    let mut value = [0u16; 32768];
+    let mut bytes = std::mem::size_of_val(&value) as u32;
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER, wide(REMOVE_KEY).as_ptr(), wide("InstallLocation").as_ptr(),
+            RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY, std::ptr::null_mut(),
+            value.as_mut_ptr().cast(), &mut bytes,
+        )
+    };
+    if status != 0 { return Err(invalid_location()); }
+    let end = value.iter().position(|&c| c == 0).ok_or_else(invalid_location)?;
+    let name = String::from_utf16(&value[..end]).map_err(|_| invalid_location())?;
+    let path = name.strip_prefix('"').and_then(|v| v.strip_suffix('"')).ok_or_else(invalid_location)?;
+    let registered = Path::new(path);
+    if !registered.is_absolute() || fs::canonicalize(registered)? != fs::canonicalize(root)? {
+        return Err(invalid_location());
+    }
+    for file in ["uninstall.exe", WORKER] {
+        let path = root.join(file);
+        if !fs::symlink_metadata(&path)?.is_file() || fs::canonicalize(path)?.parent() != Some(fs::canonicalize(root)?.as_path()) {
+            return Err(invalid_location());
+        }
+    }
+    Ok(())
+}
+
+fn fingerprint(path: &Path) -> io::Result<[u8; 32]> {
+    let mut input = File::open(path)?;
+    let mut digest = Sha256::new();
+    let mut buf = [0_u8; 65536];
+    loop {
+        let n = input.read(&mut buf)?;
+        if n == 0 { return Ok(digest.finalize().into()); }
+        digest.update(&buf[..n]);
+    }
+}
+
 fn run_removal(report: impl Fn(&str)) -> io::Result<ExitStatus> {
-    let root = env::var_os("CALIX_UNINSTALL_DIR").map(PathBuf::from)
-        .filter(|path| path.is_absolute() && path.join("uninstall.exe").is_file())
-        .ok_or_else(|| io::Error::other("Calix 설치 위치를 확인할 수 없습니다."))?;
+    let root = env::var_os("CALIX_UNINSTALL_DIR").map(PathBuf::from).ok_or_else(invalid_location)?;
+    installed_at(&root)?;
     let exe = env::current_exe()?;
-    let temporary = exe.parent().ok_or_else(|| io::Error::other("제거 작업 폴더를 확인할 수 없습니다."))?;
-    let payload = temporary.join("uninstall.exe");
-    if fs::canonicalize(temporary)? == fs::canonicalize(&root)? || !payload.is_file() {
-        return Err(io::Error::other("제거 파일을 준비하지 못했습니다."));
+    let temporary = exe.parent().ok_or_else(invalid_location)?;
+    let payload = temporary.join(WORKER);
+    if fs::canonicalize(temporary)? == fs::canonicalize(&root)?
+        || !fs::symlink_metadata(&payload)?.is_file()
+        || fingerprint(&exe)? != fingerprint(&root.join("uninstall.exe"))?
+        || fingerprint(&payload)? != fingerprint(&root.join(WORKER))?
+    {
+        return Err(io::Error::other("제거 파일이 일치하지 않습니다. 제거 창을 다시 열어 주세요."));
     }
     for name in ["calix-desktop.exe", "calix-engine.exe"] {
         let binary = root.join(name);
@@ -257,7 +315,7 @@ fn run_removal(report: impl Fn(&str)) -> io::Result<ExitStatus> {
         .creation_flags(CREATE_NO_WINDOW).env("CALIX_SETUP_STATUS", &status_path)
         .env_remove("CALIX_UNINSTALL_DIR").spawn()?;
     let status = watch_package(process, &status_path, report)?;
-    if status.success() && ["calix-desktop.exe", "calix-engine.exe", "uninstall.exe"]
+    if status.success() && ["calix-desktop.exe", "calix-engine.exe", "uninstall.exe", WORKER]
         .iter().any(|name| root.join(name).exists())
     {
         return Err(io::Error::other("일부 파일을 제거하지 못했습니다. Calix를 종료한 뒤 다시 시도하세요."));
@@ -265,17 +323,35 @@ fn run_removal(report: impl Fn(&str)) -> io::Result<ExitStatus> {
     Ok(status)
 }
 
-fn launch_removal() -> io::Result<()> {
-    let executable = env::current_exe()?;
-    let root = executable.parent().ok_or_else(|| io::Error::other("Calix 설치 위치를 확인할 수 없습니다."))?;
-    // The worker stages the Tauri shell outside the installation so the shell
-    // can finish displaying the result after the installed files are removed.
-    Command::new(root.join("uninstall.exe"))
-        .arg("/CALIX-UI")
-        .current_dir(env::temp_dir())
-        .creation_flags(CREATE_NO_WINDOW)
-        .spawn()?;
+fn launch_removal(exe: &Path, options: &Options) -> io::Result<()> {
+    let root = exe.parent().ok_or_else(invalid_location)?;
+    installed_at(root)?;
+    // The first process exits before removal to release the installed shell.
+    let mut stage = Command::new(root.join(WORKER));
+    stage.current_dir(env::temp_dir()).creation_flags(CREATE_NO_WINDOW)
+        .env_remove("CALIX_SETUP_STATUS").env_remove("CALIX_UNINSTALL_DIR");
+    if options.update {
+        // Compatibility with installers that still wait for uninstall.exe.
+        let mut target = OsString::from("_?=");
+        target.push(root);
+        let result = stage.args(["/S", "/P", "/UPDATE"]).raw_arg(target).status()?;
+        if !result.success() || root.join("calix-desktop.exe").exists() {
+            return Err(io::Error::other("이전 버전 정리에 실패했습니다."));
+        }
+        fs::remove_file(root.join(WORKER))?;
+    } else {
+        stage.arg(if options.silent { "/S" } else { "/CALIX-UI" }).spawn()?;
+    }
     Ok(())
+}
+
+fn check_origin(view: &tauri::WebviewWindow) -> Result<(), String> {
+    let url = view.url().map_err(|_| "창 주소를 확인하지 못했습니다.")?;
+    if view.label() == "main" && url.port().is_none() && url.username().is_empty()
+        && url.password().is_none() && matches!(url.path(), "/" | "/index.html")
+        && matches!((url.scheme(), url.host_str()), ("tauri", Some("localhost"))
+            | ("http" | "https", Some("tauri.localhost")))
+    { Ok(()) } else { Err("허용되지 않는 창입니다.".to_owned()) }
 }
 
 struct Setup {
@@ -290,7 +366,8 @@ fn setup_mode(setup: tauri::State<'_, Setup>) -> &'static str {
 }
 
 #[tauri::command]
-async fn perform_setup(app: tauri::AppHandle) -> Result<(), String> {
+async fn perform_setup(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Result<(), String> {
+    check_origin(&window)?;
     let setup = app.state::<Setup>();
     setup.stage.compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire)
         .map_err(|_| "이미 작업이 진행 중입니다.".to_owned())?;
@@ -305,7 +382,7 @@ async fn perform_setup(app: tauri::AppHandle) -> Result<(), String> {
         }
     })
     .await;
-    let status = result.map_err(|_| "설치 프로그램을 실행하지 못했습니다.".to_owned())
+    let status = result.map_err(|_| "작업을 시작하지 못했습니다.".to_owned())
         .and_then(|result| result.map_err(|error| error.to_string()));
     let code = status.as_ref().ok().and_then(ExitStatus::code).unwrap_or(2);
     setup.exit_code.store(code, Ordering::Release);
@@ -328,20 +405,24 @@ fn close_setup(app: tauri::AppHandle) {
 }
 
 fn main() {
-    if env::args_os().skip(1).any(|arg| arg.eq_ignore_ascii_case("/UNINSTALL-LAUNCH")) {
-        if launch_removal().is_err() {
-            show_error("Calix 제거 프로그램을 실행하지 못했습니다.");
+    let options = Options::read();
+    let entry = env::current_exe().unwrap_or_default();
+    let installed = entry.file_name().is_some_and(|n| n.eq_ignore_ascii_case("uninstall.exe"));
+    let staged = installed && options.removing && env::var_os("CALIX_UNINSTALL_DIR").is_some();
+    if installed && !staged {
+        if let Err(error) = launch_removal(&entry, &options) {
+            if !options.silent && !options.update { show_error(&error.to_string()); }
             process::exit(2);
         }
         return;
     }
-    let options = Options::read();
     let removing = options.removing;
+    if removing && !staged { process::exit(2); }
     let _running = match SetupLock::acquire() {
         Ok(Some(lock)) => lock,
         Ok(None) => {
             if !options.silent {
-                show_error("Calix 설치기가 이미 실행 중입니다.");
+                show_error("Calix 설치 또는 제거가 진행 중입니다.");
             }
             process::exit(1);
         }

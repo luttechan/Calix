@@ -163,6 +163,26 @@ def _checklist(a, b, old):
     return result
 
 
+def _rosters(pc, server, previous):
+    # A course transfer is one edit. Merging each term independently would
+    # duplicate a course moved to different terms on two offline PCs.
+    def by_course(terms):
+        assigned = {}
+        for term, ids in terms.items():
+            for cid in ids:
+                assigned.setdefault(cid, set()).add(term)
+        return assigned
+
+    local, remote, base = map(by_course, (pc, server, previous))
+    result = {term: [] for term in _fields(pc, server, previous)}
+    for cid in sorted(_keys(local, remote)):
+        owners = _pick(local.get(cid, ABSENT), remote.get(cid, ABSENT), base.get(cid, ABSENT))
+        if owners is not ABSENT:
+            for term in sorted(owners):
+                result.setdefault(term, []).append(cid)
+    return result
+
+
 def _schedule(a, b, old):
     _bind_ids(
         a["types"],
@@ -773,12 +793,8 @@ def merge(local, remote, common=None):
         else:
             result[k] = _union(a[k], b[k], old.get(k) if term == prior_term else None)
     key = "grade_canvas_rosters"
-    if key in b:
-        previous = old.get(key, {})
-        rosters = _fields(a[key], b[key], previous)
-        for term in a[key].keys() & b[key].keys():
-            rosters[term] = _union(a[key][term], b[key][term], previous.get(term))
-        result[key] = rosters
+    if key in a and key in b:
+        result[key] = _rosters(a[key], b[key], old.get(key, {}))
     if a.get("focus_config") and b.get("focus_config"):
         from .local_backup import _timer_config
 

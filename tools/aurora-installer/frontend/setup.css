@@ -30,7 +30,7 @@ main {
   text-align: center;
 }
 h1 { margin: 0; font-size: 24px; font-weight: 670; letter-spacing: -.045em; }
-p { margin: 0; color: #56677b; font-size: 14px; line-height: 1.4; }
+p { margin: 0; max-width: 100%; word-break: keep-all; overflow-wrap: anywhere; color: #56677b; font-size: 14px; line-height: 1.4; }
 .progress {
   width: min(100%, 356px);
   height: 6px;
@@ -71,9 +71,10 @@ footer {
   color: #25374b;
 }
 footer strong { font-size: 18px; font-weight: 690; letter-spacing: -.055em; }
-@media (prefers-reduced-motion: reduce) { .progress span { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .progress span { animation: none; margin: 0 auto; } }
 
 .setup-actions { grid-row: 4; display: flex; gap: 8px; align-items: center; }
-.install[data-mode="remove"] #confirm { background: #a5314d; }
-.install[data-mode="remove"] #confirm:hover { background: #8e2640; }
-.install[data-mode="remove"] .progress span { background: #a5314d; }
+/* Identical geometry, branding and progress states for both operations. */
+.progress[aria-valuenow="0"] span { animation: none; width: 0; }
+#close:has(+ #confirm:not([hidden])) { color: #294654; background: #e4ebf1; }
+#close:has(+ #confirm:not([hidden])):hover { background: #d9e4ed; }

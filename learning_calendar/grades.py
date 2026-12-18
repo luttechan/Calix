@@ -163,8 +163,13 @@ def reset(store, semester, params):
         if read(store, semester)["revision"] != params.get("revision"):
             raise ValueError("저장된 성적이 변경되었습니다. 다시 불러오세요.")
         if scope == "all":
-            db.execute("DELETE FROM grade_items")
-            db.execute("DELETE FROM grade_scales")
+            from .timetable_terms import program
+
+            # "All" is scoped to the degree displayed in the grades menu.
+            targets = [(term["name"],) for term in store.timetable_config()["terms"]
+                       if program(term["name"]) == program(semester)]
+            db.executemany("DELETE FROM grade_items WHERE semester=?", targets)
+            db.executemany("DELETE FROM grade_scales WHERE semester=?", targets)
         else:
             db.execute("DELETE FROM grade_items WHERE semester=?", (semester,))
             db.execute("DELETE FROM grade_scales WHERE semester=?", (semester,))

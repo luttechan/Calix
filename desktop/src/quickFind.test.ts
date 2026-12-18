@@ -21,6 +21,13 @@ describe("finding items and destinations", () => {
     expect(findDated("A1")("", "A-1")).toBe(false);
     expect(findDated("")("", "")).toBe(true);
   });
+  it("matches the date written on the card, including one-digit days", () => {
+    for (const term of ["2026. 12. 2.", "2026년 12월 2일", "2026年12月2日", "12/2", "20261202", "1202"]) {
+      const search = findDated(term + " ㅁㅁ");
+      expect(search("2026-12-02", "메모")).toBe(true);
+      expect(search("2026-12-22", "메모")).toBe(false);
+    }
+  });
   it("clamps page numbers and restores the current page on invalid input", () => {
     expect(pageNumber("５１", 1, 51)).toBe(51);
     expect(pageNumber("999", 3, 51)).toBe(51);

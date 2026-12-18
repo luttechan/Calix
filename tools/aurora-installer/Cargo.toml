@@ -1,6 +1,6 @@
 [package]
 name = "calix-aurora-setup"
-version = "1.9.11"
+version = "1.10.1"
 edition = "2021"
 
 [build-dependencies]
@@ -8,6 +8,7 @@ tauri-build = "2"
 
 [dependencies]
 sha2 = "0.11"
+windows-sys = { version = "0.61.2", features = ["Win32_System_Registry", "Win32_Foundation"] }
 tauri = { version = "2", features = ["custom-protocol"] }
 
 [profile.release]

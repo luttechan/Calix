@@ -26,6 +26,22 @@ CREATE TABLE IF NOT EXISTS planner_items (
   PRIMARY KEY(kind, id)
 );
 CREATE INDEX IF NOT EXISTS idx_planner_parent ON planner_items(kind,parent);
+CREATE TABLE IF NOT EXISTS research_entries (
+  id TEXT PRIMARY KEY, kind TEXT NOT NULL, data TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS research_folders (
+  id TEXT PRIMARY KEY, path TEXT NOT NULL UNIQUE, scanned TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS research_files (
+  root TEXT NOT NULL, name TEXT NOT NULL, digest TEXT NOT NULL,
+  size INTEGER NOT NULL, modified INTEGER NOT NULL, info TEXT NOT NULL,
+  PRIMARY KEY(root, name)
+);
+CREATE INDEX IF NOT EXISTS idx_research_digest ON research_files(digest);
+CREATE TABLE IF NOT EXISTS research_reads (
+  digest TEXT NOT NULL, day TEXT NOT NULL, opened TEXT NOT NULL, hits INTEGER NOT NULL,
+  PRIMARY KEY(digest, day)
+);
 CREATE TABLE IF NOT EXISTS semester_archives (
   semester TEXT NOT NULL, saved_at TEXT NOT NULL, data TEXT NOT NULL,
   PRIMARY KEY(semester,saved_at)

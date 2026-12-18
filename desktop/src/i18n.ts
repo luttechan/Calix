@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { messages } from "./messages";
 import { messagesZh } from "./messagesZh";
+import { researchMessages } from "./researchMessages";
 
 export const languageOptions = [
   ["ko", "한국어"], ["en", "English"], ["ja", "日本語"],
@@ -61,14 +62,18 @@ export function locale() {
 export function t(key: string, values?: readonly (number | string)[]) {
   const chinese = language === "zh-Hans" || language === "zh-Hant";
   const catalogue = chinese ? messagesZh : messages;
-  const message = language !== "ko" && Object.hasOwn(catalogue, key)
-    ? catalogue[key][language === "en" || language === "zh-Hans" ? 0 : 1]
-    : key;
+  let message = key;
+  if (language !== "ko") {
+    const column = language === "en" || language === "zh-Hans" ? 0 : 1;
+    if (Object.hasOwn(catalogue, key)) message = catalogue[key][column];
+    else if (Object.hasOwn(researchMessages, key)) message = researchMessages[key][column + (chinese ? 2 : 0)];
+  }
   return values ? message.replace(/\{(\d+)\}/g, (match, index) => String(values[Number(index)] ?? match)) : message;
 }
 
-export function semesterName(name: string) {
+export function semesterName(name: string): string {
   if (language === "ko") return name;
+  if (name.startsWith("대학원 ")) return t("대학원") + " " + semesterName(name.slice(4));
   const match = /^(\d{4})학년도 (1학기|2학기|여름 계절학기|겨울 계절학기)$/.exec(name);
   if (!match) return name;
   if (language === "zh-Hans" || language === "zh-Hant") {

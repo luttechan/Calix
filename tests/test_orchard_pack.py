@@ -5,6 +5,7 @@ from zipfile import ZipFile
 import pytest
 
 from desktop import engine_orchard_pack as packs
+from learning_calendar import __version__
 
 
 @pytest.fixture
@@ -97,3 +98,54 @@ def test_install_does_not_retry_invalid_art(artwork, monkeypatch):
         pack._install(archive, scratch, {**spec, "sha256": "0" * 64})
     assert (pack.root / "active").read_text() == previous.name
     assert not (scratch / "art").exists()
+
+
+def test_close_during_download_preserves_installed_artwork(artwork, monkeypatch):
+    import requests
+    from threading import Event
+
+    pack, archive, scratch, spec, previous = artwork
+    first_written = Event()
+    closed = Event()
+
+    class Response:
+        status_code = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            closed.set()
+
+        def raise_for_status(self):
+            pass
+
+        def iter_content(self, _):
+            yield archive.read_bytes()[:24]
+            first_written.set()
+            assert pack._closing.wait(3)
+            yield archive.read_bytes()[24:]
+
+    monkeypatch.setattr(requests, "get", lambda *args, **kwargs: Response())
+    pack.start({**spec, "version": __version__})
+    assert first_written.wait(3)
+    pack.close()
+    pack.worker.join(2)
+    assert closed.is_set()
+    assert pack.status(spec) == dict(enabled=True, installed=False, busy=False, failed=False)
+    assert (pack.root / "active").read_text() == previous.name
+    assert set(pack.root.iterdir()) == {scratch, previous, pack.root / "active"}
+
+
+def test_completed_download_verified_before_switch(artwork, monkeypatch):
+    pack, archive, _, spec, previous = artwork
+
+    def copy_archive(stream, _):
+        stream.write(archive.read_bytes())
+
+    monkeypatch.setattr(pack, "_download", copy_archive)
+    pack.start(spec)
+    pack.worker.join(3)
+    assert pack.status(spec) == dict(enabled=True, installed=True, busy=False, failed=False)
+    assert (pack.root / spec["sha256"] / "orchard-clone-motion.png").read_bytes() == b"new"
+    assert not previous.exists()

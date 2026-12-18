@@ -283,11 +283,11 @@
 }
 .stat,
 .study-metrics > article,
-.attendance-summary > div {
+.attendance-summary > button {
   border-radius: var(--ui-radius);
   font-variant-numeric: tabular-nums;
 }
-.attendance-summary > div,
+.attendance-summary > button,
 .study-metrics > article {
   padding: 16px;
   gap: 7px;
@@ -683,7 +683,7 @@ body:has(.auth-shell),
   .study-metrics {
     gap: 8px;
   }
-  .attendance-summary > div,
+  .attendance-summary > button,
   .study-metrics > article {
     padding: 13px;
   }

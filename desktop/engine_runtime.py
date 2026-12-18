@@ -31,11 +31,18 @@ def main():
     parser.add_argument("--data-dir")
     parser.add_argument("--dev-http", type=int)
     parser.add_argument("--demo", action="store_true")
+    parser.add_argument("--paper-reader", action="store_true")
     parser.add_argument("--utility", choices=["install"])
     parser.add_argument("--installer")
     parser.add_argument("--digest")
     parser.add_argument("--wait-pid", type=int)
     args = parser.parse_args()
+    if args.dev_http and (getattr(sys, "frozen", False) or not args.data_dir
+            or Path(args.data_dir).resolve() == data_folder().resolve()):
+        parser.error("Use a separate development profile in a source build.")
+    if args.paper_reader:
+        from engine_papers import worker
+        return worker()
     folder = Path(args.data_dir) if args.data_dir else data_folder()
     if args.utility:
         from engine_utility import install
@@ -204,6 +211,9 @@ def main():
         def handle(self, request):
             reply = request.pop("_reply", None)
             try:
+                if (not isinstance(request.get("method"), str) or len(request["method"]) > 100
+                        or not request["method"].isascii() or not request["method"].isprintable()):
+                    raise ValueError("요청을 확인하세요.")
                 if type(request.get("id")) is not int or not isinstance(
                     request.get("params", {}), dict
                 ):
@@ -244,7 +254,8 @@ def main():
                     "session.logout",
                 ) and (self.task or self.collector):
                     raise ValueError("동기화가 끝난 뒤 로그인 상태를 변경하세요.")
-                if method in ("semester.main", "timetable.term.main") and (
+                if method in ("semester.main", "timetable.term.main", "semester.move",
+                              "semester.configure", "timetable.term.configure") and (
                     self.task or self.collector or self.pending_sync or self.restart_sync
                 ):
                     raise ValueError("동기화가 끝난 뒤 학기를 변경하세요.")
@@ -1069,6 +1080,10 @@ def main():
             raise ValueError("Set a development token of at least 32 characters")
 
         class Handler(BaseHTTPRequestHandler):
+            def setup(self):
+                super().setup()
+                self.connection.settimeout(10)
+
             def log_message(self, *_):
                 pass
 
@@ -1080,7 +1095,10 @@ def main():
                     return
                 if (
                     self.path != "/api"
-                    or self.headers.get("X-Calix-Token") != token
+                    or len(self.headers.get_all("X-Calix-Token", [])) != 1
+                    or not secrets.compare_digest(self.headers.get("X-Calix-Token", "").encode(), token.encode())
+                    or len(self.headers.get_all("Content-Length", [])) != 1
+                    or self.headers.get("Transfer-Encoding") is not None
                     or not 0 < length <= 2 * 1024 * 1024
                     or self.headers.get_content_type() != "application/json"
                     or self.headers.get("Origin") not in (None, "http://127.0.0.1:5173")
@@ -1089,7 +1107,7 @@ def main():
                     return
                 try:
                     request = json.loads(self.rfile.read(length))
-                except ValueError:
+                except (ValueError, RecursionError, TimeoutError):
                     self.send_error(400)
                     return
                 if not isinstance(request, dict):

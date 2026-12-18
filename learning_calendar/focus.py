@@ -1,10 +1,13 @@
 """One bounded, monotonic focus clock; no worker, polling thread or audio process."""
 
-import time
-import uuid
 import json
-from secrets import randbelow
+import re
+import time
+import unicodedata
+import uuid
 from datetime import date, datetime, timedelta, time as day_time
+from functools import lru_cache
+from secrets import randbelow
 from typing import NamedTuple
 from .models import KST
 from .orchard_space import earned_space_title
@@ -180,6 +183,49 @@ class _AnkiCheckpoint(NamedTuple):
     remainder: int
 
 
+# Match the same forms as the calendar and archive, including dates copied
+# from a Korean date label. Keep punctuation in literal course/deck names.
+_SEARCH_DATE = re.compile(r"(?<!\S)(?:(\d{4})\s*[./年년-]\s*)?(\d{1,2})\s*[./月월-]\s*(\d{1,2})[.日일]?(?!\S)")
+
+
+def _history_match(query):
+    query = unicodedata.normalize("NFKC", query).casefold()
+
+    def as_date(m):
+        year, month, day = m.groups()
+        return (year + "-" if year else "") + month.zfill(2) + "-" + day.zfill(2)
+
+    literal = query.split()
+    terms = _SEARCH_DATE.sub(as_date, query).split()
+    use_initials = any(re.fullmatch(r"[ᄀ-ᄒ]{2,}", term) for term in terms)
+
+    @lru_cache(maxsize=256)
+    def title_parts(title):
+        text = "".join(unicodedata.normalize("NFKC", title or "집중").casefold().split())
+        if not use_initials:
+            return (text,)
+        initials = "".join(chr(0x1100 + (ord(c) - 0xAC00) // 588) if "가" <= c <= "힣" else c for c in text)
+        return text, initials
+
+    def matches(day, title):
+        fields = title_parts(title)
+        if literal != terms and all(word in fields[0] for word in literal):
+            return True
+        compact = day.replace("-", "")
+        for term in terms:
+            if any(term in field for field in fields):
+                continue
+            # A standalone slash in "Anki / deck" must not match every date.
+            if not any(c.isdigit() for c in term):
+                return False
+            token = term.replace("/", "-").replace(".", "-")
+            if token not in day and token not in compact:
+                return False
+        return True
+
+    return matches
+
+
 class FocusClock:
     def __init__(self, store, *, session_locked=lambda: False, sleep_clock=lambda: 0.0):
         self.store = store
@@ -237,6 +283,23 @@ class FocusClock:
     @property
     def active(self):
         return self.running or self.napping
+
+    def has_unfinished_session(self):
+        """A paused session (even at 0 seconds) is live. A finished round is not."""
+        self.tick()
+        return self.active or bool(self.key and not self.state()["finished"])
+
+    def clear_completed_activity(self):
+        """Called only after a successful term switch or course transfer."""
+        if self.anki_deck is not None:
+            # A transfer of the previous manual subject must not stop the reviewer.
+            mode, preset, _, _ = self._before_anki
+            self._before_anki = mode, preset, "", False
+            self.course_id = 0
+            return
+        if self.key or self.round or self._anki_checkpoint:
+            self.command({"action": "reset"})
+        self.activity, self.course_id, self.review = "", 0, False
 
     @property
     def accepts_anki(self):
@@ -304,14 +367,15 @@ class FocusClock:
                 return False
 
         saved = self._anki_checkpoint
+        paused = self.anki_deck is not None and not self.running
         carry = 0
         if self.anki_deck is not None:
             self.tick()
-            if self.running and not self._anki_uncertain:
+            if (self.running or paused) and not self._anki_uncertain:
                 # Anki may change subdecks on every card. Only round the total.
                 carry = self.focus_remainder
             if self.anki_deck is not None:
-                self._restore_before_anki(finish=not self.running or self._anki_uncertain)
+                self._restore_before_anki(finish=self._anki_uncertain)
         self._anki_checkpoint = None
         self._before_anki = self.mode, self.preset, self.activity, self.review
         self.anki_deck, self._anki_seen = deck, now
@@ -328,6 +392,11 @@ class FocusClock:
         if saved:
             self.drops.finish(self.store())
         self.focus_remainder = carry
+        if paused:
+            # A card change is not a resume command. Preserve the same sitting
+            # and only start crediting the new subdeck after an explicit resume.
+            self._new_session_key()
+            return True
         try:
             self.command({"action": "start"})
         except Exception:
@@ -530,6 +599,10 @@ class FocusClock:
         store.set_meta("focus_goal", json.dumps({"goal": goal, "day": state["day"], "changes": changes, "spent": spent}))
         return self.goal_state()
 
+    def _new_session_key(self):
+        self.key = uuid.uuid4().hex
+        self.day = datetime.now(KST).date().isoformat()
+
     def command(self, p):
         action = p.get("action")
         if action == "feed":
@@ -652,8 +725,7 @@ class FocusClock:
             if self.state()["finished"]:
                 raise ValueError("다음 세션을 선택하세요.")
             if not self.key:
-                self.key = uuid.uuid4().hex
-                self.day = datetime.now(KST).date().isoformat()
+                self._new_session_key()
             store = self.store()
             if self.phase == "focus" and self.drops.key is None:
                 self.drops.begin(store, self.key, self.rewards())
@@ -819,31 +891,39 @@ class FocusClock:
             raise ValueError("검색어를 확인하세요.")
         self.tick()
         db = self.store().db
-        # Apply the same literal filter to the totals and the page, before pagination.
-        terms = query.split()
-        filters = []
-        params = []
-        for term in terms:
-            filters.append("""AND (instr(lower(replace(COALESCE(a.title, ''), ' ', '')), lower(?))
-                                 OR instr(f.day, ?))""")
-            # A standalone slash in "Anki / deck" must not match every ISO date.
-            day_term = term.replace(".", "-").replace("/", "-") if any(c.isdigit() for c in term) else None
-            params.extend((term, day_term))
-        grouped = f"""
+        grouped = """
             SELECT f.day, COALESCE(a.title, '') AS title, SUM(f.seconds) AS seconds
             FROM focus_sessions f LEFT JOIN focus_activities a ON a.id = f.id
-            WHERE f.seconds > 0 {' '.join(filters)}
+            WHERE f.seconds > 0
             GROUP BY f.day, COALESCE(a.title, '')
         """
-        count, seconds = db.execute(
-            f"SELECT COUNT(*), COALESCE(SUM(seconds), 0) FROM ({grouped})", params
-        ).fetchone()
+        ordered = grouped + " ORDER BY day DESC, seconds DESC, title"
         size = 20
+        if query.strip():
+            # SQLite lower() is ASCII-only. Match after aggregation in one pass,
+            # keeping only the requested and last pages, even for long histories.
+            matches = _history_match(query)
+            count = seconds = 0
+            rows = last = []
+            for row in db.execute(ordered):
+                if not matches(row["day"], row["title"]):
+                    continue
+                if count % size == 0:
+                    last = []
+                    if count // size + 1 == page:
+                        rows = last
+                last.append(row)
+                count += 1
+                seconds += row["seconds"]
+            rows = rows or last
+        else:
+            count, seconds = db.execute(
+                f"SELECT COUNT(*), COALESCE(SUM(seconds), 0) FROM ({grouped})"
+            ).fetchone()
+            offset = min(page - 1, max(0, (count - 1) // size)) * size
+            rows = db.execute(ordered + " LIMIT ? OFFSET ?", (size, offset))
         pages = max(1, (count + size - 1) // size)
-        page = min(page, pages)
-        rows = db.execute(f"{grouped} ORDER BY day DESC, seconds DESC, title LIMIT ? OFFSET ?",
-                          (*params, size, (page - 1) * size))
-        result = {"page": page, "pages": pages, "rows": [dict(row) for row in rows],
+        result = {"page": min(page, pages), "pages": pages, "rows": [dict(row) for row in rows],
                   "count": count, "totalSeconds": seconds}
         if include_week:
             # Use the same clock tick as the list, independent of the search and page.

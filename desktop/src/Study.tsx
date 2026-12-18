@@ -27,7 +27,7 @@ import { NumberField } from "./NumberField";
 import { AnkiReview } from "./AnkiReview";
 import { AnvStatus } from "./AnvStatus";
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
-import { Apple, Coins, Backpack, BookOpen, CalendarDays, Check, ClipboardList, ChevronLeft, ChevronRight, Coffee, Droplet, Footprints, Frame, Hand, Heart, Layers, Map as MapIcon, Maximize2, Minus, Moon, Orbit, Pin, Pause, Play, Plus, RotateCcw, Search, Settings, SkipForward, Star, Target, Timer, Trophy, X } from "lucide-react";
+import { Apple, Coins, Backpack, BookOpen, CalendarDays, Check, ClipboardList, ChevronLeft, ChevronRight, Coffee, Droplet, Footprints, Frame, Hand, Heart, Layers, Map as MapIcon, Maximize2, Minus, Moon, Orbit, Pin, Pause, Play, Plus, Square, Search, Settings, SkipForward, Star, Target, Timer, Trophy, X } from "lucide-react";
 import { rpc, subscribe } from "./bridge";
 import { Modal, useCalix } from "./App";
 import { dateKey, weeklyMetrics } from "./dates";
@@ -106,6 +106,9 @@ async function command(action: string, extra: Record<string, unknown> = {}) {
 }
 function useFocus() {
   return useSyncExternalStore(watch, () => current);
+}
+export function usePendingFocus() {
+  return hasFocusSession(useFocus());
 }
 export function isFocusRunning() {
   return Boolean(current?.running || current?.napping);
@@ -994,11 +997,11 @@ function Controls({ state, compact = false }: { state: FocusState; compact?: boo
     <div className="focus-controls">
       <button
         className="icon-button"
-        title={t("세션 초기화")}
-        aria-label={t("세션 초기화")}
+        title={t("학습 종료")}
+        aria-label={t("학습 종료")}
         onClick={() => run("reset")}
       >
-        <RotateCcw size={17} />
+        <Square size={15} fill="currentColor" aria-hidden="true" />
       </button>
       <button
         className="primary"
@@ -1277,7 +1280,7 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
       clearTimeout(clearRestAlert.current);
       restCue.current?.pause();
     };
-  }, [notify]);
+  }, [notify, data.mainTerm]);
   const seconds = useFocusClock();
   const sample = clockSample;
   const sampledAt = readAt;
@@ -1583,7 +1586,7 @@ export function FocusHistoryList({ hideTitle = false, onWeek }: {
         </li>)}
       </ol>}
     {visible && !failed && pages > 1 && visible.rows.length > 8 && <div className="record-footer">
-      <PagePicker page={page} pages={pages} label={t("학습 기록 페이지")} onChange={next => {
+      <PagePicker page={page} pages={pages} label={t("학습 기록 페이지")} disabled={filter.trim() !== query} onChange={next => {
         setPage(next);
         header.current?.scrollIntoView({ block: "start" });
         header.current?.querySelector<HTMLInputElement>(".calix-pager input")?.focus({ preventScroll: true });
@@ -2211,9 +2214,9 @@ export function StudyPage({ view, entry, onInsights }: {
     : category === "subject" ? subjectName || t("개인 학습")
     : [subjectName, category === "review" ? t("복습") : category === "exam" ? t("시험") : "", activityName].filter(Boolean).join(", ");
   useEffect(() => {
-    if (subject.startsWith("course:") && !canvasCourse) selectSubject("");
+    if ((subject.startsWith("course:") && !canvasCourse) || (!subject && category !== "subject")) selectSubject("");
     if (target.startsWith("event:") && !canvasTask) setTarget("");
-  }, [subject, target, canvasCourse, canvasTask]);
+  }, [subject, target, category, canvasCourse, canvasTask]);
   const canStart = preset === "task" ? Boolean(taskTitle)
     : (!subject || Boolean(subjectName)) && (category === "subject" || Boolean(activityName));
   async function startFocus() {
@@ -2421,7 +2424,8 @@ export function StudyPage({ view, entry, onInsights }: {
             {weekNavigation}
             {weekStatus ?? <>
             <StudyProgress label={t("하루 10분 집중 기준")} value={studyDays} target={7}
-              remaining={studyDays >= 7 ? t("달성") : t("{0}까지 {1}일 남음", [t("주간 목표"), 7 - studyDays])} />
+              remaining={studyDays >= 7 ? t("달성") : offset < 0 ? goalTime(weekSeconds)
+                : todaySeconds >= 600 ? t("오늘 달성") : t("오늘 {0} 남음", [goalTime(600 - todaySeconds)])} />
             <ol className="focus-weekly-days">
               {weekDays.map(({ day, seconds }) => <li key={day} data-today={day === dateKey()} data-complete={seconds >= 600}>
                 <time dateTime={day} title={formatDay(day)}>{weekdayFormatter.format(new Date(day + "T00:00:00Z"))}</time>

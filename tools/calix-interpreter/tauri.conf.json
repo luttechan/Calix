@@ -1,0 +1,39 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Calix Interpreter",
+  "version": "../../desktop/package.json",
+  "identifier": "io.github.luttechan.calix.interpreter",
+  "build": {
+    "frontendDist": "../../desktop/.build/interpreter-ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Calix Interpreter",
+        "width": 1220,
+        "height": 878,
+        "minWidth": 560,
+        "minHeight": 355,
+        "center": true,
+        "resizable": true,
+        "decorations": false,
+        "dragDropEnabled": true,
+        "backgroundColor": "#f6f7fb",
+        "zoomHotkeysEnabled": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; connect-src 'self' ipc: http://ipc.localhost; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": [
+      "../../asset/icons/calix.ico"
+    ],
+    "publisher": "Lutein Studio",
+    "shortDescription": "Calix Interpreter"
+  }
+}

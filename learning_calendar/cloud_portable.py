@@ -154,6 +154,10 @@ def restore(store, x, schedule):
             store.set_meta(key,raw,_commit=False)
         else:
             db.execute("DELETE FROM meta WHERE key=?", (key,))
+    # A school sync can return the same digest as before this restore, even
+    # though the restored events came from another PC.
+    from .incremental import KEY as video_cache
+    db.execute("DELETE FROM meta WHERE key=?", (video_cache,))
     db.execute("DELETE FROM events WHERE manual=0")
     db.execute("DELETE FROM courses")
     db.executemany("INSERT INTO courses(id,name,alias) VALUES(:id,:name,:alias)",schedule["courses"])
@@ -166,4 +170,14 @@ def restore(store, x, schedule):
         data = dict(row)
         stamp, stale = data.pop("updated_at"), data.pop("stale")
         cache.setdefault(str(data["course_id"]),dict(rows=[],updated_at=stamp,stale=stale))["rows"].append(data)
+    # A withdrawn course can have an empty public projection. Preserve its
+    # last local roll call for the end-of-term archive only, without raw responses.
+    courses = {course["id"] for course in schedule["courses"]}
+    for row in attendance.read(store, for_archive=True):
+        cid = row["course_id"]
+        if cid in courses and not cache.get(str(cid), {}).get("rows"):
+            entry = cache.setdefault(str(cid), dict(rows=[], stale=True, updated_at=""))
+            entry.setdefault("last_rows", []).append({
+                k: v for k, v in row.items() if k in ATTENDANCE and k not in ("stale", "updated_at")
+            })
     store.set_meta(attendance.KEY, json.dumps(cache,ensure_ascii=False),_commit=False)

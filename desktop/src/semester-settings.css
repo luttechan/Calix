@@ -105,9 +105,16 @@
   overflow-wrap: anywhere;
 }
 .semester-destination { border-top: 1px solid var(--line); padding-top: 12px; }
+.semester-protected { margin-inline-start: auto; color: var(--muted); white-space: nowrap; }
+.grade-import-list label:has(.semester-protected) { cursor: default; color: var(--muted); }
+.semester-finish .semester-back { margin-inline-end: auto; }
 .semester-finish .dialog-actions { justify-content: flex-end; flex-wrap: wrap; margin-top: 18px; }
-.modal.wide.semester-archive {
-  width: min(740px, calc(100vw - 44px));
+.modal.wide.semester-archive[open] {
+  width: min(780px, calc(100vw - 44px));
+  height: min(790px, 88vh);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   font-size: 14px;
   line-height: 1.45;
   font-variant-numeric: tabular-nums;
@@ -115,14 +122,52 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+.semester-archive > :not(.semester-results) { flex: none; }
 .semester-record-tools { justify-content: space-between; flex-wrap: wrap; }
+.semester-find {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 6px 0 12px;
+  margin-bottom: 12px;
+  color: var(--muted);
+  background: var(--ui-field);
+  border: 1px solid var(--ui-border);
+  border-radius: 10px;
+}
+.semester-find > svg { flex: none; }
+.semester-find input[type="search"] {
+  min-width: 0;
+  flex: 1;
+  min-height: 37px;
+  padding: 0;
+  font-size: 13px;
+  border: 0;
+  box-shadow: none;
+  outline: 0;
+  background: none;
+}
+.semester-results {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding-inline-end: 6px;
+  margin-inline-end: -12px;
+}
+.semester-pages { outline: none; }
+.semester-pages .calix-pager { padding: 6px 0; }
+.semester-pages .calix-pager + ul { border-top: 1px solid var(--line); }
+.semester-work small { display: flex; flex-wrap: wrap; gap: 2px 12px; color: var(--muted); }
+.semester-work li > span { white-space: nowrap; }
 .semester-record-tools select { width: auto; max-width: 100%; }
 .semester-record-tools span { font-size: 12px; color: var(--muted); }
 .semester-record-tools span time { margin-inline-start: 5px; }
 .semester-stats {
   display: grid;
   grid-template-columns: 1fr 1fr 1.35fr;
-  margin: 16px 0 20px;
+  margin: 14px 0;
   padding: 16px 0;
   border-radius: 12px;
   background: color-mix(in srgb, var(--accent) 9%, var(--ui-panel));
@@ -176,8 +221,11 @@
 .semester-personal dt { flex: none; }
 .semester-personal dd { margin: 0; font-size: 13px; }
 .semester-study h3 { margin: 22px 0 10px; font-size: 15px; }
-.semester-study > button { margin: 10px auto 0; display: flex; }
 .semester-empty { text-align: center; padding: 20px; margin: 0; color: var(--muted); }
+@media (max-height: 520px) {
+  .modal.wide.semester-archive[open] { height: auto; max-height: 92vh; overflow-y: auto; }
+  .semester-archive .semester-results { flex: none; overflow: visible; margin-inline-end: 0; }
+}
 @media (max-width: 660px) {
   .semester-stats div { padding-inline: 10px; }
   .semester-stats dd { font-size: 14px; }
@@ -186,4 +234,29 @@
   .semester-work li { grid-template-columns: auto minmax(0,1fr); gap: 4px 8px; }
   .semester-work li > span { grid-column: 2; }
   .semester-transition { gap: 8px; padding-inline: 10px; }
+}
+
+.academic-toggle {
+  display:inline-flex; align-items:center; gap:3px; padding:3px; min-height:36px;
+  border:1px solid var(--ui-border); border-radius:11px; background:var(--ui-panel);
+}
+.academic-toggle button {
+  min-height:30px; padding:3px 11px; gap:5px; font-size:13px; line-height:1.2;
+  white-space:nowrap; background:transparent; border:0; border-radius:8px;
+  font-weight:650; color:var(--muted); box-shadow:none;
+}
+.academic-toggle button[aria-pressed="true"] {
+  color:var(--accent); background:color-mix(in srgb,var(--accent) 14%,transparent); cursor:default;
+}
+.academic-toggle button small {
+  padding:2px 4px; border-radius:4px; font-size:10px; letter-spacing:.01em; color:inherit;
+  background:color-mix(in srgb,currentColor 9%,transparent);
+}
+.academic-toggle button[aria-pressed="false"]:hover { color:var(--accent); }
+.semester-settings .settings-heading { flex-wrap:wrap; }
+.semester-settings .academic-toggle { margin-inline-start:auto; }
+.home-page .page-heading-actions { flex-wrap:wrap; }
+@container (max-width:850px) {
+  .app-shell .workspace .home-page .page-heading { grid-template-columns:minmax(0,1fr); row-gap:8px; }
+  .app-shell .workspace .home-page .page-heading-actions { justify-content:flex-start; }
 }

@@ -20,17 +20,20 @@ document.querySelector("footer").addEventListener("mousedown", event => {
 
 async function perform(removing) {
   let unlisten;
+  if (confirm.disabled) return;
+  confirm.disabled = true;
   confirm.hidden = true;
   close.hidden = true;
   progress.hidden = false;
   progress.removeAttribute("aria-valuenow");
   delete panel.dataset.result;
   panel.setAttribute("aria-busy", "true");
-  title.textContent = removing ? "Calix Aurora 제거 중" : "Calix Aurora 설치";
+  title.textContent = removing ? "Calix Aurora 제거" : "Calix Aurora 설치";
   status.textContent = removing ? "제거 준비 중" : "설치 준비 중";
   try {
     unlisten = await event.listen("setup-phase", ({ payload }) => {
-      if (phases[payload]) status.textContent = phases[payload];
+      if (payload === "complete") status.textContent = removing ? "제거 마무리 중" : "설치 마무리 중";
+      else if (phases[payload]) status.textContent = phases[payload];
     });
     await document.fonts.ready;
     await core.invoke("perform_setup");
@@ -38,7 +41,7 @@ async function perform(removing) {
     title.textContent = removing ? "제거 완료" : "설치 완료";
     status.textContent = removing ? "일정, 학습 기록과 설정은 이 PC에 남아 있습니다." : "Windows 시작 메뉴에서 Calix Aurora를 실행하세요.";
     progress.setAttribute("aria-valuenow", "100");
-    if (!removing) setTimeout(() => void core.invoke("close_setup"), 1400);
+    setTimeout(() => void core.invoke("close_setup"), 1400);
   } catch (error) {
     panel.dataset.result = "error";
     title.textContent = removing ? "제거 실패" : "설치 실패";
@@ -49,6 +52,7 @@ async function perform(removing) {
     }
   } finally {
     if (unlisten) unlisten();
+    confirm.disabled = false;
     panel.setAttribute("aria-busy", "false");
     close.textContent = "닫기";
     close.hidden = false;
@@ -58,13 +62,11 @@ async function perform(removing) {
 
 async function start() {
   const removing = await core.invoke("setup_mode") === "remove";
+  document.title = removing ? "Calix Aurora 제거" : "Calix Aurora 설치";
+  progress.setAttribute("aria-label", removing ? "제거 진행" : "설치 진행");
   if (!removing) return perform(false);
-  document.title = "Calix Aurora 제거";
   title.textContent = "Calix Aurora를 제거할까요?";
   status.textContent = "일정, 학습 기록과 설정은 이 PC에 남습니다.";
-  progress.hidden = true;
-  progress.setAttribute("aria-label", "제거 진행");
-  panel.dataset.mode = "remove";
   panel.setAttribute("aria-busy", "false");
   close.textContent = "취소";
   close.hidden = false;
@@ -73,4 +75,12 @@ async function start() {
   close.focus();
 }
 
-void start();
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && !close.hidden) close.click();
+});
+void start().catch(() => {
+  panel.setAttribute("aria-busy", "false");
+  panel.dataset.result = "error";
+  status.textContent = "프로그램을 다시 실행해 주세요.";
+  close.hidden = false;
+});

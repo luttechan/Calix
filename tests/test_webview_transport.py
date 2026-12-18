@@ -205,3 +205,37 @@ def test_changed_video_is_refreshed_and_failed_video_loses_reuse_permission(payl
     store=Store(path)
     try:assert fingerprints(store)=={} and len([e for e in store.events() if e.kind=='movie'])==1
     finally:store.close()
+
+
+def test_closed_course_does_not_cache_an_unapplied_video_change(payload, tmp_path):
+    from learning_calendar import incremental, timetable_terms
+
+    path = tmp_path / "learning.db"
+    row = payload["results"][0]
+    row["fingerprint"] = "a" * 64
+    run_sync(payload, path)
+    old, new = "2026학년도 2학기", "2027학년도 1학기"
+    store = Store(path)
+    try:
+        timetable_terms.update(store, "configure", old)
+        timetable_terms.update(store, "main", new, previous=old, create=True)
+    finally:
+        store.close()
+    row["fingerprint"] = "b" * 64
+    row["snapshot"]["items"][0]["title"] = "보충 영상"
+    run_sync(payload, path)
+    store = Store(path)
+    try:
+        assert not store.current_events()
+        timetable_terms.update(store, "main", old, previous=new)
+        assert next(e.title for e in store.current_events() if e.kind == "movie") == "영상"
+        assert incremental.cache_state(store)["videos"].get("2") != "b" * 64
+    finally:
+        store.close()
+    run_sync(payload, path)
+    store = Store(path)
+    try:
+        assert next(e.title for e in store.current_events() if e.kind == "movie") == "보충 영상"
+        assert incremental.fingerprints(store)["2"] == "b" * 64
+    finally:
+        store.close()

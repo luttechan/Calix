@@ -6,10 +6,20 @@ use tauri::webview::{NewWindowResponse, PageLoadEvent, WebviewBuilder};
 
 pub struct AuthGate(pub Mutex<()>);
 
+fn local_origin(url: &url::Url) -> bool {
+    if !url.username().is_empty() || url.password().is_some() {
+        return false;
+    }
+    match (url.scheme(), url.host_str(), url.port()) {
+        ("tauri", Some("localhost"), None) | ("http" | "https", Some("tauri.localhost"), None) => true,
+        ("http", Some("127.0.0.1"), Some(5173)) => cfg!(debug_assertions),
+        _ => false,
+    }
+}
+
 pub(crate) fn trusted(view: &Webview, labels: &[&str]) -> Result<(), String> {
     let url = view.url().map_err(|_| "창 주소를 확인하지 못했습니다.")?;
-    let local = url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost")
-        || (cfg!(debug_assertions) && url.host_str() == Some("127.0.0.1") && url.port() == Some(5173));
+    let local = local_origin(&url);
     if !local || !labels.contains(&view.label()) { return Err("허용되지 않는 창입니다.".into()); }
     Ok(())
 }
@@ -149,4 +159,71 @@ pub async fn backup_file(app: AppHandle, webview: Webview, mode: String) -> Resu
     let dialog = app.dialog().file().set_parent(&parent).add_filter("Calix backup", &["calix"]);
     let result = if mode == "backup" { dialog.set_file_name("Calix-backup.calix").blocking_save_file() } else { dialog.blocking_pick_file() };
     result.map(|path| path.into_path().map(|path| path.to_string_lossy().into_owned()).map_err(|_| "파일 경로를 확인하지 못했습니다.".into())).transpose()
+}
+
+// The webview can request a picker but cannot supply a new directory to index.
+// Only the selected path is sealed, with the current notebook context and time.
+#[cfg(windows)]
+fn paper_grant(path: String, context: String) -> Result<String, String> {
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::{LocalFree, HLOCAL};
+    use windows::Win32::Security::Cryptography::{
+        CryptProtectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
+    };
+    let issued = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|_| "PC 시간을 확인하세요.")?.as_secs();
+    let mut bytes = json!(["calix.research.folder.1", context, issued, path]).to_string().into_bytes();
+    let input = CRYPT_INTEGER_BLOB { cbData: bytes.len() as u32, pbData: bytes.as_mut_ptr() };
+    let mut output = CRYPT_INTEGER_BLOB::default();
+    // DPAPI allocates the result with LocalAlloc. Copy it before freeing it.
+    unsafe {
+        CryptProtectData(&input, PCWSTR::null(), None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut output)
+            .map_err(|_| "폴더 선택을 확인하지 못했습니다.")?;
+        if output.pbData.is_null() {
+            return Err("폴더 선택을 확인하지 못했습니다.".into());
+        }
+        let selected = std::slice::from_raw_parts(output.pbData, output.cbData as usize);
+        let ticket = selected.iter().map(|b| format!("{b:02x}")).collect::<String>();
+        let _ = LocalFree(Some(HLOCAL(output.pbData.cast())));
+        Ok(ticket)
+    }
+}
+
+#[tauri::command]
+pub async fn research_folder(app: AppHandle, webview: Webview, context: String) -> Result<Option<String>, String> {
+    trusted(&webview, &["main"])?;
+    if context.len() != 32 || !context.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return Err("연구실을 다시 열어 주세요.".into());
+    }
+    #[cfg(windows)]
+    {
+        use tauri_plugin_dialog::DialogExt;
+        let parent = app.get_webview_window("main").ok_or("메인 창을 찾지 못했습니다.")?;
+        let result = app.dialog().file().set_parent(&parent).blocking_pick_folder();
+        return result.map(|entry| {
+            let path = entry.into_path().map_err(|_| "폴더 경로를 확인하지 못했습니다.")?;
+            paper_grant(path.into_os_string().into_string().map_err(|_| "폴더 경로를 확인하지 못했습니다.")?, context)
+        }).transpose();
+    }
+    #[cfg(not(windows))]
+    Err("Windows용 Calix에서 폴더를 연결하세요.".into())
+}
+
+#[cfg(test)]
+mod origin_tests {
+    use super::local_origin;
+
+    #[test]
+    fn allow_only_pinned_desktop_origins() {
+        let permits = |s| local_origin(&url::Url::parse(s).unwrap());
+        for uri in ["tauri://localhost/", "https://tauri.localhost/", "http://tauri.localhost/index.html"] {
+            assert!(permits(uri));
+        }
+        for uri in ["tauri://other.invalid/", "https://tauri.localhost:9000/",
+                    "https://identity@tauri.localhost/", "https://tauri.localhost.example.invalid/"] {
+            assert!(!permits(uri));
+        }
+        assert_eq!(permits("http://127.0.0.1:5173/"), cfg!(debug_assertions));
+    }
 }

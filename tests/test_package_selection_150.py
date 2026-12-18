@@ -18,6 +18,7 @@ def prepare(tmp_path):
         'desktop/src-tauri/target/release/calix-desktop.exe':'current-ui',
         'desktop/src-tauri/binaries/calix-engine-x86_64-pc-windows-msvc.exe':'current-engine',
         'desktop/src-tauri/engine/_internal/runtime.txt':'current-runtime',
+        'desktop/src-tauri/engine/Calix-Interpreter.exe':'current-reader',
         'desktop/src-tauri/engine/calix-maintenance.exe':'MZ-current-Tauri-shell',
         'desktop/.build/packages/Calix-1.5.0-Orchard.zip':'fixture-orchard-pack',
         'tools/aurora-installer/pack_installer.py':(ROOT/'tools/aurora-installer/pack_installer.py').read_text(encoding='utf-8'),
@@ -42,6 +43,7 @@ def test_cached_installer_from_old_version_is_never_selected(tmp_path,monkeypatc
     assert digest == hashlib.sha256(payload).digest()
     assert wrapper[:-56] == b'MZ-current-Tauri-shell' + payload
     with ZipFile(tmp_path/'desktop/.build/packages/Calix-1.5.0-Windows-x64.zip') as archive:
+        assert archive.read('Calix 1.5.0/Calix-Interpreter.exe') == b'current-reader'
         assert archive.read('Calix 1.5.0/PretendardJP-OFL.txt') == b'Japanese font license'
 
 def test_missing_current_installer_never_falls_back_to_old_version(tmp_path,monkeypatch):

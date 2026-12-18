@@ -85,7 +85,7 @@ class StdioInput(QObject):
                     request = json.loads(line)
                     if not isinstance(request, dict):
                         raise ValueError()
-                except (ValueError, UnicodeError):
+                except (ValueError, UnicodeError, RecursionError):
                     self.report_error("요청 형식을 확인하세요.")
                     continue
                 self.receive(request)

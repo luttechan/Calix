@@ -143,6 +143,8 @@ def write_backup(path, store, folder, *, recovery=False):
 
     payload = _personal_records(store, recovery=recovery)
     payload["semester_history"] = semester_archive.export_local(store)
+    from . import research
+    payload["research"] = research.export_local(store)
     holiday_path = folder / "holidays.db"
     if holiday_path.is_file():
         db = sqlite3.connect(holiday_path)
@@ -321,6 +323,9 @@ def _read_bytes(raw, owner="", password=None, *, diary_destination_key=None, clo
         if "planner" in value:
             from .planner import validate_records
             value["planner"] = validate_records(value["planner"])
+        if "research" in value:
+            from . import research
+            value["research"] = research.validate(value["research"])
         focus_ids = set()
         if value.get("focus_goal") is not None:
             from .focus import validate_goal_record
@@ -825,6 +830,9 @@ def restore_backup(value, store, folder, *, cloud=False):
                         db.executemany("INSERT INTO focus_activities VALUES(?,?,?)",
                                        [(r["id"], r["title"], r["review"]) for r in value.get("focus_activities", [])])
                     semester_archive.restore_local(store, value.get("semester_history"))
+                    if not cloud and "research" in value:
+                        from . import research
+                        research.restore_local(store, value["research"])
                     if "focus_rest" in value:
                         db.execute("DELETE FROM focus_rest")
                         db.executemany("INSERT INTO focus_rest VALUES(?,?)",

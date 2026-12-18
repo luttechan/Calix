@@ -1,3 +1,4 @@
+import { programTerms } from "./academicProgram";
 import { semesterName, t, useLanguage } from "./i18n";
 import { PageHeading } from "./PageHeading";
 import { SetMainSemester } from "./SemesterSettings";
@@ -126,8 +127,8 @@ export function TimetablePage({ onOpenHome, viewState }: {
   const [semester, setSemester] = useState(previousView?.semester ?? data.mainTerm);
   const [viewing, setViewing] = useState<Session | null>(null);
   const term =
-    data.timetableTerms.find((t) => t.name === semester) ??
-    data.timetableTerms.find((t) => t.name === data.mainTerm) ??
+    programTerms(data).find((t) => t.name === semester) ??
+    programTerms(data).find((t) => t.name === data.mainTerm) ??
     { name: data.mainTerm, offDays: [] };
   const offDays = term.offDays;
   const sessions = useMemo(() => data.sessions.filter(s => s.semester === term.name), [data.sessions, term.name]);
@@ -260,7 +261,7 @@ export function TimetablePage({ onOpenHome, viewState }: {
               setEdit(undefined);
               setOff(false);
             }}>
-            {data.timetableTerms.map(termOption => <option key={termOption.name} value={termOption.name}>
+            {programTerms(data).map(termOption => <option key={termOption.name} value={termOption.name}>
               {semesterName(termOption.name)}{termOption.name === data.mainTerm ? t(" (메인)") : ""}
             </option>)}
           </select>

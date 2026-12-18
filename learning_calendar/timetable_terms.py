@@ -5,6 +5,33 @@ from datetime import datetime
 from .models import KST
 
 
+GRADUATE_PREFIX = "대학원 "
+
+
+def program(name):
+    # Keep all legacy semester keys untouched. The course roster, archive,
+    # timetable and grades already key their data by the full semester name.
+    return "graduate" if name.startswith(GRADUATE_PREFIX) else "undergraduate"
+
+
+def semester_name(year, term, track):
+    if track not in ("graduate", "undergraduate"):
+        raise ValueError("과정을 선택하세요.")
+    season = f"{term}학기" if isinstance(term, int) else f"{term} 계절학기"
+    return (GRADUATE_PREFIX if track == "graduate" else "") + f"{year}학년도 {season}"
+
+
+def other_program_term(store, value):
+    other = "undergraduate" if program(value["main"]) == "graduate" else "graduate"
+    candidates = [t["name"] for t in value["terms"] if program(t["name"]) == other]
+    if not candidates:
+        return None
+    previous = store.get_meta("last_term_" + other)
+    if previous in candidates:
+        return previous
+    return candidates[-1]
+
+
 def validate(value):
     if (
         not isinstance(value, dict)
@@ -151,7 +178,12 @@ def switch(store, name, previous, create):
         value = config(store)
         current = value["main"]
         if not value["confirmed"]:
-            raise ValueError("먼저 학기를 설정하세요.")
+            # A first program switch archives any previously unassigned work
+            # instead of relabelling an existing student's old classes.
+            if not (create and previous == current and isinstance(name, str)
+                    and program(name) != program(current)):
+                raise ValueError("먼저 학기를 설정하세요.")
+            value["confirmed"] = True
         if previous is not None and previous != current:
             raise ValueError("현재 학기가 바뀌었습니다. 다시 확인하세요.")
         if create:
@@ -163,5 +195,6 @@ def switch(store, name, previous, create):
         if current != name:
             anchor_cached_roster(store, current)
             close_semester(store, current, name)
+            store.set_meta("last_term_" + program(current), current, _commit=False)
             write(store, value)
     return name

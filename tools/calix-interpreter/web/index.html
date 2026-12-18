@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Calix Interpreter</title>
+    <link rel="stylesheet" href="./reader.css" />
+    <script type="module" src="./reader.js"></script>
+  </head>
+  <body data-phase="launch">
+    <header id="titlebar" data-tauri-drag-region>
+      <div class="identity" data-tauri-drag-region>
+        <img src="./calix.svg" alt="" draggable="false" /><b>Calix Interpreter</b>
+      </div>
+      <strong id="filename" data-tauri-drag-region></strong>
+      <nav class="win" aria-label="창">
+        <button id="theme" data-icon="moon" title="어두운 화면"></button>
+        <button id="min" data-icon="min" title="최소화"></button>
+        <button id="max" data-icon="max" title="최대화"></button>
+        <button id="close" data-icon="x" title="닫기"></button>
+      </nav>
+    </header>
+    <section id="welcome">
+      <div class="paper-art" aria-hidden="true">
+        <div></div>
+        <div><i></i><i></i><i></i><i></i><i></i></div>
+        <span data-icon="book"></span>
+      </div>
+      <h1>Calix Interpreter</h1>
+      <p>여기에 PDF를 놓거나 파일을 선택하세요.</p>
+      <button class="primary" data-open>
+        <span data-icon="folder"></span>PDF 열기 <kbd>Ctrl O</kbd>
+      </button>
+      <p id="last-error" role="alert"></p>
+    </section>
+    <section id="loader" role="status">
+      <span class="spinner"></span><span id="loading-name">문서를 여는 중</span>
+    </section>
+    <main id="reader">
+      <div class="tools" role="toolbar" aria-label="문서 도구">
+        <div>
+          <button id="panel-toggle" data-icon="sidebar" title="사이드바  F4"></button>
+          <button id="open" data-open title="다른 PDF 열기  Ctrl O">
+            <span data-icon="folder"></span><b class="wide">열기</b>
+          </button>
+          <span class="divider"></span>
+          <button
+            id="back"
+            data-icon="useturn"
+            class="wide"
+            title="이전 위치로  Alt ←"
+            disabled
+          ></button>
+          <button id="previous" data-icon="left" title="이전 쪽"></button>
+          <input
+            id="page"
+            aria-label="쪽 이동"
+            title="쪽 이동  Ctrl G"
+            inputmode="numeric"
+            autocomplete="off"
+            value="1"
+            maxlength="5"
+          />
+          <label for="page">/ <span id="count">1</span></label>
+          <button id="next" data-icon="right" title="다음 쪽"></button>
+        </div>
+        <div class="zoom-tools">
+          <button id="less" data-icon="minus" title="축소  Ctrl −"></button>
+          <button id="scale" title="배율 선택" aria-haspopup="true" aria-expanded="false">100%</button>
+          <button id="more" data-icon="add" title="확대  Ctrl +"></button>
+          <span class="divider roomy"></span>
+          <button id="width" data-icon="width" class="roomy" title="폭에 맞춤  Ctrl 0"></button>
+          <button id="fit" data-icon="fit" class="roomy" title="한 쪽에 맞춤  Ctrl 9"></button>
+          <button
+            id="rotate"
+            data-icon="rotate"
+            class="roomy"
+            title="시계 방향으로 회전  Ctrl R"
+          ></button>
+        </div>
+        <div class="actions">
+          <button id="find" data-icon="search" title="본문 검색  Ctrl F"></button>
+          <button id="star" data-icon="bookmark" title="책갈피  Ctrl D"></button>
+          <button
+            id="pen"
+            data-icon="pen"
+            class="regular"
+            title="문장에 형광펜 표시  Ctrl H"
+            disabled
+          ></button>
+          <span class="divider regular"></span>
+          <button id="print" data-icon="print" class="regular" title="원문 인쇄  Ctrl P"></button>
+          <button id="full" data-icon="expand" class="regular" title="전체 화면  F11"></button>
+          <button
+            id="extras"
+            data-icon="dots"
+            title="더 보기"
+            aria-haspopup="true"
+            aria-expanded="false"
+          ></button>
+        </div>
+      </div>
+      <div id="workspace">
+        <aside>
+          <div class="panel-tabs" role="tablist" aria-label="탐색">
+            <button data-tab="pages" role="tab" title="페이지">
+              <span data-icon="grid"></span>페이지
+            </button>
+            <button data-tab="outline" role="tab" title="목차">
+              <span data-icon="list"></span>목차
+            </button>
+            <button data-tab="marks" role="tab" title="책갈피와 형광펜">
+              <span data-icon="bookmark"></span>표시
+            </button>
+            <button data-tab="search" role="tab" title="본문 검색">
+              <span data-icon="search"></span>검색
+            </button>
+          </div>
+          <section data-panel="pages" id="thumbs"></section>
+          <section data-panel="outline" id="outline" hidden></section>
+          <section data-panel="marks" hidden>
+            <div class="subhead"><strong>내 표시</strong><span id="mark-count"></span></div>
+            <div id="marks"></div>
+          </section>
+          <section data-panel="search" hidden>
+            <div class="searchbox">
+              <span data-icon="search"></span>
+              <input
+                id="query"
+                type="text"
+                spellcheck="false"
+                autocomplete="off"
+                aria-label="검색어"
+                placeholder="본문에서 찾기"
+                maxlength="160"
+              />
+              <button id="clear" data-icon="x" title="검색어 지우기"></button>
+            </div>
+            <div class="subhead">
+              <span id="matches" aria-live="polite"></span>
+              <button id="before" data-icon="up" title="이전 결과  Shift F3"></button>
+              <button id="after" data-icon="down" title="다음 결과  F3"></button>
+            </div>
+            <div id="progress"><i></i></div>
+            <div id="results"></div>
+          </section>
+        </aside>
+        <div id="scroll" tabindex="0" aria-label="PDF 본문">
+          <div id="sheets"></div>
+        </div>
+      </div>
+      <footer>
+        <div id="line"><i></i></div>
+        <span id="stats"></span>
+        <span id="status"></span>
+        <button id="keys" title="단축키  F1"><span data-icon="keyboard"></span>단축키</button>
+        <span id="position"></span>
+      </footer>
+    </main>
+    <div class="flyout" id="copy-tools" hidden>
+      <button id="copy" title="복사  Ctrl C"><span data-icon="copy"></span>복사</button>
+      <button id="cite" title="출처와 함께 복사  Ctrl Shift C">
+        <span data-icon="quote"></span>출처 포함
+      </button>
+      <button id="highlight" title="형광펜  Ctrl H"><span data-icon="pen"></span>형광펜</button>
+    </div>
+    <div class="flyout menu" id="zoom-menu" hidden></div>
+    <div class="flyout menu" id="commands" hidden>
+      <button data-target="back">이전 위치<kbd>Alt ←</kbd></button>
+      <button id="forward">다음 위치<kbd>Alt →</kbd></button>
+      <button data-target="width">폭에 맞춤<kbd>Ctrl 0</kbd></button>
+      <button data-target="fit">한 쪽에 맞춤<kbd>Ctrl 9</kbd></button>
+      <button data-target="rotate">회전<kbd>Ctrl R</kbd></button>
+      <button data-target="full">전체 화면<kbd>F11</kbd></button>
+      <hr />
+      <button data-target="print">원문 인쇄<kbd>Ctrl P</kbd></button>
+      <button data-target="keys">단축키<kbd>F1</kbd></button>
+      <button id="reset">이 문서의 읽기 기록 지우기</button>
+      <button id="licenses">오픈소스 라이선스</button>
+    </div>
+    <dialog id="dialog">
+      <form method="dialog">
+        <div class="dialog-head">
+          <h2></h2>
+          <button data-icon="x" title="닫기" value="cancel" type="button" id="dismiss"></button>
+        </div>
+        <div id="dialog-body"></div>
+        <div class="dialog-foot">
+          <button value="cancel" id="cancel" type="button">취소</button
+          ><button value="ok" class="primary" id="accept">확인</button>
+        </div>
+      </form>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+    <div id="drag" hidden><span data-icon="folder"></span>PDF 열기</div>
+    <div id="print-pages"></div>
+  </body>
+</html>

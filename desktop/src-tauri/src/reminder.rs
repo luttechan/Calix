@@ -4,7 +4,7 @@ use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, Webview,
 
 const REMINDER_WIDTH: f64 = 444.0;
 
-pub const UI_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows";
+pub const UI_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI --autoplay-policy=no-user-gesture-required --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows";
 #[derive(Default)]
 pub struct ReminderState {
     payload: Mutex<Value>,

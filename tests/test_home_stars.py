@@ -180,6 +180,30 @@ def test_review_switch_and_temporary_disconnect_preserve_one_drop_and_time_box(d
     assert len(stars.read(db)["runs"]) == 1
 
 
+def test_paused_review_changes_decks_without_time_or_reward_leaks(db, clock):
+    timer, advance = clock
+    a, b = "복습::독해", "복습::작문"
+    timer.observe_anki(a)
+    advance(1200, review=a)
+    timer.command({"action": "pause"})
+    advance(600, review=b)
+    assert not timer.running and timer.drops.seconds == 1200
+    assert timer.rewards()["points"] == 2 and home.chest_status(db) == 0
+    timer.command({"action": "start"})
+    advance(599, review=b)
+    assert not db.get_meta(stars.PENDING_KEY) and home.chest_status(db) == 0
+    advance(1, review=b)
+    timer.observe_anki(None)
+    assert timer.history_page(1)["totalSeconds"] == 1800
+    assert timer.history_page(1, "독해")["totalSeconds"] == 1200
+    assert timer.history_page(1, "작문")["totalSeconds"] == 600
+    assert timer.rewards()["points"] == 3 and home.chest_status(db) == 1
+    assert timer.drops.take_event()["rolls"] == 1
+    assert not timer.observe_anki(None)
+    timer.close()
+    assert len(stars.read(db)["runs"]) == 1 and home.chest_status(db) == 1
+
+
 def test_crash_checkpoint_replays_once(db, clock):
     timer, advance = clock
     begin(timer)

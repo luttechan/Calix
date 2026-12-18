@@ -12,9 +12,7 @@ pub struct ExternalMedia {
 
 #[tauri::command]
 pub async fn external_media_session(webview: Webview) -> Option<ExternalMedia> {
-    if webview.label() != "main" {
-        return None;
-    }
+    crate::auth::trusted(&webview, &["main"]).ok()?;
     #[cfg(windows)]
     return tokio::time::timeout(std::time::Duration::from_secs(2), windows_session::read())
         .await

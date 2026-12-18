@@ -1,0 +1,401 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+//! A standalone Tauri reader. A webview can request bytes from the current
+//! handle, never submit a filesystem path for the native process to open.
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+use std::{
+    ffi::OsString,
+    fs::{self, File, OpenOptions},
+    io::{Read, Seek, SeekFrom},
+    path::{Component, Path, PathBuf},
+    sync::{Arc, Mutex},
+};
+use tauri::{DragDropEvent, Emitter, Manager, State, WebviewWindow, WindowEvent};
+
+const MAX_FILE: u64 = 512 * 1024 * 1024;
+const MAX_CHUNK: u64 = 2 * 1024 * 1024;
+const BAD_PATH: &str = "이 PC에 저장된 PDF를 선택하세요.";
+const NO_ACCESS: &str = "파일 위치와 읽기 권한을 확인하세요.";
+const BAD_TYPE: &str = "PDF 형식의 파일을 선택하세요.";
+const INTERNAL: &str = "문서를 다시 열어 주세요.";
+
+type Outcome<T> = Result<T, &'static str>;
+
+#[derive(Debug)]
+struct Request {
+    path: PathBuf,
+    page: Option<u32>,
+}
+
+fn arguments(args: &[OsString]) -> Outcome<Option<Request>> {
+    let (path, page) = match args {
+        [] => return Ok(None),
+        [file] => (file, None),
+        [option, page, file] if option == "--page" => {
+            let n = page
+                .to_str()
+                .filter(|p| !p.is_empty() && p.len() <= 5 && p.bytes().all(|v| v.is_ascii_digit()))
+                .and_then(|v| v.parse::<u32>().ok())
+                .filter(|v| (1..=20_000).contains(v))
+                .ok_or("쪽 번호를 확인하세요.")?;
+            (file, Some(n))
+        }
+        _ => return Err("PDF 파일을 하나씩 열어 주세요."),
+    };
+    Ok(Some(Request {
+        path: path.into(),
+        page,
+    }))
+}
+
+fn validate_path(path: &Path) -> Outcome<()> {
+    if !path.is_absolute()
+        || path.components().any(|x| x == Component::ParentDir)
+        || !path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
+        || path.to_string_lossy().chars().any(char::is_control)
+    {
+        return Err(BAD_PATH);
+    }
+    #[cfg(windows)]
+    {
+        use std::path::Prefix;
+        let Some(Component::Prefix(prefix)) = path.components().next() else {
+            return Err(BAD_PATH);
+        };
+        let Prefix::Disk(letter) = prefix.kind() else {
+            return Err(BAD_PATH);
+        };
+        if path
+            .to_string_lossy()
+            .get(2..)
+            .is_none_or(|s| s.contains(':'))
+        {
+            return Err(BAD_PATH);
+        }
+        let root = [letter as u16, 58, 92, 0];
+        // The root buffer is a NUL-terminated drive root. Reject mapped
+        // network drives before querying any metadata on the selected file.
+        let kind = unsafe { windows_sys::Win32::Storage::FileSystem::GetDriveTypeW(root.as_ptr()) };
+        if !matches!(kind, 2 | 3 | 5 | 6) {
+            return Err(BAD_PATH);
+        }
+    }
+    Ok(())
+}
+
+fn open_local(path: &Path) -> Outcome<File> {
+    validate_path(path)?;
+    for part in path.ancestors().collect::<Vec<_>>().into_iter().rev() {
+        let meta = fs::symlink_metadata(part).map_err(|_| NO_ACCESS)?;
+        if meta.is_symlink() {
+            return Err(BAD_PATH);
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            if meta.file_attributes() & 0x400 != 0 {
+                return Err("이 PC에 내려받은 원본 PDF를 선택하세요.");
+            }
+        }
+    }
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        // Share read and delete. A rename is safe because we keep the open handle.
+        options.share_mode(1 | 4).custom_flags(0x00200000);
+    }
+    let mut file = options.open(path).map_err(|_| NO_ACCESS)?;
+    let meta = file.metadata().map_err(|_| NO_ACCESS)?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if meta.file_attributes() & 0x400 != 0 {
+            return Err(BAD_PATH);
+        }
+    }
+    if !meta.is_file() || meta.len() < 5 {
+        return Err(BAD_TYPE);
+    }
+    if meta.len() > MAX_FILE {
+        return Err("PDF 하나당 512 MB까지 열 수 있습니다.");
+    }
+    let mut head = [0u8; 1024];
+    let n = file.read(&mut head).map_err(|_| NO_ACCESS)?;
+    if head.starts_with(b"MZ") || !head[..n].windows(5).any(|w| w == b"%PDF-") {
+        return Err(BAD_TYPE);
+    }
+    file.rewind().map_err(|_| NO_ACCESS)?;
+    Ok(file)
+}
+
+#[derive(Serialize)]
+struct Info {
+    name: String,
+    length: u64,
+    id: String,
+    page: Option<u32>,
+}
+
+struct Document {
+    file: File,
+    length: u64,
+}
+
+impl Document {
+    fn chunk(&mut self, start: u64, end: u64) -> Outcome<Vec<u8>> {
+        if start >= end || end > self.length || end - start > MAX_CHUNK {
+            return Err("페이지 범위를 벗어났습니다.");
+        }
+        let mut data = vec![0; (end - start) as usize];
+        self.file
+            .seek(SeekFrom::Start(start))
+            .map_err(|_| NO_ACCESS)?;
+        self.file.read_exact(&mut data).map_err(|_| NO_ACCESS)?;
+        Ok(data)
+    }
+}
+
+#[derive(Default)]
+struct Reader {
+    pending: Mutex<Option<Outcome<Option<Request>>>>,
+    current: Mutex<Option<Document>>,
+}
+
+impl Reader {
+    fn open(&self, request: Request) -> Outcome<Option<Info>> {
+        let mut file = open_local(&request.path)?;
+        let mut guard = self.current.lock().map_err(|_| INTERNAL)?;
+        if guard.is_some() {
+            // The current selection, scroll and annotations stay in this window.
+            std::process::Command::new(std::env::current_exe().map_err(|_| INTERNAL)?)
+                .arg(&request.path)
+                .spawn()
+                .map_err(|_| NO_ACCESS)?;
+            return Ok(None);
+        }
+        let length = file.metadata().map_err(|_| NO_ACCESS)?.len();
+        let mut digest = Sha256::new();
+        let mut buf = vec![0_u8; 256 * 1024];
+        loop {
+            let n = file.read(&mut buf).map_err(|_| NO_ACCESS)?;
+            if n == 0 {
+                break;
+            }
+            digest.update(&buf[..n]);
+        }
+        let name = request
+            .path
+            .file_name()
+            .ok_or(BAD_PATH)?
+            .to_string_lossy()
+            .into_owned();
+        let id = digest
+            .finalize()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>();
+        *guard = Some(Document { file, length });
+        Ok(Some(Info {
+            name,
+            length,
+            id,
+            page: request.page,
+        }))
+    }
+}
+
+type Library = Arc<Reader>;
+
+#[tauri::command]
+async fn open_pending(state: State<'_, Library>) -> Outcome<Option<Info>> {
+    let next = state
+        .pending
+        .lock()
+        .map_err(|_| INTERNAL)?
+        .take()
+        .unwrap_or(Ok(None))?;
+    if let Some(request) = next {
+        let state = Arc::clone(&state);
+        tauri::async_runtime::spawn_blocking(move || state.open(request))
+            .await
+            .map_err(|_| INTERNAL)?
+    } else {
+        Ok(None)
+    }
+}
+
+#[tauri::command]
+async fn pick_pdf(window: WebviewWindow, state: State<'_, Library>) -> Outcome<Option<Info>> {
+    let reader = Arc::clone(&state);
+    tauri::async_runtime::spawn_blocking(move || {
+        let selected = rfd::FileDialog::new()
+            .set_parent(&window)
+            .set_title("PDF 열기")
+            .add_filter("PDF", &["pdf"])
+            .pick_file();
+        match selected {
+            Some(path) => reader.open(Request { path, page: None }),
+            None => Ok(None),
+        }
+    })
+    .await
+    .map_err(|_| INTERNAL)?
+}
+
+#[tauri::command]
+async fn read_range(
+    state: State<'_, Library>,
+    start: u64,
+    end: u64,
+) -> Outcome<tauri::ipc::Response> {
+    let reader = Arc::clone(&state);
+    tauri::async_runtime::spawn_blocking(move || {
+        let data = reader
+            .current
+            .lock()
+            .map_err(|_| INTERNAL)?
+            .as_mut()
+            .ok_or(INTERNAL)?
+            .chunk(start, end)?;
+        Ok(tauri::ipc::Response::new(data))
+    })
+    .await
+    .map_err(|_| INTERNAL)?
+}
+
+#[tauri::command]
+fn forget_handle(state: State<'_, Library>) -> Outcome<()> {
+    *state.current.lock().map_err(|_| INTERNAL)? = None;
+    Ok(())
+}
+
+fn main() {
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    let reader = Arc::new(Reader::default());
+    *reader.pending.lock().expect("startup") = Some(arguments(&args));
+    tauri::Builder::default()
+        .manage(reader)
+        .invoke_handler(tauri::generate_handler![
+            open_pending,
+            pick_pdf,
+            read_range,
+            forget_handle
+        ])
+        .on_window_event(|window, event| {
+            if let WindowEvent::DragDrop(event) = event {
+                match event {
+                    DragDropEvent::Enter { .. } => {
+                        let _ = window.emit("reader-drag", true);
+                    }
+                    DragDropEvent::Leave => {
+                        let _ = window.emit("reader-drag", false);
+                    }
+                    DragDropEvent::Drop { paths, .. } => {
+                        let _ = window.emit("reader-drag", false);
+                        let state = window.state::<Library>();
+                        if let Ok(mut pending) = state.pending.lock() {
+                            *pending = Some(match paths.as_slice() {
+                                [path] => Ok(Some(Request {
+                                    path: path.clone(),
+                                    page: None,
+                                })),
+                                _ => Err("PDF 파일을 하나씩 열어 주세요."),
+                            });
+                        }
+                        let _ = window.emit("reader-drop", ());
+                    }
+                    _ => {}
+                }
+            }
+        })
+        .run(tauri::generate_context!())
+        .expect("Calix Interpreter");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn args(a: &[&str]) -> Outcome<Option<Request>> {
+        arguments(&a.iter().map(OsString::from).collect::<Vec<_>>())
+    }
+
+    #[test]
+    fn direct_shell_and_library_page() {
+        assert!(args(&[]).unwrap().is_none());
+        assert!(args(&["논문.pdf"]).unwrap().unwrap().page.is_none());
+        assert_eq!(
+            args(&["--page", "328", "메모 & 원문.pdf"])
+                .unwrap()
+                .unwrap()
+                .page,
+            Some(328)
+        );
+        for n in ["+2", "0", "20001", "1234567", "-5", "bad"] {
+            assert!(args(&["--page", n, "a.pdf"]).is_err());
+        }
+        assert!(args(&["-c", "a.pdf"]).is_err());
+    }
+
+    #[test]
+    fn reject_unselected_and_remote_inputs() {
+        for raw in [
+            r"folder\paper.pdf",
+            r"\\host\share\paper.pdf",
+            r"\\?\C:\fake.pdf",
+            r"C:\test\..\example.pdf",
+            r"C:\folder\paper.exe",
+            r"C:\folder\a:other.pdf",
+            "https://host/example.pdf",
+            "file:///C:/paper.pdf",
+            "C:\\bad\nname.pdf",
+        ] {
+            assert!(validate_path(Path::new(raw)).is_err(), "{raw}");
+        }
+    }
+
+    #[test]
+    fn verified_handle_only() {
+        let path = std::env::temp_dir().join(format!(
+            "calix-pdf-test-{}-{}.PDF",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let raw = b"%PDF-1.6\nExample\n%%EOF";
+        let mut f = File::create_new(&path).unwrap();
+        use std::io::Write;
+        f.write_all(raw).unwrap();
+        drop(f);
+        let r = Reader::default();
+        let info = r
+            .open(Request {
+                path: path.clone(),
+                page: Some(3),
+            })
+            .unwrap()
+            .unwrap();
+        assert_eq!(info.length, raw.len() as u64);
+        assert_eq!(
+            info.id,
+            Sha256::digest(raw)
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>()
+        );
+        let mut doc = r.current.lock().unwrap().take().unwrap();
+        assert_eq!(doc.chunk(0, 5).unwrap(), b"%PDF-");
+        for (a, b) in [(1, 0), (2, 2), (0, u64::MAX), (u64::MAX, 0)] {
+            assert!(doc.chunk(a, b).is_err());
+        }
+        drop(doc);
+        fs::write(&path, b"MZ%PDF-1.7").unwrap();
+        assert!(open_local(&path).is_err());
+        fs::remove_file(path).unwrap();
+    }
+}

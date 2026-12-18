@@ -1,4 +1,4 @@
-//! The local main webview can save a rendered card only through the native file picker.
+//! Only the local main webview may export a card or research file via a native save dialog.
 use std::{fs::OpenOptions, io::Write, path::Path};
 use tauri::Manager;
 use tauri::ipc::{InvokeBody, Request};
@@ -16,14 +16,14 @@ fn check_png(bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-fn save(path: &Path, png: &[u8]) -> std::io::Result<()> {
+pub(crate) fn save(path: &Path, contents: &[u8]) -> std::io::Result<()> {
     let nonce = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
         .as_nanos();
-    let staging = path.with_file_name(format!(".calix-card-{nonce}.tmp"));
+    let staging = path.with_file_name(format!(".calix-export-{nonce}.tmp"));
     let mut stream = OpenOptions::new().write(true).create_new(true).open(&staging)?;
-    let result = stream.write_all(png).and_then(|_| stream.sync_all());
+    let result = stream.write_all(contents).and_then(|_| stream.sync_all());
     drop(stream);
     let result = result.and_then(|_| std::fs::rename(&staging, path));
     if result.is_err() {
@@ -64,6 +64,41 @@ pub async fn save_study_image(
         return Err("Choose a PNG file.".into());
     }
     save(&path, png).map_err(|_| "Cannot save this image.")?;
+    Ok(true)
+}
+
+#[tauri::command]
+pub async fn save_references(
+    app: tauri::AppHandle, webview: tauri::Webview, format: String, contents: String,
+) -> Result<bool, String> {
+    crate::auth::trusted(&webview, &["main"])?;
+    let description = match format.as_str() {
+        "bib" => "BibTeX",
+        "ris" => "RIS",
+        "csv" => "CSV",
+        "ics" => "iCalendar",
+        "txt" => "Text",
+        _ => return Err("파일 형식을 확인하세요.".into()),
+    };
+    if contents.is_empty() || contents.len() > 20 * 1024 * 1024 || contents.contains('\0') {
+        return Err("내보낼 내용을 확인하세요.".into());
+    }
+    let parent = app.get_webview_window("main").ok_or("메인 창을 찾지 못했습니다.")?;
+    let choice = app.dialog().file().set_parent(&parent)
+        .add_filter(description, &[format.as_str()])
+        .set_file_name(format!("Calix-Research.{format}")).blocking_save_file();
+    let Some(file) = choice else { return Ok(false); };
+    let mut path = file.into_path().map_err(|_| "저장할 폴더를 확인하세요.")?;
+    if path.extension().is_none() {
+        path.set_extension(&format);
+        if path.exists() {
+            return Err("같은 이름의 파일이 있습니다. 다른 이름으로 저장하세요.".into());
+        }
+    }
+    if !path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case(format.as_str())) {
+        return Err("파일 형식을 확인하세요.".into());
+    }
+    save(&path, contents.as_bytes()).map_err(|_| "파일을 저장하지 못했습니다.")?;
     Ok(true)
 }
 

@@ -31,6 +31,7 @@ import {
   ListChecks,
   ListTodo,
   ChartNoAxesColumn,
+  Microscope,
   NotebookPen,
   NotebookTabs,
   LayoutGrid,
@@ -111,7 +112,9 @@ import { findSettings, type SettingJump } from "./settingsFind";
 import { findDated, quickFind } from "./quickFind";
 import { PagePicker, usePagedList } from "./PagePicker";
 import type { TimetableViewState } from "./Timetable";
-import { MainSemesterControl } from "./SemesterSettings";
+import type { ResearchTab } from "./researchData";
+import { programOf } from "./academicProgram";
+import { MainSemesterControl, ProgramControl } from "./SemesterSettings";
 import { DeveloperConsole } from "./DeveloperConsole";
 import { kitIssueLabel, useMasterKitConnection } from "./FocusAdmin";
 import { HomeProfilePhoto, MyPage, Onboarding } from "./Profile";
@@ -119,6 +122,8 @@ import { useKoreanDay } from "./HomeClock";
 import { HomeBoard, PlannerPage, plannerMenu } from "./Planner";
 import { plannerTabs, type PlannerTab } from "./plannerData";
 import { finishStartup } from "./startup";
+const ResearchPage = lazy(() => import("./Research"));
+const ResearchHome = lazy(() => import("./ResearchHome"));
 const Practice = lazy(() => import("./Practice"));
 const CachedDiary = lazy(() => import("./Diary").then(({ DiaryPage }) => ({ default: memo(DiaryPage) })));
 const CachedChecklist = memo(ChecklistPage);
@@ -348,7 +353,7 @@ export function EventRows({
         <span>{t("과목")}</span>
         <span>{t("일정")}</span>
         <span>{t("기한")}</span>
-        <span>{t("남은 시간")}</span>
+        <span>{t("상태")}</span>
       </div>
       {events.slice(start, start + limit).map((e) => {
         const state = status(e);
@@ -396,6 +401,18 @@ export function EventRows({
     </div>
   );
 }
+// Use native HTML drag inside the task board, but never navigate the app when
+// a file or an external link is accidentally dropped into the webview.
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  const rejectExternalDrop = (event: DragEvent) => {
+    if (event.dataTransfer?.types.some(type => type === "Files" || type === "text/uri-list")) {
+      event.preventDefault();
+    }
+  };
+  window.addEventListener("dragover", rejectExternalDrop);
+  window.addEventListener("drop", rejectExternalDrop);
+}
+
 const navigation: { label: string; links: [Page, string, typeof Home][] }[] = [
   { label: "일정", links: [
     ["home", "홈", Home], ["calendar", "달력", CalendarDays], ["deadlines", "마감 보드", ListTodo],
@@ -404,7 +421,7 @@ const navigation: { label: string; links: [Page, string, typeof Home][] }[] = [
   { label: "학습", links: [
     ["assignments", "과제", FileText], ["videos", "영상", Video], ["courses", "과목별 현황", ChartNoAxesColumn],
     ["study", "학습", BookOpen], ["planner", "플래너", NotebookTabs],
-    ["practice", "실전 모의고사", Timer],
+    ["practice", "실전 모의고사", Timer], ["research", "연구실", Microscope],
   ] },
   { label: "별빛 과수원", links: [
     ["orchard", "별빛 과수원", Sprout], ["orchard-home", "소꿉집", House],
@@ -415,7 +432,7 @@ const navigation: { label: string; links: [Page, string, typeof Home][] }[] = [
 ];
 const pageOrder = [...navigation.flatMap(({ links }) => links.map(([id]) => id)), "settings", "my-page"] as const;
 type RoomTarget = "room" | "map" | "box" | "fusion" | "book";
-type MenuLink = { id: Page; target?: RoomTarget | "history" | PlannerTab; title: string; alias: string; icon: typeof Home };
+type MenuLink = { id: Page; target?: RoomTarget | "history" | PlannerTab | ResearchTab; title: string; alias: string; icon: typeof Home };
 function WorkspaceSearch({ events, upcoming, onClose, onSelect, menu, onNavigate, settingsOnly }: {
   menu: MenuLink[]; settingsOnly: boolean;
   onNavigate: (next: Page, target?: MenuLink["target"], setting?: SettingJump) => void;
@@ -443,7 +460,7 @@ function WorkspaceSearch({ events, upcoming, onClose, onSelect, menu, onNavigate
     : upcoming.slice(0, 6);
   const destinations = settingsOnly ? [] : needle
     ? menu.filter(link => find(link.title, link.alias))
-    : menu.filter(link => !link.target && ["study","planner","practice","calendar","orchard","orchard-home","settings"].includes(link.id));
+    : menu.filter(link => !link.target && ["study","planner","research","practice","calendar","orchard","orchard-home","settings"].includes(link.id));
   const settings = settingsOnly || needle ? findSettings(needle, __CALIX_ORCHARD_SPLIT__) : [];
   const title = t(settingsOnly ? "설정 검색" : "메뉴, 설정, 일정 검색");
   const empty = !matches.length && !destinations.length && !settings.length;
@@ -710,7 +727,8 @@ export function App() {
       else if (method.startsWith("semester.") || method.startsWith("timetable.term."))
         invalidateMenuReads("grades.read", "semester.roster", "attendance.read");
       else if (method === "holiday.save" || method === "special.save") invalidateMenuReads("calendar.year");
-      if (method === "data.reset" || method === "backup.restore" || method === "cloud.apply") {
+      if (method === "data.reset" || method === "backup.restore" || method === "cloud.apply" ||
+          method === "semester.main" || method === "semester.configure" || method === "timetable.term.main") {
         timetableView.current = null;
         studyView.current = null;
         setStudyEntry(undefined);
@@ -939,9 +957,10 @@ export function App() {
   }, []);
   const [homeVisit,setHomeVisit]=useState(0);
   const [orchardHomeView, setOrchardHomeView] = useState<RoomTarget>("room");
+  const [researchView, setResearchView] = useState<{tab: ResearchTab; id?: string; visit:number}>({tab:"library-papers",visit:0});
   const [openedPractice, setOpenedPractice] = useState(false);
   const [plannerTab,setPlannerTab]=useState<PlannerTab>("agenda");
-  const navigate = async (next: Page, target: RoomTarget | "history" | PlannerTab | StudyEntry = "room", setting?: SettingJump, logDay?: string) => {
+  const navigate = async (next: Page, target: RoomTarget | "history" | PlannerTab | StudyEntry | ResearchTab = "room", setting?: SettingJump, logDay?: string, researchId?: string) => {
     if (lockRequest.current || privacyLocked.current || exitLock.current) return;
     if (page === next && next === "diary") return;
     const request = ++navigationRequest.current;
@@ -963,6 +982,11 @@ export function App() {
         if (next === "planner" && typeof target === "string") {
           const tab = plannerTabs.find(id => id === target);
           if (tab) setPlannerTab(tab);
+          main.current?.scrollTo({ top: 0, behavior: "instant" });
+        }
+        if (next === "research") {
+          const tab = target === "research-notes" || target === "research-calendar" || target === "projects" || target === "graduate" ? target : "library-papers";
+          setResearchView({tab, id: researchId, visit: request});
           main.current?.scrollTo({ top: 0, behavior: "instant" });
         }
         if (next === "practice") setOpenedPractice(true);
@@ -1239,7 +1263,8 @@ export function App() {
                 aria-current={page === id ? "page" : undefined} title={pageLabel(id, title)}>
                 <Icon size={18} aria-hidden="true" />
                 <span>{pageLabel(id, title)}</span>
-                {id === "assignments" && pendingAssignments > 0 && <small>{pendingAssignments}</small>}
+                {id === "assignments" && pendingAssignments > 0 && <small title={t("남은 과제")}>{pendingAssignments}</small>}
+                {id === "videos" && pendingVideos > 0 && <small title={t("남은 영상")}>{pendingVideos}</small>}
               </button>
             ))}
           </div>)}
@@ -1370,6 +1395,7 @@ export function App() {
                 <section className="home-page">
                   <PageHeading title={(data.preferences.greeting === "{닉네임}님, 오셨군요!"
                     ? t(data.preferences.greeting) : data.preferences.greeting).replaceAll("{닉네임}", data.preferences.nickname || t("나"))}>
+                    <ProgramControl key={data.mainTerm} />
                     <MainSemesterControl key={JSON.stringify([data.plannerContext, data.mainTerm])} />
                     <HomeProfilePhoto />
                   </PageHeading>
@@ -1377,8 +1403,8 @@ export function App() {
                     <section className="glass home-summary" aria-label={t("남은 일정")}>
                     {([
                       ["오늘 할 일", todayEvents.length, CalendarDays, "calendar"],
-                      ["과제", pendingAssignments, FileText, "assignments"],
-                      ["영상", pendingVideos, Video, "videos"],
+                      ["남은 과제", pendingAssignments, FileText, "assignments"],
+                      ["남은 영상", pendingVideos, Video, "videos"],
                     ] as const).map(([label, value, Icon, target]) => (
                       <button type="button" key={target} onClick={() => void navigate(target)}>
                         <Icon size={19} aria-hidden="true" /><span>{t(label)}</span>
@@ -1388,6 +1414,10 @@ export function App() {
                     ))}
                     </section>
                   </HomeBoard>
+                  {data.plannerContext && !requiresSetup && <Suspense fallback={null}>
+                    <ResearchHome key={data.mainTerm+data.plannerContext} context={data.plannerContext} today={today}
+                      open={(tab,id) => void navigate("research", tab, undefined, undefined, id)} />
+                  </Suspense>}
                   <div className="home-content">
                     <section className="glass upcoming-panel">
                       <div className="section-heading">
@@ -1458,6 +1488,11 @@ export function App() {
                 <Suspense fallback={page === "practice" ? <div className="loading-state" aria-busy="true" /> : null}>
                   <Practice key={data.plannerContext} context={data.plannerContext} visible={page === "practice"} open={() => void navigate("practice")}/>
                 </Suspense>}
+              {page === "research" && data.plannerContext && <Suspense fallback={<div className="loading-state" aria-busy="true" />}>
+                <ResearchPage key={data.mainTerm + data.plannerContext} context={data.plannerContext} today={today}
+                  visit={researchView} study={block => void navigate("study", { block })}
+                  planner={day => void navigate("planner", "agenda", undefined, day)} />
+              </Suspense>}
               {page === "study" && <StudyPage key={data.mainTerm + loggedIn} view={studyView} entry={studyEntry}
                 onInsights={() => void navigate("planner", "insights")} />}
               {page === "planner" && <PlannerPage key={(data.plannerContext ?? "") + ":" + (plannerVisit?.id ?? "")} today={today} initialDay={plannerVisit?.day}
@@ -1516,9 +1551,14 @@ export function App() {
       {searchOpen && <WorkspaceSearch settingsOnly={searchOpen === "settings"} menu={[
         ...navigation.flatMap(group=>group.links.filter(([id])=>id!=="attendance"||attendanceVisible).map(([id,title,icon])=>({
           id, title: pageLabel(id,title), icon,
-          alias: id === "practice" ? "모의 시험 가채점 수능 어학 자격증 TOEIC TOEFL IELTS HSK JLPT "+t("시험 시간표")
+          alias: id === "research" ? "논문 서재 자료실 즐겨찾기 자주 보는 논문 PDF DOI 문헌 research papers library " + t("논문 서재")
+            : id === "practice" ? "모의 시험 가채점 수능 어학 자격증 TOEIC TOEFL IELTS HSK JLPT "+t("시험 시간표")
             : id === "study" ? [t(title), t("뽀모도로"), t("집중 타이머"), t("개인 학습")].join(" ") : t(title)}))),
         ...plannerMenu(),
+        {id:"research",target:"research-calendar",title:t("연구 일정"),alias:"면담 마감 심사 연구실 일정 calendar research",icon:CalendarDays},
+        {id:"research",target:"projects",title:t("연구 과제"),alias:"연구 프로젝트 kanban project",icon:ListChecks},
+        {id:"research",target:"research-notes",title:t("노트와 미팅"),alias:"면담 회의 실험 기록 세미나 meeting lab",icon:NotebookPen},
+        ...(data && programOf(data.mainTerm) === "graduate" ? [{id:"research" as const,target:"graduate" as const,title:t("학위 과정"),alias:"학위논문 졸업 심사 thesis",icon:Microscope}] : []),
         {id:"study",target:"history",title:t("학습 기록"),alias:t("학습 기록 검색"),icon:BookOpen},
         {id:"orchard-home",target:"box",title:t("달빛 상자"),alias:"",icon:Gift},
         {id:"orchard-home",target:"fusion",title:t("합성 공방"),alias:"",icon:WandSparkles},

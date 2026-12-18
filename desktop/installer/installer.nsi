@@ -369,7 +369,12 @@ Function CalixRemovePreviousInstallation
         Quit
       ${EndIf}
       ; Upgrades call the package worker directly, independently of the Windows Apps entry.
-      ExecWait '"$4\uninstall.exe" /P /UPDATE _?=$4' $0
+      ${If} ${FileExists} "$4\calix-remove-core.exe"
+        ExecWait '"$4\calix-remove-core.exe" /S /P /UPDATE _?=$4' $0
+      ${Else}
+        ; Earlier versions use the NSIS uninstaller as their entry point.
+        ExecWait '"$4\uninstall.exe" /S /P /UPDATE _?=$4' $0
+      ${EndIf}
     ${EndIf}
 
     ${IfThen} ${Errors} ${|} StrCpy $0 2 ${|} ; ExecWait failed, set fake exit code
@@ -428,7 +433,9 @@ Function CalixRemovePreviousInstallation
       Push "$4\_internal"
       Call CalixRemoveTree
       Delete "$4\uninstall.exe"
+      Delete "$4\calix-remove-core.exe"
       ${If} ${FileExists} "$4\_internal"
+      ${OrIf} ${FileExists} "$4\calix-remove-core.exe"
       ${OrIf} ${FileExists} "$4\uninstall.exe"
         MessageBox MB_ICONEXCLAMATION "$(unableToUninstall)"
         SetErrorLevel 2
@@ -587,51 +594,8 @@ Function CalixLaunch
   !endif
 FunctionEnd
 
-; Uninstaller Pages
-; 1. Confirm uninstall page
-Var DeleteAppDataCheckbox
-Var DeleteAppDataCheckboxState
-!define /ifndef WS_EX_LAYOUTRTL         0x00400000
-!define MUI_PAGE_CUSTOMFUNCTION_SHOW un.ConfirmShow
-Function un.ConfirmShow
-  StrCpy $DeleteAppDataCheckboxState ${BST_UNCHECKED}
-  ; $1 inner dialog HWND
-  ; $2 window DPI
-  ; $3 style
-  ; $4 x
-  ; $5 y
-  ; $6 width
-  ; $7 height
-  FindWindow $1 "#32770" "" $HWNDPARENT ; Find inner dialog
-  System::Call "user32::GetDpiForWindow(p r1) i .r2"
-  ${If} $(^RTL) = 1
-    StrCpy $3 "${__NSD_CheckBox_EXSTYLE} | ${WS_EX_LAYOUTRTL}"
-    IntOp $4 50 * $2
-  ${Else}
-    StrCpy $3 "${__NSD_CheckBox_EXSTYLE}"
-    IntOp $4 0 * $2
-  ${EndIf}
-  IntOp $5 100 * $2
-  IntOp $6 400 * $2
-  IntOp $7 25 * $2
-  IntOp $4 $4 / 96
-  IntOp $5 $5 / 96
-  IntOp $6 $6 / 96
-  IntOp $7 $7 / 96
-  System::Call 'user32::CreateWindowEx(i r3, w "${__NSD_CheckBox_CLASS}", w "$(deleteAppData)", i ${__NSD_CheckBox_STYLE}, i r4, i r5, i r6, i r7, p r1, i0, i0, i0) i .s'
-  Pop $DeleteAppDataCheckbox
-  SendMessage $HWNDPARENT ${WM_GETFONT} 0 0 $1
-  SendMessage $DeleteAppDataCheckbox ${WM_SETFONT} $1 1
-FunctionEnd
-!define MUI_PAGE_CUSTOMFUNCTION_LEAVE un.ConfirmLeave
-Function un.ConfirmLeave
-  SendMessage $DeleteAppDataCheckbox ${BM_GETCHECK} 0 0 $DeleteAppDataCheckboxState
-FunctionEnd
-!define MUI_PAGE_CUSTOMFUNCTION_PRE un.SkipIfPassive
-!insertmacro MUI_UNPAGE_CONFIRM
-
-; 2. Uninstalling Page
-!insertmacro MUI_UNPAGE_INSTFILES
+; No wizard: the Tauri executable handles all interactive states.
+; The file-removal worker runs silently, including during an upgrade.
 
 ;Languages
 ; PageReinstall reads the misspelled `choowHowToInstall` as a fallback, and makensis warns
@@ -857,6 +821,19 @@ Section WebView2
   ${EndIf}
 SectionEnd
 
+!macro CalixCheckInterpreter FreePath
+  ; Stop before touching shared Qt files if a reading window is still open.
+  ${If} ${FileExists} "${FreePath}\Calix-Interpreter.exe"
+    System::Call 'kernel32::CreateFileW(w "${FreePath}\Calix-Interpreter.exe",i 0x40000000,i 7,p 0,i 3,i 0,p 0) p .r8'
+    ${If} $8 == -1
+      MessageBox MB_ICONEXCLAMATION|MB_OK "Calix Interpreter 창을 닫은 뒤 다시 실행하세요." /SD IDOK
+      SetErrorLevel 2
+      Quit
+    ${EndIf}
+    System::Call 'kernel32::CloseHandle(p r8)'
+  ${EndIf}
+!macroend
+
 Section Install
   !insertmacro CalixSetupPhase "checking"
   ReadRegStr $CalixPreviousDisplayName SHCTX "${UNINSTKEY}" "DisplayName"
@@ -867,6 +844,9 @@ Section Install
   ${Else}
     Call CalixResolveInstallLocation
     StrCpy $CalixPreviousLocation $4
+  ${EndIf}
+  ${If} $CalixPreviousLocation != ""
+    !insertmacro CalixCheckInterpreter "$CalixPreviousLocation"
   ${EndIf}
   ${If} $ReinstallPageCheck = 3
     Call CalixChooseSideBySideLocation
@@ -922,6 +902,18 @@ Section Install
     File /a "/oname={{this}}" "{{no-escape @key}}"
   {{/each}}
 
+  ; Offer Interpreter for PDF files without claiming the default handler.
+  WriteRegStr SHCTX "Software\Classes\Calix.Interpreter.PDF" "" "PDF 문서"
+  WriteRegStr SHCTX "Software\Classes\Calix.Interpreter.PDF\Application" "ApplicationName" "Calix Interpreter"
+  WriteRegStr SHCTX "Software\Classes\Calix.Interpreter.PDF\Application" "ApplicationIcon" "$\"$INSTDIR\Calix-Interpreter.exe$\",0"
+  WriteRegStr SHCTX "Software\Classes\Calix.Interpreter.PDF\DefaultIcon" "" "$\"$INSTDIR\Calix-Interpreter.exe$\",0"
+  WriteRegStr SHCTX "Software\Classes\Calix.Interpreter.PDF\shell\open\command" "" "$\"$INSTDIR\Calix-Interpreter.exe$\" $\"%1$\""
+  WriteRegStr SHCTX "Software\Classes\Applications\Calix-Interpreter.exe" "FriendlyAppName" "Calix Interpreter"
+  WriteRegStr SHCTX "Software\Classes\Applications\Calix-Interpreter.exe\SupportedTypes" ".pdf" ""
+  WriteRegStr SHCTX "Software\Classes\Applications\Calix-Interpreter.exe\shell\open\command" "" "$\"$INSTDIR\Calix-Interpreter.exe$\" $\"%1$\""
+  WriteRegStr SHCTX "Software\Classes\.pdf\OpenWithProgids" "Calix.Interpreter.PDF" ""
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+
   ; Create file associations
   {{#each file_associations as |association| ~}}
     {{#each association.ext as |ext| ~}}
@@ -952,8 +944,16 @@ Section Install
 
   !insertmacro CalixSetupPhase "finishing"
 
-  ; Create uninstaller
-  WriteUninstaller "$INSTDIR\uninstall.exe"
+  ; uninstall.exe is the same Tauri binary as the setup shell.
+  ClearErrors
+  WriteUninstaller "$INSTDIR\calix-remove-core.exe"
+  ${If} ${Errors}
+  ${OrIfNot} ${FileExists} "$INSTDIR\uninstall.exe"
+  ${OrIfNot} ${FileExists} "$INSTDIR\calix-remove-core.exe"
+    MessageBox MB_ICONSTOP "Calix 제거 파일을 준비하지 못했습니다. 설치기를 다시 실행하세요." /SD IDOK
+    SetErrorLevel 2
+    Quit
+  ${EndIf}
 
   ; Save $INSTDIR in registry for future installations
   WriteRegStr SHCTX "${MANUPRODUCTKEY}" "" $INSTDIR
@@ -964,11 +964,11 @@ Section Install
     WriteRegStr SHCTX "${UNINSTKEY}" $MultiUser.InstallMode 1
   !endif
 
-  ; Remove old main binary if it doesn't match new main binary name
+  ; Only a known legacy filename may be removed. Never use a path or glob from the registry.
   ReadRegStr $OldMainBinaryName SHCTX "${UNINSTKEY}" "MainBinaryName"
-  ${If} $OldMainBinaryName != ""
-  ${AndIf} $OldMainBinaryName != "${MAINBINARYNAME}.exe"
-    Delete "$INSTDIR\$OldMainBinaryName"
+  ${If} $OldMainBinaryName == "Calix.exe"
+  ${AndIf} "${MAINBINARYNAME}.exe" != "Calix.exe"
+    Delete "$INSTDIR\Calix.exe"
   ${EndIf}
 
   ; Save current MAINBINARYNAME for future updates
@@ -980,8 +980,8 @@ Section Install
   WriteRegStr SHCTX "${UNINSTKEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr SHCTX "${UNINSTKEY}" "Publisher" "${MANUFACTURER}"
   WriteRegStr SHCTX "${UNINSTKEY}" "InstallLocation" "$\"$INSTDIR$\""
-  WriteRegStr SHCTX "${UNINSTKEY}" "UninstallString" "$\"$INSTDIR\calix-maintenance.exe$\" /UNINSTALL-LAUNCH"
-  WriteRegStr SHCTX "${UNINSTKEY}" "QuietUninstallString" "$\"$INSTDIR\uninstall.exe$\" /S"
+  WriteRegStr SHCTX "${UNINSTKEY}" "UninstallString" "$\"$INSTDIR\uninstall.exe$\""
+  WriteRegStr SHCTX "${UNINSTKEY}" "QuietUninstallString" "$\"$INSTDIR\calix-remove-core.exe$\" /S"
   WriteRegDWORD SHCTX "${UNINSTKEY}" "NoModify" "1"
   WriteRegDWORD SHCTX "${UNINSTKEY}" "NoRepair" "1"
 
@@ -996,7 +996,7 @@ Section Install
   StrCpy $CalixRetainedParent "$LOCALAPPDATA"
   Call CalixMigrateRetainedVersions
 
-  ${GetSize} "$INSTDIR" "/M=uninstall.exe /S=0K /G=0" $0 $1 $2
+  ${GetSize} "$INSTDIR" "/M=calix-remove-core.exe /S=0K /G=0" $0 $1 $2
   IntOp $0 $0 + ${ESTIMATEDSIZE}
   IntFmt $0 "0x%08X" $0
   WriteRegDWORD SHCTX "${UNINSTKEY}" "EstimatedSize" "$0"
@@ -1007,6 +1007,9 @@ Section Install
     WriteRegStr SHCTX "${UNINSTKEY}" "HelpLink" "${HOMEPAGE}"
   !endif
 
+  ${If} $NoShortcutMode != 1
+    CreateShortcut "$SMPROGRAMS\Calix Interpreter.lnk" "$INSTDIR\Calix-Interpreter.exe"
+  ${EndIf}
   ; Create start menu shortcut
   !insertmacro MUI_STARTMENU_WRITE_BEGIN Application
     Call CreateOrUpdateStartMenuShortcut
@@ -1069,37 +1072,45 @@ Function un.onInit
   ${IfNot} ${Errors}
     StrCpy $UpdateMode 1
   ${EndIf}
-  ; Interactive removal uses the same Tauri shell as installation. Both
-  ; executables run from our temporary directory, so the installed copies can
-  ; be removed while the window stays open. Updates and /S use NSIS directly.
+  ; Only act on this user's registered installation. A retained older
+  ; directory must never remove a different version's files or registry entry.
+  ReadRegStr $R1 SHCTX "${UNINSTKEY}" "InstallLocation"
+  ${If} $R1 != '$\"$INSTDIR$\"'
+  ${OrIfNot} ${FileExists} "$INSTDIR\uninstall.exe"
+  ${OrIfNot} ${FileExists} "$INSTDIR\calix-remove-core.exe"
+    SetErrorLevel 2
+    Quit
+  ${EndIf}
+  ; NSIS cleans this private staging directory after the UI exits. Run
+  ; both copies outside the install folder to avoid locking either executable.
   ${IfNot} ${Silent}
-  ${AndIf} $PassiveMode != 1
   ${AndIf} $UpdateMode != 1
+    SetSilent silent
     InitPluginsDir
     ClearErrors
-    CopyFiles /SILENT "$INSTDIR\calix-maintenance.exe" "$PLUGINSDIR"
     CopyFiles /SILENT "$INSTDIR\uninstall.exe" "$PLUGINSDIR"
+    CopyFiles /SILENT "$INSTDIR\calix-remove-core.exe" "$PLUGINSDIR"
     ${IfNot} ${Errors}
       System::Call 'Kernel32::SetEnvironmentVariableW(w "CALIX_UNINSTALL_DIR", w "$INSTDIR") i.r0'
       ${If} $0 != 0
         SetOutPath "$PLUGINSDIR"
         ClearErrors
-        ExecWait '"$PLUGINSDIR\calix-maintenance.exe" /UNINSTALL' $1
+        ExecWait '"$PLUGINSDIR\uninstall.exe" /UNINSTALL' $1
         ${IfNot} ${Errors}
           SetErrorLevel $1
           Quit
         ${EndIf}
       ${EndIf}
     ${EndIf}
-    ; An interactive removal from Windows Apps always opens the Tauri shell.
     MessageBox MB_OK|MB_ICONEXCLAMATION "$(unableToUninstall)"
     SetErrorLevel 2
     Quit
   ${EndIf}
-  !insertmacro MUI_UNGETLANGUAGE
+  SetSilent silent
 FunctionEnd
 
 Section Uninstall
+  !insertmacro CalixCheckInterpreter "$INSTDIR"
 
   !ifmacrodef NSIS_HOOK_PREUNINSTALL
     !insertmacro NSIS_HOOK_PREUNINSTALL
@@ -1123,6 +1134,18 @@ Section Uninstall
     Delete "$INSTDIR\\{{this}}"
   {{/each}}
 
+  ; A newer side-by-side installation may already own the association and shortcut.
+  ReadRegStr $R7 SHCTX "Software\Classes\Calix.Interpreter.PDF\shell\open\command" ""
+  ${If} $R7 == "$\"$INSTDIR\Calix-Interpreter.exe$\" $\"%1$\""
+    DeleteRegValue SHCTX "Software\Classes\.pdf\OpenWithProgids" "Calix.Interpreter.PDF"
+    DeleteRegKey SHCTX "Software\Classes\Calix.Interpreter.PDF"
+  ${EndIf}
+  ReadRegStr $R7 SHCTX "Software\Classes\Applications\Calix-Interpreter.exe\shell\open\command" ""
+  ${If} $R7 == "$\"$INSTDIR\Calix-Interpreter.exe$\" $\"%1$\""
+    DeleteRegKey SHCTX "Software\Classes\Applications\Calix-Interpreter.exe"
+  ${EndIf}
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+
   ; Delete app associations
   {{#each file_associations as |association| ~}}
     {{#each association.ext as |ext| ~}}
@@ -1139,8 +1162,8 @@ Section Uninstall
   {{/each}}
 
 
-  ; Delete uninstaller
-  Delete "$INSTDIR\uninstall.exe"
+  ; The Tauri entry point is removed by the resource loop above.
+  Delete "$INSTDIR\calix-remove-core.exe"
 
   {{#each resources_ancestors}}
   RMDir /REBOOTOK "$INSTDIR\\{{this}}"
@@ -1151,6 +1174,11 @@ Section Uninstall
   ${If} $UpdateMode <> 1
     !insertmacro DeleteAppUserModelId
 
+    !insertmacro IsShortcutTarget "$SMPROGRAMS\Calix Interpreter.lnk" "$INSTDIR\Calix-Interpreter.exe"
+    Pop $R7
+    ${If} $R7 == 1
+      Delete "$SMPROGRAMS\Calix Interpreter.lnk"
+    ${EndIf}
     ; Remove start menu shortcut
     !insertmacro MUI_STARTMENU_GETFOLDER Application $AppStartMenuFolder
     !insertmacro IsShortcutTarget "$SMPROGRAMS\$AppStartMenuFolder\${CALIXDISPLAYNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
@@ -1193,23 +1221,7 @@ Section Uninstall
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}"
   ${EndIf}
 
-  ; Delete app data if the checkbox is selected
-  ; and if not updating
-  ${If} $DeleteAppDataCheckboxState = ${BST_CHECKED}
-  ${AndIf} $UpdateMode <> 1
-    ; Clear the install location $INSTDIR from registry
-    DeleteRegKey SHCTX "${MANUPRODUCTKEY}"
-    DeleteRegKey /ifempty SHCTX "${MANUKEY}"
-
-    ; Clear the install language from registry
-    DeleteRegValue HKCU "${MANUPRODUCTKEY}" "Installer Language"
-    DeleteRegKey /ifempty HKCU "${MANUPRODUCTKEY}"
-    DeleteRegKey /ifempty HKCU "${MANUKEY}"
-
-    SetShellVarContext current
-    RmDir /r "$APPDATA\${BUNDLEID}"
-    RmDir /r "$LOCALAPPDATA\${BUNDLEID}"
-  ${EndIf}
+  ; Removing Calix never clears accounts, notes or the study database.
 
   !ifmacrodef NSIS_HOOK_POSTUNINSTALL
     !insertmacro NSIS_HOOK_POSTUNINSTALL
@@ -1240,9 +1252,6 @@ FunctionEnd
 Function CalixSkipStandardPage
   Call SkipIfPassive
   ${IfThen} $CalixAdvancedSetup <> 1 ${|} Abort ${|}
-FunctionEnd
-Function un.SkipIfPassive
-  ${IfThen} $PassiveMode = 1  ${|} Abort ${|}
 FunctionEnd
 
 Function CreateOrUpdateStartMenuShortcut
@@ -1379,6 +1388,7 @@ Function CalixMigrateRetainedVersions
           ${IfNot} ${FileExists} "$CalixRetainedPath\_internal"
             Delete "$CalixRetainedPath\${MAINBINARYNAME}.exe"
             Delete "$CalixRetainedPath\calix-engine.exe"
+            Delete "$CalixRetainedPath\Calix-Interpreter.exe"
             ${IfNot} ${FileExists} "$CalixRetainedPath\${MAINBINARYNAME}.exe"
             ${AndIfNot} ${FileExists} "$CalixRetainedPath\calix-engine.exe"
               Delete "$CalixRetainedPath\uninstall.previous"

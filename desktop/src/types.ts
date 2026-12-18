@@ -187,6 +187,7 @@ export type Snapshot = {
   sessions: Session[];
   timetableTerms: { name: string; offDays: number[] }[];
   mainTerm: string;
+  otherProgramTerm?: string | null;
   timetableConfigured: boolean;
   sections: { id: number; name: string }[];
   statuses: { id: number; name: string; color: string; kind: string }[];
@@ -208,6 +209,7 @@ export type Page =
   | "study"
   | "planner"
   | "practice"
+  | "research"
   | "orchard"
   | "orchard-home"
   | "home"

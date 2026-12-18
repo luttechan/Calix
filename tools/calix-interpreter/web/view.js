@@ -1,0 +1,517 @@
+import { TextLayer, pageView, canvasFor, dimensions } from "./pdf-source.js";
+const $ = (id) => document.getElementById(id);
+const element = (tag, cls) => {
+  const el = document.createElement(tag);
+  el.className = cls;
+  return el;
+};
+const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+const pt = 96 / 72,
+  gap = 19;
+const cssSize = (el, width, height) => {
+  el.style.width = width + "px";
+  el.style.height = height + "px";
+};
+
+function offset(nodes, value) {
+  for (const el of nodes) {
+    const text = el.firstChild;
+    if (!text || text.nodeType !== Node.TEXT_NODE) continue;
+    if (value <= text.length) return [text, value];
+    value -= text.length;
+  }
+}
+function dispose(tile) {
+  tile.dead = true;
+  tile.render?.cancel();
+  tile.text?.cancel();
+  tile.node.remove();
+  tile.node.querySelectorAll("canvas").forEach((c) => {
+    c.width = c.height = 0;
+  });
+}
+// WebView2 can use different fallback fonts for canvas metrics and DOM
+// selection. Align the hit area to the width recorded in the PDF. Read all
+// bounds before changing transforms so this takes a single layout per page.
+function alignTextRuns(spans, content, viewport) {
+  if (spans.length !== content.items.length || spans.length > 12000) return;
+  const vertical = viewport.rotation % 180 !== 0;
+  const scale = viewport.scale * viewport.userUnit;
+  const fixes = [];
+  for (let i = 0; i < spans.length; i++) {
+    const run = content.items[i];
+    if (
+      !run.str ||
+      run.str.length < 2 ||
+      !run.str.trim() ||
+      run.transform[1] !== 0 ||
+      content.styles[run.fontName]?.vertical
+    )
+      continue;
+    const span = spans[i];
+    const box = span.getBoundingClientRect();
+    const width = vertical ? box.height : box.width;
+    const target = run.width * scale;
+    if (width < 1 || Math.abs(target - width) < 0.5) continue;
+    const ratio = target / width;
+    const current = Number(span.style.getPropertyValue("--scale-x") || 1);
+    if (ratio >= 0.5 && ratio <= 2 && current > 0) fixes.push([span, current * ratio]);
+  }
+  for (const [span, value] of fixes) span.style.setProperty("--scale-x", value);
+}
+
+function paint(tile, data, kind, reveal) {
+  const a = offset(tile.text.textDivs, data.from),
+    b = offset(tile.text.textDivs, data.to);
+  if (!a || !b) return;
+  const range = new Range();
+  range.setStart(...a);
+  range.setEnd(...b);
+  const frame = tile.node.getBoundingClientRect();
+  let first;
+  for (const r of range.getClientRects()) {
+    if (r.width < 0.2 || r.height < 0.2) continue;
+    const el = element("i", kind);
+    el.style.left = r.left - frame.left + "px";
+    el.style.top = r.top - frame.top + "px";
+    cssSize(el, r.width, r.height);
+    tile.layer.append(el);
+    first ||= el;
+  }
+  if (first && reveal) first.scrollIntoView({ block: "center", inline: "nearest" });
+}
+
+export class View {
+  constructor(pdf, shelf, initial, change, warn) {
+    this.pdf = pdf;
+    this.shelf = shelf;
+    this.change = change;
+    this.warn = warn;
+    this.length = pdf.numPages;
+    this.tiles = new Map();
+    this.dim = new Map();
+    this.layout = [];
+    this.scroll = $("scroll");
+    this.strip = $("sheets");
+    this.current = initial.page;
+    this.zoom = initial.zoom;
+    this.fit = initial.fit;
+    this.turn = initial.turn;
+    this.hits = new Map();
+    this.back = [];
+    this.forward = [];
+    this.thumbnails = new Map();
+    this.textCache = new Map();
+    this.scroller = () => this.refresh();
+    this.thumbing = () => this.renderThumbs();
+    this.observer = new ResizeObserver(() => {
+      if (
+        this.scroll.clientWidth &&
+        (this.w !== this.scroll.clientWidth || this.h !== this.scroll.clientHeight)
+      )
+        this.reflow(this.target || this.anchor());
+      this.renderThumbs();
+    });
+  }
+  async init(start) {
+    const page = await this.pdf.getPage(this.current);
+    this.standard = dimensions(page);
+    this.dim.set(this.current, this.standard);
+    this.target = start;
+    this.reflow(start);
+    this.observer.observe(this.scroll);
+    this.observer.observe($("thumbs"));
+    this.scroll.addEventListener("scroll", this.scroller, { passive: true });
+    $("thumbs").addEventListener("scroll", this.thumbing, { passive: true });
+    this.centerThumb();
+    this.measure();
+  }
+  async measure() {
+    // The first page can appear immediately. Get actual sizes progressively, keeping
+    // the same position if landscape pages above it change the document height.
+    let dirty = false;
+    for (let n = 1; n <= Math.min(this.length, 1000) && !this.disposed; n++) {
+      if (!this.dim.has(n)) {
+        try {
+          const s = dimensions(await this.pdf.getPage(n));
+          this.dim.set(n, s);
+          dirty ||= s.width !== this.standard.width || s.height !== this.standard.height;
+        } catch {
+          /* Render reports unreadable pages if the user reaches them. */
+        }
+      }
+      if (n % 32 === 0) {
+        if (dirty) {
+          this.reflow(this.target || this.anchor());
+          dirty = false;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 16));
+      }
+    }
+    if (dirty) this.reflow(this.target || this.anchor());
+  }
+  position(top) {
+    let a = 1,
+      b = this.length;
+    while (a < b) {
+      const mid = (a + b + 1) >> 1;
+      if (this.layout[mid].top <= top) a = mid;
+      else b = mid - 1;
+    }
+    return a;
+  }
+  anchor() {
+    const box = this.layout[this.current];
+    return {
+      page: this.current,
+      offset: box ? clamp((this.scroll.scrollTop + gap - box.top) / box.h, 0, 1) : 0,
+    };
+  }
+  state() {
+    return {
+      ...this.anchor(),
+      fit: this.fit,
+      zoom: this.zoom,
+      turn: this.turn,
+      tab: this.panel === "search" ? "pages" : this.panel || "",
+    };
+  }
+  reflow(anchor) {
+    if (this.disposed || !this.standard || !this.scroll.clientWidth) return;
+    const w = (this.w = this.scroll.clientWidth),
+      h = (this.h = this.scroll.clientHeight);
+    const sizes = (this.layout = [null]);
+    let y = gap,
+      width = w;
+    const limit = Math.max(1000, 30000000 / this.length);
+    for (let n = 1; n <= this.length; n++) {
+      const original = this.dim.get(n) || this.standard;
+      const [pw, ph] =
+        this.turn % 180 ? [original.height, original.width] : [original.width, original.height];
+      const available = Math.max(100, w - (w < 600 ? 22 : 70));
+      const scale =
+        this.fit === "page"
+          ? Math.min(available / pw, (h - 2 * gap) / ph)
+          : this.fit === "width"
+            ? Math.min(available / pw, 2.55)
+            : this.zoom * pt;
+      const effective = clamp(scale, 0.0001, Math.min(limit / ph, 75000 / pw));
+      const page = {
+        top: y,
+        w: Math.ceil(pw * effective),
+        h: Math.ceil(ph * effective),
+        scale: effective,
+      };
+      sizes.push(page);
+      y += page.h + gap;
+      width = Math.max(width, page.w + 22);
+    }
+    cssSize(this.strip, width, y);
+    this.clearPages();
+    this.go(anchor.page, anchor.offset, false);
+    this.scroll.scrollLeft = Math.max(0, (width - w) / 2);
+  }
+  clearPages() {
+    this.tiles.forEach(dispose);
+    this.tiles.clear();
+  }
+  go(page, offset = 0, record = true) {
+    if (record && page !== this.current && this.layout.length) {
+      this.back.push(this.anchor());
+      if (this.back.length > 100) this.back.shift();
+      this.forward.length = 0;
+    }
+    this.current = clamp(Math.round(page) || 1, 1, this.length);
+    const box = this.layout[this.current];
+    if (!box) return;
+    this.scroll.scrollTop = box.top - gap + box.h * clamp(offset || 0, 0, 1);
+    this.paintVisible();
+    this.centerThumb();
+  }
+  history(direction) {
+    const from = direction === -1 ? this.back : this.forward;
+    const to = direction === -1 ? this.forward : this.back;
+    if (!from.length) return;
+    to.push(this.anchor());
+    const { page, offset } = from.pop();
+    this.go(page, offset, false);
+  }
+  refresh() {
+    if (this.raf || this.disposed) return;
+    this.raf = requestAnimationFrame(() => {
+      this.raf = 0;
+      if (!this.disposed) this.paintVisible();
+    });
+  }
+  paintVisible() {
+    const { scrollTop: top, clientHeight: h } = this.scroll;
+    const current = this.position(top + Math.min(h * 0.4, Math.max(24, h / 3)));
+    const changed = current !== this.current;
+    this.current = current;
+    const a = Math.max(1, this.position(Math.max(0, top - h * 0.6)));
+    const b = Math.min(this.length, this.position(top + h * 1.6));
+    for (const [n, t] of this.tiles) {
+      if (n < a || n > b) {
+        dispose(t);
+        this.tiles.delete(n);
+      }
+    }
+    for (let n = a; n <= b; n++) if (!this.tiles.has(n)) this.tile(n);
+    if (changed) this.centerThumb();
+    this.renderThumbs();
+    this.change();
+  }
+  async tile(n) {
+    const box = this.layout[n],
+      node = element("div", "sheet");
+    node.dataset.page = n;
+    node.style.top = box.top + "px";
+    cssSize(node, box.w, box.h);
+    node.setAttribute("aria-label", n + "쪽");
+    const tag = element("span", "tag");
+    tag.textContent = n + " / " + this.length;
+    node.append(tag);
+    const next = Array.from(this.strip.children).find((el) => Number(el.dataset.page) > n);
+    this.strip.insertBefore(node, next || null);
+    const tile = { node, n };
+    this.tiles.set(n, tile);
+    try {
+      const page = await this.pdf.getPage(n);
+      if (tile.dead) return;
+      const size = dimensions(page);
+      if (!this.dim.has(n)) {
+        this.dim.set(n, size);
+        if (size.width !== this.standard.width || size.height !== this.standard.height) {
+          this.reflow(this.target || this.anchor());
+          return;
+        }
+      }
+      const viewport = pageView(page, box.scale, this.turn);
+      const opts = canvasFor(viewport, 8500000);
+      tile.render = page.render(opts);
+      await tile.render.promise;
+      if (tile.dead) return;
+      tile.render = null;
+      node.replaceChildren(opts.canvas);
+      const text = element("div", "textLayer");
+      text.style.setProperty("--total-scale-factor", viewport.scale * page.userUnit);
+      text.style.setProperty("--scale-round-x", "1px");
+      text.style.setProperty("--scale-round-y", "1px");
+      tile.layer = element("div", "layer");
+      node.append(text, tile.layer);
+      void this.internalLinks(tile, page, viewport);
+      const content = await this.content(n);
+      if (tile.dead) return;
+      tile.text = new TextLayer({ textContentSource: content, container: text, viewport });
+      await tile.text.render();
+      if (tile.dead) return;
+      alignTextRuns(tile.text.textDivs, content, viewport);
+      tile.ready = true;
+      this.decorate(n);
+      if (n === this.current) this.target = null;
+    } catch (e) {
+      if (tile.dead) return;
+      if (!node.querySelector("canvas")) {
+        node.classList.add("error");
+        node.textContent = n + "쪽을 표시하지 못했습니다.";
+      } else this.warn("이 쪽의 텍스트를 읽지 못했습니다.");
+      console.warn("page", n, e.name);
+    }
+  }
+  async destination(dest) {
+    try {
+      const target = typeof dest === "string" ? await this.pdf.getDestination(dest) : dest;
+      const index = Number.isInteger(target[0]) ? target[0] : await this.pdf.getPageIndex(target[0]);
+      if (!Number.isInteger(index) || index < 0 || index >= this.length) throw Error();
+      this.go(index + 1);
+    } catch {
+      this.warn("해당 쪽을 찾지 못했습니다.");
+    }
+  }
+  async internalLinks(tile, page, viewport) {
+    // Follow explicit same-document destinations only. Do not run PDF actions,
+    // launch other files, load remote links or interpolate PDF markup.
+    try {
+      const notes = await page.getAnnotations({ intent: "display" });
+      if (tile.dead) return;
+      for (const item of notes.slice(0, 500)) {
+        if (
+          item.subtype !== "Link" ||
+          !item.dest ||
+          item.url ||
+          item.action ||
+          !Array.isArray(item.rect)
+        )
+          continue;
+        const [x, y, u, v] = viewport.convertToViewportRectangle(item.rect);
+        if (![x, y, u, v].every(Number.isFinite)) continue;
+        const jump = element("button", "internal");
+        jump.title = "문서 안에서 이동";
+        jump.ariaLabel = jump.title;
+        jump.style.left = Math.min(x, u) + "px";
+        jump.style.top = Math.min(y, v) + "px";
+        cssSize(jump, Math.abs(x - u), Math.abs(y - v));
+        jump.onclick = () => this.destination(item.dest);
+        tile.node.append(jump);
+      }
+    } catch {
+      /* A missing link must not prevent reading the page. */
+    }
+  }
+  async content(n) {
+    if (!this.textCache.has(n)) {
+      this.textCache.set(
+        n,
+        this.pdf.getPage(n).then((p) => p.getTextContent()),
+      );
+      if (this.textCache.size > 28) this.textCache.delete(this.textCache.keys().next().value);
+    }
+    return this.textCache.get(n);
+  }
+  async raw(n) {
+    return (await this.content(n)).items.map((i) => i.str || "").join("");
+  }
+  decorate(n) {
+    const tile = this.tiles.get(n);
+    if (!tile?.ready) return;
+    tile.layer.replaceChildren();
+    for (const mark of this.shelf.marks)
+      if (mark.page === n && mark.from >= 0) paint(tile, mark, "saved", this.reveal === mark);
+    for (const found of this.hits.get(n) || [])
+      paint(tile, found, found === this.selectedHit ? "hit" : "match", this.reveal === found);
+    if (this.reveal?.page === n) this.reveal = null;
+  }
+  repaint() {
+    this.tiles.forEach((_, n) => this.decorate(n));
+    this.renderThumbs();
+  }
+  locate(result) {
+    if (!result) return;
+    this.reveal = result.from >= 0 ? result : null;
+    this.go(result.page);
+    this.repaint();
+  }
+  scaleTo(mode, value) {
+    this.fit = mode;
+    if (value) this.zoom = clamp(value, 0.1, 6);
+    this.reflow(this.anchor());
+  }
+  magnification() {
+    return this.layout[this.current]?.scale / pt || 1;
+  }
+  step(amount) {
+    this.scaleTo("custom", this.magnification() * amount);
+  }
+  rotate() {
+    this.turn = (this.turn + 90) % 360;
+    this.thumbnails.forEach(dispose);
+    this.thumbnails.clear();
+    this.reflow({ page: this.current, offset: 0 });
+    this.centerThumb();
+  }
+  centerThumb() {
+    if (this.panel !== "pages") return;
+    const el = $("thumbs"),
+      top = (this.current - 1) * 198;
+    if (top < el.scrollTop || top + 198 > el.scrollTop + el.clientHeight)
+      el.scrollTop = Math.max(0, top - el.clientHeight / 2 + 99);
+  }
+  renderThumbs() {
+    const side = $("thumbs");
+    if (this.panel !== "pages" || !side.clientHeight || this.disposed) return;
+    let spacer = side.firstElementChild;
+    if (!spacer) {
+      spacer = element("div", "spacer");
+      spacer.style.position = "relative";
+      spacer.style.height = 198 * this.length + "px";
+      side.append(spacer);
+    }
+    const first = Math.max(1, Math.floor(side.scrollTop / 198)),
+      last = Math.min(this.length, Math.ceil((side.scrollTop + side.clientHeight) / 198) + 1);
+    for (const [n, t] of this.thumbnails) {
+      if (n < first || n > last) {
+        dispose(t);
+        this.thumbnails.delete(n);
+      }
+    }
+    for (let n = first; n <= last; n++) {
+      if (!this.thumbnails.has(n)) this.preview(spacer, n);
+      const { node } = this.thumbnails.get(n);
+      node.classList.toggle("current", n === this.current);
+      node.classList.toggle(
+        "has-mark",
+        this.shelf.marks.some((m) => m.page === n && m.from === -1),
+      );
+      node.setAttribute("aria-current", n === this.current ? "page" : "false");
+    }
+  }
+  async preview(container, n) {
+    const node = element("button", "thumb");
+    node.ariaLabel = n + "쪽";
+    node.style.cssText = "position:absolute;top:" + (n - 1) * 198 + "px;height:186px";
+    node.dataset.thumb = n;
+    node.onclick = () => {
+      this.go(n);
+      this.scroll.focus({ preventScroll: true });
+    };
+    const holder = element("div", "frame");
+    const number = element("span", "number");
+    number.textContent = n;
+    node.append(holder, number);
+    container.append(node);
+    const tile = { node };
+    this.thumbnails.set(n, tile);
+    try {
+      const page = await this.pdf.getPage(n);
+      if (tile.dead) return;
+      dimensions(page);
+      const view = pageView(page, 1, this.turn);
+      const viewport = pageView(page, Math.min(126 / view.width, 156 / view.height), this.turn);
+      cssSize(holder, viewport.width, viewport.height);
+      const opts = canvasFor(viewport, 140000, 2);
+      tile.render = page.render(opts);
+      await tile.render.promise;
+      tile.render = null;
+      if (!tile.dead) holder.append(opts.canvas);
+    } catch {
+      if (!tile.dead) holder.textContent = "—";
+    }
+  }
+  dispose() {
+    this.disposed = true;
+    this.observer.disconnect();
+    this.scroll.removeEventListener("scroll", this.scroller);
+    $("thumbs").removeEventListener("scroll", this.thumbing);
+    this.clearPages();
+    this.thumbnails.forEach(dispose);
+    this.textCache.clear();
+  }
+}
+
+export function selection() {
+  const sel = window.getSelection();
+  if (!sel?.rangeCount || sel.isCollapsed) return null;
+  const range = sel.getRangeAt(0);
+  const spans = [];
+  for (const layer of document.querySelectorAll(".textLayer")) {
+    if (!range.intersectsNode(layer)) continue;
+    const row = {
+      page: Number(layer.parentElement.dataset.page),
+      from: 0,
+      to: layer.textContent.length,
+    };
+    const head = document.createRange();
+    head.selectNodeContents(layer);
+    if (layer.contains(range.startContainer)) {
+      head.setEnd(range.startContainer, range.startOffset);
+      row.from = head.toString().length;
+    }
+    if (layer.contains(range.endContainer)) {
+      head.setEnd(range.endContainer, range.endOffset);
+      row.to = head.toString().length;
+    }
+    if (row.to > row.from) spans.push(row);
+  }
+  const text = sel.toString().trim();
+  return spans.length && text ? { text, spans, rect: range.getBoundingClientRect() } : null;
+}

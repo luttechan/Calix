@@ -67,10 +67,15 @@ class EngineAPI:
         self.holidays = HolidayCalendar(destination("holidays.db"))
 
     def close(self):
+        self.orchard_pack.close()
         self._close_stores()
         self.security.close()
 
     def _close_stores(self):
+        self.paper_preview = self.paper_search = self.paper_last_visit = None
+        if getattr(self, "paper_job", None):
+            self.paper_job.cancel()
+            self.paper_job = None
         self.security.keep_open = lambda: False
         self._stop_vesper()
         self.focus.close()
@@ -159,7 +164,7 @@ class EngineAPI:
                                  date_era=self.settings.get("date_era", "gregorian"),
                                  catholic=False, birthday=False, avatar=self.settings.get("avatar", "")),
             )
-        from learning_calendar import grades, semester_archive
+        from learning_calendar import grades, semester_archive, timetable_terms
 
         semesters = self.store.timetable_config()
         courses_by_term = {
@@ -188,6 +193,7 @@ class EngineAPI:
             sessions=[] if self.security.material and self.security.policy["timetable"] and "timetable" not in self.security.scopes else self.store.timetable(all_terms=True),
             timetableTerms=semesters["terms"],
             mainTerm=semesters["main"],
+            otherProgramTerm=timetable_terms.other_program_term(self.store, semesters),
             timetableConfigured=semesters.get("confirmed", False),
             sections=self.checklist.sections(),
             statuses=self.checklist.statuses(),
@@ -367,6 +373,9 @@ class EngineAPI:
         if not isinstance(method, str) or not isinstance(p, dict):
             raise ValueError("요청을 확인하세요.")
         self.security.require(method)
+        if method.startswith("research."):
+            from learning_calendar import research
+            return research.dispatch(self, method, p)
         if method.startswith("cloud."):
             from engine_cloud import Cloud
             if getattr(getattr(self, "cloud", None), "store", None) is not self.store:
@@ -449,6 +458,11 @@ class EngineAPI:
                 if scope == "main" and p.get("idle") is True and self.security.keep_open():
                     return self.security.state()
                 self.security.lock(scope)
+                if scope == "main":
+                    self.paper_preview = self.paper_search = self.paper_last_visit = None
+                    if getattr(self, "paper_job", None):
+                        self.paper_job.cancel()
+                        self.paper_job = None
                 if getattr(self, "cloud", None):
                     self.cloud.clear_preview()
                 self._stop_vesper()
@@ -932,11 +946,27 @@ class EngineAPI:
         if method == "semester.roster":
             from learning_calendar.grades import roster_with_legacy
 
-            return roster_with_legacy(self.store, self.store.timetable_config()["main"])
+            rosters = roster_with_legacy(self.store, self.store.timetable_config()["main"])
+            if p.get("forMove") is not True:
+                return rosters
+            protected = {}
+            if not (self.security.material and self.security.policy["grades"] and "grades" not in self.security.scopes):
+                for row in self.store.db.execute("SELECT semester,id FROM grade_items WHERE id LIKE 'course:%'"):
+                    cid = row["id"][7:]
+                    if cid.isascii() and cid.isdecimal() and len(cid) <= 19:
+                        protected.setdefault(row["semester"], []).append(int(cid))
+            return dict(rosters=rosters, protected=protected)
         if method == "semester.move":
             from learning_calendar.grades import move_canvas_courses
 
-            return move_canvas_courses(self.store, p)
+            ids = p.get("course_ids")
+            selected = self.focus.course_id and isinstance(ids, list) and self.focus.course_id in ids
+            if selected and self.focus.anki_deck is None and self.focus.has_unfinished_session():
+                raise ValueError("이 과목의 학습 타이머를 종료한 뒤 옮기세요.")
+            moved = move_canvas_courses(self.store, p)
+            if selected:
+                self.focus.clear_completed_activity()
+            return moved
         if method in (
             "timetable.term.add",
             "timetable.term.main",
@@ -960,22 +990,38 @@ class EngineAPI:
                     )
                 ):
                     raise ValueError("학년도와 학기를 확인하세요.")
-                name = (
-                    f"{year}학년도 {term}학기"
-                    if type(term) is int
-                    else f"{year}학년도 {term} 계절학기"
-                )
+                from learning_calendar.timetable_terms import program, semester_name
+
+                current = self.store.timetable_config()["main"]
+                track = p.get("program", program(current))
+                name = semester_name(year, term, track)
+                if method.endswith("configure") and track != program(current):
+                    # Initial setup may select graduate mode. Never convert a
+                    # provisional undergraduate term with existing data in place.
+                    if self.store.timetable_config()["confirmed"]:
+                        raise ValueError("이미 학기가 설정되어 있습니다.")
+                    if p.get("previous", current) != current:
+                        raise ValueError("현재 학기가 바뀌었습니다. 다시 확인하세요.")
+                    if self.focus.has_unfinished_session() or practice.has_active(self.store):
+                        raise ValueError("학습 타이머를 종료한 뒤 학기를 변경하세요. 집중한 시간은 그대로 남습니다.")
+                    if (self.store.courses() or self.store.timetable() or self.focus.subjects()
+                            or self.focus.tasks() or self.store.db.execute(
+                                "SELECT 1 FROM grade_items UNION ALL SELECT 1 FROM grade_scales "
+                                "UNION ALL SELECT 1 FROM focus_sessions LIMIT 1"
+                            ).fetchone()):
+                        method, changing, create = "semester.main", True, True
+                        p = {**p, "previous": current}
             else:
                 name = p.get("name")
             switching = changing and name != self.store.timetable_config()["main"]
-            if switching and (
-                self.focus.active or self.focus.key or self.focus.round or practice.has_active(self.store)
-            ):
-                raise ValueError("학습 타이머나 모의고사를 종료한 뒤 학기를 변경하세요.")
+            if switching and self.focus.has_unfinished_session():
+                raise ValueError("학습 타이머를 종료한 뒤 학기를 변경하세요. 집중한 시간은 그대로 남습니다.")
+            if switching and practice.has_active(self.store):
+                raise ValueError("실전 모의고사를 종료한 뒤 학기를 변경하세요.")
             result = update(self.store, method.rsplit(".", 1)[1], name, previous=p.get("previous"), create=create)
             if switching:
                 # A widget can call "start" without a new subject selection.
-                self.focus.activity, self.focus.course_id, self.focus.review = "", 0, False
+                self.focus.clear_completed_activity()
             return result
         if method == "timetable.off":
             days = p["days"]

@@ -268,3 +268,164 @@ def test_cloud_switch_keeps_local_copy_and_does_not_mix_subjects(api, tmp_path):
     restore_backup(value, api.store, tmp_path, cloud=True)
     assert api.dispatch("semester.archive", dict(name=new))["subjects"] == ["새 과목"]
     assert api.dispatch("semester.archive", dict(name=old))["subjects"] == ["실험 세미나"]
+
+
+def test_cloud_refresh_preserves_local_attendance_after_course_withdrawal(api, tmp_path):
+    old = seed(api)
+    responses = {f"/learningx/api/v1/courses/11/{path}": {"data": data} for path, data in {
+        "lessons": [], "lessons/attendances": [],
+        "attendance_items": {"attendance_items": []},
+        "attendance_items/summary": {"attendance_summaries": {}},
+    }.items()}
+    with api.store.db:
+        attendance.save(api.store, [Course(11, "세포생물학")], {"responses": responses})
+    cloud = cloud_snapshot.capture(api.store, api)
+    assert not cloud["records"]["portable"]["attendance"]
+    restore_backup(cloud_snapshot.validated(cloud, api.store, api), api.store, tmp_path, cloud=True)
+    assert not api.dispatch("attendance.read", {})
+    advance(api, old)
+    archive = api.dispatch("semester.archive", dict(name=old))
+    assert [row["title"] for row in archive["courses"][0]["attendance"]] == ["3주차 1차시"]
+
+
+def test_cloud_restore_invalidates_replaced_movie_cache(api, tmp_path):
+    from learning_calendar import incremental
+
+    seed(api)
+    cloud = cloud_snapshot.capture(api.store, api)
+    api.store.set_meta(incremental.KEY, json.dumps({"11": "a" * 64}))
+    api.store.db.execute("UPDATE events SET title='다른 영상' WHERE kind='movie'")
+    api.store.db.commit()
+    restore_backup(cloud_snapshot.validated(cloud, api.store, api), api.store, tmp_path, cloud=True)
+    assert next(e.title for e in api.store.current_events() if e.kind == "movie") == "세포 분열"
+    assert not incremental.fingerprints(api.store)
+
+
+def test_simultaneous_course_moves_on_two_pcs_keep_one_owner(api):
+    first = seed(api)
+    left_term = api.dispatch("semester.add", dict(year=2027, term=1))
+    right_term = api.dispatch("semester.add", dict(year=2027, term=2))
+    common = cloud_snapshot.capture(api.store, api)
+    pc, server = deepcopy(common), deepcopy(common)
+    key = "grade_canvas_rosters"
+    pc["records"][key] = {first: [], left_term: [11]}
+    server["records"][key] = {first: [], right_term: [11]}
+    merged = cloud_merge.merge(pc, server, common)
+    assert [s for s, ids in merged["records"][key].items() if 11 in ids] == [right_term]
+    no_conflict = cloud_merge.merge(pc, common, common)
+    assert [s for s, ids in no_conflict["records"][key].items() if 11 in ids] == [left_term]
+
+
+def test_finished_round_allows_rollover_but_paused_zero_second_session_is_protected(api, monkeypatch):
+    from learning_calendar import focus
+
+    old = seed(api)
+    now = 1000.
+    monkeypatch.setattr(focus.time, "monotonic", lambda: now)
+    command = api.focus.command
+    command(dict(action="begin", mode="pomodoro", work=1, short=5, long=15,
+                 course_id=11, activity="세포생물학"))
+    command(dict(action="pause"))
+    with pytest.raises(ValueError, match="학습 타이머"):
+        advance(api, old)
+    assert api.focus.state()["session_id"] and api.store.timetable_config()["main"] == old
+    command(dict(action="start"))
+    for _ in range(6):
+        now += 10
+        api.focus.tick()
+    assert api.focus.state()["finished"]
+    prior = api.focus.rewards()
+    new = advance(api, old)
+    assert not api.focus.state()["session_id"] and not api.focus.state()["finished"]
+    assert api.focus.accepts_anki and api.focus.course_id == 0
+    assert api.dispatch("semester.archive", dict(name=old))["study"][0]["seconds"] == 60
+    assert api.focus.rewards() == prior
+    api.dispatch("semester.main", dict(name=old, previous=new))
+    assert api.focus.achievements()["total_seconds"] == 60
+
+
+def test_paused_session_cannot_lose_its_course_during_transfer(api):
+    old = seed(api)
+    new = api.dispatch("semester.add", dict(year=2027, term=1))
+    api.focus.command(dict(action="begin", mode="free", work=25, short=5, long=15,
+                           course_id=11, activity="세포생물학"))
+    paused = api.focus.command(dict(action="pause"))
+    transfer = dict(source=old, target=new, course_ids=[11])
+    with pytest.raises(ValueError, match="학습 타이머"):
+        api.dispatch("semester.move", transfer)
+    assert api.focus.state()["session_id"] == paused["session_id"] and course_names(api) == ["세포생물학"]
+    api.focus.command(dict(action="reset"))
+    api.dispatch("semester.move", transfer)
+    assert api.focus.course_id == 0 and api.focus.activity == ""
+    assert not course_names(api)
+
+
+def test_focus_and_orchard_remain_global_even_with_same_name_in_two_terms(api, tmp_path, monkeypatch):
+    from learning_calendar import focus
+
+    now = 1000.
+    monkeypatch.setattr(focus.time, "monotonic", lambda: now)
+    def study(cid, minutes):
+        nonlocal now
+        api.focus.command(dict(action="begin", mode="free", work=25, short=5, long=15,
+                               course_id=cid, activity="세포생물학"))
+        for _ in range(minutes * 6):
+            now += 10
+            api.focus.tick()
+        api.focus.command(dict(action="reset"))
+
+    def balances(engine):
+        state = engine.focus.rewards()
+        home = engine.dispatch("focus.home.read", {"assistant": "clone"})
+        return (engine.focus.achievements()["total_seconds"], state["points"], home["boxes"],
+                home["next_roll"], state["earnedTier"], state["growth"], state["balance"])
+
+    old = seed(api)
+    study(11, 20)
+    before = balances(api)
+    assert before[:4] == (1200, 2, 0, 600)
+    new = advance(api, old)
+    assert balances(api) == before
+    api.store.apply_batch([Course(22, "세포생물학")], {(22, "assignment"): []})
+    study(22, 10)
+    after = balances(api)
+    assert after[:4] == (1800, 3, 1, 1800)
+    for term in (old, new, old):
+        api.dispatch("semester.main", dict(name=term))
+        assert balances(api) == after
+    for term, cid, seconds in ((old, 11, 1200), (new, 22, 600)):
+        saved, = api.dispatch("semester.archive", dict(name=term))["study"]
+        assert (saved["courseId"], saved["seconds"]) == (cid, seconds)
+    assert len(api.bootstrap()["semesterArchives"]) == 2
+    api.close()
+    reopened = EngineAPI(tmp_path)
+    try:
+        assert balances(reopened) == after
+    finally:
+        reopened.close()
+
+
+def test_transfer_preview_exposes_only_ids_with_grade_records(api):
+    old = seed(api)
+    api.store.db.execute(
+        "INSERT INTO grade_items(semester,id,title,credits,grade) VALUES(?,?,?,?,?)",
+        (old, "course:11", "세포생물학", 3, "A+"),
+    )
+    api.store.db.commit()
+    assert api.dispatch("semester.roster", {"forMove": True}) == {
+        "rosters": {old: [11]}, "protected": {old: [11]},
+    }
+
+
+def test_course_move_leaves_unrelated_anki_session_running(api):
+    old = seed(api)
+    new = api.dispatch("semester.add", dict(year=2027, term=1))
+    api.focus.command(dict(action="begin", mode="free", work=25, short=5, long=15,
+                           course_id=11, activity="세포생물학"))
+    api.focus.command(dict(action="reset"))
+    assert api.focus.observe_anki("독해")
+    key = api.focus.key
+    api.dispatch("semester.move", dict(source=old, target=new, course_ids=[11]))
+    assert api.focus.running and api.focus.key == key and api.focus.activity == "Anki / 독해"
+    api.focus.observe_anki(None)
+    assert api.focus.course_id == 0 and api.focus.activity == ""

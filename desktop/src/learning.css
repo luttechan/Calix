@@ -61,7 +61,7 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
 }
-.attendance-summary > div,
+.attendance-summary > button,
 .study-metrics > article {
   display: flex;
   flex-direction: column;
@@ -102,7 +102,7 @@
   text-align: left;
   font-size: 12px;
   font-weight: 600;
-  opacity: 0.6;
+  color: var(--muted);
   padding: 16px 20px;
   white-space: nowrap;
 }
@@ -114,7 +114,7 @@
 .attendance-table small {
   display: block;
   font-size: 11px;
-  opacity: 0.6;
+  color: var(--muted);
   margin-top: 5px;
 }
 .attendance-status {
@@ -126,18 +126,18 @@
   background: color-mix(in srgb, currentColor 7%, transparent);
 }
 .attendance-status.attendance {
-  color: #238866;
+  color: #136546;
   background: #36af8617;
 }
 .attendance-status.late,
 .attendance-warning {
-  color: #bb7c27;
+  color: #81520a;
 }
 .attendance-status.late {
   background: #c58c2918;
 }
 .attendance-status.absent {
-  color: #dc5266;
+  color: #aa2641;
   background: #dc526615;
 }
 .study-columns {
@@ -344,7 +344,7 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 10px;
   }
-  .attendance-summary > div {
+  .attendance-summary > button {
     padding: 16px;
   }
   .learning-toolbar {
@@ -376,13 +376,52 @@
   }
 }
 
-.attendance-status.excused { color:#185b2d; background:#c2f5a9; border:1px solid #8bd66b; }
-.attendance-summary > .attendance-total.excused { background:#ddf8d0; color:#185b2d; border-color:#8bd66b; }
-.attendance-summary > .attendance-total.absent strong { color:#b52a42; }
-:root:is([data-theme="dark"], [data-theme="aurora"], [data-theme="aurora-dusk"]) .attendance-status.excused { background:#b6f29a; color:#164523; border-color:#89d76a; }
-:root:is([data-theme="dark"], [data-theme="aurora"], [data-theme="aurora-dusk"]) .attendance-summary > .attendance-total.excused { background:#233e29; color:#b6f29a; border-color:#558950; }
-:root:is([data-theme="dark"], [data-theme="aurora"], [data-theme="aurora-dusk"]) .attendance-status.absent { background:#5b2732; color:#ffb6c0; }
-:root:is([data-theme="dark"], [data-theme="aurora"], [data-theme="aurora-dusk"]) .attendance-summary > .attendance-total.absent strong { color:#ffb6c0; }
+.attendance-summary > .attendance-total {
+  min-width: 0;
+  align-items: stretch;
+  justify-content: flex-start;
+  text-align: start;
+}
+.attendance-summary .attendance-total > span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+.attendance-summary .attendance-total:disabled { opacity: 1; cursor: default; }
+.attendance-summary .attendance-total:disabled strong { color: var(--muted); }
+.attendance-summary .attendance-total:not(:disabled):hover,
+.attendance-summary .attendance-total[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+}
+.attendance-summary .attendance-total[aria-pressed="true"] > span { color: var(--accent); }
+.attendance-status.excused { color:#285922; background:#c2f5a959; }
+.attendance-total.absent strong { color: #ab233f; }
+.attendance-total.late strong { color: #86540a; }
+.attendance-report { display:grid; gap:12px; min-width:0; grid-template-columns:minmax(0,1fr); }
+.attendance-report > .calix-pager { justify-self: center; }
+.attendance-count {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.attendance-count .calix-pager { grid-column: 2; margin: 0; }
+.attendance-count .text-button { grid-column: 3; justify-self: end; min-height: 30px; padding-block: 4px; }
+.attendance-warning { margin: 0; }
+.attendance-table td:nth-child(2), .attendance-table td:nth-child(4) { overflow-wrap: anywhere; }
+.attendance-table td:is(:first-child, :nth-child(3)) { white-space: nowrap; }
+:root:is([data-theme="dark"], [data-theme="aurora"], [data-theme="aurora-dusk"]) {
+  .attendance-status.attendance { color:#91e6d0; background:#36af8626; }
+  .attendance-status.excused { color:#cef69e; background:#96c95724; }
+  .attendance-status.late, .attendance-total.late strong, .attendance-warning { color:#ffd384; }
+  .attendance-status.absent, .attendance-total.absent strong { color:#ffaabc; }
+}
 .attendance-summary { grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); }
 .focus-pet { display: grid; gap: 12px; min-width: 0; }
 .focus-pet-card {

@@ -2,9 +2,9 @@
 
 <p align="center">부산외국어대학교 Canvas 일정 관리와 스터디 플래너</p>
 
-<p align="center"><a href="https://github.com/luttechan/Calix/releases/tag/v1.9.11"><strong>Windows 다운로드</strong></a>　<a href="https://luttechan.github.io/calix/guide/">사용 설명서</a>　<a href="https://luttechan.github.io/calix/">공식 사이트</a></p>
+<p align="center"><a href="https://github.com/luttechan/Calix/releases/tag/v1.10.1"><strong>Windows 다운로드</strong></a>　<a href="https://luttechan.github.io/calix/guide/">사용 설명서</a>　<a href="https://luttechan.github.io/calix/">공식 사이트</a></p>
 
-<p align="center">Windows 10 / 11 x64　|　1.9.11</p>
+<p align="center">Windows 10 / 11 x64　|　1.10.1</p>
 
 <p align="center"><img src="docs/images/aurora-198.webp" alt="Calix Aurora 홈과 스터디 플래너" width="1040"></p>
 
@@ -16,6 +16,9 @@
 | 일정 | 달력, 마감 보드, 체크리스트, 학기별 시간표, 사용자 카테고리 |
 | 학습 | 집중 타이머, 학점 계산, Anki 자동 기록과 복습량 예측 |
 | 플래너 | 공부 계획, 메모장, 오늘의 한 줄, 목표, 생활 기록, 학습 통계, 내 서재 |
+| [연구실](https://luttechan.github.io/calix/guide/#research) | 논문 폴더, 자주 보는 논문, PDF 검색과 인용, 문헌 비교, 연구 과제와 미팅 |
+| [Calix Interpreter](https://luttechan.github.io/calix/guide/#research-interpreter) | Windows 연결 프로그램, PDF 본문 검색, 쪽 이동, 책갈피, 형광펜, 출처 복사 |
+| 대학원 Beta | 학부와 과정 전환, 학위 요건, 논문 목차별 집필 현황 |
 | 실전 모의고사 | 수능, 어학 시험, 자격시험, 사용자 시간표, 가채점, 응시 기록, 학습 시간 반영 |
 | 별빛 과수원 | 과일 키우기, 소꿉집 꾸미기, 아이템 합성, 별빛 강화, 학습 기록 이미지 저장 |
 | 보관 | 일기장, 저장 데이터 암호화, 백업과 복원 |
@@ -31,9 +34,11 @@ Anki 덱의 오늘 분량을 모두 끝내면 덱마다 하루 한 번 달빛 �
 
 **학기 기록**　홈에서 현재 학기를 눌러 다음 학기를 선택하고 **저장하고 전환**을 누르세요. 과목, 과제, 영상과 출결, 학습 내역은 이 PC에 남습니다. **과목별 현황 → 학기 기록**에서 지난 학기를 열 수 있습니다. 다른 PC로 옮길 때는 로컬 백업을 사용하세요.
 
+**연구실**　학부와 대학원 모두 사용합니다. **논문 폴더**에서 자료가 있는 폴더를 등록하면 하위 폴더의 문서도 서재에 표시됩니다. 같은 파일이 여러 곳에 있으면 한 항목에서 원본 위치를 확인할 수 있습니다. 논문 파일은 따로 백업하세요.
+
 [변경 이력](https://github.com/luttechan/Calix/releases)
 
-[Full Pack](https://github.com/luttechan/Calix/releases/download/v1.9.11/Calix-1.9.11-Setup-x64.exe)에는 별빛 과수원이 포함됩니다. [Light Pack](https://github.com/luttechan/Calix/releases/download/v1.9.11/Calix-1.9.11-Lite-Setup-x64.exe)은 앱에서 과수원을 별도로 설치할 수 있습니다.
+[Full Pack](https://github.com/luttechan/Calix/releases/download/v1.10.1/Calix-1.10.1-Setup-x64.exe)에는 별빛 과수원이 포함됩니다. [Light Pack](https://github.com/luttechan/Calix/releases/download/v1.10.1/Calix-1.10.1-Lite-Setup-x64.exe)은 앱에서 과수원을 별도로 설치할 수 있습니다.
 
 <details>
 <summary>소스 실행</summary>

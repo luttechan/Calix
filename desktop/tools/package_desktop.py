@@ -56,6 +56,7 @@ def main():
             desktop / "src-tauri/binaries/calix-engine-x86_64-pc-windows-msvc.exe",
             f"Calix {version}/calix-engine.exe",
         )
+        z.write(desktop / "src-tauri/engine/Calix-Interpreter.exe", f"Calix {version}/Calix-Interpreter.exe")
         internal = desktop / "src-tauri/engine/_internal"
         assert not any(path.name.lower() == "qtwebengineprocess.exe" for path in internal.rglob("*.exe")), "Legacy Qt video browser is still bundled"
         for path in internal.rglob("*"):

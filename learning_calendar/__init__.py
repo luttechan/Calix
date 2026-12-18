@@ -1,5 +1,5 @@
 from .bootstrap import configure_runtime
 
-__version__ = "1.9.11"
+__version__ = "1.10.1"
 
 configure_runtime()

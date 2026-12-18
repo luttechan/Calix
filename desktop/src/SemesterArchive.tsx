@@ -1,25 +1,14 @@
-import { useEffect, useState } from "react";
-import { Archive, BookOpen, CheckCircle2, ChevronDown, Clock3, FileText, Video } from "lucide-react";
+import { inProgram } from "./academicProgram";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Archive, BookOpen, CheckCircle2, ChevronDown, Clock3, FileText, Search, Video, X } from "lucide-react";
 import { Modal, useCalix } from "./App";
 import { InlineError } from "./InlineError";
 import { rpc } from "./bridge";
 import { dueText } from "./dates";
 import { locale, semesterName, t, useLanguage } from "./i18n";
-import type { Snapshot } from "./types";
+import { PagePicker, usePagedList } from "./PagePicker";
+import { filterSemester, type ArchiveKey, type SavedCourse, type SemesterRecord, type Work } from "./semesterHistory";
 
-type ArchiveKey = NonNullable<Snapshot["semesterArchives"]>[number];
-type Work = {
-  title: string; kind: "assignment" | "movie" | "manual";
-  week: string; due: string | null; done: boolean; verified: boolean; removed: boolean; note: string;
-};
-type SavedCourse = {
-  id: number; name: string; items: Work[];
-  attendance: { date: string | null; title: string; status: string }[];
-};
-type SemesterRecord = ArchiveKey & {
-  courses: SavedCourse[]; subjects: string[]; tasks: string[];
-  study: { day: string; title: string; courseId: number; seconds: number }[];
-};
 const labels: Record<string, string> = {
   attendance: "출석", late: "지각", absent: "결석", excused: "공결",
 };
@@ -55,10 +44,25 @@ function WorkRow({ item }: { item: Work }) {
   </li>;
 }
 
-function SavedCourseRow({ course, seconds }: { course: SavedCourse; seconds: number }) {
-  const [open, setOpen] = useState(false);
+function Pages<T>({ rows, label, render }: {
+  rows: T[]; label: string; render: (row: T, index: number) => ReactNode;
+}) {
+  const size = 12;
+  const [page, setPage] = useState(0);
+  const { list, go } = usePagedList(page, setPage);
+  return <div className="semester-pages" ref={list} tabIndex={-1}>
+    {rows.length > size && <PagePicker page={page + 1} pages={Math.ceil(rows.length / size)}
+      label={label} onChange={go} />}
+    <ul className="semester-work">{rows.slice(page * size, (page + 1) * size).map(render)}</ul>
+  </div>;
+}
+
+function SavedCourseRow({ course, seconds, searching }: {
+  course: SavedCourse; seconds: number; searching: boolean;
+}) {
+  const [open, setOpen] = useState(searching);
   const any = course.items.length + course.attendance.length > 0;
-  return <details className="semester-subject" onToggle={event => setOpen(event.currentTarget.open)}>
+  return <details className="semester-subject" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
     <summary>
       <BookOpen size={17} aria-hidden="true" />
       <strong>{course.name}</strong>
@@ -70,58 +74,74 @@ function SavedCourseRow({ course, seconds }: { course: SavedCourse; seconds: num
     </summary>
     {open && <>
       {!any && <p className="semester-empty">{t("과제, 영상, 출결 기록이 없습니다.")}</p>}
-      {course.items.length > 0 && <ul className="semester-work">
-        {course.items.map((item, i) => <WorkRow key={i} item={item} />)}
-      </ul>}
-      {course.attendance.length > 0 && <details className="semester-attendance">
+      {course.items.length > 0 && <Pages rows={course.items} label={course.name}
+        render={(item, i) => <WorkRow key={i} item={item} />} />}
+      {course.attendance.length > 0 && <details className="semester-attendance" open={searching}>
         <summary>{t("출결")} ({course.attendance.length})</summary>
-        <ul className="semester-work">
-          {course.attendance.map((item, i) => <li key={i}>
+        <Pages rows={course.attendance} label={t("출결")} render={(item, i) =>
+          <li key={i}>
             <time>{item.date?.slice(0, 10)}</time><strong>{item.title}</strong>
             <span>{t(labels[item.status] ?? "미확인")}</span>
-          </li>)}
-        </ul>
+          </li>} />
       </details>}
     </>}
   </details>;
 }
 
-function SavedStudy({ rows }: { rows: SemesterRecord["study"] }) {
-  const [shown, setShown] = useState(12);
-  return <section className="semester-study">
-    <h3><Clock3 size={16} aria-hidden="true" />{t("학습 기록")}</h3>
-    <ul className="semester-work">
-      {rows.slice(0, shown).map((row, i) => <li key={i}>
-        <time>{row.day}</time><strong>{row.title || t("개인 학습")}</strong><span>{duration(row.seconds)}</span>
-      </li>)}
-    </ul>
-    {shown < rows.length && <button type="button" onClick={() => setShown(shown + 24)}>{t("더 보기")}</button>}
-  </section>;
-}
-
 function RecordBody({ record }: { record: SemesterRecord }) {
-  const all = record.courses.flatMap(course => course.items);
+  const [search, setSearch] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  const query = search.trim();
+  const untitled = t("개인 학습");
+  const filtered = useMemo(() => filterSemester(record, query, untitled), [record, query, untitled]);
+  const all = useMemo(() => record.courses.flatMap(course => course.items), [record]);
   const seconds = new Map<number, number>();
   let total = 0;
   for (const row of record.study) {
     total += row.seconds;
     seconds.set(row.courseId, (seconds.get(row.courseId) ?? 0) + row.seconds);
   }
+  const empty = !filtered.courses.length && !filtered.subjects.length && !filtered.tasks.length && !filtered.study.length;
+  const clear = () => { setSearch(""); input.current?.focus(); };
   return <>
     <dl className="semester-stats">
       <div><dt>{t("과제 완료")}</dt><dd>{count(all, "assignment")}</dd></div>
       <div><dt>{t("영상 수강")}</dt><dd>{count(all, "movie")}</dd></div>
       <div><dt>{t("집중 시간")}</dt><dd>{duration(total)}</dd></div>
     </dl>
-    {record.courses.map(course =>
-      <SavedCourseRow key={course.id} course={course} seconds={seconds.get(course.id) ?? 0} />)}
-    {(record.subjects.length > 0 || record.tasks.length > 0) && <dl className="semester-personal">
-      {record.subjects.length > 0 && <div><dt>{t("직접 추가한 과목")}</dt><dd>{record.subjects.join(", ")}</dd></div>}
-      {record.tasks.length > 0 && <div><dt>{t("직접 추가한 과제")}</dt><dd>{record.tasks.join(", ")}</dd></div>}
-    </dl>}
-    {record.study.length > 0 && <SavedStudy rows={record.study} />}
-    {!record.courses.length && !record.subjects.length && !record.tasks.length && !record.study.length &&
-      <p className="semester-empty">{t("이 학기에 저장된 학습 내역이 없습니다.")}</p>}
+    {(!empty || search) && <div className="record-filter semester-find">
+      <Search size={16} aria-hidden="true" />
+      <input type="search" ref={input} value={search} onChange={event => setSearch(event.target.value)}
+        aria-label={t("학기 기록 검색")} maxLength={160} placeholder={t("과목, 과제, 영상, 메모, 날짜 검색")}
+        onKeyDown={event => {
+          if (event.key === "Escape" && search && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            event.stopPropagation();
+            clear();
+          }
+        }} />
+      {search && <button type="button" className="icon-button" aria-label={t("검색어 지우기")}
+        onClick={clear}><X size={15} aria-hidden="true" /></button>}
+    </div>}
+    <div className="semester-results" key={query}>
+      {filtered.courses.map(course =>
+        <SavedCourseRow key={course.id} course={course} searching={!!query}
+          seconds={query ? 0 : seconds.get(course.id) ?? 0} />)}
+      {(filtered.subjects.length > 0 || filtered.tasks.length > 0) && <dl className="semester-personal">
+        {filtered.subjects.length > 0 && <div><dt>{t("직접 추가한 과목")}</dt><dd>{filtered.subjects.join(", ")}</dd></div>}
+        {filtered.tasks.length > 0 && <div><dt>{t("직접 추가한 과제")}</dt><dd>{filtered.tasks.join(", ")}</dd></div>}
+      </dl>}
+      {filtered.study.length > 0 && <section className="semester-study">
+        <h3><Clock3 size={16} aria-hidden="true" />{t("학습 기록")}</h3>
+        <Pages rows={filtered.study} label={t("학습 기록 페이지")} render={(row, i) =>
+          <li key={i}>
+            <time dateTime={row.day}>{row.day}</time><strong>{row.title || untitled}</strong><span>{duration(row.seconds)}</span>
+          </li>} />
+      </section>}
+      {empty && <p role="status" className="semester-empty">
+  {query ? t("검색 결과 없음") : t("이 학기에 저장된 학습 내역이 없습니다.")}
+      </p>}
+    </div>
   </>;
 }
 
@@ -157,7 +177,9 @@ function ArchiveDialog({ entries, onClose }: { entries: ArchiveKey[]; onClose: (
       </select>
       {versions.length > 1 ? <select aria-label={t("저장 시점")} value={savedAt}
         onChange={event => setSavedAt(event.target.value)}>
-        {versions.map(row => <option key={row.savedAt} value={row.savedAt}>{fmt.format(new Date(row.savedAt))}</option>)}
+        {versions.map((row, index) => <option key={row.savedAt} value={row.savedAt}>
+          #{versions.length - index}  {fmt.format(new Date(row.savedAt))}
+        </option>)}
       </select> : <span>{t("이 PC에 저장")} <time>{fmt.format(new Date(savedAt))}</time></span>}
     </div>
     {error ? <><InlineError message={error} /><button type="button" onClick={() => setRetry(retry + 1)}>{t("다시 시도")}</button></>
@@ -171,7 +193,7 @@ export function SemesterArchiveButton() {
   useLanguage();
   const { data } = useCalix();
   const [open, setOpen] = useState(false);
-  const entries = data.semesterArchives;
+  const entries = data.semesterArchives?.filter(item => inProgram(data.mainTerm, item.name));
   if (!entries?.length) return null;
   return <>
     <button type="button" aria-haspopup="dialog" className="semester-archive-button" onClick={() => setOpen(true)}>

@@ -1,3 +1,4 @@
+import { inProgram, programTerms } from "./academicProgram";
 import { semesterName, t, useLanguage } from "./i18n";
 import { ChangedNumber } from "./ChangedNumber";
 import { invalidateMenuReads, peekMenuRead, readMenu, rememberMenuRead } from "./menuReads";
@@ -216,13 +217,13 @@ export function GradesPage() {
         .filter((item) => !item.id.startsWith("course:"))
         .map((item) => item.title.trim().replace(/\s+/g, " ").toLowerCase()),
     );
-    const catalog = data.coursesByTerm ? Object.values(data.coursesByTerm).flat() : data.courses;
+    const catalog = data.coursesByTerm ? Object.entries(data.coursesByTerm).filter(([name]) => inProgram(data.mainTerm, name)).flatMap(([,rows]) => rows) : data.courses;
     return [...new Map(catalog.map(course => [course.id, course])).values()].filter(
       (course) =>
         !ids.has(`course:${course.id}`) &&
         !names.has(course.name.trim().replace(/\s+/g, " ").toLowerCase()),
     );
-  }, [data.coursesByTerm, data.courses, sheet?.items]);
+  }, [data.mainTerm, data.coursesByTerm, data.courses, sheet?.items]);
   const load = useCallback(
     async (term: string) => {
       const id = ++request.current;
@@ -253,7 +254,7 @@ export function GradesPage() {
     [update],
   );
   useEffect(() => {
-    if (!data.timetableTerms.some((term) => term.name === semester)) {
+    if (!programTerms(data).some((term) => term.name === semester)) {
       const next = data.mainTerm || data.timetableTerms[0]?.name;
       if (next && next !== semester) setSemester(next);
       return;
@@ -509,7 +510,7 @@ export function GradesPage() {
                 .catch((reason) => notify(reason.message, true));
             }}
           >
-            {data.timetableTerms.map((term) => (
+            {programTerms(data).map((term) => (
               <option key={term.name} value={term.name}>{semesterName(term.name)}</option>
             ))}
           </select>
@@ -786,7 +787,7 @@ export function GradesPage() {
               type="button"
               disabled={pending}
               onClick={() => setReset("all")}
-            >{t("전체 초기화")}{" "}</button>
+            >{t("현재 과정 초기화")}{" "}</button>
           </div>
         </>
       )}
@@ -832,7 +833,7 @@ export function GradesPage() {
                 setDiscard(false);
                 update(null);
                 setQuery("");
-                const term = data.timetableTerms.some(
+                const term = programTerms(data).some(
                   (term) => term.name === semester,
                 )
                   ? semester
@@ -867,7 +868,7 @@ export function GradesPage() {
                   }}
                 />
                 <span>{course.name}</span>
-                <small>{Object.entries(data.coursesByTerm ?? {})
+                <small>{Object.entries(data.coursesByTerm ?? {}).filter(([name]) => inProgram(data.mainTerm, name))
                   .filter(([, courses]) => courses.some(entry => entry.id === course.id))
                   .map(([name]) => semesterName(name)).join(", ")}</small>
               </label>
@@ -908,14 +909,14 @@ export function GradesPage() {
       {reset && (
         <Modal
           title={
-            reset === "all" ? t("전체 학점 기록 초기화") : t("학기 학점 기록 초기화")
+            reset === "all" ? t("현재 과정 학점 초기화") : t("학기 학점 기록 초기화")
           }
           onClose={() => {
             if (!pending) setReset(null);
           }}
         >
           <p>
-            {reset === "all" ? t("모든 학기") : semester}{t("에 입력한 성적과 평점 기준을 초기화합니다.")}{" "}</p>
+            {reset === "all" ? t("현재 과정의 모든 학기") : semesterName(semester)}{t("에 입력한 성적과 평점 기준을 초기화합니다.")}{" "}</p>
           <p className="muted">{t("자동으로 연결한 과목은 성적만 비워 둡니다.")}</p>
           <div className="dialog-actions grade-confirm-actions">
             <button

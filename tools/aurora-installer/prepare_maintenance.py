@@ -16,3 +16,5 @@ output = DESKTOP / "src-tauri/engine/calix-maintenance.exe"
 output.parent.mkdir(parents=True, exist_ok=True)
 copy2(target / "release/calix-aurora-setup.exe", output)
 print("Calix maintenance shell ready")
+subprocess.run([sys.executable, "-B", str(INSTALLER.parent / "calix-interpreter/prepare.py")],
+               check=True)
