@@ -1042,6 +1042,8 @@ def main():
             ):
                 return
             self.closed = True
+            if reader is not None:
+                reader.close()
             api.close()
             if self.install_on_exit and self.updates and self.updates.installer:
                 path, digest = self.updates.installer
@@ -1071,6 +1073,21 @@ def main():
             QTimer.singleShot(0, app.quit)
 
     service = Service()
+
+    def reader_timer_changed():
+        if service.closing:
+            return
+        if api.focus.active:
+            service.focus_timer.start()
+        else:
+            service.focus_timer.stop()
+        service.notify("focus-resumed" if api.focus.running else "focus-paused", state=api.focus.state())
+        service.publish_materials()
+
+    from engine_reader import listen
+    # A demo or test engine never binds the signed-in user's reader.
+    isolated = folder if args.data_dir and folder.resolve() != data_folder().resolve() else None
+    reader = listen(api, reader_timer_changed, isolated)
     http = None
     if args.dev_http:
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer

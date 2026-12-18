@@ -2,7 +2,9 @@
 //! A standalone Tauri reader. A webview can request bytes from the current
 //! handle, never submit a filesystem path for the native process to open.
 mod language;
+mod output;
 mod recent;
+mod study;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::{
@@ -51,11 +53,18 @@ fn arguments(args: &[OsString]) -> Outcome<Option<Request>> {
 }
 
 fn validate_path(path: &Path) -> Outcome<()> {
+    if !path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
+    {
+        return Err(BAD_PATH);
+    }
+    validate_location(path)
+}
+
+fn validate_location(path: &Path) -> Outcome<()> {
     if !path.is_absolute()
         || path.components().any(|x| x == Component::ParentDir)
-        || !path
-            .extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
         || path.to_string_lossy().chars().any(char::is_control)
     {
         return Err(BAD_PATH);
@@ -87,8 +96,7 @@ fn validate_path(path: &Path) -> Outcome<()> {
     Ok(())
 }
 
-fn open_local(path: &Path) -> Outcome<File> {
-    validate_path(path)?;
+fn no_links(path: &Path) -> Outcome<()> {
     for part in path.ancestors().collect::<Vec<_>>().into_iter().rev() {
         let meta = fs::symlink_metadata(part).map_err(|_| NO_ACCESS)?;
         if meta.is_symlink() {
@@ -102,6 +110,12 @@ fn open_local(path: &Path) -> Outcome<File> {
             }
         }
     }
+    Ok(())
+}
+
+fn open_local(path: &Path) -> Outcome<File> {
+    validate_path(path)?;
+    no_links(path)?;
     let mut options = OpenOptions::new();
     options.read(true);
     #[cfg(windows)]
@@ -288,6 +302,8 @@ fn main() {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     tauri::Builder::default()
         .manage(language::Live::default())
+        .manage(study::Session::default())
+        .manage(output::Files::default())
         .setup(move |app| {
             let reader = Arc::new(Reader {
                 // Keep the native history with an explicitly isolated WebView2 profile too.
@@ -313,8 +329,16 @@ fn main() {
             recent::list_recent,
             recent::open_recent,
             recent::remove_recent,
+            study::study_session,
             language::translate,
-            language::cancel_language
+            language::cancel_language,
+            output::pick_source,
+            output::source_range,
+            output::source_close,
+            output::export_start,
+            output::export_append,
+            output::export_finish,
+            output::export_cancel
         ])
         .on_window_event(|window, event| {
             if let WindowEvent::DragDrop(event) = event {

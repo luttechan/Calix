@@ -3,6 +3,7 @@ import argparse
 import base64
 import hashlib
 import os
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -32,6 +33,62 @@ def get_package():
         with package.open("xb") as f:
             f.write(data)
     return package
+
+
+def tools():
+    # No CDN requests at runtime. Only explicitly named files from integrity-
+    # checked archives are staged, and no npm install or lifecycle hooks run.
+    packages = json.loads((READER / "packages.json").read_text("utf-8"))
+    cache = Path(os.environ.get("INTERPRETER_VENDOR", BUILD / "interpreter-packages"))
+    cache.mkdir(exist_ok=True, parents=True)
+    files = {
+        "pdf-lib": {"dist/pdf-lib.esm.min.js": "pdf-lib.js", "LICENSE.md": "pdf-lib-LICENSE.txt"},
+        "fflate": {"esm/browser.js": "fflate.js", "LICENSE": "fflate-LICENSE.txt"},
+        "tesseract.js": {
+            "dist/tesseract.esm.min.js": "tesseract.js",
+            "dist/worker.min.js": "ocr/worker.min.js",
+            "dist/worker.min.js.LICENSE.txt": "ocr/worker-LICENSE.txt",
+            "dist/tesseract.min.js.LICENSE.txt": "ocr/runtime-LICENSE.txt",
+            "LICENSE.md":"ocr/tesseract-LICENSE.txt"
+        },
+        "tesseract.js-core": {
+            "tesseract-core-lstm.wasm.js":"ocr/tesseract-core-lstm.wasm.js",
+            "LICENSE":"ocr/core-LICENSE.txt"
+        },
+    }
+    for lang in ("eng", "kor", "jpn", "jpn_vert"):
+        name = f"{lang}.traineddata.gz"
+        files[f"@tesseract.js-data/{lang}"] = {f"4.0.0_best_int/{name}": f"ocr/{name}"}
+    for name, targets in files.items():
+        meta = packages[name]
+        package=cache/meta["file"]
+        if not meta["url"].startswith("https://registry.npmjs.org/") or package.parent != cache:
+            raise ValueError(name)
+        if package.is_file():
+            data=package.read_bytes()
+        else:
+            with urllib.request.urlopen(meta["url"], timeout=120) as r:
+                data=r.read(27000000)
+        if hashlib.sha512(data).digest() != base64.b64decode(meta["sha512"]):
+            raise ValueError(f"{name} package integrity check failed")
+        if not package.exists():
+            with package.open("xb") as out:
+                out.write(data)
+        with tarfile.open(package, "r:gz") as tar:
+            for member, target in targets.items():
+                entry=tar.getmember("package/"+member)
+                if not entry.isfile() or entry.size>24000000:
+                    raise ValueError(member)
+                dest=WEB/target
+                if dest.resolve()!=dest or WEB not in dest.parents:
+                    raise ValueError(target)
+                dest.parent.mkdir(parents=True,exist_ok=True)
+                dest.write_bytes(tar.extractfile(entry).read())
+    notices = []
+    for name, meta in packages.items():
+        notices.append(f"{name} {meta['version']} ({meta['license']})  {meta['url']}")
+    notices.append("Tesseract traineddata: tessdata / tessdata_fast, Apache 2.0, https://github.com/tesseract-ocr/tessdata_fast")
+    (WEB/"THIRD-PARTY.txt").write_text("\n".join(notices),encoding="utf-8")
 
 
 def assets():
@@ -68,6 +125,7 @@ def assets():
     for name in (*files.values(), "cmaps/Adobe-Korea1-UCS2.bcmap", "wasm/openjpeg.wasm"):
         if not (WEB / name).is_file():
             raise FileNotFoundError(name)
+    tools()
     print(f"Prepared offline PDF.js {PDFJS}")
 
 

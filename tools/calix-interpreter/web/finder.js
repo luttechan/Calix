@@ -121,7 +121,9 @@ export class Finder {
       Math.max(
         40,
         force,
-        list.scrollTop + list.clientHeight >= list.scrollHeight - 300 ? this.nextRow + 40 : this.nextRow,
+        list.scrollTop + list.clientHeight >= list.scrollHeight - 300
+          ? this.nextRow + 40
+          : this.nextRow,
       ),
     );
     const fragment = document.createDocumentFragment();

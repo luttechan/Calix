@@ -1,4 +1,5 @@
 import { TextLayer, pageView, canvasFor, dimensions } from "./pdf-source.js";
+import { withOCR } from "./ocr.js";
 import { capture, screenRects, edge, viewportRect } from "./geometry.js";
 const $ = (id) => document.getElementById(id);
 const element = (tag, cls) => {
@@ -26,7 +27,7 @@ function dispose(tile) {
   tile.dead = true;
   tile.render?.cancel();
   tile.text?.cancel();
-  if(tile.ready) tile.page?.cleanup();
+  if (tile.ready) tile.page?.cleanup();
   tile.node.remove();
   tile.node.querySelectorAll("canvas").forEach((c) => {
     c.width = c.height = 0;
@@ -65,22 +66,23 @@ function alignTextRuns(spans, content, viewport) {
 function paint(tile, data, kind, reveal) {
   if (data.rects?.length && tile.viewport) {
     let first;
-    for(const box of screenRects(data,tile.viewport)){
-      const mark=element("i",kind+" "+data.kind);
-      mark.dataset.mark=data.id;
-      mark.style.left=box.x+"px";
-      mark.style.top=box.y+"px";
-      cssSize(mark,box.width,box.height);
-      mark.style.background=data.color+"88";
-      if(data.kind==="underline"){
-        mark.style.background="none";
-        mark.style[edge(box.turn)]=Math.max(1.6,tile.viewport.scale*1.25)+"px solid "+data.color;
+    for (const box of screenRects(data, tile.viewport)) {
+      const mark = element("i", kind + " " + data.kind);
+      mark.dataset.mark = data.id;
+      mark.style.left = box.x + "px";
+      mark.style.top = box.y + "px";
+      cssSize(mark, box.width, box.height);
+      mark.style.background = data.color + "88";
+      if (data.kind === "underline") {
+        mark.style.background = "none";
+        mark.style[edge(box.turn)] =
+          Math.max(1.6, tile.viewport.scale * 1.25) + "px solid " + data.color;
       }
       tile.layer.append(mark);
       first ||= mark;
     }
-    if(first && data.note) first.classList.add("with-note");
-    if(first && reveal) first.scrollIntoView({block:"center",inline:"nearest"});
+    if (first && data.note) first.classList.add("with-note");
+    if (first && reveal) first.scrollIntoView({ block: "center", inline: "nearest" });
     return;
   }
   const a = offset(tile.text.textDivs, data.from),
@@ -94,7 +96,7 @@ function paint(tile, data, kind, reveal) {
   for (const r of range.getClientRects()) {
     if (r.width < 0.2 || r.height < 0.2) continue;
     const el = element("i", kind);
-    if(data.color) el.style.background=data.color+"88";
+    if (data.color) el.style.background = data.color + "88";
     el.style.left = r.left - frame.left + "px";
     el.style.top = r.top - frame.top + "px";
     cssSize(el, r.width, r.height);
@@ -187,7 +189,14 @@ export class View {
     const box = this.layout[this.current];
     return {
       page: this.current,
-      left:this.scroll.scrollWidth>this.scroll.clientWidth?clamp(this.scroll.scrollLeft/(this.scroll.scrollWidth-this.scroll.clientWidth),0,1):0.5,
+      left:
+        this.scroll.scrollWidth > this.scroll.clientWidth
+          ? clamp(
+              this.scroll.scrollLeft / (this.scroll.scrollWidth - this.scroll.clientWidth),
+              0,
+              1,
+            )
+          : 0.5,
       offset: box ? clamp((this.scroll.scrollTop + gap - box.top) / box.h, 0, 1) : 0,
     };
   }
@@ -258,7 +267,8 @@ export class View {
     if (!from.length) return;
     to.push(this.anchor());
     const { page, offset } = from.pop();
-    this.go(page, offset, false); this.change();
+    this.go(page, offset, false);
+    this.change();
   }
   refresh() {
     if (this.raf || this.disposed) return;
@@ -311,22 +321,24 @@ export class View {
         }
       }
       const viewport = pageView(page, box.scale, this.turn);
-      tile.viewport=viewport;
-      node.pageView=viewport;
-      node.baseAngle=page.rotate || 0;
-      tile.page=page;
+      tile.viewport = viewport;
+      node.pageView = viewport;
+      node.baseAngle = page.rotate || 0;
+      tile.page = page;
       const opts = canvasFor(viewport, 8500000);
       tile.render = page.render(opts);
       await tile.render.promise;
       if (tile.dead) return;
       tile.render = null;
       node.replaceChildren(opts.canvas);
-      if(!this.firstFrame && n===this.current){
-        this.firstFrame=true;
-        requestAnimationFrame(()=>requestAnimationFrame(()=>{
-          if(!tile.dead)performance.mark("calix-first-page");
-          else this.firstFrame=false;
-        }));
+      if (!this.firstFrame && n === this.current) {
+        this.firstFrame = true;
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            if (!tile.dead) performance.mark("calix-first-page");
+            else this.firstFrame = false;
+          }),
+        );
       }
       const text = element("div", "textLayer");
       text.style.setProperty("--total-scale-factor", viewport.scale * page.userUnit);
@@ -342,8 +354,8 @@ export class View {
       if (tile.dead) return;
       alignTextRuns(tile.text.textDivs, content, viewport);
       tile.ready = true;
-      node.dataset.text=content.items.some(item=>item.str?.trim())?"yes":"no";
-      if(n===this.current) this.change();
+      node.dataset.text = content.items.some((item) => item.str?.trim()) ? "yes" : "no";
+      if (n === this.current) this.change();
       this.decorate(n);
       if (n === this.current) this.target = null;
     } catch (e) {
@@ -358,7 +370,9 @@ export class View {
   async destination(dest) {
     try {
       const target = typeof dest === "string" ? await this.pdf.getDestination(dest) : dest;
-      const index = Number.isInteger(target[0]) ? target[0] : await this.pdf.getPageIndex(target[0]);
+      const index = Number.isInteger(target[0])
+        ? target[0]
+        : await this.pdf.getPageIndex(target[0]);
       if (!Number.isInteger(index) || index < 0 || index >= this.length) throw Error();
       this.go(index + 1);
     } catch {
@@ -380,7 +394,7 @@ export class View {
           !Array.isArray(item.rect)
         )
           continue;
-        const [x, y, u, v] = viewportRect(viewport,item.rect);
+        const [x, y, u, v] = viewportRect(viewport, item.rect);
         if (![x, y, u, v].every(Number.isFinite)) continue;
         const jump = element("button", "internal");
         jump.title = "문서 안에서 이동";
@@ -403,7 +417,8 @@ export class View {
       );
       if (this.textCache.size > 28) this.textCache.delete(this.textCache.keys().next().value);
     }
-    return this.textCache.get(n);
+    const content = await this.textCache.get(n);
+    return withOCR(content, this.shelf.ocr[n - 1]);
   }
   async raw(n) {
     return (await this.content(n)).items.map((i) => i.str || "").join("");
@@ -412,10 +427,32 @@ export class View {
     const tile = this.tiles.get(n);
     if (!tile?.ready) return;
     tile.layer.replaceChildren();
-    for (const mark of this.shelf.marks)
-      if (mark.page === n && mark.from >= 0) paint(tile, mark, "saved", this.reveal === mark);
+    const upgrades = [];
+    for (const mark of this.shelf.marks) {
+      if (mark.page !== n || mark.from < 0) continue;
+      if (this.shelf.initialized && !mark.rects?.length && !this.shelf.failed) {
+        const spans = tile.text.textDivs,
+          start = offset(spans, mark.from),
+          end = offset(spans, mark.to);
+        if (start && end) {
+          const range = new Range();
+          range.setStart(...start);
+          range.setEnd(...end);
+          const rects = capture(range, tile.node);
+          if (
+            rects.length &&
+            (!mark.text || range.toString().replace(/\s/g, "") === mark.text.replace(/\s/g, ""))
+          ) {
+            upgrades.push({ mark: { ...mark, rects, angle: tile.node.baseAngle || 0 }, add: true });
+          }
+        }
+      }
+      paint(tile, mark, "saved", this.reveal === mark);
+    }
+    if (upgrades.length) void this.shelf.editMany(upgrades).catch(() => {});
     for (const found of this.hits.get(n) || [])
       paint(tile, found, found === this.selectedHit ? "hit" : "match", this.reveal === found);
+    if (this.excerpt?.page === n) paint(tile, this.excerpt, "hit", this.excerpt === this.reveal);
     if (this.reveal?.page === n) this.reveal = null;
   }
   repaint() {
@@ -424,6 +461,13 @@ export class View {
   }
   locate(result) {
     if (!result) return;
+    clearTimeout(this.excerptTimer);
+    this.excerpt = result.kind === "quote" ? result : null;
+    if (this.excerpt)
+      this.excerptTimer = setTimeout(() => {
+        this.excerpt = null;
+        if (!this.disposed) this.repaint();
+      }, 4500);
     this.reveal = result.from >= 0 ? result : null;
     this.go(result.page);
     this.repaint();
@@ -550,18 +594,28 @@ export function selection() {
       head.setEnd(range.endContainer, range.endOffset);
       row.to = head.toString().length;
     }
-    if(row.to>row.from){
-      row.text=layer.textContent.slice(row.from,row.to);
-      row.angle=layer.parentElement.baseAngle||0;
-      const local=range.cloneRange();
-      if(!layer.contains(range.startContainer))local.setStart(layer,0);
-      if(!layer.contains(range.endContainer))local.setEnd(layer,layer.childNodes.length);
-      row.rects=capture(local,layer.parentElement);
+    if (row.to > row.from) {
+      row.text = layer.textContent.slice(row.from, row.to);
+      row.angle = layer.parentElement.baseAngle || 0;
+      const local = range.cloneRange();
+      if (!layer.contains(range.startContainer)) local.setStart(layer, 0);
+      if (!layer.contains(range.endContainer)) local.setEnd(layer, layer.childNodes.length);
+      const copy = local.cloneContents();
+      for (const br of copy.querySelectorAll("br")) br.replaceWith("\n");
+      row.text = copy.textContent || row.text;
+      row.rects = capture(local, layer.parentElement);
       spans.push(row);
     }
   }
-  const text = spans.length===1 && document.querySelector(".textLayer")?.closest("#sheets") &&
-    range.startContainer.parentElement?.closest(".textLayer") && range.endContainer.parentElement?.closest(".textLayer")
-    ?sel.toString().trim():spans.map(s=>s.text).join("\n").trim();
+  const text =
+    spans.length === 1 &&
+    document.querySelector(".textLayer")?.closest("#sheets") &&
+    range.startContainer.parentElement?.closest(".textLayer") &&
+    range.endContainer.parentElement?.closest(".textLayer")
+      ? sel.toString().trim()
+      : spans
+          .map((s) => s.text)
+          .join("\n")
+          .trim();
   return spans.length && text ? { text, spans, rect: range.getBoundingClientRect() } : null;
 }

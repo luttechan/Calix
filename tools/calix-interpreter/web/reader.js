@@ -2,12 +2,17 @@ import { icon, icons } from "./icons.js";
 import { Shelf } from "./shelf.js";
 import { View, selection } from "./view.js";
 import { Finder, outline } from "./finder.js";
-import {openPDF,closePDF} from "./pdf-source.js";
-import {Desk,reason} from "./ui.js";
-import {Translation} from "./translation.js";
-import {annotations} from "./annotations.js";
-import {printDialog} from "./printing.js";
-import {recent} from "./recent.js";
+import { openPDF, closePDF } from "./pdf-source.js";
+import { Desk, reason } from "./ui.js";
+import { Translation } from "./translation.js";
+import { annotations } from "./annotations.js";
+import { printDialog } from "./printing.js";
+import { sessions } from "./sessions.js";
+import { studyBook, restoreQuote } from "./book.js";
+import { extraction, exportText } from "./extract.js";
+import { enablePageTools } from "./studio.js";
+import { setupOCR } from "./ocr.js";
+import { recent } from "./recent.js";
 
 const {
   core: { invoke },
@@ -68,30 +73,48 @@ async function save() {
   if (view?.layout.length) await view.shelf.save(view.state());
 }
 let ctx, noteTools, translatePanel;
-let motion=0;
+let motion = 0;
 async function quit() {
-  if(closing || $("dialog").open)return;
-  closing=true;
-  let exit=false;
-  try{
-    if(view){
+  if (closing || $("dialog").open) return;
+  closing = true;
+  let exit = false;
+  try {
+    if (view) {
+      await ctx?.flushOCR?.();
       await save();
-      if(view.shelf.failed || view.shelf.dirty){
-        if(!await dialog("저장하지 못한 변경 사항","닫으면 아직 저장되지 않은 주석이나 읽던 위치가 사라집니다. 취소 후 저장을 다시 시도할 수 있습니다.","저장하지 않고 닫기"))return;
+      if (view.shelf.failed || view.shelf.dirty) {
+        if (
+          !(await dialog(
+            "저장하지 못한 변경 사항",
+            "닫으면 아직 저장되지 않은 주석이나 읽던 위치가 사라집니다. 취소 후 저장을 다시 시도할 수 있습니다.",
+            "저장하지 않고 닫기",
+          ))
+        )
+          return;
       }
-      if(ctx.beforeClose && !await ctx.beforeClose())return;
+      if (ctx.beforeClose && !(await ctx.beforeClose())) return;
     }
-    exit=true;
-    finder?.reset();clearTimeout(finder?.timer);
-    noteTools?.dispose();translatePanel?.cancel();ctx?.dispose?.();
-    view?.dispose();view?.shelf.close();
-    if(view?.pdf)await Promise.race([closePDF(view.pdf),new Promise(r=>setTimeout(r,800))]);
+    exit = true;
+    finder?.reset();
+    clearTimeout(finder?.timer);
+    ctx?.closeOCR?.();
+    noteTools?.dispose();
+    translatePanel?.cancel();
+    ctx?.dispose?.();
+    view?.dispose();
+    view?.shelf.close();
+    if (view?.pdf) await Promise.race([closePDF(view.pdf), new Promise((r) => setTimeout(r, 800))]);
     await win.destroy();
-  }catch{
-    if(exit)await win.destroy().catch(()=>{closing=false;hint("창을 닫지 못했습니다.");});
+  } catch {
+    if (exit)
+      await win.destroy().catch(() => {
+        closing = false;
+        hint("창을 닫지 못했습니다.");
+      });
     else hint("저장 상태를 확인한 뒤 다시 닫아 주세요.");
+  } finally {
+    if (!exit) closing = false;
   }
-  finally{if(!exit)closing=false;}
 }
 function dialog(title, body, ok = "확인", cancel = true) {
   const el = $("dialog");
@@ -105,7 +128,7 @@ function dialog(title, body, ok = "확인", cancel = true) {
   const input = el.querySelector("input:not([type=checkbox]):not([hidden])");
   if (input) {
     input.focus();
-    if(input.type!=="number")input.select();
+    if (input.type !== "number") input.select();
   }
   return new Promise((resolve) =>
     el.addEventListener(
@@ -135,97 +158,136 @@ async function askPassword(retry) {
   input.value = "";
   return value;
 }
-function status(){
-  if(!view)return;
-  const shelf=view.shelf;
-  const scan=view.tiles.get(view.current)?.node.dataset.text==="no";
-  $("retry").hidden=!shelf.failed;
-  $("status").textContent=shelf.failed?"저장 실패  변경 사항을 보관 중입니다.":!shelf.initialized?"문서 확인 중":scan?"이 쪽은 이미지입니다. 선택할 본문이 없습니다.":"";
-  $("status").classList.toggle("warning",shelf.failed);
+function status() {
+  if (!view) return;
+  const shelf = view.shelf;
+  const scan = view.tiles.get(view.current)?.node.dataset.text === "no";
+  $("scan-ocr").hidden = !scan || !shelf.initialized;
+  $("scan-ocr").onclick = () => ctx.desk.show("ocr");
+  $("retry").hidden = !shelf.failed;
+  $("status").textContent = shelf.failed
+    ? "저장 실패  변경 사항을 보관 중입니다."
+    : !shelf.initialized
+      ? "문서 확인 중"
+      : scan
+        ? "이 쪽은 이미지입니다. 선택할 본문이 없습니다."
+        : "";
+  $("status").classList.toggle("warning", shelf.failed);
 }
-window.addEventListener("reader-save",status);
-on("retry",async()=>{
-  if(view && await view.shelf.retry()){
-    changedMarks();hint("저장했습니다.");
+window.addEventListener("reader-save", status);
+on("retry", async () => {
+  if (view && (await view.shelf.retry())) {
+    changedMarks();
+    hint("저장했습니다.");
   }
   status();
 });
 
-async function open(command,args={},expected="") {
+async function open(command, args = {}, expected = "") {
   if (loading || closing || $("dialog").open) return;
-  loading=true;
-  let claimed=false, pdf;
-  try{
-    if(!view){
-      $("last-error").textContent="";
-      if(command==="open_pending")phase("loading");
+  loading = true;
+  let claimed = false,
+    pdf;
+  try {
+    if (!view) {
+      $("last-error").textContent = "";
+      if (command === "open_pending") phase("loading");
     }
-    const doc=await invoke(command,args);
-    if(!doc)return;
-    claimed=true;
-    $("loading-name").textContent=doc.name;
+    const doc = await invoke(command, args);
+    if (!doc) return;
+    claimed = true;
+    $("loading-name").textContent = doc.name;
     phase("loading");
-    const identity=doc.id?null:invoke("identify_document").catch(()=>null);
-    pdf=await openPDF(doc,askPassword,hint);
-    if(!pdf){await identity;return;}
-    info=doc;
-    const shelf=new Shelf(doc,pdf.numPages,hint);
-    const initial={page:1,offset:0,zoom:1,fit:"width",turn:0,tab:"pages"};
-    const ownPosition=(pos)=>{
-      if(doc.page){pos.page=Math.min(doc.page,pdf.numPages);pos.offset=0;}
+    const identity = doc.id ? null : invoke("identify_document").catch(() => null);
+    pdf = await openPDF(doc, askPassword, hint);
+    if (!pdf) {
+      await identity;
+      return;
+    }
+    info = doc;
+    const shelf = new Shelf(doc, pdf.numPages, hint);
+    const initial = { page: 1, offset: 0, zoom: 1, fit: "width", turn: 0, tab: "pages" };
+    const ownPosition = (pos) => {
+      if (doc.page) {
+        pos.page = Math.min(doc.page, pdf.numPages);
+        pos.offset = 0;
+      }
       return pos;
     };
-    const pos=ownPosition(identity?initial:await shelf.load()||initial);
-    if(!identity)shelf.initialized=true;
-    view=new View(pdf,shelf,pos,update,hint);
-    finder=new Finder(view);
-    ctx={view,finder,info,hint,dialog,changed:changedMarks,panel,desk:new Desk(),selection,save};
-    noteTools=annotations(ctx);
-    translatePanel=new Translation(ctx,ctx.desk);
-    ctx.translation=translatePanel;
-    $("filename").textContent=doc.name;$("filename").title=doc.name;
-    $("count").textContent=pdf.numPages.toLocaleString();
-    $("stats").textContent=doc.length>=1000000?(doc.length/1000000).toFixed(2)+" MB":Math.ceil(doc.length/1000)+" KB";
+    const pos = ownPosition(identity ? initial : (await shelf.load()) || initial);
+    if (!identity) shelf.initialized = true;
+    view = new View(pdf, shelf, pos, update, hint);
+    finder = new Finder(view);
+    ctx = {
+      view,
+      finder,
+      info,
+      hint,
+      dialog,
+      changed: changedMarks,
+      panel,
+      desk: new Desk(),
+      selection,
+      save,
+    };
+    noteTools = annotations(ctx);
+    translatePanel = new Translation(ctx, ctx.desk);
+    ctx.translation = translatePanel;
+    setupOCR(ctx);
+    enablePageTools(ctx);
+    studyBook(ctx);
+    sessions(ctx);
+    $("filename").textContent = doc.name;
+    $("filename").title = doc.name;
+    $("count").textContent = pdf.numPages.toLocaleString();
+    $("stats").textContent =
+      doc.length >= 1000000
+        ? (doc.length / 1000000).toFixed(2) + " MB"
+        : Math.ceil(doc.length / 1000) + " KB";
     phase("read");
-    const before=motion;
-    panel(window.innerWidth>=800?pos.tab:"");
+    const before = motion;
+    panel(window.innerWidth >= 800 ? pos.tab : "");
     await view.init(pos);
-    $("scroll").focus({preventScroll:true});
-    await win.setTitle(doc.name+"   —   Calix Interpreter");
-    if(identity){
-      doc.id=await identity;
-      if(!doc.id)throw Error("문서를 확인하지 못했습니다. 파일을 다시 열어 주세요.");
-      const restored=await shelf.load();
-      if(closing)return;
-      if(restored && motion===before){
+    $("scroll").focus({ preventScroll: true });
+    await win.setTitle(doc.name + "   —   Calix Interpreter");
+    if (identity) {
+      doc.id = await identity;
+      if (!doc.id) throw Error("문서를 확인하지 못했습니다. 파일을 다시 열어 주세요.");
+      const restored = await shelf.load();
+      if (closing) return;
+      if (restored && motion === before) {
         ownPosition(restored);
-        Object.assign(view,{zoom:restored.zoom,fit:restored.fit,turn:restored.turn});
-        view.target=restored;
-        panel(window.innerWidth>=800?restored.tab:"");
+        Object.assign(view, { zoom: restored.zoom, fit: restored.fit, turn: restored.turn });
+        view.target = restored;
+        panel(window.innerWidth >= 800 ? restored.tab : "");
         view.reflow(restored);
       }
-      shelf.initialized=true;
+      shelf.initialized = true;
+      if (Object.keys(shelf.ocr).length) view.reflow(view.anchor());
       changedMarks();
     }
-    if(expected && expected!==doc.id)hint("내용이 다른 문서입니다. 이전 주석은 원래 문서에 남아 있습니다.",5500);
-    void invoke("remember_document").catch(()=>hint("최근 문서 목록을 저장하지 못했습니다."));
-    status();claimed=false;
-  }catch(e){
-    if(command==="open_recent" && !claimed)return true;
-    const text=reason(e,"PDF를 열 수 없습니다. 파일과 읽기 권한을 확인하세요.");
-    if(view && !claimed)hint(text);
-    else{
+    void restoreQuote(ctx);
+    if (expected && expected !== doc.id)
+      hint("내용이 다른 문서입니다. 이전 주석은 원래 문서에 남아 있습니다.", 5500);
+    void invoke("remember_document").catch(() => hint("최근 문서 목록을 저장하지 못했습니다."));
+    status();
+    claimed = false;
+  } catch (e) {
+    if (command === "open_recent" && !claimed) return true;
+    const text = reason(e, "PDF를 열 수 없습니다. 파일과 읽기 권한을 확인하세요.");
+    if (view && !claimed) hint(text);
+    else {
       view?.dispose();
       await closePDF(pdf);
-      view=null;
-      $("filename").textContent="";
-      $("last-error").textContent=text;
+      view = null;
+      $("filename").textContent = "";
+      $("last-error").textContent = text;
     }
-  }finally{
-    if(claimed)await invoke("forget_handle").catch(()=>{});
-    if(!view)phase("home");
-    $("loading-name").textContent="문서를 여는 중";
-    loading=false;
+  } finally {
+    if (claimed) await invoke("forget_handle").catch(() => {});
+    if (!view) phase("home");
+    $("loading-name").textContent = "문서를 여는 중";
+    loading = false;
   }
 }
 function schedule() {
@@ -282,16 +344,22 @@ function panel(key) {
   schedule();
 }
 function changedMarks() {
+  ctx?.refreshMarks?.();
   update();
   view.repaint();
   if (view.panel === "marks") showMarks();
 }
-function showMarks(){noteTools?.list();}
+function showMarks() {
+  noteTools?.list();
+}
 async function star() {
   const m = { page: view.current, from: -1, to: 0 },
     add = !view.shelf.has(m);
   try {
-    if(!add){await noteTools.erase([m]);return;}
+    if (!add) {
+      await noteTools.erase([m]);
+      return;
+    }
     await view.shelf.edit(m, add);
     changedMarks();
     hint(m.page + "쪽 책갈피 " + (add ? "추가" : "해제"));
@@ -299,7 +367,9 @@ async function star() {
     hint(e.message);
   }
 }
-function highlight(){return noteTools.mark("highlight",selection());}
+function highlight() {
+  return noteTools.mark("highlight", selection());
+}
 async function copy(source = false) {
   const s = selection();
   if (!s) return;
@@ -319,23 +389,28 @@ function selected() {
   const s = selection(),
     tools = $("copy-tools");
   $("pen").disabled = !s;
-  tools.hidden = !s || $("dialog").open;
+  tools.hidden = !s || !!document.querySelector("dialog[open]");
   if (tools.hidden) return;
   translatePanel.onSelect(s);
-  const r=s.rect;
-  if(r.bottom<90||r.top>innerHeight-30){tools.hidden=true;return;}
-  const h=tools.offsetHeight,w=tools.offsetWidth;
-  let x=(r.left+r.right-w)/2,y=r.top-h-9;
-  if(y<48){
-    y=r.bottom+9;
-    if(y+h>innerHeight-25){
+  const r = s.rect;
+  if (r.bottom < 90 || r.top > innerHeight - 30) {
+    tools.hidden = true;
+    return;
+  }
+  const h = tools.offsetHeight,
+    w = tools.offsetWidth;
+  let x = (r.left + r.right - w) / 2,
+    y = r.top - h - 9;
+  if (y < 48) {
+    y = r.bottom + 9;
+    if (y + h > innerHeight - 25) {
       // A full-height selection has no free vertical space. Dock in chrome.
-      y=Math.max(0,$("scroll").getBoundingClientRect().top-h-2);
-      x=(innerWidth-w)/2;
+      y = Math.max(0, $("scroll").getBoundingClientRect().top - h - 2);
+      x = (innerWidth - w) / 2;
     }
   }
-  tools.style.left=Math.max(6,Math.min(innerWidth-w-6,x))+"px";
-  tools.style.top=y+"px";
+  tools.style.left = Math.max(6, Math.min(innerWidth - w - 6, x)) + "px";
+  tools.style.top = y + "px";
 }
 function hidePopup() {
   if (!popup) return;
@@ -357,10 +432,14 @@ function menu(id, trigger) {
   button.setAttribute("aria-expanded", true);
   popup = { node, trigger: button };
 }
-async function print(){
-  if(printing||!view)return;
-  printing=true;
-  try{await printDialog(ctx);}finally{printing=false;}
+async function print() {
+  if (printing || !view) return;
+  printing = true;
+  try {
+    await printDialog(ctx);
+  } finally {
+    printing = false;
+  }
 }
 function shortcuts() {
   const list = document.createElement("div");
@@ -378,7 +457,9 @@ function shortcuts() {
     ["출처와 함께 복사", "Ctrl Shift C"],
     ["사이드바", "F4"],
     ["전체 화면", "F11"],
-    ["번역", "Ctrl Shift T"],["삭제 취소","Ctrl Z"],["인쇄", "Ctrl P"],
+    ["번역", "Ctrl Shift T"],
+    ["삭제 취소", "Ctrl Z"],
+    ["인쇄", "Ctrl P"],
   ]) {
     const row = document.createElement("div"),
       keycap = document.createElement("kbd");
@@ -393,6 +474,13 @@ async function licenses() {
   const pre = document.createElement("pre");
   const names = [
     "PDFJS-LICENSE.txt",
+    "THIRD-PARTY.txt",
+    "pdf-lib-LICENSE.txt",
+    "fflate-LICENSE.txt",
+    "ocr/core-LICENSE.txt",
+    "ocr/tesseract-LICENSE.txt",
+    "ocr/runtime-LICENSE.txt",
+    "ocr/worker-LICENSE.txt",
     "Pretendard-OFL.txt",
     "cmaps/LICENSE",
     "standard_fonts/LICENSE_FOXIT",
@@ -435,7 +523,8 @@ async function erase() {
   )
     return;
   try {
-    await view.shelf.erase();noteTools.forget();
+    await view.shelf.erase();
+    noteTools.forget();
     changedMarks();
     hint("읽기 기록을 지웠습니다.");
   } catch {
@@ -451,9 +540,18 @@ function stepHit(step) {
   else finder.queue(true);
 }
 function keys(e) {
-  if(e.isComposing || document.querySelector("dialog[open]"))return;
-  if(!$("busy").hidden){if(e.key==="Escape")$("abort-job").click();return;}
-  if(e.target.matches?.("textarea,select,input[type=password],.desk-page input,[contenteditable=true]") && e.key!=="Escape")return;
+  if (e.isComposing || document.querySelector("dialog[open]")) return;
+  if (!$("busy").hidden) {
+    if (e.key === "Escape") $("abort-job").click();
+    return;
+  }
+  if (
+    e.target.matches?.(
+      "textarea,select,input[type=password],.desk-page input,[contenteditable=true]",
+    ) &&
+    e.key !== "Escape"
+  )
+    return;
   motion++;
   if (e.altKey) {
     if (view && ["ArrowLeft", "ArrowRight"].includes(e.key)) {
@@ -470,11 +568,14 @@ function keys(e) {
   else if (key === "escape")
     act = async () => {
       if (popup) return hidePopup();
-      if(view?.panel==="search"){panel("");return;}
-      if(selection())window.getSelection().removeAllRanges();
-      else if(ctx?.desk.current)ctx.desk.close();
-      else if(await win.isFullscreen())fullscreen();
-      else if(view)$("scroll").focus();
+      if (view?.panel === "search") {
+        panel("");
+        return;
+      }
+      if (selection()) window.getSelection().removeAllRanges();
+      else if (ctx?.desk.current) ctx.desk.close();
+      else if (await win.isFullscreen()) fullscreen();
+      else if (view) $("scroll").focus();
     };
   else if (view && !loading) {
     if (ctrl)
@@ -487,8 +588,8 @@ function keys(e) {
         p: print,
         d: star,
         h: highlight,
-        z: !input?()=>noteTools.undo():null,
-        t: e.shiftKey?()=>translatePanel.open(selection()):null,
+        z: !input ? () => noteTools.undo() : null,
+        t: e.shiftKey ? () => translatePanel.open(selection()) : null,
         r: () => view.rotate(),
         0: () => view.scaleTo("width"),
         9: () => view.scaleTo("page"),
@@ -563,12 +664,22 @@ function bind() {
   on("star", star);
   on("full", fullscreen);
   on("print", print);
+  on("ocr", () => ctx.desk.show("ocr"));
   on("pen", highlight);
-  on("underline",()=>noteTools.mark("underline",selection()));
-  on("note",()=>noteTools.mark("note",selection()));
-  on("translate",()=>translatePanel.open(selection()));
-  on("study-toggle",()=>translatePanel.active?ctx.desk.close():translatePanel.open(selection()));
-  for(const name of ["pointerdown","wheel"])document.addEventListener(name,()=>{motion++;},{passive:true});
+  on("underline", () => noteTools.mark("underline", selection()));
+  on("note", () => noteTools.mark("note", selection()));
+  on("translate", () => translatePanel.open(selection()));
+  on("study-toggle", () =>
+    translatePanel.active ? ctx.desk.close() : translatePanel.open(selection()),
+  );
+  for (const name of ["pointerdown", "wheel"])
+    document.addEventListener(
+      name,
+      () => {
+        motion++;
+      },
+      { passive: true },
+    );
   on("keys", shortcuts);
   on("reset", erase);
   on("licenses", licenses);
@@ -603,6 +714,8 @@ function bind() {
     }
   };
   $("results").onscroll = () => finder?.rows();
+  on("save-text", () => exportText(ctx, selection()));
+  on("extract", () => extraction(ctx));
   on("copy", () => copy());
   on("cite", () => copy(true));
   on("highlight", highlight);
@@ -614,7 +727,7 @@ function bind() {
   $("scroll").addEventListener(
     "scroll",
     () => {
-      if (!$("copy-tools").hidden) selected(); 
+      if (!$("copy-tools").hidden) selected();
     },
     { passive: true },
   );
@@ -637,7 +750,7 @@ function bind() {
     if (document.hidden) void save();
   });
   document.addEventListener("contextmenu", (e) => {
-    if(!e.target.matches("textarea,input,[contenteditable=true]")){
+    if (!e.target.matches("textarea,input,[contenteditable=true]")) {
       e.preventDefault();
       selected();
     }
@@ -664,7 +777,7 @@ async function start() {
   await listen("reader-drop", () => open("open_pending"));
   await listen("reader-drag", (e) => ($("drag").hidden = !e.payload));
   await open("open_pending");
-  if(!view)await recent(open,dialog,hint);
+  if (!view) await recent(open, dialog, hint);
 }
 start().catch((e) => {
   console.error("Reader initialization failed");

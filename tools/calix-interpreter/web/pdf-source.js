@@ -8,7 +8,7 @@ import {
 const invoke = (...args) => window.__TAURI__.core.invoke(...args);
 const asset = (key) => new URL("./" + key, import.meta.url).href;
 GlobalWorkerOptions.workerSrc = asset("pdf.worker.js");
-export { TextLayer };
+export { TextLayer, getDocument };
 const block = 512 * 1024;
 async function bytes(start, end) {
   const buffer = await invoke("read_range", { start, end });
@@ -37,12 +37,16 @@ class Ranges extends PDFDataRangeTransport {
   }
 }
 
-const tasks=new WeakMap();
-export async function closePDF(pdf){
-  const task=pdf && tasks.get(pdf);
-  if(!task)return;
+const tasks = new WeakMap();
+export async function closePDF(pdf) {
+  const task = pdf && tasks.get(pdf);
+  if (!task) return;
   tasks.delete(pdf);
-  try{await task.destroy();}catch{/* Already torn down by a cancelled range request. */}
+  try {
+    await task.destroy();
+  } catch {
+    /* Already torn down by a cancelled range request. */
+  }
 }
 export async function openPDF(info, ask, warn) {
   const config = {
@@ -86,8 +90,9 @@ export async function openPDF(info, ask, warn) {
   };
   try {
     const pdf = await loading.promise;
-    if (!pdf.numPages || pdf.numPages > 20000) throw Error("문서당 최대 20,000쪽까지 열 수 있습니다.");
-    tasks.set(pdf,loading);
+    if (!pdf.numPages || pdf.numPages > 20000)
+      throw Error("문서당 최대 20,000쪽까지 열 수 있습니다.");
+    tasks.set(pdf, loading);
     return pdf;
   } catch (e) {
     await loading.destroy().catch(() => {});
