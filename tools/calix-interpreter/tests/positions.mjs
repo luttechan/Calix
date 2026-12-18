@@ -72,6 +72,22 @@ try {
   await id("dialog").waitFor();
   assert.equal(await page.locator(".device-location").count(), 2);
   assert(await id("accept").isDisabled());
+  const cards = await page.locator(".device-location").evaluateAll((rows) =>
+    rows.map((row) => {
+      const size = (sel) => row.querySelector(sel).getBoundingClientRect();
+      return {
+        radio: size("input").width,
+        fits:
+          size("strong").right < row.getBoundingClientRect().right &&
+          size("strong").left > size("time").right,
+        singleLine: size("time").height < 26 && size("strong").height < 34,
+      };
+    }),
+  );
+  for (const card of cards) {
+    assert.equal(card.radio, 17);
+    assert(card.fits && card.singleLine);
+  }
   await shot("T11-choice");
   await click("cancel");
   await wait(150);
@@ -84,9 +100,7 @@ try {
   const wire = await page.evaluate(() => window.wire);
   assert.equal(wire.filter((x) => x.resolve).length, 1);
   assert(
-    !JSON.stringify(wire).match(
-      /review|title|file|\.pdf|text|original|lecture|quote|rects|sunlight/i,
-    ),
+    !JSON.stringify(wire).match(/review|title|file|\.pdf|text|original|lecture|quote|rects|sunlight/i),
   );
   await open("review.pdf");
   await ready(4);

@@ -18,9 +18,9 @@
   margin: 0 0 4px;
 }
 .device-location {
-  padding: 15px 18px;
+  padding: 13px 15px;
   display: flex;
-  gap: 15px;
+  gap: 12px;
   align-items: center;
   border: 1px solid var(--edge);
   border-radius: 12px;
@@ -28,23 +28,43 @@
 }
 .device-location div {
   display: grid;
-  gap: 5px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "device point" "time point";
+  gap: 3px 12px;
+  flex: 1;
+  align-items: center;
 }
 .device-location strong {
+  grid-area: point;
   font-weight: 700;
-  font-size: 19px;
+  font-size: 17px;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .device-location b {
+  grid-area: device;
   font-weight: 650;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--accent);
 }
-.device-location input {
+.device-location time {
+  grid-area: time;
+  font-variant-numeric: tabular-nums;
+}
+#dialog-body .device-location input[type="radio"] {
   width: 17px;
   height: 17px;
+  flex: 0 0 17px;
+  padding: 0;
+  margin: 0;
   accent-color: var(--accent);
+}
+@media (max-width: 410px) {
+  .device-location div {
+    grid-template-columns: 1fr;
+    grid-template-areas: "device" "point" "time";
+  }
 }
 .device-location:is(:hover, :has(:checked), :focus-within) {
   border-color: var(--accent);
