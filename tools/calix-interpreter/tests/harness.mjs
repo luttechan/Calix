@@ -126,6 +126,9 @@ await context.addInitScript(() => {
           ).arrayBuffer();
         if (method === "forget_handle" || method === "remember_document") return;
         if (method === "list_recent") return window.recent;
+        if (method === "reading_position")
+          return window.positionRpc ? window.positionRpc(args.change) : [];
+        if (method === "reading_inbox") return window.inbox || {};
         if (method === "identify_document")
           return (await fetch("./initial")).json().then((doc) => doc.id);
         if (method === "translate") {

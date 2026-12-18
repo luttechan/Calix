@@ -230,6 +230,9 @@ pub(super) async fn pick_source(
             return Ok(None);
         };
         validate_path(&path)?;
+        if format_of(&path) != Some("pdf") {
+            return Err("병합에는 PDF를 선택하세요.");
+        }
         if !path
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))

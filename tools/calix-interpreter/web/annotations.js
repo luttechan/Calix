@@ -141,7 +141,7 @@ export function annotations(ctx) {
       const name = { highlight: "형광펜", underline: "밑줄", note: "메모", bookmark: "책갈피" }[
         m.kind
       ];
-      jump.append(el("b", "", m.page + "쪽   " + name));
+      jump.append(el("b", "", (view.label?.(m.page, m.from) || m.page + "쪽") + "   " + name));
       if (m.from >= 0) {
         const quote = el("span", "", m.text || "…");
         quote.title = m.text;

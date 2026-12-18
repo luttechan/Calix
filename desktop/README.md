@@ -53,14 +53,16 @@ Full Pack과 Light Pack에는 동일한 웹 빌드와 `orchard-pack.json`을 사
 
 ## Calix Interpreter
 
-Windows 탐색기에서 PDF를 우클릭한 후 **연결 프로그램 → Calix Interpreter**를 선택합니다. 연구실에서 **PDF 열기**를 선택하거나 미리보기에서 **Calix Interpreter**로 전환해 같은 쪽부터 읽을 수 있습니다. 시작 메뉴에서도 독립 실행이 가능합니다.
+연구실의 **PDF 열기**, 미리보기의 **Calix Interpreter**, Windows 시작 메뉴에서 실행합니다. 탐색기에서 PDF, EPUB, TXT, DOCX 파일을 우클릭하고 **연결 프로그램 → Calix Interpreter**를 선택해도 됩니다. 설치 시 기본 앱은 바꾸지 않습니다.
 
-- Ctrl+O 열기, Ctrl+F 검색, F3 다음 결과, Ctrl+G 쪽 이동, Ctrl+R 회전, F11 전체 화면
-- Ctrl+D 책갈피, Ctrl+H 선택 영역 형광펜, Ctrl+Shift+C 파일명과 쪽수를 붙여 복사
-- 읽던 위치, 책갈피, 형광펜은 이 PC에 저장합니다. 원본 PDF는 변경하지 않습니다.
-- Alt+← 이전 위치, Alt+→ 다음 위치, Ctrl+P 원본 인쇄(한 번에 최대 100쪽)
-- `tools/calix-interpreter`는 독립 Tauri 2 앱입니다. Rust에서 선택한 파일을 확인하고 WebView2에서 Mozilla PDF.js 6.5.438로 문서를 표시합니다. 인터넷 연결 없이 열람할 수 있습니다.
-- 데스크톱 빌드 중 `tools/aurora-installer/prepare_maintenance.py`가 열람기도 함께 빌드합니다. 열람기만 빌드하려면 데스크톱 리소스를 준비한 뒤 저장소 루트에서 `python -B tools/calix-interpreter/prepare.py`를 실행합니다. `CALIX_PDFJS_PACKAGE` 환경 변수에 `pdfjs-dist-6.5.438.tgz` 경로를 지정하면 내려받은 배포본의 SHA-512를 확인한 뒤 사용합니다.
+- Ctrl+O 열기, Ctrl+F 검색, F3 다음 결과, Ctrl+G 쪽 또는 장 이동, F11 전체 화면
+- PDF에서 Ctrl+0 폭 맞춤, Ctrl+9 한 쪽 맞춤, Ctrl+R 회전, Ctrl+P 인쇄 범위와 주석 선택
+- Ctrl+D 책갈피, Ctrl+H 형광펜, Ctrl+Z 표시 삭제 취소, Ctrl+Shift+C 출처와 함께 복사
+- 구절을 선택한 뒤 **번역**, **수형도**, **단어장**을 엽니다. 오른쪽 위 **더 보기**에서 **문서 도구**, **문자 인식**, **문서 분석**, **단어장과 복습**을 엽니다.
+- **학습 시작**은 실행 중인 Aurora 타이머에 연결됩니다. 이미 진행 중인 집중 시간과 포인트는 중복으로 집계하지 않습니다.
+- 문서의 원본은 그대로 둡니다. PDF 진도 동기화를 선택하면 Vesper와 문서 식별자, 위치, 수정 시각과 충돌 판정용 버전만 교환합니다.
+
+[열람기 빌드, 데이터 처리와 시험 방법](../tools/calix-interpreter/README.md)
 
 ## 설치와 제거
 

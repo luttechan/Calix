@@ -122,7 +122,8 @@ export function studyBook(ctx) {
     const name = define(input("단어 또는 표현", clean(s.text).slice(0, 250)), "word-head");
     const gloss = define(el("textarea"), "word-meaning");
     const quote = define(el("textarea"), "word-example");
-    const location = cite(view, first.page) + (combined ? " – " + cite(view, last.page) : "");
+    const location =
+      cite(view, first.page, first.from) + (combined ? " – " + cite(view, last.page) : "");
     const source = el("p", "notice", info.name + "   /   " + location);
     const message = el("p", "notice");
     const submit = define(button("저장", null, "primary", "book"), "word-save");
@@ -357,7 +358,7 @@ export function studyBook(ctx) {
         for (const mark of data.slice(0, shown)) {
           const card = el("article", "review-card");
           card.style.setProperty("--mark", mark.color);
-          const button = sourceLink(cite(view, mark.page), () => {
+          const button = sourceLink(cite(view, mark.page, mark.from), () => {
             if (innerWidth < 950) desk.close();
             view.locate(mark);
           });

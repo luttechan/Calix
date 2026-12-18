@@ -6,7 +6,10 @@
     <title>Calix Interpreter</title>
     <link rel="stylesheet" href="./reader.css" />
     <link rel="stylesheet" href="./study.css" />
+    <link rel="stylesheet" href="./analysis.css" />
     <link rel="stylesheet" href="./studio.css" />
+    <link rel="stylesheet" href="./flow.css" />
+    <link rel="stylesheet" href="./progress.css" />
     <script type="module" src="./reader.js"></script>
   </head>
   <body data-phase="launch">
@@ -29,11 +32,12 @@
         <span data-icon="book"></span>
       </div>
       <h1>Calix Interpreter</h1>
-      <p>여기에 PDF를 놓거나 파일을 선택하세요.</p>
+      <p>PDF, EPUB, TXT, DOCX 파일을 여기에 놓으세요.</p>
       <button class="primary" data-open>
-        <span data-icon="folder"></span>PDF 열기 <kbd>Ctrl O</kbd>
+        <span data-icon="folder"></span>문서 열기 <kbd>Ctrl O</kbd>
       </button>
       <p id="last-error" role="alert"></p>
+      <details id="reader-inbox" hidden></details>
       <section id="recent" hidden>
         <h2>최근 문서</h2>
         <div id="recent-items"></div>
@@ -46,7 +50,7 @@
       <div class="tools" role="toolbar" aria-label="문서 도구">
         <div>
           <button id="panel-toggle" data-icon="sidebar" title="사이드바  F4"></button>
-          <button id="open" data-open title="다른 PDF 열기  Ctrl O">
+          <button id="open" data-open title="다른 문서 열기  Ctrl O">
             <span data-icon="folder"></span><b class="wide">열기</b>
           </button>
           <span class="divider"></span>
@@ -72,9 +76,7 @@
         </div>
         <div class="zoom-tools">
           <button id="less" data-icon="minus" title="축소  Ctrl −"></button>
-          <button id="scale" title="배율 선택" aria-haspopup="true" aria-expanded="false">
-            100%
-          </button>
+          <button id="scale" title="배율 선택" aria-haspopup="true" aria-expanded="false">100%</button>
           <button id="more" data-icon="add" title="확대  Ctrl +"></button>
           <span class="divider roomy"></span>
           <button id="width" data-icon="width" class="roomy" title="폭에 맞춤  Ctrl 0"></button>
@@ -154,7 +156,7 @@
             <div id="results"></div>
           </section>
         </aside>
-        <div id="scroll" tabindex="0" aria-label="PDF 본문">
+        <div id="scroll" tabindex="0" aria-label="문서 본문">
           <div id="sheets"></div>
         </div>
         <section id="desk" hidden aria-label="학습 도구">
@@ -170,6 +172,7 @@
         <span id="stats"></span>
         <span id="status" role="status"></span>
         <button id="scan-ocr" hidden>문자 인식</button>
+        <button id="reader-positions" hidden>읽던 위치 선택</button>
         <button id="retry" hidden>저장 재시도</button>
         <button id="undo" hidden title="삭제 취소  Ctrl Z">삭제 취소</button>
         <button id="session-toggle">
@@ -191,10 +194,12 @@
       <button id="underline" title="밑줄"><span data-icon="underline"></span>밑줄</button>
       <button id="note" title="메모"><span data-icon="note"></span>메모</button>
       <button id="add-word" title="단어장에 추가"><span data-icon="book"></span>단어장</button>
+      <button id="show-syntax" title="통사론 수형도"><span data-icon="branch"></span>수형도</button>
       <button id="translate" title="선택 번역"><span data-icon="translate"></span>번역</button>
     </div>
     <div class="flyout menu" id="zoom-menu" hidden></div>
     <div class="flyout menu" id="commands" hidden>
+      <button data-target="open">문서 열기<kbd>Ctrl O</kbd></button>
       <button data-target="back">이전 위치<kbd>Alt ←</kbd></button>
       <button id="forward">다음 위치<kbd>Alt →</kbd></button>
       <button data-target="width">폭에 맞춤<kbd>Ctrl 0</kbd></button>
@@ -204,6 +209,7 @@
       <hr />
       <button id="studio-open">문서 도구<kbd>편집</kbd></button>
       <button id="extract">텍스트와 이미지 내보내기</button>
+      <button id="analyze-open">문서 분석<kbd>수형도</kbd></button>
       <button id="book-open">단어장과 복습<kbd>Anki</kbd></button>
       <button id="ocr">문자 인식<kbd>OCR</kbd></button>
       <button data-target="study-toggle">선택 번역<kbd>Ctrl Shift T</kbd></button>
@@ -231,7 +237,7 @@
         <span class="spinner"></span><span role="status"></span><button id="abort-job">취소</button>
       </div>
     </div>
-    <div id="drag" hidden><span data-icon="folder"></span>PDF 열기</div>
+    <div id="drag" hidden><span data-icon="folder"></span>문서 열기</div>
     <div id="print-pages"></div>
   </body>
 </html>

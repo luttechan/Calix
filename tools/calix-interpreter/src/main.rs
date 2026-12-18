@@ -1,8 +1,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! A standalone Tauri reader. A webview can request bytes from the current
 //! handle, never submit a filesystem path for the native process to open.
+mod analysis;
 mod language;
 mod output;
+mod progress;
 mod recent;
 mod study;
 use serde::Serialize;
@@ -18,9 +20,9 @@ use tauri::{DragDropEvent, Emitter, Manager, State, WebviewWindow, WindowEvent};
 
 const MAX_FILE: u64 = 512 * 1024 * 1024;
 const MAX_CHUNK: u64 = 2 * 1024 * 1024;
-const BAD_PATH: &str = "이 PC에 저장된 PDF를 선택하세요.";
+const BAD_PATH: &str = "이 PC에 저장된 PDF, EPUB, TXT, DOCX 파일을 선택하세요.";
 const NO_ACCESS: &str = "파일 위치와 읽기 권한을 확인하세요.";
-const BAD_TYPE: &str = "PDF 형식의 파일을 선택하세요.";
+const BAD_TYPE: &str = "확장자와 문서 형식을 확인하세요.";
 const INTERNAL: &str = "문서를 다시 열어 주세요.";
 
 type Outcome<T> = Result<T, &'static str>;
@@ -44,7 +46,7 @@ fn arguments(args: &[OsString]) -> Outcome<Option<Request>> {
                 .ok_or("쪽 번호를 확인하세요.")?;
             (file, Some(n))
         }
-        _ => return Err("PDF 파일을 하나씩 열어 주세요."),
+        _ => return Err("파일을 하나씩 열어 주세요."),
     };
     Ok(Some(Request {
         path: path.into(),
@@ -52,11 +54,15 @@ fn arguments(args: &[OsString]) -> Outcome<Option<Request>> {
     }))
 }
 
+fn format_of(path: &Path) -> Option<&'static str> {
+    let ext = path.extension()?;
+    ["pdf", "epub", "txt", "docx"]
+        .into_iter()
+        .find(|e| ext.eq_ignore_ascii_case(e))
+}
+
 fn validate_path(path: &Path) -> Outcome<()> {
-    if !path
-        .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
-    {
+    if format_of(path).is_none() {
         return Err(BAD_PATH);
     }
     validate_location(path)
@@ -106,7 +112,7 @@ fn no_links(path: &Path) -> Outcome<()> {
         {
             use std::os::windows::fs::MetadataExt;
             if meta.file_attributes() & 0x400 != 0 {
-                return Err("이 PC에 내려받은 원본 PDF를 선택하세요.");
+                return Err("이 PC에 내려받은 원본 문서를 선택하세요.");
             }
         }
     }
@@ -133,15 +139,32 @@ fn open_local(path: &Path) -> Outcome<File> {
             return Err(BAD_PATH);
         }
     }
-    if !meta.is_file() || meta.len() < 5 {
+    let format = format_of(path).ok_or(BAD_TYPE)?;
+    if !meta.is_file() || meta.len() == 0 {
         return Err(BAD_TYPE);
     }
     if meta.len() > MAX_FILE {
         return Err("PDF 하나당 512 MB까지 열 수 있습니다.");
     }
+    if format != "pdf" && meta.len() > 64 * 1024 * 1024 {
+        return Err("EPUB, TXT, DOCX는 64 MB까지 열 수 있습니다.");
+    }
     let mut head = [0u8; 1024];
     let n = file.read(&mut head).map_err(|_| NO_ACCESS)?;
-    if head.starts_with(b"MZ") || !head[..n].windows(5).any(|w| w == b"%PDF-") {
+    let bytes = &head[..n];
+    let supported = match format {
+        "pdf" => !bytes.starts_with(b"MZ") && bytes.windows(5).any(|w| w == b"%PDF-"),
+        "epub" | "docx" => bytes.starts_with(b"PK\x03\x04"),
+        "txt" => {
+            bytes.starts_with(b"\xff\xfe")
+                || bytes.starts_with(b"\xfe\xff")
+                || (!bytes.contains(&0)
+                    && !bytes.starts_with(b"%PDF-")
+                    && !bytes.starts_with(b"PK\x03\x04"))
+        }
+        _ => false,
+    };
+    if !supported {
         return Err(BAD_TYPE);
     }
     file.rewind().map_err(|_| NO_ACCESS)?;
@@ -259,7 +282,9 @@ async fn pick_pdf(window: WebviewWindow, state: State<'_, Library>) -> Outcome<O
     tauri::async_runtime::spawn_blocking(move || {
         let selected = rfd::FileDialog::new()
             .set_parent(&window)
-            .set_title("PDF 열기")
+            .set_title("문서 열기")
+            .add_filter("지원하는 문서", &["pdf", "epub", "txt", "docx"])
+            .add_filter("전자책과 글", &["epub", "txt", "docx"])
             .add_filter("PDF", &["pdf"])
             .pick_file();
         match selected {
@@ -329,7 +354,10 @@ fn main() {
             recent::list_recent,
             recent::open_recent,
             recent::remove_recent,
+            progress::reading_position,
+            progress::reading_inbox,
             study::study_session,
+            analysis::analyze_excerpt,
             language::translate,
             language::cancel_language,
             output::pick_source,
@@ -358,7 +386,7 @@ fn main() {
                                     path: path.clone(),
                                     page: None,
                                 })),
-                                _ => Err("PDF 파일을 하나씩 열어 주세요."),
+                                _ => Err("파일을 하나씩 열어 주세요."),
                             });
                         }
                         let _ = window.emit("reader-drop", ());
@@ -393,6 +421,29 @@ mod tests {
             assert!(args(&["--page", n, "a.pdf"]).is_err());
         }
         assert!(args(&["-c", "a.pdf"]).is_err());
+    }
+
+    #[test]
+    fn local_text_and_archives_are_checked() {
+        let root = std::env::temp_dir().join(format!("calix-read-formats-{}", std::process::id()));
+        std::fs::create_dir(&root).unwrap();
+        let txt = root.join("sample.TXT");
+        for data in [&b"a"[..], &b"\xff\xfeA\x00"[..], "한글".as_bytes()] {
+            std::fs::write(&txt, data).unwrap();
+            assert!(open_local(&txt).is_ok());
+        }
+        for name in ["sample.epub", "book.docx"] {
+            let path = root.join(name);
+            std::fs::write(&path, b"%PDF-1.5").unwrap();
+            assert!(open_local(&path).is_err());
+            std::fs::write(&path, b"PK\x03\x04").unwrap();
+            assert!(open_local(&path).is_ok());
+            std::fs::remove_file(path).unwrap();
+        }
+        std::fs::write(&txt, b"MZ\x00\x00").unwrap();
+        assert!(open_local(&txt).is_err());
+        std::fs::remove_file(txt).unwrap();
+        std::fs::remove_dir(root).unwrap();
     }
 
     #[test]

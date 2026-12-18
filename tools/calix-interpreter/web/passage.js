@@ -28,8 +28,8 @@ export function passage(items, start = 0, end = Number.MAX_SAFE_INTEGER) {
 export async function pageText(view, n) {
   return passage((await view.content(n)).items);
 }
-export function cite(view, n) {
-  return view.label?.(n) || n + "쪽";
+export function cite(view, n, from) {
+  return view.label?.(n, from) || n + "쪽";
 }
 export async function sourceSpan(view, row) {
   const spans = paragraphRuns((await view.content(row.page)).items);

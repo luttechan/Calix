@@ -132,7 +132,7 @@ export class Finder {
         hit = this.hits[index];
       const button = document.createElement("button");
       const title = document.createElement("b");
-      title.textContent = hit.page + "쪽";
+      title.textContent = this.view.label?.(hit.page, hit.from) || hit.page + "쪽";
       const span = document.createElement("span");
       const mark = document.createElement("mark");
       mark.textContent = hit.match;
@@ -167,7 +167,7 @@ export class Finder {
         $("results"),
         asked
           ? this.skipped
-            ? this.skipped + "쪽을 검색하지 못했습니다."
+            ? this.skipped + (this.view.flow ? "개 장" : "쪽") + "을 검색하지 못했습니다."
             : "일치하는 문구가 없습니다."
           : "검색어를 입력하세요.",
       );

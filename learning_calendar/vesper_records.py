@@ -369,8 +369,20 @@ def drop(api, kind, native):
         db.execute("DELETE FROM focus_sessions WHERE id=?", (native,))
 
 
-def reconcile(api, offer):
+def reconcile(api, offer, *, share_reader=False):
     from .vesper_transfer import LIMIT
+
+    if offer.get("readerOnly") is True:
+        if not share_reader or offer.get("changes") != {}:
+            raise ValueError("PDF 진도 연동을 승인하지 않았습니다.")
+        from .reader_progress import attach_positions
+
+        # Keep the v3 Codable envelope. Do not even read school records.
+        reply = dict(records={}, conflicts=[], school=[], attendance=[], owner="", mainTerm="")
+        attach_positions(api, offer, reply, LIMIT - 1024)
+        if reply.get("readerSkipped", True):
+            raise ValueError("PDF 진도를 연동하지 못했습니다.")
+        return reply
 
     changes = offer.get("changes")
     if not isinstance(changes, dict) or any(kind not in KINDS for kind in changes):
@@ -463,6 +475,9 @@ def reconcile(api, offer):
     snapshot["nickname"] = sync_nickname(api, offer.get("nickname"), conflicts)
     if share_avatar:
         snapshot["avatar"] = sync_avatar(api, offer.get("avatar"), conflicts)
+    if share_reader:
+        from .reader_progress import attach_positions
+        attach_positions(api, offer, snapshot, LIMIT - 1024)
     return snapshot
 
 

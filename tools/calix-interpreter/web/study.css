@@ -418,13 +418,17 @@ button svg,
     display: none;
   }
 }
-@media (max-width: 960px) {
-  #workspace:has(#desk:not([hidden])) aside {
-    position: absolute;
-    inset: 0 auto 0 0;
-    box-shadow: var(--shadow);
-    z-index: 5;
+@media (min-width: 631px) {
+  #commands [data-target="open"] {
+    display: none;
   }
+}
+#desk-tabs:has(button:nth-child(4)) button {
+  padding-inline: 5px;
+  gap: 4px;
+  font-size: 12px;
+}
+@media (max-width: 960px) {
   .tools .roomy {
     display: none;
   }
@@ -434,10 +438,7 @@ button svg,
     display: none;
   }
   #workspace #desk {
-    position: absolute;
-    inset: 0 0 0 auto;
-    z-index: 6;
-    box-shadow: var(--shadow);
+    width: clamp(288px, 48vw, 319px);
   }
   footer {
     gap: 8px;

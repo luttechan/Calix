@@ -366,7 +366,9 @@ class EngineAPI:
         if method == "status":
             return self.vesper_transfer.status() if self.vesper_transfer else {"phase": "closed"}
         if method == "approve" and self.vesper_transfer:
-            return self.vesper_transfer.approve(lambda offer: reconcile(self, offer))
+            return self.vesper_transfer.approve(
+                lambda offer: reconcile(self, offer, share_reader=params.get("reader") is True)
+            )
         raise ValueError("연동 요청을 확인하세요.")
 
     def dispatch(self, method, p):

@@ -1,18 +1,23 @@
 import { icon, icons } from "./icons.js";
 import { Shelf } from "./shelf.js";
 import { View, selection } from "./view.js";
+import { cite } from "./passage.js";
+import { Flow } from "./flow.js";
+import { openBook } from "./book-source.js";
 import { Finder, outline } from "./finder.js";
 import { openPDF, closePDF } from "./pdf-source.js";
 import { Desk, reason } from "./ui.js";
 import { Translation } from "./translation.js";
 import { annotations } from "./annotations.js";
 import { printDialog } from "./printing.js";
+import { analysis } from "./analysis.js";
 import { sessions } from "./sessions.js";
 import { studyBook, restoreQuote } from "./book.js";
 import { extraction, exportText } from "./extract.js";
 import { enablePageTools } from "./studio.js";
 import { setupOCR } from "./ocr.js";
 import { recent } from "./recent.js";
+import { readingLink } from "./progress.js";
 
 const {
   core: { invoke },
@@ -70,7 +75,10 @@ async function fullscreen() {
 }
 async function save() {
   clearTimeout(saveTimer);
-  if (view?.layout.length) await view.shelf.save(view.state());
+  if (view?.layout.length) {
+    const pos = view.state();
+    if (await view.shelf.save(pos)) await ctx?.progress?.save(pos);
+  }
 }
 let ctx, noteTools, translatePanel;
 let motion = 0;
@@ -97,6 +105,8 @@ async function quit() {
     exit = true;
     finder?.reset();
     clearTimeout(finder?.timer);
+    ctx?.progress?.dispose();
+    ctx?.closeAnalysis?.();
     ctx?.closeOCR?.();
     noteTools?.dispose();
     translatePanel?.cancel();
@@ -199,7 +209,8 @@ async function open(command, args = {}, expected = "") {
     $("loading-name").textContent = doc.name;
     phase("loading");
     const identity = doc.id ? null : invoke("identify_document").catch(() => null);
-    pdf = await openPDF(doc, askPassword, hint);
+    const flowing = /\.(?:docx|epub|txt)$/i.test(doc.name);
+    pdf = flowing ? await openBook(doc) : await openPDF(doc, askPassword, hint);
     if (!pdf) {
       await identity;
       return;
@@ -216,7 +227,19 @@ async function open(command, args = {}, expected = "") {
     };
     const pos = ownPosition(identity ? initial : (await shelf.load()) || initial);
     if (!identity) shelf.initialized = true;
-    view = new View(pdf, shelf, pos, update, hint);
+    document.body.toggleAttribute("data-flow", flowing);
+    if (flowing) {
+      $("page").ariaLabel = "장 이동";
+      $("page").title = "장 이동   Ctrl G";
+      $("previous").title = "이전 장";
+      $("next").title = "다음 장";
+      $("extract").textContent = "본문 내보내기";
+      const contents = document.querySelector('[data-tab="pages"]');
+      contents.title = "장 목록";
+      contents.lastChild.textContent = "장 목록";
+      if (pos.tab === "outline") pos.tab = "pages";
+    }
+    view = new (flowing ? Flow : View)(pdf, shelf, pos, update, hint);
     finder = new Finder(view);
     ctx = {
       view,
@@ -226,16 +249,19 @@ async function open(command, args = {}, expected = "") {
       dialog,
       changed: changedMarks,
       panel,
-      desk: new Desk(),
+      desk: new Desk(compactDesk),
       selection,
       save,
     };
     noteTools = annotations(ctx);
     translatePanel = new Translation(ctx, ctx.desk);
     ctx.translation = translatePanel;
-    setupOCR(ctx);
-    enablePageTools(ctx);
+    if (!flowing) {
+      setupOCR(ctx);
+      enablePageTools(ctx);
+    }
     studyBook(ctx);
+    analysis(ctx);
     sessions(ctx);
     $("filename").textContent = doc.name;
     $("filename").title = doc.name;
@@ -266,7 +292,9 @@ async function open(command, args = {}, expected = "") {
       if (Object.keys(shelf.ocr).length) view.reflow(view.anchor());
       changedMarks();
     }
-    void restoreQuote(ctx);
+    ctx.progress = readingLink(ctx);
+    await ctx.progress?.begin(motion === before);
+    await restoreQuote(ctx);
     if (expected && expected !== doc.id)
       hint("내용이 다른 문서입니다. 이전 주석은 원래 문서에 남아 있습니다.", 5500);
     void invoke("remember_document").catch(() => hint("최근 문서 목록을 저장하지 못했습니다."));
@@ -274,7 +302,7 @@ async function open(command, args = {}, expected = "") {
     claimed = false;
   } catch (e) {
     if (command === "open_recent" && !claimed) return true;
-    const text = reason(e, "PDF를 열 수 없습니다. 파일과 읽기 권한을 확인하세요.");
+    const text = reason(e, "문서를 열 수 없습니다. 파일과 읽기 권한을 확인하세요.");
     if (view && !claimed) hint(text);
     else {
       view?.dispose();
@@ -299,7 +327,9 @@ function update() {
   const v = view;
   status();
   if (document.activeElement !== $("page")) $("page").value = v.current;
-  $("position").textContent = v.current.toLocaleString() + " / " + v.length.toLocaleString();
+  $("position").textContent = v.flow
+    ? v.label(v.current, v.chapter().items[v.last?.anchor?.paragraph]?.from)
+    : v.current.toLocaleString() + " / " + v.length.toLocaleString();
   $("back").disabled = v.back.length === 0;
   document.querySelector('[data-target="back"]').disabled = !v.back.length;
   $("forward").disabled = !v.forward.length;
@@ -312,9 +342,14 @@ function update() {
   $("line").firstElementChild.style.width = (v.current / v.length) * 100 + "%";
   schedule();
 }
+function compactDesk() {
+  if (innerWidth <= 960 && view?.panel) panel("");
+}
 function panel(key) {
   if (!view) return;
+  if (key && innerWidth <= 960 && ctx?.desk.current) ctx.desk.close();
   const v = view;
+  if (v.flow && key === "outline") key = "pages";
   if (key) lastPanel = key;
   if (key !== "search" && v.panel === "search") {
     finder.generation++;
@@ -360,9 +395,10 @@ async function star() {
       await noteTools.erase([m]);
       return;
     }
+    if (view.flow) m.anchor = view.anchor().anchor;
     await view.shelf.edit(m, add);
     changedMarks();
-    hint(m.page + "쪽 책갈피 " + (add ? "추가" : "해제"));
+    hint(cite(view, m.page) + " 책갈피 " + (add ? "추가" : "해제"));
   } catch (e) {
     hint(e.message);
   }
@@ -375,7 +411,11 @@ async function copy(source = false) {
   if (!s) return;
   const first = s.spans[0].page,
     last = s.spans.at(-1).page;
-  const ending = first === last ? "p. " + first : "pp. " + first + "–" + last;
+  const ending = view.flow
+    ? cite(view, first, s.spans[0].from)
+    : first === last
+      ? "p. " + first
+      : "pp. " + first + "–" + last;
   const value = s.text + (source ? "\n\n" + info.name + ", " + ending : "");
   try {
     await navigator.clipboard.writeText(value);
@@ -392,6 +432,7 @@ function selected() {
   tools.hidden = !s || !!document.querySelector("dialog[open]");
   if (tools.hidden) return;
   translatePanel.onSelect(s);
+  ctx.choosePassage?.(s);
   const r = s.rect;
   if (r.bottom < 90 || r.top > innerHeight - 30) {
     tools.hidden = true;
@@ -433,7 +474,7 @@ function menu(id, trigger) {
   popup = { node, trigger: button };
 }
 async function print() {
-  if (printing || !view) return;
+  if (printing || !view || view.flow) return;
   printing = true;
   try {
     await printDialog(ctx);
@@ -447,7 +488,7 @@ function shortcuts() {
     ["열기", "Ctrl O"],
     ["본문 검색", "Ctrl F"],
     ["다음 / 이전 검색 결과", "F3 / Shift F3"],
-    ["쪽 이동", "Ctrl G"],
+    [view?.flow ? "장 이동" : "쪽 이동", "Ctrl G"],
     ["이전 / 다음 위치", "Alt ← / Alt →"],
     ["폭 / 한 쪽에 맞춤", "Ctrl 0 / Ctrl 9"],
     ["확대 / 축소", "Ctrl + / Ctrl −"],
@@ -461,6 +502,7 @@ function shortcuts() {
     ["삭제 취소", "Ctrl Z"],
     ["인쇄", "Ctrl P"],
   ]) {
+    if (view?.flow && ["Ctrl R", "Ctrl 0 / Ctrl 9", "Ctrl P"].includes(key)) continue;
     const row = document.createElement("div"),
       keycap = document.createElement("kbd");
     row.className = "keyrow";
@@ -509,7 +551,7 @@ async function licenses() {
 function goInput() {
   const n = Number($("page").value);
   if (Number.isInteger(n) && n >= 1 && n <= view.length) view.go(n);
-  else hint("1쪽부터 " + view.length.toLocaleString() + "쪽까지 이동할 수 있습니다.");
+  else hint(cite(view, 1) + "부터 " + cite(view, view.length) + "까지 이동할 수 있습니다.");
   $("scroll").focus();
   $("page").value = view.current;
 }
@@ -517,13 +559,14 @@ async function erase() {
   if (
     !(await dialog(
       "읽기 기록 삭제",
-      "이 PC에 저장한 이 문서의 책갈피, 형광펜과 읽던 위치를 지웁니다. 원본 PDF는 유지됩니다.",
+      "이 PC에서 이 문서의 책갈피, 형광펜, 밑줄, 메모와 읽던 위치를 지웁니다. 원본, 단어장과 문자 인식 결과는 그대로 남습니다.",
       "삭제",
     ))
   )
     return;
   try {
     await view.shelf.erase();
+    await ctx.progress?.forget();
     noteTools.forget();
     changedMarks();
     hint("읽기 기록을 지웠습니다.");
@@ -688,6 +731,7 @@ function bind() {
   for (const n of [25, 50, 75, 100, 125, 150, 200, 300, 400]) {
     const b = document.createElement("button");
     b.textContent = n + "%";
+    if (n < 60 || n > 300) b.dataset.pdf = "";
     b.onclick = () => {
       view.scaleTo("custom", n / 100);
       hidePopup();
@@ -743,6 +787,7 @@ function bind() {
   );
   window.addEventListener("keydown", keys, true);
   window.addEventListener("resize", () => {
+    if (ctx?.desk.current) compactDesk();
     sizeIcon();
     hidePopup();
   });

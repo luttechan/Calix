@@ -107,7 +107,8 @@ export function busy(title) {
 }
 export class Desk {
   panes = new Map();
-  constructor() {
+  constructor(beforeShow) {
+    this.beforeShow = beforeShow;
     $("desk-close").onclick = () => this.close();
   }
   add(key, title, image, build) {
@@ -123,6 +124,7 @@ export class Desk {
   show(key) {
     const current = this.panes.get(key);
     if (!current) return;
+    this.beforeShow?.();
     this.current = key;
     $("desk").hidden = false;
     for (const [id, { b, page }] of this.panes) {

@@ -821,6 +821,25 @@ Section WebView2
   ${EndIf}
 SectionEnd
 
+; Register "Open with" choices for reflowable documents. Keep the user's defaults.
+!macro CalixTextReader Ext Kind
+  WriteRegStr SHCTX "Software\Classes\Calix.Interpreter.${Kind}" "" "${Kind} 문서"
+  WriteRegStr SHCTX "Software\Classes\Calix.Interpreter.${Kind}\Application" "ApplicationName" "Calix Interpreter"
+  WriteRegStr SHCTX "Software\Classes\Calix.Interpreter.${Kind}\Application" "ApplicationIcon" "$\"$INSTDIR\Calix-Interpreter.exe$\",0"
+  WriteRegStr SHCTX "Software\Classes\Calix.Interpreter.${Kind}\DefaultIcon" "" "$\"$INSTDIR\Calix-Interpreter.exe$\",0"
+  WriteRegStr SHCTX "Software\Classes\Calix.Interpreter.${Kind}\shell\open\command" "" "$\"$INSTDIR\Calix-Interpreter.exe$\" $\"%1$\""
+  WriteRegStr SHCTX "Software\Classes\Applications\Calix-Interpreter.exe\SupportedTypes" ".${Ext}" ""
+  WriteRegStr SHCTX "Software\Classes\.${Ext}\OpenWithProgids" "Calix.Interpreter.${Kind}" ""
+!macroend
+
+!macro CalixRemoveTextReader Ext Kind
+  ReadRegStr $R7 SHCTX "Software\Classes\Calix.Interpreter.${Kind}\shell\open\command" ""
+  ${If} $R7 == "$\"$INSTDIR\Calix-Interpreter.exe$\" $\"%1$\""
+    DeleteRegValue SHCTX "Software\Classes\.${Ext}\OpenWithProgids" "Calix.Interpreter.${Kind}"
+    DeleteRegKey SHCTX "Software\Classes\Calix.Interpreter.${Kind}"
+  ${EndIf}
+!macroend
+
 !macro CalixCheckInterpreter FreePath
   ; Stop before touching shared Qt files if a reading window is still open.
   ${If} ${FileExists} "${FreePath}\Calix-Interpreter.exe"
@@ -912,6 +931,9 @@ Section Install
   WriteRegStr SHCTX "Software\Classes\Applications\Calix-Interpreter.exe\SupportedTypes" ".pdf" ""
   WriteRegStr SHCTX "Software\Classes\Applications\Calix-Interpreter.exe\shell\open\command" "" "$\"$INSTDIR\Calix-Interpreter.exe$\" $\"%1$\""
   WriteRegStr SHCTX "Software\Classes\.pdf\OpenWithProgids" "Calix.Interpreter.PDF" ""
+  !insertmacro CalixTextReader "epub" "EPUB"
+  !insertmacro CalixTextReader "txt" "TXT"
+  !insertmacro CalixTextReader "docx" "DOCX"
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 
   ; Create file associations
@@ -1135,6 +1157,9 @@ Section Uninstall
   {{/each}}
 
   ; A newer side-by-side installation may already own the association and shortcut.
+  !insertmacro CalixRemoveTextReader "epub" "EPUB"
+  !insertmacro CalixRemoveTextReader "txt" "TXT"
+  !insertmacro CalixRemoveTextReader "docx" "DOCX"
   ReadRegStr $R7 SHCTX "Software\Classes\Calix.Interpreter.PDF\shell\open\command" ""
   ${If} $R7 == "$\"$INSTDIR\Calix-Interpreter.exe$\" $\"%1$\""
     DeleteRegValue SHCTX "Software\Classes\.pdf\OpenWithProgids" "Calix.Interpreter.PDF"

@@ -1,5 +1,6 @@
 import { $, button, glyph, invoke } from "./ui.js";
 
+import { incoming } from "./progress.js";
 export async function recent(open, dialog, hint) {
   let data;
   try {
@@ -7,6 +8,7 @@ export async function recent(open, dialog, hint) {
   } catch {
     return;
   }
+  await incoming(open, new Set((data || []).map((x) => x.id)));
   const items = $("recent-items");
   items.replaceChildren();
   $("recent").hidden = !data?.length;

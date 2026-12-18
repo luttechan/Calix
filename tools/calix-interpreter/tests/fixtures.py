@@ -14,6 +14,7 @@ here=Path(sys.argv[1]) if len(sys.argv)>1 else Path(__file__).resolve().parents[
 here.mkdir(parents=True,exist_ok=True)
 fonts=Path(os.environ.get("SYSTEMROOT","C:/Windows"))/"Fonts"
 pdfmetrics.registerFont(TTFont("Sans",str(fonts/"malgun.ttf")))
+pdfmetrics.registerFont(TTFont("Japanese",str(fonts/"NotoSansJP-VF.ttf")))
 c=canvas.Canvas(str(here/"review.pdf"),pagesize=A4,pageCompression=1)
 lines=["Study groups improve reading comprehension.", "A simple study plan makes practice easier.", "The small bird reads a book.", "The student carefully read the article in the library.", "This sentence must never leave the device.", "이 문장은 외부로 전송되면 안 됩니다.", "학생은 어제 도서관에서 책을 읽었다.", "私は図書館で本を読んだ。"]
 for n in range(1,6):
@@ -21,7 +22,9 @@ for n in range(1,6):
  c.setFillColorRGB(.28,.32,.43);c.setFont("Sans",14)
  c.bookmarkPage("s%d"%n);c.addOutlineEntry("Section %d"%n,"s%d"%n,level=0,closed=False)
  for idx,line in enumerate(lines):
+  c.setFont("Japanese" if "図書館" in line else "Sans",14)
   c.drawString(64,683-idx*33,line)
+ c.setFont("Sans",14)
  c.drawString(64,405,"Source %d: "%n+["-","Physics explains how forces change the motion of an object.","Plants use sunlight to create sugar through photosynthesis.","The moon orbits Earth about once every 27 days.","A merge test links two independent sources.","An index connects a term to its location."][n])
  image=Image.new("RGB",(1500,790),(227,233,244))
  d=ImageDraw.Draw(image)

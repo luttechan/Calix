@@ -55,6 +55,36 @@ try {
   await nextDoc("review.pdf", 1);
   await click("fit");
   await ready(1);
+  // Even at a small zoom, the toolbar must follow the hit, not an adjacent page.
+  await click("scale");
+  await page.locator("#zoom-menu button", { hasText: /^25%$/ }).click();
+  await key("Control+f");
+  await id("query").fill("Learning in context");
+  await expectHit("1 / 5건");
+  await click("after");
+  await expectHit("2 / 5건");
+  await wait(440);
+  assert.equal(
+    await id("page").inputValue(),
+    "2",
+    "The link near the top of page 2 must select page 2",
+  );
+  await key("Escape");
+  await key("Control+End");
+  await wait(450);
+  assert.equal(
+    await id("page").inputValue(),
+    "5",
+    "Last page remains selected when it fits alongside preceding pages",
+  );
+  await key("Control+Home");
+  await click("fit");
+  await ready(1);
+  if (!(await page.locator("[data-tab=marks]").isVisible())) {
+    await click("panel-toggle");
+    await ready(1);
+    await wait(150);
+  }
   const selected = await chooseText("Study groups", "easier.");
   await shot("T02-multiline");
   await click("underline");
@@ -77,8 +107,28 @@ try {
   await ready(1);
   await click("rotate");
   await ready(1);
-  await page.locator(".annotation-main").first().click();
-  await wait(740);
+  // An autosave replaces mark objects while the panel keeps the original row.
+  // Force the quote off screen so a page-only jump cannot pass this check.
+  const revisit = async () => {
+    const hitsWindow = () =>
+      page.evaluate(() => {
+        const clip = document.querySelector("#scroll").getBoundingClientRect();
+        const mark = document.querySelector(".saved.underline").getBoundingClientRect();
+        return (
+          Math.min(clip.right, mark.right) - Math.max(clip.left, mark.left) > 6 &&
+          Math.min(clip.bottom, mark.bottom) - Math.max(clip.top, mark.top) > 26
+        );
+      });
+    await id("scroll").evaluate((el) => {
+      el.scrollLeft = 0;
+    });
+    await wait(850);
+    assert.equal(await hitsWindow(), false, "The target must initially be outside the reading area");
+    await page.locator(".annotation-main").first().click();
+    await wait(400);
+    assert.equal(await hitsWindow(), true, "The saved quote was not brought back into view");
+  };
+  await revisit();
   await shot("T02-rotated");
   const compareMark = () =>
     page.evaluate(() => {
@@ -104,8 +154,7 @@ try {
   await open("review.pdf", 0, "new-file-name.pdf");
   await ready(1);
   assert.equal(await id("scale").textContent(), "200%");
-  await page.locator(".annotation-main").first().click();
-  await wait(360);
+  await revisit();
   assert(Math.max(...(await compareMark())) < 6);
   await click("fit");
   await ready(1);
@@ -170,9 +219,7 @@ try {
   assert.equal(await page.locator(".annotation").count(), 0);
   console.log("T04 PASS");
   await open("raster.pdf", 1);
-  await page.waitForFunction(() =>
-    document.querySelector("#status").textContent.includes("이미지"),
-  );
+  await page.waitForFunction(() => document.querySelector("#status").textContent.includes("이미지"));
   await open("damaged.pdf", 0);
   await page.waitForSelector("#last-error:not(:empty)");
   await open("protected.pdf", 0);

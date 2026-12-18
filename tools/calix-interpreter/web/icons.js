@@ -1,5 +1,6 @@
 // Stroke icons are local paths. Never insert document text into SVG markup.
 const shapes = {
+  branch: "M9 3h6v5H9zM4 16h5v5H4zm11 0h5v5h-5zM12 8v4m-5.5 4v-4h11v4",
   translate: "M2 5h12M8 2v3M4 8q2 5 8 8M12 5q-1 8-10 13m10 3 5-13 5 13m-8-4h6",
   note: "M4 3h16v12l-6 6H4zM14 21v-6h6M8 8h8M8 12h5",
   underline: "M5 3v7a7 7 0 0 0 14 0V3M3 21h18",

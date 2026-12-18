@@ -26,7 +26,7 @@ function offset(nodes, value) {
 function dispose(tile) {
   tile.dead = true;
   tile.render?.cancel();
-  tile.text?.cancel();
+  tile.text?.cancel?.();
   if (tile.ready) tile.page?.cleanup();
   tile.node.remove();
   tile.node.querySelectorAll("canvas").forEach((c) => {
@@ -63,6 +63,17 @@ function alignTextRuns(spans, content, viewport) {
   for (const [span, value] of fixes) span.style.setProperty("--scale-x", value);
 }
 
+function scrollToQuote(first, tile) {
+  const clip = $("scroll");
+  const turn = tile.viewport?.rotation ?? 0;
+  // If a line no longer fits, keep its reading edge visible.
+  first.scrollIntoView({
+    block: first.offsetHeight <= clip.clientHeight ? "center" : turn === 270 ? "end" : "start",
+    inline: first.offsetWidth <= clip.clientWidth ? "nearest" : turn === 180 ? "end" : "start",
+  });
+  if (!tile.flow) clip.scrollTop = Math.max(clip.scrollTop, tile.node.offsetTop - gap);
+}
+
 function paint(tile, data, kind, reveal) {
   if (data.rects?.length && tile.viewport) {
     let first;
@@ -82,7 +93,7 @@ function paint(tile, data, kind, reveal) {
       first ||= mark;
     }
     if (first && data.note) first.classList.add("with-note");
-    if (first && reveal) first.scrollIntoView({ block: "center", inline: "nearest" });
+    if (first && reveal) scrollToQuote(first, tile);
     return;
   }
   const a = offset(tile.text.textDivs, data.from),
@@ -93,17 +104,41 @@ function paint(tile, data, kind, reveal) {
   range.setEnd(...b);
   const frame = tile.node.getBoundingClientRect();
   let first;
-  for (const r of range.getClientRects()) {
+  // Nested reflowable paragraphs include block boxes in getClientRects.
+  // Iterate just the text nodes to avoid painting the full width twice.
+  const segments = [];
+  if (tile.flow) {
+    let cursor = 0;
+    for (const el of tile.text.textDivs) {
+      const text = el.firstChild,
+        end = cursor + text.length;
+      if (end > data.from && cursor < data.to) {
+        const r = new Range();
+        r.setStart(text, Math.max(0, data.from - cursor));
+        r.setEnd(text, Math.min(text.length, data.to - cursor));
+        segments.push(...r.getClientRects());
+      }
+      cursor = end;
+      if (cursor >= data.to) break;
+    }
+  } else segments.push(...range.getClientRects());
+  for (const r of segments) {
     if (r.width < 0.2 || r.height < 0.2) continue;
-    const el = element("i", kind);
+    const el = element("i", kind + (data.kind ? " " + data.kind : ""));
     if (data.color) el.style.background = data.color + "88";
+    if (data.kind === "underline") {
+      el.style.background = "none";
+      el.style.borderBottom = "2px solid " + data.color;
+    }
+    if (data.id) el.dataset.mark = data.id;
     el.style.left = r.left - frame.left + "px";
     el.style.top = r.top - frame.top + "px";
     cssSize(el, r.width, r.height);
     tile.layer.append(el);
     first ||= el;
   }
-  if (first && reveal) first.scrollIntoView({ block: "center", inline: "nearest" });
+  if (first && data.note) first.classList.add("with-note");
+  if (first && reveal) scrollToQuote(first, tile);
 }
 
 export class View {
@@ -191,11 +226,7 @@ export class View {
       page: this.current,
       left:
         this.scroll.scrollWidth > this.scroll.clientWidth
-          ? clamp(
-              this.scroll.scrollLeft / (this.scroll.scrollWidth - this.scroll.clientWidth),
-              0,
-              1,
-            )
+          ? clamp(this.scroll.scrollLeft / (this.scroll.scrollWidth - this.scroll.clientWidth), 0, 1)
           : 0.5,
       offset: box ? clamp((this.scroll.scrollTop + gap - box.top) / box.h, 0, 1) : 0,
     };
@@ -258,6 +289,7 @@ export class View {
     const box = this.layout[this.current];
     if (!box) return;
     this.scroll.scrollTop = box.top - gap + box.h * clamp(offset || 0, 0, 1);
+    this.directTop = this.scroll.scrollTop;
     this.paintVisible();
     this.centerThumb();
   }
@@ -279,7 +311,14 @@ export class View {
   }
   paintVisible() {
     const { scrollTop: top, clientHeight: h } = this.scroll;
-    const current = this.position(top + Math.min(h * 0.4, Math.max(24, h / 3)));
+    // At small zoom several pages share the viewport. A link or typed page
+    // number wins until the user scrolls vertically, even at the bottom edge.
+    if (this.directTop !== undefined && Math.abs(top - this.directTop) > 0.75)
+      this.directTop = undefined;
+    const current =
+      this.directTop !== undefined
+        ? this.current
+        : this.position(top + Math.min(h * 0.4, Math.max(24, h / 3)));
     const changed = current !== this.current;
     this.current = current;
     const a = Math.max(1, this.position(Math.max(0, top - h * 0.6)));
@@ -370,9 +409,7 @@ export class View {
   async destination(dest) {
     try {
       const target = typeof dest === "string" ? await this.pdf.getDestination(dest) : dest;
-      const index = Number.isInteger(target[0])
-        ? target[0]
-        : await this.pdf.getPageIndex(target[0]);
+      const index = Number.isInteger(target[0]) ? target[0] : await this.pdf.getPageIndex(target[0]);
       if (!Number.isInteger(index) || index < 0 || index >= this.length) throw Error();
       this.go(index + 1);
     } catch {
@@ -430,7 +467,7 @@ export class View {
     const upgrades = [];
     for (const mark of this.shelf.marks) {
       if (mark.page !== n || mark.from < 0) continue;
-      if (this.shelf.initialized && !mark.rects?.length && !this.shelf.failed) {
+      if (!this.flow && this.shelf.initialized && !mark.rects?.length && !this.shelf.failed) {
         const spans = tile.text.textDivs,
           start = offset(spans, mark.from),
           end = offset(spans, mark.to);
@@ -447,13 +484,18 @@ export class View {
           }
         }
       }
-      paint(tile, mark, "saved", this.reveal === mark);
+      // A committed save replaces the objects in shelf.marks. Rows in the
+      // sidebar can outlive those objects, so compare their persisted IDs.
+      paint(tile, mark, "saved", !!mark.id && mark.id === this.reveal?.id);
     }
     if (upgrades.length) void this.shelf.editMany(upgrades).catch(() => {});
     for (const found of this.hits.get(n) || [])
       paint(tile, found, found === this.selectedHit ? "hit" : "match", this.reveal === found);
     if (this.excerpt?.page === n) paint(tile, this.excerpt, "hit", this.excerpt === this.reveal);
-    if (this.reveal?.page === n) this.reveal = null;
+    if (this.reveal?.page === n) {
+      if (this.current === n && !this.flow) this.directTop = this.scroll.scrollTop;
+      this.reveal = null;
+    }
   }
   repaint() {
     this.tiles.forEach((_, n) => this.decorate(n));
@@ -495,7 +537,7 @@ export class View {
     const el = $("thumbs"),
       top = (this.current - 1) * 198;
     if (top < el.scrollTop || top + 198 > el.scrollTop + el.clientHeight)
-      el.scrollTop = Math.max(0, top - el.clientHeight / 2 + 99);
+      el.scrollTop = Math.max(0, top - Math.max(0, (el.clientHeight - 198) / 2));
   }
   renderThumbs() {
     const side = $("thumbs");
@@ -603,7 +645,19 @@ export function selection() {
       const copy = local.cloneContents();
       for (const br of copy.querySelectorAll("br")) br.replaceWith("\n");
       row.text = copy.textContent || row.text;
-      row.rects = capture(local, layer.parentElement);
+      if (layer.parentElement.locationAt) {
+        row.anchor = layer.parentElement.locationAt(row.from);
+        row.rects = [];
+        row.text = [...layer.querySelectorAll("span")]
+          .filter((t) => local.intersectsNode(t))
+          .map((t) => {
+            const r = local.cloneRange();
+            if (!t.contains(r.startContainer)) r.setStart(t, 0);
+            if (!t.contains(r.endContainer)) r.setEnd(t, t.childNodes.length);
+            return r.toString();
+          })
+          .join("\n");
+      } else row.rects = capture(local, layer.parentElement);
       spans.push(row);
     }
   }

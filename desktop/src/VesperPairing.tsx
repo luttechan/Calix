@@ -7,7 +7,7 @@ import "./vesper-pairing.css";
 
 type Preview = { expiresAt: number; rows: string[]; uri: string };
 type Code = { expiresAt: number; localDeadline: number; size: number; path: string; uri: string };
-type Status = { phase: "closed" | "waiting" | "approval" | "complete"; name?: string; code?: string; conflicts?: number };
+type Status = { phase: "closed" | "waiting" | "approval" | "complete"; name?: string; code?: string; conflicts?: number; reader?: boolean; readerOnly?: boolean; readerSkipped?: boolean; readerConflicts?: number };
 
 function secondsLeft(code: Code) {
   const remaining = Math.min(code.expiresAt - Date.now(), code.localDeadline - performance.now());
@@ -41,6 +41,7 @@ export function VesperPairing() {
   const [expired, setExpired] = useState(false);
   const [failed, setFailed] = useState<"code" | "approval" | null>(null);
   const [showLink, setShowLink] = useState(false);
+  const [reader, setReader] = useState(true);
   const [status, setStatus] = useState<Status>({ phase: "closed" });
   const request = useRef(0);
 
@@ -123,7 +124,7 @@ export function VesperPairing() {
     setPending(true);
     setFailed(null);
     try {
-      const next = await mutate("vesper.transfer.approve") as Status;
+      const next = await mutate("vesper.transfer.approve", { reader: Boolean(status.reader && (status.readerOnly || reader)) }) as Status;
       setCode(null);
       setStatus(next);
     } catch {
@@ -156,9 +157,16 @@ export function VesperPairing() {
             <span>{status.name}</span>
             <strong>{status.code}</strong>
             <p>{t("iPhone의 코드와 일치하면 승인하세요.")}</p>
+            {status.readerOnly && <p><strong>{t("PDF 이어 읽기")}</strong><br />{t("문서 식별자와 읽던 위치만 공유")}</p>}
+            {status.reader && !status.readerOnly && <label className="vesper-reader-option">
+              <input type="checkbox" checked={reader} disabled={pending} onChange={e => setReader(e.target.checked)} />
+              <span>{t("PDF 이어 읽기")}<small>{t("문서 식별자와 읽던 위치만 공유")}</small></span>
+            </label>}
           </div>}
           {status.phase === "complete" && <p className="vesper-pairing-result" role="status">
             <Check size={16} aria-hidden="true" />{t("연동 완료")}
+            {status.readerSkipped && <span>{t("PDF 진도는 연동하지 못했습니다.")}</span>}
+            {status.readerConflicts ? <span>{t("PDF {0}개의 읽던 위치를 Interpreter에서 선택하세요.", [status.readerConflicts])}</span> : null}
             {status.conflicts ? <span>{t("양쪽에서 수정한 항목 {0}개는 두 버전 모두 보관했습니다.", [status.conflicts])}</span> : null}
           </p>}
           <div className="vesper-pairing-actions">

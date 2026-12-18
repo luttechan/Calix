@@ -176,7 +176,9 @@ export class Translation {
     this.source.value = item.text.slice(0, 16000);
     const first = item.spans[0].page,
       last = item.spans.at(-1).page;
-    this.locator.textContent = first + (last !== first ? "–" + last : "") + "쪽";
+    this.locator.textContent = this.ctx.view.flow
+      ? this.ctx.view.label(first, item.spans[0].from)
+      : first + (last !== first ? "–" + last : "") + "쪽";
     this.status.textContent =
       item.text.length > 16000 ? "처음 16,000자만 가져왔습니다. 전송할 부분을 확인하세요." : "";
     fitText(this.source);

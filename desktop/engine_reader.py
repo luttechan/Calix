@@ -193,7 +193,8 @@ def listen(api, publish, profile=None):
     if sys.platform != "win32":
         return None
     try:
-        return ReaderServer(api, publish, library_path(profile))
+        api.reader_library = library_path(profile)
+        return ReaderServer(api, publish, api.reader_library)
     except (OSError, KeyError, ImportError, RuntimeError):
         # A read-only filesystem must not block ordinary study.
         return None
