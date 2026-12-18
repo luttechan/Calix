@@ -37,6 +37,13 @@ class Ranges extends PDFDataRangeTransport {
   }
 }
 
+const tasks=new WeakMap();
+export async function closePDF(pdf){
+  const task=pdf && tasks.get(pdf);
+  if(!task)return;
+  tasks.delete(pdf);
+  try{await task.destroy();}catch{/* Already torn down by a cancelled range request. */}
+}
 export async function openPDF(info, ask, warn) {
   const config = {
     cMapUrl: asset("cmaps/"),
@@ -46,6 +53,7 @@ export async function openPDF(info, ask, warn) {
     standardFontDataUrl: asset("standard_fonts/"),
     useWorkerFetch: true,
     isEvalSupported: false,
+    verbosity: 0,
     enableXfa: false,
     useSystemFonts: true,
     canvasMaxAreaInBytes: 64000000,
@@ -79,6 +87,7 @@ export async function openPDF(info, ask, warn) {
   try {
     const pdf = await loading.promise;
     if (!pdf.numPages || pdf.numPages > 20000) throw Error("문서당 최대 20,000쪽까지 열 수 있습니다.");
+    tasks.set(pdf,loading);
     return pdf;
   } catch (e) {
     await loading.destroy().catch(() => {});
@@ -109,36 +118,4 @@ export function canvasFor(viewport, maxPixels, ratio = window.devicePixelRatio |
 }
 export function pageView(page, scale, angle) {
   return page.getViewport({ scale, rotation: (page.rotate + angle) % 360 });
-}
-
-export async function printPDF(pdf, first, last, rotation, progress) {
-  const out = document.getElementById("print-pages");
-  out.replaceChildren();
-  // Render the selected range only. Never print controls or local annotations.
-  let printed = false;
-  try {
-    for (let n = first; n <= last; n++) {
-      progress(n - first + 1, last - first + 1);
-      const page = await pdf.getPage(n);
-      dimensions(page);
-      const view = pageView(page, 2, rotation);
-      const opts = canvasFor(view, Math.min(2500000, 78000000 / (last - first + 1)), 1);
-      await page.render(opts).promise;
-      const shell = document.createElement("div");
-      shell.append(opts.canvas);
-      out.append(shell);
-    }
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    window.addEventListener(
-      "afterprint",
-      () => {
-        out.replaceChildren();
-      },
-      { once: true },
-    );
-    window.print();
-    printed = true;
-  } finally {
-    if (!printed) out.replaceChildren();
-  }
 }

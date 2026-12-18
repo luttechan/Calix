@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! A standalone Tauri reader. A webview can request bytes from the current
 //! handle, never submit a filesystem path for the native process to open.
+mod language;
+mod recent;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::{
@@ -141,6 +143,8 @@ struct Info {
 }
 
 struct Document {
+    path: PathBuf,
+    id: String,
     file: File,
     length: u64,
 }
@@ -163,6 +167,7 @@ impl Document {
 struct Reader {
     pending: Mutex<Option<Outcome<Option<Request>>>>,
     current: Mutex<Option<Document>>,
+    library: PathBuf,
 }
 
 impl Reader {
@@ -178,27 +183,33 @@ impl Reader {
             return Ok(None);
         }
         let length = file.metadata().map_err(|_| NO_ACCESS)?.len();
-        let mut digest = Sha256::new();
-        let mut buf = vec![0_u8; 256 * 1024];
-        loop {
-            let n = file.read(&mut buf).map_err(|_| NO_ACCESS)?;
-            if n == 0 {
-                break;
-            }
-            digest.update(&buf[..n]);
-        }
+        // Small files get a stable key immediately. Hash large files concurrently
+        // with PDF.js range loading using bounded, interleaved reads of this handle.
+        let id = if length <= MAX_CHUNK {
+            let mut digest = Sha256::new();
+            let mut data = vec![0; length as usize];
+            file.read_exact(&mut data).map_err(|_| NO_ACCESS)?;
+            digest.update(data);
+            digest
+                .finalize()
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect()
+        } else {
+            String::new()
+        };
         let name = request
             .path
             .file_name()
             .ok_or(BAD_PATH)?
             .to_string_lossy()
             .into_owned();
-        let id = digest
-            .finalize()
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect::<String>();
-        *guard = Some(Document { file, length });
+        *guard = Some(Document {
+            path: request.path,
+            id: id.clone(),
+            file,
+            length,
+        });
         Ok(Some(Info {
             name,
             length,
@@ -275,15 +286,35 @@ fn forget_handle(state: State<'_, Library>) -> Outcome<()> {
 
 fn main() {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
-    let reader = Arc::new(Reader::default());
-    *reader.pending.lock().expect("startup") = Some(arguments(&args));
     tauri::Builder::default()
-        .manage(reader)
+        .manage(language::Live::default())
+        .setup(move |app| {
+            let reader = Arc::new(Reader {
+                // Keep the native history with an explicitly isolated WebView2 profile too.
+                library: std::env::var_os("WEBVIEW2_USER_DATA_FOLDER")
+                    .map(PathBuf::from)
+                    .filter(|p| p.is_absolute())
+                    .map(|p| p.join("CalixInterpreter"))
+                    .unwrap_or(app.path().app_local_data_dir()?)
+                    .join("library"),
+                ..Default::default()
+            });
+            *reader.pending.lock().expect("startup") = Some(arguments(&args));
+            app.manage(reader);
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             open_pending,
             pick_pdf,
             read_range,
-            forget_handle
+            forget_handle,
+            recent::identify_document,
+            recent::remember_document,
+            recent::list_recent,
+            recent::open_recent,
+            recent::remove_recent,
+            language::translate,
+            language::cancel_language
         ])
         .on_window_event(|window, event| {
             if let WindowEvent::DragDrop(event) = event {

@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Calix Interpreter</title>
     <link rel="stylesheet" href="./reader.css" />
+    <link rel="stylesheet" href="./study.css" />
     <script type="module" src="./reader.js"></script>
   </head>
   <body data-phase="launch">
@@ -32,6 +33,7 @@
         <span data-icon="folder"></span>PDF 열기 <kbd>Ctrl O</kbd>
       </button>
       <p id="last-error" role="alert"></p>
+      <section id="recent" hidden><h2>최근 문서</h2><div id="recent-items"></div></section>
     </section>
     <section id="loader" role="status">
       <span class="spinner"></span><span id="loading-name">문서를 여는 중</span>
@@ -80,6 +82,7 @@
         </div>
         <div class="actions">
           <button id="find" data-icon="search" title="본문 검색  Ctrl F"></button>
+          <button id="study-toggle" data-icon="translate" title="번역  Ctrl Shift T"></button>
           <button id="star" data-icon="bookmark" title="책갈피  Ctrl D"></button>
           <button
             id="pen"
@@ -89,7 +92,7 @@
             disabled
           ></button>
           <span class="divider regular"></span>
-          <button id="print" data-icon="print" class="regular" title="원문 인쇄  Ctrl P"></button>
+          <button id="print" data-icon="print" class="regular" title="인쇄  Ctrl P"></button>
           <button id="full" data-icon="expand" class="regular" title="전체 화면  F11"></button>
           <button
             id="extras"
@@ -109,7 +112,7 @@
             <button data-tab="outline" role="tab" title="목차">
               <span data-icon="list"></span>목차
             </button>
-            <button data-tab="marks" role="tab" title="책갈피와 형광펜">
+            <button data-tab="marks" role="tab" title="책갈피와 주석">
               <span data-icon="bookmark"></span>표시
             </button>
             <button data-tab="search" role="tab" title="본문 검색">
@@ -148,11 +151,18 @@
         <div id="scroll" tabindex="0" aria-label="PDF 본문">
           <div id="sheets"></div>
         </div>
+        <section id="desk" hidden aria-label="학습 도구">
+          <div class="desk-head"><nav id="desk-tabs" aria-label="학습 도구 선택"></nav>
+          <button id="desk-close" data-icon="x" title="학습 도구 닫기"></button></div>
+          <div id="desk-content"></div>
+        </section>
       </div>
       <footer>
         <div id="line"><i></i></div>
         <span id="stats"></span>
-        <span id="status"></span>
+        <span id="status" role="status"></span>
+        <button id="retry" hidden>저장 재시도</button>
+        <button id="undo" hidden title="삭제 취소  Ctrl Z">삭제 취소</button>
         <button id="keys" title="단축키  F1"><span data-icon="keyboard"></span>단축키</button>
         <span id="position"></span>
       </footer>
@@ -163,6 +173,9 @@
         <span data-icon="quote"></span>출처 포함
       </button>
       <button id="highlight" title="형광펜  Ctrl H"><span data-icon="pen"></span>형광펜</button>
+      <button id="underline" title="밑줄"><span data-icon="underline"></span>밑줄</button>
+      <button id="note" title="메모"><span data-icon="note"></span>메모</button>
+      <button id="translate" title="선택 번역"><span data-icon="translate"></span>번역</button>
     </div>
     <div class="flyout menu" id="zoom-menu" hidden></div>
     <div class="flyout menu" id="commands" hidden>
@@ -173,7 +186,8 @@
       <button data-target="rotate">회전<kbd>Ctrl R</kbd></button>
       <button data-target="full">전체 화면<kbd>F11</kbd></button>
       <hr />
-      <button data-target="print">원문 인쇄<kbd>Ctrl P</kbd></button>
+      <button data-target="study-toggle">선택 번역<kbd>Ctrl Shift T</kbd></button>
+      <button data-target="print">인쇄<kbd>Ctrl P</kbd></button>
       <button data-target="keys">단축키<kbd>F1</kbd></button>
       <button id="reset">이 문서의 읽기 기록 지우기</button>
       <button id="licenses">오픈소스 라이선스</button>
@@ -192,6 +206,7 @@
       </form>
     </dialog>
     <div id="toast" role="status" hidden></div>
+    <div id="busy" hidden><div><span class="spinner"></span><span role="status"></span><button id="abort-job">취소</button></div></div>
     <div id="drag" hidden><span data-icon="folder"></span>PDF 열기</div>
     <div id="print-pages"></div>
   </body>

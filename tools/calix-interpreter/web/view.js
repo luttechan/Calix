@@ -1,4 +1,5 @@
 import { TextLayer, pageView, canvasFor, dimensions } from "./pdf-source.js";
+import { capture, screenRects, edge, viewportRect } from "./geometry.js";
 const $ = (id) => document.getElementById(id);
 const element = (tag, cls) => {
   const el = document.createElement(tag);
@@ -25,6 +26,7 @@ function dispose(tile) {
   tile.dead = true;
   tile.render?.cancel();
   tile.text?.cancel();
+  if(tile.ready) tile.page?.cleanup();
   tile.node.remove();
   tile.node.querySelectorAll("canvas").forEach((c) => {
     c.width = c.height = 0;
@@ -61,6 +63,26 @@ function alignTextRuns(spans, content, viewport) {
 }
 
 function paint(tile, data, kind, reveal) {
+  if (data.rects?.length && tile.viewport) {
+    let first;
+    for(const box of screenRects(data,tile.viewport)){
+      const mark=element("i",kind+" "+data.kind);
+      mark.dataset.mark=data.id;
+      mark.style.left=box.x+"px";
+      mark.style.top=box.y+"px";
+      cssSize(mark,box.width,box.height);
+      mark.style.background=data.color+"88";
+      if(data.kind==="underline"){
+        mark.style.background="none";
+        mark.style[edge(box.turn)]=Math.max(1.6,tile.viewport.scale*1.25)+"px solid "+data.color;
+      }
+      tile.layer.append(mark);
+      first ||= mark;
+    }
+    if(first && data.note) first.classList.add("with-note");
+    if(first && reveal) first.scrollIntoView({block:"center",inline:"nearest"});
+    return;
+  }
   const a = offset(tile.text.textDivs, data.from),
     b = offset(tile.text.textDivs, data.to);
   if (!a || !b) return;
@@ -72,6 +94,7 @@ function paint(tile, data, kind, reveal) {
   for (const r of range.getClientRects()) {
     if (r.width < 0.2 || r.height < 0.2) continue;
     const el = element("i", kind);
+    if(data.color) el.style.background=data.color+"88";
     el.style.left = r.left - frame.left + "px";
     el.style.top = r.top - frame.top + "px";
     cssSize(el, r.width, r.height);
@@ -164,6 +187,7 @@ export class View {
     const box = this.layout[this.current];
     return {
       page: this.current,
+      left:this.scroll.scrollWidth>this.scroll.clientWidth?clamp(this.scroll.scrollLeft/(this.scroll.scrollWidth-this.scroll.clientWidth),0,1):0.5,
       offset: box ? clamp((this.scroll.scrollTop + gap - box.top) / box.h, 0, 1) : 0,
     };
   }
@@ -209,7 +233,7 @@ export class View {
     cssSize(this.strip, width, y);
     this.clearPages();
     this.go(anchor.page, anchor.offset, false);
-    this.scroll.scrollLeft = Math.max(0, (width - w) / 2);
+    this.scroll.scrollLeft = Math.max(0, (width - w) * (anchor.left ?? 0.5));
   }
   clearPages() {
     this.tiles.forEach(dispose);
@@ -234,7 +258,7 @@ export class View {
     if (!from.length) return;
     to.push(this.anchor());
     const { page, offset } = from.pop();
-    this.go(page, offset, false);
+    this.go(page, offset, false); this.change();
   }
   refresh() {
     if (this.raf || this.disposed) return;
@@ -287,12 +311,23 @@ export class View {
         }
       }
       const viewport = pageView(page, box.scale, this.turn);
+      tile.viewport=viewport;
+      node.pageView=viewport;
+      node.baseAngle=page.rotate || 0;
+      tile.page=page;
       const opts = canvasFor(viewport, 8500000);
       tile.render = page.render(opts);
       await tile.render.promise;
       if (tile.dead) return;
       tile.render = null;
       node.replaceChildren(opts.canvas);
+      if(!this.firstFrame && n===this.current){
+        this.firstFrame=true;
+        requestAnimationFrame(()=>requestAnimationFrame(()=>{
+          if(!tile.dead)performance.mark("calix-first-page");
+          else this.firstFrame=false;
+        }));
+      }
       const text = element("div", "textLayer");
       text.style.setProperty("--total-scale-factor", viewport.scale * page.userUnit);
       text.style.setProperty("--scale-round-x", "1px");
@@ -307,6 +342,8 @@ export class View {
       if (tile.dead) return;
       alignTextRuns(tile.text.textDivs, content, viewport);
       tile.ready = true;
+      node.dataset.text=content.items.some(item=>item.str?.trim())?"yes":"no";
+      if(n===this.current) this.change();
       this.decorate(n);
       if (n === this.current) this.target = null;
     } catch (e) {
@@ -343,7 +380,7 @@ export class View {
           !Array.isArray(item.rect)
         )
           continue;
-        const [x, y, u, v] = viewport.convertToViewportRectangle(item.rect);
+        const [x, y, u, v] = viewportRect(viewport,item.rect);
         if (![x, y, u, v].every(Number.isFinite)) continue;
         const jump = element("button", "internal");
         jump.title = "문서 안에서 이동";
@@ -485,6 +522,9 @@ export class View {
     this.clearPages();
     this.thumbnails.forEach(dispose);
     this.textCache.clear();
+    cancelAnimationFrame(this.raf);
+    this.thumbnails.clear();
+    $("thumbs").replaceChildren();
   }
 }
 
@@ -510,8 +550,18 @@ export function selection() {
       head.setEnd(range.endContainer, range.endOffset);
       row.to = head.toString().length;
     }
-    if (row.to > row.from) spans.push(row);
+    if(row.to>row.from){
+      row.text=layer.textContent.slice(row.from,row.to);
+      row.angle=layer.parentElement.baseAngle||0;
+      const local=range.cloneRange();
+      if(!layer.contains(range.startContainer))local.setStart(layer,0);
+      if(!layer.contains(range.endContainer))local.setEnd(layer,layer.childNodes.length);
+      row.rects=capture(local,layer.parentElement);
+      spans.push(row);
+    }
   }
-  const text = sel.toString().trim();
+  const text = spans.length===1 && document.querySelector(".textLayer")?.closest("#sheets") &&
+    range.startContainer.parentElement?.closest(".textLayer") && range.endContainer.parentElement?.closest(".textLayer")
+    ?sel.toString().trim():spans.map(s=>s.text).join("\n").trim();
   return spans.length && text ? { text, spans, rect: range.getBoundingClientRect() } : null;
 }

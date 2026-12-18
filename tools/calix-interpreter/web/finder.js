@@ -36,8 +36,8 @@ function occurrences(items, key, page, max) {
   while (hits.length < max && (start = haystack.indexOf(key, start + key.length)) >= 0) {
     const from = offsets[start],
       to = offsets[start + key.length - 1] + 1;
-    const before = (from > 24 ? "…" : "") + excerpt(from - 24, from);
-    const after = excerpt(to, to + 42) + (raw.length > to + 42 ? "…" : "");
+    const before = (from > 58 ? "…" : "") + excerpt(from - 58, from);
+    const after = excerpt(to, to + 78) + (raw.length > to + 78 ? "…" : "");
     hits.push({ page, from, to, before, match: raw.slice(from, to), after });
   }
   return hits;
