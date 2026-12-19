@@ -92,7 +92,7 @@ pub async fn save_references(
     if path.extension().is_none() {
         path.set_extension(&format);
         if path.exists() {
-            return Err("같은 이름의 파일이 있습니다. 다른 이름으로 저장하세요.".into());
+            return Err("같은 이름의 파일이 있습니다. 다른 이름을 지정하세요.".into());
         }
     }
     if !path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case(format.as_str())) {

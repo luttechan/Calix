@@ -749,7 +749,7 @@ class FocusClock:
                 raise ValueError("학습 기록의 시작일과 종료일을 확인하세요.")
             start_day, end_day = date.fromisoformat(start), date.fromisoformat(end)
             if not 0 <= (end_day - start_day).days <= 6:
-                raise ValueError("학습 기록은 한 주 단위로 조회할 수 있습니다.")
+                raise ValueError("학습 기록은 주 단위로 조회합니다.")
             start, end = start_day.isoformat(), end_day.isoformat()
         rows = self.store().db.execute("""
             SELECT f.day, COALESCE(a.title,'') AS title, SUM(f.seconds) AS seconds
@@ -1001,6 +1001,7 @@ class FocusClock:
             anchor = str(round((reward["growth"] + reward["growth_penalty"]) * 100))
         store = self.store()
         with store.db:
+            store.set_meta("focus_admin_pet", "", _commit=False)
             store.set_meta("focus_admin_tier", "" if level is None else str(level), _commit=False)
             store.set_meta("focus_admin_tier_anchor", anchor, _commit=False)
             store.set_meta("focus_master_growth", "", _commit=False)
@@ -1023,7 +1024,9 @@ class FocusClock:
     def set_growth_preview(self, action, value):
         store = self.store()
         if value is None:
-            store.set_meta("focus_master_growth", "")
+            with store.db:
+                store.set_meta("focus_admin_pet", "", _commit=False)
+                store.set_meta("focus_master_growth", "", _commit=False)
             return
         limit = 100 if action == "growth-rate" else 1_000_000
         if type(value) not in (int, float) or not 0 <= value <= limit:
@@ -1038,7 +1041,9 @@ class FocusClock:
             target = state["current"] * 100 + round((state["next"] - state["current"]) * value)
         else:
             target = round(value * 100)
-        store.set_meta("focus_master_growth", json.dumps([anchor, target, tier]))
+        with store.db:
+            store.set_meta("focus_admin_pet", "", _commit=False)
+            store.set_meta("focus_master_growth", json.dumps([anchor, target, tier]), _commit=False)
 
     def adjust_test_points(self, operation, amount):
         if operation not in ("add", "remove", "set"):
@@ -1154,9 +1159,17 @@ class FocusClock:
             )
         growth = (growth_hundredths - penalty) / 100
         grape = store.get_meta("focus_grape") == "1"
+        # The Dev Kit can raise the displayed level without changing earned growth.
+        # Keep temporary visuals out of regular backups, cloud sync and progression.
+        testing = preview is not None or (override is not None and bool(store.get_meta("focus_admin_tier_anchor")))
+        appearance_tier = max(earned_tier, tier) if testing else earned_tier
         chosen = store.get_meta("focus_pet_appearance")
         appearance = chosen if chosen in self.pet_appearances(earned_tier, grape) else None
-        return dict(stageGrowth=display / 100, points=points, growth=growth, balance=free + paid_balance,
+        if appearance_tier > earned_tier:
+            trial = store.get_meta("focus_admin_pet")
+            if trial in self.pet_appearances(appearance_tier, False) and int(trial) > earned_tier:
+                appearance = trial
+        return dict(appearanceTier=appearance_tier, stageGrowth=display / 100, points=points, growth=growth, balance=free + paid_balance,
                     growthMax=FRUIT_TIERS[-1], tierCredit=carry / 100,
                     practice=practice, roomGrowthPercent=room_percent, roomStarPercent=room["starBonus"],
                     roomGrowthEarned=home_bonus / 100,
@@ -1182,9 +1195,14 @@ class FocusClock:
     def set_pet_appearance(self, appearance):
         reward = self.rewards()
         if appearance is not None and (not isinstance(appearance, str) or appearance not in
-                                       self.pet_appearances(reward["earnedTier"], reward["grape"])):
+                                       self.pet_appearances(reward["appearanceTier"], reward["grape"])):
             raise ValueError("해금한 펫을 선택하세요.")
-        self.store().set_meta("focus_pet_appearance", appearance or "")
+        store = self.store()
+        trial = appearance is not None and appearance not in self.pet_appearances(reward["earnedTier"], reward["grape"])
+        with store.db:
+            store.set_meta("focus_admin_pet", appearance if trial else "", _commit=False)
+            if not trial:
+                store.set_meta("focus_pet_appearance", appearance or "", _commit=False)
         return {**reward, "appearance": appearance}
 
     def cheek_stress(self, day):
@@ -1235,7 +1253,7 @@ class FocusClock:
                 count=focus_petting.count + 1 WHERE focus_petting.count < ?
             """, (day, PET_DAILY_LIMIT))
             if not result.rowcount:
-                raise ValueError("오늘 쓰다듬기를 모두 사용했습니다.")
+                raise ValueError("오늘 쓰다듬기 횟수 소진")
             store.set_meta("focus_care_growth", str(self.care_growth() + PET_GROWTH), _commit=False)
             self.add_room_growth(_care_bonus(PET_GROWTH, growth_from_store(store)["percent"]))
         return self.rewards()

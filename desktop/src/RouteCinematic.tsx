@@ -61,6 +61,7 @@ type Goal = { key: string; value: number; target: number };
 export type FinalRoute = {
   bookmark?:Souvenir|null;
   done: number;
+  recorded?: number;
   stops: string[];
   notebook?: {day:string;seconds:number}[];
   relics: Relic[];

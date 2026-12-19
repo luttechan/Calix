@@ -222,7 +222,7 @@ def remove_records(api):
                 assistant_bond.KEY, home_memories.KEY, home_fusion.KEY, assistant_home.KEY, assistant_home.NAMES_KEY, assistant_home.CHEST_POINTS_KEY,
                 assistant_home.CHEST_SLOTS_KEY, PRACTICE_KEY, ROOM_BONUS_KEY, "focus_oath_baseline_seconds", "focus_care_growth",
                 "focus_cheek_stress", "focus_watered_day", "focus_grape", "focus_pet_appearance", "focus_admin_tier",
-                "focus_admin_tier_anchor", "focus_master_growth", "focus_test_point_adjustment", "focus_test_oath_hours")
+                "focus_admin_tier_anchor", "focus_admin_pet", "focus_master_growth", "focus_test_point_adjustment", "focus_test_oath_hours")
         store.db.executemany("DELETE FROM meta WHERE key=?", [(key,) for key in keys])
         day = assistant_home.today_key()
         store.set_meta(assistant_home.KEY, json.dumps(assistant_home._fresh(day)), _commit=False)

@@ -971,7 +971,7 @@ export function SettingsPage({ jump, onSearch }: { jump?: SettingJump; onSearch:
           {data.preferences.anki_sync && <label className="menu-option" data-setting="anki-focus">
             <span>
               <strong>{t("Anki 학습 자동 기록")}</strong>
-              <small>{t("첫 카드부터 ‘Anki / 덱 이름’으로 기록합니다. 학습 화면을 벗어나거나 Anki를 닫으면 멈춥니다.")}</small>
+              <small>{t("첫 카드부터 ‘Anki / 덱 이름’으로 기록합니다. 학습 화면을 벗어나거나 Anki를 종료하면 기록이 중단됩니다.")}</small>
             </span>
             <input type="checkbox" role="switch" aria-label={t("Anki 학습 자동 기록")}
               checked={ankiFocus ?? data.preferences.anki_auto_focus !== false}

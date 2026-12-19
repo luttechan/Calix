@@ -600,6 +600,7 @@ def _orchard(a, b, old, result):
     route = max((y, x), key=lambda r: r["route_done"])
     for key in ("route_done", "world_end", "return_stops", "route_version"):
         house[key] = route[key]
+    house["route_verified"] = max(x.get("route_verified", 0), y.get("route_verified", 0))
     for key in ("owned", "route_relics"):
         house[key] = _union(x[key], y[key])
     for key in ("rooms", "fruit"):
@@ -792,6 +793,25 @@ def merge(local, remote, common=None):
             result[k] = a[k] if left["main"] == term else b[k]
         else:
             result[k] = _union(a[k], b[k], old.get(k) if term == prior_term else None)
+    if a.get("enrollment") and b.get("enrollment"):
+        from . import enrollment
+        plans = {}
+        for name in _keys(a["enrollment"], b["enrollment"]):
+            left = a["enrollment"].get(name)
+            right = b["enrollment"].get(name)
+            if not left or not right:
+                plans[name] = left or right
+                continue
+            baseline = old.get("enrollment", {}).get(name, {}).get("sheet", {})
+            sheet = _fields(left["sheet"], right["sheet"], baseline, prefer_pc=_stamp(left)>_stamp(right))
+            for key in ("areas", "courses", "milestones"):
+                sheet[key] = _rows(left["sheet"][key], right["sheet"][key], baseline.get(key),
+                                   conflict=lambda x,y,z: _fields(x, y, z, prefer_pc=_stamp(left)>_stamp(right)))
+            plans[name] = {"updated": max(left["updated"], right["updated"]), "sheet": sheet}
+        try:
+            result["enrollment"] = enrollment.validate(plans)
+        except ValueError as exc:
+            raise CloudError("conflict") from exc
     key = "grade_canvas_rosters"
     if key in a and key in b:
         result[key] = _rosters(a[key], b[key], old.get(key, {}))

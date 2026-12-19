@@ -72,6 +72,8 @@ class EngineAPI:
         self.security.close()
 
     def _close_stores(self):
+        from learning_calendar import arxiv
+        arxiv.clear(self)
         self.paper_preview = self.paper_search = self.paper_last_visit = None
         if getattr(self, "paper_job", None):
             self.paper_job.cancel()
@@ -375,6 +377,11 @@ class EngineAPI:
         if not isinstance(method, str) or not isinstance(p, dict):
             raise ValueError("요청을 확인하세요.")
         self.security.require(method)
+        if method.startswith("timetable.plan."):
+            from learning_calendar import enrollment
+            if method == "timetable.plan.earned":
+                self.security.require("grades.read")
+            return enrollment.dispatch(self.store, method.removeprefix("timetable.plan."), p)
         if method.startswith("research."):
             from learning_calendar import research
             return research.dispatch(self, method, p)
@@ -461,6 +468,8 @@ class EngineAPI:
                     return self.security.state()
                 self.security.lock(scope)
                 if scope == "main":
+                    from learning_calendar import arxiv
+                    arxiv.clear(self)
                     self.paper_preview = self.paper_search = self.paper_last_visit = None
                     if getattr(self, "paper_job", None):
                         self.paper_job.cancel()
@@ -964,7 +973,7 @@ class EngineAPI:
             ids = p.get("course_ids")
             selected = self.focus.course_id and isinstance(ids, list) and self.focus.course_id in ids
             if selected and self.focus.anki_deck is None and self.focus.has_unfinished_session():
-                raise ValueError("이 과목의 학습 타이머를 종료한 뒤 옮기세요.")
+                raise ValueError("과목을 옮기려면 학습 타이머를 종료하세요.")
             moved = move_canvas_courses(self.store, p)
             if selected:
                 self.focus.clear_completed_activity()
@@ -1005,7 +1014,7 @@ class EngineAPI:
                     if p.get("previous", current) != current:
                         raise ValueError("현재 학기가 바뀌었습니다. 다시 확인하세요.")
                     if self.focus.has_unfinished_session() or practice.has_active(self.store):
-                        raise ValueError("학습 타이머를 종료한 뒤 학기를 변경하세요. 집중한 시간은 그대로 남습니다.")
+                        raise ValueError("학기 변경 전 학습 타이머를 종료하세요. 누적 집중 시간은 유지됩니다.")
                     if (self.store.courses() or self.store.timetable() or self.focus.subjects()
                             or self.focus.tasks() or self.store.db.execute(
                                 "SELECT 1 FROM grade_items UNION ALL SELECT 1 FROM grade_scales "
@@ -1017,9 +1026,9 @@ class EngineAPI:
                 name = p.get("name")
             switching = changing and name != self.store.timetable_config()["main"]
             if switching and self.focus.has_unfinished_session():
-                raise ValueError("학습 타이머를 종료한 뒤 학기를 변경하세요. 집중한 시간은 그대로 남습니다.")
+                raise ValueError("학기 변경 전 학습 타이머를 종료하세요. 누적 집중 시간은 유지됩니다.")
             if switching and practice.has_active(self.store):
-                raise ValueError("실전 모의고사를 종료한 뒤 학기를 변경하세요.")
+                raise ValueError("모의고사 종료 후 학기를 변경하세요.")
             result = update(self.store, method.rsplit(".", 1)[1], name, previous=p.get("previous"), create=create)
             if switching:
                 # A widget can call "start" without a new subject selection.

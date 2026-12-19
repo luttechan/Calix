@@ -367,7 +367,7 @@ export function ClockEditor({ onClose, clock, children, preview }: EditorProps) 
         (!["image/webp", "image/png", "image/jpeg", "image/avif", "image/bmp"].includes(file.type) ||
           file.size > 40 * 1024 * 1024)
       )
-        throw new Error("사진은 40MB 이하의 JPG, PNG, WebP, AVIF, BMP만 지원합니다.");
+        throw new Error("JPG, PNG, WebP, AVIF, BMP 지원 (최대 40MB)");
       url = file ? URL.createObjectURL(file) : photo;
       if (file) resources.current.add(url);
       const image = new Image();

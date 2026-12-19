@@ -73,7 +73,7 @@ function SavedCourseRow({ course, seconds, searching }: {
       <ChevronDown size={15} aria-hidden="true" />
     </summary>
     {open && <>
-      {!any && <p className="semester-empty">{t("과제, 영상, 출결 기록이 없습니다.")}</p>}
+      {!any && <p className="semester-empty">{t("과제, 영상, 출결 기록 없음")}</p>}
       {course.items.length > 0 && <Pages rows={course.items} label={course.name}
         render={(item, i) => <WorkRow key={i} item={item} />} />}
       {course.attendance.length > 0 && <details className="semester-attendance" open={searching}>
@@ -139,7 +139,7 @@ function RecordBody({ record }: { record: SemesterRecord }) {
           </li>} />
       </section>}
       {empty && <p role="status" className="semester-empty">
-  {query ? t("검색 결과 없음") : t("이 학기에 저장된 학습 내역이 없습니다.")}
+  {query ? t("검색 결과 없음") : t("해당 학기 학습 기록 없음")}
       </p>}
     </div>
   </>;

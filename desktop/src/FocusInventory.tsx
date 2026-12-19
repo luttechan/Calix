@@ -1,10 +1,10 @@
 import { RegaliaPanel, type Wardrobe } from "./Regalia";
 import { wardrobeName } from "./regaliaCatalog";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Check, Frame, Image, Lock, Orbit, Sparkles, Sprout, Star } from "lucide-react";
 import { Modal } from "./App";
-import { OrchardSpaceBackground } from "./OrchardSpaceBackground";
-import type { Destination } from "./AssistantSpaceMap";
+import { OrchardSpaceBackground, type OrchardBackdrop } from "./OrchardSpaceBackground";
+import "./inventory-hub.css";
 import { focusScenes, hyperRewards, inventoryScenes, oathScenes, readFocusInventory, saveFocusInventory } from "./FocusScenery";
 import { t } from "./i18n";
 
@@ -17,15 +17,14 @@ const tabs = [
   { id: "frame", name: "성장 테두리", icon: Frame },
 ] as const;
 
-export function FocusInventory({ sceneryDays, hyperDays, hyperRank, oathRank, orchard, onOrchard, spaceBackground, onSpaceBackground, card, onCard, wardrobe, seal, claimed, onSeal, onClose }: {
+export function FocusInventory({ sceneryDays, hyperDays, hyperRank, oathRank, orchard, onOrchard, backdrop, card, onCard, wardrobe, seal, claimed, onSeal, onClose }: {
   sceneryDays: number;
   hyperDays: number;
   hyperRank: number;
   oathRank?: number;
   orchard: string;
   onOrchard: (value: string) => void;
-  spaceBackground?: Destination | null;
-  onSpaceBackground: (value: Destination | null) => void;
+  backdrop: OrchardBackdrop;
   card: string;
   onCard: (value: string) => void;
   wardrobe: Wardrobe;
@@ -36,24 +35,31 @@ export function FocusInventory({ sceneryDays, hyperDays, hyperRank, oathRank, or
 }) {
   const [slot, setSlot] = useState<typeof tabs[number]["id"]>("orchard");
   const [profile, setProfile] = useState(() => readFocusInventory("profile"));
-  const [showSpace, setShowSpace] = useState(Boolean(spaceBackground));
+  const spaceBackground = backdrop.data?.active;
+  const [section, setShowSpace] = useState<boolean>();
+  const showSpace = section ?? Boolean(spaceBackground);
+  const panel = useRef<HTMLDivElement>(null);
   const isCard = slot === "card";
   const selected = isCard ? card : slot === "orchard" ? orchard : profile;
   const label = isCard ? "성장 카드" : slot === "orchard" ? "과수원 배경" : "프로필 배경";
   const items = isCard ? hyperRewards : oathRank === undefined ? focusScenes : inventoryScenes;
   function equip(value: string) {
     if (isCard) onCard(value);
-    else if (slot === "orchard") onOrchard(value);
+    else if (slot === "orchard") {
+      if (backdrop.saving) return;
+      if (spaceBackground || !backdrop.data || backdrop.failed) void backdrop.choose(null, () => onOrchard(value));
+      else onOrchard(value);
+    }
     else {
       setProfile(value);
       saveFocusInventory("profile", value);
     }
   }
 
-  return <Modal title={t("인벤토리")} className="focus-inventory-dialog" onClose={onClose} windowDrag>
+  return <Modal title={t("인벤토리")} className="focus-inventory-dialog inventory-hub" onClose={onClose} windowDrag>
     <div className="focus-inventory-body">
       <div className="focus-mode segmented focus-inventory-tabs" aria-label={t("인벤토리")}>
-        {tabs.map(({ id, name, icon: Icon }) => <button type="button" key={id} aria-pressed={slot === id} onClick={() => setSlot(id)}>
+        {tabs.map(({ id, name, icon: Icon }) => <button type="button" key={id} aria-pressed={slot === id} onClick={() => { if (id !== slot && panel.current) panel.current.scrollTop = 0; setSlot(id); }}>
           <Icon size={15} aria-hidden="true" />{id === "frame" ? wardrobeName() : t(name)}
         </button>)}
       </div>
@@ -65,7 +71,8 @@ export function FocusInventory({ sceneryDays, hyperDays, hyperRank, oathRank, or
           <Orbit size={14} aria-hidden="true" />{t("별의 항로")}
         </button>
       </div>}
-      {slot === "orchard" && showSpace ? <OrchardSpaceBackground onChange={onSpaceBackground} />
+      <div ref={panel} className="inventory-panel" key={slot + (showSpace && slot === "orchard" ? "-space" : "")}>
+      {slot === "orchard" && showSpace ? <OrchardSpaceBackground backdrop={backdrop} />
       : slot === "seal" ? <ul className="focus-scene-list" aria-label={t("기록의 성좌")}>
         <li><button type="button" aria-pressed={seal === 0} onClick={() => onSeal(0)}><Star size={15} /><span>{t("기본")}</span></button></li>
         {oathScenes.map(({rank, name, tint}) => {
@@ -101,6 +108,7 @@ export function FocusInventory({ sceneryDays, hyperDays, hyperRank, oathRank, or
         </li>;
         })}
       </ul></>}
+      </div>
     </div>
   </Modal>;
 }

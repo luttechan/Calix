@@ -415,7 +415,7 @@ export function Attempts(
         <div className="exam-empty">
           <NotebookPen size={26} />
           <strong>{t("응시 기록 없음")}</strong>
-          <p>{t("이미 치른 시험은 직접 입력할 수 있습니다.")}</p>
+          <p>{t("지난 시험은 직접 등록 가능")}</p>
         </div>
       )}
       {list?.items.map((item) => (

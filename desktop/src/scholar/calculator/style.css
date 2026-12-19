@@ -1,0 +1,165 @@
+.quantity-answer {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  color: var(--accent);
+  font-size: 1.2rem;
+  overflow-wrap: anywhere;
+}
+.quantity-answer strong {
+  font-size: clamp(23px, 2.3vw, 34px);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.025em;
+}
+.calc-desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(225px, 1fr);
+  gap: var(--gap);
+  max-width: 1300px;
+}
+.calculator-display {
+  padding: 13px 15px;
+  border-radius: 11px;
+  background: var(--bg);
+  border: var(--hair);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-height: 158px;
+}
+.calculator-display .mono:not([type]) {
+  font-size: 17px;
+}
+.calc-prev {
+  color: var(--sub);
+  padding-inline: 3px;
+  min-height: 30px;
+  max-height: 115px;
+  overflow: auto;
+}
+.calc-prev > .equation {
+  max-width: 100%;
+  font-size: 15px;
+  padding-block: 3px;
+}
+.calc-value,
+.ans-line,
+.history-list > div,
+.unit-value {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: flex-end;
+  min-width: 0;
+}
+.calc-value strong {
+  font-size: clamp(22px, 2.3vw, 36px);
+  color: var(--accent);
+  letter-spacing: -0.03em;
+  text-align: right;
+  line-height: 1.2;
+}
+.keypad {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+.keypad .btn {
+  height: clamp(39px, 5vh, 57px);
+  font-size: 16px;
+  font-weight: 580;
+  border-radius: 10px;
+}
+.keypad .btn:not(.tone) {
+  font-size: 18px;
+}
+.keypad.extra .btn {
+  font-size: 14px;
+  padding: 2px;
+  height: 36px;
+}
+.ans-line b {
+  font-size: 13px;
+  color: var(--dim);
+  flex: none;
+}
+.ans-line span {
+  flex: 1;
+  text-align: right;
+  font-weight: 600;
+}
+.history-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 480px;
+  overflow: auto;
+}
+.history-list > div {
+  padding: 9px 0;
+  border-bottom: var(--hair);
+  gap: 3px;
+}
+.history-list > div > button:first-child {
+  display: grid;
+  flex: auto;
+  text-align: left;
+  gap: 1px;
+  justify-content: start;
+}
+.history-list > div > button:first-child:hover,
+.history-list b {
+  color: var(--accent);
+}
+.unit-value {
+  flex-wrap: wrap;
+  justify-content: start;
+  font-size: 19px;
+}
+.unit-value b {
+  color: var(--accent);
+  font-size: 25px;
+}
+.bit-sets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.bit-sets > div {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 3px;
+  flex: 1 1 250px;
+}
+.bit-sets button {
+  flex-direction: column;
+  gap: 2px;
+  background: var(--wash);
+  padding: 6px 2px;
+  border-radius: 7px;
+}
+.bit-sets button[aria-pressed="true"] {
+  background: var(--tone);
+  color: white;
+}
+.bit-sets small {
+  font: 11px var(--mono);
+  color: inherit;
+  opacity: 0.75;
+}
+@container (max-width:820px) {
+  .keypad {
+    gap: 6px;
+  }
+  .calc-desk > .stack:first-child .panel {
+    padding: 11px;
+  }
+  .calc-desk .keypad.extra .btn {
+    font-size: 12.5px;
+  }
+}
+@container (max-width:600px) {
+  .calc-desk {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

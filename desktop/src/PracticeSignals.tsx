@@ -143,8 +143,8 @@ export function SoundWindow({
           }}
         />
         <h3>{t("내 음원")}</h3>
-        <p className="exam-hint">{t("교시마다 다른 종료음을 지정할 수 있습니다. CalixCloud 동기화 시 등록한 음원도 전송됩니다.")}</p>
-        <p className="exam-hint">{t("수능 영어 듣기 파일은 영어 시험이 시작되면 자동 재생됩니다.")}</p>
+        <p className="exam-hint">{t("교시별 종료음 설정. CalixCloud 동기화 시 등록한 음원도 전송합니다.")}</p>
+        <p className="exam-hint">{t("영어 시험 시작 시 수능 듣기 파일 자동 재생")}</p>
         {(error || timer.notice) && (
           <p role="alert" className="exam-warning">
             {t(error || timer.notice)}
@@ -266,7 +266,7 @@ export function Readiness({
                     !audio
                       ? "무음으로 진행합니다."
                       : csat
-                        ? "수능 시간표에 맞춰 안내 방송과 종소리가 재생됩니다."
+                        ? "수능 시간표에 맞춰 안내 방송과 종소리를 재생합니다."
                         : selected
                           ? "시험 시작과 종료 때 알림음이 울립니다."
                           : "시험 시작 때 알림음이 울립니다.",
@@ -275,8 +275,8 @@ export function Readiness({
                 <span>
                   {t(
                     !audio
-                      ? "시험 중에도 화면 하단에서 소리를 켤 수 있습니다."
-                      : "기기 음량을 낮추고 ‘미리 듣기’로 확인하세요.",
+                      ? "시험 중 화면 하단에서 소리를 켤 수 있습니다."
+                      : "기기 음량을 낮춘 후 미리 듣기로 확인하세요.",
                   )}
                 </span>
               </div>
@@ -288,11 +288,11 @@ export function Readiness({
             </div>
             {missing && (
               <p className="exam-warning" role="alert">
-                <b>{t(missing.name)}</b> — {t("종료음이 없습니다. 다시 선택하거나 무음으로 시작하세요.")}
+                <b>{t(missing.name)}</b> — {t("종료음을 다시 선택하거나 무음으로 시작하세요.")}
               </p>
             )}
             {audio && csat && paper.stages.some((s) => s.call === "english") && !timer.slots.english && (
-              <p className="exam-hint">{t("영어 듣기 파일이 없어 해당 구간은 무음입니다.")}</p>
+              <p className="exam-hint">{t("영어 듣기 파일 미등록. 해당 구간은 무음으로 진행합니다.")}</p>
             )}
             <button
               type="button"
@@ -333,7 +333,7 @@ export function Readiness({
                 ))}
             </ol>
             <p className="exam-hint">
-              {t("문제지와 필기구를 준비하세요. 시작하면 전체 화면에 남은 시간이 표시됩니다.")}
+              {t("시작하면 남은 시간이 전체 화면에 표시됩니다.")}
             </p>
           </>
         )}

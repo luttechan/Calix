@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { CalendarDays, Check, CircleAlert, Clock3, CopyPlus, Plus, Star, X } from "lucide-react";
 import { Modal, useCalix } from "./App";
+import { SuggestField } from "./SuggestField";
 import { DateField } from "./ChecklistDeadline";
 import { t } from "./i18n";
 import { ConfirmRemove, ColorPicker, RequiredField, SaveRow, usePlannerDraft } from "./PlannerControls";
@@ -50,6 +51,7 @@ export function BlockEditor({ initial, plan, actions, close }: EditView) {
     day > "2199-12-31" || day < "1900-01-01" || review.some((n) => addDays(day, n) > "2199-12-31");
   const valid = !!title.trim() && Number.isInteger(mins) && mins >= 0 && mins <= 1440 && !tooLate && !badDate;
   const setCategory = (value: Mode) => change({ category: value });
+  const subjectId = useId();
   const subjects = [
     ...new Set([
       ...plan.recentSubjects,
@@ -73,7 +75,7 @@ export function BlockEditor({ initial, plan, actions, close }: EditView) {
         ])
       : await actions.save("block", row);
     if (result) {
-      if (review.length) notify(t("계획 {0}개를 추가했습니다.", [result.created?.length ?? 0]));
+      if (review.length) notify(t("계획 {0}개 추가 완료", [result.created?.length ?? 0]));
       close();
       if (plan.day !== day) actions.read(day);
     }
@@ -99,23 +101,12 @@ export function BlockEditor({ initial, plan, actions, close }: EditView) {
           ))}
         </div>
         <div className="block-intro">
-          <label>
-            {t("과목")}
-            <input
-              maxLength={48}
-              list="planner-subjects"
-              value={subject}
-              onChange={(e) => change({ subject: e.target.value })}
-              placeholder={t("직접 입력")}
-            />
-          </label>
-          <datalist id="planner-subjects">
-            {subjects
-              .filter((s) => s.length <= 48)
-              .map((s) => (
-                <option key={s} value={s} />
-              ))}
-          </datalist>
+          <div className="plan-input">
+            <label htmlFor={subjectId}>{t("과목")}</label>
+            <SuggestField label={t("과목")} fieldId={subjectId} items={subjects}
+              maxLength={48} value={subject} setValue={value => change({ subject: value })}
+              placeholder={t("직접 입력")} />
+          </div>
           <label>
             <RequiredField label="할 일" />
             <input
@@ -201,12 +192,12 @@ export function BlockEditor({ initial, plan, actions, close }: EditView) {
             {badDate
               ? t("날짜를 확인하세요.")
               : tooLate
-                ? t("자정을 넘는 계획은 이틀로 나눠 등록하세요.")
+                ? t("자정을 넘기는 계획은 날짜별로 나눠 등록하세요.")
                 : t("시간이 겹치는 계획") + "  " + conflict.map((x) => x.title).join(", ")}
           </div>
         ) : null}
         {item.done && day > plan.today && (
-          <p className="plan-hint">{t("계획을 옮기면 완료 표시가 해제됩니다.")}</p>
+          <p className="plan-hint">{t("계획 이동 시 완료 표시가 해제됩니다.")}</p>
         )}
         {!item.id && category !== "exam" && (
           <div className="plan-label block-reviews">
@@ -279,7 +270,7 @@ export function CopyWeek({ initial, actions, close }: PlanView & { initial: Bloc
       .map((b) => ({ ...b, id: undefined, day: addDays(b.day, 7), done: false }));
     const result = await actions.schedule(rows);
     if (result) {
-      notify(t("계획 {0}개를 추가했습니다.", [result.created?.length ?? 0]));
+      notify(t("계획 {0}개 추가 완료", [result.created?.length ?? 0]));
       close();
     }
   };

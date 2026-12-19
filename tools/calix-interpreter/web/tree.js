@@ -164,7 +164,7 @@ function diagram(ctx, tree, place, expanded) {
         const value = bracketTree(tree.root);
         try {
           await navigator.clipboard.writeText(value);
-          legend.textContent = "괄호식을 복사했습니다.";
+          legend.textContent = "괄호식 복사 완료";
         } catch {
           legend.textContent = value;
         }
@@ -200,7 +200,7 @@ function diagram(ctx, tree, place, expanded) {
             .slice(0, 10)
             .map((k) => k + " " + labels[k])
             .join("    /    ")
-        : "구를 누르면 가지를 접거나 펼칠 수 있습니다.";
+        : "구를 선택해 하위 구조를 접거나 펼치세요.";
     };
     reset();
     for (const node of model.nodes) {

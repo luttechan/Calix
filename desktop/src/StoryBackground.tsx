@@ -5,7 +5,6 @@ import { rpc } from "./bridge";
 import { canEquipScene, inventoryScenes, storyLandscape } from "./FocusScenery";
 import { spacePictureUrl } from "./AssistantSpaceMap";
 import { transcendenceStages } from "./transcendencePreview";
-import { landingArt } from "./FinalRoute";
 import { renderWorldEnd } from "./worldEndArt";
 import { loadSurface, localImage } from "./studyPhotos";
 import { effects, type StoryBook, type StoryCard, type VisualEffect } from "./storyModel";
@@ -20,7 +19,7 @@ async function spaceScene(id: string) {
     renderWorldEnd(frame.getContext("2d")!, "sky", 0);
     return frame;
   }
-  return await loadSurface(id === "returned-orchard" ? landingArt : spacePictureUrl(id));
+  return await loadSurface(spacePictureUrl(id));
 }
 async function levelScene(index: number) {
   const { columns, rows, cell, src } = transcendenceStages[index].background;

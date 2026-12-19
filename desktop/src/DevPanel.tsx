@@ -88,7 +88,7 @@ export function DevPanel({ active }: { active: boolean }) {
         if (state.phase === "working") timer = setTimeout(poll, 400);
         else if (state.phase === "complete" && state.report && maintenance) {
           setReport(state.report);
-          setMessage("데이터베이스 정리를 마쳤습니다.");
+          setMessage("데이터베이스 정리 완료");
         } else if (state.phase === "error")
           setMessage(state.message || t("데이터베이스 정리에 실패했습니다."));
       } catch {
@@ -124,7 +124,7 @@ export function DevPanel({ active }: { active: boolean }) {
     try {
       await action();
     } catch {
-      setMessage("작업 실패. 자세한 내용은 Calix Console에서 확인하세요.");
+      setMessage("작업 실패. Calix Console에서 로그를 확인하세요.");
     } finally {
       setPending(false);
     }
@@ -132,7 +132,7 @@ export function DevPanel({ active }: { active: boolean }) {
   const tools = [
     [
       "Calix Console",
-      "실행, 오류, 동기화 로그를 별도 창에서 열기",
+      "실행, 오류, 동기화 로그를 새 창에서 열기",
       () => window.dispatchEvent(new Event("calix:developer-console")),
     ],
     [
@@ -149,7 +149,7 @@ export function DevPanel({ active }: { active: boolean }) {
     ],
     [
       "동기화 진단",
-      "서버에 접속하지 않고 이 기기의 동기화 상태 확인",
+      "이 기기의 동기화 상태 확인 (오프라인)",
       () =>
         void run(async () =>
           setReport(await rpc<object>("diagnostics.snapshot")),
@@ -178,7 +178,7 @@ export function DevPanel({ active }: { active: boolean }) {
           const saved = await invoke<boolean>("developer_export", {
             report: result,
           });
-          if (saved) setMessage("진단 정보를 내보냈습니다.");
+          if (saved) setMessage("진단 정보 내보내기 완료");
         }),
     ],
     [
@@ -304,7 +304,7 @@ export function DevPanel({ active }: { active: boolean }) {
           onClose={() => setForce(false)}
         >
           <p>
-            {t("진행 중인 동기화를 중단하고 처음부터 다시 시작합니다.")}
+            {t("현재 작업을 중단하고 처음부터 동기화합니다.")}
           </p>
           <div className="dialog-actions">
             <span />
@@ -316,7 +316,7 @@ export function DevPanel({ active }: { active: boolean }) {
                 void run(async () => {
                   await rpc("sync.force");
                   setForce(false);
-                  setMessage("동기화 재시작을 요청했습니다.");
+                  setMessage("동기화 재시작 요청");
                 })
               }
             >
@@ -358,14 +358,14 @@ export function DevPanel({ active }: { active: boolean }) {
         >
           <p>
             {operation === "integrity"
-              ? t("현재 학습 데이터베이스를 읽기 전용으로 검사합니다.")
+              ? t("학습 데이터베이스 검사 (읽기 전용)")
               : operation === "clear_sync_cache"
-                ? t("캐시를 지우면 다음 동기화에서 과목을 다시 확인합니다.")
-                : t("현재 데이터베이스의 SQLite 쿼리 계획을 갱신합니다.")}
+                ? t("캐시 삭제 후 다음 동기화 때 과목 재확인")
+                : t("SQLite 쿼리 계획 갱신")}
           </p>
           {operation !== "integrity" && (
             <p className="dev-warning">
-              {t("복구용 사본을 저장한 뒤 데이터를 변경합니다. 완료될 때까지 앱을 종료하지 마세요.")}
+              {t("작업 전 복구용 사본을 저장합니다. 완료 전에는 Calix를 종료하지 마세요.")}
             </p>
           )}
           <div className="dialog-actions">

@@ -50,6 +50,7 @@ export default defineConfig(({ mode }) => ({
       },
     },
   },
+  worker: { format: "es" },
   build: {
     target: "es2022",
     rolldownOptions: {

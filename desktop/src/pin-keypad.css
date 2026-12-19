@@ -96,7 +96,7 @@
 }
 
 .pin-keys .pin-key:hover { background: var(--ui-hover); border-color: color-mix(in srgb, var(--accent) 62%, var(--line)); }
-.pin-keys .pin-key:active { scale: .91; background: var(--accent-soft); }
+.pin-keys .pin-key:active { background: var(--accent-soft); }
 .pin-keys .pin-key:nth-child(10) { grid-column: 2; }
 .pin-keys .pin-delete { align-self: center; justify-self: center; border-radius: 50%; color: var(--muted); }
 .pin-keypad + [role="alert"] { margin: 0; font-size: 12px; }

@@ -164,7 +164,7 @@ pub async fn backup_file(app: AppHandle, webview: Webview, mode: String) -> Resu
 // The webview can request a picker but cannot supply a new directory to index.
 // Only the selected path is sealed, with the current notebook context and time.
 #[cfg(windows)]
-fn paper_grant(path: String, context: String) -> Result<String, String> {
+fn paper_grant(path: String, context: String, single: bool) -> Result<String, String> {
     use windows::core::PCWSTR;
     use windows::Win32::Foundation::{LocalFree, HLOCAL};
     use windows::Win32::Security::Cryptography::{
@@ -173,15 +173,16 @@ fn paper_grant(path: String, context: String) -> Result<String, String> {
     let issued = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_err(|_| "PC 시간을 확인하세요.")?.as_secs();
-    let mut bytes = json!(["calix.research.folder.1", context, issued, path]).to_string().into_bytes();
+    let scope = if single { "calix.research.file.1" } else { "calix.research.folder.1" };
+    let mut bytes = json!([scope, context, issued, path]).to_string().into_bytes();
     let input = CRYPT_INTEGER_BLOB { cbData: bytes.len() as u32, pbData: bytes.as_mut_ptr() };
     let mut output = CRYPT_INTEGER_BLOB::default();
     // DPAPI allocates the result with LocalAlloc. Copy it before freeing it.
     unsafe {
         CryptProtectData(&input, PCWSTR::null(), None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut output)
-            .map_err(|_| "폴더 선택을 확인하지 못했습니다.")?;
+            .map_err(|_| "폴더 선택 확인 실패")?;
         if output.pbData.is_null() {
-            return Err("폴더 선택을 확인하지 못했습니다.".into());
+            return Err("폴더 선택 확인 실패".into());
         }
         let selected = std::slice::from_raw_parts(output.pbData, output.cbData as usize);
         let ticket = selected.iter().map(|b| format!("{b:02x}")).collect::<String>();
@@ -191,23 +192,30 @@ fn paper_grant(path: String, context: String) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub async fn research_folder(app: AppHandle, webview: Webview, context: String) -> Result<Option<String>, String> {
+pub async fn research_folder(app: AppHandle, webview: Webview, context: String, single: Option<bool>) -> Result<Option<String>, String> {
     trusted(&webview, &["main"])?;
     if context.len() != 32 || !context.bytes().all(|c| c.is_ascii_hexdigit()) {
-        return Err("연구실을 다시 열어 주세요.".into());
+        return Err("연구실을 다시 여세요.".into());
     }
     #[cfg(windows)]
     {
         use tauri_plugin_dialog::DialogExt;
         let parent = app.get_webview_window("main").ok_or("메인 창을 찾지 못했습니다.")?;
-        let result = app.dialog().file().set_parent(&parent).blocking_pick_folder();
+        let single = single.unwrap_or(false);
+        let dialog = app.dialog().file().set_parent(&parent);
+        let result = if single {
+            dialog.add_filter("Documents", &["pdf", "docx", "doc", "hwpx", "hwp", "epub", "djvu"])
+                .blocking_pick_file()
+        } else {
+            dialog.blocking_pick_folder()
+        };
         return result.map(|entry| {
-            let path = entry.into_path().map_err(|_| "폴더 경로를 확인하지 못했습니다.")?;
-            paper_grant(path.into_os_string().into_string().map_err(|_| "폴더 경로를 확인하지 못했습니다.")?, context)
+            let path = entry.into_path().map_err(|_| "폴더 경로 확인 실패")?;
+            paper_grant(path.into_os_string().into_string().map_err(|_| "경로 확인 실패")?, context, single)
         }).transpose();
     }
     #[cfg(not(windows))]
-    Err("Windows용 Calix에서 폴더를 연결하세요.".into())
+    Err("폴더 연결은 Windows용 Calix에서 지원합니다.".into())
 }
 
 #[cfg(test)]

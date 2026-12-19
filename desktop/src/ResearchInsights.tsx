@@ -201,7 +201,7 @@ export function Insights({
             </div>
           ) : (
             <p className="muted">
-              {t("저자, 태그, 연구 과제가 같거나 직접 연결한 논문이 여기에 표시됩니다.")}
+              {t("저자, 태그, 연구 과제가 같거나 직접 연결한 논문")}
             </p>
           )}
           {current.id !== center.id && (

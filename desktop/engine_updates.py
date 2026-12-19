@@ -225,7 +225,7 @@ class UpdateService(QObject):
             self.release_reply()
             self.finish_beta_check()
         else:
-            self.fail("연결 시간이 초과됐습니다.")
+            self.fail("연결 시간 초과")
 
     def check_reply(self, connected):
         try:
@@ -280,11 +280,11 @@ class UpdateService(QObject):
             self.fail("릴리즈 정보를 확인할 수 없습니다.")
             return
         if version_key(self.release.tag) <= version_key(VERSION):
-            self.publish("current", "최신 버전입니다.")
+            self.publish("current", "최신 버전 사용 중")
         elif self.release.installer_url:
-            self.publish("available", "업데이트가 있습니다.", latest=self.release.tag)
+            self.publish("available", "업데이트 가능", latest=self.release.tag)
         else:
-            self.publish("manual", "새 버전이 있습니다.", latest=self.release.tag)
+            self.publish("manual", "새 버전 출시", latest=self.release.tag)
 
     def fail(self, message):
         latest = self.release.tag if self.phase == "downloading" and self.release else None
@@ -295,7 +295,7 @@ class UpdateService(QObject):
         if self.phase != "downloading":
             return
         self.cancel()
-        self.publish("available", "업데이트가 있습니다.", latest=self.release.tag)
+        self.publish("available", "업데이트 가능", latest=self.release.tag)
 
     def cancel(self, keep_installer=False):
         self.release_reply()

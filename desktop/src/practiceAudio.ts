@@ -97,7 +97,7 @@ export async function saveCue(profile: string, id: string, file?: File) {
     !/\.(mp3|wav|m4a|ogg|aac)$/i.test(file.name)
   )
     throw new Error(
-      id === "english" ? "음원은 180MB 이하만 등록할 수 있습니다." : "음원은 24MB 이하만 등록할 수 있습니다.",
+      id === "english" ? "시험 음원은 최대 180MB입니다." : "시험 음원은 최대 24MB입니다.",
     );
   const url = URL.createObjectURL(file);
   try {

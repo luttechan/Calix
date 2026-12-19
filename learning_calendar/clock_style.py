@@ -110,7 +110,7 @@ def save(store, style, image=None, exam=False):
         raise ValueError(ERROR)
     previous = read(store, exam)["photoKey"]
     if previous != style.get("photoKey"):
-        raise ValueError("시계 배경이 변경됐습니다. 편집 창을 다시 여세요.")
+        raise ValueError("시계 배경이 바뀌었습니다. 편집 창을 다시 여세요.")
     if image is not None:
         key = "" if image == "" else _check_image(image, exam)
         style = dict(style, photoKey=key)

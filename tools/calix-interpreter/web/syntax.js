@@ -282,7 +282,7 @@ function east(tokens, lang, end, parts) {
   return { list, tags, approximate: !left };
 }
 export function treeFromGroups(tokens, groups, tags = [], strict = true) {
-  if (!tokens.length || tokens.length > 128) throw Error("문장을 128개 낱말 이내로 선택하세요.");
+  if (!tokens.length || tokens.length > 128) throw Error("한 문장당 128단어 이내로 선택하세요.");
   if (!Array.isArray(groups) || groups.length > 280) throw Error("구문 분석 결과를 확인하세요.");
   const root = { ...span("S", 0, tokens.length), children: [] };
   const sorted = [...groups].sort((a, b) => a.from - b.from || b.to - a.to);
@@ -297,7 +297,7 @@ export function treeFromGroups(tokens, groups, tags = [], strict = true) {
       to > tokens.length ||
       to <= from
     )
-      throw Error("선택 문장 밖의 분석 결과를 제외했습니다.");
+      throw Error("선택 범위 밖의 분석 결과는 제외했습니다.");
     if (label === "S" && from === 0 && to === tokens.length) continue;
     while (stack.length > 1 && from >= stack.at(-1).to) stack.pop();
     const parent = stack.at(-1);
@@ -337,7 +337,7 @@ export function treeFromGroups(tokens, groups, tags = [], strict = true) {
 export function syntax(text, ai) {
   const { tokens, lang, parts } = tokensFor(text);
   if (!tokens.length || tokens.length > 128)
-    throw Error("한 문장씩 선택하세요. 최대 128개 낱말까지 분석할 수 있습니다.");
+    throw Error("한 번에 한 문장, 최대 128단어까지 선택하세요.");
   let end = tokens.length;
   while (end > 0 && mark(tokens[end - 1])) end--;
   if (!end) throw Error("분석할 문장을 선택하세요.");
@@ -349,7 +349,7 @@ export function syntax(text, ai) {
         : null;
   if (!estimate && !ai)
     throw Error(
-      "기본 구문 분석은 영어, 한국어, 일본어를 지원합니다. 그 밖의 언어는 로컬 모델을 선택하세요.",
+      "기본 분석 언어는 영어, 한국어, 일본어입니다. 그 외 언어는 로컬 모델을 선택하세요.",
     );
   let groups = estimate?.list;
   if (ai) {

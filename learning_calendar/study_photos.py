@@ -17,8 +17,8 @@ STORAGE = 128 * 1024 * 1024
 COUNT = 8192
 ERROR = "사진을 확인하세요."
 ARCHIVE = "캘린더 사진 백업을 확인하세요."
-EXCESS = "캘린더 사진 저장 공간이 부족합니다."
-STALE = "첨부 사진이 변경됐습니다. 사진을 다시 여세요."
+EXCESS = "캘린더 사진 저장 공간 부족"
+STALE = "첨부 사진이 바뀌었습니다. 사진을 다시 여세요."
 
 
 def _check(raw, small=False):
@@ -77,7 +77,7 @@ def _edit(db, method, day, params):
         if not isinstance(entries, list) or not entries or not all(isinstance(p, dict) for p in entries):
             raise ValueError(ERROR)
         if len(current) + len(entries) > PER_DAY:
-            raise ValueError("사진은 하루에 4장까지 첨부할 수 있습니다.")
+            raise ValueError("사진은 하루 최대 4장입니다.")
         count, used = db.execute(
             "SELECT COUNT(*),COALESCE(SUM(length(photo)+length(thumb)),0) FROM study_photos"
         ).fetchone()
@@ -140,7 +140,7 @@ def dispatch(store, method, params):
             raise ValueError(STALE)
         return _url(row[0])
     if day > today:
-        raise ValueError("오늘과 지난 날짜에만 기록할 수 있습니다.")
+        raise ValueError("오늘과 지난 날짜만 기록 가능")
     with db:
         _edit(db, method, day, params)
         return _list(db, day, day).get(day, [])

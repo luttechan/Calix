@@ -167,7 +167,7 @@ export class Translation {
       !this.source.value &&
       this.ctx.view.tiles.get(this.ctx.view.current)?.node.dataset.text === "no"
     )
-      this.status.textContent = "이 쪽은 이미지로 되어 있어 선택할 본문이 없습니다.";
+      this.status.textContent = "선택할 본문이 없습니다. 먼저 문자를 인식하세요.";
   }
   fill(item) {
     this.invalidate();
@@ -202,7 +202,7 @@ export class Translation {
       this.stop.hidden = true;
       this.send.disabled = false;
     }
-    if (user) this.status.textContent = "번역을 취소했습니다.";
+    if (user) this.status.textContent = "번역 취소";
   }
   async run() {
     const { dialog, hint, info } = this.ctx;

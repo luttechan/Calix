@@ -129,7 +129,7 @@ function PlaceCard({ site, data, pending, submit, place }: Pick<Props, "data" | 
             onClick={() => void submit("star_site", {id: site.id, rev: data.rev})}>{t("여기서 수집")}</button>}
     </div>
     {selected && now && now.id !== site.id &&
-      <small className="star-note">{t("이번 학습은 {0}에서 수집 중입니다. 다음 학습부터 바뀝니다.", [place(now)])}</small>}
+      <small className="star-note">{t("이번 학습의 수집 지역은 {0}입니다. 지역 변경은 다음 학습부터 적용됩니다.", [place(now)])}</small>}
     <ul className="star-sources">
       {site.materials.map(part => <li key={part.id} data-special={part.special || undefined}>
         <MaterialArt part={part}/>
@@ -170,9 +170,9 @@ function Materials({ initialSite, ...props }: Props & { initialSite?: string }) 
       <h4>{t("지난 학습")}<span>{place(last.site)} / {t("{0}회", [last.rolls])}</span></h4>
       {last.items.length ? last.items.map(({part,amount}) =>
         <span key={part.id}><MaterialArt part={part}/>{t(part.name)} <b>+{number(amount)}</b></span>)
-        : <small>{t("이번에는 획득한 재료가 없습니다.")}</small>}
+        : <small>{t("획득 재료 없음")}</small>}
     </section>}
-    <small className="star-note">{t("학습 종료 시 집중 {0}분마다 재료별로 한 번씩 추첨합니다.", [data.minutes])}</small>
+    <small className="star-note">{t("집중 {0}분당 재료별 1회 추첨, 학습 종료 시 지급", [data.minutes])}</small>
   </div>;
 }
 
@@ -251,7 +251,7 @@ export function StarWorkshop(props: Props) {
             {choices.map(({site, ready}) =>
               <option key={site.id} value={site.id}>{ready ? "✓ " : ""}{place(site)}</option>)}
           </select></label>
-          <small className="star-note">{t("이 지역의 재료만 사용합니다. 성공률은 같습니다.")}</small>
+          <small className="star-note">{t("해당 지역 재료만 사용. 성공률 동일")}</small>
         </>}
       </div>}
       {!max && (source && valid && basic ? <>
@@ -299,12 +299,12 @@ export function StarWorkshop(props: Props) {
             <Sparkles size={16}/>{alternate ? t("대체 재료로 {0}성 강화", [target]) : t("{0}성으로 강화", [target])}</button>
             : <button type="button" disabled={pending} onClick={() => inspect(source.id)}>
               <Compass size={16}/>{t("수집 지역 보기")}</button>}
-          {!available && <small>{t("재료는 학습을 마칠 때 집중 {0}분당 한 번씩 추첨합니다.", [data.minutes])}</small>}
+          {!available && <small>{t("집중 {0}분당 1회 추첨, 학습 종료 시 지급", [data.minutes])}</small>}
         </div>
       </> : <div className="star-locked">
         <LockKeyhole size={17}/><div><b>{plan && !source ? t("미발견 지역") : t("재료 정보를 불러오지 못했습니다.")}</b>
           {requirement && <span>{requirement}</span>}
-          {!alternate && choices.length > 0 && <span>{t("이전 지역의 재료로도 강화할 수 있습니다.")}</span>}</div>
+          {!alternate && choices.length > 0 && <span>{t("이전 지역 재료로 대체 가능")}</span>}</div>
       </div>)}
     </div>;
   }
@@ -322,7 +322,7 @@ export function StarWorkshop(props: Props) {
       <>
         {item ? bench(item) :
           <div className="star-empty">
-            <Gift size={30}/><p>{t("달빛 상자에서 첫 아이템을 만나 보세요.")}</p>
+            <Gift size={30}/><p>{t("강화할 아이템 없음")}</p>
             <button type="button" onClick={openBox} disabled={pending}>{t("달빛 상자")} <ChevronRight size={15}/></button>
           </div>}
         {currentSite && <button className="star-current" type="button" onClick={() => inspect(currentSite.id)}>

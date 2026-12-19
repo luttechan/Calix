@@ -23,7 +23,7 @@ const MAX_CHUNK: u64 = 2 * 1024 * 1024;
 const BAD_PATH: &str = "이 PC에 저장된 PDF, EPUB, TXT, DOCX 파일을 선택하세요.";
 const NO_ACCESS: &str = "파일 위치와 읽기 권한을 확인하세요.";
 const BAD_TYPE: &str = "확장자와 문서 형식을 확인하세요.";
-const INTERNAL: &str = "문서를 다시 열어 주세요.";
+const INTERNAL: &str = "문서를 다시 여세요.";
 
 type Outcome<T> = Result<T, &'static str>;
 
@@ -46,7 +46,7 @@ fn arguments(args: &[OsString]) -> Outcome<Option<Request>> {
                 .ok_or("쪽 번호를 확인하세요.")?;
             (file, Some(n))
         }
-        _ => return Err("파일을 하나씩 열어 주세요."),
+        _ => return Err("한 번에 한 파일만 여세요."),
     };
     Ok(Some(Request {
         path: path.into(),
@@ -144,10 +144,10 @@ fn open_local(path: &Path) -> Outcome<File> {
         return Err(BAD_TYPE);
     }
     if meta.len() > MAX_FILE {
-        return Err("PDF 하나당 512 MB까지 열 수 있습니다.");
+        return Err("PDF 파일당 최대 512MB입니다.");
     }
     if format != "pdf" && meta.len() > 64 * 1024 * 1024 {
-        return Err("EPUB, TXT, DOCX는 64 MB까지 열 수 있습니다.");
+        return Err("EPUB, TXT, DOCX 파일당 최대 64MB입니다.");
     }
     let mut head = [0u8; 1024];
     let n = file.read(&mut head).map_err(|_| NO_ACCESS)?;
@@ -386,7 +386,7 @@ fn main() {
                                     path: path.clone(),
                                     page: None,
                                 })),
-                                _ => Err("파일을 하나씩 열어 주세요."),
+                                _ => Err("한 번에 한 파일만 여세요."),
                             });
                         }
                         let _ = window.emit("reader-drop", ());

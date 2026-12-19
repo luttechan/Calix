@@ -49,7 +49,7 @@ self.onmessage = ({ data: { kind, bytes } }) => {
       error:
         e.message === tooBig
           ? tooBig
-          : "본문을 꺼내지 못했습니다. 문서 형식이나 암호 설정을 확인하세요.",
+          : "본문 추출 실패. 문서 형식과 암호 설정을 확인하세요.",
     });
   } finally {
     self.close();

@@ -232,7 +232,7 @@ async function buildPDF(items, options, signal, report) {
     const notes = options.marks === "none" ? [] : marksFor(item);
     if (notes.some((m) => !m.rects?.length))
       throw Error(
-        "이전 버전에서 표시한 구절이 있습니다. 그 쪽을 한 번 열어 위치를 확인한 뒤 다시 시도하세요.",
+        "이전 버전의 주석이 있습니다. 해당 쪽을 열어 위치를 확인한 뒤 다시 시도하세요.",
       );
     let p;
     if (options.compress) {
@@ -366,7 +366,7 @@ export async function originalImages(item) {
                 return bytes;
               }
             } catch {}
-            throw Error("이 색상 형식은 원본 추출을 지원하지 않습니다. 영역 캡처를 사용하세요.");
+            throw Error("원본 추출을 지원하지 않는 색상 형식입니다. 영역 캡처를 이용하세요.");
           },
         });
       }

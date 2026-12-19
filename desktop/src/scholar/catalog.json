@@ -1,0 +1,58 @@
+[
+  {
+    "id": "linguistics",
+    "title": "언어학",
+    "name": "Linguistics",
+    "color": "#6454cc",
+    "summary": "말뭉치 탐색, 형태소 주석, 통사 수형도, 말소리 분석",
+    "advanced": "연어와 핵심어, 의존 관계 검색, TextGrid 일괄 측정, 주석 일치도"
+  },
+  {
+    "id": "physics",
+    "title": "물리학",
+    "name": "Physics",
+    "color": "#007b8b",
+    "summary": "운동과 진동, 파동 광학, 열역학",
+    "advanced": "강제 진동, 양자 우물, 불확도 전파"
+  },
+  {
+    "id": "mathematics",
+    "title": "수학",
+    "name": "Mathematics",
+    "color": "#3066be",
+    "summary": "미적분, 선형대수, 급수, 미분방정식",
+    "advanced": "특잇값 분해, 적응 RK45, 비선형 최적화"
+  },
+  {
+    "id": "engineering",
+    "title": "공학",
+    "name": "Engineering",
+    "color": "#b65127",
+    "summary": "교류 회로, 보 해석, 관로 유동, 신호 분석",
+    "advanced": "주파수 응답, MIMO 상태공간, Welch 스펙트럼"
+  },
+  {
+    "id": "calculator",
+    "title": "공학계산기",
+    "name": "Calculator",
+    "color": "#4659af",
+    "summary": "수식 계산, 단위 환산, 진법과 물리 상수",
+    "advanced": "복소수, SI 차원 검사, 버킹엄 Π 정리"
+  },
+  {
+    "id": "graph",
+    "title": "함수 그래프",
+    "name": "Graph",
+    "color": "#167b56",
+    "summary": "다중 함수, 극좌표, 매개변수, 음함수",
+    "advanced": "3차원 곡면, 비선형 최소제곱, 신뢰구간"
+  },
+  {
+    "id": "statistics",
+    "title": "통계 분석",
+    "name": "Statistics",
+    "color": "#9b467e",
+    "summary": "기술통계, 회귀, 혼합효과, 교차검증",
+    "advanced": "분산 분석, GLM, 혼합모형, 주성분 분석"
+  }
+]

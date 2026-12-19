@@ -1,0 +1,38 @@
+.function-entry {
+  display: grid;
+  grid-template-columns: 29px 18px minmax(0, 1fr) 29px;
+  align-items: center;
+  gap: 3px;
+  margin-inline: -5px;
+}
+.function-entry > span {
+  font:
+    italic 19px Georgia,
+    serif;
+}
+.function-entry sub {
+  font-size: 12px;
+}
+.function-entry .btn.icon {
+  width: 28px;
+}
+.function-entry .mono:not([type]) {
+  padding: 6px 8px;
+}
+.parameter {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) 66px;
+  align-items: center;
+  gap: 11px;
+}
+.parameter b {
+  font:
+    italic 18px Georgia,
+    serif;
+  text-align: center;
+}
+.parameter input.mono:not([type]) {
+  padding: 4px;
+  text-align: center;
+  min-height: 30px;
+}

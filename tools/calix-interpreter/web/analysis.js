@@ -140,11 +140,11 @@ export function analysis(ctx) {
               : "핵심 구절 찾기"
             : "문제 만들기";
       note.textContent = ai
-        ? "지정한 본문만 이 PC의 Ollama에 보냅니다."
+        ? "지정한 본문만 이 PC의 Ollama로 전송"
         : job === "syntax"
-          ? "영어, 한국어, 일본어의 어순과 형태를 바탕으로 구조를 추정합니다."
+          ? "영어, 한국어, 일본어 구문 분석"
           : job === "quiz"
-            ? "원문에서 주요 단어를 가린 빈칸 문제를 만듭니다."
+            ? "주요 단어로 빈칸 문제 출제"
             : "본문에서 핵심 문장을 추립니다.";
     };
     const clear = () => {
@@ -242,7 +242,7 @@ export function analysis(ctx) {
           if (!tree) {
             const { tokens } = tokensFor(excerpt.text);
             if (!tokens.length || tokens.length > 128)
-              throw Error("문장을 128개 낱말 이내로 선택하세요.");
+              throw Error("한 문장당 128단어 이내로 선택하세요.");
             if (ai) status.textContent = "문장 구조를 분석하는 중";
             const response = ai ? await generate(task, "syntax", tokens) : null;
             tree = syntax(excerpt.text, response);
@@ -278,7 +278,7 @@ export function analysis(ctx) {
     }
     async function run(quick = false) {
       if (!info.id || !view.shelf.initialized) {
-        hint("문서 확인 중입니다.");
+        hint("문서 확인 중");
         return;
       }
       stop();
@@ -288,7 +288,7 @@ export function analysis(ctx) {
         scopeKey = scope.value,
         selected = selection;
       if (scopeKey === "selection" && !selected) {
-        status.textContent = "먼저 구절을 선택하세요.";
+        status.textContent = "구절을 선택하세요.";
         return;
       }
       if (ai && !model.value.trim()) {
@@ -329,7 +329,7 @@ export function analysis(ctx) {
             chunks.push(e);
           }
           if (size > 6000000 || chunks.length > 95000)
-            throw Error("한 번에 분석할 수 있는 분량을 넘었습니다. 범위를 나누세요.");
+            throw Error("분석 분량 초과. 범위를 나누세요.");
           if (i % 10 === 0) await yieldUI();
         }
         if (running !== task) throw cancelled();
@@ -337,7 +337,7 @@ export function analysis(ctx) {
           throw Error(
             view.flow
               ? "이 범위에 본문이 없습니다."
-              : "본문이 없습니다. 스캔한 쪽은 먼저 문자를 인식하세요.",
+              : "추출할 본문이 없습니다. 스캔본은 문자 인식 후 분석하세요.",
           );
         if (job === "syntax") {
           running = null;

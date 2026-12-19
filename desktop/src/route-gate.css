@@ -64,7 +64,10 @@
   box-shadow: inset 0 0 0 3px #ffffff36,0 0 20px color-mix(in srgb,var(--route-border) 30%,transparent);
 }
 .gate .route-plate button.route-launch:enabled:hover { filter: brightness(1.14); }
-.gate[data-ready] .route-launch { min-width: 155px; }
+.gate .route-plate button.route-launch { width: min(236px,100%); padding-inline: 14px; }
+.gate .route-manifest summary > span:first-child small { color: inherit; opacity:.75; margin-left:9px; font-weight:500; }
+.gate .route-manifest summary strong { font-variant-numeric: tabular-nums; }
+.gate .route-manifest summary strong small { margin-inline-start: 9px; }
 .gate.homebound .route-plate { min-height: clamp(340px,29cqi,460px); }
 .gate.homebound .gate-art { background-position: center 54%; }
 .gate.homebound .gate-art::after { background: linear-gradient(0deg,#090710 0%,transparent 48%),linear-gradient(90deg,#090710b3,transparent 65%); }

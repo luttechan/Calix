@@ -3,7 +3,7 @@ use super::*;
 use serde::Deserialize;
 use std::io::Write;
 
-const STORAGE: &str = "최근 문서를 저장할 수 없습니다.";
+const STORAGE: &str = "최근 문서 목록 저장 실패";
 const MISSING: &str = "파일을 찾을 수 없습니다. 새 위치를 지정하세요.";
 #[derive(Serialize, Deserialize, Clone)]
 struct Record {

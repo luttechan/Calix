@@ -1,0 +1,35 @@
+File type = "ooTextFile"
+Object class = "TextGrid"
+
+xmin = 0
+xmax = 1
+tiers? <exists>
+size = 2
+item []:
+    item [1]:
+        class = "IntervalTier"
+        name = "발화"
+        xmin = 0
+        xmax = 1
+        intervals: size = 3
+        intervals [1]:
+            xmin = 0
+            xmax = 0.2
+            text = ""
+        intervals [2]:
+            xmin = 0.2
+            xmax = 0.75
+            text = "연구 ""자료"" ɲ"
+        intervals [3]:
+            xmin = 0.75
+            xmax = 1
+            text = ""
+    item [2]:
+        class = "TextTier"
+        name = "시점"
+        xmin = 0
+        xmax = 1
+        points: size = 1
+        points [1]:
+            number = 0.43
+            mark = "소리"

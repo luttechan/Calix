@@ -44,7 +44,7 @@ export function useStudyAlbum(context: string, month: string) {
     const expected = (photos[day] ?? []).map((p) => p.id);
     try {
       if (Array.isArray(value) && value.length + expected.length > 4)
-        throw Error(t("사진은 하루에 4장까지 첨부할 수 있습니다."));
+        throw Error(t("사진은 하루 최대 4장입니다."));
       const change = Array.isArray(value) ? { photos: await preparePhotos(value) } : { id: value };
       const next = await rpc<DayPhoto[]>("album." + command, { context, day, expected, ...change });
       if (current === seq.current) setData({ key, photos: { ...photos, [day]: next } });

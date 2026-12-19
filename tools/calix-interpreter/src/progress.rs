@@ -7,8 +7,8 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 const STORE: &str = "reading-v1.json";
-const INVALID: &str = "다른 기기에서 읽던 위치를 확인할 수 없습니다.";
-const WRITE: &str = "기기 연동용 위치를 저장하지 못했습니다. 이 PC의 독서 기록은 따로 보관합니다.";
+const INVALID: &str = "다른 기기의 읽기 위치 조회 실패";
+const WRITE: &str = "기기 연동용 위치 저장 실패. 이 PC의 독서 기록은 보존합니다.";
 const LIMIT: usize = 2048;
 
 #[derive(Debug, Clone, Eq, PartialEq, Serialize, Deserialize)]
@@ -98,7 +98,7 @@ fn read(dir: &Path) -> Outcome<Book> {
 }
 fn persist(dir: &Path, items: &Book) -> Outcome<()> {
     if items.len() > LIMIT {
-        return Err("기기 연동 한도는 PDF 2,048개입니다.");
+        return Err("PDF는 최대 2,048개까지 연동됩니다.");
     }
     let bytes = serde_json::to_vec(items).map_err(|_| WRITE)?;
     recent::atomic(dir, STORE, &bytes).map_err(|_| WRITE)
@@ -120,7 +120,7 @@ fn advance(rows: &[Point], change: Change, now: u64) -> Outcome<Vec<Point>> {
     }
     if change.forget {
         if base != rows {
-            return Err("다른 기기의 위치가 도착했습니다. 확인 후 다시 지워 주세요.");
+            return Err("다른 기기의 읽기 위치가 갱신됐습니다. 확인 후 다시 삭제하세요.");
         }
         return Ok(vec![]);
     }
@@ -131,7 +131,7 @@ fn advance(rows: &[Point], change: Change, now: u64) -> Outcome<Vec<Point>> {
                 .iter()
                 .any(|p| p.page_index == change.page_index && p.offset == change.offset))
     {
-        return Err("읽던 위치가 바뀌었습니다. 두 위치를 다시 확인하세요.");
+        return Err("읽기 위치가 바뀌었습니다. 두 위치를 다시 확인하세요.");
     }
     if !change.resolve && base.len() > 1 {
         return Ok(rows.to_vec());

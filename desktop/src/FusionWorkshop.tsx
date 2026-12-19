@@ -56,8 +56,8 @@ export function FusionWorkshop({data,items,pending,onFuse,onView,onBox,onSeries,
   const prize=result?.item?byId.get(result.item):undefined;
   const odds=[rule.success,rule.stay,rule.downgrade,rule.breakage];
   const costs=rule.success===100?t("도안 3장 소모"):t(tier===0
-    ?"등급을 유지하면 첫 도안만 소모합니다. 파괴되면 3장 모두 사라집니다."
-    :"등급을 유지하면 첫 도안만 소모합니다. 강등되면 3장이 하위 등급 도안 1장으로 바뀝니다. 파괴되면 3장 모두 사라집니다.");
+    ?"등급 유지 시 첫 도안만 소모합니다. 파괴 시 3장 모두 소모합니다."
+    :"등급 유지 시 첫 도안만 소모합니다. 강등 시 3장을 하위 등급 도안 1장으로 교환하고, 파괴 시 3장 모두 소모합니다.");
   const canFill=visible.some(i=>data.stock[i.id]>consumed(keys,i.id));
   const busy=working||pending;
   function reset(){
@@ -134,9 +134,9 @@ export function FusionWorkshop({data,items,pending,onFuse,onView,onBox,onSeries,
       {ready&&<button type="button" onClick={()=>{setResult(undefined);centerStage()}}>{t("같은 조합")}</button>}
       <button type="button" className="primary" onClick={()=>reset()}>{t("계속")}</button>
     </div>:confirm!==undefined?<div className="fusion-review">
-      <strong>{t(complete?"세트 완성":copy?"세트를 완성한 경우 상위 등급 도안만 나옵니다.":"도안 3장을 합성할까요?")}</strong>
+      <strong>{t(complete?"세트 완성":copy?"세트 완성 후 상위 등급 도안만 획득":"도안 3장을 합성할까요?")}</strong>
       <p>{costs}</p>
-      <small><LockKeyhole size={13}/>{t("소장품과 방 배치는 유지됩니다.")}</small>
+      <small><LockKeyhole size={13}/>{t("소장품과 가구 배치 유지")}</small>
       {confirm!==data.revision&&!working&&<p role="alert">{t("도안 수량이 바뀌었습니다. 다시 선택하세요.")}</p>}
       <div className="fusion-actions">
         <button type="button" onClick={()=>setConfirm(undefined)} disabled={busy}>{t("취소")}</button>
@@ -175,12 +175,12 @@ export function FusionWorkshop({data,items,pending,onFuse,onView,onBox,onSeries,
     </div></>}
     <details className="fusion-help" open={totals[tier]<3&&!result||undefined}>
       <summary>{t("도안과 합성 규칙")}</summary>
-      <p>{t("달빛 상자에서 도안도 나옵니다. 기존 소장품은 달열매 등급까지 도안을 한 장씩 받습니다.")}</p>
-      <p>{t("첫 도안과 배치 위치가 같은 미보유 가구를 먼저 제작합니다. 해당 가구가 없으면 같은 세트에서 무작위로 선택합니다.")}</p>
+      <p>{t("달빛 상자에서 도안 획득. 기존 소장품은 달열매 등급까지 도안 1장씩 지급")}</p>
+      <p>{t("첫 도안과 배치 위치가 같은 미보유 가구를 우선 제작합니다. 대상이 없으면 같은 세트에서 무작위로 제작합니다.")}</p>
       <p>{t("승급 시 3장 소모, 유지 시 첫 도안만 소모")}</p>
       <p>{t("강등 시 하위 도안 1장 획득, 파괴 시 3장 소멸")}</p>
-      <p>{t("소장품과 방 배치는 유지됩니다.")} {t("확정 승급까지의 합성 횟수는 재료 등급별로 집계합니다.")}</p>
-      <p>{t("세트를 완성한 경우 상위 등급 도안만 나옵니다.")} {t("별사탕 세트를 완성하면 해당 세트의 합성은 종료됩니다.")}</p>
+      <p>{t("소장품과 가구 배치 유지")} {t("확정 승급까지 재료 등급별로 횟수 집계")}</p>
+      <p>{t("세트 완성 후 상위 등급 도안만 획득")} {t("별사탕 세트 완성 시 해당 세트 합성 종료")}</p>
     </details>
   </section>
 }

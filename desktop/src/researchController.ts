@@ -43,6 +43,8 @@ export function useWorkspace({ context, today, study, planner, visit }: DeskProp
   const [scanning, setScanning] = useState("");
   const [progress, setProgress] = useState(0);
   const [skipCount, setSkipCount] = useState(0);
+  const onSelection = useRef<((id:string)=>void) | undefined>(undefined);
+  const [individual,setIndividual] = useState(false);
   const [scanError, setScanError] = useState("");
   const updating = useRef(false),
     launching = useRef(false),
@@ -94,7 +96,7 @@ export function useWorkspace({ context, today, study, planner, visit }: DeskProp
       timer: number | undefined;
     async function poll() {
       try {
-        const res = await call<{ done: boolean; count: number; skipped: number }>("poll", { job: scanning });
+        const res = await call<{ done: boolean; document?:string; single?:boolean; count: number; skipped: number }>("poll", { job: scanning });
         if (!current || cancelled.current === scanning) return;
         setProgress(res.count);
         setSkipCount(res.skipped);
@@ -104,7 +106,14 @@ export function useWorkspace({ context, today, study, planner, visit }: DeskProp
         }
         setScanning("");
         await reload();
-        if (mounted.current)
+        if (!mounted.current) return;
+        if (res.document) {
+          const receive=onSelection.current;
+          onSelection.current=undefined;
+          if(receive) receive(res.document);
+          else go("library-papers",res.document);
+          notify(t("논문 파일 등록 완료"));
+        } else
           notify(t("폴더 확인 완료. 파일 {0}개, 제외 {1}개", [res.count - res.skipped, res.skipped]));
       } catch (e) {
         if (!current || cancelled.current === scanning) return;
@@ -118,28 +127,39 @@ export function useWorkspace({ context, today, study, planner, visit }: DeskProp
       current = false;
       window.clearTimeout(timer);
     };
-  }, [call, scanning, notify, reload]);
+  }, [call, scanning, notify, reload, go]);
 
-  async function scan(id?: string) {
+  async function scan(id?: string, single=false, receive?:(id:string)=>void) {
     if (launching.current || scanning) return;
     launching.current = true;
+    onSelection.current=receive;
+    setIndividual(single);
     setScanError("");
     try {
       let params: Record<string, unknown>;
       if (id) params = id === "all" ? { all: true } : { id };
       else {
-        if (!isTauri()) throw new Error(t("Windows용 Calix에서 폴더를 연결하세요."));
-        const ticket = await invoke<string | null>("research_folder", { context });
+        if (!isTauri()) throw new Error(t(single?"파일 추가는 Windows용 Calix에서 지원합니다.":"폴더 연결은 Windows용 Calix에서 지원합니다."));
+        const ticket = await invoke<string | null>("research_folder", { context, single });
         if (!ticket || !mounted.current) return;
-        params = { ticket };
+        params = { ticket, single };
       }
-      const { job } = await call<{ job: string }>("scan", params);
+      const {job,existing}=await call<{job:string;existing?:string}>("scan",params);
+      if(existing) {
+        onSelection.current=undefined;
+        await reload();
+        if(mounted.current) {
+          if(receive) receive(existing);
+          else go("library-papers",existing);
+        }
+        return;
+      }
       setProgress(0);
       setSkipCount(0);
       setScanning(job);
     } catch (e) {
       setScanError(message(e));
-      setFolders(true);
+      if (!single) setFolders(true);
       await reload();
     } finally {
       launching.current = false;
@@ -205,7 +225,7 @@ export function useWorkspace({ context, today, study, planner, visit }: DeskProp
     try {
       await change("delete", { id: remove.id, rev: remove.rev });
       confirmDelete(null);
-      notify(t("삭제했습니다."));
+      notify(t("삭제 완료"));
     } catch (e) {
       confirmDelete(null);
       notify(message(e), true);
@@ -238,7 +258,7 @@ export function useWorkspace({ context, today, study, planner, visit }: DeskProp
   }
   async function exportText(format: Output | "ics", body: string) {
     try {
-      if (await output(format, body)) notify(t("파일을 저장했습니다."));
+      if (await output(format, body)) notify(t("파일 저장 완료"));
     } catch (e) {
       notify(message(e), true);
     }
@@ -246,9 +266,9 @@ export function useWorkspace({ context, today, study, planner, visit }: DeskProp
   async function copy(value: string) {
     try {
       await navigator.clipboard.writeText(value);
-      notify(t("클립보드에 복사했습니다."));
+      notify(t("클립보드 복사 완료"));
     } catch {
-      notify(t("복사하지 못했습니다."), true);
+      notify(t("클립보드 복사 실패"), true);
     }
   }
   return {
@@ -287,6 +307,7 @@ export function useWorkspace({ context, today, study, planner, visit }: DeskProp
     scan,
     cancelScan,
     scanError,
+    individual,
     scanning,
     progress,
     skipCount,

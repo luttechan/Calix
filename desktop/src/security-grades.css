@@ -1,8 +1,9 @@
-.grades-page { width: min(100%, 1100px); margin-inline: auto; }
+.page-heading:has(~ .grades-page),
+.grades-page { width: min(100%, 1100px); }
 .grades-page { container-type: inline-size; min-width: 0; }
 .grade-password-required { width: min(100%, 1100px); margin-inline: auto; }
 .grades-toolbar { display: flex; align-items: end; gap: 14px; flex-wrap: wrap; margin: 0 0 24px; }
-.grades-toolbar label { min-width: 140px; margin: 0; }
+.grades-toolbar label { min-width: min(100%, 140px); max-width: 100%; margin: 0; }
 .grades-toolbar select, .grade-toolbar-actions > button { min-height: 42px; }
 .grade-toolbar-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-inline-start: auto; }
 .grade-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }

@@ -73,7 +73,7 @@ function PdfSearch({
         if (alive) timer = window.setTimeout(poll, 150);
       } catch (e) {
         if (!alive) return;
-        if (e instanceof Error && e.message === "미리보기를 준비하고 있습니다." && tries < 90)
+        if (e instanceof Error && e.message === "미리보기 준비 중" && tries < 90)
           timer = window.setTimeout(() => void search(tries + 1), 210);
         else fail(message(e));
       }
@@ -123,7 +123,7 @@ function PdfSearch({
         <div className="lab-pdf-matches">
           <small role="status">
             {hits.truncated
-              ? t("일부 검색 결과만 표시됩니다.")
+              ? t("검색 결과 일부만 표시 중")
               : hits.matches.length
                 ? t("검색어가 포함된 페이지 {0}개", [hits.matches.length])
                 : t("검색 결과 없음")}
@@ -225,7 +225,7 @@ export function Reader({ paper, onClose }: { paper: Paper; onClose: () => void }
         timer = window.setTimeout(get, 120);
       } catch (e) {
         if (!current) return;
-        if (e instanceof Error && e.message === "미리보기를 준비하고 있습니다." && wait < 60)
+        if (e instanceof Error && e.message === "미리보기 준비 중" && wait < 60)
           timer = window.setTimeout(() => void paint(wait + 1), 195);
         else setError(message(e));
       }
@@ -246,7 +246,7 @@ export function Reader({ paper, onClose }: { paper: Paper; onClose: () => void }
         target: total,
         status: paper.status === "done" ? "done" : "doing",
       });
-      saved(t("{0}쪽에 책갈피를 꽂았습니다.", [number]));
+      saved(t("{0}쪽 책갈피 추가", [number]));
     } catch (e) {
       setSavingError(message(e));
     }
@@ -269,7 +269,7 @@ export function Reader({ paper, onClose }: { paper: Paper; onClose: () => void }
       write("");
       cite("");
       setMark(latest.current);
-      saved(t("문헌 노트에 저장했습니다."));
+      saved(t("문헌 노트 저장 완료"));
     } catch (e) {
       setSavingError(message(e));
     }
@@ -361,7 +361,7 @@ export function Reader({ paper, onClose }: { paper: Paper; onClose: () => void }
                   }}
                 >
                   <Match
-                    text={result.text || t("추출할 수 있는 텍스트가 없습니다.")}
+                    text={result.text || t("추출 가능한 텍스트 없음")}
                     term={search ? highlight : ""}
                   />
                 </article>
@@ -445,7 +445,7 @@ export function Reader({ paper, onClose }: { paper: Paper; onClose: () => void }
                 {dirty && mark !== page ? (
                   <small>{t("작성 중인 노트를 먼저 저장하세요.")}</small>
                 ) : quote.length + snippet.length + (quote ? 1 : 0) > 2500 ? (
-                  <small>{t("인용 구절은 2,500자까지 저장할 수 있습니다.")}</small>
+                  <small>{t("인용 구절은 최대 2,500자입니다.")}</small>
                 ) : null}
               </div>
             )}

@@ -86,7 +86,7 @@ class CampusClient:
         if self.cancel_event.is_set():
             raise SyncCancelled("동기화를 취소했습니다.")
         if time.monotonic() > self.deadline:
-            raise SyncTimeout("학교 응답 대기 시간이 초과됐습니다.")
+            raise SyncTimeout("학교 서버 응답 시간 초과")
 
     def _request_get(self, url, **kwargs):
         for attempt in range(3):
@@ -166,12 +166,12 @@ class CampusClient:
                 f"{api} 인증 실패 (HTTP {resp.status_code})\n"
                 f"요청 경로: {endpoint}\n"
                 "로그인 세션이 만료되었거나 접근 권한이 없습니다. "
-                "학교 로그인 화면에서 인증 상태를 확인해 주세요."
+                "학교 로그인 화면에서 인증 상태를 확인하세요."
             )
         if resp.status_code in (301, 302, 303, 307, 308):
             raise AuthenticationRequired(
                 f"인증 리다이렉트 감지 (HTTP {resp.status_code}): {endpoint}\n"
-                "Canvas 로그인 상태를 확인해 주세요."
+                "Canvas 로그인 상태를 확인하세요."
             )
         resp.raise_for_status()
         if "json" not in resp.headers.get("content-type", "").lower():

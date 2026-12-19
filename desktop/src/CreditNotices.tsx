@@ -27,7 +27,13 @@ import gowun from "../../asset/style/growth/GowunBatang-OFL.txt?raw";
 import instrument from "../../asset/style/stories/OFL-InstrumentSerif.txt?raw";
 import wantedSans from "../../asset/style/stories/OFL-WantedSans.txt?raw";
 
+import charis from "../public/scholar/Charis-OFL.txt?raw";
+import katexLicense from "../node_modules/katex/LICENSE?raw";
+import complexLicense from "../node_modules/complex.js/LICENSE?raw";
+import matrixLicense from "../node_modules/ml-matrix/LICENSE?raw";
+import papaLicense from "../node_modules/papaparse/LICENSE?raw";
 const fonts = [
+  ["Charis", "SIL International (SIL OFL 1.1)", charis],
   ["Instrument Serif", "The Instrument Serif Project Authors (SIL OFL 1.1)", instrument],
   ["Wanted Sans", "The Wanted Sans Project Authors (SIL OFL 1.1)", wantedSans],
   ["Jua", "The Jua Project Authors (SIL OFL 1.1)", jua],
@@ -41,6 +47,10 @@ const fonts = [
   ["Galmuri11", "Lee Minseo (SIL OFL 1.1)", galmuri],
 ];
 const components = [
+  ["KaTeX", "Khan Academy / MIT", katexLicense],
+  ["Complex.js", "Robert Eisele / MIT", complexLicense],
+  ["ml-matrix", "mljs / MIT", matrixLicense],
+  ["Papa Parse", "Matthew Holt / MIT", papaLicense],
   ["Lucide", "Lucide Icons and Contributors / ISC / MIT", lucide],
   ["React", "Meta Platforms, Inc. and affiliates / MIT", react],
   ["Tiptap", "Tiptap GmbH / MIT", tiptap],

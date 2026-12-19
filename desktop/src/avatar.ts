@@ -1,4 +1,4 @@
-const invalid = "사진은 PNG, JPG, WebP 형식만 지원합니다.";
+const invalid = "지원 형식은 PNG, JPG, WebP입니다.";
 
 export function imageType(header: Uint8Array): string {
   if (
@@ -20,7 +20,7 @@ export function imageType(header: Uint8Array): string {
 
 export async function readAvatar(file: File): Promise<string> {
   if (!file.size || file.size > 5 * 1024 * 1024)
-    throw Error("프로필 사진은 5MB 이하여야 합니다.");
+    throw Error("프로필 사진은 최대 5MB입니다.");
   const type = imageType(new Uint8Array(await file.slice(0, 12).arrayBuffer()));
   const url = URL.createObjectURL(file.slice(0, file.size, type));
   const image = new Image();

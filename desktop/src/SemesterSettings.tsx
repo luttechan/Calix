@@ -52,7 +52,7 @@ function FinishSemester({ destination, onClose, onBack }: {
     }
   }
 
-  return <Modal title={t(changing ? "학업 과정을 전환할까요?" : "이번 학기를 이대로 마무리할까요?")} className="semester-finish"
+  return <Modal title={t(changing ? "학업 과정을 변경할까요?" : "이번 학기를 마칠까요?")} className="semester-finish"
     beforeClose={() => !saving} onClose={onClose}>
     <div className="semester-transition">
       <div><small>{t("현재 학기")}</small><strong>{semesterName(previous)}</strong></div>
@@ -60,14 +60,14 @@ function FinishSemester({ destination, onClose, onBack }: {
       <div><small>{t("변경할 학기")}</small><strong>{semesterName(name)}</strong></div>
     </div>
     <p className="semester-explain"><Archive size={18} aria-hidden="true" />
-      <span>{t(changing ? "과정별로 과목과 시간표, 학점을 따로 관리합니다." : "현재 학기의 과목과 학습 내역을 이 PC에 저장합니다.")}
-        <small>{t("누적 집중 시간과 과수원 보상은 그대로 유지됩니다.")}</small>
+      <span>{t(changing ? "과목, 시간표, 학점은 과정별로 관리합니다." : "현재 학기의 과목과 학습 기록을 이 PC에 보관합니다.")}
+        <small>{t("누적 집중 시간과 과수원 보상 유지")}</small>
       </span>
     </p>
     <p className="semester-destination">{returning
-      ? t("선택한 학기에 등록해 둔 과목과 시간표를 불러옵니다.")
-      : t("새 학기는 빈 과목 목록과 시간표로 시작합니다.")}</p>
-    <InlineError message={pending ? t("학습 타이머를 종료한 뒤 학기를 변경하세요. 집중한 시간은 그대로 남습니다.") : error} />
+      ? t("선택한 학기의 과목과 시간표를 불러옵니다.")
+      : t("새 학기는 등록된 과목과 시간표 없이 시작합니다.")}</p>
+    <InlineError message={pending ? t("학기 변경 전 학습 타이머를 종료하세요. 누적 집중 시간은 유지됩니다.") : error} />
     <div className="dialog-actions">
       {onBack && <button type="button" className="semester-back" disabled={saving} onClick={onBack}>{t("이전")}</button>}
       <button type="button" disabled={saving} onClick={onClose}>{t("취소")}</button>
@@ -217,7 +217,7 @@ export function SemesterSettings() {
   </>;
 }
 
-function TermEditor({ setup, onClose, onSaved, onDraft, initial, program }: {
+export function TermEditor({ setup, onClose, onSaved, onDraft, initial, program }: {
   program?: Program;
   initial?: Destination;
   onDraft?: (destination: Destination) => void;
@@ -254,7 +254,7 @@ function TermEditor({ setup, onClose, onSaved, onDraft, initial, program }: {
           <span>{t("기존 시간표와 학점을 이 학기에 연결합니다.")}</span>
         </p>}
         <div className="form-grid">
-          <label>{t("학년도")}<NumberField aria-label={t("학년도")} min={1900} max={2200}
+          <label>{t("학년도")}<NumberField aria-label={t("학년도")} onFocus={e=>e.currentTarget.select()} min={1900} max={2200}
             step={1} required value={year} onValueChange={setYear} /></label>
           <label>{t("학기")}<select value={term} onChange={(event) => setTerm(event.target.value)}>
             <option value="1">{t("1학기")}</option><option value="2">{t("2학기")}</option>
@@ -295,7 +295,7 @@ function CourseTransfer({ terms, options, onClose }: { terms: Term[]; options: T
       setSaving(true);
       setError("");
       void mutate("semester.move", { source, target, course_ids: [...selected] }, { inlineError: true })
-        .then(count => { notify(t("과목 {0}개를 옮겼습니다.", [String(count)])); onClose(); })
+        .then(count => { notify(t("과목 {0}개 이동 완료", [String(count)])); onClose(); })
         .catch((e: Error) => setError(e.message)).finally(() => setSaving(false));
     }}>
       <div className="form-grid">

@@ -1,5 +1,7 @@
 import {
   BookMarked,
+  FilePenLine,
+  ChartSpline,
   CalendarDays,
   FolderKanban,
   GraduationCap,
@@ -18,17 +20,20 @@ import { Editor, Schedule } from "./ResearchForms";
 import { Reader } from "./ResearchReader";
 import { Projects, Notebooks, Degree } from "./ResearchBoard";
 import { ResearchCalendar } from "./ResearchCalendar";
+import { ManuscriptDesk } from "./ManuscriptDesk";
 import "./research.css";
+import "./manuscript.css";
 
 const tabs = [
   ["library-papers", "논문 서재", BookMarked],
+  ["manuscripts","집필 논문", FilePenLine],
   ["projects", "연구 과제", FolderKanban],
   ["research-notes", "노트와 미팅", NotebookPen],
   ["graduate", "학위 과정", GraduationCap],
   ["research-calendar", "연구 일정", CalendarDays],
 ] as const;
 
-export default function ResearchPage(props: DeskProps) {
+export default function ResearchPage(props: DeskProps & { openScholar?: () => void }) {
   useLanguage();
   const desk = useWorkspace(props);
   const {
@@ -55,6 +60,12 @@ export default function ResearchPage(props: DeskProps) {
     <WorkspaceContext.Provider value={desk}>
       <section className="lab-shell">
         <PageHeading title={t("연구실")}>
+          {props.openScholar && (
+            <button type="button" className="scholar-open" onClick={props.openScholar} aria-label="Calix Scholar">
+              <ChartSpline size={17} aria-hidden="true" />
+              <span>Calix Scholar</span>
+            </button>
+          )}
           <ProgramControl />
         </PageHeading>
         <nav className="lab-tabs" aria-label={t("연구실")}>
@@ -88,6 +99,8 @@ export default function ResearchPage(props: DeskProps) {
         {ready &&
           (current === "library-papers" ? (
             <Library />
+          ) : current === "manuscripts" ? (
+            <ManuscriptDesk />
           ) : current === "projects" ? (
             <Projects />
           ) : current === "research-notes" ? (
@@ -113,7 +126,7 @@ export default function ResearchPage(props: DeskProps) {
           <p className="muted">
             {t(
               remove.kind === "paper"
-                ? "서지와 메모만 삭제합니다. 연결된 원본 파일은 남습니다."
+                ? "서지와 메모만 삭제합니다. 원본 파일은 보존합니다."
                 : "삭제한 기록은 복구할 수 없습니다.",
             )}
           </p>

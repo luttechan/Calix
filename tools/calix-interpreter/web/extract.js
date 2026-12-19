@@ -138,11 +138,11 @@ export async function extraction(ctx) {
     pages.hidden = name === "area";
     crop.hidden = name !== "area";
     if (name === "text") {
-      help.textContent = "인식한 문자와 교정한 문장을 포함합니다.";
+      help.textContent = "문자 인식 결과와 교정문 포함";
       return;
     }
     if (name === "original") {
-      help.textContent = "PDF에 들어 있는 그림을 꺼냅니다. 여러 개면 ZIP으로 묶습니다.";
+      help.textContent = "PDF 원본 이미지 추출 (여러 장은 ZIP으로 저장)";
       const list = button(
         "이미지 목록 확인",
         async () => {
@@ -180,7 +180,7 @@ export async function extraction(ctx) {
       choice.append(list);
       return;
     }
-    help.textContent = page + "쪽에서 저장할 범위를 드래그하세요. 기본값은 쪽 전체입니다.";
+    help.textContent = page + "드래그로 영역 지정 (기본값은 쪽 전체)";
     task = new AbortController();
     lock(true);
     try {
@@ -210,7 +210,7 @@ export async function extraction(ctx) {
           label: n + "쪽 " + (index + 1) + "번   " + image.width + " × " + image.height,
           image,
         });
-        if (list.length > 1000) throw Error("이미지가 1,000개를 넘습니다. 범위를 나누세요.");
+        if (list.length > 1000) throw Error("이미지 1,000개 초과. 범위를 나누세요.");
       }
     }
     if (!list.length)

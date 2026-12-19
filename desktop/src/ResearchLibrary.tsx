@@ -12,6 +12,7 @@ import {
   Download,
   ExternalLink,
   FileText,
+  FilePlus2,
   FolderClosed,
   FolderOpen,
   FolderPlus,
@@ -32,6 +33,7 @@ import {
   X,
 } from "lucide-react";
 import { Modal } from "./App";
+import { ArxivDialog, ArxivLink } from "./ArxivDialog";
 import { quickFind } from "./quickFind";
 import { InlineError } from "./InlineError";
 import { PagePicker } from "./PagePicker";
@@ -95,13 +97,13 @@ const size = (bytes: number) =>
   bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(bytes / 1024)) + " KB";
 
 function ScanStatus() {
-  const { scanning, cancelScan, progress, skipCount } = useDesk();
+  const { scanning, cancelScan, progress, skipCount, individual } = useDesk();
   if (!scanning) return null;
   return (
     <div className="lab-scan" role="status">
       <RefreshCw className="lab-rotate" size={15} />
       <span>
-        {t("폴더 읽는 중")} {progress.toLocaleString()}
+        {individual ? t("파일 읽는 중") : t("폴더 읽는 중")+" "+progress.toLocaleString()}
       </span>
       {skipCount > 0 && <small>{t("제외 {0}개", [skipCount])}</small>}
       <span className="lab-flex" />
@@ -128,7 +130,7 @@ export function FolderManager() {
         <span className="lab-flex" />
         <small>{stack.folders.length} / 24</small>
       </div>
-      <p className="muted">{t("하위 폴더까지 읽습니다. 논문 파일과 경로는 이 PC에만 남습니다.")}</p>
+      <p className="muted">{t("하위 폴더 포함. 논문 파일과 경로는 이 PC에만 저장합니다.")}</p>
       <small>{filesLabel}</small>
       <ScanStatus />
       <InlineError message={scanError} />
@@ -159,7 +161,7 @@ export function FolderManager() {
           onClose={() => setUnlink(undefined)}
         >
           <strong className="lab-break">{unlink.name}</strong>
-          <p>{t("원본 파일, 편집한 서지와 메모, 열람 기록은 남습니다.")}</p>
+          <p>{t("폴더 연결만 해제합니다. 원본 파일, 수정한 서지와 메모, 열람 기록은 유지됩니다.")}</p>
           <div className="dialog-actions">
             <button onClick={() => setUnlink(undefined)}>{t("취소")}</button>
             <button
@@ -281,12 +283,21 @@ function AttachFile({
   close: () => void;
   linked: (digest: string) => void;
 }) {
-  const { all, busy, attach, stack, notify, setFolders } = useDesk();
+  const { all, busy, attach, stack, notify, setFolders, scan, scanning,scanError,individual } = useDesk();
   const [text, search] = useState("");
   const [digest, select] = useState("");
   const [error, setError] = useState("");
   const [index, turn] = useState(1);
   const query = useDeferredValue(text.trim());
+  const [selectedFile,setSelectedFile]=useState("");
+  useEffect(()=>{
+    if(!selectedFile||query)return;
+    const index=options.findIndex(p=>p.id===selectedFile);
+    if(index>=0) {select(selectedFile);turn(Math.floor(index/8)+1);setError("");}
+    else if(item.id===selectedFile){linked(selectedFile);}
+    else {setError(t("이미 서지가 연결된 파일입니다."));}
+    setSelectedFile("");
+  },[selectedFile,query,all]);
   const options = useMemo(() => {
     const norm = (x: string) =>
       x
@@ -313,7 +324,7 @@ function AttachFile({
     try {
       const key = await attach(item, digest);
       linked(key);
-      notify(t("원문 파일을 연결했습니다."));
+      notify(t("원문 파일 연결 완료"));
     } catch (e) {
       setError(message(e));
     }
@@ -327,6 +338,10 @@ function AttachFile({
     >
       <div className="lab-stack">
         <strong className="lab-break">{item.title}</strong>
+        <button type="button" disabled={busy||!!scanning} onClick={()=>void scan(undefined,true,key=>{search("");setSelectedFile(key);})}>
+          <FilePlus2 size={16}/>{t("PC에서 파일 선택")}
+        </button>
+        {individual&&<><ScanStatus/><InlineError message={scanError}/></>}
         <label className="lab-search">
           <Search size={16} />
           <input
@@ -357,7 +372,7 @@ function AttachFile({
                   <span>
                     <strong>{p.title}</strong>
                     <small>
-                      {stack.folders.find((f) => f.id === loc.root)?.name} / {loc.name} ({size(loc.size)})
+                      {loc.direct || [stack.folders.find((f) => f.id === loc.root)?.name,loc.name].filter(Boolean).join(" / ")} ({size(loc.size)})
                     </small>
                   </span>
                   {p.id === digest && <Check size={16} />}
@@ -366,7 +381,7 @@ function AttachFile({
             })}
           </div>
         ) : (
-          <Empty title={query ? "검색 결과가 없습니다." : "연결할 파일이 없습니다."}>
+          <Empty title={query ? "일치하는 검색 결과 없음" : "연결 가능한 파일 없음"}>
             {!query && (
               <button
                 type="button"
@@ -424,7 +439,10 @@ function Details({
   filter: (patch: Partial<Criteria>) => void;
   insights: () => void;
 }) {
-  const { projects, all, entries, open, interpreter, setPreview, go, jump, copy } = useDesk();
+  const { projects, all, entries, open, interpreter, setPreview, go, jump, copy, detach, scanning } = useDesk();
+  const [unlink,setUnlink]=useState("");
+  const works = entries.filter(e=>e.manuscript&&!e.archived&&
+    (e.manuscript.source===item.id||e.manuscript.groups.some(g=>g.papers.includes(item.id))));
   const related = useMemo(() => relations(item, all).slice(0, 4), [item, all]);
   const notes = entries.filter((r) => r.kind === "note" && !r.archived && r.links.includes(item.id));
   const progress = pageProgress(item);
@@ -441,6 +459,11 @@ function Details({
       </div>
       <h3>{item.title}</h3>
       <p className="lab-source">{source(item)}</p>
+      {item.arxiv && <ArxivLink id={item.arxiv}/>}
+      {works.length>0 && <div className="lab-ms-links">
+        <small>{t("집필 논문")}</small>
+        {works.map(w=><button key={w.id} type="button" onClick={()=>go("manuscripts",w.id)}>{w.title}</button>)}
+      </div>}
       {item.doi && (
         <button className="lab-doi" type="button" title={t("DOI 복사")} onClick={() => void copy(item.doi)}>
           DOI {item.doi}
@@ -481,6 +504,11 @@ function Details({
           {t("원문 파일 연결")}
         </button>
       )}
+      {unlink&&<Modal title={t("파일 연결을 해제할까요?")} onClose={()=>setUnlink("")}>
+        <p>{t("원본 파일과 서지 기록은 삭제하지 않습니다.")}</p>
+        <div className="dialog-actions"><button type="button" onClick={()=>setUnlink("")}>{t("취소")}</button>
+          <button type="button" className="danger" onClick={()=>{void detach(unlink);setUnlink("");}}>{t("연결 해제")}</button></div>
+      </Modal>}
       {item.file && (
         <details className="lab-locations">
           <summary>
@@ -489,9 +517,12 @@ function Details({
           {item.file.locations.map((loc) => (
             <div className="lab-line" key={loc.root + loc.name}>
               <span className="lab-flex lab-break">
-                {loc.name}
+                {loc.direct||loc.name}
                 <small>{size(loc.size)}</small>
               </span>
+              {(loc.direct||loc.directRoot)&&<Small label="파일 연결 해제" disabled={!!scanning} onClick={()=>setUnlink(loc.directRoot||loc.root)}>
+                <Unlink2 size={14}/>
+              </Small>}
               <Small label="폴더 열기" onClick={() => void open(item, true, loc)}>
                 <FolderOpen size={14} />
               </Small>
@@ -590,7 +621,7 @@ function ImportDialog({ value, close }: { value: ReturnType<typeof readRIS>; clo
     if (!chosen.size || busy) return;
     try {
       const saved = await batch(value.rows.filter((_, i) => chosen.has(i)));
-      notify(t("논문 {0}편을 추가했습니다.", [saved.length]));
+      notify(t("논문 {0}편 등록 완료", [saved.length]));
       close();
     } catch (e) {
       setError(message(e));
@@ -600,9 +631,9 @@ function ImportDialog({ value, close }: { value: ReturnType<typeof readRIS>; clo
     <Modal className="lab-dialog" title={t("RIS 가져오기")} beforeClose={() => !busy} onClose={close}>
       <p>{t("선택 {0}편 / 중복 {1}편 / 제목 누락 {2}편", [chosen.size, value.repeated, value.discarded])}</p>
       {value.shortened > 0 && <p>{t("일부 필드가 생략되거나 줄어든 논문 {0}편", [value.shortened])}</p>}
-      {value.rows.length > 120 && <p>{t("한 번에 120편까지 등록할 수 있습니다.")}</p>}
+      {value.rows.length > 120 && <p>{t("한 번에 최대 120편 등록 가능")}</p>}
       {!value.rows.length && !value.repeated && (
-        <InlineError message={t("읽을 수 있는 서지 정보가 없습니다.")} />
+        <InlineError message={t("유효한 서지 정보 없음")} />
       )}
       <div className="lab-import-list">
         {value.rows.slice((page - 1) * 12, page * 12).map((row, pos) => {
@@ -664,6 +695,8 @@ export function Library() {
     batch,
     busy,
   } = useDesk();
+  const [arxiv, setArxiv]=useState(false);
+  const {scanError,individual}=useDesk();
   const [filters, setFilters] = useState<Criteria>(cleanFilters);
   const [more, expand] = useState(false);
   const [id, select] = useState(page.id || "");
@@ -726,7 +759,7 @@ export function Library() {
     if (!file) return;
     try {
       if (!file.name.toLowerCase().endsWith(".ris") || file.size > 3 * 1024 * 1024)
-        throw new Error(t("3 MB 이하의 RIS 파일을 선택하세요."));
+        throw new Error(t("3MB 이하의 RIS 파일을 선택하세요."));
       const source = await file.text();
       if (source.includes("\ufffd")) throw new Error(t("UTF-8로 저장한 RIS 파일을 선택하세요."));
       showImport(readRIS(source, all));
@@ -752,7 +785,7 @@ export function Library() {
       );
       show(null);
       pick(new Set());
-      notify(t("논문 {0}편을 정리했습니다.", [saved.length]));
+      notify(t("논문 {0}편 정리 완료", [saved.length]));
     } catch (e) {
       notify(message(e), true);
     }
@@ -762,7 +795,7 @@ export function Library() {
     if (next.has(key)) next.delete(key);
     else if (next.size < 120) next.add(key);
     else {
-      notify(t("한 번에 120편까지 등록할 수 있습니다."), true);
+      notify(t("한 번에 최대 120편 등록 가능"), true);
       return;
     }
     pick(next);
@@ -783,11 +816,15 @@ export function Library() {
           void importRIS(file);
         }}
       />
-      <div className="lab-line lab-bar">
+      {arxiv&&<ArxivDialog close={()=>setArxiv(false)}/>}
+      <div className="lab-line lab-bar lab-paper-actions">
         <h2>
           {t("논문 서재")} <small>{active.length.toLocaleString()}</small>
         </h2>
         <div className="lab-flex" />
+        <button type="button" onClick={()=>setArxiv(true)}>
+          <Search size={15}/>{t("arXiv 검색")}
+        </button>
         <button type="button" onClick={() => void interpreter()} title="Calix Interpreter">
           <FileText size={15} />
           {t("PDF 열기")}
@@ -805,19 +842,26 @@ export function Library() {
             <Download size={16} />
           </Small>
         )}
-        <button type="button" className={has ? "primary" : ""} onClick={() => edit({ kind: "paper" })}>
+        <button type="button" onClick={() => edit({ kind: "paper" })}>
           <Plus size={16} />
           {t("서지 입력")}
         </button>
+        <button className="primary" type="button" disabled={!!scanning} onClick={()=>void scan(undefined,true)}>
+          <FilePlus2 size={16}/>{t("파일 추가")}
+        </button>
       </div>
       <ScanStatus />
+      {individual&&<InlineError message={scanError}/>}
       {!has ? (
         <section className="glass">
           <Empty
             art
-            title={stack.folders.length ? "연결된 폴더에 논문이 없습니다." : "논문이 있는 폴더를 선택하세요."}
-            hint="하위 폴더까지 읽습니다. 논문 파일과 경로는 이 PC에만 남습니다."
+            title={stack.folders.length ? "연결된 폴더에 논문 없음" : "등록한 논문 없음"}
+            hint="하위 폴더 포함. 논문 파일과 경로는 이 PC에만 저장합니다."
           >
+            <button type="button" disabled={!!scanning} onClick={()=>void scan(undefined,true)}>
+              <FilePlus2 size={17}/>{t("파일 추가")}
+            </button>
             <button type="button" className="primary" disabled={!!scanning} onClick={() => void scan()}>
               <FolderPlus size={17} />
               {t("폴더 연결")}
@@ -1066,6 +1110,7 @@ export function Library() {
           close={() => link(undefined)}
           linked={(digest) => {
             link(undefined);
+            choose(digest);
             if (picked.has(linking.id)) {
               const next = new Set(picked);
               next.delete(linking.id);
@@ -1096,7 +1141,7 @@ export function Library() {
               <option value="txt">{t("참고문헌")} (.txt)</option>
             </select>
           </label>
-          {format === "csv" && <p>{t("비교표에는 메모와 인용 구절이 포함됩니다.")}</p>}
+          {format === "csv" && <p>{t("비교표에 메모와 인용 구절 포함")}</p>}
           <div className="dialog-actions">
             <button onClick={() => show(null)}>{t("취소")}</button>
             <button

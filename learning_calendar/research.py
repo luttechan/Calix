@@ -12,7 +12,7 @@ LIMIT = 20000
 KINDS = ("paper", "project", "note", "meeting", "task", "chapter", "requirement", "degree")
 GRADUATE = {"chapter", "requirement", "degree"}
 BAD = "연구 기록의 입력값을 확인하세요."
-STALE = "연구 기록이 변경되었습니다. 새로고침 후 다시 시도하세요."
+STALE = "연구 기록이 바뀌었습니다. 새로고침 후 다시 시도하세요."
 TEXT = {
     "title": 300, "author": 300, "venue": 180, "doi": 200, "location": 160,
     "people": 180, "note": 12000, "action": 1500, "method": 2400, "finding": 3000,
@@ -48,6 +48,62 @@ def _list(values, limit, clean):
     return list(dict.fromkeys(clean(x) for x in values))
 
 
+def _manuscript(value):
+    _need(isinstance(value, dict) and set(value) == {"source", "groups"})
+    source = value["source"]
+    if source != "":
+        _id(source, paper=True)
+    groups = value["groups"]
+    _need(isinstance(groups, list) and 2 <= len(groups) <= 48)
+    result, names, ids, roles = [], set(), set(), set()
+    for g in groups:
+        _need(isinstance(g, dict) and set(g) == {"id", "name", "role", "papers"})
+        key = _id(g["id"])
+        name = _text(g["name"], 60)
+        role = g["role"]
+        _need(key not in ids and role in ("cite", "read") and name)
+        _need((role, name.casefold()) not in names, "같은 분류에 동일한 이름이 있습니다.")
+        papers = _list(g["papers"], 1000, lambda v: _id(v, paper=True))
+        _need(source not in papers, "집필 원고는 참고문헌에서 제외하세요.")
+        names.add((role, name.casefold()))
+        ids.add(key)
+        roles.add(role)
+        result.append(dict(id=key, name=name, role=role, papers=papers))
+    _need(len(roles) == 2 and sum(len(g["papers"]) for g in result) <= 4000)
+    return dict(source=source, groups=result)
+
+
+def _related(row):
+    value = row.get("manuscript")
+    if not value:
+        return set()
+    ids = {key for group in value["groups"] for key in group["papers"]}
+    if value["source"]:
+        ids.add(value["source"])
+    return ids
+
+
+def _keep_reference(store, key, graduate):
+    db = store.db
+    present = _get(db, key)
+    if present:
+        _need(present["kind"] == "paper", STALE)
+        return
+    # Save a minimal citation as well as the index key. Removing the folder
+    # later must not erase the references in a manuscript or its local backup.
+    details = db.execute("SELECT info FROM research_files WHERE digest=? LIMIT 1", (key,)).fetchone()
+    _need(details, STALE)
+    info = json.loads(details[0])
+    title = " ".join("".join(c if c.isprintable() else " " for c in info["title"]).split())
+    _save(store, dict(id=key, kind="paper", title=title[:300] or key, author=info.get("author", ""),
+                      year=info.get("yearHint", ""), target=min(9999999, info.get("pages", 0))), graduate)
+
+
+def _arxiv_key(ident):
+    return re.sub(r"v[0-9]+$", "", ident).casefold()
+
+
+
 def _fields(row):
     _need(isinstance(row, dict))
     kind = row.get("kind")
@@ -65,6 +121,13 @@ def _fields(row):
         value = re.sub(r"^(?:https?://(?:dx\.)?doi\.org/|doi:\s*)", "", out["doi"], flags=re.I)
         _need(re.fullmatch(r"10\.[0-9]{4,9}/[^\s]+", value), "DOI를 확인하세요.")
         out["doi"] = value
+    if "manuscript" in row:
+        _need(kind == "project")
+        out["manuscript"] = _manuscript(row["manuscript"])
+    if row.get("arxiv"):
+        from .arxiv import identifier
+        _need(kind == "paper")
+        out["arxiv"] = identifier(row["arxiv"])
     for k in ("pinned", "archived"):
         out[k] = row.get(k, False)
         _need(type(out[k]) is bool)
@@ -92,6 +155,8 @@ def _fields(row):
 def validate(records):
     _need(isinstance(records, list) and len(records) <= LIMIT)
     result = [_fields(item) for item in records]
+    known = {r["id"] for r in result if r["kind"] == "paper"}
+    _need(all(_related(r) <= known for r in result))
     _need(len({r["id"] for r in result}) == len(result))
     _need(sum(r["kind"] == "degree" and not r["archived"] for r in result) <= 1)
     return result
@@ -134,10 +199,10 @@ def _save(store, raw, graduate):
         _need(not raw.get("id") or (raw.get("kind") == "paper" and
               db.execute("SELECT 1 FROM research_files WHERE digest=? LIMIT 1", (ident,)).fetchone()), STALE)
         _need(db.execute("SELECT count(*) FROM research_entries").fetchone()[0] < LIMIT,
-              "연구 기록 저장 한도에 도달했습니다.")
+              "연구 기록 저장 한도 초과")
     item = _fields({**(before or {}), **raw, "id": ident, "rev": uuid4().hex,
                     "updated": datetime.now(KST).isoformat(timespec="microseconds")})
-    _need(graduate or item["kind"] not in GRADUATE, "대학원 과정에서만 변경할 수 있습니다.")
+    _need(graduate or item["kind"] not in GRADUATE, "대학원 과정에서만 변경 가능")
     if item["kind"] == "degree" and not item["archived"]:
         for row in db.execute("SELECT data FROM research_entries WHERE kind='degree' AND id<>?", (ident,)):
             _need(json.loads(row[0])["archived"], STALE)
@@ -148,6 +213,16 @@ def _save(store, raw, graduate):
         _need(db.execute("""SELECT 1 FROM research_entries WHERE id=? AND kind='paper'
                             UNION ALL SELECT 1 FROM research_files WHERE digest=? LIMIT 1""",
                          (paper, paper)).fetchone(), STALE)
+    if item.get("arxiv") and item["arxiv"] != (before or {}).get("arxiv"):
+        key = _arxiv_key(item["arxiv"])
+        for (raw,) in db.execute("SELECT data FROM research_entries WHERE kind='paper' AND id<>? AND instr(data, 'arxiv')>0", (ident,)):
+            _need(_arxiv_key(json.loads(raw).get("arxiv","")) != key, "이미 등록한 논문입니다.")
+    if item.get("manuscript"):
+        for key in _related(item) - _related(before or {}):
+            _keep_reference(store, key, graduate)
+        if not before:
+            _need(db.execute("SELECT count(*) FROM research_entries").fetchone()[0] < LIMIT,
+                  "연구 기록 저장 한도 초과")
     _write(db, item)
     return item
 
@@ -179,8 +254,14 @@ def _attach(store, p):
         db.execute("DELETE FROM research_entries WHERE id=?", (old,))
         for (raw,) in db.execute("SELECT data FROM research_entries WHERE instr(data, ?) > 0", (old,)).fetchall():
             entry = json.loads(raw)
-            if old not in entry["links"]:
+            if old not in entry["links"] and old not in _related(entry):
                 continue
+            if "manuscript" in entry:
+                work = entry["manuscript"]
+                if work["source"] == old:
+                    work["source"] = new
+                for group in work["groups"]:
+                    group["papers"] = list(dict.fromkeys(new if k == old else k for k in group["papers"]))
             entry["links"] = list(dict.fromkeys(new if key == old else key for key in entry["links"]))
             entry.update(rev=uuid4().hex, updated=stamp)
             _write(db, entry)
@@ -235,6 +316,9 @@ def dispatch(api, method, p):
     if p.get("context") != planner.context(store):
         raise ValueError(STALE)
     graduate = program(store.timetable_config()["main"]) == "graduate"
+    if method.startswith("research.arxiv_"):
+        from . import arxiv
+        return arxiv.dispatch(api, method, p)
     if method == "research.brief":
         return _brief(store, graduate)
     if method == "research.read":
@@ -267,7 +351,7 @@ def dispatch(api, method, p):
             _need(item and item["rev"] == p.get("rev") and item["archived"], STALE)
             _need(graduate or item["kind"] not in GRADUATE)
             for row in export_local(store):
-                if row["project"] == ident or ident in row["links"]:
+                if row["project"] == ident or ident in row["links"] or ident in _related(row):
                     raise ValueError("연결된 연구 기록을 먼저 해제하세요.")
             store.db.execute("DELETE FROM research_entries WHERE id=?", (ident,))
         return True

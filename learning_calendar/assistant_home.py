@@ -226,7 +226,7 @@ def today_key():
 
 def _fresh(day):
     return {"roll_day": day, "rolls": 0, "credited_seconds": 0, "carry": 0, "misses": 0, "boxes": 0, "owned": [], "rooms": {}, "fruit": {},
-            "space_background": None, "world_end": False, "route_done": 0, "route_relics": [], "return_stops": [], "route_version": route_finale.ROUTE_VERSION}
+            "space_background": None, "world_end": False, "route_done": 0, "route_verified": 0, "route_relics": [], "return_stops": [], "route_version": route_finale.ROUTE_VERSION}
 
 
 def _valid_home_name(name):
@@ -291,7 +291,7 @@ def validate_home(value):
                 return False
         return True
 
-    if (not isinstance(value, dict) or (set(value) | {"space_background", "carry", "credited_seconds", "world_end", "route_done", "route_relics", "return_stops", "route_version"}) != set(_fresh(""))
+    if (not isinstance(value, dict) or (set(value) | {"space_background", "carry", "credited_seconds", "world_end", "route_done", "route_verified", "route_relics", "return_stops", "route_version"}) != set(_fresh(""))
             or not value["roll_day"] or not _valid_day(value["roll_day"])):
         raise ValueError("과수원 집 기록을 확인하세요.")
     if type(value.setdefault("world_end", False)) is not bool:
@@ -302,6 +302,7 @@ def validate_home(value):
         value["route_done"] = route_finale.migrate_progress(legacy_done, version)
         value["route_version"] = route_finale.ROUTE_VERSION
     done = value.get("route_done")
+    verified = value.setdefault("route_verified", 0)
     stops = value.setdefault("return_stops", [])
     # An invalid optional field must never reset the rest of an existing house.
     relics = value.get("route_relics")
@@ -309,6 +310,7 @@ def validate_home(value):
                              if isinstance(relics, list) and name in relics]
     if (type(value["route_version"]) is not int or value["route_version"] != route_finale.ROUTE_VERSION
             or type(done) is not int or not 0 <= done <= len(route_finale.STAGES)
+            or type(verified) is not int or not 0 <= verified <= done
             or value["world_end"] != (done > route_finale.BIG_BANG_STAGE)
             or not isinstance(stops, list) or len(stops) != (3 if done > route_finale.RETURN_SIGNAL_STAGE else 0)
             or any(not isinstance(s,str) or s not in SPACE_DESTINATIONS for s in stops) or len(set(stops)) != len(stops)):
@@ -329,7 +331,7 @@ def validate_home(value):
             or not loadout(value["fruit"], FRUIT_SLOTS, owned)):
         raise ValueError("과수원 집 기록을 확인하세요.")
     background = value.setdefault("space_background", None)
-    if background is not None and (not isinstance(background, str) or background not in (*SPACE_DESTINATIONS, FIRST_SKY["id"], "returned-orchard")):
+    if background is not None and (not isinstance(background, str) or background not in SPACE_DESTINATIONS and background not in ROUTE_PICTURES):
         raise ValueError("과수원 집 기록을 확인하세요.")
     return value
 
@@ -378,49 +380,74 @@ def ensure_home(store):
         store.set_meta(KEY, dumps(_fresh(today_key())))
 
 
-FIRST_SKY = {"name": "태초의 하늘", "title": "The First Sky", "id": "first-sky", "cell": 0, "chapter": 5, "points": 0}
-
-
-RETURN_SKY = dict(FIRST_SKY, id="returned-orchard", chapter=6, name="돌아온 과수원", title="The Orchard at Home")
+# IDs are persisted in backups. Keep both existing commemorative skies.
+ROUTE_CHAPTERS = ("적색종말", "창세", "귀환")
+ROUTE_ART = (
+    ("final-redshift", "최후의 적색편이", "Red Limit", 5),
+    ("final-horizon", "무의 지평선", "The Fading Horizon", 5),
+    ("final-nothingness", "Nothingness", "Nothingness", 5),
+    ("final-zero", "시공의 영점", "The Big Bang", 5),
+    ("final-stars", "첫 별의 점화", "First Light", 6),
+    ("final-garden", "태초의 정원", "The First Garden", 6),
+    ("final-signal", "지구의 반송파", "Carrier Acquired", 7),
+    ("returned-orchard", "돌아온 과수원", "The Orchard at Home", 7),
+)
+FIRST_SKY = {"name": "태초의 하늘", "title": "The First Sky", "id": "first-sky", "cell": 2, "chapter": 6, "points": 0}
+ROUTE_PICTURES = {
+    key: dict(id=key, name=name, title=title, chapter=chapter, cell=i-(0, 4, 6)[chapter-5], points=0)
+    for i, (key, name, title, chapter) in enumerate(ROUTE_ART)
+}
+ROUTE_PICTURES[FIRST_SKY["id"]] = FIRST_SKY
+RETURN_SKY = ROUTE_PICTURES["returned-orchard"]
 
 
 def world_end_available(level, growth):
     return level >= 30 and can_travel(SPACE_DESTINATIONS["atrium-omnium"], level, growth)
 
 
+def _route_pictures(record):
+    unlocked = {key: ROUTE_PICTURES[key] for key, *_ in ROUTE_ART[:record["route_verified"]]}
+    if record["world_end"]:
+        unlocked[FIRST_SKY["id"]] = FIRST_SKY
+    if record["route_done"] == len(route_finale.STAGES):
+        unlocked[RETURN_SKY["id"]] = RETURN_SKY
+    return unlocked
+
+
 def orchard_background(store, level, growth, *, change=False, item=None, catalog=False):
-    if change and item is not None and item not in (FIRST_SKY["id"], RETURN_SKY["id"]) and (not isinstance(item, str) or item not in SPACE_DESTINATIONS
-                                        or not can_travel(SPACE_DESTINATIONS[item], level, growth)):
-        raise ValueError("해금된 우주 배경을 선택하세요.")
+    def available(key, pictures):
+        if not isinstance(key, str):
+            return None
+        if key in pictures:
+            return pictures[key]
+        place = SPACE_DESTINATIONS.get(key)
+        return place if place and can_travel(place, level, growth) else None
+
     if change:
         with store.db:
             store.db.execute("BEGIN IMMEDIATE")
             record = read_home(store, strict=True)
-            if item == RETURN_SKY["id"] and record["route_done"] < len(route_finale.STAGES):
-                raise ValueError("아직 해금되지 않은 배경입니다.")
-            if item == FIRST_SKY["id"] and not record["world_end"]:
+            pictures = _route_pictures(record)
+            if item is not None and not available(item, pictures):
                 raise ValueError("아직 해금되지 않은 배경입니다.")
             if record["space_background"] != item:
                 record["space_background"] = item
                 _save_home(store, record, read_home_names(store, strict=True))
     else:
         record = read_home(store)
-    active = SPACE_DESTINATIONS.get(record["space_background"])
-    chapters = unlocked_chapters(level, growth) if catalog else ()
-    if record["world_end"]:
-        if record["space_background"] == FIRST_SKY["id"]:
-            active = FIRST_SKY
-        if catalog:
-            chapters += ({"name": "세상이 끝나는 곳", "destinations": (FIRST_SKY,)},)
-    if record["route_done"] == len(route_finale.STAGES):
-        if record["space_background"] == RETURN_SKY["id"]:
-            active = RETURN_SKY
-        if catalog:
-            chapters += ({"name": "귀환", "destinations": (RETURN_SKY,)},)
-    return {
-        "active": active if active and (active in (FIRST_SKY, RETURN_SKY) or can_travel(active, level, growth)) else None,
-        "chapters": chapters,
-    }
+        pictures = _route_pictures(record)
+    chapters = ()
+    if catalog:
+        chapters = unlocked_chapters(level, growth)
+        for chapter, name in enumerate(ROUTE_CHAPTERS, 5):
+            items = tuple(v for v in pictures.values() if v["chapter"] == chapter)
+            if items:
+                chapters += ({"name": name, "destinations": items},)
+            elif (world_end_available(level, growth)
+                  and record["route_verified"] == (0, 4, 6)[chapter - 5]):
+                # The current world is visible even before its first scene is earned.
+                chapters += ({"name": name, "destinations": (), "pending": chapter},)
+    return {"active": available(record["space_background"], pictures), "chapters": chapters}
 
 
 def _read_chest_number(store, key):
@@ -745,7 +772,7 @@ def visit(store, assistant, level, study_days, action="read", item_id=None, *, g
         raise ValueError("해금된 지역을 선택하세요.")
     if action == "space" and (not isinstance(item_id, str) or item_id not in SPACE_DESTINATIONS
                               or not can_travel(SPACE_DESTINATIONS[item_id], level, growth)):
-        raise ValueError("아직 해금되지 않은 우주 지역입니다.")
+        raise ValueError("미개방 우주 지역")
     day = today_key()
     with store.db:
         store.db.execute("BEGIN IMMEDIATE")
@@ -894,13 +921,17 @@ def visit(store, assistant, level, study_days, action="read", item_id=None, *, g
         route = None
         if world_end_available(level, growth) or record["route_done"]:
             route = route_finale.read_route(store, record, stats, DECOR_SLOTS)
-            changed |= before["route_relics"] != record["route_relics"]
+            changed |= before["route_relics"] != record["route_relics"] or before["route_verified"] != record["route_verified"]
+            # Historical scenes remain replayable after a level change.
+            if not world_end_available(level, growth):
+                for leg in route["legs"][route["done"]:]:
+                    leg["ready"] = False
         if action == "world_end":
             if route is None:
-                raise ValueError("아직 해금되지 않은 우주 지역입니다.")
+                raise ValueError("미개방 우주 지역")
             payload = item_id if isinstance(item_id, dict) else {}
             route_finale.complete(record, route, payload.get("stage", 1), payload.get("stops"))
-            route.update(done=record["route_done"], stops=record["return_stops"])
+            route.update(done=record["route_verified"], recorded=record["route_done"], stops=record["return_stops"])
             changed |= record != before
         if action != "apply_preset":
             # A replay must not overwrite the keepsake left at the first farewell.

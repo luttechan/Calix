@@ -26,7 +26,7 @@ export async function localImage(file: File) {
   try {
     mime = imageType(new Uint8Array(await file.slice(0, 12).arrayBuffer()));
   } catch {
-    throw Error(t("사진은 PNG, JPG, WebP 형식만 지원합니다."));
+    throw Error(t("지원 형식은 PNG, JPG, WebP입니다."));
   }
   const url = URL.createObjectURL(file.slice(0, file.size, mime));
   try {

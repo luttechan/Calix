@@ -48,7 +48,7 @@ function shotLabel(item) {
 export async function studio(ctx, preselected = []) {
   if (document.querySelector("#studio")) return;
   if (!ctx.view.shelf.initialized) {
-    ctx.hint("문서 확인 중입니다.");
+    ctx.hint("문서 확인 중");
     return;
   }
   const { view, info } = ctx;
@@ -339,7 +339,7 @@ export async function studio(ctx, preselected = []) {
   }
   function commit(next, selection = new Set()) {
     if (!next.length) {
-      status.textContent = "한 쪽 이상 남겨 주세요.";
+      status.textContent = "모든 쪽을 삭제할 수는 없습니다.";
       return;
     }
     previous = { items, selected };

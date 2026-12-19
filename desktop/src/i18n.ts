@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { messages } from "./messages";
 import { messagesZh } from "./messagesZh";
+import { academicMessages } from "./academicMessages";
 import { researchMessages } from "./researchMessages";
 
 export const languageOptions = [
@@ -66,6 +67,7 @@ export function t(key: string, values?: readonly (number | string)[]) {
   if (language !== "ko") {
     const column = language === "en" || language === "zh-Hans" ? 0 : 1;
     if (Object.hasOwn(catalogue, key)) message = catalogue[key][column];
+    else if (Object.hasOwn(academicMessages, key)) message = academicMessages[key][column + (chinese ? 2 : 0)];
     else if (Object.hasOwn(researchMessages, key)) message = researchMessages[key][column + (chinese ? 2 : 0)];
   }
   return values ? message.replace(/\{(\d+)\}/g, (match, index) => String(values[Number(index)] ?? match)) : message;

@@ -57,6 +57,8 @@ def capture(store, api=None, ui=None, cues=None):
     records["planner"] = {k: data["planner"][k] for k in STUDY}
     if api is None:
         return {"schema": 1, "records": records}
+    if data.get("enrollment"):
+        records["enrollment"] = data["enrollment"]
     include = consent(store).get("health") is True
     if include:
         records["planner"] = data["planner"]
@@ -111,6 +113,8 @@ def validated(snapshot, store, api=None):
         kinds = set(STUDY) | ({"day", "habit", "medicine"} if health else set())
         keys = (FIELDS | EXTRA if full else FIELDS) | (EXTENDED if extended else set())
         optional = {"anki_chest_days", "orchard_stars", "focus_tier_credit"}
+        if full:
+            optional.add("enrollment")
         if set(records) - optional != keys or set(records["planner"]) not in (kinds, kinds - {"memo"}):
             raise CloudError("schema")
         owner = store.get_meta("canvas_user_id")
@@ -184,6 +188,7 @@ def blank(snapshot):
         records["focus_sessions"]
         or records.get("anki_chest_days")
         or records.get("orchard_stars")
+        or records.get("enrollment")
         or records["schedule"]["events"]
         or records["schedule"]["timetable"]
         or any(records["planner"].values())

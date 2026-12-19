@@ -76,13 +76,13 @@ export async function copyText(text, hint) {
   if (!text) return;
   try {
     await navigator.clipboard.writeText(text);
-    hint("복사했습니다.");
+    hint("복사 완료");
   } catch {
     hint("클립보드 접근 권한을 확인하세요.");
   }
 }
 export function busy(title) {
-  if (!$("busy").hidden) throw Error("진행 중인 작업을 먼저 완료하세요.");
+  if (!$("busy").hidden) throw Error("진행 중인 작업이 끝난 후 다시 시도하세요.");
   const signal = new AbortController();
   const box = $("busy"),
     message = box.querySelector('[role="status"]');

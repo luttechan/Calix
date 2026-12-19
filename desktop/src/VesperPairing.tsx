@@ -165,9 +165,9 @@ export function VesperPairing() {
           </div>}
           {status.phase === "complete" && <p className="vesper-pairing-result" role="status">
             <Check size={16} aria-hidden="true" />{t("연동 완료")}
-            {status.readerSkipped && <span>{t("PDF 진도는 연동하지 못했습니다.")}</span>}
+            {status.readerSkipped && <span>{t("PDF 읽기 위치 연동 실패")}</span>}
             {status.readerConflicts ? <span>{t("PDF {0}개의 읽던 위치를 Interpreter에서 선택하세요.", [status.readerConflicts])}</span> : null}
-            {status.conflicts ? <span>{t("양쪽에서 수정한 항목 {0}개는 두 버전 모두 보관했습니다.", [status.conflicts])}</span> : null}
+            {status.conflicts ? <span>{t("동시 수정 항목 {0}개는 두 버전 모두 보관했습니다.", [status.conflicts])}</span> : null}
           </p>}
           <div className="vesper-pairing-actions">
             {status.phase === "approval" ? <button type="button" className="primary" disabled={pending}

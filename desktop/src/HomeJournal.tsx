@@ -26,7 +26,7 @@ export function HomeJournal({region, regions, level, days, space, counts, index,
   // Only pages already unlocked in the active profile may appear, including after a level change.
   const selected = Math.max(0, Math.min(index < 0 ? places.findIndex(p => p.id === current) : index, places.length - 1));
   const place = places[selected];
-  const done = space.finalRoute?.done ?? 0;
+  const done = space.finalRoute?.recorded ?? space.finalRoute?.done ?? 0;
   const found = place ? counts.get(place.id) ?? 0 : 0;
   return <section className="studio-journal" aria-label={t("여행 수첩")}>
     <header><h3><Stamp size={18}/>{t("지역 앨범")}</h3><span>{t("공부한 날 {0}일", [days])}</span></header>

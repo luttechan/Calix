@@ -22,14 +22,14 @@ export function annotations(ctx) {
   async function erase(marks) {
     if (await edit(marks.map((mark) => ({ mark, add: false })))) {
       remembered(marks);
-      hint("표시를 삭제했습니다.  Ctrl Z로 실행 취소");
+      hint("표시 삭제 완료 (Ctrl+Z로 실행 취소)");
     }
   }
   async function undo() {
     if (!removed.length) return;
     if (await edit(removed.map((mark) => ({ mark, add: true })))) {
       remembered([]);
-      hint("표시를 복원했습니다.");
+      hint("표시 복원 완료");
     }
   }
   restoreButton.onclick = undo;
@@ -74,15 +74,15 @@ export function annotations(ctx) {
   }
   async function mark(kind, s) {
     if (!s) {
-      hint("표시할 구절을 먼저 선택하세요.");
+      hint("표시할 구절을 선택하세요.");
       return;
     }
     if (!view.shelf.initialized) {
-      hint("문서 확인이 끝나면 표시할 수 있습니다.");
+      hint("문서 확인 후 표시 가능");
       return;
     }
     if (s.spans.some((m) => m.to - m.from > 16384 || m.rects?.length > 2000)) {
-      hint("표시할 범위를 줄여 주세요.");
+      hint("표시할 범위를 줄이세요.");
       return;
     }
     const old = s.spans.map((span) =>
@@ -130,7 +130,7 @@ export function annotations(ctx) {
     root.replaceChildren();
     $("mark-count").textContent = marks.length.toLocaleString();
     if (!marks.length) {
-      root.append(el("p", "empty", "아직 남긴 표시가 없습니다."));
+      root.append(el("p", "empty", "저장된 표시 없음"));
       return;
     }
     const fragment = document.createDocumentFragment();

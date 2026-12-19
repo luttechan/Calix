@@ -640,7 +640,8 @@
 .focus-clock[data-hours] { font-size: clamp(36px, 5.3vw, 72px); }
 .focus-clock { font-size: clamp(46px, 7vw, 92px); font-variant-numeric: tabular-nums; line-height: 1.05; letter-spacing: -.045em; font-weight: 740; }
 .focus-mode { max-width: 100%; }
-.focus-mode button[aria-pressed=true] { background: var(--accent-soft); color: var(--accent); font-weight: 720; box-shadow: inset 0 0 0 1px var(--accent); }
+.segmented.focus-mode button { font-weight: 650; }
+.focus-mode button[aria-pressed=true] { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .focus-cycle { width: 100%; max-width: 510px; display: grid; gap: 7px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .focus-cycle-step { display: grid; justify-items: start; gap: 4px; min-width: 0; padding: 9px 10px; border: 1px solid var(--line); border-radius: 12px; }
 .focus-cycle-step > svg { color: var(--accent); margin-bottom: 2px; }
@@ -1207,7 +1208,7 @@ dialog.focus-ending {
 
 .focus-game > header:has(.focus-inventory-trigger) { gap: 8px; }
 .focus-game > header:has(.focus-inventory-trigger) h2 { margin-inline-end: auto; }
-dialog.focus-inventory-dialog { width: min(620px, calc(100vw - 32px)); }
+dialog.focus-inventory-dialog { width: min(698px, calc(100vw - 32px)); }
 .focus-inventory-body { padding: 0 var(--dialog-gutter) var(--dialog-gutter); }
 .focus-inventory-body > p { color: var(--muted); font-size: 13px; margin: 12px 0 0; }
 .focus-inventory-body .focus-scene-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr)); }

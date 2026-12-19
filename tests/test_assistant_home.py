@@ -439,9 +439,11 @@ def test_world_end_requires_both_milestones_and_preserves_first_sky(orchard, tmp
     old.pop("return_stops", None)
     old["world_end"] = True
     orchard.set_meta(home.KEY, dumps(old))
-    assert home.visit(orchard, "clone", 30, 0)["space"]["finalRoute"]["done"] == 4
+    route = home.visit(orchard, "clone", 30, 0)["space"]["finalRoute"]
+    assert (route["done"], route["recorded"]) == (0, 4)
     completed = home.read_home(orchard)
-    home.visit(orchard, "gana", 30, 0, "world_end", growth=59500)
+    with pytest.raises(ValueError):
+        home.visit(orchard, "gana", 30, 0, "world_end", growth=59500)
     assert home.read_home(orchard) == completed
     home.orchard_background(orchard, 30, 59500, change=True, item="first-sky")
     backup = tmp_path / "end.calix"
@@ -453,15 +455,76 @@ def test_world_end_requires_both_milestones_and_preserves_first_sky(orchard, tmp
 
 
 
-def test_final_route_has_two_detours_and_an_attainable_offline_path(orchard):
+def _route_setup(orchard, *, done=0):
+    from learning_calendar import assistant_bond, timetable_terms
+    state = home.read_home(orchard)
+    state.update(route_done=done, route_verified=done, world_end=done >= 4)
+    room = dict(zip(("wall", "desk", "floor", "rug"), ("postcard", "ribbon-lamp", "cocoa-stove", "peach-rug")))
+    finds = {v["target"]: k for k, v in home.BY_ID.items() if v["condition"] == "space"}
+    state["owned"] = list(dict.fromkeys([*room.values(), *finds.values(), *home.BY_ID]))[:200]
+    state["rooms"]["clone"] = room
+    orchard.set_meta(home.KEY, dumps(state))
+    orchard.set_meta(assistant_bond.KEY, dumps({"study_day": "", "companions": {
+        "clone": {"points": 185, "day": "", "used": []}}}))
+    with orchard.db:
+        orchard.db.executemany("INSERT INTO checklist_tasks(id, section_id, title, category, professor, status_id) "
+                               "VALUES(?, 1, ?, '', '', 4)", [(f"{i:032x}", f"학습 {i}") for i in range(85)])
+    for i, op in enumerate(("configure", "add"), 1):
+        name = f"2025학년도 {i}학기"
+        timetable_terms.update(orchard, op, name)
+        orchard.add_timetable(0, 0, "10:00", "11:00", semester=name, title="독서")
+    return state
+
+
+def test_all_fifty_requirements_individually_block_entry():
+    from learning_calendar import route_finale as route
+    assert [len(c) for c in route.STAGES] == [4, 5, 6, 7, 6, 7, 9, 6]
+    optimum = {}
+    for criteria in route.STAGES:
+        for key, target in criteria:
+            optimum[key] = max(optimum.get(key, 0), target)
+    for stage, criteria in enumerate(route.STAGES):
+        exact = {**optimum, **dict(criteria)}
+        leg = route._entry_requirements(exact)[stage]
+        assert leg["ready"] and leg["required"] == len(criteria)
+        for key, target in criteria:
+            legs = route._entry_requirements({**exact, key: target-1})
+            assert not legs[stage]["ready"], (stage, key)
+            state = {"route_done": stage, "route_verified": stage}
+            with pytest.raises(ValueError):
+                route.complete(state, {"legs": legs}, stage, None)
+            assert state == {"route_done": stage, "route_verified": stage}
+
+
+def test_legacy_partial_clear_is_not_an_entry_ticket(orchard):
+    state = home.read_home(orchard)
+    state.update(owned=list(home.BY_ID)[:222], route_done=2)
+    state.pop("route_verified", None)
+    orchard.set_meta(home.KEY, dumps(state))
+    with orchard.db:
+        for d in range(1, 8):
+            orchard.db.execute("INSERT INTO focus_petting VALUES(?,1)", (f"2025-01-{d:02d}",))
+    route = home.visit(orchard, "clone", 30, 1, growth=59500)["space"]["finalRoute"]
+    assert [g["value"] for g in route["legs"][0]["goals"]] == [1, 7, 222, 1]
+    assert not route["legs"][0]["ready"] and (route["done"], route["recorded"]) == (0, 2)
+    for n in (0, 1, 2):
+        with pytest.raises(ValueError):
+            home.visit(orchard, "clone", 30, 1, "world_end", {"stage": n}, growth=59500)
+    saved = home.read_home(orchard)
+    assert saved["route_done"] == 2 and saved["owned"] == state["owned"]
+    with pytest.raises(ValueError):
+        home.orchard_background(orchard, 30, 59500, change=True, item="final-redshift")
+
+
+def test_final_route_all_goals_have_an_attainable_offline_path(orchard):
     from datetime import date, timedelta
 
-    # No campus account, term history, rare drops, second assistant or long daily sessions.
+    # Manual terms and a local checklist work without a campus account or a second assistant.
     start = date(2025, 1, 1)
     def add_day(n, rest=0):
         day = (start + timedelta(days=n)).isoformat()
         with orchard.db:
-            orchard.db.execute("INSERT INTO focus_sessions VALUES(?,?,?)", (str(n), day, 3600))
+            orchard.db.execute("INSERT INTO focus_sessions VALUES(?,?,?)", (str(n), day, 7200))
             orchard.db.execute("INSERT INTO focus_activities VALUES(?,?,1)", (str(n), str(n % 8)))
             orchard.db.execute("INSERT INTO focus_petting VALUES(?,1)", (day,))
             if rest:
@@ -470,17 +533,12 @@ def test_final_route_has_two_detours_and_an_attainable_offline_path(orchard):
     def legs(days):
         return home.visit(orchard, "clone", 30, days, growth=59500)["space"]["finalRoute"]["legs"]
 
-    record = home.read_home(orchard)
-    plain = [key for key, item in home.BY_ID.items() if item["condition"] in ("fruit", "start", "days")]
-    record["owned"] = list(dict.fromkeys(["postcard", "ribbon-lamp", "cocoa-stove", "peach-rug"] + plain))[:185]
-    assert len(record["owned"]) == 185
-    record["rooms"]["clone"] = dict(zip(("wall", "desk", "floor", "rug"), record["owned"][:4]))
-    orchard.set_meta(home.KEY, dumps(record))
+    _route_setup(orchard)
     with orchard.db:
         for n in range(250):
             add_day(n, 60 if n < 23 else 59)
     before = legs(250)
-    assert [leg["ready"] for leg in before] == [True] * 6 + [False, True]
+    assert [leg["ready"] for leg in before] == [True]*4 + [False, True, False, True]
     assert next(g["value"] for g in before[6]["goals"] if g["key"] == "balanced") == 23
     # Two five-minute sessions on one day count once. Rest alone cannot count.
     with orchard.db:
@@ -490,6 +548,7 @@ def test_final_route_has_two_detours_and_an_attainable_offline_path(orchard):
     assert not legs(250)[6]["ready"]
     with orchard.db:
         orchard.db.execute("INSERT INTO focus_sessions VALUES('b','2025-12-31',300)")
+    assert legs(251)[6]["ready"]
     assert all(leg["ready"] for leg in legs(251))
 
 
@@ -497,9 +556,8 @@ def test_final_route_has_two_detours_and_an_attainable_offline_path(orchard):
 def test_seed_relics_block_return_independently_and_survive_restart(orchard, missing):
     from datetime import date, timedelta
     from learning_calendar.orchard_space import SPACE_DESTINATIONS
-    record = home.read_home(orchard)
+    record = _route_setup(orchard, done=6)
     record.pop("route_relics", None)  # pre-upgrade house
-    record.update(route_done=6, world_end=True, owned=list(home.BY_ID)[:200])
     orchard.set_meta(home.KEY, dumps(record))
     def visit(action="read"):
         return home.visit(orchard, "clone", 30, 150, action,
@@ -517,7 +575,7 @@ def test_seed_relics_block_return_independently_and_survive_restart(orchard, mis
             orchard.db.execute("INSERT INTO focus_rest VALUES(?,60)", (day,))
     route = visit()
     gate = route["legs"][6]
-    assert sum(g["value"] >= g["target"] for g in gate["goals"]) >= 5
+    assert all(g["value"] >= g["target"] for g in gate["goals"])
     assert not gate["ready"]
     assert [r["id"] for r in route["relics"] if not r["owned"]] == [missing]
     with pytest.raises(ValueError):
@@ -560,11 +618,12 @@ def test_return_notebook_uses_only_real_days_and_sums_split_sessions(orchard):
 
 def test_final_route_nothingness_needs_variety(orchard):
     from datetime import date, timedelta
+    _route_setup(orchard)
     with orchard.db:
         for n in range(135):
             day = (date(2025, 1, 1) + timedelta(days=n)).isoformat()
             orchard.db.execute("INSERT INTO focus_sessions VALUES(?,?,?)", (str(n), day, 7200))
-            orchard.db.execute("INSERT INTO focus_activities VALUES(?,?,0)", (str(n), str(n % 5)))
+            orchard.db.execute("INSERT INTO focus_activities VALUES(?,?,1)", (str(n), str(n % 5)))
             orchard.db.execute("INSERT INTO focus_petting VALUES(?,1)", (day,))
             if n < 11:
                 orchard.db.execute("INSERT INTO focus_rest VALUES(?,60)", (day,))
@@ -581,9 +640,7 @@ def test_eight_final_stages_in_order_and_return_reward(orchard, tmp_path):
     from datetime import date, timedelta
     from learning_calendar.orchard_space import SPACE_DESTINATIONS
 
-    record = home.read_home(orchard)
-    record["owned"] = list(home.BY_ID)[:200]
-    orchard.set_meta(home.KEY, dumps(record))
+    record = _route_setup(orchard)
     with orchard.db:
         for n in range(300):
             day = (date(2025, 1, 1) + timedelta(days=n)).isoformat()
@@ -597,6 +654,9 @@ def test_eight_final_stages_in_order_and_return_reward(orchard, tmp_path):
     with pytest.raises(ValueError):
         finish(1)
     assert finish(0)["done"] == 1
+    assert home.orchard_background(orchard, 30, 59500, change=True, item="final-redshift")["active"]["chapter"] == 5
+    with pytest.raises(ValueError):
+        home.orchard_background(orchard, 30, 59500, change=True, item="final-horizon")
     assert finish(1)["done"] == 2
     assert finish(2)["done"] == 3
     assert finish(3)["done"] == 4
@@ -608,11 +668,19 @@ def test_eight_final_stages_in_order_and_return_reward(orchard, tmp_path):
     assert finish(6, stops)["stops"] == stops
     assert finish(7)["done"] == finish(7)["done"] == 8
     assert home.orchard_background(orchard,30,59500,change=True,item="returned-orchard")["active"]["name"]=="돌아온 과수원"
+    chapters = home.orchard_background(orchard, 30, 59500, catalog=True)["chapters"]
+    assert [c["name"] for c in chapters[5:]] == ["적색종말", "창세", "귀환"]
+    assert [len(c["destinations"]) for c in chapters] == [6,6,6,6,6,4,3,2]
+    for c in chapters[5:]:
+        for picture in c["destinations"]:
+            assert home.orchard_background(orchard, 30, 59500, change=True, item=picture["id"])["active"] == picture
+    home.orchard_background(orchard, 30, 59500, change=True, item="final-garden")
     backup = tmp_path / "voyage.calix"
     write_backup(backup, orchard, tmp_path)
     orchard.set_meta(home.KEY, dumps(record))
     restore_backup(read_backup(backup), orchard, tmp_path)
     restored = home.visit(orchard, "gana", 1, 0)["space"]["finalRoute"]
+    assert home.orchard_background(orchard, 1, 0)["active"]["id"] == "final-garden"
     assert all(item["owned"] for item in restored["relics"])
     assert [item["seconds"] for item in restored["notebook"]] == [7200, 7200]
     assert (restored["done"],restored["stops"],restored["totalMinutes"]) == (8,stops,36000)
@@ -696,3 +764,11 @@ def test_unreadable_progress_cannot_be_replaced_by_empty_defaults(orchard, tmp_p
     with pytest.raises(ValueError):
         write_backup(path, orchard, tmp_path)
     assert path.read_bytes() == b"previous backup"
+
+
+def test_current_final_chapter_is_visible_but_not_an_unlocked_backdrop(orchard):
+    visible = home.orchard_background(orchard, 30, 59500, catalog=True)
+    assert visible["chapters"][-1] == {"name":"적색종말", "destinations":(), "pending":5}
+    assert visible["active"] is None
+    with pytest.raises(ValueError):
+        home.orchard_background(orchard, 30, 59500, item="final-redshift", change=True)

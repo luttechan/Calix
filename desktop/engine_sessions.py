@@ -100,7 +100,7 @@ class SessionValidation(QThread):
                 except Empty:
                     if time.monotonic() >= deadline:
                         cancelled.set()
-                        self.failed.emit("학교 연결 시간이 초과됐습니다.")
+                        self.failed.emit("학교 서버 연결 시간 초과")
                         return
                     continue
                 if not cancelled.is_set():

@@ -435,10 +435,10 @@ function HomeChest({ data, reward, opening, pending, onOpen, onCollection, onFin
         <span><Ticket size={14} aria-hidden="true" />{t("이름 변경권 {0}%", [data.rename_ticket_chance])}</span>
         <span>{t("집중 {0}분마다 상자 1개", [data.roll_seconds / 60])}</span>
       </div>
-      <p>{data.item_until===1 && data.star_until!==1 ? t("남은 등급의 기본 확률에 따라 추첨합니다.") :
-        t("남은 확률은 새싹에 배정합니다. 새싹이 더 없으면 대신 1P를 받습니다.")}</p>
-      {data.item_until!=null && <p>{t("남은 수집품이 있을 때 1P만 연속 {0}회 나오면 다음 상자에서 새 수집품을 받습니다.",[data.item_cap-1])}</p>}
-      <p>{t(data.star_until==null?"지역을 옮겨도 횟수는 유지됩니다.":"별사탕을 더 모을 수 있는 지역에서만 횟수를 셉니다.")}</p>
+      <p>{data.item_until===1 && data.star_until!==1 ? t("수집할 아이템이 있는 등급의 기본 확률로 추첨") :
+        t("잔여 확률은 새싹 등급에 배정합니다. 새싹을 모두 모으면 1P를 지급합니다.")}</p>
+      {data.item_until!=null && <p>{t("미수집품이 있을 때 1P가 {0}회 연속 나오면 다음 상자에서 새 수집품 확정",[data.item_cap-1])}</p>}
+      <p>{t(data.star_until==null?"지역 이동 후에도 누적 횟수 유지":"별사탕을 획득할 수 있는 지역에서만 집계")}</p>
     </details>}
     {draw && !bulk && <button type="button" className="home-draw-collection" onClick={() => onCollection(draw)}>
       {t("도감에서 보기")}<ChevronRight size={14}/></button>}
@@ -867,7 +867,7 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
     onClose={() => { if (!pending) { setEditingName(false); setDismissedName(true); } }}>
     <form className="home-name-form" onSubmit={event => { event.preventDefault(); void act("name", nameDraft); }}>
       <label>{t("소꿉집 이름")}<input value={nameDraft} maxLength={28} required disabled={pending} onChange={event => { setNameError(""); setNameDraft(event.target.value); }} /></label>
-      <p>{t("이름을 바꾸려면 달빛 상자에서 얻는 이름 변경권이 필요합니다.")}</p>
+      <p>{t("이름 변경 시 이름 변경권 1장 필요 (달빛 상자에서 획득)")}</p>
       {data.name && <small>{t("이름 변경권 {0}장", [data.rename_tickets])}</small>}
       {nameError && <small role="alert">{t(nameError)}</small>}
       <div className="dialog-actions">
@@ -962,7 +962,7 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
           </div>
           <div className="studio-suggest">
             {proposal && roomBonus ? <>
-              <strong role="status">{proposal.series || proposal.percent > roomBonus.percent ? t("이 방") + " +" + roomBonus.percent + "% → +" + proposal.percent + "%" : t("현재 배치의 보너스가 가장 높습니다.")}</strong>
+              <strong role="status">{proposal.series || proposal.percent > roomBonus.percent ? t("이 방") + " +" + roomBonus.percent + "% → +" + proposal.percent + "%" : t("현재 배치의 보너스가 최대입니다.")}</strong>
               <button type="button" disabled={pending} onClick={() => setProposal(undefined)}>{t("취소")}</button>
               {(proposal.series || proposal.percent > roomBonus.percent) && <button type="button" className="primary" disabled={pending}
                 onClick={() => void act("arrange", proposal.items)}><Check size={15}/>{t("적용")}</button>}

@@ -15,14 +15,18 @@ from uuid import uuid4
 from .models import KST
 from .research import _id, _need, STALE
 
+# "file:" is a distinct source type, never a path to a directory. A single
+# document grant must not implicitly grant access to its containing folder.
+MANUAL = "file:"
+BAD_FILE = "지원하는 논문 파일을 선택하세요. 파일당 최대 512MB입니다."
 FORMATS = {".pdf", ".docx", ".hwpx", ".hwp", ".doc", ".epub", ".djvu"}
 MAX_FILES = 20000
 MAX_FILE = 512 * 1024 * 1024
-MISSING = "파일 위치가 바뀌었습니다. 폴더를 다시 읽어 주세요."
-BAD_ROOT = "이 PC에서 읽을 수 있는 논문 폴더를 선택하세요."
-BUSY = "논문 폴더를 읽고 있습니다."
-SCAN_ERROR = "폴더를 모두 읽지 못했습니다. 기존 목록은 유지됩니다."
-NO_PREVIEW = "이 문서는 미리 볼 수 없습니다. 원문을 열어 주세요."
+MISSING = "파일 위치가 바뀌었습니다. 폴더를 다시 읽으세요."
+BAD_ROOT = "이 PC에서 접근 가능한 논문 폴더를 선택하세요."
+BUSY = "논문 폴더 불러오는 중"
+SCAN_ERROR = "일부 파일을 읽지 못해 기존 목록을 유지합니다."
+NO_PREVIEW = "미리보기 불가. 원문을 열어 확인하세요."
 
 
 def _safe_segments(path):
@@ -33,16 +37,16 @@ def _safe_segments(path):
             raise ValueError(BAD_ROOT)
 
 
-def _directory(value):
+def _directory(value, *, containing_file=False):
     _need(isinstance(value, str) and len(value) <= 4096 and value.isprintable(), BAD_ROOT)
     p = Path(value)
-    _need(p.is_absolute() and p != p.parent and ".." not in p.parts and
+    _need(p.is_absolute() and (containing_file or p != p.parent) and ".." not in p.parts and
           not value.startswith(("\\\\", "//")) and ":" not in value[len(p.drive):], BAD_ROOT)
     if sys.platform == "win32":
         import ctypes
         _need(ctypes.windll.kernel32.GetDriveTypeW(p.anchor) in (2, 3, 5, 6), BAD_ROOT)
     _safe_segments(p)
-    _need(p.is_dir() and p.resolve(strict=True) == p and p != Path.home(), BAD_ROOT)
+    _need(p.is_dir() and p.resolve(strict=True) == p and (containing_file or p != Path.home()), BAD_ROOT)
     return p
 
 
@@ -60,6 +64,20 @@ def _safe_file(directory, name):
     path = directory / child
     _safe_segments(path)
     _need(path.resolve(strict=True).is_relative_to(directory) and path.is_file(), MISSING)
+    return path
+
+
+def _single(value, expected=None):
+    _need(isinstance(value, str) and 0 < len(value) <= 4096 and value.isprintable(), BAD_FILE)
+    p = Path(value)
+    _need(expected is None or expected == p.name, BAD_FILE)
+    _need(p.is_absolute() and _allowed(p), BAD_FILE)
+    path = _safe_file(_directory(str(p.parent), containing_file=True), p.name)
+    attrs = path.lstat()
+    _need(stat.S_ISREG(attrs.st_mode) and 0 < attrs.st_size <= MAX_FILE, BAD_FILE)
+    _need(not getattr(attrs, "st_file_attributes", 0) & (
+        stat.FILE_ATTRIBUTE_HIDDEN | stat.FILE_ATTRIBUTE_SYSTEM | stat.FILE_ATTRIBUTE_OFFLINE), BAD_FILE)
+    _need(_header(path), BAD_FILE)
     return path
 
 
@@ -164,6 +182,16 @@ class Scan:
     def cancel(self):
         self.cancelled.set()
 
+    def _one(self, source, path, reader):
+        self.progress = 1
+        initial = path.stat()
+        ident = _fingerprint(path, self.cancelled)
+        info = _metadata(path, reader)
+        final = _single(str(path)).stat()
+        _need((initial.st_size, initial.st_mtime_ns) == (final.st_size, final.st_mtime_ns), BAD_FILE)
+        self.rows.append((source, path.name, ident, final.st_size, final.st_mtime_ns,
+                          json.dumps(info, ensure_ascii=False)))
+
     def _scan(self, source, root, reader):
         stack = [root]
         walked = 0
@@ -225,7 +253,10 @@ class Scan:
         reader = _Reader()
         try:
             for ident, root in self.targets:
-                self._scan(ident, _directory(root), reader)
+                if root.startswith(MANUAL):
+                    self._one(ident, _single(root[len(MANUAL):]), reader)
+                else:
+                    self._scan(ident, _directory(root), reader)
         except Exception:
             self.error = SCAN_ERROR
         finally:
@@ -240,29 +271,39 @@ class Scan:
         with store.db:
             store.db.execute("BEGIN IMMEDIATE")
             for ident, path in self.targets:
-                _directory(path)
+                if path.startswith(MANUAL):
+                    _need(len(self.rows) == 1 and self.rows[0][0] == ident, BAD_FILE)
+                    _, name, digest, size, modified, meta = self.rows[0]
+                    latest = _single(path[len(MANUAL):], name).stat()
+                    _need((latest.st_size, latest.st_mtime_ns) == (size, modified), MISSING)
+                else:
+                    _directory(path)
                 store.db.execute("""INSERT INTO research_folders VALUES(?,?,?)
                     ON CONFLICT(id) DO UPDATE SET scanned=excluded.scanned""", (ident, path, stamp))
                 store.db.execute("DELETE FROM research_files WHERE root=?", (ident,))
             _need(store.db.execute("SELECT count(*) FROM research_files").fetchone()[0]+len(self.rows) <= MAX_FILES,
-                  "서재에는 파일 20,000개까지 연결할 수 있습니다.")
+                  "서재에 연결할 수 있는 파일은 최대 20,000개입니다.")
             store.db.executemany("INSERT INTO research_files VALUES(?,?,?,?,?,?)", self.rows)
 
 
 
-def _choose(api, ticket, context):
+def _choose(api, ticket, context, *, file=False):
     from .secure_session import _protect
     _need(isinstance(ticket, str) and 1 < len(ticket) <= 64000)
     try:
         kind, owner, stamp, path = json.loads(_protect(bytes.fromhex(ticket), decrypt=True))
-        _need(kind == "calix.research.folder.1" and owner == context and type(stamp) is int
+        _need(kind == ("calix.research.file.1" if file else "calix.research.folder.1") and owner == context and type(stamp) is int
               and -2 <= time.time() - stamp <= 120)
-        folder = _directory(path)
         data = Path(api.folder).resolve()
+        if file:
+            file_path = _single(path)
+            _need(not file_path.is_relative_to(data), BAD_FILE)
+            return file_path
+        folder = _directory(path)
         _need(not (folder.is_relative_to(data) or data.is_relative_to(folder)), BAD_ROOT)
         return folder
     except (ValueError, RuntimeError, TypeError, OSError):
-        raise ValueError(BAD_ROOT) from None
+        raise ValueError(BAD_FILE if file else BAD_ROOT) from None
 
 
 def _job(api, name, p):
@@ -274,13 +315,28 @@ def _job(api, name, p):
 def _begin(api, p):
     db = api.store.db
     _need(not getattr(api, "paper_job", None), BUSY)
-    folders = [(row[0], row[1]) for row in db.execute("SELECT id,path FROM research_folders")]
-    if p.get("ticket"):
-        _need(len(folders) < 24, "폴더는 24개까지 연결할 수 있습니다.")
+    sources = [tuple(row) for row in db.execute("SELECT id,path FROM research_folders")]
+    folders = [(i, path) for i, path in sources if not path.startswith(MANUAL)]
+    if p.get("single") is True:
+        # A re-selection rereads this file only. Never convert it to a folder scan.
+        path = _choose(api, p.get("ticket"), p["context"], file=True)
+        previous = next(((i, value) for i, value in sources
+                         if value.startswith(MANUAL) and Path(value[len(MANUAL):]) == path), None)
+        # Reuse the existing grant if the selected file is already indexed by a folder.
+        for key, root in folders:
+            if path.is_relative_to(Path(root)):
+                row = db.execute("SELECT digest,size,modified FROM research_files WHERE root=? AND name=?",
+                                 (key, path.relative_to(Path(root)).as_posix())).fetchone()
+                current = path.stat()
+                if row and (row[1], row[2]) == (current.st_size, current.st_mtime_ns):
+                    return dict(existing=row[0])
+        folders = [previous or (uuid4().hex, MANUAL + str(path))]
+    elif p.get("ticket"):
+        _need(len(folders) < 24, "폴더는 최대 24개까지 연결 가능합니다.")
         path = _choose(api, p["ticket"], p["context"])
         for _, current in folders:
             _need(not (path.is_relative_to(current) or Path(current).is_relative_to(path)),
-                  "이미 연결된 폴더가 포함되어 있습니다.")
+                  "이미 연결한 폴더가 있습니다.")
         folders = [(uuid4().hex, str(path))]
     elif p.get("id"):
         key = _id(p["id"])
@@ -301,17 +357,36 @@ def overview(store, api):
                for row in store.db.execute("""SELECT f.id,f.path,f.scanned,count(p.name)
                    FROM research_folders f LEFT JOIN research_files p ON f.id=p.root
                    GROUP BY f.id ORDER BY f.path COLLATE NOCASE""")]
+    manual = {f["id"]:f["path"][len(MANUAL):] for f in folders if f["path"].startswith(MANUAL)}
+    folders = [f for f in folders if f["id"] not in manual]
+    roots = {f["id"]:Path(f["path"]) for f in folders}
     today = datetime.now(KST).date()
     usage = {row[0]: tuple(row[1:]) for row in store.db.execute(
         """SELECT digest,MAX(opened),sum(hits),sum(CASE WHEN day BETWEEN ? AND ? THEN hits ELSE 0 END)
            FROM research_reads GROUP BY digest""", ((today - timedelta(days=29)).isoformat(), today.isoformat()))}
-    files = {}
+    files, indexed = {}, {}
     for root, name, digest, size, info in store.db.execute(
             "SELECT root,name,digest,size,info FROM research_files ORDER BY root,name"):
         if digest not in files:
             last, hits, recent = usage.get(digest, ("", 0, 0))
             files[digest] = dict(id=digest, locations=[], hits=hits, last=last, recentHits=recent, **json.loads(info))
-        files[digest]["locations"].append(dict(root=root, name=name, size=size))
+        location = dict(root=root, name=name, size=size)
+        if root in manual:
+            location["direct"] = manual[root]
+        key = (digest, Path(manual[root]) if root in manual else roots[root] / name)
+        if key in indexed:
+            # A folder registered later can cover an earlier individual selection.
+            # Keep both grants, but only show one physical copy in the duplicate list.
+            old = indexed[key]
+            if root in manual:
+                old["directRoot"] = root
+            else:
+                location["directRoot"] = old["root"]
+                old.clear()
+                old.update(location)
+        else:
+            indexed[key] = location
+            files[digest]["locations"].append(location)
     job = getattr(api, "paper_job", None)
     return dict(folders=folders, files=list(files.values()), job=job.id if job else "")
 
@@ -326,13 +401,17 @@ def _resolve(store, p):
         if chosen and (root != chosen.get("root") or name != chosen.get("name")):
             continue
         try:
-            path = _safe_file(_directory(folder), name)
+            path = (_single(folder[len(MANUAL):], name) if folder.startswith(MANUAL)
+                    else _safe_file(_directory(folder), name))
             current = path.stat()
             if current.st_size == size and current.st_mtime_ns == changed and _header(path):
                 return path
         except (ValueError, OSError):
             continue
-    raise ValueError(MISSING)
+    raise ValueError("원문 파일을 다시 선택하세요." if any(
+        r[0].startswith(MANUAL) for r in store.db.execute(
+            "SELECT f.path FROM research_folders f JOIN research_files p ON p.root=f.id WHERE p.digest=?", (ident,)))
+        else MISSING)
 
 
 def _interpreter(path=None, page=None):
@@ -408,12 +487,17 @@ def dispatch(api, method, p):
         if done:
             api.paper_job = None
             if job.error:
-                raise ValueError(SCAN_ERROR)
+                raise ValueError(BAD_FILE if job.targets[0][1].startswith(MANUAL) else SCAN_ERROR)
             try:
                 job.commit(store)
             except OSError:
                 raise ValueError(SCAN_ERROR) from None
-        return dict(done=done, count=job.progress, skipped=job.skipped)
+        result = dict(done=done, count=job.progress, skipped=job.skipped)
+        if job.targets and job.targets[0][1].startswith(MANUAL):
+            result["single"] = True
+            if done:
+                result["document"] = job.rows[0][2]
+        return result
     if method == "research.detach":
         _need(not getattr(api, "paper_job", None), BUSY)
         key = _id(p.get("id"))
@@ -447,7 +531,7 @@ def dispatch(api, method, p):
         search = method == "research.search_text"
         key = "paper_search" if search else "paper_preview"
         existing = getattr(api, key, None)
-        _need(not existing or existing.done, "미리보기를 준비하고 있습니다.")
+        _need(not existing or existing.done, "미리보기 준비 중")
         page = 1 if search else p.get("page", 1)
         term = p.get("term") if search else ""
         _need(not search or (isinstance(term, str) and term.strip() and len(term)<=120 and term.isprintable()))
@@ -464,7 +548,7 @@ def dispatch(api, method, p):
         if not job.done:
             return dict(done=False)
         setattr(api, key, None)
-        _need(job.result, "본문을 검색하지 못했습니다." if search else NO_PREVIEW)
+        _need(job.result, "본문 검색 실패" if search else NO_PREVIEW)
         if not search and p.get("visit"):
             visit = (job.context, job.digest, _id(p["visit"]))
             if getattr(api, "paper_last_visit", None) != visit:

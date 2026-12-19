@@ -37,6 +37,19 @@ export function hasFocusSession(state: FocusState | null) {
     (state.running || state.session_id || (state.elapsed_ms ?? state.elapsed * 1000) > 0))));
 }
 
+export type WidgetDismissal = "anki" | "minimized" | null;
+
+export function focusWidgetVisible(
+  state: FocusState | null,
+  pinned: boolean,
+  minimized: boolean,
+  dismissed: WidgetDismissal,
+) {
+  if (!hasFocusSession(state)) return false;
+  if (pinned) return true;
+  return state?.anki ? dismissed !== "anki" : minimized && dismissed !== "minimized";
+}
+
 export function nextFocusTick(state: FocusState, elapsedSinceRead: number) {
   return Math.ceil(1000 - elapsedMilliseconds(state, elapsedSinceRead) % 1000);
 }

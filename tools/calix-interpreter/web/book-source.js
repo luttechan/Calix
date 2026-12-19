@@ -3,7 +3,7 @@ const fail = (message) => {
   throw Error(message);
 };
 const damaged = "문서의 본문을 읽을 수 없습니다. 파일이 손상되었거나 지원하지 않는 형식입니다.";
-const blank = "이 문서에 읽을 수 있는 본문이 없습니다.";
+const blank = "읽을 수 있는 본문이 없습니다.";
 const idle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function contents(kind, bytes) {

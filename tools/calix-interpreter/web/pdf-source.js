@@ -68,7 +68,7 @@ export async function openPDF(info, ask, warn) {
   if (info.length <= 2 * 1024 * 1024) config.data = await bytes(0, info.length);
   else {
     config.range = new Ranges(info.length, await bytes(0, block), async () => {
-      warn("PDF를 읽을 수 없습니다. 파일을 다시 열어 주세요.");
+      warn("PDF 읽기 실패. 파일을 다시 여세요.");
       await loading?.destroy();
     });
     Object.assign(config, {
@@ -91,7 +91,7 @@ export async function openPDF(info, ask, warn) {
   try {
     const pdf = await loading.promise;
     if (!pdf.numPages || pdf.numPages > 20000)
-      throw Error("문서당 최대 20,000쪽까지 열 수 있습니다.");
+      throw Error("문서당 최대 20,000쪽입니다.");
     tasks.set(pdf, loading);
     return pdf;
   } catch (e) {

@@ -176,6 +176,8 @@ input::placeholder {
 }
 /* A narrow draggable title strip, followed by one compact row of document tools. */
 #titlebar {
+  -webkit-user-select: none;
+  user-select: none;
   height: var(--bar);
   display: grid;
   grid-template-columns: 1fr minmax(0, 1.4fr) 1fr;
@@ -212,6 +214,7 @@ input::placeholder {
 }
 .win {
   display: flex;
+  justify-self: end;
   height: 100%;
   justify-content: flex-end;
 }

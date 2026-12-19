@@ -52,7 +52,7 @@ def download_package():
                     raise ValueError(INVALID)
                 data.extend(chunk)
     except requests.RequestException as error:
-        raise ValueError("AnkiWeb에서 설치 파일을 받지 못했습니다.") from error
+        raise ValueError("AnkiWeb 설치 파일 다운로드 실패") from error
     validate_package(data)
     return bytes(data)
 

@@ -252,7 +252,7 @@ export function PlanDay({ plan, actions }: PlanView) {
       </div>
       {error && (
         <small role="alert">
-          {t("오늘과 지난 날짜에만 기록할 수 있습니다.")}
+          {t("오늘과 지난 날짜만 기록 가능")}
           <button
             type="button"
             className="icon-button"

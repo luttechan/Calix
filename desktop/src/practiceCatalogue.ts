@@ -41,7 +41,7 @@ for(const year of [2027,2028]){
     add("entrance","csat-2027-one","대학수학능력시험","2027학년도 탐구 1과목",src,
       [...parts.slice(0,3),s("한국사",30,32,15,"history"),s("탐구",30,18,10,"second"),parts[6]],
       [...scores.slice(0,4),weighted("탐구",20,50),scores[6]],
-      {...options,note:"탐구 한 과목 응시자는 16시 7분부터 문제를 풉니다."})
+      {...options,note:"탐구 한 과목 응시자는 16시 7분부터 풀이 시작"})
   }
 }
 
@@ -75,7 +75,7 @@ for(const [level,grammar,gm,listen,lm,read,rm] of [[2,26,20,26,30,28,40],[1,0,0,
   add("english","gtelp-"+level,"G-TELP","Level "+level,"gtelp glt",
     [...(grammar?[s("문법",gm)]:[]),s("청취",lm),s("독해 및 어휘",rm)],
     [...(grammar?[equal("문법",grammar)]:[]),equal("청취",listen),equal("독해 및 어휘",read)],
-    {rule:"mean",keywords:"지텔프",note:"연습 점수는 영역별 정답률의 평균입니다."})
+    {rule:"mean",keywords:"지텔프",note:"연습 점수는 영역별 평균 정답률입니다."})
 }
 add("english","pte","PTE Academic","","pte pteSc",[s("Speaking & Writing",84),s("Reading",30),s("Listening",39)],
   [manual("Overall",90)],{keywords:"피티이",note:"영역별 최장 시간 기준. 종합 점수는 성적표에서 확인"});

@@ -23,7 +23,7 @@ export async function recent(open, dialog, hint) {
           failed &&
           (await dialog(
             "새 위치 지정",
-            name + " 파일을 찾을 수 없습니다. 옮긴 파일을 선택하세요.",
+            name + " 파일을 찾을 수 없습니다. 변경된 위치를 지정하세요.",
             "파일 찾기",
           ))
         )
@@ -42,7 +42,7 @@ export async function recent(open, dialog, hint) {
           row.remove();
           $("recent").hidden = !items.children.length;
         } catch {
-          hint("최근 문서에서 제거하지 못했습니다.");
+          hint("최근 문서 목록에서 제거 실패");
         }
       }),
     );

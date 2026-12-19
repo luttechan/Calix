@@ -238,7 +238,7 @@ export function setupOCR(ctx) {
       const saved = await view.shelf.saveOCR(editing, updated);
       changed = false;
       redraw(editing);
-      if (alert && saved) hint("교정한 본문을 저장했습니다.");
+      if (alert && saved) hint("교정문 저장 완료");
     }
     async function run() {
       if (busy) return;

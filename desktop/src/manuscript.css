@@ -1,0 +1,508 @@
+/* Manuscript tree. The forks connect the active manuscript to its two reference lists. */
+.lab-shell .ms-header h2,
+.ms-stats,
+.ms-current,
+.ms-source,
+.ms-export,
+.ms-row,
+.ms-branch header,
+.ax-pages,
+.ax-info,
+.ax-article header,
+.ax-article footer,
+.lab-ms-links {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lab-shell .ms-header select {
+  flex: 0 1 420px;
+  max-width: min(50%, 490px);
+  text-overflow: ellipsis;
+}
+.lab-shell .ms-tree {
+  padding: 24px;
+  background:
+    radial-gradient(ellipse 62% 150% at 50% 0%, var(--lab-wash), transparent),
+    radial-gradient(var(--lab-rule) 0.85px, transparent 0.95px) center / 20px
+      20px,
+    var(--surface);
+}
+.ms-center,
+.ms-branch {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--lab-mark);
+  border-radius: 15px;
+  padding: 16px;
+  min-width: 0;
+}
+.ms-center {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr) auto;
+  gap: 14px;
+  width: min(600px, 100%);
+  margin: auto;
+  box-shadow: 0 8px 25px #080d1b0a;
+}
+.ms-emblem {
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  background: var(--lab-wash);
+  color: var(--accent);
+  border: 1px solid var(--lab-mark);
+}
+.lab-shell .ms-center h2 {
+  font-size: 19px;
+  margin: 2px 0;
+  overflow-wrap: anywhere;
+  line-height: 1.36;
+}
+.lab-shell .ms-center > button {
+  align-self: start;
+}
+.ms-stats {
+  font-size: 12px;
+  color: var(--muted);
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+.ms-tree .ms-stats button,
+.ms-source button:first-child,
+.lab-ms-links button {
+  min-height: 24px;
+  height: auto;
+  font-size: 12px;
+  background: transparent;
+  color: var(--accent);
+  border: none;
+  padding: 0;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  justify-content: flex-start;
+}
+.ms-tree .ms-stats button:hover,
+.ms-source button:first-child:hover,
+.lab-ms-links button:hover {
+  text-decoration: underline;
+}
+.ms-source {
+  border-top: 1px solid var(--lab-rule);
+  margin-top: 7px;
+  padding-top: 7px;
+  justify-content: space-between;
+}
+.ms-branches {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  padding-top: 42px;
+}
+.ms-branches::before,
+.ms-branches::after {
+  content: "";
+  position: absolute;
+  display: block;
+  pointer-events: none;
+}
+.ms-branches::before {
+  left: 50%;
+  top: 0;
+  height: 20px;
+  border-left: 1px solid var(--lab-mark);
+}
+.ms-branches::after {
+  inset: 19px calc(25% - 6px) auto;
+  height: 23px;
+  border: 1px solid var(--lab-mark);
+  border-bottom: 0;
+  border-radius: 12px 12px 0 0;
+}
+.ms-branch {
+  --branch: var(--accent);
+  border-color: color-mix(in srgb, var(--branch) 36%, var(--line));
+}
+.ms-branch[data-role="read"] {
+  --branch: var(--lab-cool);
+}
+.ms-branch::before {
+  position: absolute;
+  content: "";
+  width: 8px;
+  height: 8px;
+  left: calc(50% - 5px);
+  top: -6px;
+  background: var(--branch);
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  z-index: 1;
+}
+.ms-branch header {
+  color: var(--branch);
+  font-size: 15px;
+  flex-wrap: wrap;
+}
+.ms-branch b {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+.ms-branch header button,
+.ms-groups button {
+  min-height: 32px;
+  font-size: 12px;
+  padding: 6px 9px;
+  border-radius: 9px;
+}
+.ms-branch header button {
+  color: var(--muted);
+  background: none;
+  border: 0;
+  gap: 5px;
+}
+.ms-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 12px;
+}
+.ms-groups button {
+  height: auto;
+  gap: 10px;
+  max-width: 100%;
+  line-height: 1.4;
+}
+.ms-groups button span {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  text-align: left;
+}
+.lab-shell .ms-groups button[aria-pressed="true"]:not(.lab-paper) {
+  color: var(--branch);
+  background: color-mix(in srgb, var(--branch) 13%, var(--surface));
+  border-color: var(--branch);
+}
+.ms-collection {
+  padding: 14px 18px;
+}
+.ms-collection header {
+  padding-bottom: 10px;
+}
+.ms-collection h3 {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.ms-collection .ms-blank,
+.ms-start p {
+  color: var(--muted);
+  text-align: center;
+  padding: 25px 0;
+}
+.ms-row {
+  border-top: 1px solid var(--lab-rule);
+  padding-block: 10px;
+}
+.lab-shell .ms-collection .icon-button,
+.ms-row .icon-button,
+.ms-source .icon-button {
+  flex: none;
+  padding: 4px;
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+}
+.ms-collection .ms-item {
+  display: flex;
+  align-items: start;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  justify-content: center;
+  min-width: 0;
+  height: auto;
+  border: 0;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  background: none;
+  padding: 4px;
+  color: var(--ink);
+}
+.ms-item:hover strong {
+  color: var(--accent);
+}
+.ms-item small {
+  display: block;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ms-state {
+  text-align: center;
+  flex: none;
+  background: var(--lab-faint);
+  padding: 3px 9px;
+  border-radius: 7px;
+}
+.lab-shell .ms-state[data-state="done"] {
+  color: var(--accent);
+}
+.ms-export {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  color: var(--muted);
+}
+.lab-ms-links {
+  margin: 8px 0;
+  flex-wrap: wrap;
+}
+.ms-start {
+  padding: clamp(26px, 6vw, 80px) 20px;
+  display: grid;
+  justify-items: center;
+  text-align: center;
+}
+.lab-shell .ms-start h2 {
+  font-size: 20px;
+}
+.lab-shell .ms-start p {
+  padding: 6px 0 24px;
+}
+.ms-start > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  justify-items: center;
+  color: var(--accent);
+  width: 150px;
+  margin-bottom: 26px;
+}
+.ms-start svg:first-child,
+.ms-start span {
+  grid-column: 1/-1;
+}
+.ms-start span {
+  margin: 12px 0 7px;
+  width: 52%;
+  border: 1.5px solid var(--lab-mark);
+  height: 14px;
+  border-bottom: 0;
+  border-radius: 10px 10px 0 0;
+}
+.ms-start svg:last-child {
+  color: var(--lab-cool);
+}
+.lab-dialog.ms-picker {
+  width: min(680px, 92vw);
+}
+.lab-dialog.ms-editor {
+  width: min(520px, 92vw);
+}
+.ms-picklist,
+.ms-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  padding: 3px;
+  max-height: min(42vh, 420px);
+}
+.ms-choices {
+  max-height: 26vh;
+}
+.ms-picklist button,
+.ms-choices button {
+  min-height: 36px;
+  height: auto;
+  flex: none;
+  display: flex;
+  justify-content: space-between;
+  text-align: left;
+  padding: 9px 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  gap: 8px;
+}
+.ms-current strong {
+  overflow-wrap: anywhere;
+  flex: 1;
+}
+.ms-current button {
+  flex: none;
+}
+.ms-picklist small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ax-dialog {
+  width: min(830px, 94vw);
+}
+.ax-wrap {
+  display: grid;
+  gap: 12px;
+  font-size: 14px;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  height: min(67vh, 700px);
+  min-height: 200px;
+}
+.ax-wrap .ax-query {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  gap: 8px;
+  align-items: stretch;
+}
+.ax-query > * {
+  min-width: 0;
+  font-size: 13px;
+}
+.ax-info {
+  justify-content: space-between;
+  gap: 4px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+.ax-results {
+  overflow: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+  padding: 0 4px;
+}
+.ax-message {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  justify-content: center;
+  gap: 12px;
+  height: 100%;
+  color: var(--muted);
+}
+.ax-article {
+  overflow-wrap: anywhere;
+  border-top: 1px solid var(--line);
+  padding: 15px 4px;
+}
+.ax-article header {
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ax-article header button {
+  font-size: 13px;
+  min-height: 32px;
+  flex: none;
+  border-radius: 9px;
+}
+.ax-article header .lab-doi {
+  color: var(--accent);
+  border: 0;
+  background: none;
+  font-size: 12px;
+  min-height: 22px;
+  padding: 0;
+}
+.ax-article strong {
+  display: block;
+  margin: 4px 0;
+  font-size: 15px;
+  line-height: 1.42;
+}
+.ax-article p {
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 3px 0;
+  color: var(--muted);
+}
+.ax-article footer {
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-block: 8px;
+}
+.ax-article footer span {
+  border: 1px solid var(--line);
+  padding: 2px 6px;
+  font-size: 11px;
+  border-radius: 6px;
+}
+.ax-article summary {
+  font-size: 13px;
+  cursor: pointer;
+}
+.ax-article details p {
+  color: var(--ink);
+}
+.ax-pages {
+  justify-content: center;
+  gap: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.ax-pages button {
+  padding: 6px;
+  min-height: 30px;
+}
+@container desk (max-width:780px) {
+  .lab-paper-actions h2 {
+    flex: 1 0 100%;
+  }
+  .lab-paper-actions .lab-flex {
+    display: none;
+  }
+  .lab-shell .ms-tree {
+    padding: 14px;
+  }
+  .ms-branches {
+    gap: 14px;
+  }
+  .ms-branches::after {
+    inset-inline: calc(25% - 3.5px);
+  }
+  .ms-branch {
+    padding: 12px;
+  }
+}
+@container desk (max-width:540px) {
+  .ms-branches {
+    grid-template-columns: 1fr;
+    padding-top: 14px;
+  }
+  .ms-branches::before,
+  .ms-branches::after,
+  .ms-branch::before,
+  .ms-emblem {
+    display: none;
+  }
+  .ms-center {
+    grid-template-columns: 1fr auto;
+    padding: 12px;
+  }
+  .lab-shell .ms-header select {
+    max-width: 100%;
+    order: 3;
+    flex: 1 0 100%;
+  }
+  .ms-row {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .ms-row .ms-item {
+    flex: 1 0 100%;
+  }
+}
+@media (max-width: 700px) {
+  .ax-wrap .ax-query {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .ax-article header {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+}

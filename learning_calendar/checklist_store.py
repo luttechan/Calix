@@ -54,7 +54,7 @@ class ChecklistStore:
                 return item_id
         except sqlite3.IntegrityError:raise ValueError('같은 이름의 상태가 있습니다.') from None
     def delete_status(self,item_id):
-        if item_id<=5:raise ValueError('기본 상태는 이름과 색상을 변경할 수 있습니다.')
+        if item_id<=5:raise ValueError('기본 상태의 이름과 색상 변경 가능')
         with self.db:
             self.db.execute('UPDATE checklist_tasks SET status_id=1 WHERE status_id=?',(item_id,))
             self.db.execute('UPDATE checklist_tasks SET previous_status=NULL WHERE previous_status=?',(item_id,))

@@ -39,7 +39,7 @@ async function perform(removing) {
     await core.invoke("perform_setup");
     panel.dataset.result = "success";
     title.textContent = removing ? "제거 완료" : "설치 완료";
-    status.textContent = removing ? "일정, 학습 기록과 설정은 이 PC에 남아 있습니다." : "Windows 시작 메뉴에서 Calix Aurora를 실행하세요.";
+    status.textContent = removing ? "일정, 학습 기록과 설정은 이 PC에 보관했습니다." : "Windows 시작 메뉴에서 Calix Aurora를 실행하세요.";
     progress.setAttribute("aria-valuenow", "100");
     setTimeout(() => void core.invoke("close_setup"), 1400);
   } catch (error) {
@@ -66,7 +66,7 @@ async function start() {
   progress.setAttribute("aria-label", removing ? "제거 진행" : "설치 진행");
   if (!removing) return perform(false);
   title.textContent = "Calix Aurora를 제거할까요?";
-  status.textContent = "일정, 학습 기록과 설정은 이 PC에 남습니다.";
+  status.textContent = "일정, 학습 기록과 설정은 이 PC에 보관합니다.";
   panel.setAttribute("aria-busy", "false");
   close.textContent = "취소";
   close.hidden = false;
@@ -81,6 +81,6 @@ document.addEventListener("keydown", event => {
 void start().catch(() => {
   panel.setAttribute("aria-busy", "false");
   panel.dataset.result = "error";
-  status.textContent = "프로그램을 다시 실행해 주세요.";
+  status.textContent = "프로그램을 다시 실행하세요.";
   close.hidden = false;
 });

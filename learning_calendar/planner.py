@@ -18,7 +18,7 @@ LIMITS = {"goal": 500, "habit": 100, "day": 36525, "book": 2000, "quote": 20000,
 METRICS = ("focus", "studyDays", "review", "pages", "books", "count", "steps")
 COLORS = ("mint", "sky", "rose", "amber", "iris", "lemon")
 INVALID = "입력한 기록을 확인하세요."
-STALE = "기록이 변경됐습니다. 새로고침한 뒤 다시 시도하세요."
+STALE = "변경된 기록이 있습니다. 새로고침 후 다시 시도하세요."
 SLEEP_ERROR = "취침 시각과 기상 시각을 확인하세요."
 
 
@@ -99,7 +99,7 @@ def _goal(row):
             raise ValueError("단계를 한 개 이상 입력하세요.")
     target = len(steps) if steps else _integer(row.get("target"), 1)
     if metric == "studyDays" and (date.fromisoformat(end) - date.fromisoformat(start)).days + 1 < target:
-        raise ValueError("목표 일수가 설정한 기간을 초과합니다.")
+        raise ValueError("목표 일수가 설정 기간보다 깁니다.")
     return dict(
         title=_text(row.get("title"), 80, required=True),
         start=start, end=end, metric=metric, target=target, steps=steps,
@@ -129,7 +129,7 @@ def _block(row):
         _clock(at, "시작 시각을 확인하세요.")
         hour, minute = map(int, at.split(":"))
         if hour * 60 + minute + duration > 1440:
-            raise ValueError("자정을 넘는 계획은 이틀로 나눠 등록하세요.")
+            raise ValueError("자정을 넘기는 계획은 날짜별로 나눠 등록하세요.")
     return dict(
         day=_day(row.get("day")), at=at, duration=duration,
         title=_text(row.get("title"), 96, required=True),
@@ -240,7 +240,7 @@ def _daily(row):
     if len(meals) != 3 or len(foods) != 3 or len(checks) != len(set(checks)):
         raise ValueError(INVALID)
     if any(state != 1 and (food["at"] or food["menu"]) for state, food in zip(meals, foods)):
-        raise ValueError("메뉴를 기록한 끼니를 확인하세요.")
+        raise ValueError("메뉴를 입력한 끼니를 선택하세요.")
     temperature = row.get("temperature")
     if temperature is not None and (
         type(temperature) not in (int, float)
@@ -460,7 +460,7 @@ def _save(db, kind, raw, today):
     if kind == "day":
         ident = _day(item.get("id"))
         if ident > today:
-            raise ValueError("오늘과 지난 날짜에만 기록할 수 있습니다.")
+            raise ValueError("오늘과 지난 날짜만 기록 가능")
         old = db.execute("SELECT data FROM planner_items WHERE kind='day' AND id=?", (ident,)).fetchone()
         before = json.loads(old[0]) if old else {}
     elif item.get("id") is None:
@@ -492,7 +492,7 @@ def _save(db, kind, raw, today):
         if not before:
             count = db.execute("SELECT COUNT(*) FROM planner_items WHERE kind='quote' AND parent=?", (item["book"],))
             if count.fetchone()[0] >= 500:
-                raise ValueError("구절은 책 한 권당 500개까지 저장할 수 있습니다.")
+                raise ValueError("구절은 한 권당 최대 500개입니다.")
     elif kind == "goal" and item.get("archived"):
         item["pinned"] = False
     item = _validate(kind, item)
@@ -505,7 +505,7 @@ def _save(db, kind, raw, today):
             med = _get(db, "medicine", key)
             if (slot not in med["times"] or ident < med["start"]
                     or med["until"] and ident > med["until"]):
-                raise ValueError("이 날짜에는 예정된 복용이 없습니다.")
+                raise ValueError("해당 날짜에 복용 일정 없음")
         for check in set(item["checks"]) - set(before.get("checks", [])):
             habit = _get(db, "habit", check)
             if habit["archived"] or ident < habit["start"] or date.fromisoformat(ident).weekday() not in habit["weekdays"]:
@@ -515,7 +515,7 @@ def _save(db, kind, raw, today):
             return ident
     elif kind == "block":
         if item["done"] and item["day"] > today:
-            raise ValueError("아직 시작하지 않은 날입니다.")
+            raise ValueError("미래 날짜는 입력할 수 없습니다.")
     if kind in ("book", "goal") and item.get("pinned"):
         for other in list(_items(db, kind)):
             if other["id"] != ident and other.get("pinned"):
@@ -657,7 +657,7 @@ def _schedule_batch(db, rows, today):
             continue
         created.append(_save(db, "block", block, today))
     if not created:
-        raise ValueError("이미 같은 계획이 있습니다.")
+        raise ValueError("같은 계획이 이미 등록돼 있습니다.")
     return created
 
 
@@ -722,7 +722,7 @@ def dispatch(store, method, p):
                 raise ValueError(SLEEP_ERROR)
             now = next(_items(store.db, "day", start=day, end=day), {})
             if now.get("bed") or now.get("wake"):
-                raise ValueError("이미 수면 기록이 있습니다.")
+                raise ValueError("수면 기록이 이미 있습니다.")
             _save(store.db, "day", {"id": origin, "bed" if partial else "night": ""}, today)
             _save(store.db, "day", {"id": day, "bed": bed, "wake": wake}, today)
             _bump(store)

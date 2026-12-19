@@ -1239,3 +1239,40 @@ def test_anki_subdeck_change_while_paused_waits_for_resume(clock, monkeypatch):
     timer.observe_anki(None)
     assert timer.history_page(1)["totalSeconds"] == 3
     assert timer.history_page(1, "회화")["totalSeconds"] == 1
+
+
+@pytest.mark.parametrize("cap", [7, 19, 20, 29])
+def test_wardrobe_all_reached_forms_and_no_growth_change(clock, cap):
+    timer, _, store = clock
+    store.set_meta("focus_stage", str(cap))
+    before = timer.rewards()
+    assert before["appearanceTier"] == cap
+    for idx in range(cap + 1):
+        assert timer.set_pet_appearance(str(idx)) == {**before, "appearance": str(idx)}
+        saved = timer.rewards()
+        assert saved["appearance"] == str(idx)
+        assert saved["earnedTier"] == cap and saved["growth"] == before["growth"]
+    with pytest.raises(ValueError):
+        timer.set_pet_appearance(str(cap + 1))
+    assert timer.set_pet_appearance(None)["appearance"] is None
+
+
+def test_wardrobe_preview_never_overwrites_genuine_pet(clock):
+    timer, _, store = clock
+    store.set_meta("focus_stage", "7")
+    timer.set_pet_appearance("5")
+    real = timer.rewards()
+    for cap in (19, 29):
+        assert timer.set_tier_override(cap)["appearanceTier"] == cap
+        for i in range(8, cap + 1):
+            timer.set_pet_appearance(str(i))
+            assert timer.rewards()["appearance"] == str(i)
+        assert store.get_meta("focus_pet_appearance") == "5"
+        with pytest.raises(ValueError):
+            timer.set_pet_appearance(str(cap + 1))
+        assert timer.set_tier_override(None) == real
+    timer.set_growth_preview("growth", focus.FRUIT_TIERS[19])
+    assert timer.rewards()["appearanceTier"] == 19
+    timer.set_pet_appearance("19")
+    timer.set_growth_preview("growth", None)
+    assert timer.rewards() == real

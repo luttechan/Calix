@@ -110,7 +110,7 @@ export function studyBook(ctx) {
       return;
     }
     if (!view.shelf.initialized) {
-      hint("문서를 확인하는 중입니다.");
+      hint("문서 확인 중");
       return;
     }
     if ($("word-dialog")) return;
@@ -164,7 +164,7 @@ export function studyBook(ctx) {
       match = entries.find((it) => it.key === canonical(name.value));
       if (old !== match && !typed) gloss.value = match?.meaning || meaning.slice(0, 5000);
       submit.lastChild.textContent = match ? "예문 추가" : "저장";
-      message.textContent = match ? "이미 저장한 단어입니다. 기존 뜻과 예문도 남습니다." : "";
+      message.textContent = match ? "단어장에 있는 단어입니다. 기존 뜻과 예문은 유지됩니다." : "";
       submit.disabled = !name.value.trim() || !gloss.value.trim() || !quote.value.trim();
     }
     name.oninput = quote.oninput = inspect;
@@ -191,7 +191,7 @@ export function studyBook(ctx) {
       entries = itemsOf(await record(BOOK));
       inspect();
     } catch {
-      message.textContent = "단어장을 읽지 못했습니다. 저장할 때 다시 시도합니다.";
+      message.textContent = "단어장 조회 실패. 저장 시 다시 불러옵니다.";
     }
     if (!box.open) return;
     if (meaning || s.text.length > 70) {
@@ -236,8 +236,8 @@ export function studyBook(ctx) {
           duplicate
             ? "이미 저장한 예문입니다."
             : known
-              ? "예문을 추가했습니다."
-              : "단어장에 저장했습니다.",
+              ? "예문 추가 완료"
+              : "단어장 저장 완료",
         );
         if (desk.current === "book") await refresh?.();
       } catch {
@@ -311,7 +311,7 @@ export function studyBook(ctx) {
           const entries = itemsOf(book),
             current = entries.find((it) => it.key === entry.key);
           if (current?.updatedAt !== entry.updatedAt)
-            throw Error("다른 창에서 수정했습니다. 다시 확인하세요.");
+            throw Error("다른 창에서 변경한 내용이 있습니다. 다시 확인하세요.");
           if (!all) {
             current.examples = current.examples.filter((e) => !same(e, example));
             current.updatedAt = Date.now();
@@ -335,7 +335,7 @@ export function studyBook(ctx) {
         await record(BOOK, (book) => {
           const current = itemsOf(book).find((it) => it.key === entry.key);
           if (current?.updatedAt !== entry.updatedAt)
-            throw Error("다른 창에서 수정했습니다. 다시 확인하세요.");
+            throw Error("다른 창에서 변경한 내용이 있습니다. 다시 확인하세요.");
           current.meaning = gloss.value.trim();
           current.updatedAt = Date.now();
           return book;
@@ -414,10 +414,10 @@ export function studyBook(ctx) {
             "p",
             "notice",
             query
-              ? "일치하는 항목이 없습니다."
+              ? "일치하는 항목 없음"
               : mode === "marks"
-                ? "아직 표시한 문장이 없습니다."
-                : "원문을 선택한 뒤 단어장에 추가하세요.",
+                ? "표시한 문장 없음"
+                : "단어장에 추가할 원문을 선택하세요.",
           ),
         );
       list.replaceChildren(frag);
@@ -448,7 +448,7 @@ export function studyBook(ctx) {
         rows = itemsOf(source);
         paint();
       } catch {
-        error.textContent = "단어장을 열지 못했습니다. 다시 시도하세요.";
+        error.textContent = "단어장 열기 실패. 다시 시도하세요.";
       }
     };
     return refresh;

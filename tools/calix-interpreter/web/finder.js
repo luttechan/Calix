@@ -168,7 +168,7 @@ export class Finder {
         asked
           ? this.skipped
             ? this.skipped + (this.view.flow ? "개 장" : "쪽") + "을 검색하지 못했습니다."
-            : "일치하는 문구가 없습니다."
+            : "일치하는 문구 없음"
           : "검색어를 입력하세요.",
       );
     }
@@ -202,7 +202,7 @@ export async function outline(v) {
     roots = [];
   }
   if (!roots?.length) {
-    empty(list, "이 문서에는 목차가 없습니다.");
+    empty(list, "이 문서에 목차가 없습니다.");
     return;
   }
   const stack = roots.map((item) => ({ item, depth: 0 })).reverse();

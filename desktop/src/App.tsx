@@ -112,6 +112,7 @@ import { findSettings, type SettingJump } from "./settingsFind";
 import { findDated, quickFind } from "./quickFind";
 import { PagePicker, usePagedList } from "./PagePicker";
 import type { TimetableViewState } from "./Timetable";
+import ScholarHost, { scholarAvailable } from "./ScholarHost";
 import type { ResearchTab } from "./researchData";
 import { programOf } from "./academicProgram";
 import { MainSemesterControl, ProgramControl } from "./SemesterSettings";
@@ -432,7 +433,7 @@ const navigation: { label: string; links: [Page, string, typeof Home][] }[] = [
 ];
 const pageOrder = [...navigation.flatMap(({ links }) => links.map(([id]) => id)), "settings", "my-page"] as const;
 type RoomTarget = "room" | "map" | "box" | "fusion" | "book";
-type MenuLink = { id: Page; target?: RoomTarget | "history" | PlannerTab | ResearchTab; title: string; alias: string; icon: typeof Home };
+type MenuLink = { id: Page; target?: RoomTarget | "history" | PlannerTab | ResearchTab | "scholar"; title: string; alias: string; icon: typeof Home };
 function WorkspaceSearch({ events, upcoming, onClose, onSelect, menu, onNavigate, settingsOnly }: {
   menu: MenuLink[]; settingsOnly: boolean;
   onNavigate: (next: Page, target?: MenuLink["target"], setting?: SettingJump) => void;
@@ -957,10 +958,14 @@ export function App() {
   }, []);
   const [homeVisit,setHomeVisit]=useState(0);
   const [orchardHomeView, setOrchardHomeView] = useState<RoomTarget>("room");
+  const [scholarOpen, setScholarOpen] = useState(false);
+  useEffect(() => {
+    if (data?.security?.locked || page !== "research") setScholarOpen(false);
+  }, [data?.security?.locked, page]);
   const [researchView, setResearchView] = useState<{tab: ResearchTab; id?: string; visit:number}>({tab:"library-papers",visit:0});
   const [openedPractice, setOpenedPractice] = useState(false);
   const [plannerTab,setPlannerTab]=useState<PlannerTab>("agenda");
-  const navigate = async (next: Page, target: RoomTarget | "history" | PlannerTab | StudyEntry | ResearchTab = "room", setting?: SettingJump, logDay?: string, researchId?: string) => {
+  const navigate = async (next: Page, target: RoomTarget | "history" | PlannerTab | StudyEntry | ResearchTab | "scholar" = "room", setting?: SettingJump, logDay?: string, researchId?: string) => {
     if (lockRequest.current || privacyLocked.current || exitLock.current) return;
     if (page === next && next === "diary") return;
     const request = ++navigationRequest.current;
@@ -984,8 +989,9 @@ export function App() {
           if (tab) setPlannerTab(tab);
           main.current?.scrollTo({ top: 0, behavior: "instant" });
         }
-        if (next === "research") {
-          const tab = target === "research-notes" || target === "research-calendar" || target === "projects" || target === "graduate" ? target : "library-papers";
+        setScholarOpen(next === "research" && target === "scholar" && scholarAvailable());
+        if (next === "research" && !(target === "scholar" && page === "research")) {
+          const tab = target === "research-notes" || target === "research-calendar" || target === "manuscripts" || target === "projects" || target === "graduate" ? target : "library-papers";
           setResearchView({tab, id: researchId, visit: request});
           main.current?.scrollTo({ top: 0, behavior: "instant" });
         }
@@ -1055,7 +1061,14 @@ export function App() {
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
-      if (!data || data.security?.locked || event.repeat || event.isComposing || document.querySelector('dialog[open]')) return;
+      if (!data || data.security?.locked || event.repeat || event.isComposing) return;
+      if (document.querySelector('dialog[open]')) {
+        if (scholarOpen && event.altKey && !event.ctrlKey && !event.metaKey && event.key.toLowerCase() === "l") {
+          event.preventDefault();
+          void lockScreen();
+        }
+        return;
+      }
       const key = event.key.toLowerCase();
       if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && key === "f") {
         const fields = main.current?.querySelectorAll<HTMLInputElement>('input[type="search"], input[data-list-search]');
@@ -1118,7 +1131,7 @@ export function App() {
   }, []);
   const hideEvent = useCallback((key: string) => {
     void mutate("event.hide", { key, hidden: true })
-      .then(() => notify("일정을 숨겼습니다.", false, false, key))
+      .then(() => notify("일정 숨김", false, false, key))
       .catch(() => {});
   }, [mutate, notify]);
   const context = useMemo(
@@ -1490,6 +1503,7 @@ export function App() {
                 </Suspense>}
               {page === "research" && data.plannerContext && <Suspense fallback={<div className="loading-state" aria-busy="true" />}>
                 <ResearchPage key={data.mainTerm + data.plannerContext} context={data.plannerContext} today={today}
+                  openScholar={scholarAvailable() && !requiresSetup ? () => setScholarOpen(true) : undefined}
                   visit={researchView} study={block => void navigate("study", { block })}
                   planner={day => void navigate("planner", "agenda", undefined, day)} />
               </Suspense>}
@@ -1531,7 +1545,9 @@ export function App() {
               )}
               {updateOpen && context && <UpdateDialog onClose={() => setUpdateOpen(false)}
                 onInstall={() => { setUpdateOpen(false); context.requestInstall(); }} />}
-              <FocusDock hidden={page === "study"} />
+              {scholarOpen && page === "research" && !requiresSetup && data.plannerContext && scholarAvailable() &&
+                <ScholarHost closeDesk={() => setScholarOpen(false)} />}
+              <FocusDock hidden={page === "study" || scholarOpen} />
             </Context.Provider>
           )}
         </main>
@@ -1551,11 +1567,14 @@ export function App() {
       {searchOpen && <WorkspaceSearch settingsOnly={searchOpen === "settings"} menu={[
         ...navigation.flatMap(group=>group.links.filter(([id])=>id!=="attendance"||attendanceVisible).map(([id,title,icon])=>({
           id, title: pageLabel(id,title), icon,
-          alias: id === "research" ? "논문 서재 자료실 즐겨찾기 자주 보는 논문 PDF DOI 문헌 research papers library " + t("논문 서재")
+          alias: id === "research" ? "arXiv 논문 서재 자료실 즐겨찾기 자주 보는 논문 PDF DOI 문헌 research papers library " + t("논문 서재")
             : id === "practice" ? "모의 시험 가채점 수능 어학 자격증 TOEIC TOEFL IELTS HSK JLPT "+t("시험 시간표")
             : id === "study" ? [t(title), t("뽀모도로"), t("집중 타이머"), t("개인 학습")].join(" ") : t(title)}))),
         ...plannerMenu(),
+        ...(scholarAvailable() && data?.plannerContext && !requiresSetup ? [{ id:"research" as const, target:"scholar" as const,
+          title:"Calix Scholar",alias:"스칼라 스콜라 연구실 언어학 통사 수형도 공학계산기 함수 그래프 수학 물리학 통계 calculator graph",icon:Microscope }] : []),
         {id:"research",target:"research-calendar",title:t("연구 일정"),alias:"면담 마감 심사 연구실 일정 calendar research",icon:CalendarDays},
+        {id:"research",target:"manuscripts",title:t("집필 논문"),alias:"원고 참고문헌 검토 중 인용 citations manuscript",icon:ListChecks},
         {id:"research",target:"projects",title:t("연구 과제"),alias:"연구 프로젝트 kanban project",icon:ListChecks},
         {id:"research",target:"research-notes",title:t("노트와 미팅"),alias:"면담 회의 실험 기록 세미나 meeting lab",icon:NotebookPen},
         ...(data && programOf(data.mainTerm) === "graduate" ? [{id:"research" as const,target:"graduate" as const,title:t("학위 과정"),alias:"학위논문 졸업 심사 thesis",icon:Microscope}] : []),
@@ -2579,7 +2598,7 @@ function EventDetails({
                 </p>
               )}
               {event.lms_data.feedback_available === false && (
-                <p className="muted">{t("코멘트 확인 실패. 다시 동기화하세요.")}{" "}</p>
+                <p className="muted">{t("코멘트 조회 실패. 다시 동기화하세요.")}{" "}</p>
               )}
               {event.lms_data.rubric?.map((r, i) => (
                 <blockquote key={`rubric-${i}`}>

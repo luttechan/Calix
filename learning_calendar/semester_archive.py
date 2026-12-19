@@ -37,7 +37,7 @@ def read(store, name, stamp=None):
         (name, stamp, stamp),
     ).fetchone()
     if row is None:
-        raise ValueError("저장된 학기 기록이 없습니다.")
+        raise ValueError("저장된 학기 기록 없음")
     return dict(name=name, savedAt=row["saved_at"], **json.loads(row["data"]))
 
 

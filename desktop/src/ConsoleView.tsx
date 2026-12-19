@@ -60,7 +60,7 @@ export function ConsoleView({
           <input aria-label={t("로그 검색")} placeholder={t("로그 검색")} value={filter} onChange={(event) => setFilter(event.target.value)} />
         </label>
         <button type="button" aria-pressed={onlyIssues} onClick={() => setOnlyIssues(!onlyIssues)}>{t("문제만 보기")}</button>
-        <button type="button" aria-pressed={follow} onClick={() => setFollow(!follow)}>{t("최신 로그 따라가기")}</button>
+        <button type="button" aria-pressed={follow} onClick={() => setFollow(!follow)}>{t("최신 로그로 자동 이동")}</button>
       </div>
       {(state.force || state.error) && <div className="console-notices">
       {state.force && (
@@ -73,7 +73,7 @@ export function ConsoleView({
       <InlineError message={state.error} />
       </div>}
       <div className="console-logs" ref={list} aria-label={t("실행 로그")} tabIndex={0}>
-        {visible.length === 0 && <p>{state.rows.length ? t("일치하는 로그가 없습니다.") : t("저장된 로그가 없습니다.")}</p>}
+        {visible.length === 0 && <p>{state.rows.length ? t("일치하는 로그 없음") : t("저장된 로그 없음")}</p>}
         {visible.map((row) => (
           <div key={row.id} className="console-line" data-level={row.level ?? "info"}>
             <time dateTime={row.time}>{new Date(row.time).toLocaleTimeString(locale(), { hour12: false })}</time>

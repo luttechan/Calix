@@ -165,7 +165,7 @@ export async function rpc<T = unknown>(
   params: Record<string, unknown> = {},
   timeout = 120000,
 ): Promise<T> {
-  if (stopping && method !== "quit") throw new Error("종료 중입니다.");
+  if (stopping && method !== "quit") throw new Error("Calix 종료 중");
   const id = ++sequence;
   if (!isTauri()) {
     const response = await fetch("/api", {
@@ -180,7 +180,7 @@ export async function rpc<T = unknown>(
     return payload.result;
   }
   await start();
-  if (stopping && method !== "quit") throw new Error("종료 중입니다.");
+  if (stopping && method !== "quit") throw new Error("Calix 종료 중");
   if (!child) throw new Error("일정 서비스를 시작하지 못했습니다.");
   if (pending.size >= 128)
     throw new Error("처리할 요청이 많습니다. 잠시 후 다시 시도하세요.");

@@ -1,4 +1,4 @@
-"""Permanent final voyage. Thresholds use lifetime records, with elective paths."""
+"""Permanent final voyage. All listed goals are mandatory at entry."""
 from .orchard_space import SPACE_DESTINATIONS
 
 BIG_BANG_STAGE = 3
@@ -11,18 +11,15 @@ LEGACY_ROUTE_PROGRESS = {
     2: (0, 1, 2, 4, 5, 6, 7, 8),
 }
 
-# A quiet opening, a detour through Nothingness, then the last test at the receiver.
-# Every row is elective. In particular no class, random drop or companion is mandatory.
 STAGES = (
-    (1, (("study", 90), ("care", 40), ("collection", 60), ("bond", 3))),
-    (2, (("study", 135), ("care", 65), ("tasks", 40), ("review", 24), ("collection", 95))),
-    (3, (("rest", 12), ("subjects", 5), ("review", 18), ("checklist", 18), ("care", 80), ("finds", 6))),
-    (4, (("study", 190), ("care", 95), ("tasks", 60), ("review", 35), ("steady", 42), ("collection", 120), ("terms", 2))),
-    (2, (("study", 210), ("review", 40), ("finds", 12), ("collection", 130), ("bond", 4), ("rest", 25))),
-    (4, (("study", 240), ("steady", 60), ("care", 110), ("review", 50), ("collection", 155), ("decor", 4), ("checklist", 35))),
-    (5, (("balanced", 24), ("subjects", 8), ("review", 60), ("steady", 85), ("checklist", 45),
-         ("bond", 5), ("decor", 4), ("finds", 12), ("collection", 185))),
-    (3, (("study", 250), ("care", 120), ("tasks", 85), ("review", 55), ("collection", 165), ("bond", 4))),
+    (("study", 90), ("care", 40), ("collection", 60), ("bond", 3)),
+    (("study", 135), ("care", 65), ("tasks", 40), ("review", 24), ("collection", 95)),
+    (("rest", 12), ("subjects", 5), ("review", 18), ("checklist", 18), ("care", 80), ("finds", 6)),
+    (("study", 190), ("care", 95), ("tasks", 60), ("review", 35), ("steady", 42), ("collection", 120), ("terms", 2)),
+    (("study", 210), ("review", 40), ("finds", 12), ("collection", 130), ("bond", 4), ("rest", 25)),
+    (("study", 240), ("steady", 60), ("care", 110), ("review", 50), ("collection", 155), ("decor", 4), ("checklist", 35)),
+    (("balanced", 24), ("subjects", 8), ("review", 60), ("steady", 85), ("checklist", 45), ("bond", 5), ("decor", 4), ("finds", 12), ("collection", 185)),
+    (("study", 250), ("care", 120), ("tasks", 85), ("review", 55), ("collection", 165), ("bond", 4)),
 )
 
 
@@ -46,6 +43,15 @@ def _notebook_days(store):
         ORDER BY day
     """)
     return [dict(row) for row in days]
+
+
+def _entry_requirements(values):
+    legs = []
+    for criteria in STAGES:
+        goals = [{"key": key, "value": values[key], "target": target} for key, target in criteria]
+        legs.append({"required": len(goals), "goals": goals,
+                     "ready": all(g["value"] >= g["target"] for g in goals)})
+    return legs
 
 
 def read_route(store, record, stats, decor_slots):
@@ -84,11 +90,7 @@ def read_route(store, record, stats, decor_slots):
                   collection=len(record["owned"]), finds=len({BY_ID[k]["target"] for k in record["owned"]
                   if BY_ID[k]["condition"]=="space"}), decor=max((sum(k in room for k in decor_slots)
                   for room in record["rooms"].values()), default=0))
-    legs = []
-    for required, goals in STAGES:
-        goals = [{"key": k, "value": values[k], "target": n} for k,n in goals]
-        legs.append({"required": required, "goals": goals,
-                     "ready": sum(g["value"] >= g["target"] for g in goals) >= required})
+    legs = _entry_requirements(values)
     relics = []
     owned = []
     for name, threshold in RELICS:
@@ -101,17 +103,25 @@ def read_route(store, record, stats, decor_slots):
         relics.append({"id": name, "value": count, "target": threshold, "owned": unlocked})
     record["route_relics"] = owned
     legs[RETURN_SIGNAL_STAGE]["ready"] &= len(owned) == len(RELICS)
+    # Earlier versions accepted a subset of goals. Keep all earned items and
+    # story history, but only advance past each such stage after every check.
+    # A verified clear is permanent even if furniture is moved or tasks archived.
+    checked = record.get("route_verified", 0)
+    while checked < record["route_done"] and legs[checked]["ready"]:
+        checked += 1
+    record["route_verified"] = checked
     notebook = _notebook_days(store) if record["route_done"] >= RETURN_SIGNAL_STAGE - 1 else []
     return {"notebook": notebook, "relics": relics, "firstDay": row["firstDay"], "totalHours": row["totalMinutes"] // 60, "totalMinutes": row["totalMinutes"],
-            "destinations": list(SPACE_DESTINATIONS.values()), "done": record["route_done"], "stops": record["return_stops"], "legs": legs}
+            "destinations": list(SPACE_DESTINATIONS.values()), "done": checked, "recorded": record["route_done"], "stops": record["return_stops"], "legs": legs}
 
 
 def complete(record, route, stage, stops):
     if type(stage) is not int or not 0 <= stage < len(STAGES):
         raise ValueError("항로를 확인하세요.")
-    if stage < record["route_done"]:
+    if stage < record["route_verified"]:
         return
-    if stage != record["route_done"] or not route["legs"][stage]["ready"]:
+    if (stage != record["route_verified"] or stage != record["route_done"]
+            or not route["legs"][stage]["ready"]):
         raise ValueError("항로 진입 조건을 확인하세요.")
     if stage == RETURN_SIGNAL_STAGE:
         if record.get("route_relics") != [name for name, _ in RELICS]:
@@ -120,6 +130,6 @@ def complete(record, route, stage, stops):
                 any(not isinstance(s,str) or s not in SPACE_DESTINATIONS for s in stops) or len(set(stops))!=3):
             raise ValueError("서로 다른 기항지 세 곳을 선택하세요.")
         record["return_stops"] = stops.copy()
-    record["route_done"] = stage + 1
+    record["route_verified"] = record["route_done"] = stage + 1
     if stage == BIG_BANG_STAGE:
         record["world_end"] = True

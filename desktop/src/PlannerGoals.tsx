@@ -235,7 +235,7 @@ export function GoalEditor({
             </div>
           )}
         </div>
-        {impossible && <small role="alert">{t("목표 일수가 설정한 기간을 초과합니다.")}</small>}
+        {impossible && <small role="alert">{t("목표 일수가 설정 기간보다 깁니다.")}</small>}
         {metric === "count" ? (
           <div className="plan-two">
             <label>
@@ -323,7 +323,7 @@ export function GoalEditor({
         {initial?.id &&
           initial.metric !== metric &&
           (initial.metric === "count" || initial.metric === "steps") && (
-            <small role="alert">{t("기준 변경 시 직접 입력한 진행 기록이 초기화됩니다.")}</small>
+            <small role="alert">{t("기준을 변경하면 직접 입력한 진행 기록이 초기화됩니다.")}</small>
           )}
         <SaveRow actions={actions} close={exit.cancel} valid={valid}>
           {initial?.id && (
@@ -537,8 +537,8 @@ export function Goals({ plan, actions }: PlanView) {
           <section className="glass plan-zero">
             <div>
               <Flag size={27} />
-              <h2>{t("등록된 목표가 없습니다")}</h2>
-              <p>{t("목표를 추가할 때 기간과 달성 기준을 정합니다.")}</p>
+              <h2>{t("등록한 목표 없음")}</h2>
+
             </div>
             <div className="plan-starters">
               {(

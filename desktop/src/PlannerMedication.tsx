@@ -33,8 +33,8 @@ function ReminderInfo() {
     <p className="dose-notice" data-off={enabled === false}>
       {enabled === false ? <BellOff size={15} /> : <Bell size={15} />}
       {enabled === false
-        ? t("복약 알림을 받으려면 설정에서 알림을 켜세요.")
-        : t("Calix가 실행 중이고 앱 잠금이 풀려 있을 때만 알립니다.")}
+        ? t("복약 알림은 설정에서 알림을 켜야 작동합니다.")
+        : t("Calix 실행 중 잠금 해제 상태에서만 알림")}
     </p>
   );
 }
@@ -253,7 +253,7 @@ function ReminderEditor({ plan, actions, initial, close }: EditorProps & { initi
               </div>
             ))}
           </div>
-          {duplicate && <small role="alert">{t("중복된 알림 시각이 있습니다.")}</small>}
+          {duplicate && <small role="alert">{t("알림 시각이 중복됩니다.")}</small>}
         </div>
         <div className="plan-two dose-dates">
           <div className="plan-input">
@@ -305,7 +305,7 @@ function ReminderEditor({ plan, actions, initial, close }: EditorProps & { initi
           {initial && (
             <ConfirmRemove
               title={initial.name}
-              detail="반복 알림만 삭제하고 복용 기록은 남깁니다."
+              detail="반복 알림만 삭제합니다. 복용 기록은 유지됩니다."
               actions={actions}
               remove={async () => {
                 const result = await actions.remove("medicine", initial.id);

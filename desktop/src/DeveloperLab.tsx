@@ -27,7 +27,7 @@ export function DeveloperLab() {
     try {
       await mutate("preferences.palette.save", { theme: data.preferences.theme, colors });
       setEditor(null);
-      notify(t("팔레트를 저장했습니다."));
+      notify(t("팔레트 저장 완료"));
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : String(error));
     } finally {

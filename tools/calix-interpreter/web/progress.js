@@ -38,7 +38,7 @@ export async function incoming(open, known) {
   pane.hidden = false;
   const title = el("summary", "", "Vesper에서 읽던 PDF   " + rows.length);
   const list = el("div", "unlinked-files");
-  pane.append(title, el("p", "", "같은 PDF를 이 PC에서 선택하면 읽던 위치가 연결됩니다."), list);
+  pane.append(title, el("p", "", "같은 PDF를 선택해 읽기 위치를 복원하세요."), list);
   for (const [id, locations] of rows) {
     const item = button("", () => open("pick_pdf", {}, id), "inbox-file", "file");
     item.append(
@@ -101,7 +101,7 @@ export function readingLink(ctx) {
     const positions = base.slice();
     dismissed = stamp(positions);
     const fields = el("div", "choose-positions");
-    fields.append(el("p", "", "이어 읽을 위치를 선택하세요. 다음 연동 때 두 기기에 적용됩니다."));
+    fields.append(el("p", "", "이어 읽을 위치를 선택하세요. 다음 동기화 시 양쪽 기기에 적용합니다."));
     const radios = positions.map((p, i) => {
       const row = el("label", "device-location");
       const radio = el("input");

@@ -94,7 +94,7 @@ async function quit() {
         if (
           !(await dialog(
             "저장하지 못한 변경 사항",
-            "닫으면 아직 저장되지 않은 주석이나 읽던 위치가 사라집니다. 취소 후 저장을 다시 시도할 수 있습니다.",
+            "지금 닫으면 미저장 주석과 읽기 위치가 삭제됩니다. 다시 저장하려면 취소를 선택하세요.",
             "저장하지 않고 닫기",
           ))
         )
@@ -121,7 +121,7 @@ async function quit() {
         closing = false;
         hint("창을 닫지 못했습니다.");
       });
-    else hint("저장 상태를 확인한 뒤 다시 닫아 주세요.");
+    else hint("저장 상태를 확인한 뒤 다시 닫으세요.");
   } finally {
     if (!exit) closing = false;
   }
@@ -176,11 +176,11 @@ function status() {
   $("scan-ocr").onclick = () => ctx.desk.show("ocr");
   $("retry").hidden = !shelf.failed;
   $("status").textContent = shelf.failed
-    ? "저장 실패  변경 사항을 보관 중입니다."
+    ? "저장 실패. 변경 내용 임시 보관 중"
     : !shelf.initialized
       ? "문서 확인 중"
       : scan
-        ? "이 쪽은 이미지입니다. 선택할 본문이 없습니다."
+        ? "선택할 본문이 없습니다. 먼저 문자를 인식하세요."
         : "";
   $("status").classList.toggle("warning", shelf.failed);
 }
@@ -278,7 +278,7 @@ async function open(command, args = {}, expected = "") {
     await win.setTitle(doc.name + "   —   Calix Interpreter");
     if (identity) {
       doc.id = await identity;
-      if (!doc.id) throw Error("문서를 확인하지 못했습니다. 파일을 다시 열어 주세요.");
+      if (!doc.id) throw Error("문서 확인 실패. 파일을 다시 여세요.");
       const restored = await shelf.load();
       if (closing) return;
       if (restored && motion === before) {
@@ -296,8 +296,8 @@ async function open(command, args = {}, expected = "") {
     await ctx.progress?.begin(motion === before);
     await restoreQuote(ctx);
     if (expected && expected !== doc.id)
-      hint("내용이 다른 문서입니다. 이전 주석은 원래 문서에 남아 있습니다.", 5500);
-    void invoke("remember_document").catch(() => hint("최근 문서 목록을 저장하지 못했습니다."));
+      hint("내용이 다른 문서입니다. 기존 주석은 원본 문서에만 표시됩니다.", 5500);
+    void invoke("remember_document").catch(() => hint("최근 문서 목록 저장 실패"));
     status();
     claimed = false;
   } catch (e) {
@@ -419,7 +419,7 @@ async function copy(source = false) {
   const value = s.text + (source ? "\n\n" + info.name + ", " + ending : "");
   try {
     await navigator.clipboard.writeText(value);
-    hint(source ? "출처와 함께 복사했습니다." : "복사했습니다.");
+    hint(source ? "원문과 출처 복사 완료" : "복사 완료");
   } catch {
     hint("복사를 허용한 뒤 다시 시도하세요.");
   }
@@ -559,7 +559,7 @@ async function erase() {
   if (
     !(await dialog(
       "읽기 기록 삭제",
-      "이 PC에서 이 문서의 책갈피, 형광펜, 밑줄, 메모와 읽던 위치를 지웁니다. 원본, 단어장과 문자 인식 결과는 그대로 남습니다.",
+      "이 PC에서 이 문서의 책갈피, 형광펜, 밑줄, 메모와 읽기 위치를 삭제합니다. 원본, 단어장, 문자 인식 결과는 보존합니다.",
       "삭제",
     ))
   )
@@ -569,9 +569,9 @@ async function erase() {
     await ctx.progress?.forget();
     noteTools.forget();
     changedMarks();
-    hint("읽기 기록을 지웠습니다.");
+    hint("읽기 기록 삭제 완료");
   } catch {
-    hint("기록을 삭제하지 못했습니다.");
+    hint("기록 삭제 실패");
   }
 }
 function stepHit(step) {
@@ -662,7 +662,63 @@ function keys(e) {
     act();
   }
 }
+function bindTitlebar() {
+  // Prefer Windows' move loop (snap, restore, mixed-DPI monitors). Some
+  // WebView2 hosts retain mouse capture and never enter that loop.
+  const bar = $("titlebar");
+  let grab;
+  function release() {
+    grab = null;
+  }
+  bar.addEventListener("mousedown", (e) => {
+    if (e.button !== 0 || e.target.closest("button, a, input, select, textarea, [role=button]")) return;
+    e.preventDefault();
+    release();
+    if (e.detail === 2) {
+      void win.toggleMaximize().catch(() => {});
+      return;
+    }
+    const state = { x: e.screenX, y: e.screenY, ratio: window.devicePixelRatio, moving: false, down: performance.now() };
+    grab = state;
+    state.origin = Promise.all([win.outerPosition(), win.isMaximized(), win.isFullscreen()])
+      .then(([position, maximized, fullscreen]) => maximized || fullscreen ? null : position)
+      .catch(() => null);
+    void win.startDragging().catch(() => {});
+  });
+  window.addEventListener("mousemove", async (e) => {
+    if (!(e.buttons & 1)) return release();
+    const state = grab;
+    if (!state || state.moving) return;
+    const dx = e.screenX - state.x;
+    const dy = e.screenY - state.y;
+    if (!state.fallback && Math.abs(dx) + Math.abs(dy) < 4) return;
+    state.moving = true;
+    try {
+      const from = await state.origin;
+      if (!from || grab !== state) return;
+      // A captured pointer keeps delivering movement to the page even if
+      // Windows took over. Never compete with a moving native window.
+      const position = await win.outerPosition();
+      if (grab !== state) return;
+      if (!state.fallback && (from.x !== position.x || from.y !== position.y)) return release();
+      if (!state.fallback && performance.now() - state.down < 50) return;
+      state.fallback = true;
+      position.x = from.x + Math.round(dx * state.ratio);
+      position.y = from.y + Math.round(dy * state.ratio);
+      await win.setPosition(position);
+    } catch {
+      if (grab === state) release();
+    } finally {
+      state.moving = false;
+    }
+  });
+  window.addEventListener("mouseup", release);
+  window.addEventListener("blur", release);
+  window.addEventListener("pointercancel", release);
+}
+
 function bind() {
+  bindTitlebar();
   icons();
   let isDark = false;
   try {

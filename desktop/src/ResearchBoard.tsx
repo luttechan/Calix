@@ -348,8 +348,7 @@ export function Projects() {
       {!active && !assigned ? (
         <div className="glass">
           <Empty
-            title={q ? "검색 결과 없음" : archive ? "보관한 기록 없음" : "첫 연구 과제를 등록하세요."}
-            hint={!archive && !q ? "논문, 할 일, 미팅을 과제별로 모을 수 있습니다." : undefined}
+            title={q ? "검색 결과 없음" : archive ? "보관한 기록 없음" : "등록한 연구 과제 없음"}
           />
         </div>
       ) : (
@@ -623,7 +622,7 @@ export function Notebooks() {
             title={archive ? "보관한 기록 없음" : q || kind || filter ? "검색 결과 없음" : "노트와 미팅"}
             hint={
               !archive && !q && !kind && !filter
-                ? "면담 안건과 결정 사항을 정리하고, 후속 작업을 할 일로 등록하세요."
+                ? "면담 안건과 결정 사항, 후속 과제"
                 : undefined
             }
           />
@@ -671,7 +670,7 @@ function Template({ kind, close }: { kind: DegreeItem; close: () => void }) {
       beforeClose={() => !busy}
       className="lab-dialog"
     >
-      <p>{t("필요한 항목을 선택하세요. 추가한 뒤에도 수정할 수 있습니다.")}</p>
+
       <div className="lab-template">
         {titles.map((title) => (
           <label className="lab-check" key={title}>
@@ -903,7 +902,7 @@ export function Degree() {
           <DetailsCard row={selected} />
         ) : (
           <div className="glass lab-details">
-            <Empty title="학위 정보" hint="논문 주제, 지도교수와 학위 취득 목표일을 등록하세요." />
+            <Empty title="학위 정보" hint="논문 주제, 지도교수, 학위 취득 목표일" />
           </div>
         )}
       </div>

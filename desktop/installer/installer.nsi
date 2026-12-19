@@ -219,7 +219,7 @@ Function CalixWelcome
   ${NSD_CreateLabel} 12u 61u 85% 12u "${VERSION}"
   Pop $0
   SetCtlColors $0 B5C8E1 14233D
-  ${NSD_CreateLabel} 0 101u 100% 21u "다음 화면에서 설치 위치를 확인할 수 있습니다."
+  ${NSD_CreateLabel} 0 101u 100% 21u "다음 단계에서 설치 위치를 지정합니다."
   Pop $0
   nsDialogs::Show
 FunctionEnd
@@ -297,7 +297,7 @@ Function PageReinstall
   ${OrIf} $UpdateMode = 1
     Abort
   ${EndIf}
-  !insertmacro MUI_HEADER_TEXT "기존 설치 발견" "이전 버전과 데이터 처리 방법을 선택하세요."
+  !insertmacro MUI_HEADER_TEXT "기존 설치 발견" "이전 버전과 데이터 처리 방식 선택"
   nsDialogs::Create 1018
   Pop $R4
   ${If} $R4 == error
@@ -309,7 +309,7 @@ Function PageReinstall
   Pop $CalixResetOption
   ${NSD_CreateRadioButton} 0 72u 100% 14u "이전 버전도 보관"
   Pop $CalixKeepOption
-  ${NSD_CreateLabel} 12u 90u 95% 18u "새 버전은 별도 폴더에 설치되며 기존 데이터를 함께 사용합니다."
+  ${NSD_CreateLabel} 12u 90u 95% 18u "새 버전은 별도 폴더에 설치하고 기존 데이터를 공유합니다."
   Pop $R3
   ${If} $CalixPreviousLocation == ""
     EnableWindow $CalixKeepOption 0
@@ -455,7 +455,7 @@ FunctionEnd
 !define MUI_PAGE_CUSTOMFUNCTION_PRE CalixDirectoryPage
 !define MUI_PAGE_HEADER_TEXT "설치 위치"
 !define MUI_PAGE_HEADER_SUBTEXT "Calix Aurora를 설치할 폴더를 선택하세요."
-!define MUI_DIRECTORYPAGE_TEXT_TOP "'찾아보기'에서 설치 위치를 변경할 수 있습니다."
+!define MUI_DIRECTORYPAGE_TEXT_TOP "설치 위치 변경은 ‘찾아보기’를 선택하세요."
 !insertmacro MUI_PAGE_DIRECTORY
 
 ; 6. Start menu shortcut page
@@ -470,7 +470,7 @@ Var AppStartMenuFolder
 
 ; 7. Installation page
 !define MUI_PAGE_HEADER_TEXT "Calix Aurora 설치 중"
-!define MUI_PAGE_HEADER_SUBTEXT "설치가 끝날 때까지 이 창을 열어두세요."
+!define MUI_PAGE_HEADER_SUBTEXT "설치 중에는 창을 닫지 마세요."
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW CalixInstallProgress
 !insertmacro MUI_PAGE_INSTFILES
 

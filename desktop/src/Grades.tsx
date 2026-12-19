@@ -1,4 +1,5 @@
-import { inProgram, programTerms } from "./academicProgram";
+import { TermEditor } from "./SemesterSettings";
+import { inProgram, programTerms, sortedTerms } from "./academicProgram";
 import { semesterName, t, useLanguage } from "./i18n";
 import { ChangedNumber } from "./ChangedNumber";
 import { invalidateMenuReads, peekMenuRead, readMenu, rememberMenuRead } from "./menuReads";
@@ -171,6 +172,7 @@ const GradeRow = memo(function GradeRow({
 export function GradesPage() {
   useLanguage();
   const { data, notify, leave, soundError } = useCalix();
+  const [addingTerm, setAddingTerm] = useState(false);
   const [semester, setSemester] = useState(
       data.mainTerm || data.timetableTerms[0]?.name || "",
     ),
@@ -254,17 +256,17 @@ export function GradesPage() {
     [update],
   );
   useEffect(() => {
-    if (!programTerms(data).some((term) => term.name === semester)) {
-      const next = data.mainTerm || data.timetableTerms[0]?.name;
-      if (next && next !== semester) setSemester(next);
-      return;
-    }
     mounted.current = true;
     return () => {
       mounted.current = false;
       ++request.current;
     };
   }, []);
+  useEffect(() => {
+    if (programTerms(data).some((term) => term.name === semester)) return;
+    const next = data.mainTerm || data.timetableTerms[0]?.name;
+    if (next && next !== semester) setSemester(next);
+  }, [data.mainTerm, data.timetableTerms, semester]);
   useEffect(() => {
     if (
       latest.current?.base.semester === semester &&
@@ -388,7 +390,7 @@ export function GradesPage() {
           notify(
             added
               ? t("과목 {0}개를 불러왔습니다.", [String(added)])
-              : t("추가할 과목이 없습니다."),
+              : t("추가 가능한 과목 없음"),
           );
         } else notify("학점 기록을 초기화했습니다.");
       } catch (reason) {
@@ -491,7 +493,23 @@ export function GradesPage() {
   };
   return (
     <>
-    <PageHeading title={t("학점 계산기")} />
+    <PageHeading title={t("학점 계산기")}>
+      <button type="button" aria-haspopup="dialog" disabled={pending || loading}
+        onClick={() => void save(true).then(() => { if (mounted.current) setAddingTerm(true); })
+          .catch((e: Error) => notify(e.message, true))}>
+        <Plus size={16} aria-hidden/>{t(data.timetableConfigured ? "학기 추가" : "메인 학기 설정")}
+      </button>
+    </PageHeading>
+    {addingTerm && <TermEditor setup={!data.timetableConfigured} onClose={() => setAddingTerm(false)}
+      onSaved={name => {
+        setAddingTerm(false);
+        update(null);
+        setSemester(name);
+        setQuery("");
+        setErrors({});
+        setOrder([]);
+        if (name === semester) void load(name);
+      }}/>}
     <section className="grades-page">
       <div className="grades-toolbar">
         <label>{t("학기")}{" "}<select
@@ -510,7 +528,7 @@ export function GradesPage() {
                 .catch((reason) => notify(reason.message, true));
             }}
           >
-            {programTerms(data).map((term) => (
+            {sortedTerms(data).map((term) => (
               <option key={term.name} value={term.name}>{semesterName(term.name)}</option>
             ))}
           </select>
@@ -642,7 +660,7 @@ export function GradesPage() {
               </strong>
             </article>
           </div>
-          <p className="grade-policy">{t("P는 취득 학점에만 포함됩니다.")}</p>
+          <p className="grade-policy">{t("P는 취득 학점에만 산입")}</p>
           <form
             id="grade-form"
             ref={form}
@@ -755,7 +773,7 @@ export function GradesPage() {
           </div>
           <details className="grade-sources">
             <summary>{t("계산 기준")}</summary>
-            <p>{t("과목별 학점에 평점을 곱해 더한 뒤, 평점 계산에 포함된 총학점으로 나눕니다.")}{" "}</p>
+            <p>{t("평점 평균 = 과목별 (학점 × 평점)의 합 ÷ 평점 산입 학점")}{" "}</p>
             {(
               [
                 ["grade45", "4.5 기준 / 부산외대"],
@@ -917,7 +935,7 @@ export function GradesPage() {
         >
           <p>
             {reset === "all" ? t("현재 과정의 모든 학기") : semesterName(semester)}{t("에 입력한 성적과 평점 기준을 초기화합니다.")}{" "}</p>
-          <p className="muted">{t("자동으로 연결한 과목은 성적만 비워 둡니다.")}</p>
+          <p className="muted">{t("자동 연동 과목은 성적만 초기화합니다.")}</p>
           <div className="dialog-actions grade-confirm-actions">
             <button
               type="button"

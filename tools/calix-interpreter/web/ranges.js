@@ -14,7 +14,7 @@ export function parsePages(raw, length, allowDuplicates = false) {
     for (let p = a; p <= b; p++) {
       if (allowDuplicates || !seen.has(p)) pages.push(p);
       seen.add(p);
-      if (pages.length > 20000) throw Error("최대 20,000쪽까지 선택할 수 있습니다.");
+      if (pages.length > 20000) throw Error("최대 20,000쪽까지 선택 가능합니다.");
     }
   }
   return pages;

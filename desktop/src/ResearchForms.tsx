@@ -191,7 +191,7 @@ export function Editor({ draft, close }: { draft: Draft; close: () => void }) {
       return;
     }
     if (tagsArray.length > 18 || tagsArray.some((s) => s.length > 40)) {
-      setError(t("태그는 40자 이내로 18개까지 입력하세요."));
+      setError(t("태그는 각 40자 이내, 최대 18개입니다."));
       return;
     }
     if (paper && row.target > 0 && row.current > row.target) {
@@ -469,7 +469,7 @@ export function Schedule({ row, close }: { row: Entry; close: () => void }) {
     try {
       const current = await rpc<Planner>("planner.read", { day });
       if (!current.rev.startsWith(context))
-        throw new Error(t("연구 기록이 변경되었습니다. 새로고침 후 다시 시도하세요."));
+        throw new Error(t("연구 기록이 바뀌었습니다. 새로고침 후 다시 시도하세요."));
       const items = (series ? [0, 1, 3, 7] : [0]).map((delta) => ({
         ...initial,
         title: clip(title.trim(), 96),

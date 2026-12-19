@@ -127,7 +127,7 @@ export function validateSheet(sheet: GradeSheet): GradeErrors {
     )
       error.title = "과목명을 입력하세요.";
     if (creditValue(item.credits) === null)
-      error.credits = "학점은 0~30 범위에서 0.5 단위로 입력하세요.";
+      error.credits = "학점은 0~30 사이에서 0.5 단위로 입력하세요.";
     if (!["", ...gradeOptions(sheet.scale)].includes(item.grade))
       error.grade = "현재 평점 기준에 맞는 성적을 선택하세요.";
     if (!["전공", "교양", "일반"].includes(item.category))

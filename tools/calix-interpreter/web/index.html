@@ -13,11 +13,11 @@
     <script type="module" src="./reader.js"></script>
   </head>
   <body data-phase="launch">
-    <header id="titlebar" data-tauri-drag-region>
-      <div class="identity" data-tauri-drag-region>
+    <header id="titlebar">
+      <div class="identity">
         <img src="./calix.svg" alt="" draggable="false" /><b>Calix Interpreter</b>
       </div>
-      <strong id="filename" data-tauri-drag-region></strong>
+      <strong id="filename"></strong>
       <nav class="win" aria-label="창">
         <button id="theme" data-icon="moon" title="어두운 화면"></button>
         <button id="min" data-icon="min" title="최소화"></button>
@@ -32,7 +32,7 @@
         <span data-icon="book"></span>
       </div>
       <h1>Calix Interpreter</h1>
-      <p>PDF, EPUB, TXT, DOCX 파일을 여기에 놓으세요.</p>
+      <p>PDF, EPUB, TXT, DOCX 파일을 끌어다 놓으세요.</p>
       <button class="primary" data-open>
         <span data-icon="folder"></span>문서 열기 <kbd>Ctrl O</kbd>
       </button>

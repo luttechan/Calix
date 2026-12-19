@@ -1,4 +1,5 @@
-import { FinalRouteMap, type FinalRoute, type RouteFinish, landingArt, worlds } from "./FinalRoute";
+import { FinalRouteMap, type FinalRoute, type RouteFinish, worlds } from "./FinalRoute";
+import { stages } from "./RouteCinematic";
 import type { RouteCompanion } from "./RouteReunion";
 import { FirstSky } from "./WorldEnd";
 import type { CSSProperties, ReactNode } from "react";
@@ -29,11 +30,16 @@ const constellations = [
 ];
 const chartRegions = ["frontier", "cinder", "lunar", "abyss", "eternal"] as const;
 
-export const spacePictureUrl = (id: string) => artworks[`./assets/space-scenes/${id}.webp`];
+// Resolve lazily. The cinematic also uses this resolver for the user's three ports.
+const routeIds = ["final-redshift", "final-horizon", "final-nothingness", "final-zero",
+  "final-stars", "final-garden", "final-signal", "returned-orchard"];
+export function spacePictureUrl(id: string) {
+  const stage = routeIds.indexOf(id);
+  return stage < 0 ? artworks[`./assets/space-scenes/${id}.webp`] : stages[stage][2];
+}
 
 export function SpacePicture({ item }: { item: Pick<Destination, "id"> }) {
   const src = spacePictureUrl(item.id);
-  if (item.id === "returned-orchard") return <img className="home-space-art" src={landingArt} alt="" />;
   if (item.id === "first-sky") return <FirstSky />;
   return <img className="home-space-art" alt="" src={src} width={1600} height={900} draggable={false} />;
 }
@@ -87,7 +93,7 @@ export function AssistantSpaceMap({ memory, chart, selection, inactive, details,
   if (!item && !chart.worldEndAvailable) return <div className="home-space-gate" role="region" aria-label={t("별의 항로")}>
     <Orbit size={24} aria-hidden="true" />
     <h3>{t("별의 항로")}</h3>
-    <p>{t("발견한 우주 지역이 없습니다.")}</p>
+    <p>{t("발견한 우주 지역 없음")}</p>
     {replay}
   </div>;
 

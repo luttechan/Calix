@@ -156,7 +156,7 @@ def main():
             self.collection_timer.setSingleShot(True)
             self.collection_timer.timeout.connect(
                 lambda: self.browser_failed(
-                    {"runId": self.collector, "message": "수집 시간이 초과됐습니다."}
+                    {"runId": self.collector, "message": "수집 시간 초과"}
                 )
             )
 
@@ -246,7 +246,7 @@ def main():
                 if isinstance(method, str) and not method.startswith("diagnostics."):
                     diagnostics.add(f"RPC {method[:100]}")
                 if self.closing and method != "quit":
-                    raise ValueError("종료 중입니다.")
+                    raise ValueError("종료 처리 중")
                 if method in (
                     "session.prepare",
                     "session.import",
@@ -743,7 +743,7 @@ def main():
                 or self.anki_generation != generation
                 or api.store is not store
             ):
-                response = dict(id=response["id"], error="Anki 조회가 취소됐습니다.")
+                response = dict(id=response["id"], error="Anki 조회 취소")
             elif install and "package" in response:
                 from learning_calendar.anki_setup import handoff
                 from PySide6.QtCore import QStandardPaths
@@ -790,7 +790,7 @@ def main():
             self.anv_busy = False
             request_id, reply, status = payload
             response = (
-                dict(id=request_id, error="ANV 조회가 취소됐습니다.")
+                dict(id=request_id, error="ANV 조회 취소")
                 if self.closing or api.security.state()["locked"]
                 else dict(id=request_id, result=status)
             )
@@ -845,11 +845,11 @@ def main():
                 message=(
                     "Force Synchronizing: aborting active run; collector restart queued."
                     if restart
-                    else "동기화를 중단했습니다."
+                    else "동기화 중단 완료"
                 ),
             )
             if not restart:
-                self.notify("sync-cancelled", message="동기화를 중단했습니다.")
+                self.notify("sync-cancelled", message="동기화 중단 완료")
             if restart and not self.task:
                 self.restart_sync = False
                 self.sync()

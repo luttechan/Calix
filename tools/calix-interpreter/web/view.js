@@ -402,7 +402,7 @@ export class View {
       if (!node.querySelector("canvas")) {
         node.classList.add("error");
         node.textContent = n + "쪽을 표시하지 못했습니다.";
-      } else this.warn("이 쪽의 텍스트를 읽지 못했습니다.");
+      } else this.warn("해당 쪽의 텍스트를 읽지 못했습니다.");
       console.warn("page", n, e.name);
     }
   }

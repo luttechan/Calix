@@ -420,7 +420,7 @@ export function Insights(view: PlanView) {
             )}
           </div>
           {metric === "sessions" && (
-            <p className="plan-hint">{t("자정을 넘겨도 학습 횟수는 시작일에 1회만 집계합니다.")}</p>
+            <p className="plan-hint">{t("자정을 넘긴 학습은 시작일에 한 번만 집계합니다.")}</p>
           )}
         </section>
         <DayDetail {...view} album={album} />

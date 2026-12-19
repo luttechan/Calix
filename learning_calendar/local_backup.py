@@ -85,12 +85,14 @@ def _personal_records(store, *, recovery=False):
             known.add(cid)
     from .checklist_store import backup_state
     from .planner import export_records
+    from . import enrollment
     from . import practice
     from .clock_style import export_scene
 
     payload = dict(
         format="Calix personal backup",
         version=7,
+        enrollment=enrollment.export_records(store),
         grades=_rows(store.db, "SELECT * FROM grade_items"),
         grade_scales=_rows(store.db, "SELECT * FROM grade_scales"),
         grade_canvas_rosters=course_rosters(store),
@@ -323,6 +325,9 @@ def _read_bytes(raw, owner="", password=None, *, diary_destination_key=None, clo
         if "planner" in value:
             from .planner import validate_records
             value["planner"] = validate_records(value["planner"])
+        if "enrollment" in value:
+            from . import enrollment
+            enrollment.validate(value["enrollment"])
         if "research" in value:
             from . import research
             value["research"] = research.validate(value["research"])
@@ -739,6 +744,9 @@ def restore_backup(value, store, folder, *, cloud=False):
                         db.execute("DELETE FROM grade_scales")
                         db.executemany("INSERT INTO grade_scales VALUES(?,?)",
                             [(row["semester"], row["scale"]) for row in value.get("grade_scales", [])])
+                    if "enrollment" in value:
+                        from . import enrollment
+                        enrollment.restore(store, value["enrollment"])
                     if "grade_canvas_rosters" in value:
                         store.set_meta(ROSTERS, json.dumps(value["grade_canvas_rosters"], ensure_ascii=False), _commit=False)
                     if "practice" in value:

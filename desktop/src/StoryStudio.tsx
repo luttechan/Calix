@@ -100,10 +100,10 @@ export default function StoryStudio({ card, context, username, close }: Input) {
     report("");
     try {
       const done = await exportStudyImage(canvas.current, fileName(card.kind, summary, format), copy);
-      if (done && mounted.current) report(t(copy ? "이미지를 복사했습니다." : "이미지를 저장했습니다."));
+      if (done && mounted.current) report(t(copy ? "이미지 복사 완료" : "이미지 저장 완료"));
     } catch {
       if (mounted.current)
-        report(t(copy ? "이미지를 복사하지 못했습니다." : "이미지를 저장하지 못했습니다."));
+        report(t(copy ? "이미지 복사 실패" : "이미지 저장 실패"));
     } finally {
       writing.current = false;
       if (mounted.current) save(false);

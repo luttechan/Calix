@@ -202,11 +202,11 @@ function OrchardHelp({ earnedTier, onClose }: { earnedTier: number; onClose: () 
           { name: t("부품 지급"), value: t("달빛 상자 {0}개마다 새 부품 1종", [rules.buildingInterval]) },
           ...rarity.map(({ id, name, tint }) => ({ name: t(name), tint, value: `${rules.rarity[id]}%` })),
           { name: t("별사탕 보장"), value: t("획득 가능한 상자 {0}개 이내", [rules.starGuarantee]) },
-          { name: t("수집품 보장"), value: <>{t("남은 수집품이 있을 때 1P만 연속 {0}회 나오면 다음 상자에서 새 수집품을 받습니다.",[rules.itemGuarantee-1])}
-            <br/>{t("남은 등급의 기본 확률에 따라 추첨합니다.")}</> },
+          { name: t("수집품 보장"), value: <>{t("미수집품이 있을 때 1P가 {0}회 연속 나오면 다음 상자에서 새 수집품 확정",[rules.itemGuarantee-1])}
+            <br/>{t("수집할 아이템이 있는 등급의 기본 확률로 추첨")}</> },
           { name: t("실내 장식"), value: rules.interiorChance+"% / "+t("달빛 상자 {0}개 이내에 새 장식 획득", [rules.interiorGuarantee]) },
           { name: t("이름 변경권"), value: `${rules.renameTicketChance}%` },
-          { name: t("등급 확률"), value: t("남은 확률은 새싹에 배정합니다. 새싹이 더 없으면 대신 1P를 받습니다.") },
+          { name: t("등급 확률"), value: t("잔여 확률은 새싹 등급에 배정합니다. 새싹을 모두 모으면 1P를 지급합니다.") },
         ]} />
         <RulesTable title={t("합성 공방")} icon={<Sparkles size={17} />} columns={["재료 등급","획득 확률"]} rows={[
           ...rules.fusion.map((rule,i)=>({
@@ -221,7 +221,7 @@ function OrchardHelp({ earnedTier, onClose }: { earnedTier: number; onClose: () 
           { name: t("수집품"), value: t("방 가구, 펫 무기와 장신구") },
           { name: t("중복"), value: t("보유한 수집품은 상자에서 제외") },
           { name: t("지역 앨범"), value: t("발견한 지역의 수집품만 표시") },
-          { name: t("별의 항로"), value: t("현재 목적지의 수집품 우선. 이후 같은 구역에서 지나온 목적지의 수집품도 획득 가능") },
+          { name: t("별의 항로"), value: t("현재 목적지 우선, 이후 같은 구역의 이전 목적지 포함") },
         ]} />
       </div>;
       case 4: return <div className="orchard-help-tables orchard-help-three orchard-help-scores">

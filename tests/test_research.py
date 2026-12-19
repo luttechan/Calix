@@ -361,3 +361,148 @@ def test_summary_prioritizes_next_meeting_and_latest_overdue_task(run,monkeypatc
     for day in ("2026-01-01", "2026-08-14", "2026-08-02", "2026-08-16", "2026-08-19"):
         run("save",item=dict(kind="meeting",title="면담",day=day))
     assert [r["day"] for r in run("brief")["upcoming"]] == ["2026-08-16","2026-08-14"]
+
+
+def file_ticket(api, path):
+    value = json.dumps(["calix.research.file.1", planner.context(api.store), int(time.time()), str(path)])
+    return secure_session._protect(value.encode()).hex()
+
+
+def manuscript(*papers, source=""):
+    return dict(source=source, groups=[
+        dict(id="a"*32, name="참고문헌", role="cite", papers=list(papers)),
+        dict(id="b"*32, name="검토 중", role="read", papers=[]),
+    ])
+
+
+@windows
+def test_individual_document_grant_and_reference_survive_detaching_folder(api, run, tmp_path):
+    root = tmp_path / "papers"
+    root.mkdir()
+    article = root / "자료 (2024).docx"
+    article.write_bytes(b"PK\x03\x04 chosen")
+    (root / "미선택.docx").write_bytes(b"PK\x03\x04 other")
+    with pytest.raises(ValueError):
+        run("scan",ticket=file_ticket(api, article))
+    with pytest.raises(ValueError):
+        run("scan",single=True,ticket=ticket(api, root))
+    one = finish(run, run("scan", single=True, ticket=file_ticket(api, article)))
+    item, = run("read")["files"]
+    assert one["single"] and one["document"] == item["id"]
+    assert len(item["locations"]) == 1 and run("read")["folders"] == []
+    assert paper_library._resolve(api.store, {"id":item["id"]}) == article
+    direct = item["locations"][0]["root"]
+    work = project(run, manuscript=manuscript(item["id"]))
+    finish(run, run("scan", ticket=ticket(api, root)))
+    data = run("read")
+    assert len(data["folders"]) == 1 and len(data["files"]) == 2
+    same = next(p for p in data["files"] if p["id"] == item["id"])
+    assert len(same["locations"]) == 1 and same["locations"][0]["directRoot"] == direct
+    assert run("scan", single=True, ticket=file_ticket(api, article)) == {"existing":item["id"]}
+    run("detach", id=direct)
+    assert len(run("read")["files"]) == 2
+    run("detach", id=data["folders"][0]["id"])
+    assert run("read")["files"] == [] and article.exists()
+    records = research.validate(research.export_local(api.store))
+    assert work in records and any(r["title"] == article.stem and r["year"] == "2024" for r in records)
+    assert "미선택" not in str(records) and str(tmp_path) not in str(records)
+
+
+@windows
+def test_manuscript_relinks_source_and_all_reference_groups(api, run, tmp_path):
+    path = tmp_path / "원고.docx"
+    path.write_bytes(b"PK\x03\x04 manuscript")
+    key = finish(run, run("scan", single=True,ticket=file_ticket(api,path)))["document"]
+    item = run("save",item=dict(kind="paper",title="원고",arxiv="2401.12345v3"))
+    project(run, manuscript=manuscript(source=item["id"]))
+    project(run, manuscript=manuscript(item["id"]))
+    run("attach", id=item["id"],rev=item["rev"],digest=key)
+    saved = run("read")["entries"]
+    assert sum(key in research._related(r) for r in saved) == 2
+    assert all(item["id"] not in str(r) for r in saved)
+    assert research.validate(saved) == saved
+
+
+def test_reference_groups_validate_backup_and_protect_referenced_records(run):
+    paper = run("save", item=dict(title="논문",kind="paper"))
+    relation = manuscript(paper["id"])
+    relation["groups"].append(dict(id="d"*32,role="read",name="방법론",papers=[paper["id"]]))
+    record = project(run, manuscript=relation)
+    with pytest.raises(ValueError):
+        research.validate([record])
+    with pytest.raises(ValueError):
+        project(run,manuscript=manuscript(record["id"]))
+    with pytest.raises(ValueError):
+        project(run,manuscript=manuscript(paper["id"], source=paper["id"]))
+    with pytest.raises(ValueError):
+        project(run,manuscript=manuscript("a"*32))
+    relation["groups"][-1]["name"]="검토 중"
+    with pytest.raises(ValueError):
+        project(run,manuscript=relation)
+    item = run("save",item={**paper,"archived":True})
+    with pytest.raises(ValueError):
+        run("delete",id=item["id"],rev=item["rev"])
+    run("save", item={**record,"manuscript":manuscript()})
+    assert run("delete",id=item["id"],rev=item["rev"])
+
+
+def test_arxiv_search_pagination_cache_cancel_identity_and_scoped_open(run, api, monkeypatch):
+    from learning_calendar import arxiv
+    import webbrowser
+    calls = []
+    xml = b"""<feed xmlns="http://www.w3.org/2005/Atom" xmlns:x="http://arxiv.org/schemas/atom"
+      xmlns:s="http://a9.com/-/spec/opensearch/1.1/"><s:totalResults>321</s:totalResults>
+      <entry><id>http://arxiv.org/abs/1706.03762v7</id><title> Example </title>
+      <author><name>Tester</name></author><published>2017-01-01</published>
+      <category term="cs.CL"/><x:doi>10.1234/test</x:doi><summary>No attachments.</summary></entry></feed>"""
+    def request(params, stop):
+        calls.append(params)
+        return arxiv.parse_feed(xml,params["start"])
+    monkeypatch.setattr(arxiv, "fetch", request)
+    def poll(job):
+        for _ in range(100):
+            res = run("arxiv_poll",**job)
+            if res["done"]:
+                return res
+            time.sleep(.01)
+        pytest.fail("arXiv search stalled")
+    for i in range(2):
+        result = poll(run("arxiv_search",q="paper search",field="ti",sort="submittedDate",start=10))
+        assert result["total"] == 321 and result["start"] == 10
+    assert calls == [dict(search_query="ti:paper AND ti:search",sortBy="submittedDate",
+                          sortOrder="descending",start=10,max_results=10)]
+    rec, = result["rows"]
+    assert rec["author"] == "Tester" and rec["categories"] == ["cs.CL"] and rec["year"] == "2017"
+    saved = run("save",item=dict(kind="paper",**rec))
+    assert saved["arxiv"] == "1706.03762v7"
+    with pytest.raises(ValueError):
+        run("save",item={**rec,"kind":"paper","arxiv":"1706.03762"})
+    stale = run("arxiv_search",q="x")
+    new = run("arxiv_search",q="y")
+    with pytest.raises(ValueError):
+        run("arxiv_poll",**stale)
+    run("arxiv_cancel",**new)
+    with pytest.raises(ValueError):
+        run("arxiv_poll",**new)
+    urls=[]
+    monkeypatch.setattr(webbrowser,"open",lambda url: urls.append(url) or True)
+    run("arxiv_open",id=saved["arxiv"])
+    assert urls == ["https://arxiv.org/abs/1706.03762v7"]
+    for raw in ["x", "../", "1234.56789?xx", "http://other.invalid/"]:
+        with pytest.raises(ValueError):
+            run("arxiv_open",id=raw)
+    arxiv.clear(api)
+    assert not api.arxiv_cache
+
+
+def test_arxiv_limits_and_identifier():
+    from learning_calendar import arxiv
+    assert arxiv.parameters({"q":"https://arxiv.org/pdf/1706.03762.pdf"})["id_list"] == "1706.03762"
+    assert arxiv.parameters({"q":"arXiv:math.GT/0309136v2"})["id_list"] == "math.GT/0309136v2"
+    assert arxiv.parameters({"q":'"deep learning"',"field":"abs"})["search_query"] == 'abs:"deep learning"'
+    for options in [dict(q=" "),dict(q="a",start=1000),dict(q="https://elsewhere.invalid"),
+                    dict(q="C:\\work\\dissertation.pdf"),dict(q="bad",field="id")]:
+        with pytest.raises(ValueError):
+            arxiv.parameters(options)
+    with pytest.raises(ValueError):
+        arxiv.parse_feed(b'<!DOCTYPE x><x/>')

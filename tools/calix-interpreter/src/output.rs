@@ -4,8 +4,8 @@ use super::*;
 use std::io::Write;
 use tauri::ipc::{InvokeBody, Request as IpcRequest, Response};
 
-const SAVE: &str = "저장할 수 없습니다. 저장 위치와 남은 공간을 확인하세요.";
-const EXISTS: &str = "같은 이름의 파일이 있습니다. 새 이름으로 저장하세요.";
+const SAVE: &str = "저장 실패. 저장 위치와 여유 공간을 확인하세요.";
+const EXISTS: &str = "같은 이름의 파일이 있습니다. 다른 이름을 지정하세요.";
 const BAD_OUTPUT: &str = "사본이 올바르게 저장되지 않았습니다. 새 이름으로 다시 시도하세요.";
 
 #[derive(Default)]
@@ -86,7 +86,7 @@ impl Output {
             || length == 0
             || length > MAX_FILE
         {
-            return Err("파일 형식과 용량을 확인하세요. 최대 512 MB입니다.");
+            return Err("파일 형식과 용량을 확인하세요. 최대 512MB입니다.");
         }
         validate_location(&dest)?;
         let folder = dest.parent().ok_or(SAVE)?;
@@ -181,7 +181,7 @@ pub(super) async fn export_start(
         }
         let mut stage = state.writing.lock().map_err(|_| SAVE)?;
         if stage.is_some() {
-            return Err("다른 파일을 저장하고 있습니다.");
+            return Err("다른 파일 저장 중");
         }
         *stage = Some(Output::begin(dest, &extension, length)?);
         Ok(true)

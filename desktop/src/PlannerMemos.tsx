@@ -148,7 +148,7 @@ export function PlannerMemos({ plan, actions, openMemos }: PlanView & { openMemo
             setPage(notes.page);
           }
         } catch (error) {
-          if (active) setFailure((error as Error).message || t("메모를 불러오지 못했습니다."));
+          if (active) setFailure((error as Error).message || t("메모 조회 실패"));
         } finally {
           if (active) setLoading(false);
         }

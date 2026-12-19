@@ -32,6 +32,7 @@ export function paperText(rows: Paper[], format: Output) {
       "발행 연도",
       "학술지",
       "DOI",
+      "arXiv",
       "태그",
       "연구 질문",
       "연구 방법",
@@ -50,6 +51,7 @@ export function paperText(rows: Paper[], format: Output) {
           p.year,
           p.venue,
           p.doi,
+          p.arxiv || "",
           p.tags.join(", "),
           p.question,
           p.method,
@@ -72,6 +74,7 @@ export function paperText(rows: Paper[], format: Output) {
           ["year", p.year],
           ["journal", p.venue],
           ["doi", p.doi],
+          ...(p.arxiv ? [["eprint", p.arxiv],["archivePrefix","arXiv"],["url","https://arxiv.org/abs/"+p.arxiv]] : []),
           ["keywords", p.tags.join(", ")],
         ].filter(([, value]) => value);
         return (
@@ -96,6 +99,7 @@ export function paperText(rows: Paper[], format: Output) {
         ["PY", p.year],
         ["JO", p.venue],
         ["DO", p.doi],
+        ...(p.arxiv ? [["UR","https://arxiv.org/abs/"+p.arxiv]] : []),
         ...p.tags.map((tag) => ["KW", tag]),
       ]
         .filter(([, v]) => v)
@@ -138,7 +142,7 @@ export function notesText(entries: Entry[]) {
 
 export async function output(format: Output | "ics", contents: string) {
   if (!contents || new Blob([contents]).size > 20 * 1024 * 1024)
-    throw new Error(t("내보낼 항목 수를 줄여 주세요."));
+    throw new Error(t("내보낼 항목 수를 줄이세요."));
   if (isTauri()) return invoke<boolean>("save_references", { format, contents });
   const url = URL.createObjectURL(
     new Blob([contents], {
@@ -160,6 +164,8 @@ export async function output(format: Output | "ics", contents: string) {
 
 export function readRIS(source: string, existing: Paper[]) {
   const rows: Draft[] = [];
+  const canonical = (value:string)=>value.toLowerCase().replace(/v\d+$/,"");
+  const identifiers = new Set(existing.flatMap(p=>p.arxiv?[canonical(p.arxiv)]:[]));
   const dois = new Set(existing.filter((p) => p.doi).map((p) => p.doi.toLowerCase()));
   const key = (p: Draft) =>
     [p.title, p.author, p.year].join("|").toLowerCase().normalize("NFKC").replace(/\s/g, "");
@@ -173,6 +179,7 @@ export function readRIS(source: string, existing: Paper[]) {
     const get = (...ids: string[]) => ids.map((k) => fields.get(k)?.[0]).find(Boolean) || "";
     const title = get("TI", "T1", "CT");
     const doi = get("DO").replace(/^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)/i, "");
+    const arxiv = get("UR").match(/^https?:\/\/arxiv\.org\/abs\/((?:[0-9]{4}\.[0-9]{4,5}|[a-zA-Z][a-zA-Z0-9.-]{0,39}\/[0-9]{7})(?:v[1-9][0-9]{0,4})?)$/i)?.[1];
     const authors = fields.get("AU") || fields.get("A1") || [];
     const author = authors.join("; ");
     const venue = get("JF", "JO", "T2", "JA");
@@ -190,10 +197,11 @@ export function readRIS(source: string, existing: Paper[]) {
       author: clip(author, 300),
       year,
       doi: valid ? doi : "",
+      ...(arxiv?{arxiv}:{}),
       venue: clip(venue, 180),
       tags: tags.slice(0, 18).map((s) => clip(s, 40)),
     };
-    if ((item.doi && dois.has(item.doi.toLowerCase())) || titles.has(key(item))) {
+    if ((arxiv && identifiers.has(canonical(arxiv))) || (item.doi && dois.has(item.doi.toLowerCase())) || titles.has(key(item))) {
       repeated++;
       return;
     }
@@ -206,6 +214,7 @@ export function readRIS(source: string, existing: Paper[]) {
       tags.some((s) => s.length > 40)
     )
       shortened++;
+    if (arxiv) identifiers.add(canonical(arxiv));
     if (item.doi) dois.add(item.doi.toLowerCase());
     titles.add(key(item));
     rows.push(item);
@@ -225,7 +234,7 @@ export function readRIS(source: string, existing: Paper[]) {
       continue;
     }
     previous = field;
-    if (!/^TI|^T1|^CT|^DO|^AU|^A1|^JF|^JO|^T2|^JA|^PY|^Y1|^DA|^KW/.test(field)) continue;
+    if (!/^TI|^T1|^CT|^DO|^AU|^A1|^JF|^JO|^T2|^JA|^PY|^Y1|^DA|^KW|^UR/.test(field)) continue;
     const value = oneLine(raw.replace(/[\p{Cf}\p{Cs}\p{Co}\p{Cn}]/gu, " "));
     if (!fields.has(field)) fields.set(field, []);
     fields.get(field)!.push(value);

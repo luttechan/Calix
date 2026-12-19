@@ -9,8 +9,8 @@ use std::time::Duration;
 use tokio::sync::oneshot;
 
 const BAD: &str = "요청 내용을 확인하세요.";
-const CANCEL: &str = "요청을 취소했습니다.";
-const OFFLINE: &str = "서비스에 연결되지 않았습니다. 연결을 확인한 뒤 다시 시도하세요.";
+const CANCEL: &str = "요청 취소";
+const OFFLINE: &str = "서비스 연결 실패. 네트워크를 확인하세요.";
 const INVALID: &str = "결과를 읽지 못했습니다. 범위를 줄이거나 다시 시도하세요.";
 const CREDENTIAL: &str = "DeepL API 키와 요금제 설정을 확인하세요.";
 #[derive(Default)]
@@ -29,7 +29,7 @@ fn client(local: bool) -> Outcome<Client> {
 async fn receive(request: RequestBuilder) -> Outcome<Value> {
     let mut result = request.send().await.map_err(|e| {
         if e.is_timeout() {
-            "응답 시간이 길어 요청을 중단했습니다. 더 짧은 구절로 다시 시도하세요."
+            "응답 시간 초과. 짧은 구절로 다시 시도하세요."
         } else {
             OFFLINE
         }
@@ -38,7 +38,7 @@ async fn receive(request: RequestBuilder) -> Outcome<Value> {
         200 => (),
         401 | 403 => return Err(CREDENTIAL),
         404 => return Err("로컬 모델을 찾을 수 없습니다. Ollama에서 모델 이름을 확인하세요."),
-        429 | 456 => return Err("사용량 한도에 도달했습니다. 나중에 다시 시도하세요."),
+        429 | 456 => return Err("서비스 사용 한도 초과. 잠시 후 다시 시도하세요."),
         _ => return Err(OFFLINE),
     }
     let mut bytes = Vec::new();
@@ -160,7 +160,7 @@ fn local_translation(request: &Translation) -> Outcome<RequestBuilder> {
     // UTF-8 fallback tokens. Never silently truncate the selected passage.
     let quoted = serde_json::to_string(&request.text).map_err(|_| BAD)?;
     if quoted.len() > 3600 {
-        return Err("이 PC에서 번역할 분량을 넘었습니다. 구절을 나눠 선택하세요.");
+        return Err("로컬 번역 분량을 초과했습니다. 구절을 나눠 선택하세요.");
     }
     let target = language_name(&request.target)?;
     let source = if request.source.is_empty() {
@@ -187,7 +187,7 @@ fn local_translation(request: &Translation) -> Outcome<RequestBuilder> {
 
 fn translated(reply: &Value, requested_source: &str) -> Outcome<Value> {
     if reply["done_reason"] == "length" {
-        return Err("번역이 중간에 끊겼습니다. 더 짧게 선택해 다시 시도하세요.");
+        return Err("번역이 중단됐습니다. 구절을 줄여 다시 시도하세요.");
     }
     let parsed: Value =
         serde_json::from_str(reply["response"].as_str().ok_or(INVALID)?).map_err(|_| INVALID)?;

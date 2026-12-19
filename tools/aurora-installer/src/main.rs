@@ -189,7 +189,7 @@ impl Drop for Workspace {
 }
 
 fn invalid_payload() -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, "설치 파일이 손상됐습니다. 설치 파일을 다시 받으세요.")
+    io::Error::new(io::ErrorKind::InvalidData, "설치 파일이 손상됐습니다. 다시 다운로드하세요.")
 }
 
 fn phase(path: &Path) -> Option<&'static str> {
@@ -298,7 +298,7 @@ fn run_removal(report: impl Fn(&str)) -> io::Result<ExitStatus> {
         || fingerprint(&exe)? != fingerprint(&root.join("uninstall.exe"))?
         || fingerprint(&payload)? != fingerprint(&root.join(WORKER))?
     {
-        return Err(io::Error::other("제거 파일이 일치하지 않습니다. 제거 창을 다시 열어 주세요."));
+        return Err(io::Error::other("제거 파일이 일치하지 않습니다. 제거 창을 다시 여세요."));
     }
     for name in ["calix-desktop.exe", "calix-engine.exe"] {
         let binary = root.join(name);
@@ -422,7 +422,7 @@ fn main() {
         Ok(Some(lock)) => lock,
         Ok(None) => {
             if !options.silent {
-                show_error("Calix 설치 또는 제거가 진행 중입니다.");
+                show_error("Calix 설치 또는 제거 진행 중");
             }
             process::exit(1);
         }
@@ -464,7 +464,7 @@ fn main() {
             // An installed machine may have had WebView2 removed separately.
             let confirm = unsafe { MessageBoxW(
                 std::ptr::null_mut(),
-                wide("Calix Aurora를 제거할까요? 일정, 학습 기록과 설정은 이 PC에 남습니다.").as_ptr(),
+                wide("Calix Aurora를 제거할까요? 일정, 학습 기록과 설정은 이 PC에 보관합니다.").as_ptr(),
                 wide("Calix Aurora 제거").as_ptr(),
                 0x124,
             ) };

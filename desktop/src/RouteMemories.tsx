@@ -61,7 +61,7 @@ export function RouteMemories({firstLight}: {firstLight: boolean}) {
       <header><Award size={17} aria-hidden /><strong>{t("획득한 업적")}</strong>{badges && <b>{badges.length}</b>}</header>
       {badges?.length ? <ul>{badges.map(({id, name, icon: Icon}) =>
         <li key={id}><Icon size={15} aria-hidden /><span>{t(name)}</span></li>)}</ul>
-        : !incomplete && <p role="status">{t(badges ? "획득한 업적이 없습니다." : "불러오는 중")}</p>}
+        : !incomplete && <p role="status">{t(badges ? "획득한 업적 없음" : "불러오는 중")}</p>}
       {incomplete && <p role="status">{t("일부 업적을 불러오지 못했습니다.")}</p>}
     </section>
   </div>;

@@ -96,7 +96,7 @@ function GradeFields({ paper, patch }: { paper: Paper; patch: TimetableProps["pa
       </summary>
       <div className="exam-field-set">
         {paper.rule === "rating" ? (
-          <p>{t("등급으로 기록합니다.")}</p>
+          <p>{t("등급으로 기록")}</p>
         ) : (
           <>
             <div className="exam-field-head">

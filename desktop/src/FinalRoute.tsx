@@ -50,13 +50,16 @@ export function FinalRouteMap(props:Props) {
     if (audio.current && audio.current.state !== "closed") void audio.current.close().catch(()=>{});
   }, []);
   function start() {
+    if (playback || (!complete && !ready)) return;
     audio.current = startRouteAudio();
     setPlayback({audio: audio.current});
   }
-  const leg=route.legs[stage], complete=stage<route.done, ready=stage===route.done && leg.ready;
+  const leg=route.legs[stage], complete=stage<route.done;
   const achieved = leg.goals.filter(goal => goal.value >= goal.target).length;
   const needsPair = world.color==="homebound" && stage===first;
   const waitingForPair = needsPair && !complete && route.relics.some(item=>!item.owned);
+  const required = leg.goals.length;
+  const ready = stage === route.done && leg.ready && !waitingForPair && required > 0 && achieved === required;
   const status = complete ? "완료" : ready ? "진입 가능" : "잠김";
   return <section className={`route-final gate ${world.color}`} data-stage={stage} data-ready={ready || undefined}>
     <header className="gate-crown">
@@ -90,10 +93,10 @@ export function FinalRouteMap(props:Props) {
     </div>
     </div>
     {needsPair && <RelicPair items={route.relics}/>}
-    <details className="route-manifest" key={stage} open={!ready&&!complete}>
-      <summary><span>{t("진입 조건")}</span><strong>{t(status)}{!complete && <small>{t("{0}개 달성 / {1}개 필요", [achieved,leg.required])}</small>}</strong>
+    <details className="route-manifest" open>
+      <summary><span>{t("진입 조건")}<small>{t("전 항목 필수")}</small></span><strong>{t(status)}{!complete && <small>{achieved} / {required}</small>}</strong>
         <span className="gate-gems" aria-hidden="true">
-          {Array.from({length:leg.required},(_, n) => <i key={n} data-lit={complete || n<achieved || undefined}/>)}
+          {Array.from({length:required},(_, n) => <i key={n} data-lit={leg.goals[n].value >= leg.goals[n].target || undefined}/>)}
         </span>
       </summary>
       <div className="route-goals">{leg.goals.map(g=><div key={g.key} data-met={g.value>=g.target || undefined}>

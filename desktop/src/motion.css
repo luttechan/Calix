@@ -11,14 +11,13 @@
   transition: background-color var(--motion-quick) ease,
     border-color var(--motion-quick) ease,
     color var(--motion-quick) ease,
-    box-shadow var(--motion-quick) ease,
-    scale var(--motion-quick) var(--motion-ease);
+    box-shadow var(--motion-quick) ease;
 }
 
 .app-shell button:active:not(:disabled),
 .security-app-lock button:active:not(:disabled),
 .modal button:active:not(:disabled) {
-  scale: .965;
+  filter: brightness(.9);
 }
 
 button.switch i,

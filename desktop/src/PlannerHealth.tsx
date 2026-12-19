@@ -179,7 +179,7 @@ export function MeasurementEditor({ plan, actions, target, close }: EditProps) {
           <small role="alert">
             {t(
               glucose
-                ? "0보다 큰 수만 입력하세요. 소수점 이하 두 자리까지 가능합니다."
+                ? "0보다 큰 수를 소수점 아래 둘째 자리까지 입력하세요."
                 : "1~999 사이의 정수를 입력하세요.",
             )}
           </small>

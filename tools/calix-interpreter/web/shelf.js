@@ -215,7 +215,7 @@ export class Shelf {
     return this.flush();
   }
   async editMany(entries) {
-    if (!this.key || !this.initialized) throw Error("문서 확인이 끝나면 표시할 수 있습니다.");
+    if (!this.key || !this.initialized) throw Error("문서 확인 후 표시 가능");
     const changes = entries.map(({ mark, add }) => {
       const value = this.clean([{ ...mark, updatedAt: Date.now() }])[0];
       if (!value) throw Error("표시할 문장을 짧게 선택하세요.");
@@ -223,7 +223,7 @@ export class Shelf {
     });
     const marks = this.apply(this.marks, changes);
     if (marks.length > LIMIT && marks.length > this.marks.length)
-      throw Error("문서마다 최대 2,000개까지 표시할 수 있습니다.");
+      throw Error("문서당 최대 2,000개까지 표시 가능합니다.");
     this.erased = false;
     this.edits.push(...changes);
     this.marks = marks;

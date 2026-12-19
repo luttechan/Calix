@@ -14,7 +14,7 @@ function renderPng(canvas: HTMLCanvasElement) {
 }
 export async function exportStudyImage(canvas: HTMLCanvasElement, name: string, copy = false) {
   if (copy) {
-    if (!mayCopyImage()) throw Error(t("이미지를 복사하지 못했습니다."));
+    if (!mayCopyImage()) throw Error(t("이미지 복사 실패"));
     const image = renderPng(canvas);
     await navigator.clipboard.write([new ClipboardItem({ "image/png": image })]);
     return true;

@@ -284,7 +284,7 @@ export function ResearchCalendar() {
               ))}
             </div>
           ) : (
-            <Empty title="등록된 일정이 없습니다." />
+            <Empty title="등록된 일정 없음" />
           )}
           {starts.length > 0 && (
             <div className="lab-following">

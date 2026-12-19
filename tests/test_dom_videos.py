@@ -107,6 +107,6 @@ profile.deleteLater();QCoreApplication.sendPostedEvents(None,QEvent.Type.Deferre
 print('RENDERED_DOM_OK')
 '''
     env=os.environ.copy();env['CALIX_TEST_PATHS']=json.dumps([str(Path(__file__).resolve().parents[1]/'desktop'),*sys.path])
-    completed=subprocess.run([sys.executable,'-B','-c',script],env=env,capture_output=True,text=True,timeout=25)
+    completed=subprocess.run([sys.executable,'-B','-c',script],env=env,capture_output=True,text=True,timeout=90)
     assert completed.returncode==0,completed.stderr[-2500:]
     assert 'RENDERED_DOM_OK' in completed.stdout

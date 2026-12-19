@@ -275,7 +275,7 @@ function HabitEditor({ initial, plan, actions, close }: PlanView & { initial?: H
             <ConfirmRemove
               actions={actions}
               title={initial.title}
-              detail="이 습관의 실천 기록도 삭제됩니다."
+              detail="실천 기록도 함께 삭제합니다."
               remove={async () => {
                 if (await actions.remove("habit", initial.id)) {
                   close();

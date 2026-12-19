@@ -2045,3 +2045,27 @@ label.lab-search:focus-within {
     margin-left: 4px;
   }
 }
+
+.lab-shell .page-heading-actions { flex-wrap: wrap; gap: 10px; }
+.lab-shell .page-heading-actions .scholar-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding-inline: 13px;
+  min-height: 36px;
+  color: var(--ink);
+  background: var(--lab-wash);
+  border: 1px solid var(--lab-mark);
+  border-radius: 10px;
+  letter-spacing: -.015em;
+  white-space: nowrap;
+}
+.lab-shell .scholar-open svg { color: var(--accent); }
+.lab-shell .page-heading-actions .scholar-open:hover {
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  border-color: var(--accent);
+}
+@container desk (max-width: 505px) {
+  .lab-shell .page-heading { flex-wrap: wrap; gap: 12px; }
+  .lab-shell .page-heading-actions { margin-left: 0; }
+}

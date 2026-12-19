@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { crossedFocusAlarm, focusSeconds, hasFocusSession, nextFocusTick, sameRunningFocus, timerText, type FocusState } from "./focusState";
+import { crossedFocusAlarm, focusSeconds, focusWidgetVisible, hasFocusSession, nextFocusTick, sameRunningFocus, timerText, type FocusState } from "./focusState";
 const state: FocusState = {
   running: true,
   mode: "pomodoro",
@@ -67,4 +67,25 @@ test("a five-minute timer does not announce five minutes left on start or resume
   expect(crossedFocusAlarm(300, 300, alarms, new Set())).toBeUndefined();
   expect(crossedFocusAlarm(300, 299, alarms, new Set())).toBeUndefined();
   expect(crossedFocusAlarm(181, 179, alarms, new Set())).toBe(180);
+});
+
+test("Anki opens the mini timer on the first card with Calix visible, covered or minimized", () => {
+  const card = { ...state, mode: "free" as const, anki: true, elapsed: 0, session_id: "a" };
+  for (const minimized of [false, true]) {
+    expect(focusWidgetVisible(card, false, minimized, null)).toBe(true);
+    expect(focusWidgetVisible(card, false, minimized, "minimized")).toBe(true);
+    expect(focusWidgetVisible({ ...card, running: false }, false, minimized, null)).toBe(true);
+    expect(focusWidgetVisible(card, false, minimized, "anki")).toBe(false);
+    expect(focusWidgetVisible({ ...card, session_id: "subdeck" }, false, minimized, "anki")).toBe(false);
+    expect(focusWidgetVisible(card, true, minimized, "anki")).toBe(true);
+    expect(focusWidgetVisible({ ...card, running: false, anki: false, session_id: "" }, false, minimized, null)).toBe(false);
+  }
+});
+test("regular timers follow pin and minimize state independently of an Anki dismissal", () => {
+  expect(focusWidgetVisible(state, false, false, null)).toBe(false);
+  expect(focusWidgetVisible(state, false, true, "anki")).toBe(true);
+  expect(focusWidgetVisible(state, false, true, "minimized")).toBe(false);
+  expect(focusWidgetVisible(state, true, false, null)).toBe(true);
+  expect(focusWidgetVisible(null, true, true, null)).toBe(false);
+  expect(focusWidgetVisible({ ...state, finished: true }, true, true, null)).toBe(false);
 });

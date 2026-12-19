@@ -152,7 +152,7 @@ export function Onboarding({ academicOnly = false }: { academicOnly?: boolean })
           <span aria-hidden="true"><GraduationCap size={22} /></span>
           <div>
             <h2 id="calix-setup-title">{t("학업 정보")}</h2>
-            <p>{t("학업 정보는 내 프로필에서 수정할 수 있습니다.")}</p>
+            <p>{t("학업 정보 수정은 내 프로필에서 가능합니다.")}</p>
           </div>
         </header>
         <AcademicFields department={department} setDepartment={setDepartment} year={year} setYear={setYear}
@@ -447,7 +447,7 @@ export function ProfileSettings() {
             />
           </label>
           <p className="muted profile-placeholder">
-            {t("{닉네임}")}{" "}{t("자리에 내 닉네임이 표시됩니다.")}{" "}</p>
+            {t("{닉네임}")}{" "}{t("→ 내 닉네임 자동 입력")}{" "}</p>
           <div className="greeting-preview">
             {greetingDisplay.replaceAll("{닉네임}", nickname || t("나"))}
           </div>
@@ -514,7 +514,7 @@ export function ResetSettings() {
             <Trash2 size={30} />
             <strong>{t("초기화한 자료는 복구할 수 없습니다.")}</strong>
             <p>{t("학습 기록과 육성 기록도 모두 삭제됩니다. 필요한 자료는 먼저 백업하세요.")}</p>
-            <p>{t("이 PC의 모든 Calix 계정 자료와 로그인 정보가 삭제됩니다. 따로 내보낸 백업 파일은 남습니다.")}{" "}</p>
+            <p>{t("이 PC에 저장된 모든 Calix 계정 자료와 로그인 정보를 삭제합니다. 내보낸 백업 파일은 삭제 대상에서 제외합니다.")}{" "}</p>
           </div>
           <label className="reset-confirm">
             <input

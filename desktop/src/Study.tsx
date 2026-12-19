@@ -1,13 +1,13 @@
 import "./orchard-garden.css";
-import { RegaliaPanel } from "./Regalia";
-import { wardrobeName } from "./regaliaCatalog";
+import { useOrchardBackdrop, type OrchardBackdrop } from "./OrchardSpaceBackground";
 import { useRealmLabel } from "./OmniumRealm";
 import { OrchardJournal } from "./OrchardJournal";
 import { OrchardHelpButton } from "./OrchardHelp";
-import { SpacePicture, type Destination } from "./AssistantSpaceMap";
+import { SpacePicture } from "./AssistantSpaceMap";
 import { StoryButton } from "./StoryButton";
 import { feedPreview, stageProgress } from "./stageProgress";
 import { atlasStyle, transcendenceStages } from "./transcendencePreview";
+import { PetWardrobe } from "./PetWardrobe";
 import { equippedPet, produce } from "./orchardPets";
 import { FocusScenery, canEquipScene, focusScenes, hyperRewards, inventoryScenes, oathScenes, readFocusInventory, saveFocusInventory, type FocusScene } from "./FocusScenery";
 import { Filigree, HonorTag, styleFor, useRegalia } from "./Regalia";
@@ -50,7 +50,7 @@ import { syncCuePath } from "./syncCue";
 import { ChangedNumber } from "./ChangedNumber";
 import { PageHeading } from "./PageHeading";
 import { invalidateMenuReads, peekMenuRead, readMenu, rememberMenuRead } from "./menuReads";
-import { DEFAULT_FOCUS_COMMENTS, crossedFocusAlarm, focusAlarmThresholds, focusSeconds, hasFocusSession, napSeconds, nextFocusTick, sameRunningFocus, timerText, type FocusComments, type FocusState } from "./focusState";
+import { DEFAULT_FOCUS_COMMENTS, crossedFocusAlarm, focusAlarmThresholds, focusSeconds, focusWidgetVisible, hasFocusSession, type WidgetDismissal, napSeconds, nextFocusTick, sameRunningFocus, timerText, type FocusComments, type FocusState } from "./focusState";
 import { FocusSoundButton } from "./FocusSound";
 import { OrchardProgress } from "./OrchardProgress";
 import { tooltipVerticalBounds, useOrchardTooltip } from "./orchardTooltip";
@@ -389,7 +389,7 @@ function CalixFinale({ tier }: { tier: number }) {
   </div>;
 }
 
-type Rewards = { points: number; growth: number; balance: number; free: number; tier: number; earnedTier: number; appearance?: string | null; streak: number;
+type Rewards = { points: number; growth: number; balance: number; free: number; tier: number; earnedTier: number; appearanceTier?: number; appearance?: string | null; streak: number;
   roomGrowthPercent?: number; foodGrowth?: number; growthMax?: number; practice?: { earned: number; today: number; weekDays: number };
   tierCredit?: number; stageGrowth?: number; roomStarPercent?: number;
   fed: number; pets_left?: number; pets_limit?: number; grape: boolean; fire: boolean; current?: number; stress?: number; stress_limit?: number; growth_penalty?: number; watered_today?: boolean; next: number | null;
@@ -604,7 +604,7 @@ function FeedQuantity({ reward, food, onClose, onConfirm }: {
         <div><dt>{t("성장 점수")}</dt><dd>{valid ? "+" + format(preview.gain) : "—"}</dd></div>
         {reward.free > 0 && <div><dt>{t("무료 먹이")}</dt><dd>{t("{0}개", [preview.free])}</dd></div>}
         <div><dt>{t("사용 포인트")}</dt><dd>{valid ? t("{0} P", [format(preview.cost)]) : "—"}</dd></div>
-        <div><dt>{t("남는 포인트")}</dt><dd>{valid ? t("{0} P", [format(preview.left)]) : "—"}</dd></div>
+        <div><dt>{t("잔여 포인트")}</dt><dd>{valid ? t("{0} P", [format(preview.left)]) : "—"}</dd></div>
       </dl>
       <div className="meal-footer">
         <button type="button" onClick={onClose}>{t("취소")}</button>
@@ -614,12 +614,12 @@ function FeedQuantity({ reward, food, onClose, onConfirm }: {
   </Modal>;
 }
 
-function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper, sceneryDays, hyperDays, highestHyper, oathRank, card, onCard, orchard, scene, onOrchard, onFeed, onPet, onWater, onStretch, onAppearance }: {
+function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper, sceneryDays, hyperDays, highestHyper, oathRank, card, onCard, orchard, scene, backdrop, onOrchard, onFeed, onPet, onWater, onStretch, onAppearance }: {
   onOpenMap: () => void;
   reward: Rewards | null; assistant: AssistantSkin | null; hyper: number; sceneryDays: number; hyperDays: number; highestHyper: number; card: string; onCard: (value: string) => void; onFeed: (count: number) => Promise<boolean>; onPet: () => Promise<boolean>; onWater: () => Promise<boolean>; onStretch: () => Promise<boolean>;
   stars: number; oathRank?: number;
   claimed: readonly number[]; onSeal: (rank: number) => void;
-  orchard: string; scene?: FocusScene; onOrchard: (value: string) => void;
+  orchard: string; scene?: FocusScene; backdrop: OrchardBackdrop; onOrchard: (value: string) => void;
   onAppearance: (choice: string | null) => Promise<void>;
 }) {
   const realmLabel = useRealmLabel();
@@ -647,21 +647,7 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
   }, []);
   const [inventory, setInventory] = useState(false);
   const [journal, setJournal] = useState(false);
-  const [spaceBackground, setSpaceBackground] = useState<Destination | null>(null);
-  const backgroundRequest = useRef(0);
-  useEffect(() => {
-    const request = ++backgroundRequest.current;
-    void rpc<{ active: Destination | null }>("focus.home.background").then(({ active }) => {
-      if (request === backgroundRequest.current) setSpaceBackground(active);
-    }).catch(() => {});
-    return () => {
-      if (request === backgroundRequest.current) backgroundRequest.current++;
-    };
-  }, [reward?.tier, reward?.growth]);
-  const updateSpaceBackground = (active: Destination | null) => {
-    backgroundRequest.current++;
-    setSpaceBackground(active);
-  };
+  const spaceBackground = backdrop.data?.active;
   const [play, setPlay] = useState<"walk" | "greet">();
   const { notify } = useCalix();
   const focus = useFocus();
@@ -798,7 +784,7 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
           aria-pressed={food === option} disabled={busy} onClick={() => setFood(option)}>
           <span className="orchard-emoji" aria-hidden="true">{option.emoji}</span>
         </button>)}
-      </div> : <p className="orchard-food-empty" role="status">{t("먹이에 쓸 포인트가 없습니다.")}</p>}
+      </div> : <p className="orchard-food-empty" role="status">{t("먹이 구매 포인트 부족")}</p>}
     </div>
     <div className="orchard-care-grid">
       <div className="orchard-care-tile" data-action="feed" data-empty={!canFeed}>
@@ -944,19 +930,10 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
       {actions}
       <details open className="focus-levels focus-game-levels">
         <summary><Frame size={15} aria-hidden="true" />{t("성장 단계")}</summary>
-        {reward && <label className="focus-assistant-picker focus-appearance-picker">
-          <span>{t("펫 외형")}</span>
-          <select value={reward.appearance ?? "auto"} disabled={busy} onChange={event => {
-            const choice = event.currentTarget.value;
-            setBusy(true);
-            void onAppearance(choice === "auto" ? null : choice).finally(() => setBusy(false));
-          }}>
-            <option value="auto">{t("최신 단계 자동 적용")}</option>
-            {produce.slice(0, (reward.earnedTier ?? reward.tier) + 1).map((form, index) =>
-              <option key={form} value={String(index)}>Lv. {index + 1} {t(form)}</option>)}
-            {reward.grape && <option value="grape">Lv. 1 {t("포도")}</option>}
-          </select>
-        </label>}
+        {reward && <PetWardrobe reward={reward} disabled={busy} choose={choice => {
+          setBusy(true);
+          void onAppearance(choice).finally(() => setBusy(false));
+        }} />}
         {stageList}
       </details>
     </section>
@@ -978,13 +955,7 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
       }} />}
     {journal && <OrchardJournal onClose={() => setJournal(false)} />}
     {inventory && <FocusInventory sceneryDays={sceneryDays} hyperDays={hyperDays} hyperRank={highestHyper} oathRank={oathRank}
-      orchard={orchard} spaceBackground={spaceBackground} onSpaceBackground={updateSpaceBackground} onOrchard={value => {
-        if (!spaceBackground) { onOrchard(value); return; }
-        void rpc<{ active: Destination | null }>("focus.home.background", { item: null }).then(({ active }) => {
-          updateSpaceBackground(active);
-          onOrchard(value);
-        }).catch(() => notify("배경을 변경하지 못했습니다.", true));
-      }} card={card} onCard={onCard} wardrobe={wardrobe}
+      orchard={orchard} backdrop={backdrop} onOrchard={onOrchard} card={card} onCard={onCard} wardrobe={wardrobe}
       seal={stars} claimed={claimed} onSeal={onSeal} onClose={() => setInventory(false)} />}
   </div>;
 }
@@ -1206,7 +1177,7 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
   const floating = useFloatTimer();
   const widgetRequested = useRef(false);
   const [minimized, setMinimized] = useState(false);
-  const [dismissedWhileMinimized, setDismissedWhileMinimized] = useState(false);
+  const [dismissed, setDismissed] = useState<WidgetDismissal>(null);
   const state = useFocus(),
     [collapsed, setCollapsed] = useState(false);
   const { notify, data } = useCalix();
@@ -1302,7 +1273,6 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
       void window.isMinimized().then(value => {
         if (!active || token !== generation) return;
         setMinimized(value);
-        if (!value) setDismissedWhileMinimized(false);
       }).catch(() => {});
     };
     const resized = window.onResized(refresh).catch(() => undefined);
@@ -1320,7 +1290,14 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
       void focused.then(stop => stop?.());
     };
   }, [inSession]);
-  const widgetVisible = inSession && (floating || (minimized && !dismissedWhileMinimized));
+  // A new card can switch subdecks and session IDs without leaving the reviewer.
+  // Closing its widget applies to the whole review, including pauses and restores.
+  useEffect(() => {
+    if (!inSession || floating || (dismissed === "anki" ? !state?.anki : state?.anki || !minimized)) {
+      setDismissed(null);
+    }
+  }, [inSession, floating, dismissed, state?.anki, minimized]);
+  const widgetVisible = focusWidgetVisible(state, floating, minimized, dismissed);
   const alarm = useFocusAlarms(state, seconds);
   const showAlarm = alarm !== undefined && state?.running && state.mode === "pomodoro" && state.phase === "focus" && !state.finished;
   const { tier: currentTier, grape: currentGrape } = equippedPet(reward);
@@ -1338,7 +1315,7 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
       if (action === "hide") {
         setRestAlert(undefined);
         setFloatTimer(false);
-        setDismissedWhileMinimized(true);
+        setDismissed(current?.anki ? "anki" : "minimized");
       } else if ((action === "nap_end" && current?.napping)
         || (action === "nap_start" && current && !current.napping && !current.finished)) {
         void command(action).catch(error => notify(String(error), true));
@@ -1375,7 +1352,8 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
     if (!snapshot && !widgetRequested.current) return;
     widgetRequested.current = Boolean(snapshot);
     void invoke("focus_widget_update", { snapshot }).catch(error => {
-      if (!snapshot) return;
+      if (!snapshot || clockSample !== sample) return;
+      setDismissed(sample?.anki ? "anki" : "minimized");
       setFloatTimer(false);
       notify(String(error), true);
     });
@@ -1395,7 +1373,7 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
     const message = state.phase === "focus" ? comments.focus_end : comments.break_end;
     if (message) notify(message);
   }, [state?.finished, state?.session_id, state?.phase, state?.round, state?.comments]);
-  if (hidden || !state || (!state.running && !state.napping && !state.session_id && !state.elapsed && !state.round)) return alertNotice;
+  if (hidden || !state || (isTauri() && state.anki && widgetVisible) || (!state.running && !state.napping && !state.session_id && !state.elapsed && !state.round)) return alertNotice;
   return (<>{alertNotice}
     <aside
       className={`focus-dock glass ${collapsed ? "collapsed" : ""}`}
@@ -1827,6 +1805,9 @@ export function OrchardPage({ onOpenMap }: { onOpenMap: () => void }) {
     }
   }
   const orchardChapter = achievements?.orchard_after_bang;
+  const backdrop = useOrchardBackdrop(rewards?.tier, rewards?.growth, orchardChapter);
+  const chooseScenery = (value: string) => { setOrchard(value); saveFocusInventory("orchard", value); };
+  const chooseCard = (value: string) => { setCard(value); saveFocusInventory("card", value); };
   const stage=useRef<HTMLElement>(null);
   // Measure the actual scrollport. A taller menu, lock banner or status strip must
   // never stretch the scene or move the cast below the visible part of the page.
@@ -1855,20 +1836,23 @@ export function OrchardPage({ onOpenMap }: { onOpenMap: () => void }) {
   }[orchardChapter];
   return <section className="learning-page orchard-page" data-omnium={omniumRealm(rewards) || undefined}>
     <RealmHeading title={realmLabel("별빛 과수원")} reward={rewards} />
-    {showArchiveStyle && rebuilding && <Modal title={wardrobeName()} className="focus-inventory-dialog" onClose={()=>setArchiveStyle(false)}>
-      <div className="focus-inventory-body"><RegaliaPanel wardrobe={archiveStyle}/></div>
-    </Modal>}
+    {showArchiveStyle && rebuilding && <FocusInventory sceneryDays={sceneryDays} hyperDays={hyperDays}
+      hyperRank={highestHyper} oathRank={oath?.rank} orchard={orchard} backdrop={backdrop} onOrchard={chooseScenery}
+      card={card} onCard={chooseCard} wardrobe={archiveStyle} seal={stars} claimed={claimed} onSeal={equipSeal}
+      onClose={() => setArchiveStyle(false)} />}
     {rebuilding && !archiveOpen ? <section className="orchard-rebuilding"
-      style={{backgroundImage:`linear-gradient(90deg,#060414ed,#08051435),url("${rebuilding.art}")`}}>
+      style={{backgroundImage:`url("${rebuilding.art}")`}}>
+      <div className="archive-backdrop" aria-hidden="true" data-background={backdrop.data?.active?.id ?? scenery?.id}>
+        {backdrop.data?.active ? <SpacePicture item={backdrop.data.active}/> : scenery && <FocusScenery scene={scenery.id}/>}
+      </div>
       <div>
         <h2>{t(rebuilding.title)}</h2>
-        <p>{t("과수원의 모습은 사라졌지만, 당신이 공부한 시간은 남아 있습니다.")}</p>
         <dl><div><dt>{t("누적 집중")}</dt><dd>{goalTime(achievements?.total_seconds ?? 0)}</dd></div>
           <div><dt>{t("공부한 날")}</dt><dd>{t("{0}일", [sceneryDays])}</dd></div></dl>
         <nav aria-label={realmLabel("별빛 과수원")}>
           <button type="button" onClick={()=>setArchiveOpen(true)}><BookOpen size={16} aria-hidden/>{t("기록 속 과수원 열기")}</button>
           <button type="button" onClick={onOpenMap}><MapIcon size={16} aria-hidden/>{t("지도")}</button>
-          <button type="button" onClick={()=>setArchiveStyle(true)}><Backpack size={16} aria-hidden/>{wardrobeName()}</button>
+          <button type="button" onClick={()=>setArchiveStyle(true)}><Backpack size={16} aria-hidden/>{t("인벤토리")}</button>
         </nav>
       </div>
     </section> : <div className="orchard-overview">
@@ -1878,9 +1862,8 @@ export function OrchardPage({ onOpenMap }: { onOpenMap: () => void }) {
           <div className="focus-game-field"><OrchardLoading /></div>
         </div></div> : <FocusPet onOpenMap={onOpenMap} stars={stars} claimed={claimed} onSeal={equipSeal}
           reward={rewards} assistant={assistant ?? null} hyper={hyper} sceneryDays={sceneryDays} hyperDays={hyperDays} highestHyper={highestHyper} oathRank={oath?.rank}
-          orchard={orchard} scene={scenery?.id}
-          onOrchard={value => { setOrchard(value); saveFocusInventory("orchard", value); }}
-          card={card} onCard={value => { setCard(value); saveFocusInventory("card", value); }}
+          orchard={orchard} scene={scenery?.id} backdrop={backdrop} onOrchard={chooseScenery}
+          card={card} onCard={chooseCard}
           onWater={() => care("water")} onFeed={count => care("feed", count)} onPet={() => care("pet")}
           onStretch={() => care("stretch_cheek")} onAppearance={chooseAppearance} />}
       </section>
@@ -2096,7 +2079,7 @@ export function StudyPage({ view, entry, onInsights }: {
     }
     if ("block" in entry) {
       if (!canChooseFocusActivity()) {
-        notify(t("현재 학습을 마친 뒤 계획을 선택하세요."));
+        notify(t("학습 종료 후 계획을 선택하세요."));
         return;
       }
       const item = entry.block;

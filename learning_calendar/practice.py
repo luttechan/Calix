@@ -99,7 +99,7 @@ def paper(obj):
     value = dict(code=code, title=_text(obj.get("title")), intro=intro, stages=stages, fields=fields,
                  rule=_choice(obj.get("rule"), RULES), target=_number(obj.get("target", 0), 100000))
     if sum(t[1] for t in intervals(value)) > DAY:
-        raise ValueError("시험과 쉬는 시간을 합쳐 24시간을 넘길 수 없습니다.")
+        raise ValueError("시험과 휴식 시간의 합은 최대 24시간입니다.")
     _require(sum(f["count"] for f in fields) <= 2000)
     return value
 
@@ -219,7 +219,7 @@ def _put(db, kind, item):
     ident = item.get("id")
     if not ident:
         if db.execute("SELECT COUNT(*) AS n FROM practice_items WHERE kind=?", (kind,)).fetchone()["n"] >= LIMITS[kind]:
-            raise ValueError("저장할 수 있는 시험 기록 수를 초과했습니다.")
+            raise ValueError("시험 기록 저장 한도 초과")
         ident = uuid.uuid4().hex
     value = _validated(kind, dict(item, id=ident, rev=uuid.uuid4().hex))
     _write(db, kind, value)
@@ -362,7 +362,7 @@ def dispatch(store, method, p, *, study_site=None):
     with db:
         if method == "practice.start":
             if _get(db, "active"):
-                raise ValueError("이미 진행 중인 시험이 있습니다.")
+                raise ValueError("진행 중인 시험이 있습니다.")
             start = dict(paper=p.get("paper"), stamp=now, offset=0, since=now, omitted=0, label=p.get("label", ""))
             if study_site:
                 start["study_site"] = study_site

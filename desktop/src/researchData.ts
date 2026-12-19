@@ -4,6 +4,7 @@ import { dayDiff, formatDate, type StudyLink } from "./plannerData";
 
 export const researchTabs = [
   "library-papers",
+  "manuscripts",
   "projects",
   "research-notes",
   "graduate",
@@ -39,7 +40,11 @@ export const degrees = { master: "석사", doctoral: "박사", integrated: "석�
 export const phases = ["todo", "doing", "done"] as const;
 export type Phase = (typeof phases)[number];
 export type Kind = keyof typeof kinds;
+export type RefGroup = {id:string; name:string; role:"cite"|"read"; papers:string[]};
+export type Manuscript = {source:string; groups:RefGroup[]};
 export type Entry = {
+  manuscript?: Manuscript;
+  arxiv?: string;
   id: string;
   kind: Kind;
   rev: string;
@@ -72,7 +77,7 @@ export type Entry = {
   type?: string;
 };
 export type Draft = Partial<Entry> & Pick<Entry, "kind">;
-export type FileLocation = { root: string; name: string; size: number };
+export type FileLocation = { direct?: string; directRoot?: string; root: string; name: string; size: number };
 export type FileInfo = {
   id: string;
   locations: FileLocation[];
@@ -274,6 +279,7 @@ export function matching(all: Paper[], filters: Criteria, projects: Map<string, 
         p.author,
         p.venue,
         p.doi,
+        p.arxiv || "",
         p.year,
         p.topic,
         p.question,
@@ -373,7 +379,7 @@ export const cite = (item: Entry) =>
     item.year ? "(" + item.year + ")" : "",
     item.title,
     item.venue,
-    item.doi ? "https://doi.org/" + item.doi : "",
+    item.doi ? "https://doi.org/" + item.doi : item.arxiv ? "https://arxiv.org/abs/" + item.arxiv : "",
   ]
     .filter(Boolean)
     .join(". ");

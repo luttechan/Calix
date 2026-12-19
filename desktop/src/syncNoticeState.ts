@@ -71,7 +71,7 @@ export function syncNoticeState(
     return {
       ...(state || initial()),
       phase: "cancelled",
-      message: "동기화를 중단했습니다.",
+      message: "동기화 중단 완료",
     };
   return state;
 }

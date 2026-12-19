@@ -1,0 +1,95 @@
+import { useMemo, useState } from "react";
+import { Btn, Dialog, InfoBox, Row, Check } from "./kit";
+import { type Workspace, human } from "./model";
+import { type Archive, volume } from "./archive";
+
+export function Capacity({ w }: { w: Workspace }) {
+  const { danger, label, ratio } = useMemo(() => volume(w), [w]);
+  return (
+    <div className="project-quota" data-warn={danger}>
+      <span>자동 저장</span>
+      <progress
+        aria-label="자동 저장 공간"
+        value={Math.min(1, ratio)}
+        max={1}
+      />
+      <span>{label} / 24 MiB</span>
+    </div>
+  );
+}
+export function ImportPanel({
+  archive,
+  accept,
+  back,
+}: {
+  archive: Archive;
+  accept: (ids: Set<string>) => void;
+  back: () => void;
+}) {
+  const [chosen, set] = useState(
+    () => new Set(archive.projects.map((p) => p.id)),
+  );
+  const [error, fail] = useState("");
+  function change(next: Set<string>) {
+    set(next);
+    fail("");
+  }
+  const all = chosen.size === archive.projects.length;
+  return (
+    <Dialog
+      title="백업에서 불러오기"
+      close={back}
+      actions={
+        <>
+          <Btn onClick={back}>취소</Btn>
+          <Btn
+            look="primary"
+            disabled={!chosen.size}
+            onClick={() => {
+              try {
+                accept(chosen);
+              } catch (e) {
+                fail(human(e));
+              }
+            }}
+          >
+            {chosen.size}개 추가
+          </Btn>
+        </>
+      }
+    >
+      <p className="muted">
+        선택한 프로젝트를 사본으로 추가합니다. 원본 분석으로 돌아가려면 통계
+        자료와 출처 프로젝트를 함께 선택하세요.
+      </p>
+      <Row>
+        <Check
+          label="전체 선택"
+          checked={all}
+          set={(v) =>
+            change(new Set(v ? archive.projects.map((p) => p.id) : []))
+          }
+        />
+      </Row>
+      <div className="stack">
+        {archive.projects.map((p) => (
+          <label key={p.id} className="project-line from-backup">
+            <input
+              type="checkbox"
+              checked={chosen.has(p.id)}
+              onChange={(e) => {
+                const q = new Set(chosen);
+                if (e.target.checked) q.add(p.id);
+                else q.delete(p.id);
+                change(q);
+              }}
+            />
+            <b>{p.title}</b>
+            <small>기록 {p.notes.length}개</small>
+          </label>
+        ))}
+      </div>
+      {error && <InfoBox error>{error}</InfoBox>}
+    </Dialog>
+  );
+}

@@ -166,7 +166,14 @@ def test_damaged_optional_state_does_not_reset_the_house(db):
 
 def test_farewell_keeps_the_original_pin_across_replay_and_room_changes(db):
     state = home.read_home(db)
-    state.update(owned=list(home.BY_ID)[:100], route_done=1)
+    state.update(owned=list(home.BY_ID)[:100], route_done=1, route_verified=1)
+    from datetime import date, timedelta
+    with db.db:
+        for n in range(65):
+            day = (date(2025, 1, 1) + timedelta(days=n)).isoformat()
+            db.db.execute("INSERT INTO focus_petting VALUES(?,1)", (day,))
+            insert_day(db, day, review=True)
+            db.db.execute("INSERT INTO checklist_tasks(id,section_id,title,status_id) VALUES(?,1,'과제',4)", (f"{n:032x}",))
     db.set_meta(home.KEY, json.dumps(state))
     visit(db, "pin", "umbrella", days=135)
     sent = home.visit(db, "clone", 30, 135, "world_end", {"stage":1}, growth=59500)

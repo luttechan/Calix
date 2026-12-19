@@ -1,0 +1,5 @@
+#separator:tab
+#html:true
+frame	구문 틀<br><br>They read the book in class.<br><small>Seminar example.pdf — p. 14</small><br><br>We read the &lt;example&gt; again.<br><small>Seminar example.pdf — p. 19</small>
+context	맥락<br><br>Read the word in context.<br><small>Example &amp; Notes.pdf — pp. 21–22</small>
+읽다	소리 내거나 눈으로 글을 살피다<br><br>교실에서 책을 읽었다.<br><small>낭독 연습.pdf — 8쪽</small>

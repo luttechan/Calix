@@ -45,7 +45,7 @@ export function sessions(ctx) {
         return { ...data, sessions: [record, ...sessions].slice(0, 1000) };
       });
     } catch {
-      ctx.hint("문서 연결을 저장하지 못했습니다. 학습 시간은 Aurora에서 확인하세요.");
+      ctx.hint("문서 연동 실패. 학습 시간은 Aurora에서 확인하세요.");
     }
   }
   async function execute(action) {
@@ -61,7 +61,7 @@ export function sessions(ctx) {
         throw Error(
           {
             busy: "진행 중인 휴식이나 시험을 마치거나 일시정지한 타이머를 재개하세요.",
-            locked: "Calix와 Windows 잠금을 풀어 주세요.",
+            locked: "Calix와 Windows 잠금을 해제하세요.",
           }[response.status] || "Aurora 타이머를 확인하세요.",
         );
       }
@@ -72,7 +72,7 @@ export function sessions(ctx) {
         current = null;
         await saveLink(true);
         link = null;
-        if (!closing) ctx.hint("문서 학습을 마쳤습니다.");
+        if (!closing) ctx.hint("문서 학습 종료");
       } else {
         current = response;
         if (!link) {
@@ -86,8 +86,8 @@ export function sessions(ctx) {
           await saveLink();
           ctx.hint(
             response.owned
-              ? "문서 학습을 시작했습니다."
-              : "실행 중인 Aurora 타이머에 연결했습니다.",
+              ? "문서 학습 시작"
+              : "Aurora 타이머 연동 완료",
           );
         } else if (Date.now() - link.lastWrite > 20000 || !link.lastWrite) {
           link.lastWrite = Date.now();
@@ -114,7 +114,7 @@ export function sessions(ctx) {
   }
   btn.onclick = () => {
     if (!shelf.initialized) {
-      ctx.hint("문서 확인 중입니다.");
+      ctx.hint("문서 확인 중");
       return;
     }
     if (!closing) void run(current ? "stop" : "start");

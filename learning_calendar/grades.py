@@ -87,7 +87,7 @@ def move_canvas_courses(store, params):
             raise ValueError("Canvas 과목 목록이 변경되었습니다. 다시 선택하세요.")
         stored = {row["id"] for row in store.db.execute("SELECT id FROM grade_items WHERE semester=?", (source,))}
         if any(f"course:{cid}" in stored for cid in chosen):
-            raise ValueError("이미 학점 기록이 있는 과목을 제외하고 다시 선택하세요.")
+            raise ValueError("학점 기록이 있는 과목은 이동할 수 없습니다.")
         rosters[source] = sorted(set(rosters[source]) - chosen)
         rosters[target] = sorted(set(rosters.get(target, ())) | chosen)
         store.set_meta(ROSTERS, json.dumps(rosters, ensure_ascii=False), _commit=False)

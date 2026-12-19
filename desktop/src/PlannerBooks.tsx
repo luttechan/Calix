@@ -203,11 +203,11 @@ function BookEditor({ dialog, plan, actions, close, after }: DialogProps) {
         {beyond ? (
           <small role="alert">{t("전체 쪽수를 초과했습니다.")}</small>
         ) : complete ? (
-          <small className="plan-hint">{t("완독한 책으로 이동합니다.")}</small>
+          <small className="plan-hint">{t("완독 목록으로 이동합니다.")}</small>
         ) : !book && newPage > 0 ? (
-          <small className="plan-hint">{t("등록 후 읽은 쪽수만 집계합니다.")}</small>
+          <small className="plan-hint">{t("등록 후 읽은 쪽수만 집계")}</small>
         ) : book && newPage < book.page ? (
-          <small className="plan-hint">{t("읽은 위치를 앞쪽으로 옮기면 최근 독서량도 줄어듭니다.")}</small>
+          <small className="plan-hint">{t("읽은 위치를 앞당기면 최근 독서량에서 해당 쪽수만큼 차감합니다.")}</small>
         ) : null}
         <SaveRow
           actions={actions}
@@ -229,7 +229,7 @@ function BookEditor({ dialog, plan, actions, close, after }: DialogProps) {
               <ConfirmRemove
                 actions={actions}
                 title={book.title}
-                detail="저장한 구절과 독서 기록도 함께 삭제됩니다."
+                detail="저장한 구절과 독서 기록도 삭제합니다."
                 remove={async () => {
                   if (await actions.remove("book", book.id)) {
                     close();
@@ -638,7 +638,7 @@ export function Library({ plan, actions }: PlanView) {
           <div>
             <LibraryBig size={27} />
             <h2>{t("지금 읽고 있는 책")}</h2>
-            <p>{t("읽은 쪽수와 저장한 구절은 홈에서 확인할 수 있습니다.")}</p>
+
             <button type="button" onClick={() => setDialog({ type: "new" })}>
               <BookPlus size={16} />
               {t("첫 책 추가")}
