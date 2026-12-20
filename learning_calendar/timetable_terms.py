@@ -108,11 +108,9 @@ def initialize(store):
     store.db.execute(
         "UPDATE timetable SET semester=? WHERE semester=''", (value["main"],)
     )
-    store.set_meta(
-        "timetable_config",
-        json.dumps(validate(value), ensure_ascii=False),
-        _commit=False,
-    )
+    encoded = json.dumps(validate(value), ensure_ascii=False)
+    if store.get_meta("timetable_config") != encoded:
+        store.set_meta("timetable_config", encoded, _commit=False)
 
 
 def update(store, operation, name, days=None, *, previous=None, create=False):

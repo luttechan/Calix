@@ -13,8 +13,7 @@ CREATE TABLE IF NOT EXISTS checklist_tasks(id TEXT PRIMARY KEY,section_id INTEGE
 CREATE INDEX IF NOT EXISTS checklist_section_rows ON checklist_tasks(section_id,trashed);
 '''
 
-def initialize(db):
-    db.executescript(SCHEMA)
+def seed_defaults(db):
     if not db.execute('SELECT 1 FROM checklist_sections LIMIT 1').fetchone():db.execute("INSERT INTO checklist_sections VALUES(1,'수업')")
     if not db.execute('SELECT 1 FROM checklist_statuses LIMIT 1').fetchone():db.executemany('INSERT INTO checklist_statuses VALUES(?,?,?,?)',DEFAULT_STATUSES)
 

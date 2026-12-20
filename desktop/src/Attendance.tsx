@@ -202,7 +202,7 @@ export function AttendancePage() {
         </select>
       </div>
       <InlineError message={error} />
-      <div className="attendance-summary">
+      <div className="attendance-summary" data-page-loading={loading && rows === null}>
         {summaryStatuses.map((s) => (
           <button type="button" className={`glass attendance-total ${s}`} key={s}
             aria-controls="attendance-list" aria-pressed={status === s}

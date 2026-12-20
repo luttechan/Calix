@@ -626,7 +626,7 @@ export function GradesPage() {
         </div>
       )}
       {loading && !sheet && (
-        <div className="empty" role="status">{t("불러오는 중")}{" "}</div>
+        <div className="empty" role="status" data-page-loading="true">{t("불러오는 중")}{" "}</div>
       )}
       {sheet && summary && (
         <>

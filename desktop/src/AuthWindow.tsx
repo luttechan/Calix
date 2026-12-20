@@ -95,7 +95,7 @@ export function AuthWindow() {
         <header className="auth-header" onMouseDown={dragWindow}>
           <div className="auth-brand">
             <img src="/assets/icons/calix.svg" alt="" />
-            <span>Calix</span>
+            <span className="calix-wordmark">Calix</span>
             <small>{t("로그인")}</small>
           </div>
           <button

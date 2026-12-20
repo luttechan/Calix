@@ -1,4 +1,5 @@
 import { t } from "./i18n";
+import fontkitLicense from "../../tools/calix-interpreter/web/fontkit-LICENSE.txt?raw";
 import project from "../../LICENSE?raw";
 import csat from "../../asset/sound/korean_sat/LICENSE.txt?raw";
 import pretendard from "../../asset/style/Pretendard-OFL.txt?raw";
@@ -27,7 +28,7 @@ import gowun from "../../asset/style/growth/GowunBatang-OFL.txt?raw";
 import instrument from "../../asset/style/stories/OFL-InstrumentSerif.txt?raw";
 import wantedSans from "../../asset/style/stories/OFL-WantedSans.txt?raw";
 
-import charis from "../public/scholar/Charis-OFL.txt?raw";
+import charis from "../public/licenses/Charis-OFL.txt?raw";
 import katexLicense from "../node_modules/katex/LICENSE?raw";
 import complexLicense from "../node_modules/complex.js/LICENSE?raw";
 import matrixLicense from "../node_modules/ml-matrix/LICENSE?raw";
@@ -47,6 +48,7 @@ const fonts = [
   ["Galmuri11", "Lee Minseo (SIL OFL 1.1)", galmuri],
 ];
 const components = [
+  ["@pdf-lib/fontkit", "Andrew Dillon, Devon Govett / MIT", fontkitLicense],
   ["KaTeX", "Khan Academy / MIT", katexLicense],
   ["Complex.js", "Robert Eisele / MIT", complexLicense],
   ["ml-matrix", "mljs / MIT", matrixLicense],

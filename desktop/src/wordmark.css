@@ -1,0 +1,20 @@
+@font-face {
+  font-family: "Calix Wordmark";
+  src: url("/assets/fonts/CalixWordmark.woff2") format("woff2");
+  font-weight: 400 1000;
+  font-display: block;
+}
+
+/* The masthead uses Wanted Sans at 880. Limit it to the five logo letters. */
+.startup-logo .calix-wordmark,
+.app-shell .sidebar .brand-name > span,
+.auth-brand span.calix-wordmark,
+.setup-brand .calix-wordmark,
+.reminder-brand > span.calix-wordmark {
+  font-family: "Calix Wordmark", "Segoe UI", sans-serif;
+  font-weight: 880;
+  line-height: 1;
+  letter-spacing: -.055em;
+  font-style: normal;
+  font-synthesis: none;
+}

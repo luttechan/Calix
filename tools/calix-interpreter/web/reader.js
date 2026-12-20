@@ -228,6 +228,7 @@ async function open(command, args = {}, expected = "") {
     const pos = ownPosition(identity ? initial : (await shelf.load()) || initial);
     if (!identity) shelf.initialized = true;
     document.body.toggleAttribute("data-flow", flowing);
+    $("pages-edit").hidden = flowing;
     if (flowing) {
       $("page").ariaLabel = "장 이동";
       $("page").title = "장 이동   Ctrl G";
@@ -607,7 +608,8 @@ function keys(e) {
     ctrl = e.ctrlKey || e.metaKey;
   const key = e.key.toLowerCase();
   let act;
-  if (key === "o" && ctrl) act = () => open("pick_pdf");
+  if (key === "e" && ctrl && e.shiftKey && view && !view.flow) act = () => $("pages-edit").click();
+  else if (key === "o" && ctrl) act = () => open("pick_pdf");
   else if (key === "escape")
     act = async () => {
       if (popup) return hidePopup();

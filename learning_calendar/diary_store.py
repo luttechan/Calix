@@ -6,7 +6,7 @@ from uuid import uuid4
 class DiaryStore:
     def __init__(self,path):
         self.db=sqlite3.connect(path);self.db.row_factory=sqlite3.Row
-        self.db.execute('CREATE TABLE IF NOT EXISTS entries(id TEXT PRIMARY KEY,date TEXT NOT NULL,title TEXT NOT NULL,body TEXT NOT NULL)');self.db.commit()
+        self.db.execute('CREATE TABLE IF NOT EXISTS entries(id TEXT PRIMARY KEY,date TEXT NOT NULL,title TEXT NOT NULL,body TEXT NOT NULL,html TEXT NOT NULL DEFAULT \'\')');self.db.commit()
         if 'html' not in {r['name'] for r in self.db.execute('PRAGMA table_info(entries)')}:
             self.db.execute("ALTER TABLE entries ADD COLUMN html TEXT NOT NULL DEFAULT ''");self.db.commit()
     def summaries(self):return [dict(row) for row in self.db.execute('SELECT id,date,title FROM entries ORDER BY date DESC,id')]

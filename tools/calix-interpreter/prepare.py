@@ -43,6 +43,7 @@ def tools():
     cache.mkdir(exist_ok=True, parents=True)
     files = {
         "pdf-lib": {"dist/pdf-lib.esm.min.js": "pdf-lib.js", "LICENSE.md": "pdf-lib-LICENSE.txt"},
+        "@pdf-lib/fontkit": {"dist/fontkit.umd.min.js": "fontkit.js"},
         "fflate": {"esm/browser.js": "fflate.js", "LICENSE": "fflate-LICENSE.txt"},
         "tesseract.js": {
             "dist/tesseract.esm.min.js": "tesseract.js",
@@ -97,6 +98,17 @@ def assets():
         if item.is_file():
             shutil.copyfile(item, WEB / item.name)
     shutil.copyfile(ROOT / "asset/icons/calix.svg", WEB / "calix.svg")
+    # Fontkit can switch from long loca to short loca during subsetting.
+    # A short offset addresses two-byte words. Align the staged glyphs first
+    # so that an odd original offset cannot shift the next outline by a byte.
+    from fontTools.ttLib import TTFont
+
+    with TTFont(ROOT / "asset/style/CalixSans-Medium.ttf", recalcTimestamp=False) as face:
+        face["glyf"].padding = 2
+        face.save(WEB / "CalixSans-Medium.ttf")
+    with TTFont(WEB / "CalixSans-Medium.ttf") as face:
+        if any(offset % 2 for offset in face["loca"].locations):
+            raise ValueError("Unaligned PDF glyph offsets")
     for name in ("CalixVariable.woff2", "Pretendard-OFL.txt"):
         shutil.copyfile(DESKTOP / "public/assets/fonts" / name, WEB / name)
     files = {

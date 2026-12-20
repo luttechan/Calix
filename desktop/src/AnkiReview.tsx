@@ -165,7 +165,7 @@ export function AnkiReview({expanded=false}:{expanded?:boolean}){
   const rows=decks.filter(d=>(!rootsOnly||!d.name.includes("::"))&&d.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   const counts=current??review?.totals;
   const showForecast=!!forecast&&kind==="forecast";
-  return <section className="glass anki-review" aria-labelledby="anki-review-heading">
+  return <section className="glass anki-review" data-page-loading={enabled && !review && loading} aria-labelledby="anki-review-heading">
     <div className="anki-review-header">
       <h2 id="anki-review-heading"><Layers size={18}/> Anki</h2>
       {enabled?<button type="button" disabled={loading} onClick={()=>void refresh(true)}><RefreshCw size={15}/>{t(loading?"불러오는 중":"새로고침")}</button>:

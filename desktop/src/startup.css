@@ -57,39 +57,25 @@
 .startup-content {
   display: grid;
   justify-items: center;
-  gap: 10px;
-  width: min(100% - 48px, 650px);
-  text-align: center;
-  font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif;
-  animation: aurora-arrive .9s cubic-bezier(.18,.7,.18,1) both;
+  gap: 34px;
 }
-.startup-emblem {
-  width: 50px;
-  height: 50px;
-  margin-block-end: 4px;
-  filter: drop-shadow(0 8px 19px #6cbdff3b);
+.startup-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: .345em;
+  font-size: clamp(54px, 6.7vw, 84px);
+  color: #fffafb;
+  animation: aurora-arrive .52s cubic-bezier(.2,.72,.18,1) both;
 }
-.startup-signature {
-  display: block;
-  width: min(100%, 540px);
-  height: auto;
+.startup-logo img {
+  width: 1.1724em;
+  height: 1.1724em;
+  filter: drop-shadow(0 .12em .28em #11031c44);
 }
-.stroke-calix-capital { --start: .05s; --duration: .41s; }
-.stroke-calix-letters { --start: .44s; --duration: .52s; }
-.stroke-calix-detail { --start: .93s; --duration: .11s; }
-.stroke-aurora-capital { --start: 1s; --duration: .29s; }
-.stroke-aurora-crossbar { --start: 1.22s; --duration: .16s; }
-.stroke-aurora-letters { --start: 1.35s; --duration: .65s; }
-.startup-signature path {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 0;
-  animation: aurora-write var(--duration) var(--start) cubic-bezier(.25,.12,.48,1) both;
-}
-.startup-signature-complete .startup-signature path { animation: none; }
 .startup-track {
-  width: 108px;
+  width: clamp(136px, 13vw, 182px);
   height: 3px;
-  margin-block-start: 5px;
+  margin-block-start: 0;
   border-radius: 8px;
   background: #e2edff25;
   overflow: hidden;
@@ -98,13 +84,9 @@
   display: block;
   width: 44%;
   height: 100%;
-  background: linear-gradient(90deg, transparent, #b7f8e6, #b6acff, transparent);
+  background: linear-gradient(90deg, transparent, #ffd0e7, #e798c7, transparent);
   border-radius: inherit;
   animation: aurora-loading 1.15s ease-in-out infinite alternate;
-}
-@keyframes aurora-write {
-  from { stroke-dashoffset: 1; }
-  to { stroke-dashoffset: 0; }
 }
 @keyframes aurora-sweep {
   from { opacity: .75; transform: translate3d(-4%, -8%, 0) rotate(-14deg); }
@@ -120,12 +102,10 @@
 }
 @media (prefers-reduced-motion: reduce) {
   #calix-startup { transition: none; }
-  .startup-aurora::before, .startup-aurora::after, .startup-content, .startup-track i { animation: none; }
-  .startup-signature path { animation: none; stroke-dashoffset: 0; }
+  .startup-aurora::before, .startup-aurora::after, .startup-logo, .startup-track i { animation: none; }
 }
 :root[data-reduce-motion] #calix-startup { transition: none; }
 :root[data-reduce-motion] .startup-aurora::before,
 :root[data-reduce-motion] .startup-aurora::after,
-:root[data-reduce-motion] .startup-content,
+:root[data-reduce-motion] .startup-logo,
 :root[data-reduce-motion] .startup-track i { animation: none; }
-:root[data-reduce-motion] .startup-signature path { animation: none; stroke-dashoffset: 0; }

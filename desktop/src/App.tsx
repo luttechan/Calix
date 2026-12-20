@@ -123,6 +123,7 @@ import { useKoreanDay } from "./HomeClock";
 import { HomeBoard, PlannerPage, plannerMenu } from "./Planner";
 import { plannerTabs, type PlannerTab } from "./plannerData";
 import { finishStartup } from "./startup";
+import { PageLoading } from "./PageLoading";
 const ResearchPage = lazy(() => import("./Research"));
 const ResearchHome = lazy(() => import("./ResearchHome"));
 const Practice = lazy(() => import("./Practice"));
@@ -923,16 +924,24 @@ export function App() {
     if (!lastQaNotice.current) {
       try { lastQaNotice.current = localStorage.getItem(key) ?? ""; } catch { /* Session fallback. */ }
     }
-    const refreshQa = () => void rpc<string | null>("focus.qa.status").then(receipt => {
-      if (!live) return;
-      setQaTester(Boolean(receipt));
-      if (receipt && receipt !== lastQaNotice.current) {
-        lastQaNotice.current = receipt;
-        try { localStorage.setItem(key, receipt); } catch { /* Session fallback. */ }
-        notify("테스트에 함께해 주셔서 감사합니다.", false, true);
-      }
-    }).catch(() => {});
-    refreshQa();
+    let checking = false;
+    const allowed = () => live && !document.hidden && !lockRequest.current && !privacyLocked.current && !exitLock.current;
+    const refreshQa = async () => {
+      if (checking || !allowed()) return;
+      checking = true;
+      try {
+        const receipt = await rpc<string | null>("focus.qa.status");
+        if (!allowed()) return;
+        setQaTester(Boolean(receipt));
+        if (receipt && receipt !== lastQaNotice.current) {
+          lastQaNotice.current = receipt;
+          try { localStorage.setItem(key, receipt); } catch { /* Session fallback. */ }
+          notify("테스트에 함께해 주셔서 감사합니다.", false, true);
+        }
+      } catch { /* Retry only while the unlocked app is visible. */ }
+      finally { checking = false; }
+    };
+    void refreshQa();
     window.addEventListener("focus", refreshQa);
     const timer = setInterval(refreshQa, 2000);
     return () => { live = false; clearInterval(timer); window.removeEventListener("focus", refreshQa); };
@@ -969,6 +978,10 @@ export function App() {
     if (lockRequest.current || privacyLocked.current || exitLock.current) return;
     if (page === next && next === "diary") return;
     const request = ++navigationRequest.current;
+    const pane = main.current;
+    // Mark only the outgoing pane. Do not rerender the full app for every
+    // click or let a late save erase a newer navigation's indicator.
+    if (pane) pane.dataset.navigating = String(request);
     const cancelled = () => request !== navigationRequest.current || lockRequest.current || privacyLocked.current || exitLock.current;
     try {
       await finishEditing();
@@ -1012,6 +1025,8 @@ export function App() {
       }
     } catch (e) {
       notify((e as Error).message, true);
+    } finally {
+      if (pane?.dataset.navigating === String(request)) delete pane.dataset.navigating;
     }
   };
 
@@ -1371,6 +1386,7 @@ export function App() {
             </span>}
             <WindowControls />
           </div>
+          <span className="navigation-progress" aria-hidden="true"><i /></span>
         </header>
         <main ref={main}>
           {!data ? (
@@ -1498,10 +1514,10 @@ export function App() {
               {page === "grades" && <ProtectedSection scope="grades"><GradesPage /></ProtectedSection>}
               {page === "attendance" && <AttendancePage />}
               {(page === "practice" || openedPractice || data.hasPractice) && data.plannerContext && !requiresSetup &&
-                <Suspense fallback={page === "practice" ? <div className="loading-state" aria-busy="true" /> : null}>
+                <Suspense fallback={page === "practice" ? <PageLoading /> : null}>
                   <Practice key={data.plannerContext} context={data.plannerContext} visible={page === "practice"} open={() => void navigate("practice")}/>
                 </Suspense>}
-              {page === "research" && data.plannerContext && <Suspense fallback={<div className="loading-state" aria-busy="true" />}>
+              {page === "research" && data.plannerContext && <Suspense fallback={<PageLoading />}>
                 <ResearchPage key={data.mainTerm + data.plannerContext} context={data.plannerContext} today={today}
                   openScholar={scholarAvailable() && !requiresSetup ? () => setScholarOpen(true) : undefined}
                   visit={researchView} study={block => void navigate("study", { block })}
@@ -1521,7 +1537,7 @@ export function App() {
               {page === "deadlines" && <DeadlinePage />}
               {page === "courses" && <CourseOverviewPage />}
               {openedDiary && <div hidden={page !== "diary"}>
-                <Suspense fallback={<div className="loading-state" aria-busy="true" />}>
+                <Suspense fallback={<PageLoading />}>
                   <CachedDiary active={page === "diary"} />
                 </Suspense>
               </div>}

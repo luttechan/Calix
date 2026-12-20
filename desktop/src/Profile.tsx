@@ -176,7 +176,7 @@ export function Onboarding({ academicOnly = false }: { academicOnly?: boolean })
       <div className="setup-orbit" aria-hidden="true" />
       <div className="setup-brand">
         <img src="/assets/icons/calix.svg" alt="" />
-        Calix
+        <span className="calix-wordmark">Calix</span>
       </div>
       <form
         className="setup-card"

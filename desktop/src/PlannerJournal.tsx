@@ -1,3 +1,5 @@
+import { nutritionDraft, parseNutrition, consumed } from "./nutrition";
+import { NutritionFields, amountText } from "./NutritionFields";
 import { useState, type FormEvent, type ReactNode } from "react";
 import {
   Activity,
@@ -76,7 +78,7 @@ export const noteNames = {
   note: "하루 메모",
 };
 export type Moment =
-  | { part: "meal" | "snack"; index: number }
+  | { part: "meal" | "snack"; index: number; nutrition?: boolean }
   | {
       part:
         | "weather"
@@ -114,6 +116,12 @@ export function MoodBadge({ entry }: { entry: CheckIn }) {
     </span>
   );
 }
+function MealInfo({ food }: { food: Food }) {
+  const kcal = consumed(food.nutrition, "kcal");
+  if (kcal === undefined) return null;
+  return <small className="meal-info">{amountText(kcal)} kcal</small>;
+}
+
 export function MealLog({ entry, edit }: { entry: CheckIn; edit: (target: Moment) => void }) {
   return (
     <div className="day-dishes">
@@ -128,7 +136,7 @@ export function MealLog({ entry, edit }: { entry: CheckIn; edit: (target: Moment
             <Icon size={16} />
             {t(mealLabels[i])}
           </span>
-          <strong>{entry.foods[i].menu || t(mealStates[entry.meals[i]])}</strong>
+          <strong>{entry.foods[i].menu || t(mealStates[entry.meals[i]])}<MealInfo food={entry.foods[i]} /></strong>
           {entry.foods[i].at ? (
             <time>{entry.foods[i].at}</time>
           ) : entry.meals[i] === 0 ? (
@@ -144,7 +152,7 @@ export function MealLog({ entry, edit }: { entry: CheckIn; edit: (target: Moment
             <Cookie size={16} />
             {t("간식")}
           </span>
-          <strong>{food.menu || t("먹음")}</strong>
+          <strong>{food.menu || t("먹음")}<MealInfo food={food} /></strong>
           {food.at ? <time>{food.at}</time> : <Pencil size={13} />}
         </button>
       ))}
@@ -178,9 +186,12 @@ function DishEditor({
   const [entry] = useState(() => checkIn(plan));
   const i = target.index;
   const snack = target.part === "snack";
-  const [food, set] = useState<Food>(() =>
+  const [dish, set] = useState<Food>(() =>
     snack ? (entry.snacks[i] ?? { menu: "", at: entry.id === plan.today ? kstClock() : "" }) : entry.foods[i],
   );
+  const [draft, setDraft] = useState(() => nutritionDraft(dish.nutrition));
+  const { invalid, values } = parseNutrition(draft);
+  const food: Food = { menu: dish.menu, at: dish.at, ...(values ? { nutrition: values } : {}) };
   const [state, setState] = useState(snack ? 1 : entry.meals[i] || 1);
   const label = snack ? t("간식") : t(mealLabels[i]);
   const examples = ["예: 달걀 샌드위치, 우유", "예: 제육덮밥, 미역국", "예: 카레, 오이무침"];
@@ -189,9 +200,10 @@ function DishEditor({
     const snacks = i < 0 ? [...entry.snacks, food] : entry.snacks.map((old, k) => (k === i ? food : old));
     return actions.save("day", { id: entry.id, snacks });
   };
-  const valid = !snack || !!food.menu.trim() || !!food.at;
+  const described = !snack || !!food.menu.trim() || !!food.at;
+  const valid = described && (state !== 1 || invalid.size === 0);
   return (
-    <PieceDialog fields={[food, state]}
+    <PieceDialog fields={[dish.menu, dish.at, draft, state]}
       title={label}
       day={entry.id}
       actions={actions}
@@ -267,7 +279,8 @@ function DishEditor({
                   onChange={(e) => set({ ...food, at: e.target.value })}
                 />
               </div>
-              {!valid && <small className="plan-hint">{t("메뉴나 식사 시각 중 하나를 입력하세요.")}</small>}
+              <NutritionFields draft={draft} set={setDraft} expanded={!!target.nutrition || !!food.nutrition} />
+              {!described && <small className="plan-hint">{t("메뉴나 식사 시각 중 하나를 입력하세요.")}</small>}
             </>
           )}
         </>

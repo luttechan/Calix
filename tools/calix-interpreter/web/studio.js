@@ -1,4 +1,14 @@
 import {
+  atBoundary,
+  bindPageMoves,
+  editHistory,
+  replaced,
+  swapPair,
+  toPosition,
+} from "./page-order.js";
+import { askDiscard, editPage } from "./page-editor.js";
+import { cropPreview, drawMarks } from "./page-ink.js";
+import {
   $,
   button,
   check,
@@ -59,10 +69,11 @@ export async function studio(ctx, preselected = []) {
     grid = define(el("div", "preview-grid"), "preview-grid");
   const side = fieldset();
   side.classList.add("studio-side");
-  const remove = glyph("x", "편집 닫기", () => sheet.close());
+  const remove = glyph("x", "편집 닫기", closeStudio);
   const file = el("span", "", info.name);
   file.title = info.name;
-  header.append(el("h2", "", "문서 도구"), file, remove);
+  sheet.ariaLabel = "페이지 편집";
+  header.append(el("h2", "", "페이지 편집"), file, remove);
   const middle = el("div", "studio-middle");
   const source = {
     pdf: view.pdf,
@@ -74,14 +85,23 @@ export async function studio(ctx, preselected = []) {
   };
   let sources = [source],
     items = sourcePages(source),
-    selected = new Set(),
-    previous;
+    selected = new Set();
+  const history = editHistory();
+  let savedItems = items;
+  function closeStudio() {
+    if (task || importing) return;
+    if (preview && savedItems !== items) {
+      returnToGrid();
+      return;
+    }
+    if (savedItems === items) sheet.close();
+    else askDiscard("저장하지 않은 편집을 취소할까요?", () => sheet.close());
+  }
   let task = null,
     preview = null,
     revision = 0,
     live = true,
-    anchor = -1,
-    dragging;
+    anchor = -1;
   const status = define(el("span", "notice"), "recipe-status");
   status.role = "status";
   const summary = define(el("strong"), "recipe-count");
@@ -114,16 +134,83 @@ export async function studio(ctx, preselected = []) {
     () => commit(items.filter((it) => !selected.has(it))),
     "trash",
   );
-  const undo = glyph("useturn", "편집 취소", () => {
-    if (previous) {
-      const last = previous;
-      previous = null;
-      items = last.items;
-      selected = last.selected;
-      redraw();
+  function restore(forward) {
+    const prior = history.travel(forward, items, selected);
+    if (!prior) return;
+    items = prior.items;
+    selected = prior.selected;
+    anchor = -1;
+    redraw();
+  }
+  const undo = define(
+    glyph("useturn", "실행 취소  Ctrl Z", () => restore(false)),
+    "undo-pages",
+  );
+  const redo = define(
+    glyph("useturn", "다시 실행  Ctrl Shift Z", () => restore(true)),
+    "redo-pages",
+  );
+  const exchange = btn(
+    "swap-pages",
+    "위치 교환",
+    () => commit(swapPair(items, selected), selected),
+    "swap",
+  );
+  exchange.title = "선택한 두 쪽의 위치 교환";
+  const duplicate = btn(
+    "copy-pages",
+    "복제",
+    () => {
+      const block = items.filter((it) => selected.has(it)).map((it) => ({ ...it }));
+      const last = items.findLastIndex((it) => selected.has(it));
+      commit([...items.slice(0, last + 1), ...block, ...items.slice(last + 1)], new Set(block));
+    },
+    "copy",
+  );
+  const modify = btn(
+    "modify-page",
+    "페이지 수정",
+    () => {
+      const original = [...selected][0];
+      if (original) openPage(original);
+    },
+    "pencil",
+  );
+  function openPage(original) {
+    const index = items.indexOf(original);
+    if (index < 0 || task) return;
+    editPage(original, index + 1, (ink) => {
+      const updated = { ...original, ink };
+      const next = items.slice();
+      next[index] = updated;
+      const picked = new Set(selected);
+      picked.delete(original);
+      picked.add(updated);
+      commit(next, picked);
+    });
+  }
+  const location = define(input("쪽", "", "number"), "page-location");
+  location.min = 1;
+  location.step = 1;
+  location.ariaLabel = "이동할 첫 쪽";
+  const jumpTo = btn("move-to", "이동", () => {
+    try {
+      const next = toPosition(items, selected, location.valueAsNumber);
+      commit(next, selected);
+      const at = location.valueAsNumber - 1;
+      grid.children[at]?.scrollIntoView({ block: "nearest" });
+    } catch (e) {
+      status.textContent = reason(e);
     }
   });
+  location.oninput = () => {
+    jumpTo.disabled = !selected.size || !location.value;
+  };
+  location.onkeydown = (e) => {
+    if (e.key === "Enter") jumpTo.click();
+  };
   const none = btn("unselect", "해제", () => {
+    anchor = -1;
     selected.clear();
     update();
   });
@@ -131,42 +218,155 @@ export async function studio(ctx, preselected = []) {
     selected = new Set(items);
     update();
   });
-  bar.append(all, none, el("span", "divider"), left, right, rotate, del, undo);
+  const detail = el("div", "arrange arrange-detail");
+  bar.append(all, none, el("span", "divider"), left, right, exchange, location, jumpTo, undo, redo);
+  const guide = el(
+    "div",
+    "arrange-guide",
+    "끌어서 순서 변경   /   두 쪽 선택 후 위치 교환   /   두 번 클릭해 수정",
+  );
+  const controls = el("div", "page-controls");
+  controls.append(bar, detail, guide);
   const sourcesPane = el("div", "source-list");
-  const add = btn(
-    "add-pdf",
-    "PDF 추가",
+  function pickReplacements(doc, amount) {
+    return new Promise((resolve) => {
+      const box = define(el("dialog"), "replacement-dialog");
+      box.ariaLabel = "페이지 교체";
+      const pages = input("1, 3-5", doc.pdf.numPages === 1 ? "1" : "");
+      pages.ariaLabel = "가져올 쪽";
+      const body = el("div", "replace-content");
+      const message = el("p", "notice");
+      const confirm = button("교체", () => box.close("replace"), "primary");
+      let incoming = [];
+      pages.oninput = () => {
+        try {
+          incoming = pages.value.trim() ? parsePages(pages.value, doc.pdf.numPages) : [];
+          confirm.disabled = !incoming.length;
+          message.textContent =
+            incoming.length === amount
+              ? "선택한 위치에 순서대로 교체"
+              : incoming.length
+                ? "선택한 " + amount + "쪽 삭제 후 첫 위치에 " + incoming.length + "쪽 삽입"
+                : "교체할 원본 " + amount + "쪽";
+        } catch (e) {
+          confirm.disabled = true;
+          message.textContent = reason(e);
+        }
+      };
+      pages.onkeydown = (e) => {
+        if (e.key === "Enter") confirm.click();
+      };
+      pages.oninput();
+      body.append(
+        el("h2", "", "페이지 교체"),
+        el("strong", "", doc.name + "  (" + doc.pdf.numPages + "쪽)"),
+        label("가져올 쪽", pages),
+        message,
+        row(
+          button("취소", () => box.close()),
+          confirm,
+        ),
+      );
+      box.append(body);
+      box.onclose = () => {
+        box.remove();
+        resolve(box.returnValue === "replace" ? incoming : null);
+      };
+      document.body.append(box);
+      box.showModal();
+      pages.focus();
+    });
+  }
+  let importing = false;
+  async function importPDF(swap) {
+    if (task || importing || sources.length >= 20 || (swap && !selected.size)) return;
+    let doc;
+    try {
+      importing = true;
+      side.inert = controls.inert = grid.inert = action.inert = true;
+      doc = await extraPDF(512 * 1024 * 1024 - sources.reduce((a, s) => a + s.length, 0));
+      if (!doc || !live) return;
+      const pages = swap ? await pickReplacements(doc, selected.size) : undefined;
+      if (!live || pages === null) return;
+      const added = sourcePages(doc, pages);
+      const next = swap ? replaced(items, selected, added) : [...items, ...added];
+      if (next.length > 20000) throw Error("문서당 최대 20,000쪽입니다.");
+      doc.letter = String.fromCharCode(65 + sources.length);
+      sources.push(doc);
+      commit(next, swap ? new Set(added) : new Set());
+      if (swap) mode.value = "all";
+      update();
+    } catch (e) {
+      status.textContent = reason(e);
+    } finally {
+      importing = false;
+      side.inert = controls.inert = grid.inert = action.inert = false;
+      if (doc && !sources.includes(doc)) await doc.loading.destroy().catch(() => {});
+    }
+  }
+  const add = btn("add-pdf", "PDF 추가", () => importPDF(false), "add");
+  const substitute = btn("replace-pages", "쪽 교체", () => importPDF(true), "file");
+  substitute.title = "선택한 쪽을 다른 PDF의 페이지로 교체";
+  const addBlank = btn(
+    "blank-page",
+    "빈 쪽 추가",
     async () => {
-      if (task) return;
-      let doc;
+      if (importing || task || items.length >= 20000) return;
+      const at = items.findLastIndex((it) => selected.has(it));
+      const position = at < 0 ? items.length : at + 1;
+      const sample = items[position - 1];
+      let loading;
       try {
-        add.disabled = true;
-        make.disabled = save.disabled = true;
-        doc = await extraPDF(512 * 1024 * 1024 - sources.reduce((a, s) => a + s.length, 0));
-        if (!doc) return;
-        if (!live || task) {
-          await doc.loading.destroy();
-          return;
+        importing = true;
+        remove.disabled = true;
+        side.inert = grid.inert = controls.inert = action.inert = true;
+        const page = await sample.source.pdf.getPage(sample.n);
+        const { width, height } = page.getViewport({
+          scale: 1,
+          rotation: turn(page.rotate + sample.angle),
+        });
+        const blankSize = [width, height].map((n) => Math.min(14400, Math.max(1, n)));
+        const key = blankSize.join("x");
+        let src = sources.find((s) => s.blank === key);
+        if (!src) {
+          if (sources.length >= 20) throw Error("원본 파일과 빈 쪽 규격은 20개까지 가능합니다.");
+          const { PDFDocument } = await import("./pdf-lib.js");
+          const empty = await PDFDocument.create();
+          empty.addPage(blankSize);
+          const bytes = await empty.save();
+          loading = getDocument({ data: bytes.slice(), ...localOptions() });
+          const pdf = await loading.promise;
+          src = {
+            name: "빈 쪽",
+            pdf,
+            bytes,
+            loading,
+            length: bytes.length,
+            blank: key,
+            letter: String.fromCharCode(65 + sources.length),
+          };
+          sources.push(src);
+          loading = null;
         }
-        if (items.length + doc.pdf.numPages > 20000) {
-          await doc.loading.destroy();
-          throw Error("문서당 최대 20,000쪽입니다.");
-        }
-        doc.letter = String.fromCharCode(65 + sources.length);
-        sources.push(doc);
-        commit([...items, ...sourcePages(doc)]);
+        const blank = { source: src, n: 1, angle: 0 };
+        commit([...items.slice(0, position), blank, ...items.slice(position)], new Set([blank]));
       } catch (e) {
-        status.textContent = reason(e);
+        status.textContent = reason(e, "빈 쪽을 추가하지 못했습니다.");
       } finally {
-        add.disabled = sources.length >= 20;
-        if (!task) {
-          make.disabled = !output().length;
-          save.disabled = false;
-        }
+        importing = remove.disabled = false;
+        side.inert = grid.inert = controls.inert = action.inert = false;
+        await loading?.destroy().catch(() => {});
       }
     },
     "add",
   );
+  addBlank.title = "마지막 선택 다음에 같은 크기의 빈 쪽 추가";
+  detail.append(modify, rotate, duplicate, addBlank, substitute, del);
+  left.title = "한 칸 앞으로  Alt ←";
+  right.title = "한 칸 뒤로  Alt →";
+  rotate.title = "시계 방향으로 90도 회전";
+  duplicate.title = "선택한 쪽 복제  Ctrl D";
+  del.title = "선택한 쪽 삭제  Delete";
   const mode = define(
     select([
       ["all", "현재 순서대로 저장"],
@@ -214,11 +414,32 @@ export async function studio(ctx, preselected = []) {
   viewBefore.hidden = true;
   const images = el("div", "before-after-pages");
   const statusSize = el("strong", "");
-  viewBefore.append(statusSize, images);
+  const prevOutput = define(
+    glyph("left", "이전 결과", () => browse(preview.index - 1)),
+    "compare-prev",
+  );
+  const nextOutput = define(
+    glyph("right", "다음 결과", () => browse(preview.index + 1)),
+    "compare-next",
+  );
+  const comparePage = define(input("쪽", "1", "number"), "compare-page");
+  comparePage.ariaLabel = "저장할 쪽 미리보기";
+  comparePage.min = 1;
+  comparePage.onkeydown = (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      void browse(comparePage.valueAsNumber - 1);
+    }
+  };
+  const totalPages = el("span");
+  const compareHead = el("div", "compare-head");
+  compareHead.append(statusSize, prevOutput, comparePage, totalPages, nextOutput);
+  viewBefore.append(compareHead, images);
   const selectWithin = define(input("1, 3-5"), "choose-range");
   const jump = btn("select-listed", "범위 선택", () => {
     try {
       const rows = parsePages(selectWithin.value, items.length);
+      anchor = -1;
       selected = new Set(rows.map((n) => items[n - 1]));
       update();
       grid.children[rows[0] - 1]?.scrollIntoView({ block: "nearest" });
@@ -227,7 +448,7 @@ export async function studio(ctx, preselected = []) {
     }
   });
   const heading = row(el("strong", "", "파일 순서와 포함 범위"), add);
-  const warn = el("p", "notice", "범위를 적용하면 해당 파일의 편집이 초기화됩니다.");
+  const warn = el("p", "notice", "예시  1, 3-5, 2");
   preflight.append(summary, order);
   side.append(
     heading,
@@ -240,12 +461,24 @@ export async function studio(ctx, preselected = []) {
     affected,
     preflight,
   );
-  cover.append(bar, grid, viewBefore);
-  middle.append(cover, side);
+  cover.append(controls, grid, viewBefore);
+  const pageIndex = el("div", "page-index");
+  pageIndex.hidden = true;
+  pageIndex.ariaLabel = "출력 순서";
+  middle.append(cover, side, pageIndex);
   action.append(row(selectWithin, jump), status, abort, make, save);
   pane.append(header, middle, action);
   sheet.append(pane);
   document.body.append(sheet);
+  const cancelMove = bindPageMoves(
+    grid,
+    (it) => (selected.has(it) ? selected.size : 1),
+    (it, boundary) => {
+      if (task || importing) return;
+      const group = selected.has(it) ? selected : new Set([it]);
+      commit(atBoundary(items, group, boundary), group);
+    },
+  );
   const observer = new IntersectionObserver(
     (entries) => {
       for (const { target, isIntersecting } of entries) {
@@ -274,7 +507,10 @@ export async function studio(ctx, preselected = []) {
     const { source: src, n, angle } = target.item;
     try {
       const { canvas, page } = await raster(src.pdf, n, angle, 0.6, 68000, previewTask.signal);
-      if (target.isConnected && target.loader === previewTask) target.firstChild.append(canvas);
+      if (target.isConnected && target.loader === previewTask) {
+        if (target.item.ink?.length) drawMarks(canvas, target.item.ink, angle);
+        target.firstChild.replaceChildren(cropPreview(canvas, target.item.ink, angle));
+      }
       if (!src.view?.tiles.has(n)) page.cleanup();
     } catch {
       if (!previewTask.signal.aborted) target.firstChild.textContent = "미리보기 오류";
@@ -305,11 +541,27 @@ export async function studio(ctx, preselected = []) {
       range.setAttribute("aria-label", s.letter + " 포함 범위");
       const apply = glyph("check", "선택 범위 적용", () => {
         try {
-          const selectedPages = parsePages(range.value, s.pdf.numPages);
-          const next = items.filter((it) => it.source !== s);
-          const where = items.findIndex((it) => it.source === s);
-          next.splice(where === -1 ? next.length : where, 0, ...sourcePages(s, selectedPages));
-          commit(next);
+          const selectedPages = parsePages(range.value, s.pdf.numPages, true);
+          const retained = new Map();
+          const prior = items.filter((it) => it.source === s);
+          if (
+            prior.length === selectedPages.length &&
+            prior.every((it, i) => it.n === selectedPages[i])
+          )
+            return;
+          for (const it of prior) {
+            if (!retained.has(it.n)) retained.set(it.n, []);
+            retained.get(it.n).push(it);
+          }
+          const included = selectedPages.map(
+            (n) => retained.get(n)?.shift() || { source: s, n, angle: 0 },
+          );
+          if (prior.length === included.length) {
+            let j = 0;
+            commit(items.map((it) => (it.source === s ? included[j++] : it)));
+          } else {
+            commit(replaced(items, new Set(prior), included).concat(prior.length ? [] : included));
+          }
         } catch (e) {
           status.textContent = reason(e);
         }
@@ -342,7 +594,12 @@ export async function studio(ctx, preselected = []) {
       status.textContent = "모든 쪽을 삭제할 수는 없습니다.";
       return;
     }
-    previous = { items, selected };
+    if (next.length > 20000) {
+      status.textContent = "문서당 최대 20,000쪽입니다.";
+      return;
+    }
+    if (next.length === items.length && next.every((it, i) => it === items[i])) return;
+    history.record(items, selected);
     items = next;
     selected = selection;
     anchor = -1;
@@ -355,7 +612,7 @@ export async function studio(ctx, preselected = []) {
   }
   function update() {
     revision++;
-    preview = null;
+    releasePreview();
     showEditor();
     viewBefore.hidden = save.hidden = true;
     grid.hidden = make.hidden = false;
@@ -371,71 +628,108 @@ export async function studio(ctx, preselected = []) {
     const labels = pages.map(shotLabel);
     order.textContent = labels.join("   →   ");
     make.disabled = !pages.length;
-    none.disabled = left.disabled = right.disabled = rotate.disabled = !count;
+    none.disabled = duplicate.disabled = rotate.disabled = !count;
+    left.disabled = !items.some((it, i) => i && selected.has(it) && !selected.has(items[i - 1]));
+    right.disabled = !items.some(
+      (it, i) => i + 1 < items.length && selected.has(it) && !selected.has(items[i + 1]),
+    );
+    exchange.disabled = count !== 2;
+    modify.disabled = count !== 1;
+    add.disabled = sources.length >= 20;
+    addBlank.disabled = items.length >= 20000;
+    substitute.disabled = !count || add.disabled;
     del.disabled = !count || count === items.length;
     all.disabled = count === items.length;
-    undo.disabled = !previous;
+    location.disabled = !count || count === items.length;
+    location.max = String(items.length - count + 1);
+    jumpTo.disabled = location.disabled || !location.value;
+    undo.disabled = !history.canUndo;
+    redo.disabled = !history.canRedo;
+    guide.textContent =
+      count === 2
+        ? "두 쪽의 위치를 맞바꾸거나 함께 끌어 옮길 수 있습니다."
+        : count === 1
+          ? "Alt ← →  한 칸 이동    /    Ctrl D  복제    /    Delete  삭제"
+          : count
+            ? "선택한 쪽을 묶어서 이동    /    Shift 클릭으로 범위 선택"
+            : "끌어서 순서 변경    /    두 쪽 선택 후 위치 교환    /    두 번 클릭해 수정";
   }
   function redraw() {
-    clear();
-    grid.replaceChildren();
-    const frag = document.createDocumentFragment();
+    const active = document.activeElement?.closest(".page-tile");
+    const oldIndex = active ? Number(active.dataset.order) - 1 : -1;
+    const byItem = new Map([...grid.children].map((node) => [node.item, node]));
+    const liveItems = new Set(items);
+    for (const [item, node] of byItem)
+      if (!liveItems.has(item)) {
+        observer.unobserve(node);
+        queued.delete(node);
+        node.loader?.abort();
+        node.remove();
+      }
     for (const [idx, item] of items.entries()) {
-      const pic = el("div", "page-sample");
-      const node = button(
-        "",
-        (event) => {
-          if (event.shiftKey && anchor >= 0) {
-            const a = Math.min(anchor, idx),
-              b = Math.max(anchor, idx);
-            for (const it of items.slice(a, b + 1)) selected.add(it);
-          } else {
-            if (selected.has(item)) selected.delete(item);
-            else selected.add(item);
-            anchor = idx;
-          }
-          update();
-        },
-        "page-tile",
-      );
-      node.item = item;
-      node.dataset.order = idx + 1;
-      node.draggable = true;
-      node.title = idx + 1 + "번째   " + shotLabel(item);
-      node.ondragstart = (ev) => {
-        dragging = item;
-        ev.dataTransfer.effectAllowed = "move";
-        ev.dataTransfer.setData("text/plain", String(idx));
-      };
-      node.ondragover = (ev) => {
-        if (dragging) ev.preventDefault();
-      };
-      node.ondrop = (ev) => {
-        ev.preventDefault();
-        if (!dragging || dragging === item) return;
-        const next = items.filter((i) => i !== dragging);
-        next.splice(idx, 0, dragging);
-        commit(next, new Set([dragging]));
-        dragging = null;
-      };
-      node.ondragend = () => {
-        dragging = null;
-      };
-      node.append(pic, el("span", "", shotLabel(item)));
-      frag.append(node);
-      observer.observe(node);
+      let node = byItem.get(item);
+      if (!node) {
+        node = button(
+          "",
+          (event) => {
+            const i = Number(node.dataset.order) - 1;
+            if (event.shiftKey && anchor >= 0) {
+              for (const it of items.slice(Math.min(anchor, i), Math.max(anchor, i) + 1))
+                selected.add(it);
+            } else {
+              if (selected.has(item)) selected.delete(item);
+              else selected.add(item);
+              anchor = i;
+            }
+            update();
+          },
+          "page-tile",
+        );
+        node.item = item;
+        node.ondblclick = () => openPage(item);
+        node.append(el("div", "page-sample"), el("span", "tile-info"), el("b", "page-number"));
+        observer.observe(node);
+      }
+      const name = shotLabel(item) + (item.ink?.length ? "  수정됨" : "");
+      node.dataset.order = String(idx + 1);
+      node.title = idx + 1 + "번째   " + name;
+      node.ariaLabel = node.title;
+      node.children[1].textContent =
+        (item.source.blank ? "빈 쪽" : shotLabel(item)) + (item.ink?.length ? "  수정" : "");
+      node.lastChild.textContent = String(idx + 1);
+      if (grid.children[idx] !== node) grid.insertBefore(node, grid.children[idx] || null);
     }
-    grid.append(frag);
     updateSources();
     update();
+    const first = items.findIndex((it) => selected.has(it));
+    if (oldIndex >= 0) {
+      const i = items.indexOf(active.item);
+      const next = grid.children[i !== -1 ? i : Math.min(oldIndex, items.length - 1)];
+      next?.focus({ preventScroll: true });
+      next?.scrollIntoView({ block: "nearest" });
+    } else if (first !== -1 && selected.size < items.length) {
+      grid.children[first]?.scrollIntoView({ block: "nearest" });
+    }
   }
   function working(enabled) {
-    side.inert = bar.inert = grid.inert = action.firstChild.inert = enabled;
+    side.inert = enabled || !!preview;
+    pageIndex.inert = enabled;
+    controls.inert = grid.inert = compareHead.inert = action.firstChild.inert = enabled;
     save.disabled = make.disabled = remove.disabled = enabled;
     abort.hidden = !enabled;
     if (!enabled) task = null;
   }
+  function releasePreview() {
+    preview?.opening?.destroy().catch(() => {});
+    preview = null;
+    for (const c of images.querySelectorAll("canvas")) c.width = c.height = 0;
+    images.replaceChildren();
+  }
   function showEditor() {
+    controls.hidden = side.hidden = false;
+    pageIndex.hidden = true;
+    pageIndex.replaceChildren();
+    side.inert = false;
     grid.hidden = false;
     viewBefore.hidden = true;
     make.hidden = false;
@@ -446,8 +740,93 @@ export async function studio(ctx, preselected = []) {
   }
   function returnToGrid() {
     if (task) return;
-    showEditor();
+    const last = preview?.list[preview.index];
     update();
+    if (last) grid.children[items.indexOf(last)]?.scrollIntoView({ block: "nearest" });
+  }
+  async function compare(data, index) {
+    const original = data.list[index];
+    let part;
+    try {
+      let opening = data.opening;
+      if (data.split) {
+        const { unzipSync } = await import("./fflate.js");
+        const prefix = String(index + 1).padStart(4, "0") + "-";
+        const file = Object.values(
+          unzipSync(data.bytes, { filter: (it) => it.name.startsWith(prefix) }),
+        )[0];
+        opening = part = getDocument({ data: file, ...localOptions() });
+      }
+      const pdf = await opening.promise;
+      const before = await raster(original.source.pdf, original.n, 0, 2, 1600000, task.signal);
+      if (!original.source.view?.tiles.has(original.n)) before.page.cleanup();
+      const after = await raster(pdf, data.split ? 1 : index + 1, 0, 2, 1600000, task.signal);
+      after.page.cleanup();
+      task.signal.throwIfAborted();
+      if (!live) return;
+      for (const c of images.querySelectorAll("canvas")) c.width = c.height = 0;
+      images.replaceChildren();
+      for (const [title, src] of [
+        ["원본   " + original.source.letter + "  " + original.n + "쪽", before],
+        ["사본   " + (index + 1) + "쪽", after],
+      ]) {
+        const container = el("section");
+        container.append(el("b", "", title), src.canvas);
+        src.canvas.title = "원래 해상도로 확대";
+        src.canvas.onclick = () => container.classList.toggle("full-detail");
+        images.append(container);
+      }
+      data.index = index;
+      comparePage.value = String(index + 1);
+      comparePage.max = String(data.list.length);
+      totalPages.textContent = "/ " + data.list.length;
+      nextOutput.disabled = index === data.list.length - 1;
+      prevOutput.disabled = !index;
+    } finally {
+      if (part) await part.destroy();
+    }
+  }
+  function showPageList(data) {
+    // Bound the number of controls even for multi-thousand page documents.
+    const block = Math.floor(data.index / 100) * 100;
+    const title = el("strong", "", "저장 순서");
+    const count = el("span", "notice", data.list.length + "쪽");
+    const list = el("div", "page-index-list");
+    for (const [offset, item] of data.list.slice(block, block + 100).entries()) {
+      const i = offset + block;
+      const line = button("", () => browse(i));
+      line.setAttribute("aria-current", i === data.index ? "page" : "false");
+      const name = item.source.blank ? "빈 쪽" : shotLabel(item);
+      line.append(el("b", "", i + 1 + "쪽"), el("span", "", name));
+      if (item.ink?.length) line.append(el("small", "", "수정"));
+      list.append(line);
+    }
+    const scroll = pageIndex.querySelector(".page-index-list")?.scrollTop || 0;
+    pageIndex.replaceChildren(row(title, count), list);
+    list.scrollTop = scroll;
+    list.querySelector("[aria-current=page]")?.scrollIntoView({ block: "nearest" });
+  }
+  async function browse(index) {
+    if (!preview || task) return;
+    if (!Number.isInteger(index) || index < 0 || index >= preview.list.length) {
+      comparePage.value = String(preview.index + 1);
+      status.textContent = "1~" + preview.list.length + " 사이의 쪽수를 입력하세요.";
+      return;
+    }
+    task = new AbortController();
+    working(true);
+    try {
+      await compare(preview, index);
+      showPageList(preview);
+      status.textContent = preview.list.length + "쪽 읽기 확인 완료";
+    } catch (e) {
+      comparePage.value = String(preview.index + 1);
+      status.textContent = task.signal.aborted
+        ? "작업 중단"
+        : reason(e, "미리보기를 불러오지 못했습니다.");
+    } finally {
+      working(false);
+    }
   }
   async function prepare() {
     if (task) return;
@@ -472,42 +851,24 @@ export async function studio(ctx, preselected = []) {
       const total = [...new Set(list.map((i) => i.source))].reduce((n, s) => n + s.length, 0);
       statusSize.textContent = "원본 " + size(total) + "   →   사본 " + size(bytes.byteLength);
       const ext = options.split ? "zip" : "pdf";
-      let outputBytes = bytes;
-      if (options.split) {
-        const { unzipSync } = await import("./fflate.js");
-        outputBytes = Object.values(
-          unzipSync(bytes, { filter: (item) => item.name.startsWith("0001-") }),
-        )[0];
-      }
-      const opening = getDocument({ data: outputBytes.slice(), ...localOptions() });
-      let pdf;
+      const data = { bytes, list, split: options.split, name: stem(info.name) + "-편집본." + ext };
+      if (!data.split) data.opening = getDocument({ data: bytes.slice(), ...localOptions() });
       try {
-        pdf = await opening.promise;
-        const original = list[0];
-        const before = await raster(
-          original.source.pdf,
-          original.n,
-          original.angle,
-          2,
-          1600000,
-          task.signal,
+        await compare(
+          data,
+          Math.max(
+            0,
+            list.findIndex((it) => it.ink?.length),
+          ),
         );
-        const after = await raster(pdf, 1, 0, 2, 1600000, task.signal);
-        images.replaceChildren();
-        for (const [title, src] of [
-          ["원본", before],
-          ["사본", after],
-        ]) {
-          const container = el("section");
-          container.append(el("b", "", title + "   " + shotLabel(original)), src.canvas);
-          src.canvas.title = "원래 해상도로 확대";
-          src.canvas.onclick = () => container.classList.toggle("full-detail");
-          images.append(container);
-        }
-      } finally {
-        await opening.destroy();
+      } catch (e) {
+        await data.opening?.destroy().catch(() => {});
+        throw e;
       }
-      preview = { bytes, name: stem(info.name) + "-편집본." + ext };
+      preview = data;
+      controls.hidden = side.hidden = true;
+      pageIndex.hidden = false;
+      showPageList(data);
       grid.hidden = true;
       viewBefore.hidden = false;
       save.hidden = false;
@@ -529,6 +890,7 @@ export async function studio(ctx, preselected = []) {
     working(true);
     try {
       const saved = await saveNew(preview.name, preview.bytes, task.signal);
+      if (saved && preview.list.length === items.length) savedItems = items;
       status.textContent = saved ? saved + "   저장 및 파일 대조 완료" : "저장 취소";
     } catch (e) {
       status.textContent = reason(e, "저장하지 못했습니다. 다른 위치를 선택하세요.");
@@ -552,18 +914,54 @@ export async function studio(ctx, preselected = []) {
     showEditor();
     update();
   };
-  sheet.oncancel = (e) => {
-    if (task) {
+  sheet.onkeydown = (e) => {
+    if (
+      e.isComposing ||
+      importing ||
+      task ||
+      e.target.closest("input,textarea,select,[contenteditable]")
+    )
+      return;
+    if (e.key === "Escape" && cancelMove()) {
       e.preventDefault();
-      task.abort();
+      return;
     }
+    if (preview) {
+      if (["ArrowLeft", "ArrowRight"].includes(e.key)) {
+        e.preventDefault();
+        (e.key === "ArrowLeft" ? prevOutput : nextOutput).click();
+      }
+      return;
+    }
+    const key = e.key.toLowerCase();
+    const command =
+      e.ctrlKey || e.metaKey
+        ? { z: e.shiftKey ? redo : undo, y: redo, a: all, d: duplicate }[key]
+        : e.altKey
+          ? { arrowleft: left, arrowright: right }[key]
+          : { delete: del, f2: modify }[key];
+    if (command) {
+      e.preventDefault();
+      if (!e.repeat || command === left || command === right) command.click();
+    }
+  };
+  sheet.oncancel = (e) => {
+    if (importing) {
+      e.preventDefault();
+      return;
+    }
+    e.preventDefault();
+    if (task) task.abort();
+    else if (preview) returnToGrid();
+    else closeStudio();
   };
   sheet.onclose = () => {
     live = false;
+    cancelMove();
     clear();
     sheet.remove();
     for (const s of sources) s.loading?.destroy().catch(() => {});
-    preview = null;
+    releasePreview();
   };
   if (preselected.length) {
     selected = new Set(items.filter((i) => preselected.includes(i.n)));
@@ -578,7 +976,7 @@ export function enablePageTools(ctx) {
   const bar = el("div", "page-tools");
   const picks = new Set();
   const start = define(
-    button("문서 도구", () => studio(ctx, [...picks]), "", "edit"),
+    button("페이지 편집", () => studio(ctx, [...picks]), "", "edit"),
     "open-studio",
   );
   const reset = glyph("x", "선택 해제", () => {
@@ -592,7 +990,7 @@ export function enablePageTools(ctx) {
       tile.title = "Ctrl 클릭으로 여러 쪽 선택";
     }
     reset.hidden = !picks.size;
-    start.lastChild.textContent = picks.size ? "선택한 " + picks.size + "쪽 편집" : "문서 도구";
+    start.lastChild.textContent = picks.size ? "선택한 " + picks.size + "쪽 편집" : "페이지 편집";
   }
   bar.append(start, reset);
   $("thumbs").before(bar);
@@ -616,5 +1014,5 @@ export function enablePageTools(ctx) {
   const observer = new MutationObserver(refresh);
   observer.observe($("thumbs"), { childList: true, subtree: true });
   refresh();
-  $("studio-open").onclick = () => studio(ctx, [...picks]);
+  $("pages-edit").onclick = $("studio-open").onclick = () => studio(ctx, [...picks]);
 }

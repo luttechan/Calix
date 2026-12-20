@@ -6,6 +6,7 @@ import {
   Layers,
   LibraryBig,
   StickyNote,
+  Utensils,
   Target,
 } from "lucide-react";
 import { useCalix } from "./App";
@@ -14,6 +15,7 @@ import { HomeClock } from "./HomeClock";
 import { AnkiReview, HomeAnki } from "./AnkiReview";
 import { Agenda, HomeAgenda } from "./PlannerAgenda";
 import { Daily, HomeDaily, QuickRecord } from "./PlannerDaily";
+import { NutritionPage } from "./NutritionPage";
 import { PlannerMemos } from "./PlannerMemos";
 import { Goals, HomeGoal } from "./PlannerGoals";
 import { Library, HomeBook } from "./PlannerBooks";
@@ -35,6 +37,7 @@ const tabDetails = {
     HeartPulse,
     "취침 기상 수면 패턴 식사 메뉴 날씨 기분 습관 루틴 일지 약 복용 알림 음주 혈당 혈압 맥박",
   ],
+  nutrition: ["식단", Utensils, "식사 칼로리 열량 영양성분 기초대사량 BMR"],
   insights: [
     "학습 통계",
     ChartNoAxesColumn,
@@ -73,7 +76,7 @@ export function HomeBoard({ children, today, open, study }: WorkspaceProps & { c
           {plan ? (
             <HomeAgenda plan={plan} actions={actions} open={day => open("agenda", day)} study={study} />
           ) : (
-            <div className="home-agenda" aria-busy />
+            <div className="home-agenda" aria-busy={!actions.error} />
           )}
         </div>
         <div className="home-start-stats glass">
@@ -110,9 +113,14 @@ function Workspace({ today, tab, study, initialDay, open, remember }: WorkspaceP
   useLayoutEffect(() => {
     if (plan) remember(plan.day === plan.today ? undefined : plan.day);
   }, [plan, remember]);
-  if (!plan) return <PlanLoading actions={actions} />;
+  // Keep one live planner between tabs. Future dates belong to the agenda only.
+  const needsToday = !!plan && tab !== "agenda" && plan.day > plan.today;
+  useLayoutEffect(() => {
+    if (needsToday && !actions.busy && !actions.error) void actions.read(today);
+  }, [needsToday, actions.busy, actions.error, actions.read, today]);
+  if (!plan || needsToday) return <PlanLoading actions={actions} />;
   const Content =
-    tab === "library" ? Library : tab === "insights" ? Insights : tab === "daily" ? Daily : Goals;
+    tab === "library" ? Library : tab === "insights" ? Insights : tab === "daily" ? Daily : tab === "nutrition" ? NutritionPage : Goals;
   return (
     <>
       <PlanError actions={actions} />
@@ -146,7 +154,7 @@ export function PlannerPage({ today, tab, open, study, initialDay }: WorkspacePr
         </div>
         <QuickRecord key={tab} today={today} />
       </PageHeading>
-      <div className="planner-content" key={tab}>
+      <div className="planner-content">
         {tab === "anki" ? (
           <AnkiReview expanded />
         ) : (

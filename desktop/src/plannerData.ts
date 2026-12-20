@@ -1,6 +1,7 @@
+import type { Nutrition } from "./nutrition";
 import { locale, t } from "./i18n";
 
-export const plannerTabs = ["agenda", "memos", "goals", "daily", "insights", "library", "anki"] as const;
+export const plannerTabs = ["agenda", "memos", "goals", "daily", "nutrition", "insights", "library", "anki"] as const;
 export type PlannerTab = (typeof plannerTabs)[number];
 export const colors = ["mint", "sky", "rose", "amber", "iris", "lemon"] as const;
 export const colorNames = ["민트", "하늘", "장미", "주황", "보라", "레몬"] as const;
@@ -38,7 +39,7 @@ export type Habit = {
   color: Color;
   archived: boolean;
 };
-export type Food = { menu: string; at: string };
+export type Food = { menu: string; at: string; nutrition?: Nutrition };
 export const skies = {
   sun: "맑음",
   partly: "구름 조금",

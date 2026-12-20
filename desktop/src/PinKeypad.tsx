@@ -1,3 +1,4 @@
+import { useCredentialFocus } from "./useCredentialFocus";
 import { Delete } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -48,32 +49,13 @@ export function PinKeypad({ label, value, length, onChange, pending, invalid, au
     if (erase) onChange(value.slice(0, -1));
     else if (digit && value.length < length) onChange(value + digit);
   });
+  useCredentialFocus(input, !!autoFocus && !pending, !!invalid);
   useEffect(() => {
     if (!autoFocus) return;
-    const focus = () => {
-      const element = input.current;
-      if (element && !element.closest("[inert]") &&
-          (!document.querySelector("dialog[open]") || element.closest("dialog[open]"))) {
-        element.focus({ preventScroll: true });
-      }
-    };
-    focus();
-    document.addEventListener("calix:startup-ready", focus);
-    const onFocus = () => {
-      if (!document.activeElement || document.activeElement === document.body) focus();
-    };
-    window.addEventListener("focus", onFocus);
     const onKeyDown = (event: KeyboardEvent) => readKey(event);
     document.addEventListener("keydown", onKeyDown, true);
-    return () => {
-      document.removeEventListener("calix:startup-ready", focus);
-      window.removeEventListener("focus", onFocus);
-      document.removeEventListener("keydown", onKeyDown, true);
-    };
+    return () => document.removeEventListener("keydown", onKeyDown, true);
   }, [autoFocus]);
-  useEffect(() => {
-    if (invalid && !pending) input.current?.focus({ preventScroll: true });
-  }, [invalid, pending]);
   const add = (digit: string) => { if (!pending && value.length < length) onChange(value + digit); };
   return <div ref={keypad} className="pin-keypad" data-invalid={invalid || undefined}>
     <span className="pin-caption" aria-hidden="true">{label}</span>

@@ -9,7 +9,6 @@ from urllib.parse import urlsplit
 from .models import Course, Event
 
 SCHEMA = """
-PRAGMA foreign_keys=ON;
 CREATE TABLE IF NOT EXISTS study_photos (
   id TEXT PRIMARY KEY, day TEXT NOT NULL, photo BLOB NOT NULL, thumb BLOB NOT NULL, cover INTEGER NOT NULL
 );
@@ -82,20 +81,31 @@ class Store:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(str(self.path), timeout=15)
         self.db.row_factory = sqlite3.Row
-        self.db.executescript(SCHEMA)
+        try:
+            # executescript normally commits every table separately. A single
+            # transaction also rolls migrations back if any later step fails.
+            self.db.execute("PRAGMA foreign_keys=ON")
+            with self.db:
+                self._initialize()
+        except BaseException:
+            self.db.close()
+            raise
+
+    def _initialize(self):
+        from . import checklist_store
+
+        self.db.executescript("BEGIN;\n" + SCHEMA + checklist_store.SCHEMA)
         columns = {r["name"] for r in self.db.execute("PRAGMA table_info(courses)")}
         if "alias" not in columns:
             self.db.execute(
                 "ALTER TABLE courses ADD COLUMN alias TEXT NOT NULL DEFAULT ''"
             )
-            self.db.commit()
         if "color" not in {
             r["name"] for r in self.db.execute("PRAGMA table_info(timetable)")
         }:
             self.db.execute(
                 "ALTER TABLE timetable ADD COLUMN color TEXT NOT NULL DEFAULT ''"
             )
-            self.db.commit()
         timetable_columns = {
             r["name"] for r in self.db.execute("PRAGMA table_info(timetable)")
         }
@@ -141,10 +151,7 @@ class Store:
                 "INSERT INTO event_types(name,color) VALUES(?,?)",
                 [("할 일", "#7582E6"), ("약속", "#D48560"), ("공부", "#3AA68E")],
             )
-        from .checklist_store import initialize
-
-        initialize(self.db)
-        self.db.commit()
+        checklist_store.seed_defaults(self.db)
 
     def close(self):
         self.db.close()

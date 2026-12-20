@@ -219,7 +219,8 @@ try {
   assert.equal(await page.locator(".annotation").count(), 0);
   console.log("T04 PASS");
   await open("raster.pdf", 1);
-  await page.waitForFunction(() => document.querySelector("#status").textContent.includes("이미지"));
+  await page.waitForSelector("#scan-ocr:visible");
+  assert.match(await id("status").textContent(), /본문.*없.*문자.*인식/);
   await open("damaged.pdf", 0);
   await page.waitForSelector("#last-error:not(:empty)");
   await open("protected.pdf", 0);

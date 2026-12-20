@@ -91,7 +91,7 @@ export function ReminderCard({
   return (
     <article className={`reminder-card ${payload.urgent ? "urgent" : ""}`} data-shown={shown || undefined}>
       <header className="reminder-brand" onMouseDown={dragWindow}>
-        <span>
+        <span className="calix-wordmark">
           <img src="/assets/icons/calix.svg" alt="" />
           Calix
         </span>

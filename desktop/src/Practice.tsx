@@ -292,7 +292,7 @@ export default function Practice({
   );
   return (
     <>
-      <section className="practice-page" ref={ref}>
+      <section className="practice-page" data-page-loading={!timer.ready && !timer.error} ref={ref}>
         <PageHeading title={t("실전 모의고사")}>
           <div className="exam-tabs">
             {tab(false, "시험 준비", <Timer size={15} />)}

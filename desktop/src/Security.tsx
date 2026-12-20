@@ -1,3 +1,4 @@
+import { useCredentialFocus } from "./useCredentialFocus";
 import { locale, t, useLanguage } from "./i18n";
 import { PageHeading } from "./PageHeading";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -24,31 +25,15 @@ function CredentialPicker({ mode, onChange, pinSupported }: {
   </select></label>;
 }
 
-function CredentialInput({ mode, value, onChange, label, required = true, current = false, autoFocus = false }: {
+function CredentialInput({ mode, value, onChange, label, required = true, current = false, autoFocus = false, retry = false, pending = false }: {
   mode?: CredentialMode | "legacy"; value: string; onChange: (value: string) => void;
-  label: string; required?: boolean; current?: boolean; autoFocus?: boolean;
+  label: string; required?: boolean; current?: boolean; autoFocus?: boolean; retry?: boolean; pending?: boolean;
 }) {
   const digits = pinLength(mode);
   const field = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (!autoFocus || digits) return;
-    const focus = () => {
-      if (!field.current?.closest("[inert]") &&
-          (document.activeElement === document.body || !document.activeElement?.matches("input,textarea,[contenteditable]"))) {
-        field.current?.focus({ preventScroll: true });
-      }
-    };
-    const frame = requestAnimationFrame(focus);
-    document.addEventListener("calix:startup-ready", focus);
-    window.addEventListener("focus", focus);
-    return () => {
-      cancelAnimationFrame(frame);
-      document.removeEventListener("calix:startup-ready", focus);
-      window.removeEventListener("focus", focus);
-    };
-  }, [autoFocus, digits]);
+  useCredentialFocus(field, autoFocus && !digits && !pending, retry);
   if (digits) return <PinField key={mode} title={t(label)} value={value} length={digits} onChange={onChange} />;
-  return <label>{t(label)}<input ref={field} type="password" autoComplete={current ? "current-password" : "new-password"}
+  return <label>{t(label)}<input ref={field} disabled={pending} aria-invalid={retry || undefined} type="password" autoComplete={current ? "current-password" : "new-password"}
     minLength={!current ? 6 : undefined} maxLength={1024}
     value={value} required={required} autoFocus={autoFocus} onChange={event => onChange(event.target.value)} /></label>;
 }
@@ -250,7 +235,7 @@ export function UnlockView({ scope = "main", onExit }: {
       stopErrorCue();
       if (main) playLogonCue(reminders?.enabled !== false && reminders?.sound !== false, reminders?.volume);
     }).catch(reason => {
-      if (digits) setPassword("");
+      setPassword("");
       setError(reason.message);
     }).finally(() => {
       unlocking.current = false;
@@ -275,7 +260,8 @@ export function UnlockView({ scope = "main", onExit }: {
             setError("");
             if (value.length === digits) unlock(value);
           }} /> : <CredentialInput label={migrating ? "현재 비밀번호" : "비밀번호"}
-          mode={currentMode} value={password} onChange={setPassword} current autoFocus />}
+          mode={currentMode} value={password} onChange={value => { setPassword(value); setError(""); }}
+          pending={pending} retry={!!error} current autoFocus />}
         {migrating && <>
           <CredentialPicker mode={mode} onChange={next => { setMode(next); setReplacement(""); setConfirmation(""); }} pinSupported={data.security?.pin_supported} />
           <CredentialInput label={mode === "password" ? "새 비밀번호" : "새 PIN"} mode={mode} value={replacement} onChange={setReplacement} />

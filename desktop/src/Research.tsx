@@ -1,3 +1,4 @@
+import { PageLoading } from "./PageLoading";
 import {
   BookMarked,
   FilePenLine,
@@ -95,7 +96,7 @@ export default function ResearchPage(props: DeskProps & { openScholar?: () => vo
           </button>
         </nav>
         <InlineError message={error} />
-        {!ready && !error && <div className="loading-state" aria-busy="true" />}
+        {!ready && !error && <PageLoading />}
         {ready &&
           (current === "library-papers" ? (
             <Library />

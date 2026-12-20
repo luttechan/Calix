@@ -16,15 +16,17 @@ SCALES = {
 
 
 def initialize(store):
-    store.db.executescript("""
-    CREATE TABLE IF NOT EXISTS grade_items (
-        semester TEXT NOT NULL, id TEXT NOT NULL, title TEXT NOT NULL DEFAULT '',
-        credits REAL NOT NULL DEFAULT 0, grade TEXT NOT NULL DEFAULT '',
-        category TEXT NOT NULL DEFAULT '일반', excluded INTEGER NOT NULL DEFAULT 0,
-        PRIMARY KEY(semester,id));
-    CREATE TABLE IF NOT EXISTS grade_scales (
-        semester TEXT PRIMARY KEY, scale TEXT NOT NULL DEFAULT '4.5');
-    """)
+    with store.db:
+        store.db.executescript("""
+        BEGIN;
+        CREATE TABLE IF NOT EXISTS grade_items (
+            semester TEXT NOT NULL, id TEXT NOT NULL, title TEXT NOT NULL DEFAULT '',
+            credits REAL NOT NULL DEFAULT 0, grade TEXT NOT NULL DEFAULT '',
+            category TEXT NOT NULL DEFAULT '일반', excluded INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY(semester,id));
+        CREATE TABLE IF NOT EXISTS grade_scales (
+            semester TEXT PRIMARY KEY, scale TEXT NOT NULL DEFAULT '4.5');
+        """)
 
 
 def course_rosters(store):

@@ -275,7 +275,12 @@ def _day(a, b, old):
 
         state, food = _pick(meal(a), meal(b), meal(base))
         if a["meals"][i] == b["meals"][i] == 1:
-            food = _fields(a["foods"][i], b["foods"][i], base["foods"][i])
+            prev = base["foods"][i]
+            food = _fields(a["foods"][i], b["foods"][i], prev, overrides={
+                "nutrition": lambda x, y: _fields(x, y, prev.get("nutrition")),
+            })
+            if not food.get("nutrition"):
+                food.pop("nutrition", None)
         out["meals"].append(state)
         out["foods"].append(food)
     return out

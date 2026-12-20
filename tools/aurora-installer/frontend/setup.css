@@ -1,6 +1,6 @@
 @font-face {
   font-family: Pretendard;
-  src: url("assets/PretendardJPVariable.woff2") format("woff2");
+  src: url("assets/CalixSetup.woff2") format("woff2");
   font-weight: 100 900;
   font-display: block;
 }
@@ -70,7 +70,16 @@ footer {
   gap: 7px;
   color: #25374b;
 }
-footer strong { font-size: 18px; font-weight: 690; letter-spacing: -.055em; }
+@font-face {
+  font-family: "Calix Wordmark";
+  src: url("assets/CalixWordmark.woff2") format("woff2");
+  font-weight: 400 1000;
+  font-display: block;
+}
+footer strong {
+  font: 880 24px/1 "Calix Wordmark", Pretendard, sans-serif;
+  letter-spacing: -.055em;
+}
 @media (prefers-reduced-motion: reduce) { .progress span { animation: none; margin: 0 auto; } }
 
 .setup-actions { grid-row: 4; display: flex; gap: 8px; align-items: center; }

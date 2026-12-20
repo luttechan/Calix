@@ -145,10 +145,26 @@ def _meal(value, *, snack=False):
     if not isinstance(value, dict):
         raise ValueError(INVALID)
     at = value.get("at", "")
-    return dict(
+    meal = dict(
         menu=_text(value.get("menu", ""), 160, required=snack and at == ""),
         at=_clock(at, "식사 시간을 확인하세요.") if at != "" else "",
     )
+    # Per serving. Missing nutrients and an explicit zero are different records.
+    nutrients = value.get("nutrition", {})
+    if not isinstance(nutrients, dict):
+        raise ValueError(INVALID)
+    limits = {
+        "servings": 100, "kcal": 100000, "carbs": 10000, "protein": 10000, "fat": 10000,
+        "sugars": 10000, "fiber": 10000, "saturated": 10000, "sodium": 1000000,
+    }
+    for key, amount in nutrients.items():
+        if (key not in limits or type(amount) not in (int, float)
+                or not 0 <= amount <= limits[key] or (key == "servings" and amount == 0)
+                or amount != round(amount, 3)):
+            raise ValueError("영양성분 입력값을 확인하세요.")
+    if nutrients:
+        meal["nutrition"] = dict(nutrients)
+    return meal
 
 
 def _active_minute():
@@ -239,7 +255,7 @@ def _daily(row):
     checks = [_id(entry) for entry in _list(row.get("checks", []), LIMITS["habit"])]
     if len(meals) != 3 or len(foods) != 3 or len(checks) != len(set(checks)):
         raise ValueError(INVALID)
-    if any(state != 1 and (food["at"] or food["menu"]) for state, food in zip(meals, foods)):
+    if any(state != 1 and (food["at"] or food["menu"] or food.get("nutrition")) for state, food in zip(meals, foods)):
         raise ValueError("메뉴를 입력한 끼니를 선택하세요.")
     temperature = row.get("temperature")
     if temperature is not None and (

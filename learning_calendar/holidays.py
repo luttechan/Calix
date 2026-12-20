@@ -27,7 +27,11 @@ def validate_override(day,name,enabled):
 class HolidayCalendar:
     def __init__(self,path):
         self.path=Path(path);self.path.parent.mkdir(parents=True,exist_ok=True);self.db=sqlite3.connect(self.path,timeout=5);self.db.row_factory=sqlite3.Row
-        self.db.execute(SCHEMA);self.db.execute('CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL)');self.db.commit();self.reload()
+        with self.db:
+            self.db.execute("BEGIN")
+            self.db.execute(SCHEMA)
+            self.db.execute("CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL)")
+        self.reload()
     def reload(self):
         self.overrides={row['day']:dict(row) for row in self.db.execute('SELECT day,name,enabled FROM overrides')}
         row=self.db.execute("SELECT value FROM settings WHERE key='catholic'").fetchone();self.catholic_enabled=bool(row and row['value']=='1')

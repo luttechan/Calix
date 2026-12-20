@@ -36,6 +36,8 @@ def main():
     (output / "icons").mkdir(exist_ok=True)
     for source, target in [
         ("asset/icons/calix.svg", "icons/calix.svg"),
+        ("asset/style/CalixWordmark.woff2", "fonts/CalixWordmark.woff2"),
+        ("asset/style/OFL-WantedSans.txt", "fonts/OFL-WantedSans.txt"),
         ("asset/profile-avatar.png", "profile-avatar.png"),
         ("asset/lutein-studio.png", "lutein-studio.png"),
         ("asset/style/Pretendard-OFL.txt", "fonts/Pretendard-OFL.txt"),

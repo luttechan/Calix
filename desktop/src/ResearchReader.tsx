@@ -1,3 +1,4 @@
+import { PageLoading } from "./PageLoading";
 import { useEffect, useRef, useState } from "react";
 import {
   Bookmark,
@@ -378,7 +379,7 @@ export function Reader({ paper, onClose }: { paper: Paper; onClose: () => void }
                 <button onClick={() => setRetry((x) => x + 1)}>{t("다시 시도")}</button>
               </div>
             ) : (
-              <div role="status" className="loading-state" aria-busy="true" />
+              <PageLoading />
             )}
           </div>
         </div>

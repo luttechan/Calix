@@ -27,56 +27,7 @@ import {
   doPrint,
   fetches,
 } from "./harness.mjs";
-const exportsMade = [];
-const bytesSrc = readFileSync(join(root, "interpreter/scan.pdf"));
-let chunks = [],
-  kind,
-  saveAs;
-await page.exposeFunction("scanned", async (start, end) =>
-  Array.from(bytesSrc.subarray(start, end)),
-);
-await page.exposeFunction("pushResult", async (cmd, args) => {
-  if (cmd === "export_start") {
-    kind = args;
-    chunks = [];
-    return true;
-  }
-  if (cmd === "export_append") {
-    chunks.push(Buffer.from(args, "base64"));
-    return;
-  }
-  if (cmd === "export_finish") {
-    const data = Buffer.concat(chunks);
-    assert.equal(data.length, kind.length);
-    const name = saveAs + "." + kind.extension;
-    (await import("node:fs")).writeFileSync(join(out, name), data);
-    exportsMade.push(name);
-    return name;
-  }
-  if (cmd === "pick_source") return { name: "scan.pdf", length: bytesSrc.length };
-  if (cmd === "source_close" || cmd === "export_cancel") return;
-  throw Error(cmd);
-});
-await context.addInitScript(() => {
-  window.altInvoke = async (method, args) => {
-    if (method === "source_range")
-      return new Uint8Array(await window.scanned(args.start, args.end)).buffer;
-    if (method === "export_append") {
-      let out = "";
-      for (let i = 0; i < args.length; i += 16384)
-        out += String.fromCharCode(...args.subarray(i, i + 16384));
-      return window.pushResult(method, btoa(out));
-    }
-    return window.pushResult(method, args);
-  };
-});
-const waitForFile = async (ext) => {
-  for (let i = 0; i < 80; i++) {
-    if (exportsMade.includes(saveAs + "." + ext)) return;
-    await wait(100);
-  }
-  throw Error(saveAs + " failed");
-};
+import { saveTo, waitForFile, exportsMade } from "./export-fixture.mjs";
 try {
   await nextDoc("review.pdf");
   await click("fit");
@@ -119,7 +70,7 @@ try {
     ["parts", "flat", "split", false],
     ["shrink", "flat", "all", true],
   ]) {
-    saveAs = action;
+    saveTo(action);
     await id("recipe-marks").selectOption(ann);
     await id("recipe-mode").selectOption(mode);
     if (comp) {
@@ -147,7 +98,7 @@ try {
     await nextDoc("review.pdf");
     await click("fit");
     await ready(1);
-    saveAs = "selection";
+    saveTo("selection");
     const chosen = await chooseText("The small bird", "book.");
     await click("save-text");
     await waitForFile("txt");
@@ -160,7 +111,7 @@ try {
     }
     await exportMode("text");
     await id("extract-range").fill("1,3");
-    saveAs = "chapters";
+    saveTo("chapters");
     await click("extract-write");
     await waitForFile("txt");
     const data = readFileSync(join(out, "chapters.txt"), "utf8");
@@ -169,7 +120,7 @@ try {
     await page.locator("#extract-modal button", { hasText: "이미지 목록 확인" }).click();
     await page.waitForSelector(".asset-select input");
     console.log("original pixels", await page.locator(".asset-select").textContent());
-    saveAs = "native-pixels";
+    saveTo("native-pixels");
     await click("extract-write");
     await waitForFile("png");
     await exportMode("area");
@@ -181,7 +132,7 @@ try {
     await page.mouse.move(rect.x + rect.width * 0.87, rect.y + rect.height * 0.88);
     await page.mouse.up();
     await shot("T06-crop");
-    saveAs = "crop";
+    saveTo("crop");
     await click("extract-write");
     await waitForFile("png");
     console.log("T06 extras", exportsMade);
@@ -239,7 +190,7 @@ try {
     assert.equal(await page.locator(".review-card").count(), 1);
     assert.equal(await page.locator(".review-card blockquote").count(), 2);
     await shot("T08-book");
-    saveAs = "anki";
+    saveTo("anki");
     await click("anki-export");
     await waitForFile("tsv");
     const tsv = readFileSync(join(out, "anki.tsv"), "utf8");

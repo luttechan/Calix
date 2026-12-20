@@ -241,16 +241,36 @@ fn restart_app(app: tauri::AppHandle, webview: tauri::Webview) -> Result<(), Str
     clear_taskbar_identity(&app);
     app.restart();
 }
+// Focusing the Tauri window alone does not route keyboard input to WebView2.
+// The startup callback can arrive after the user has switched applications.
+fn focus_active_content(app: &tauri::AppHandle, label: &str) {
+    let Some(view) = app.get_webview(label) else { return };
+    let window = view.window();
+    if !window.is_visible().unwrap_or(false) || window.is_minimized().unwrap_or(true) { return; }
+    #[cfg(windows)]
+    {
+        use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+        let Ok(hwnd) = window.hwnd() else { return };
+        // SAFETY: GetForegroundWindow takes no arguments and returns a borrowed handle.
+        if unsafe { GetForegroundWindow() }.0 != hwnd.0 { return; }
+    }
+    #[cfg(not(windows))]
+    if !window.is_focused().unwrap_or(false) { return; }
+    let _ = view.set_focus();
+}
+
 #[tauri::command]
 fn app_ready(app: tauri::AppHandle, webview: tauri::Webview) -> Result<(), String> {
     auth::trusted(&webview, &["main"])?;
     if let Some(window) = app.get_webview_window("main") { let _ = window.set_always_on_top(false); }
+    focus_active_content(&app, "main");
     Ok(())
 }
 
 fn show(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize(); let _ = window.show(); let _ = window.set_focus();
+        focus_active_content(app, "main");
     }
 }
 
@@ -423,6 +443,9 @@ fn main() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if matches!(window.label(), "main" | "login") && matches!(event, WindowEvent::Focused(true)) {
+                focus_active_content(window.app_handle(), window.label());
+            }
             if window.label() == CONSOLE_WINDOW && matches!(event, WindowEvent::Destroyed) {
                 restore_developer_priority(window.app_handle());
             }

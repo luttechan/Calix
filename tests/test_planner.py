@@ -372,3 +372,47 @@ def test_daily_temperature_accepts_tenths(store):
     updated = save(store, "day", id=day, water=1)
     assert updated["journal"][day]["temperature"] == -3.6
     assert save(store, "day", id=day, temperature=None)["journal"][day]["temperature"] is None
+
+
+def test_nutrition_survives_day_edits_and_reload(store):
+    day = "2028-02-29"
+    meal = dict(menu="밥", at="", nutrition={"carbs": 55.15, "protein": 6, "fat": 0, "servings": 0.75})
+    snack = dict(menu="우유", at="16:00", nutrition={"kcal": 0, "sodium": 120.012})
+    save(store, "day", id=day, meals=[1, 1, 2], foods=[meal, {"menu": "국"}, {}], snacks=[snack])
+    save(store, "day", id=day, water=4)
+    row = read(store, day=day)["journal"][day]
+    assert row["foods"] == [meal, dict(menu="국", at=""), dict(menu="", at="")]
+    assert row["snacks"] == [snack]
+    assert "nutrition" not in planner._meal({"nutrition": {}})
+    with pytest.raises(ValueError):
+        save(store, "day", id=day, foods=[meal, {}, {"nutrition": {"kcal": 1}}])
+    assert read(store, day=day)["journal"][day] == row
+
+
+@pytest.mark.parametrize("bad", [
+    {}, {"servings": 0}, {"kcal": -1}, {"kcal": True}, {"carbs": "1"}, {"fiber": 0.1234},
+    {"fat": float("nan")}, {"sodium": float("inf")}, {"servings": 101}, {"weight": 70}, [],
+])
+def test_meal_nutrition_input_limits(bad):
+    with pytest.raises(ValueError):
+        if bad == {}:
+            planner._meal({"nutrition": {"protein": 5}}, snack=True)
+        else:
+            planner._meal({"nutrition": bad})
+
+
+def test_cloud_merges_nutrients_and_meal_time_independently():
+    from learning_calendar.cloud_merge import _day
+
+    old = planner._daily({"meals": [1, 0, 0], "foods": [{"menu": "국"}, {}, {}]})
+    left, right = deepcopy(old), deepcopy(old)
+    left["foods"][0].update(nutrition={"sodium": 750, "sugars": 0})
+    right["foods"][0].update(at="07:55", nutrition={"kcal": 230})
+    merged = _day(left, right, old)
+    assert merged["foods"][0] == {
+        "at": "07:55", "menu": "국", "nutrition": {"sodium": 750, "sugars": 0, "kcal": 230},
+    }
+    assert planner._daily(merged) == merged
+    cleared = deepcopy(merged)
+    cleared["foods"][0].pop("nutrition")
+    assert "nutrition" not in _day(cleared, merged, merged)["foods"][0]
