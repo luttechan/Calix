@@ -5,6 +5,7 @@ import re
 import time
 import unicodedata
 import uuid
+from contextlib import nullcontext
 from datetime import date, datetime, timedelta, time as day_time
 from functools import lru_cache
 from secrets import randbelow
@@ -68,7 +69,7 @@ def _care_bonus(base, percent):
     return base * round(percent * 2) // 200
 
 
-def tier_credit(store, gross, recorded):
+def tier_credit(store, gross, recorded, *, commit=True):
     raw = store.get_meta(CARRY_KEY)
     if raw.isascii() and raw.isdecimal() and len(raw) <= 6:
         return int(raw)
@@ -81,7 +82,7 @@ def tier_credit(store, gross, recorded):
             after = FRUIT_TIERS[i + 1] - FRUIT_TIERS[i]
             progressed = (progressed * after + before - 1) // before
         carry = max(0, FRUIT_TIERS[i] * 100 + progressed - gross)
-    store.set_meta(CARRY_KEY, str(carry))
+    store.set_meta(CARRY_KEY, str(carry), _commit=commit)
     return carry
 
 
@@ -787,7 +788,7 @@ class FocusClock:
     def orchard_badges(self):
         self.tick()
         store = self.store()
-        row = store.db.execute("""
+        row = store.focus_summary("""
             WITH focus_days AS (
                 SELECT day, SUM(seconds) AS seconds
                 FROM focus_sessions WHERE seconds > 0 GROUP BY day
@@ -826,17 +827,17 @@ class FocusClock:
                 (SELECT COUNT(*) FROM study_days JOIN care_days USING(day)) AS shared_days,
                 (SELECT COALESCE(MAX(days), 0) FROM
                     (SELECT COUNT(*) AS days FROM study_days GROUP BY streak)) AS longest_streak
-        """).fetchone()
+        """)[0]
         stage = store.get_meta("focus_stage")
         level = int(stage) + 1 if stage in {str(i) for i in range(len(FRUIT_TIERS))} else 1
         days = self.focus_days()
         return {**dict(row), "level": level, "longest_hyper_weeks": longest_hyper_weeks(weekly_focus(days))}
 
     def focus_days(self):
-        return self.store().db.execute("""
+        return self.store().focus_summary("""
             SELECT day, SUM(seconds) AS seconds FROM focus_sessions
             GROUP BY day HAVING SUM(seconds) > 0 ORDER BY day
-        """).fetchall()
+        """)
 
     def achievements(self):
         self.tick()
@@ -1089,12 +1090,12 @@ class FocusClock:
             sustained_bonus = 25 if units >= 3 else 0
             streak_bonus = min(50, (streak - 1) * 5)
             growth_hundredths += units * (100 + sustained_bonus + streak_bonus)
-        review_days = store.db.execute("""
+        review_days = store.focus_summary("""
             SELECT COUNT(*) FROM (
               SELECT f.day FROM focus_sessions f JOIN focus_activities a ON a.id=f.id
               WHERE a.review=1 GROUP BY f.day HAVING SUM(f.seconds) >= 600
             )
-        """).fetchone()[0]
+        """)[0][0]
         today = today or datetime.now(KST).date()
         if previous is None or not 0 <= (today - previous).days <= 1:
             streak = 0
@@ -1104,37 +1105,40 @@ class FocusClock:
         pets = store.db.execute("SELECT count FROM focus_petting WHERE day=?", (day,)).fetchone()
         free = 0 if used else 1
         units = total_seconds // 600
-        baseline = growth_baseline(store.get_meta("focus_growth_baseline"))
-        if baseline is None:
-            baseline = [units, points, growth_hundredths]
-            store.set_meta("focus_growth_baseline", json.dumps(baseline))
-        initial_units, initial_points, initial_growth = baseline
-        from .assistant_home import chest_points
-        points = initial_points + max(0, units - initial_units) + chest_points(store)
-        growth_hundredths = initial_growth + max(0, cumulative_focus_growth(units) - cumulative_focus_growth(initial_units))
-        growth_hundredths += fed * FEED_GROWTH + self.care_growth()
-        # Capture the existing level once. Only a committed meal can advance it.
-        recorded = store.get_meta("focus_stage")
-        if recorded in {str(i) for i in range(len(FRUIT_TIERS))}:
-            earned_tier = int(recorded)
-        else:
-            earned_tier = max(i for i, threshold in enumerate(FRUIT_TIERS[:CALIX_STAGE + 1]) if growth_hundredths >= threshold * 100)
-            store.set_meta("focus_stage", str(earned_tier))
-        anchor = parse_practice_anchor(store.get_meta(PRACTICE_KEY))
-        if anchor is None:
-            initial_seconds = next((row["seconds"] for row in focus_days if row["day"] == day), 0)
-            anchor = (today, initial_seconds)
-            save_practice_anchor(store, *anchor)
-        practice = practice_progress(focus_days, anchor, today)
-        home_bonus = self.saved_growth(ROOM_BONUS_KEY)
-        growth_hundredths += practice["earned"] * 100 + home_bonus
-        carry = tier_credit(store, growth_hundredths, recorded)
-        home = read_home(store)
-        room = growth_from_store(store, home)
-        room_percent = room["percent"]
-        if earned_tier >= CALIX_STAGE and not store.get_meta("focus_oath_baseline_seconds"):
-            focus_seconds = store.db.execute("SELECT COALESCE(SUM(seconds), 0) FROM focus_sessions").fetchone()[0]
-            store.set_meta("focus_oath_baseline_seconds", str(focus_seconds))
+        # Seed the migration markers together. A caller's transaction must
+        # remain open (including when a calculation or a later write fails).
+        with nullcontext() if store.db.in_transaction else store.db:
+            baseline = growth_baseline(store.get_meta("focus_growth_baseline"))
+            if baseline is None:
+                baseline = [units, points, growth_hundredths]
+                store.set_meta("focus_growth_baseline", json.dumps(baseline), _commit=False)
+            initial_units, initial_points, initial_growth = baseline
+            from .assistant_home import chest_points
+            points = initial_points + max(0, units - initial_units) + chest_points(store)
+            growth_hundredths = initial_growth + max(0, cumulative_focus_growth(units) - cumulative_focus_growth(initial_units))
+            growth_hundredths += fed * FEED_GROWTH + self.care_growth()
+            # Capture the existing level once. Only a committed meal can advance it.
+            recorded = store.get_meta("focus_stage")
+            if recorded in {str(i) for i in range(len(FRUIT_TIERS))}:
+                earned_tier = int(recorded)
+            else:
+                earned_tier = max(i for i, threshold in enumerate(FRUIT_TIERS[:CALIX_STAGE + 1]) if growth_hundredths >= threshold * 100)
+                store.set_meta("focus_stage", str(earned_tier), _commit=False)
+            anchor = parse_practice_anchor(store.get_meta(PRACTICE_KEY))
+            if anchor is None:
+                initial_seconds = next((row["seconds"] for row in focus_days if row["day"] == day), 0)
+                anchor = (today, initial_seconds)
+                save_practice_anchor(store, *anchor, commit=False)
+            practice = practice_progress(focus_days, anchor, today)
+            home_bonus = self.saved_growth(ROOM_BONUS_KEY)
+            growth_hundredths += practice["earned"] * 100 + home_bonus
+            carry = tier_credit(store, growth_hundredths, recorded, commit=False)
+            home = read_home(store)
+            room = growth_from_store(store, home)
+            room_percent = room["percent"]
+            if earned_tier >= CALIX_STAGE and not store.get_meta("focus_oath_baseline_seconds"):
+                focus_seconds = store.db.execute("SELECT COALESCE(SUM(seconds), 0) FROM focus_sessions").fetchone()[0]
+                store.set_meta("focus_oath_baseline_seconds", str(focus_seconds), _commit=False)
         tier = earned_tier
         override = self.tier_override()
         if override is not None:

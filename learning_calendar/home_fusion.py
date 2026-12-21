@@ -1,7 +1,7 @@
 """Orchard workshop. One player-wide pattern ledger, never consume a discovery."""
 from collections import Counter
 from json import dumps, loads
-from secrets import randbelow
+from .vesper_lottery import randbelow
 
 from . import home_interiors
 

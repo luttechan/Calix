@@ -70,10 +70,11 @@ import { isTauri, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { AttendancePage } from "./Attendance";
 import { useOmniumTier, StudyPage, OrchardPage, OrchardHomePage, OrchardShortcut, FocusDock,
-  canChooseFocusActivity, type StudyDraft, type StudyEntry } from "./Study";
+  canChooseFocusActivity, prepareAssistantHome, type StudyDraft, type StudyEntry } from "./Study";
 import { FocusSoundTransport } from "./FocusSound";
 import { useOrchardContent, OrchardContentGate, OrchardContentShortcut, OrchardPackSync } from "./OrchardContent";
 import { SyncNotice } from "./SyncNotice";
+import { usePerformanceMode } from "./performanceMode";
 import { animateCalendarMonth, motionReduced, saveMotionPreference } from "./motion";
 import { PageHeading } from "./PageHeading";
 import { ChangedNumber } from "./ChangedNumber";
@@ -124,10 +125,19 @@ import { HomeBoard, PlannerPage, plannerMenu } from "./Planner";
 import { plannerTabs, type PlannerTab } from "./plannerData";
 import { finishStartup } from "./startup";
 import { PageLoading } from "./PageLoading";
-const ResearchPage = lazy(() => import("./Research"));
+import { deferredPage } from "./deferredPage";
+// Request code only, never a user's documents, when a menu is targeted.
+const ResearchPage = deferredPage(() => import("./Research").then(m => m.default));
 const ResearchHome = lazy(() => import("./ResearchHome"));
-const Practice = lazy(() => import("./Practice"));
-const CachedDiary = lazy(() => import("./Diary").then(({ DiaryPage }) => ({ default: memo(DiaryPage) })));
+const Practice = deferredPage(() => import("./Practice").then(m => m.default));
+const CachedDiary = deferredPage(() => import("./Diary").then(m => memo(m.DiaryPage)));
+const menuCode: Partial<Record<Page, () => Promise<unknown>>> = {
+  research: ResearchPage.prepare, practice: Practice.prepare, diary: CachedDiary.prepare,
+  "orchard-home": prepareAssistantHome,
+};
+function prepareMenu(page: Page) {
+  return menuCode[page]?.().then(() => true, () => false);
+}
 const CachedChecklist = memo(ChecklistPage);
 const GraduationExperience = lazy(() => import("./Graduation").then(module => ({ default: module.GraduationExperience })));
 type ContextValue = {
@@ -536,7 +546,7 @@ async function readWorkspaceSnapshot(): Promise<Snapshot> {
 function useDeadlineRefresh(events: EventItem[], countdown: boolean) {
   // Re-arm if a long deadline outlives the maximum browser timeout.
   const [revision, redraw] = useState(0);
-  const next = nextDeadlineChange(events, Date.now(), countdown);
+  const next = useMemo(() => nextDeadlineChange(events, Date.now(), countdown), [events, countdown, revision]);
   useEffect(() => {
     const update = () => { if (!document.hidden) redraw(n => n + 1); };
     const timer = Number.isFinite(next)
@@ -550,10 +560,22 @@ function useDeadlineRefresh(events: EventItem[], countdown: boolean) {
       document.removeEventListener("visibilitychange", update);
     };
   }, [next, revision]);
+  return next;
 }
 
 export function App() {
   useLanguage();
+  const resourceMode = usePerformanceMode();
+  useEffect(() => {
+    if (!isTauri()) return;
+    const update = () => void invoke("resource_policy", {
+      mode: resourceMode, hidden: document.hidden,
+    }).catch(() => {});
+    update();
+    if (resourceMode === "standard") return;
+    document.addEventListener("visibilitychange", update);
+    return () => document.removeEventListener("visibilitychange", update);
+  }, [resourceMode]);
   const [compactNav,setCompactNav]=useState(()=>{try{return localStorage.getItem("calix:compact-nav")==="1"}catch{return false}});
   const [appVersion, setAppVersion] = useState(__CALIX_VERSION__);
   useEffect(() => {
@@ -865,12 +887,13 @@ export function App() {
   useEffect(() => {
     if (!data) return;
     document.documentElement.dataset.theme = data.preferences.theme;
-    document.documentElement.dataset.glass = String(data.preferences.glass);
+    document.documentElement.dataset.glass = String(data.preferences.glass && resourceMode === "standard");
     document.documentElement.dataset.font = data.preferences.font_mode;
     applyThemePalette(document.documentElement, data.preferences.theme_palette);
   }, [
     data?.preferences.theme,
     data?.preferences.glass,
+    resourceMode,
     data?.preferences.font_mode,
     data?.preferences.theme_palette,
   ]);
@@ -885,7 +908,7 @@ export function App() {
   const previousPage = useRef(page);
   useLayoutEffect(() => {
     if (reduceMotion !== undefined) saveMotionPreference(reduceMotion);
-  }, [reduceMotion]);
+  }, [reduceMotion, resourceMode]);
   useLayoutEffect(() => {
     const workspace = main.current;
     if (!workspace) return;
@@ -943,9 +966,9 @@ export function App() {
     };
     void refreshQa();
     window.addEventListener("focus", refreshQa);
-    const timer = setInterval(refreshQa, 2000);
+    const timer = setInterval(refreshQa, resourceMode === "low" ? 10_000 : resourceMode === "balanced" ? 5000 : 2000);
     return () => { live = false; clearInterval(timer); window.removeEventListener("focus", refreshQa); };
-  }, [readyForReminders, notify]);
+  }, [readyForReminders, notify, resourceMode]);
   useEffect(() => {
     if (isTauri() && readyForReminders)
       void rpc("reminders.ready").catch(() => {});
@@ -978,12 +1001,21 @@ export function App() {
     if (lockRequest.current || privacyLocked.current || exitLock.current) return;
     if (page === next && next === "diary") return;
     const request = ++navigationRequest.current;
+    const moduleReady = prepareMenu(next);
     const pane = main.current;
     // Mark only the outgoing pane. Do not rerender the full app for every
     // click or let a late save erase a newer navigation's indicator.
     if (pane) pane.dataset.navigating = String(request);
     const cancelled = () => request !== navigationRequest.current || lockRequest.current || privacyLocked.current || exitLock.current;
     try {
+      if (moduleReady) {
+        const available = await moduleReady;
+        if (cancelled()) return;
+        if (!available) {
+          notify("화면을 불러오지 못했습니다.", true);
+          return;
+        }
+      }
       await finishEditing();
       if (cancelled()) return;
       if ((page === "grades" || page === "timetable") && page !== next &&
@@ -1000,13 +1032,13 @@ export function App() {
         if (next === "planner" && typeof target === "string") {
           const tab = plannerTabs.find(id => id === target);
           if (tab) setPlannerTab(tab);
-          main.current?.scrollTo({ top: 0, behavior: "instant" });
+          if (page === next) main.current?.scrollTo({ top: 0, behavior: "instant" });
         }
         setScholarOpen(next === "research" && target === "scholar" && scholarAvailable());
         if (next === "research" && !(target === "scholar" && page === "research")) {
           const tab = target === "research-notes" || target === "research-calendar" || target === "manuscripts" || target === "projects" || target === "graduate" ? target : "library-papers";
           setResearchView({tab, id: researchId, visit: request});
-          main.current?.scrollTo({ top: 0, behavior: "instant" });
+          if (page === next) main.current?.scrollTo({ top: 0, behavior: "instant" });
         }
         if (next === "practice") setOpenedPractice(true);
         if (next === "checklist") setOpenedChecklist(true);
@@ -1125,12 +1157,12 @@ export function App() {
         : [],
     [data],
   );
-  useDeadlineRefresh(sorted, !!selected || ["home", "deadlines", "assignments", "videos", "courses"].includes(page));
-  const today = useKoreanDay(),
-    pending = remaining(sorted),
-    todayEvents = pending.filter(
-      (e) => e.due_at && dateKey(e.due_at) === today,
-    );
+  const today = useKoreanDay();
+  const deadline = useDeadlineRefresh(sorted, !!selected || ["home", "deadlines", "assignments", "videos", "courses"].includes(page));
+  const pending = useMemo(() => remaining(sorted), [sorted, deadline, today, page]);
+  const todayEvents = useMemo(() => pending.filter(
+    (e) => e.due_at && dateKey(e.due_at) === today,
+  ), [pending, today]);
   const pack = useOrchardContent();
   const atOmnium = useOmniumTier();
   const inRealm = Boolean(atOmnium && data && pack?.enabled && pack.installed && (page === "orchard" || page === "orchard-home"));
@@ -1173,6 +1205,7 @@ export function App() {
             },
             openCredits: () => setCredits(true),
             resetView: () => {
+              ++navigationRequest.current;
               draft.current = null;
               leave.current = null;
               timetableView.current = null;
@@ -1287,6 +1320,8 @@ export function App() {
             <div className="nav-label" aria-hidden="true">{groupLabel(label)}</div>
             {links.filter(([id]) => id !== "attendance" || attendanceVisible).map(([id, title, Icon]) => (
               <button type="button" key={id} className={page === id ? "active" : ""}
+                onPointerEnter={resourceMode === "standard" && menuCode[id] ? () => prepareMenu(id) : undefined}
+                onFocus={resourceMode !== "low" && menuCode[id] ? () => prepareMenu(id) : undefined}
                 onClick={() => void navigate(id)} aria-label={pageLabel(id, title)}
                 aria-current={page === id ? "page" : undefined} title={pageLabel(id, title)}>
                 <Icon size={18} aria-hidden="true" />

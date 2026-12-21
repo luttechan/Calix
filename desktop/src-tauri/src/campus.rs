@@ -13,11 +13,99 @@ pub struct CampusState {
     gate: tokio::sync::Mutex<()>,
     epoch: AtomicU64,
     debug: AtomicBool,
+    conserve_idle: AtomicBool,
     sequence: AtomicU64,
+    loaded: Mutex<HashSet<String>>,
 }
 
-struct HideOnDrop(WebviewWindow);
-impl Drop for HideOnDrop { fn drop(&mut self) { let _ = self.0.hide(); } }
+impl CampusState {
+    pub(crate) fn set_loaded(&self, label: &str, loaded: bool) {
+        let mut pages = self.loaded.lock().unwrap_or_else(|err| err.into_inner());
+        if loaded { pages.insert(label.to_owned()); } else { pages.remove(label); }
+    }
+
+    fn is_loaded(&self, label: &str) -> bool {
+        self.loaded.lock().unwrap_or_else(|err| err.into_inner()).contains(label)
+    }
+}
+
+fn navigate(view: &WebviewWindow, url: url::Url) -> tauri::Result<()> {
+    // WebView2 queues navigation. The first poll must not read the previous course.
+    let state = view.state::<CampusState>();
+    let was_loaded = state.is_loaded(view.label());
+    state.set_loaded(view.label(), false);
+    if let Err(error) = view.navigate(url) {
+        state.set_loaded(view.label(), was_loaded);
+        return Err(error);
+    }
+    Ok(())
+}
+
+// Trim idle working sets without closing the LMS session, suspending scripts
+// or slowing down the active timer. Older WebView2 builds keep the default.
+#[cfg(windows)]
+fn memory_target(view: &WebviewWindow, conserve: bool) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
+        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+    };
+    use windows::core::Interface;
+    let _ = view.with_webview(move |platform| {
+        // The callback runs on the WebView's own COM apartment.
+        let Ok(core) = (unsafe { platform.controller().CoreWebView2() }) else { return; };
+        if let Ok(memory) = core.cast::<ICoreWebView2_19>() {
+            let target = if conserve { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW }
+                else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL };
+            let _ = unsafe { memory.SetMemoryUsageTargetLevel(target) };
+        }
+    });
+}
+
+#[cfg(not(windows))]
+fn memory_target(_: &WebviewWindow, _: bool) {}
+
+#[tauri::command]
+pub fn resource_policy(app: AppHandle, webview: Webview, mode: String, hidden: bool) -> Result<(), String> {
+    crate::auth::trusted(&webview, &["main"])?;
+    let conserve = match mode.as_str() {
+        "standard" => false,
+        "low" | "balanced" => true,
+        _ => return Err("성능 설정을 확인하세요.".into()),
+    };
+    let state = app.state::<CampusState>();
+    let changed = state.conserve_idle.swap(conserve, Ordering::SeqCst) != conserve;
+    if changed || conserve {
+        if let Some(view) = app.get_webview_window("main") {
+            memory_target(&view, conserve && hidden);
+        }
+    }
+    if changed {
+        if let Ok(_idle) = state.gate.try_lock() {
+            if let Some(view) = app.get_webview_window("campus-worker") {
+                memory_target(&view, conserve);
+            }
+        }
+    }
+    Ok(())
+}
+
+struct CampusVisit(WebviewWindow);
+impl CampusVisit {
+    fn start(view: &WebviewWindow) -> Self {
+        if view.state::<CampusState>().conserve_idle.load(Ordering::SeqCst) {
+            memory_target(view, false);
+        }
+        Self(view.clone())
+    }
+}
+impl Drop for CampusVisit {
+    fn drop(&mut self) {
+        let _ = self.0.hide();
+        if self.0.state::<CampusState>().conserve_idle.load(Ordering::SeqCst) {
+            memory_target(&self.0, true);
+        }
+    }
+}
 
 pub fn directory(app: &AppHandle) -> Result<std::path::PathBuf, String> {
     app.path().app_local_data_dir().map(|p| p.join("campus-session")).map_err(|_| "학교 저장소를 준비하지 못했습니다.".into())
@@ -28,6 +116,7 @@ fn worker(app: &AppHandle) -> Result<WebviewWindow, String> {
     let gate = app.state::<crate::auth::AuthGate>();
     let _guard = gate.0.lock().map_err(|_| "학사 정보를 불러올 창을 준비하지 못했습니다.")?;
     if let Some(view) = app.get_webview_window("campus-worker") { return Ok(view); }
+    app.state::<CampusState>().set_loaded("campus-worker", false);
     WebviewWindowBuilder::new(app, "campus-worker", WebviewUrl::External("https://canvas.bufs.ac.kr/".parse().unwrap()))
         .title("Calix 동기화").inner_size(1280.0, 900.0).visible(false).focused(false).skip_taskbar(true)
         .data_directory(directory(app)?).additional_browser_args(ARGS)
@@ -42,6 +131,11 @@ fn current(app: &AppHandle, epoch: u64) -> Result<(), String> {
 }
 
 pub(crate) async fn evaluate(view: &WebviewWindow, script: String) -> Result<Value, String> {
+    // A callback dispatched against about:blank can be lost when WebView2
+    // replaces the document. The caller's poll owns cancellation and the deadline.
+    if !view.state::<CampusState>().is_loaded(view.label()) {
+        return Ok(Value::Null);
+    }
     let (sender, receiver) = tokio::sync::oneshot::channel::<String>();
     let sender = Mutex::new(Some(sender));
     view.eval_with_callback(script, move |value| {
@@ -93,8 +187,9 @@ pub async fn identity_internal(app: &AppHandle) -> Result<Value, String> {
     let _guard = state.gate.lock().await;
     current(app, epoch)?;
     let view = worker(app)?;
-    if view.url().ok().and_then(|u|u.host_str().map(str::to_owned)).as_deref() != Some("canvas.bufs.ac.kr") {
-        view.navigate("https://canvas.bufs.ac.kr/".parse().unwrap()).map_err(|_|"BROWSER_NAVIGATION_FAILED")?;
+    let _visit = CampusVisit::start(&view);
+    if state.is_loaded(view.label()) && view.url().ok().and_then(|u|u.host_str().map(str::to_owned)).as_deref() != Some("canvas.bufs.ac.kr") {
+        navigate(&view, "https://canvas.bufs.ac.kr/".parse().unwrap()).map_err(|_|"BROWSER_NAVIGATION_FAILED")?;
         let deadline = Instant::now()+Duration::from_secs(20);
         loop {
             current(app,epoch)?;
@@ -144,7 +239,7 @@ fn progress(app: &AppHandle, run_id: &str, message: String, log: bool) {
 
 async fn course_snapshot(app: &AppHandle, view: &WebviewWindow, owner: &str, course: u64, epoch: u64, entry:Option<&str>, known:bool) -> Result<Value, String> {
     let start_url=entry.and_then(|value|url::Url::parse(value).ok()).filter(|u|u.scheme()=="https" && u.host_str()==Some("canvas.bufs.ac.kr") && u.port_or_known_default()==Some(443) && u.username().is_empty() && u.password().is_none() && u.path().starts_with(&format!("/courses/{course}/external_tools/"))).unwrap_or_else(||format!("https://canvas.bufs.ac.kr/courses/{course}").parse().unwrap());
-    view.navigate(start_url).map_err(|_| "COURSE_NAVIGATION_FAILED")?;
+    navigate(view, start_url).map_err(|_| "COURSE_NAVIGATION_FAILED")?;
     let deadline = Instant::now() + Duration::from_secs(30);
     let mut routes = HashSet::new();
     let mut last = String::new();
@@ -158,6 +253,10 @@ async fn course_snapshot(app: &AppHandle, view: &WebviewWindow, owner: &str, cou
         if view.url().ok().and_then(|u|u.host_str().map(str::to_owned)).is_some_and(|host|host!="canvas.bufs.ac.kr") { return Err("AUTH_REQUIRED".into()); }
         let script = format!(r#"(()=>{{try{{const snapshot=JSON.parse({SNAPSHOT});let network=null,logs=[],viewport={{width:innerWidth,height:innerHeight,hidden:document.hidden}};const scan=(d,n=0)=>{{if(n>6)return;const root=d.querySelector('#root[data-canvas_course_id]');if(root&&root.getAttribute('data-canvas_course_id')==={course_id}){{const w=d.defaultView;if(w[Symbol.for('calix.campus.reader')])w[Symbol.for('calix.campus.reader')].debug={debug};network=w[Symbol.for('calix.campus.reader')]?.courses[{course_id}]||null;if({debug})logs.push(...(w[Symbol.for('calix.campus.reader')]?.logs.splice(0)||[]));viewport={{width:w.innerWidth,height:w.innerHeight,hidden:d.hidden}};}}for(const f of d.querySelectorAll('iframe')){{try{{if(f.contentDocument)scan(f.contentDocument,n+1)}}catch{{}}}}}};scan(document);return {{snapshot,network,viewport,logs}};}}catch{{return {{error:'SNAPSHOT_FAILED'}};}}}})()"#, course_id=json!(course.to_string()),debug=app.state::<CampusState>().debug.load(Ordering::SeqCst));
         let value = evaluate(view, script).await?;
+        if value.is_null() {
+            tokio::time::sleep(Duration::from_millis(150)).await;
+            continue;
+        }
         if value.get("error").is_some() { return Err("SNAPSHOT_FAILED".into()); }
         if app.state::<CampusState>().debug.load(Ordering::SeqCst) {
             if let Some(logs)=value["logs"].as_array() { for log in logs { if let Some(message)=log.as_str() { let _=app.emit_to("main","campus:diagnostic",json!({"message":message})); } } }
@@ -171,7 +270,7 @@ async fn course_snapshot(app: &AppHandle, view: &WebviewWindow, owner: &str, cou
             if let Some(url) = snap["url"].as_str() {
                 let parsed = url::Url::parse(url).map_err(|_| "UNSAFE_COURSE_URL")?;
                 if parsed.scheme() != "https" || parsed.host_str() != Some("canvas.bufs.ac.kr") || parsed.port_or_known_default() != Some(443) || !parsed.username().is_empty() || parsed.password().is_some() || !parsed.path().starts_with(&format!("/courses/{course}/")) { return Err("UNSAFE_COURSE_URL".into()); }
-                if routes.insert(url.to_string()) { view.navigate(parsed).map_err(|_| "COURSE_NAVIGATION_FAILED")?; }
+                if routes.insert(url.to_string()) { navigate(view, parsed).map_err(|_| "COURSE_NAVIGATION_FAILED")?; }
             }
             last.clear();
         } else if snap["state"] == "ready" && snap["course_id"].as_str() == Some(course_key.as_str()) && snap["owner"].as_str() == Some(owner) {
@@ -215,6 +314,18 @@ fn manifest_matches_snapshot(snapshot:&Value,baseline:&Value)->bool {
 mod incremental_tests {
     use super::*;
     #[test]
+    fn initial_load_and_navigation_gate_only_the_affected_view() {
+        let state = CampusState::default();
+        assert!(!state.is_loaded("campus-worker"));
+        state.set_loaded("main", true);
+        assert!(!state.is_loaded("campus-worker"));
+        state.set_loaded("campus-worker", true);
+        assert!(state.is_loaded("campus-worker"));
+        state.set_loaded("campus-worker", false);
+        assert!(!state.is_loaded("campus-worker"));
+        assert!(state.is_loaded("main"));
+    }
+    #[test]
     fn fresh_content_must_match_verified_hash() {
         let hash="a".repeat(64);
         assert!(reuse_manifest(&json!({"cacheable":true,"complete":true,"digest":hash}),&hash));
@@ -241,7 +352,7 @@ pub async fn campus_collect(app: AppHandle, webview: Webview, run_id: String, ca
     let _guard = state.gate.lock().await;
     current(&app, epoch)?;
     let view = worker(&app)?;
-    let _hide = HideOnDrop(view.clone());
+    let _visit = CampusVisit::start(&view);
     let collection_deadline=Instant::now()+Duration::from_secs(180);
     let who = bounded_request(&app,&view,"identity",None,epoch,Duration::from_secs(12)).await?;
     let owner = who["owner"].as_str().ok_or("INVALID_OWNER")?;
@@ -350,6 +461,40 @@ pub async fn campus_collect(app: AppHandle, webview: Webview, run_id: String, ca
     Ok(result)
 }
 
+// The offline self-check uses a disposable hidden WebView. Read back both
+// targets on its own UI thread so a silently ignored setting is detectable.
+#[cfg(windows)]
+async fn verify_memory_targets(view: &WebviewWindow) -> Result<&'static str, String> {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
+        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+    };
+    use windows::core::Interface;
+    for conserve in [true, false] {
+        memory_target(view, conserve);
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        view.with_webview(move |platform| {
+            let reading = (|| -> windows::core::Result<Option<bool>> {
+                let core = unsafe { platform.controller().CoreWebView2()? };
+                let Ok(memory) = core.cast::<ICoreWebView2_19>() else { return Ok(None); };
+                let mut target = COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL;
+                unsafe { memory.MemoryUsageTargetLevel(&mut target)?; }
+                Ok(Some(if conserve { target == COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW }
+                    else { target == COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL }))
+            })();
+            let _ = sender.send(reading.map_err(|e| e.to_string()));
+        }).map_err(|e| e.to_string())?;
+        let applied = tokio::time::timeout(Duration::from_secs(3), receiver).await
+            .map_err(|_| "MEMORY_TARGET_CHECK_TIMEOUT")?.map_err(|_| "MEMORY_TARGET_CHECK_CLOSED")??;
+        match applied {
+            Some(true) => (),
+            Some(false) => return Err("MEMORY_TARGET_CHECK_FAILED".into()),
+            None => return Ok("unsupported"),
+        }
+    }
+    Ok("low-normal")
+}
+
 pub async fn self_check(app: AppHandle) -> Result<Value, String> {
     use std::{io::{Read, Write}, net::TcpListener, sync::Arc};
     let listener = TcpListener::bind("127.0.0.1:0").map_err(|e|e.to_string())?;
@@ -421,7 +566,24 @@ pub async fn self_check(app: AppHandle) -> Result<Value, String> {
             }
         }
         if readings[1]["shared"]!="true" || readings[1]["httpOnlyHidden"]!=true { return Err("WEBVIEW2_PROFILE_NOT_SHARED".to_string()); }
-        Ok(json!({"passed":true,"transport":"webview2","sameProfile":true,"httpOnlyProtected":true,"windowCentered":window_centered,"viewport":readings[1]}))
+        #[cfg(windows)]
+        let targets = verify_memory_targets(&views[1]).await?;
+        #[cfg(not(windows))]
+        let targets = "unsupported";
+        // Exercise the same immediate poll used when switching courses.
+        let view = &views[1];
+        navigate(view, format!("http://{address}/next").parse().unwrap()).map_err(|e| e.to_string())?;
+        let deadline = Instant::now() + Duration::from_secs(15);
+        loop {
+            let probe = evaluate(view, "({path:location.pathname})".into()).await?;
+            if !probe.is_null() {
+                if probe["path"] != "/next" { return Err("STALE_NAVIGATION_RESULT".to_string()); }
+                break;
+            }
+            if Instant::now() > deadline { return Err("COURSE_NAVIGATION_TIMEOUT".to_string()); }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        Ok(json!({"passed":true,"transport":"webview2","sameProfile":true,"httpOnlyProtected":true,"windowCentered":window_centered,"viewport":readings[1],"navigation":true,"memoryTargets":targets}))
     }.await;
     for view in views { let _=view.destroy(); }
     stop.store(true,Ordering::SeqCst);

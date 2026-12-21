@@ -416,3 +416,107 @@ def test_cloud_merges_nutrients_and_meal_time_independently():
     cleared = deepcopy(merged)
     cleared["foods"][0].pop("nutrition")
     assert "nutrition" not in _day(cleared, merged, merged)["foods"][0]
+
+
+@pytest.mark.parametrize("identity", [{}, {"id": "1" * 32}])
+def test_cloud_one_snack_edited_on_two_devices(identity):
+    from learning_calendar.cloud_merge import _day
+
+    old = planner._daily({"snacks": [dict(identity, menu="사과", at="11:00", nutrition={"kcal": 120})]})
+    left, right = deepcopy(old), deepcopy(old)
+    left["snacks"][0]["at"] = "10:30"
+    right["snacks"][0]["nutrition"]["sodium"] = 12
+    for a, b in ((left, right), (right, left)):
+        merged = _day(a, b, old)
+        assert merged["snacks"] == [dict(identity, menu="사과", at="10:30", nutrition={"kcal": 120, "sodium": 12})]
+        assert planner._daily(merged) == merged
+        assert _day(merged, merged, old) == merged
+
+
+@pytest.mark.parametrize("identity", [{}, {"id": "9" * 32}])
+def test_cloud_old_client_snack_rename_and_retime(identity):
+    from learning_calendar.cloud_merge import _day
+
+    first = dict(identity, menu="우유", at="13:30", nutrition={"kcal": 125})
+    second = dict(menu="우유", at="09:00", nutrition={"kcal": 140})
+    base = planner._daily({"snacks": [first, second]})
+    left, right = deepcopy(base), deepcopy(base)
+    left["snacks"][0]["menu"] = "저지방 우유"
+    right["snacks"][0].pop("id", None)
+    right["snacks"][0]["at"] = "14:30"
+    for a, b in ((left, right), (right, left)):
+        merged = _day(a, b, base)
+        assert merged["snacks"] == [dict(first, menu="저지방 우유", at="14:30"), second]
+        assert planner._daily(merged) == merged
+    assert _day(base, right, base)["snacks"] == [dict(first, at="14:30"), second]
+    assert base["snacks"] == [first, second]
+
+
+@pytest.mark.parametrize("count", [2, 12])
+def test_cloud_old_client_repeated_menu_keeps_ids_and_totals(count):
+    from learning_calendar.cloud_merge import _day
+
+    old = planner._daily({"snacks": [
+        dict(id=f"{i + 1:032x}", menu="커피", at=f"{i + 8:02}:00", nutrition={"kcal": 75})
+        for i in range(count)
+    ]})
+    pc, legacy = deepcopy(old), deepcopy(old)
+    pc["snacks"][0]["at"] = "08:10"
+    for i, row in enumerate(legacy["snacks"]):
+        row.pop("id")
+        row["nutrition"]["sodium"] = 10 + i
+    legacy["snacks"].reverse()
+    for a, b in ((pc, legacy), (legacy, pc)):
+        merged = _day(a, b, old)
+        assert planner._daily(merged) == merged
+        assert sum(row["nutrition"]["kcal"] for row in merged["snacks"]) == count * 75
+        expected = [dict(row, nutrition={"kcal": 75, "sodium": 10 + i})
+                    for i, row in enumerate(pc["snacks"])]
+        assert sorted(merged["snacks"], key=lambda row: row["id"]) == expected
+
+
+def test_cloud_snack_added_twice_is_not_one_renamed_record():
+    from learning_calendar.cloud_merge import _day
+
+    prior = dict(menu="사과", at="12:00", nutrition={"kcal": 65})
+    base = planner._daily({"snacks": [prior]})
+    a, b = deepcopy(base), deepcopy(base)
+    a["snacks"].append(dict(prior, id="c" * 32))
+    b["snacks"][0]["at"] = "11:20"
+    assert _day(a, b, base)["snacks"] == [dict(prior, at="11:20"), dict(prior, id="c" * 32)]
+
+
+def test_snack_ids_preserve_distinct_meals_and_survive_reload(store):
+    from learning_calendar.cloud_merge import _day
+
+    day = "2028-02-29"
+    first, second = [dict(id=c * 32, menu="우유", at="08:00", nutrition={"kcal": 100}) for c in "ab"]
+    empty = planner._daily({})
+    left, right = [planner._daily({"snacks": [meal]}) for meal in (first, second)]
+    result = _day(left, right, empty)
+    assert result["snacks"] == [second, first]
+    save(store, "day", id=day, snacks=result["snacks"])
+    assert save(store, "day", id=day, note="아침")["journal"][day]["snacks"] == [second, first]
+    a, b = deepcopy(result), deepcopy(result)
+    a["snacks"][1].update(menu="딸기우유", at="11:00")
+    b["snacks"][1]["nutrition"].update(sugars=8)
+    merged = _day(a, b, result)
+    assert merged["snacks"] == [second, dict(first, menu="딸기우유", at="11:00", nutrition={"kcal": 100, "sugars": 8})]
+    assert _day(left, right, result)["snacks"] == []
+    with pytest.raises(ValueError):
+        planner._daily({"snacks": [first, first]})
+    with pytest.raises(ValueError):
+        planner._daily({"snacks": [dict(first, id="not-an-id")]})
+
+
+def test_cloud_nutrition_delete_and_concurrent_add_are_independent():
+    from learning_calendar.cloud_merge import _day
+
+    old = planner._daily({"meals": [1, 0, 0], "foods": [{"nutrition": {"kcal": 1}}, {}, {}]})
+    a, b = deepcopy(old), deepcopy(old)
+    del a["foods"][0]["nutrition"]
+    b["foods"][0]["nutrition"]["sodium"] = 0
+    assert _day(a, b, old)["foods"][0]["nutrition"] == {"sodium": 0}
+    snack = dict(menu="쿠키", at="12:00")
+    legacy = planner._daily({"snacks": [snack, snack, snack]})
+    assert _day(legacy, legacy, None)["snacks"] == [snack] * 3

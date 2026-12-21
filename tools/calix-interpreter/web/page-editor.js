@@ -12,6 +12,7 @@ import {
 } from "./page-ink.js";
 
 export function askDiscard(message, onDiscard) {
+  if (document.querySelector("#discard-edits[open]")) return Promise.resolve(false);
   const dialog = define(el("dialog"), "discard-edits");
   dialog.ariaLabel = "편집 취소";
   const body = el("div", "replace-content");
@@ -22,12 +23,16 @@ export function askDiscard(message, onDiscard) {
   body.append(el("strong", "", message), actions);
   dialog.append(body);
   document.body.append(dialog);
-  dialog.onclose = () => {
-    dialog.remove();
-    if (dialog.returnValue === "discard") onDiscard();
-  };
-  dialog.showModal();
-  stay.focus();
+  return new Promise((resolve) => {
+    dialog.onclose = () => {
+      dialog.remove();
+      const discard = dialog.returnValue === "discard";
+      if (discard) onDiscard?.();
+      resolve(discard);
+    };
+    dialog.showModal();
+    stay.focus();
+  });
 }
 
 export function editPage(item, ordinal, apply) {
@@ -62,8 +67,18 @@ export function editPage(item, ordinal, apply) {
     "edit-zoom",
   );
   zoom.ariaLabel = "수정 화면 배율";
+  let draft = "";
+  function hasChanges() {
+    const mark = marks[active];
+    return (
+      marks !== initial ||
+      !!gesture?.next ||
+      !!draft.trim() ||
+      (mark?.kind === "text" && text.value !== mark.text)
+    );
+  }
   function cancelEdit() {
-    if (marks !== initial || (mode === "text" && text.value.trim())) {
+    if (hasChanges()) {
       askDiscard("이 쪽의 수정 내용을 버릴까요?", () => dialog.close());
     } else dialog.close();
   }
@@ -170,7 +185,7 @@ export function editPage(item, ordinal, apply) {
     colorLabel.hidden = kind === "select" || kind === "crop";
     textTools.classList.toggle("inactive", kind === "select" || kind === "crop");
     text.hidden = kind !== "text";
-    text.value = mark?.text ?? "";
+    text.value = mark?.text ?? (kind === "text" ? draft : "");
     status.textContent =
       kind === "crop" && index >= 0
         ? "테두리를 끌어 이동하고 Delete로 자르기를 해제합니다."
@@ -214,12 +229,17 @@ export function editPage(item, ordinal, apply) {
     return true;
   }
   function finishText() {
-    if (mode === "text" && text.value.trim()) {
-      status.textContent = "문구를 넣을 위치를 클릭하세요.";
+    if (active >= 0 && !updateMark()) return false;
+    if (draft.trim()) {
+      changeTool("text");
+      status.textContent = "문구를 넣을 위치를 클릭하거나 입력란을 비우세요.";
       return false;
     }
-    return active < 0 || updateMark();
+    return true;
   }
+  text.oninput = () => {
+    if (mode === "text") draft = text.value;
+  };
   color.onchange = size.onchange = text.onchange = updateMark;
   text.onkeydown = (e) => {
     if (e.key === "Enter" && !e.isComposing) {
@@ -257,6 +277,7 @@ export function editPage(item, ordinal, apply) {
       }
       try {
         add([...marks, fit({ ...m, text: text.value })]);
+        draft = "";
         changeTool("select", marks.length - 1);
       } catch (err) {
         status.textContent = reason(err);
@@ -394,4 +415,5 @@ export function editPage(item, ordinal, apply) {
     .catch((e) => {
       if (dialog.open) status.textContent = reason(e, "미리보기를 불러오지 못했습니다.");
     });
+  return () => dialog.open && hasChanges();
 }

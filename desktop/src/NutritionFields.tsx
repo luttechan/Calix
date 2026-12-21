@@ -31,7 +31,7 @@ export function NutritionFields({ draft, set, expanded }: Props) {
     return <label className="diet-field">
       <span>{t(nutrientNames[key])}</span>
       <span className="diet-value">
-        <input type="text" inputMode="decimal" maxLength={12} spellCheck={false} autoComplete="off"
+        <input type="text" inputMode="decimal" maxLength={24} spellCheck={false} autoComplete="off"
           aria-label={t(nutrientNames[key])} aria-invalid={invalid.has(key) || undefined}
           placeholder={key === "servings" ? "1" : key === "kcal" ? t("자동 계산") : "—"}
           value={draft[key] ?? ""}

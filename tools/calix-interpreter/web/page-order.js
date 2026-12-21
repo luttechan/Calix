@@ -34,20 +34,59 @@ export function replaced(items, selected, incoming) {
   ];
 }
 
+// Keep interleaved pages from other sources in place. A repeated page has
+// its own ink and rotation, so match occurrences in their existing order.
+export function withSourceRange(items, source, numbers) {
+  const before = items.filter((item) => item.source === source);
+  const copies = new Map();
+  for (let i = before.length - 1; i >= 0; i--) {
+    const item = before[i];
+    if (!copies.has(item.n)) copies.set(item.n, []);
+    copies.get(item.n).push(item);
+  }
+  const after = numbers.map((n) => copies.get(n)?.pop() || { source, n, angle: 0 });
+  if (!before.length) return items.concat(after);
+
+  const kept = new Set(after);
+  const original = new Set(before);
+  const result = [];
+  let delta = after.length - before.length;
+  let next = 0;
+  for (const item of items) {
+    if (item.source !== source) {
+      result.push(item);
+      continue;
+    }
+    if (delta < 0 && !kept.has(item)) {
+      delta++;
+      continue;
+    }
+    while (delta > 0 && !original.has(after[next])) {
+      result.push(after[next++]);
+      delta--;
+    }
+    result.push(after[next++]);
+    if (item === before.at(-1)) {
+      while (next < after.length) result.push(after[next++]);
+    }
+  }
+  return result;
+}
+
 export function editHistory(limit = 40) {
   const back = [],
     forward = [];
-  const snapshot = (items, selection) => ({ items, selected: new Set(selection) });
+  const snapshot = (items, selection, sources) => ({ items, selected: new Set(selection), sources });
   return {
-    record(items, selected) {
+    record(items, selected, sources) {
       forward.length = 0;
-      back.push(snapshot(items, selected));
+      back.push(snapshot(items, selected, sources));
       if (back.length > limit) back.shift();
     },
-    travel(next, items, selected) {
+    travel(next, items, selected, sources) {
       const [from, to] = next ? [forward, back] : [back, forward];
       if (!from.length) return null;
-      to.push(snapshot(items, selected));
+      to.push(snapshot(items, selected, sources));
       return from.pop();
     },
     get canUndo() {

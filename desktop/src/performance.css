@@ -1,0 +1,29 @@
+.setting-row.performance-setting {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px 18px;
+  padding: 0 0 18px;
+  margin-bottom: 18px;
+  border-top: none;
+  border-bottom: 1px solid var(--line);
+}
+.performance-setting > div:first-child { flex: 1 1 15rem; }
+.performance-setting .segmented { flex-wrap: wrap; max-width: 100%; }
+.performance-setting .segmented button { flex: 1 0 auto; min-width: 4.25rem; min-height: 34px; font-size: 13px; }
+.performance-setting small { font-size: 12px; line-height: 1.55; word-break: keep-all; }
+:root:is([data-performance="balanced"], [data-performance="low"]) :is(.glass, .sidebar, .workspace > header, .modal) {
+  backdrop-filter: none;
+}
+:root[data-performance="low"] :is(.app-shell, .app-shell *, .modal, .modal *) {
+  backdrop-filter: none !important;
+  will-change: auto !important;
+}
+:root[data-performance="low"] .modal::backdrop { backdrop-filter: none !important; }
+:root[data-performance="low"] .startup-logo,
+:root[data-performance="low"] .startup-logo * { animation: none; opacity: 1; }
+
+.home-page-loading { position: relative; min-height: min(60dvh, 500px); }
+:root[data-performance="low"] .startup-aurora::before,
+:root[data-performance="low"] .startup-aurora::after { display: none; }

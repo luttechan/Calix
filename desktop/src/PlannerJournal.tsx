@@ -187,11 +187,16 @@ function DishEditor({
   const i = target.index;
   const snack = target.part === "snack";
   const [dish, set] = useState<Food>(() =>
-    snack ? (entry.snacks[i] ?? { menu: "", at: entry.id === plan.today ? kstClock() : "" }) : entry.foods[i],
+    snack ? (entry.snacks[i] ?? {
+      id: crypto.randomUUID().replaceAll("-", ""), menu: "", at: entry.id === plan.today ? kstClock() : "",
+    }) : entry.foods[i],
   );
   const [draft, setDraft] = useState(() => nutritionDraft(dish.nutrition));
   const { invalid, values } = parseNutrition(draft);
-  const food: Food = { menu: dish.menu, at: dish.at, ...(values ? { nutrition: values } : {}) };
+  const food: Food = {
+    ...(snack && dish.id ? { id: dish.id } : {}),
+    menu: dish.menu, at: dish.at, ...(values ? { nutrition: values } : {}),
+  };
   const [state, setState] = useState(snack ? 1 : entry.meals[i] || 1);
   const label = snack ? t("간식") : t(mealLabels[i]);
   const examples = ["예: 달걀 샌드위치, 우유", "예: 제육덮밥, 미역국", "예: 카레, 오이무침"];

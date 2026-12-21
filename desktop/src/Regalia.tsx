@@ -16,6 +16,11 @@ function readGear() {
 export function useRegalia(open = false, displayLevel?: number, auto = false, active = true) {
   const language = useLanguage();
   const [gear,setGear] = useState(readGear);
+  useEffect(()=>{
+    const reload=()=>setGear(readGear());
+    window.addEventListener("calix:mobile-wardrobe",reload);
+    return ()=>window.removeEventListener("calix:mobile-wardrobe",reload);
+  },[]);
   const [ledger,setLedger] = useState<Ledger>();
   const [failed,setFailed] = useState(false);
   const [revision,refresh] = useState(0);

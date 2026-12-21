@@ -137,9 +137,10 @@ export function usePracticeTimer(context: string, finished: (a: Attempt) => void
     const init = async () => {
       try {
         setError("");
-        const snapshot = await rpc<RunResponse>("practice.active", { context });
-        if (!live) return;
-        const id = await rpc<string>("practice.audioKey", { context });
+        const [snapshot, id] = await Promise.all([
+          rpc<RunResponse>("practice.active", { context }),
+          rpc<string>("practice.audioKey", { context }),
+        ]);
         if (!live) return;
         profile.current = id;
         const setting = readSound(id);

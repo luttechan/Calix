@@ -8,6 +8,8 @@ import cheeksPack from "./assets/orchard-pack-cheeks.bin?url";
 import snackPack from "./assets/orchard-pack-idle.bin?url";
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { rpc } from "./bridge";
+import { decodeSheetImage, sheetWidth, sheetHeight, type SheetImage } from "./artworkBudget";
+import { onPerformanceChange, performanceMode, usePerformanceMode } from "./performanceMode";
 import { t } from "./i18n";
 import {
   RETURN_STEP, cheekFrame, choreography, idleSequence, spriteCell,
@@ -180,7 +182,6 @@ function paint(ctx: CanvasRenderingContext2D, skin: AssistantSkin, pose: Pose) {
 // Game coordinates stay constant while the canvas draws at illustration resolution.
 const SPRITE_WIDTH = 76;
 const SPRITE_HEIGHT = 96;
-const ART_SCALE = 4;
 const FOOT_MARGIN = 3;
 const PRESS_HOLD_MS = 180;
 
@@ -216,11 +217,9 @@ function legacyFrame(image: HTMLImageElement, cell: number) {
   return frame;
 }
 
-export type AssistantFrames = {
-  images: HTMLImageElement[];
-  legacy: boolean;
-  cheeks?: HTMLImageElement;
-};
+export type AssistantFrames =
+  | { images: SheetImage[]; legacy: false; cheeks?: SheetImage; preview?: true }
+  | { images: [HTMLImageElement]; legacy: true; cheeks?: never; preview?: never };
 
 export async function assistantArtwork(size: number, asset: "orchard" | "arrival", active: () => boolean) {
   const bytes = new Uint8Array(size);
@@ -265,30 +264,77 @@ async function decode(source: string | Blob) {
   }
 }
 
+async function decodeAtlas(source: string | Blob) {
+  return (await decodeSheetImage(() => decode(source))).image;
+}
+
+type OnPreview = (frames: AssistantFrames) => void;
+
+function showPreview(motion: Promise<SheetImage>, ready?: OnPreview) {
+  if (!ready || performanceMode() === "standard") return;
+  void motion.then(image => ready({ images: [image], legacy: false, preview: true })).catch(() => {});
+}
+
 let defaults: Promise<AssistantFrames> | undefined;
+let firstSheet: Promise<SheetImage> | undefined;
 let cloneFrames: AssistantFrames | undefined;
+let releaseTimer: ReturnType<typeof setTimeout> | undefined;
+
+function forgetClone() {
+  clearTimeout(releaseTimer);
+  cloneFrames = undefined;
+  firstSheet = undefined;
+  defaults = undefined;
+}
+onPerformanceChange(forgetClone);
 
 export function peekCloneFrames() { return cloneFrames; }
 
-export function preloadClone() {
-  return defaults ??= Promise.all([
-    Promise.all([decode(cloneAtlas), decode(cloneCare), decode(cloneSnacks)]),
-    decode(cloneCheeks).catch(() => undefined),
-  ]).then(([images, cheeks]) => {
-    cloneFrames = { images, legacy: false, cheeks };
-    return cloneFrames;
-  }).catch(error => {
-    defaults = undefined;
-    throw error;
-  });
+export function releaseClone() {
+  clearTimeout(releaseTimer);
+  if (performanceMode() === "low") {
+    // Keep quick switches between the orchard and the room warm.
+    releaseTimer = setTimeout(forgetClone, 5_000);
+  }
 }
 
-export async function preloadPack(original: Blob): Promise<AssistantFrames> {
+export function preloadClone(onPreview?: OnPreview) {
+  clearTimeout(releaseTimer);
+  if (defaults) {
+    if (firstSheet) showPreview(firstSheet, onPreview);
+    return defaults;
+  }
+  firstSheet = decodeAtlas(cloneAtlas);
+  showPreview(firstSheet, onPreview);
+  const request: Promise<AssistantFrames> = Promise.all([
+    Promise.all([firstSheet, decodeAtlas(cloneCare), decodeAtlas(cloneSnacks)]),
+    decodeAtlas(cloneCheeks).catch(() => undefined),
+  ]).then(([images, cheeks]) => {
+    const result: AssistantFrames = { images, legacy: false, cheeks };
+    if (defaults === request) {
+      firstSheet = undefined;
+      cloneFrames = result;
+    }
+    return result;
+  }).catch(error => {
+    if (defaults === request) forgetClone();
+    throw error;
+  });
+  defaults = request;
+  return request;
+}
+
+export async function preloadPack(original: Blob, onPreview?: OnPreview): Promise<AssistantFrames> {
   const key = assistantAssetKey(original);
-  const load = async (path: string) => decode(await decryptAssistantAsset(await key, path));
+  const load = async (path: string) => decodeAtlas(await decryptAssistantAsset(await key, path));
   try {
-    // Load the same revision of every sheet before displaying the illustrated assistant.
-    const [motion, care, cheeks, snacks] = await Promise.all([motionPack, carePack, cheeksPack, snackPack].map(load));
+    const files = [motionPack, carePack, cheeksPack, snackPack];
+    // Validate the whole pack before showing its first frame. A legacy fallback must never mix revisions.
+    const sheets = !onPreview || performanceMode() === "standard"
+      ? files.map(load)
+      : (await Promise.all(files.map(async path => decryptAssistantAsset(await key, path)))).map(decodeAtlas);
+    showPreview(sheets[0], onPreview);
+    const [motion, care, cheeks, snacks] = await Promise.all(sheets);
     return { images: [motion, care, snacks], legacy: false, cheeks };
   } catch {
     const image = await decode(original);
@@ -338,17 +384,19 @@ export function OrchardAssistant({ skin, artwork, reaction, onContact }: {
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const name = t(skin.name);
-  const [artWidth, setArtWidth] = useState(SPRITE_WIDTH * ART_SCALE);
+  const mode = usePerformanceMode();
+  const maxWidth = SPRITE_WIDTH * (mode === "low" ? 2 : mode === "balanced" ? 3 : 4);
+  const [artWidth, setArtWidth] = useState(maxWidth);
   const artHeight = Math.round(artWidth * SPRITE_HEIGHT / SPRITE_WIDTH);
   // In a compact room the actor can be less than a third of a full cel.
   // Keep two samples per display pixel for crisp eyes and antialiased edges,
   // up to the full artwork resolution.
   useLayoutEffect(() => {
     const el = canvas.current;
-    if (!el?.closest(".home-actor")) return;
+    if (!el?.closest(".home-actor")) { setArtWidth(maxWidth); return; }
     const fit = () => {
       const width = Math.round(2 * el.clientWidth * (window.devicePixelRatio || 1));
-      if (width > 0) setArtWidth(Math.min(SPRITE_WIDTH * ART_SCALE, width));
+      if (width > 0) setArtWidth(Math.min(maxWidth, width));
     };
     fit();
     const observer = new ResizeObserver(fit);
@@ -358,7 +406,7 @@ export function OrchardAssistant({ skin, artwork, reaction, onContact }: {
       observer.disconnect();
       window.removeEventListener("resize", fit);
     };
-  }, []);
+  }, [maxWidth]);
   const [beat, setBeat] = useState<Beat>(still);
   const [cheekPose, setCheekPose] = useState<CheekPose>();
   const cheekTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -370,12 +418,14 @@ export function OrchardAssistant({ skin, artwork, reaction, onContact }: {
   const visibleIndex = playingCheek ? 0 : beat.cell;
   const returnStep = visibleIndex >= RETURN_STEP;
   const illustratedArt = artwork && !artwork.legacy;
+  const waitingForArt = Boolean(artwork?.preview);
   const celIndex = returnStep ? visibleIndex - RETURN_STEP + 4 : visibleIndex;
   const cheekCel = cheekFrame(cheekPose);
 
   useEffect(() => () => clearTimeout(cheekTimer.current), []);
   useEffect(() => {
-    if (playingCheek) return;
+    // Keep a care action received during the first paint until its actual frame is available.
+    if (playingCheek || waitingForArt) return;
     const { loop, delays } = illustratedArt ? idleSequence(clone) : { loop: idle, delays: idleMs };
     let timer: ReturnType<typeof setTimeout>;
     const media = matchMedia("(prefers-reduced-motion: reduce)");
@@ -417,7 +467,7 @@ export function OrchardAssistant({ skin, artwork, reaction, onContact }: {
       media.removeEventListener("change",reset);
       document.removeEventListener("visibilitychange",reset);
     };
-  }, [reaction, playingCheek, illustratedArt, clone, onContact]);
+  }, [reaction, playingCheek, waitingForArt, illustratedArt, clone, onContact]);
   const pose: Pose = illustratedArt ? (celIndex < 4 ? "idle" : celIndex < 8 ? "step" :
     celIndex < 12 ? "cheer" : celIndex < 16 ? "pour" : celIndex < 20 ? "pat" :
     celIndex < 32 ? "cheer" : celIndex < 48 ? "offer" : "pull") : visibleIndex >= 40 ? "idle" : legacyPose[visibleIndex] ?? (visibleIndex < 25 ? "idle" : visibleIndex < 30 ? "pat" : visibleIndex < 35 ? "pull" : "cheer");
@@ -430,12 +480,12 @@ export function OrchardAssistant({ skin, artwork, reaction, onContact }: {
     ctx.imageSmoothingQuality = "high";
     if (artwork && !artwork.legacy) {
       const motion = artwork.images[0];
-      const hasReturn = motion.naturalHeight * SPRITE_WIDTH * 4 === 5 * motion.naturalWidth * SPRITE_HEIGHT;
+      const hasReturn = sheetHeight(motion) * SPRITE_WIDTH * 4 === 5 * sheetWidth(motion) * SPRITE_HEIGHT;
       const frame = spriteCell(visibleIndex, cheekCel, hasReturn);
       const sheet = frame.sheet === 3 ? artwork.cheeks : artwork.images[frame.sheet];
       const image = sheet ?? motion;
-      const w = image.naturalWidth / 4;
-      const h = image.naturalHeight / (image === motion && hasReturn ? 5 : 4);
+      const w = sheetWidth(image) / 4;
+      const h = sheetHeight(image) / (image === motion && hasReturn ? 5 : 4);
       const cell = sheet ? frame.cell : 0;
       if (frame.flip) {
         ctx.translate(SPRITE_WIDTH, 0);

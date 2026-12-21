@@ -1,4 +1,5 @@
 import { languageOptions, t, useLanguage, type Language } from "./i18n";
+import { performanceOptions, setPerformanceMode, usePerformanceMode } from "./performanceMode";
 import { PageHeading } from "./PageHeading";
 import { PagePicker, usePagedList } from "./PagePicker";
 import { quickFind } from "./quickFind";
@@ -579,6 +580,7 @@ export function SettingsPage({ jump, onSearch }: { jump?: SettingJump; onSearch:
     [ankiFocus, setAnkiFocus] = useState<boolean | null>(null),
     [focusRecords, setFocusRecords] = useState<"study" | "growth" | null>(null);
   const [category, setCategory] = useState<string>(jump?.category ?? "profile");
+  const performance = usePerformanceMode();
   useLayoutEffect(() => {
     if (!jump) return;
     setCategory(jump.category);
@@ -763,6 +765,22 @@ export function SettingsPage({ jump, onSearch }: { jump?: SettingJump; onSearch:
             <Palette aria-hidden="true" />
             <h2>{t("화면")}</h2>
           </div>
+          <div className="setting-row performance-setting" data-setting="performance">
+            <div>
+              <strong id="performance-label">{t("성능 모드")}</strong>
+              <small id="performance-hint" aria-live="polite">
+                {t(performanceOptions.find(([id]) => id === performance)![2])}
+              </small>
+            </div>
+            <div className="segmented" role="group" aria-labelledby="performance-label" aria-describedby="performance-hint">
+              {performanceOptions.map(([id, name, hint]) => (
+                <button key={id} type="button" className={performance === id ? "selected" : ""}
+                  aria-pressed={performance === id} title={t(hint)} onClick={() => {
+                    if (!setPerformanceMode(id)) notify(t("이 PC에 성능 설정을 저장하지 못했습니다."), true);
+                  }}>{t(name)}</button>
+              ))}
+            </div>
+          </div>
           <div data-setting="theme"><ThemePicker value={data.preferences.theme} onChange={theme => {
             void mutate("preferences.save", { theme }).catch(() => {});
           }} /></div>
@@ -773,9 +791,10 @@ export function SettingsPage({ jump, onSearch }: { jump?: SettingJump; onSearch:
               <small>{t("배경 블러와 반투명 패널")}</small>
             </div>
             <button
-              className={`switch ${data.preferences.glass ? "on" : ""}`}
+              className={`switch ${data.preferences.glass && performance === "standard" ? "on" : ""}`}
               role="switch"
-              aria-checked={data.preferences.glass}
+              disabled={performance !== "standard"}
+              aria-checked={data.preferences.glass && performance === "standard"}
               aria-label={t("글래스")}
               onClick={() =>
                 void mutate("preferences.save", {
@@ -790,10 +809,11 @@ export function SettingsPage({ jump, onSearch }: { jump?: SettingJump; onSearch:
             <strong>{t("모션 줄이기")}</strong>
             <button
               type="button"
-              className={`switch ${data.preferences.reduce_motion ? "on" : ""}`}
+              className={`switch ${data.preferences.reduce_motion || performance === "low" ? "on" : ""}`}
+              disabled={performance === "low"}
               role="switch"
               aria-label={t("모션 줄이기")}
-              aria-checked={data.preferences.reduce_motion === true}
+              aria-checked={data.preferences.reduce_motion === true || performance === "low"}
               onClick={() => void mutate("preferences.save", {
                 reduce_motion: !data.preferences.reduce_motion,
               }).catch(() => {})}

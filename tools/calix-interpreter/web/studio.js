@@ -5,6 +5,7 @@ import {
   replaced,
   swapPair,
   toPosition,
+  withSourceRange,
 } from "./page-order.js";
 import { askDiscard, editPage } from "./page-editor.js";
 import { cropPreview, drawMarks } from "./page-ink.js";
@@ -88,6 +89,14 @@ export async function studio(ctx, preselected = []) {
     selected = new Set();
   const history = editHistory();
   let savedItems = items;
+  // Sources only append. Keep undone imports alive for Redo until the next edit.
+  let loaded = sources;
+  let pendingPage;
+  ctx.confirmPageExit = async () => {
+    if (task || importing || $("discard-edits")?.open) return false;
+    if (savedItems === items && !pendingPage?.()) return true;
+    return askDiscard("저장하지 않은 편집을 버리고 창을 닫을까요?");
+  };
   function closeStudio() {
     if (task || importing) return;
     if (preview && savedItems !== items) {
@@ -135,10 +144,11 @@ export async function studio(ctx, preselected = []) {
     "trash",
   );
   function restore(forward) {
-    const prior = history.travel(forward, items, selected);
+    const prior = history.travel(forward, items, selected, sources);
     if (!prior) return;
     items = prior.items;
     selected = prior.selected;
+    sources = prior.sources;
     anchor = -1;
     redraw();
   }
@@ -179,7 +189,7 @@ export async function studio(ctx, preselected = []) {
   function openPage(original) {
     const index = items.indexOf(original);
     if (index < 0 || task) return;
-    editPage(original, index + 1, (ink) => {
+    pendingPage = editPage(original, index + 1, (ink) => {
       const updated = { ...original, ink };
       const next = items.slice();
       next[index] = updated;
@@ -292,8 +302,7 @@ export async function studio(ctx, preselected = []) {
       const next = swap ? replaced(items, selected, added) : [...items, ...added];
       if (next.length > 20000) throw Error("문서당 최대 20,000쪽입니다.");
       doc.letter = String.fromCharCode(65 + sources.length);
-      sources.push(doc);
-      commit(next, swap ? new Set(added) : new Set());
+      commit(next, swap ? new Set(added) : new Set(), doc);
       if (swap) mode.value = "all";
       update();
     } catch (e) {
@@ -345,11 +354,14 @@ export async function studio(ctx, preselected = []) {
             blank: key,
             letter: String.fromCharCode(65 + sources.length),
           };
-          sources.push(src);
           loading = null;
         }
         const blank = { source: src, n: 1, angle: 0 };
-        commit([...items.slice(0, position), blank, ...items.slice(position)], new Set([blank]));
+        commit(
+          [...items.slice(0, position), blank, ...items.slice(position)],
+          new Set([blank]),
+          sources.includes(src) ? undefined : src,
+        );
       } catch (e) {
         status.textContent = reason(e, "빈 쪽을 추가하지 못했습니다.");
       } finally {
@@ -542,26 +554,7 @@ export async function studio(ctx, preselected = []) {
       const apply = glyph("check", "선택 범위 적용", () => {
         try {
           const selectedPages = parsePages(range.value, s.pdf.numPages, true);
-          const retained = new Map();
-          const prior = items.filter((it) => it.source === s);
-          if (
-            prior.length === selectedPages.length &&
-            prior.every((it, i) => it.n === selectedPages[i])
-          )
-            return;
-          for (const it of prior) {
-            if (!retained.has(it.n)) retained.set(it.n, []);
-            retained.get(it.n).push(it);
-          }
-          const included = selectedPages.map(
-            (n) => retained.get(n)?.shift() || { source: s, n, angle: 0 },
-          );
-          if (prior.length === included.length) {
-            let j = 0;
-            commit(items.map((it) => (it.source === s ? included[j++] : it)));
-          } else {
-            commit(replaced(items, new Set(prior), included).concat(prior.length ? [] : included));
-          }
+          commit(withSourceRange(items, s, selectedPages));
         } catch (e) {
           status.textContent = reason(e);
         }
@@ -589,7 +582,7 @@ export async function studio(ctx, preselected = []) {
       sourcesPane.append(sourceBox);
     }
   }
-  function commit(next, selection = new Set()) {
+  function commit(next, selection = new Set(), addedSource) {
     if (!next.length) {
       status.textContent = "모든 쪽을 삭제할 수는 없습니다.";
       return;
@@ -599,7 +592,10 @@ export async function studio(ctx, preselected = []) {
       return;
     }
     if (next.length === items.length && next.every((it, i) => it === items[i])) return;
-    history.record(items, selected);
+    history.record(items, selected, sources);
+    for (const unused of loaded.slice(sources.length)) unused.loading?.destroy().catch(() => {});
+    if (addedSource) sources = [...sources, addedSource];
+    loaded = sources;
     items = next;
     selected = selection;
     anchor = -1;
@@ -898,15 +894,16 @@ export async function studio(ctx, preselected = []) {
       working(false);
     }
   }
-  mode.onchange = marks.onchange = () => {
-    showEditor();
+  let preferredMarks = marks.value;
+  mode.onchange = update;
+  marks.onchange = () => {
+    preferredMarks = marks.value;
     update();
   };
   compress.onchange = () => {
     qualityBox.hidden = !compress.checked;
     marks.options[0].disabled = compress.checked;
-    if (compress.checked && marks.value === "edit") marks.value = "flat";
-    showEditor();
+    marks.value = compress.checked && preferredMarks === "edit" ? "flat" : preferredMarks;
     update();
   };
   quality.oninput = () => {
@@ -956,11 +953,12 @@ export async function studio(ctx, preselected = []) {
     else closeStudio();
   };
   sheet.onclose = () => {
+    delete ctx.confirmPageExit;
     live = false;
     cancelMove();
     clear();
     sheet.remove();
-    for (const s of sources) s.loading?.destroy().catch(() => {});
+    for (const s of loaded) s.loading?.destroy().catch(() => {});
     releasePreview();
   };
   if (preselected.length) {

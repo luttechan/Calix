@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Cloud, KeyRound, RefreshCw, ShieldCheck } from "lucide-react";
+import { ArrowUpRight,ArrowDownToLine,Images,Check,Cloud, KeyRound, RefreshCw, ShieldCheck } from "lucide-react";
 import { downloadCues, stageCues, type CueList } from "./cloudCues";
 import { restoreCues } from "./practiceAudio";
 import { readDisplay, restoreDisplay } from "./cloudDisplay";
@@ -10,8 +10,11 @@ import { useLanguage } from "./i18n";
 import "./calix-cloud.css";
 
 type View = {
+  photoCount?:number; photoWaiting?:number;
+  mobileKey?:string; mobileQR?:string[]; mobileBytes?:number; mobileConflicts?:number;
   media?:CueList; merged?:boolean; retry?: boolean;
   sizes?: {raw:number; encrypted:number; body:number; fits:boolean};
+  mobileStyle?:Partial<Record<"frame"|"title"|"nameplate"|"profile"|"orchard",{before:string;after:string}>>;
   display?:Record<string,string>;
   email?: string; state: string; error?: string; revision?: number; savedAt?: string;
   token?: string; sessions?: number; recoveryKey?: string; backup?: string;
@@ -28,8 +31,61 @@ async function settled(view: View): Promise<View> {
   return view;
 }
 
+type CloudParams=Record<string,string|string[]>;
+function CalendarDelivery({context,busy,send,view}:{context:string;busy:boolean;send:(params:CloudParams)=>void;view:View}) {
+  const language=useLanguage();
+  const local=(ko:string,en:string,ja:string,cn:string,tw:string)=>({ko,en,ja,"zh-Hans":cn,"zh-Hant":tw})[language];
+  const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Seoul"}).format(new Date());
+  const [day,setDay]=useState(today);
+  const [open,setOpen]=useState(false);
+  const [selected,setSelected]=useState<string[]>([]);
+  const [rows,setRows]=useState<{id:string;thumb:string}[]|null>(null);
+  const [issue,setIssue]=useState(false);
+  useEffect(()=>{
+    setRows(null);setIssue(false);setSelected([]);
+    if(!open || !day || !context || busy)return;
+    let live=true;
+    void rpc<Record<string,{id:string;thumb:string}[]>>("album.month",{day,context}).then(result=>{
+      if(live)setRows(result[day]||[]);
+    }).catch(()=>{if(live)setIssue(true);});
+    return ()=>{live=false;};
+  },[day,context,open,busy]);
+  return <div className="cloud-box cloud-album">
+    <div className="cloud-album-head"><div>
+    <strong><Images size={18} aria-hidden="true"/>{local("캘린더 사진","Calendar photos","カレンダー写真","日历照片","行事曆照片")}</strong>
+    <p>{local("받은 기기에 저장되면 서버에서 삭제됩니다. 미수신 사진은 7일 후 만료됩니다.",
+      "Removed from the server on receipt. Unclaimed photos expire in 7 days.",
+      "受信端末に保存後、サーバーから削除。未受信の写真は7日で失効します。","接收保存后即从服务器删除，未接收照片 7 天后失效。","接收儲存後即從伺服器刪除，未接收照片 7 天後失效。")}</p></div>
+    <div className="cloud-actions">
+      <button type="button" className="secondary" disabled={busy} onClick={()=>send({mode:"receive",context})}>
+        <ArrowDownToLine size={16} aria-hidden="true"/>{local("iPhone에서 받기","Receive from iPhone","iPhoneから受信","从 iPhone 接收","從 iPhone 接收")}</button>
+      <button type="button" className="secondary" disabled={busy} aria-expanded={open} onClick={()=>setOpen(!open)}>
+        {open?local("접기","Close","閉じる","收起","收合"):local("사진 선택","Select photo","写真を選択","选择照片","選擇照片")}</button>
+    </div></div>
+    {open&&<div className="cloud-album-row">
+      <label>{local("날짜","Date","日付","日期","日期")}
+        <input type="date" value={day} max={today} disabled={busy} onChange={e=>{setSelected([]);setRows(null);setDay(e.target.value)}}/></label>
+      <div className="cloud-album-photos" aria-busy={busy||(!issue && !!day && !rows)}>
+      {issue&&<p role="alert">{local("사진을 불러오지 못했습니다.","Could not load photos.","読込失敗","加载失败","載入失敗")}</p>}
+      {rows&&rows.length===0&&<small>{local("이날 첨부한 사진이 없습니다.","No photos for this date.","写真なし","无照片","沒有照片")}</small>}
+        {rows?.map((item,i)=><button type="button" key={item.id} aria-pressed={selected.includes(item.id)} disabled={busy}
+          onClick={()=>setSelected(ids=>ids.includes(item.id)?ids.filter(key=>key!==item.id):[...ids,item.id])}>
+          <img src={item.thumb} alt={day+" / "+(i+1)} width={64} height={64}/>{selected.includes(item.id)&&<Check aria-hidden="true" size={16} strokeWidth={3}/>}</button>)}
+      </div>
+      <button type="button" className="primary" disabled={busy||!selected.length} onClick={()=>send({mode:"send",day,context,ids:selected})}>
+        <ArrowUpRight size={16} aria-hidden="true"/>{local("iPhone에 보내기","Send to iPhone","iPhoneに送信","发送到 iPhone","傳送至 iPhone")} <span className="delivery-count">{selected.length}</span></button>
+    </div>}
+    {view.state==="photoPartial"&&<span role="status">{local("전송 완료","Sent","送信済み","已发送","已傳送")} {view.photoCount||0} / {local("확인 필요","Unconfirmed","未確認","未确认","尚未確認")} {view.photoWaiting||0}</span>}
+    {view.state==="photoSaved"&&<span role="status">{local("수신 완료","Received","受信済み","已接收","已接收")} {view.photoCount||0} / {local("보류","Pending","保留","待接收","待接收")} {view.photoWaiting||0}</span>}
+  </div>;
+}
+
 export function CalixCloud() {
   const { mutate, data, refresh, notify } = useCalix();
+  const [photoJob,setPhotoJob]=useState<CloudParams|null>(null);
+  const [mobile,setMobile] = useState(false);
+  const [withAnki, setWithAnki] = useState(false);
+  const [withPosition, setWithPosition] = useState(false);
   const [measuring,setMeasuring] = useState(false);
   const size = (bytes:number) => bytes < 100000
     ? (bytes / 1000).toLocaleString(language,{maximumFractionDigits:1})+" KB"
@@ -37,6 +93,7 @@ export function CalixCloud() {
   const language = useLanguage();
   const tr = (kr: string, en: string, ja: string, cn: string, tw: string) =>
     ({ ko: kr, en, ja, "zh-Hans": cn, "zh-Hant": tw })[language];
+  const mobileTitle = tr("Vesper 동기화","Sync Vesper","Vesper と同期","同步 Vesper","同步 Vesper");
   const [view, setView] = useState<View>({state: "busy"});
   const [form, setForm] = useState<"signup"|"login"|null>(null);
   const [privacy,setPrivacy] = useState(false);
@@ -63,6 +120,9 @@ export function CalixCloud() {
     merged: tr("이 PC와 클라우드의 기록 병합 완료","Records merged and synced.","記録を統合し、同期しました。","记录已合并并同步。","紀錄已合併並同步。"),
     current: tr("동기화할 변경 사항 없음","Up to date.","最新の状態です。","已是最新。","已是最新。"),
     verify: tr("이메일 인증 후 로그인하세요.","Open the link in your email, then sign in.","メールで認証後、ログインしてください。","请通过邮件验证后登录。","請透過電子郵件驗證後登入。"),
+    photoSent: tr("전송 대기 중. iPhone에서 사진을 받으세요.","Waiting for iPhone","iPhone の受信待ち","等待 iPhone 接收","等待 iPhone 接收"),
+    photoSaved:tr("사진 수신 완료","Received","写真受信完了","已接收照片","已接收照片"),
+    mobileSaved: tr("Vesper 전송 완료","Vesper transfer complete","Vesper 転送完了","已传输至 Vesper","已傳輸至 Vesper"),
     uploaded: tr("클라우드 저장 완료","Saved to the cloud.","保存しました。","已上传。","已上傳。"),
     downloaded: tr("이 PC에 적용 완료","Updated this PC.","このPCに反映しました。","已同步到此电脑。","已同步至此電腦。"),
   };
@@ -79,7 +139,13 @@ export function CalixCloud() {
     offlineLogout: tr("이 PC에서 로그아웃 완료","Signed out locally only.","このPCのみログアウトしました。","仅本机退出。","僅本機登出。"),
     conflict: tr("기록 병합 실패. 원본은 변경되지 않았습니다.","Sync stopped to keep both copies safe.","両方の記録を残して同期を中止しました。","合并失败，已保留两份记录。","合併失敗，已保留兩份紀錄。"),
     overlap: tr("두 기기의 수업 시간이 겹칩니다. 시간표를 확인하세요.","Resolve overlapping classes before syncing.","重なる授業を確認してください。","请检查时间冲突的课程。","請檢查時間衝突的課程。"),
-    photoLimit: tr("두 기기의 사진이 하루 4장을 초과합니다. 사진 수를 줄이세요.","Combined photos exceed four for one day.","1日の写真が4枚を超えます。","合并后单日照片超过4张。","合併後單日照片超過4張。"),
+    photoPending:tr("기기 저장 완료. 다음 연결 시 서버 삭제를 재시도합니다.","Saved. Server deletion will retry.","保存済み。サーバー削除は再試行します。","已保存，稍后重试服务器删除。","已儲存，稍後重試伺服器刪除。"),
+    photoData:tr("받을 사진을 확인하세요.","The photo could not be verified.","写真を確認してください。","请检查照片。","請檢查照片。"),
+    photoPair:tr("먼저 Vesper 동기화를 실행하세요.","Sync Vesper first.","先に Vesper と同期してください。","请先同步 Vesper。","請先同步 Vesper。"),
+    photoSchema:tr("사진 전송 서버가 준비되지 않았습니다.","Photo transfer is unavailable.","写真転送を利用できません。","照片传输不可用。","照片傳輸無法使用。"),
+    photoCodec:tr("사진 변환 실패","Photo conversion failed","写真の変換に失敗","照片转换失败","照片轉換失敗"),
+    photoSize:tr("사진 또는 임시 보관함 용량 초과","Photo or queue too large","サイズ超過","超出容量","容量超限"),
+    photoLimit: tr("해당 날짜의 사진이 4장을 초과합니다. 빈자리를 확보한 뒤 다시 받으세요.","Combined photos exceed four for one day.","1日の写真が4枚を超えます。","合并后单日照片超过4张。","合併後單日照片超過4張。"),
     vaultMerge: tr("두 기기에서 비밀 일기의 잠금 방식을 앱 비밀번호로 바꾼 뒤 다시 동기화하세요.","Switch both private journals to app passwords before syncing.","両方の秘密日記をアプリパスワードに移行してください。","请先在两台设备上切换到应用密码。","請先在兩台裝置上切換到應用程式密碼。"),
     stale: tr("기록이 변경됐습니다. 변경 내용을 확인하세요.","Records changed. Check again.","記録が変更されました。再確認してください。","记录已更改，请重新检查。","紀錄已變更，請重新檢查。"),
     account: tr("이 PC의 기록은 다른 Calix 계정에 연결돼 있습니다.","These records belong to another Calix account.","別のCalixアカウントの記録です。","已关联其他 Calix 账号。","已連結其他 Calix 帳號。"),
@@ -92,6 +158,7 @@ export function CalixCloud() {
     protected: tr("앱 잠금 비밀번호를 확인하세요.","Verify the app password.","アプリのパスワードを確認してください。","请验证应用密码。","請驗證應用程式密碼。"),
     consent: tr("개인정보 설정에서 클라우드 이용 여부를 선택하세요.","Check cloud access in privacy settings.","プライバシー設定でクラウドの利用を選んでください。","请在隐私设置中选择是否使用云同步。","請在隱私設定中選擇是否使用雲端同步。"),
     invalid: tr("기록 검증 실패로 동기화 중단 완료","Record validation failed.","記録を検証できません。","验证记录失败。","驗證紀錄失敗。"),
+    mobileKey: tr("이전 PC의 iPhone 연결 키를 입력하세요.","Enter the previous PC’s iPhone key.","以前のキーを入力","输入原连接密钥","輸入原連線密鑰"),
     schema: tr("클라우드 설정과 앱 버전을 확인하세요.","Check cloud settings and app version.","設定とバージョンを確認してください。","请检查设置和版本。","請檢查設定和版本。"),
     display: tr("기록 복원 완료. 화면 설정 적용 실패","Records restored. Display settings could not be applied.","記録を復元しましたが、表示設定を適用できませんでした。","记录已恢复，无法应用显示设置。","紀錄已復原，無法套用顯示設定。"),
     local: tr("작업을 마치지 못했습니다. 앱 잠금과 저장 공간을 확인하세요.","Check the app lock and free space.","ロックと空き容量を確認してください。","请检查应用锁和存储空间。","請檢查應用程式鎖和儲存空間。"),
@@ -119,10 +186,12 @@ export function CalixCloud() {
     setView({state:"ready",email:next.email});
   }
 
-  async function send(method: string, params: Record<string,string> = {}) {
+  async function send(method: string, params: CloudParams = {}) {
     if (busy || activeOperation) return;
     setPending(true);
     setConfirm("");
+    setMobile(method==="mobile");
+    if (method!=="photos") setPhotoJob(null);
     setMeasuring(method==="measure");
     const run = async () => {
       const include = ["check","verify","unlock","apply","measure"].includes(method);
@@ -133,19 +202,20 @@ export function CalixCloud() {
       // Allow one replan if a second device committed in the meantime.
       for (let pass=0;pass<6;pass++) {
         setPhase(step==="apply" ? proposal.state : retried ? "recheck" : "busy");
-        const audio = include ? await rpc<string>("practice.audioKey",{context:data.plannerContext}).catch(async () => {
+        const audio = (include || step==="mobile") ? await rpc<string>("practice.audioKey",{context:data.plannerContext}).catch(async () => {
           // Never continue an old click after a profile change, even on the same PC.
           await refresh();
           notify(errors.stale, true);
           throw Error("stale");
         }) : "";
         const staged = include ? await stageCues(audio) : undefined;
-        const args = include ? {...payload, display:readDisplay(audio), stage:staged?.stage, reconcile:true} : payload;
+        const args = step==="photos" ? {...payload,confirm:true} : step==="mobile" ? {...payload,confirm:true,positions:withPosition,decks:withAnki,display:readDisplay(audio)} : include ? {...payload, display:readDisplay(audio), stage:staged?.stage, reconcile:true} : payload;
         let undo:(()=>Promise<void>)|undefined;
         try {
           const incoming = step==="apply" && proposal.state==="download";
           if (incoming && proposal.media && staged &&
               (Object.keys(staged.saved).length || Object.keys(proposal.media).length)) {
+            if(typeof payload.token!=="string")throw Error("stale");
             await downloadCues(audio,payload.token,proposal.media);
             undo=()=>restoreCues(audio,staged.saved);
           }
@@ -172,6 +242,23 @@ export function CalixCloud() {
             step="apply";
             continue;
           }
+          if (next.state==="mobileSaved") {
+            if (next.mobileStyle) {
+              try {
+                for (const slot of ["title","frame","nameplate","orchard","profile"] as const) {
+                  const key="calix-focus-"+slot, pick=next.mobileStyle[slot];
+                  if (!pick) continue;
+                  const now=localStorage.getItem(key) ?? "";
+                  if (now!==pick.before && now!==pick.after) { next.mobileConflicts=(next.mobileConflicts??0)+1; continue; }
+                  localStorage.setItem(key,pick.after);
+                }
+                window.dispatchEvent(new Event("calix:mobile-wardrobe"));
+              } catch { next.error="display"; }
+            }
+            await refresh().catch(()=>{});
+          }
+          if(next.state==="photoSaved"||next.state==="photoSent") await refresh().catch(()=>{});
+          if (!next.error) setPhotoJob(null);
           setView(next);
           if (!next.error) setForm(null);
           return;
@@ -230,6 +317,30 @@ export function CalixCloud() {
       <button className="cloud-change" disabled={busy} onClick={()=>setPrivacy(true)}>{tr("개인정보 설정","Privacy settings","プライバシー設定","隐私设置","隱私設定")}</button>
       {!preview && !form && view.state!=="unlock" && view.error!=="protected" && <button className="cloud-change" disabled={busy} onClick={()=>void send("measure")}>{measure}</button>}
     </div>}
+    {logged && !form && !preview && view.state!=="unlock" && view.error!=="protected" && <div className="cloud-box">
+      <strong>Calix Vesper</strong>
+      <label><input type="checkbox" checked={withAnki} disabled={busy} onChange={e=>setWithAnki(e.currentTarget.checked)}/> {tr("Anki 덱 이름과 복습 수 포함","Include Anki deck names and review counts","Anki のデッキ名と復習件数を含める","包含 Anki 牌组名称和复习数量","包含 Anki 牌組名稱和複習數量")}</label>
+      <label><input type="checkbox" checked={withPosition} disabled={busy} onChange={e=>setWithPosition(e.currentTarget.checked)}/> {tr("PDF 읽기 위치 포함 (문서 식별자와 진도)","Include PDF progress and document IDs","PDF の識別子と読書位置を含める","包含 PDF 标识和阅读进度","包含 PDF 識別碼和閱讀進度")}</label>
+      <span>{tr("일정, 학점, 일반 일기, 학기 기록, 연구 노트와 학습 자료를 iPhone과 교환합니다. 사진은 아래에서 따로 전송하며 음원, 원본 파일, 비밀 일기는 제외합니다.",
+        "Exchange academic records, journals and research notes with iPhone. No media, files or private journals.",
+        "学習記録・成績・日記・研究ノートを同期。画像・添付・秘密日記を除外。","同步学习、成绩、日记与研究笔记，不含附件与私密日记。","同步學習、成績、日記與研究筆記，不含附件與私密日記。")}</span>
+      {view.error==="mobileKey" && <input type="password" autoComplete="off" maxLength={43} value={confirm} aria-label="iPhone" onChange={e=>setConfirm(e.target.value)}/>}
+      {view.mobileKey && view.mobileQR && <div style={{display:"flex",flexWrap:"wrap",gap:18,alignItems:"center"}}>
+        <svg width="184" height="184" role="img" aria-label="Vesper QR" viewBox={`-4 -4 ${view.mobileQR.length+8} ${view.mobileQR.length+8}`} shapeRendering="crispEdges">
+          <rect x="-4" y="-4" width="100%" height="100%" fill="white"/>
+          <path fill="black" d={view.mobileQR.map((row,y)=>Array.from(row,(bit,x)=>bit==="1"?`M${x} ${y}h1v1h-1z`:"").join("")).join("")}/>
+        </svg>
+        <div style={{flex:"1 1 220px"}}><strong>{size(view.mobileBytes||0)}</strong>
+          <p>{tr("iPhone에서 CalixCloud를 열고 연결 키를 스캔하세요.","Scan in CalixCloud on iPhone.","iPhone で読み取る","请在 iPhone 扫描","請在 iPhone 掃描")}</p>
+          <details><summary>{tr("연결 키","Connection key","キー","连接密钥","連線密鑰")}</summary>
+          <input readOnly className="cloud-key" value={view.mobileKey} onFocus={e=>e.target.select()}/></details>
+          {!!view.mobileConflicts && <p role="alert">{tr("충돌","Conflicts","競合","冲突","衝突")} {view.mobileConflicts}</p>}
+          <button className="cloud-change" onClick={reset}>{tr("닫기","Close","閉じる","关闭","關閉")}</button>
+        </div></div>}
+      <button className="secondary" disabled={busy || (view.error==="mobileKey" && confirm.length!==43)}
+        onClick={()=>void send("mobile",view.error==="mobileKey"?{mobileKey:confirm}:{})}>{mobileTitle}</button>
+    </div>}
+    {logged && data.plannerContext && !form && !preview && view.state!=="unlock" && view.error!=="protected" && <CalendarDelivery busy={busy} context={data.plannerContext} view={view} send={job=>{setPhotoJob(job);void send("photos",job);}}/>}
     {sizes && <div className="cloud-sizes" aria-live="polite">
       <div>{tr("원본 데이터","Original data","元データ","原始数据","原始資料")}<strong>{size(sizes.raw)}</strong></div>
       <div>{tr("압축 및 암호화","Encrypted","圧縮と暗号化","压缩加密","壓縮加密")}<strong>{size(sizes.encrypted)}</strong></div>
@@ -258,12 +369,12 @@ export function CalixCloud() {
         <button className="primary" disabled={busy} type="submit">{signup?create:login}</button></div>
     </form>}
     {view.error==="protected" && <form className="cloud-box" onSubmit={e=>{
-      e.preventDefault();void send(measuring?"measure":"verify",{password:confirm});
+      e.preventDefault();if(photoJob)void send("photos",{...photoJob,password:confirm});else void send(mobile?"mobile":measuring?"measure":"verify",{password:confirm});
     }}>
       <label>{tr("이 PC의 앱 잠금 비밀번호","App password on this PC","このPCのアプリパスワード","本机应用密码","本機應用程式密碼")}
         <input type="password" disabled={busy} autoComplete="off" value={confirm} onChange={e=>setConfirm(e.target.value)} required/></label>
       <div className="cloud-actions"><button type="button" disabled={busy} onClick={reset}>{cancel}</button>
-        <button className="primary" disabled={busy||!confirm}>{measuring?measure:check}</button></div>
+        <button className="primary" disabled={busy||!confirm}>{photoJob?tr("사진 전송","Transfer","転送","传输","傳送"):mobile?mobileTitle:measuring?measure:check}</button></div>
     </form>}
     {view.state==="unlock" && <form className="cloud-box" onSubmit={e=>{
       e.preventDefault();void send("unlock",{key:confirm});

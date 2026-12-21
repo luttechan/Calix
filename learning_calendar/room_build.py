@@ -1,5 +1,5 @@
 """Collectible building components for the two independent dollhouses."""
-from secrets import randbelow
+from .vesper_lottery import randbelow
 
 # IDs are permanent. The first three of each type form the three starter kits.
 PARTS = {

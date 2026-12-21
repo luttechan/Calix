@@ -149,6 +149,8 @@ def _meal(value, *, snack=False):
         menu=_text(value.get("menu", ""), 160, required=snack and at == ""),
         at=_clock(at, "식사 시간을 확인하세요.") if at != "" else "",
     )
+    if snack and "id" in value:
+        meal["id"] = _id(value["id"])
     # Per serving. Missing nutrients and an explicit zero are different records.
     nutrients = value.get("nutrition", {})
     if not isinstance(nutrients, dict):
@@ -252,6 +254,9 @@ def _daily(row):
     meals = [_integer(n, 0, 2) for n in _list(row.get("meals", [0, 0, 0]), 3)]
     foods = [_meal(food) for food in _list(row.get("foods", [{}, {}, {}]), 3)]
     snacks = [_meal(snack, snack=True) for snack in _list(row.get("snacks", []), 12)]
+    snack_ids = [snack["id"] for snack in snacks if "id" in snack]
+    if len(snack_ids) != len(set(snack_ids)):
+        raise ValueError(INVALID)
     checks = [_id(entry) for entry in _list(row.get("checks", []), LIMITS["habit"])]
     if len(meals) != 3 or len(foods) != 3 or len(checks) != len(set(checks)):
         raise ValueError(INVALID)
@@ -552,10 +557,10 @@ def _delete(db, kind, ident):
     db.execute("DELETE FROM planner_items WHERE kind=? AND id=?", (kind, ident))
 
 
-def _focus_days(db):
+def _focus_days(store):
     # The focus clock appends the calendar day to the session UUID at midnight.
     # Count only the first part as a start; credit seconds to each actual day.
-    return db.execute("""
+    return store.focus_summary("""
         WITH parts AS (
             SELECT id,day,seconds,
                    CASE WHEN length(id)=42 AND substr(id,33)=day THEN substr(id,1,32) ELSE id END session
@@ -687,7 +692,7 @@ def _read(store, day):
     year_end = min(today, (selected.replace(month=12, day=31) + timedelta(days=6)).isoformat())
     db = store.db
     totals = {r["day"]: dict(seconds=r["seconds"], review=r["review"], sessions=r["sessions"])
-              for r in _focus_days(db)}
+              for r in _focus_days(store)}
     for row in db.execute("SELECT day, seconds FROM focus_rest WHERE day BETWEEN ? AND ?", (since, year_end)):
         totals.setdefault(row["day"], {})["rest"] = row["seconds"]
     books, favorite = _shelf(db, totals)

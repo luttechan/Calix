@@ -32,7 +32,10 @@ a = Analysis(
     [str(root/'desktop/engine_main.py')], pathex=[str(root),str(root/'desktop')],
     binaries=[], datas=[(str(root/'learning_calendar'/name),'learning_calendar') for name in ('media_types.json','orchard_badge_catalog.json')] + asset_data + collect_data_files('tzdata') + runtime_data + license_data,
     hiddenimports=['sqlcipher3.dbapi2'],
-    hookspath=[str(root/'tools/pyinstaller_hooks')], hooksconfig={}, runtime_hooks=[], excludes=['PySide6.QtTest'], noarchive=False,
+    hookspath=[str(root/'tools/pyinstaller_hooks')], hooksconfig={}, runtime_hooks=[],
+    # CFFI's extension builder references setuptools. All Calix extensions are
+    # precompiled, so the sidecar need not initialize a build tool at startup.
+    excludes=['PySide6.QtTest','setuptools'], noarchive=False,
 )
 system_dlls = {'icuuc.dll', 'icuin.dll', 'ucrtbase.dll'}
 python_tls=set()

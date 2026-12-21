@@ -75,7 +75,7 @@ def bond_state(store, assistant, *, record=None, day=None):
     }
 
 
-def interact(store, assistant, action, gift=None):
+def interact(store, assistant, action, gift=None, *, receipt=None):
     if not isinstance(action, str) or action not in POINTS or (action == "gift" and gift not in GIFTS):
         raise ValueError("교류 활동을 확인하세요.")
     day = datetime.now(KST).date().isoformat()
@@ -85,9 +85,13 @@ def interact(store, assistant, action, gift=None):
         record = read_bonds(store, strict=True)
         current = bond_state(store, assistant, record=record, day=day)
         if current["next"] is None or action in current["used"]:
+            if receipt:
+                receipt({})
             return {**current, "earned": 0}
         if action == "study":
             if current["study_claimed"] or current["study_seconds"] < STUDY_SECONDS:
+                if receipt:
+                    receipt({})
                 return {**current, "earned": 0}
             record["study_day"] = day
             used = current["used"]
@@ -97,4 +101,6 @@ def interact(store, assistant, action, gift=None):
         earned = min(RANKS[-1] - current["points"], POINTS[action] + favorite)
         record["companions"][assistant] = {"points": current["points"] + earned, "day": day, "used": used}
         store.set_meta(KEY, dumps(record, separators=(",", ":")), _commit=False)
+        if receipt:
+            receipt({})
         return {**bond_state(store, assistant, record=record, day=day), "earned": earned, "favorite": favorite}

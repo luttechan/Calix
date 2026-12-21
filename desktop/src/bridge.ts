@@ -81,7 +81,7 @@ async function start() {
   if (starting) return starting;
   const current = ++generation;
   starting = (async () => {
-    await invoke("campus_debug", { enabled: false }).catch(() => {});
+    const debugOff = invoke("campus_debug", { enabled: false }).catch(() => {});
     if (!browserEvents)
       browserEvents = listen("campus:progress", (event) => {
         if (!stopping && child)
@@ -92,7 +92,6 @@ async function start() {
       }).catch(() => {
         browserEvents = null;
       });
-    await browserEvents;
     if (!diagnosticEvents)
       diagnosticEvents = listen("campus:diagnostic", (event) => {
         if (!stopping && child)
@@ -103,7 +102,6 @@ async function start() {
       }).catch(() => {
         diagnosticEvents = null;
       });
-    await diagnosticEvents;
     const command = Command.sidecar("binaries/calix-engine");
     command.stdout.on("data", (line: string) => {
       if (current !== generation) return;
@@ -147,7 +145,9 @@ async function start() {
     };
     command.on("error", () => failed("일정 서비스 연결이 끊겼습니다."));
     command.on("close", () => failed("일정 서비스가 종료되었습니다."));
-    const spawned = await command.spawn();
+    // Start the sidecar while the WebView registers its event handlers.
+    // No client request is written before both listeners are ready.
+    const [spawned] = await Promise.all([command.spawn(), debugOff, browserEvents, diagnosticEvents]);
     if (current !== generation) {
       await spawned.kill().catch(() => {});
       throw new Error("일정 서비스를 시작하지 못했습니다.");
@@ -159,6 +159,9 @@ async function start() {
     throw error;
   });
   return starting;
+}
+export function prepareEngine() {
+  if (isTauri() && !stopping) void start().catch(() => {});
 }
 export async function rpc<T = unknown>(
   method: string,

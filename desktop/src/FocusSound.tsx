@@ -1,3 +1,4 @@
+import { usePerformanceMode } from "./performanceMode";
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { AudioLines, ChevronDown, Headphones, Pause, Play, Square, Volume2, VolumeX, X } from "lucide-react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
@@ -147,6 +148,7 @@ async function play() {
 type ExternalMedia = { title: string; artist: string; source: string; playing: boolean };
 
 function useExternalMedia() {
+  const mode = usePerformanceMode();
   const [media, setMedia] = useState<ExternalMedia | null>(null);
   useEffect(() => {
     if (!isTauri()) return;
@@ -166,7 +168,7 @@ function useExternalMedia() {
         if (active) setMedia(null);
       } finally {
         reading = false;
-        if (active && !document.hidden) timer = window.setTimeout(refresh, 2500);
+        if (active && !document.hidden) timer = window.setTimeout(refresh, mode === "low" ? 6000 : mode === "balanced" ? 4000 : 2500);
       }
     };
     const visible = () => {
@@ -180,7 +182,7 @@ function useExternalMedia() {
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", visible);
     };
-  }, []);
+  }, [mode]);
   return media;
 }
 

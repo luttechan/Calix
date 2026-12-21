@@ -1,5 +1,4 @@
 .home-layout { min-width: 0; }
-.home-page-loading { position: relative; min-height: min(60dvh, 500px); }
 .home-room-tabs { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin-bottom: 13px; }
 .home-room-name { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: min(50%, 430px); }
 .home-room-name > svg { color: var(--accent); flex: none; }

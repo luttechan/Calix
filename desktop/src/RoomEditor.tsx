@@ -19,6 +19,7 @@ import { ComponentArt } from "./RoomConstruction";
 import { roomSlotAt } from "./RoomFixtures";
 import { colors } from "./RoomInk";
 import { preloadRoom } from "./RoomSheets";
+import defaultRoomPreview from "./assets/room-default-preview.png";
 import {
   adjustment,
   adjusted,
@@ -102,11 +103,14 @@ export function RenovateButton({ data, open, busy }: { data: Building; open: () 
       aria-label={t("방 개조")}
     >
       <span className="rb-entry-icon">
-        <ComponentArt
-          id={data.selected?.plan ?? "plan-gable"}
-          tone={data.selected?.palette}
-          kit={data.selected ?? kits[0]}
-        />
+        {data.selected ? (
+          <ComponentArt id={data.selected.plan} tone={data.selected.palette} kit={data.selected} />
+        ) : (
+          // The unmodified room always shows the same 232 × 174 rendering of kits[0].
+          <span className="rb-motif" style={colors("rose")} aria-hidden="true">
+            <img src={defaultRoomPreview} width="232" height="174" alt="" decoding="async" />
+          </span>
+        )}
       </span>
       <span>
         <strong>{t("방 개조")}</strong>

@@ -133,3 +133,79 @@ def test_stream_accepts_beta_beyond_the_previous_limit_and_rejects_extra_bytes(s
     updater.received = BETA_SIZE
     updater.read()
     assert updater.phase == "error" and updater.installer is None and updater.partial is None
+
+
+@pytest.mark.parametrize("failure", ["directory", "open"])
+def test_download_destination_failure_can_retry(service, tmp_path, monkeypatch, failure):
+    from pathlib import Path
+    import engine_updates
+
+    updater, requests = service
+    updater.show_release([release(BETA, BETA_SIZE)])
+    tempdir = tmp_path / "update"
+
+    def allocate(**kwargs):
+        tempdir.mkdir()
+        return str(tempdir)
+
+    def reject(*args, **kwargs):
+        raise OSError("QA: no space for installer")
+
+    monkeypatch.setattr(engine_updates.tempfile, "mkdtemp", allocate)
+    with monkeypatch.context() as fault:
+        if failure == "directory":
+            fault.setattr(engine_updates.tempfile, "mkdtemp", reject)
+        else:
+            fault.setattr(Path, "open", reject)
+        updater.download()
+    assert updater.phase == "error"
+    assert updater.state["latest"] == BETA
+    assert updater.state["message"] == "설치 파일을 저장하지 못했습니다."
+    assert updater.file is None and updater.partial is None and updater.installer is None
+    assert not tempdir.exists() and not requests
+    updater.download()
+    assert updater.phase == "downloading" and requests == [updater.release.installer_url]
+    updater.stop()
+    assert not tempdir.exists() and updater.phase == "available"
+
+
+@pytest.mark.parametrize("disk_error", [True, False])
+def test_final_write_failure_is_distinct_from_invalid_installer(service, tmp_path, monkeypatch, disk_error):
+    from PySide6.QtCore import QObject
+    from PySide6.QtNetwork import QNetworkReply
+    import engine_updates
+
+    updater, requests = service
+    folder = tmp_path / "download"
+    folder.mkdir()
+    monkeypatch.setattr(engine_updates.tempfile, "mkdtemp", lambda **_kwargs: str(folder))
+    updater.show_release([release(BETA, BETA_SIZE)])
+    updater.download()
+
+    class Reply(QObject):
+        def readAll(self):
+            return b"not an installer"
+
+        def attribute(self, _key):
+            return 200
+
+        def error(self):
+            return QNetworkReply.NetworkError.NoError
+
+        def abort(self):
+            pass
+
+    def reject(_fd):
+        raise OSError("QA: no space for installer")
+
+    updater.reply = Reply()
+    with monkeypatch.context() as fault:
+        if disk_error:
+            fault.setattr(engine_updates.os, "fsync", reject)
+        updater.finished()
+    assert updater.phase == "error" and updater.state["latest"] == BETA
+    assert updater.state["message"] == (
+        "설치 파일을 저장하지 못했습니다." if disk_error else "설치 파일 검증에 실패했습니다."
+    )
+    assert updater.installer is None and updater.file is None and updater.partial is None
+    assert not folder.exists()

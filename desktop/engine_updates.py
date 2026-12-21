@@ -115,9 +115,14 @@ class UpdateService(QObject):
         ):
             raise ValueError("업데이트를 먼저 확인하세요.")
         self.cancel()
-        directory = Path(tempfile.mkdtemp(prefix="Calix-update-"))
-        self.partial = directory / "setup.part"
-        self.file = self.partial.open("xb", buffering=0)
+        try:
+            directory = Path(tempfile.mkdtemp(prefix="Calix-update-"))
+            self.partial = directory / "setup.part"
+            self.file = self.partial.open("xb", buffering=0)
+        except OSError:
+            self.cancel()
+            self.publish("error", "설치 파일을 저장하지 못했습니다.", latest=self.release.tag)
+            return
         self.hash = hashlib.sha256()
         self.received = 0
         self.redirects = 0
@@ -215,7 +220,10 @@ class UpdateService(QObject):
             self.partial.replace(path)
             self.partial = None
             self.installer = (str(path), self.release.digest)
-        except (OSError, ValueError):
+        except OSError:
+            self.fail("설치 파일을 저장하지 못했습니다.")
+            return
+        except ValueError:
             self.fail("설치 파일 검증에 실패했습니다.")
             return
         self.publish("ready", "설치 준비 완료", latest=self.release.tag, progress=100)

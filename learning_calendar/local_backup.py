@@ -53,7 +53,7 @@ def _timer_config(value):
     return {k: value[k] for k in ("mode", "work", "short", "long")} | {"preset": preset}
 
 
-def _personal_records(store, *, recovery=False):
+def _personal_records(store, *, recovery=False, media=True):
     from .grades import course_rosters, initialize
     from .focus import COUNT_SLEEP_KEY, read_activity_names, read_comments, read_subjects, read_rest_alert
     initialize(store)
@@ -123,8 +123,8 @@ def _personal_records(store, *, recovery=False):
         checklist=backup_state(store),
         planner=export_records(store),
         practice=practice.export_records(store),
-        clock_scene=export_scene(store),
-        exam_scene=export_scene(store, exam=True),
+        clock_scene=export_scene(store) if media else None,
+        exam_scene=export_scene(store, exam=True) if media else None,
         journals=[],
         vault=None,
         holiday_overrides=[],
@@ -213,6 +213,10 @@ def _write_archive(payload, store, folder, path):
     photos = study_photos.manifest(store.db)
     if photos:
         payload.update(version=8, study_photos=photos)
+        from . import photo_transit
+        markers = photo_transit.local_markers(store.db, photos)
+        if markers:
+            payload["local_photo_markers"] = markers
     raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     if len(raw) > LIMIT:
         raise ValueError("백업 용량 한도는 64MB입니다.")
@@ -309,6 +313,9 @@ def _read_bytes(raw, owner="", password=None, *, diary_destination_key=None, clo
                 value["study_photos"] = study_photos.read_entries(archive, files[1:], value.get("study_photos"))
             elif len(files) != 1 or "study_photos" in value:
                 raise ValueError("Calix 백업 파일이 아닙니다.")
+        if "local_photo_markers" in value:
+            from . import photo_transit
+            photo_transit.validate_markers(value.get("study_photos", []), value["local_photo_markers"])
         if value.get("format") != "Calix personal backup" or value.get(
             "version"
         ) not in (1, 2, 3, 4, 5, 6, 7, 8):
@@ -756,6 +763,9 @@ def restore_backup(value, store, folder, *, cloud=False):
                         restore_records(store, value["planner"], study_only=cloud and not value.get("include_health"))
                     if "study_photos" in value:
                         study_photos.restore(db, value["study_photos"])
+                        if not cloud and value.get("local_photo_markers"):
+                            from . import photo_transit
+                            photo_transit.restore_markers(store, value["study_photos"], value["local_photo_markers"])
                     if "clock_scene" in value:
                         from .clock_style import restore_scene
                         restore_scene(store, value["clock_scene"])

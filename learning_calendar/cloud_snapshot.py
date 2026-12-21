@@ -78,7 +78,8 @@ def capture(store, api=None, ui=None, cues=None):
             wipe(secret)
     records["avatar"] = validate_avatar(api.settings.get("avatar", ""))
     records["photos"] = []
-    for entry in study_photos.manifest(store.db):
+    from . import photo_transit as transit
+    for entry in transit.select_album(study_photos.manifest(store.db),transit.local_ids(store.db)):
         photo, thumb = store.db.execute(
             "SELECT photo,thumb FROM study_photos WHERE id=?", (entry["id"],)
         ).fetchone()
@@ -171,7 +172,8 @@ def validated(snapshot, store, api=None):
         else:
             value.pop("holiday_overrides", None)
         if full:
-            value.update(study_photos=items, include_health=health)
+            from . import photo_transit as transit
+            value.update(study_photos=transit.preserve(store.db,items), include_health=health)
         else:
             value.pop("journals")
             value.pop("vault")

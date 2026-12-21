@@ -10,6 +10,11 @@ export function usePlanner(today: string, refreshOn = true, initialDay?: string)
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const current = useRef<Planner | undefined>(undefined);
+  const failedDay = useRef<string | undefined>(undefined);
+  const clearError = useCallback(() => {
+    failedDay.current = undefined;
+    setError("");
+  }, []);
   const writing = useRef(false);
   const readInFlight = useRef(false);
   const request = useRef(0);
@@ -23,14 +28,15 @@ export function usePlanner(today: string, refreshOn = true, initialDay?: string)
   const read = useCallback(
     async (day?: string, quiet = false) => {
       if (writing.current || (quiet && readInFlight.current)) return;
+      const target = day ?? current.current?.day ?? today;
       const rev = ++request.current;
       readInFlight.current = true;
       if (!quiet) {
         setBusy(true);
-        setError("");
+        clearError();
       }
       try {
-        const next = await rpc<Planner>("planner.read", { day: day ?? current.current?.day ?? today });
+        const next = await rpc<Planner>("planner.read", { day: target });
         if (rev === request.current && active.current) {
           if (
             quiet &&
@@ -40,11 +46,14 @@ export function usePlanner(today: string, refreshOn = true, initialDay?: string)
           )
             return;
           attach(next);
-          setError("");
+          // Refreshing the visible day must not dismiss a different day's failed request.
+          if (!quiet || failedDay.current === target) clearError();
         }
       } catch (e) {
-        if (rev === request.current && active.current && (!quiet || !current.current))
+        if (rev === request.current && active.current && (!quiet || !current.current)) {
+          failedDay.current = target;
           setError((e as Error).message);
+        }
       } finally {
         if (rev === request.current && active.current) {
           readInFlight.current = false;
@@ -52,7 +61,7 @@ export function usePlanner(today: string, refreshOn = true, initialDay?: string)
         }
       }
     },
-    [workspace, today],
+    [clearError, workspace, today],
   );
 
   useEffect(() => {
@@ -76,7 +85,8 @@ export function usePlanner(today: string, refreshOn = true, initialDay?: string)
         return;
       }
       pending = false;
-      void read(current.current?.day === current.current?.today ? today : undefined, true);
+      const visible = current.current;
+      void read(visible ? (visible.day === visible.today ? today : visible.day) : failedDay.current, true);
     };
     const afterLog = () => { pending = true; refresh(); };
     const resume = () => { if (pending) refresh(); };
@@ -105,7 +115,7 @@ export function usePlanner(today: string, refreshOn = true, initialDay?: string)
     readInFlight.current = false;
     request.current++;
     setBusy(true);
-    setError("");
+    clearError();
     try {
       const next = await rpc<Planner>(
         "origin" in payload
@@ -136,7 +146,8 @@ export function usePlanner(today: string, refreshOn = true, initialDay?: string)
     remove: (kind, id) => change(kind, { id }),
     busy,
     error,
-    clear: () => setError(""),
+    clear: clearError,
+    retry: () => read(failedDay.current),
   };
   return { plan, actions };
 }

@@ -28,6 +28,15 @@ describe("meal records", () => {
     expect(result.totals).toEqual({ kcal: 505, carbs: 60, fat: 12, protein: 22 });
     expect(summarizeMeals({ meals: [1], foods: [{}], snacks: [] }).totals.kcal).toBeUndefined();
   });
+  it("round trips thousands separators without treating a thousand as one", () => {
+    expect(parseNutrition({ kcal: "1,000", sodium: "1,200", carbs: "1,000.525" }).values)
+      .toEqual({ kcal: 1000, sodium: 1200, carbs: 1000.525 });
+    expect(parseNutrition({ sodium: "1,000,000.000" }).values).toEqual({ sodium: 1000000 });
+    expect(parseNutrition({ servings: "1,125", fat: "0,125", fiber: ",5", sugars: "1,25" }).values)
+      .toEqual({ servings: 1.125, fat: 0.125, fiber: 0.5, sugars: 1.25 });
+    expect(parseNutrition({ kcal: "1,000,00", carbs: "1,25.5", protein: "1,000.0001", sodium: "1,000,001" }).invalid.size).toBe(4);
+    expect(basalRate("female", "18-29", "60,500")).toBe(basalRate("female", "18-29", "60.5"));
+  });
   it("does not turn blanks into zero and validates quantities without silent clamping", () => {
     expect(parseNutrition({ kcal:"", fat:" " }).values).toBeUndefined();
     const n = { kcal: 20, carbs: 0, servings: 0.125 };

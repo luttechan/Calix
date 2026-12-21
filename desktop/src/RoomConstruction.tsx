@@ -1,4 +1,5 @@
 import { memo, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { performanceMode } from "./performanceMode";
 import { Ink, colors } from "./RoomInk";
 import { decor, riser } from "./RoomFixtures";
 import { ceiling, lowerRoom } from "./RoomShell";
@@ -48,7 +49,9 @@ export function RoomConstruction({ plan, wallpaper, paper, surface, view, place 
     // the drapery, grain and highlights on large windows and HiDPI displays.
     const render = (force = false) => {
       const pixels = ground.clientWidth * Math.max(1, window.devicePixelRatio);
-      const width = Math.min(1440, Math.max(320, Math.ceil(pixels / 8) * 8));
+      const mode = performanceMode();
+      const limit = mode === "low" ? 720 : mode === "balanced" ? 1080 : 1440;
+      const width = Math.min(limit, Math.max(320, Math.ceil(pixels / 8) * 8));
       if (!force && ground.width === width) return;
       for (const canvas of [ground, trim]) {
         if (canvas.width !== width) {

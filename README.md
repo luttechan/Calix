@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/luttechan/Calix/v1.10.2/docs/images/aurora-198.webp" width="980" alt="Calix Aurora">
+  <img src="https://raw.githubusercontent.com/luttechan/Calix/v1.10.3/docs/images/aurora-198.webp" width="980" alt="Calix Aurora">
 </p>
 
 <h1 align="center">Calix Aurora</h1>
@@ -7,24 +7,38 @@
 <p align="center"><strong>부산외대 수강 계획부터 논문 집필까지</strong><br>시간표, 학점, 연구 자료를 관리하는 Windows 스터디 플래너</p>
 
 <p align="center">
-  <a href="https://github.com/luttechan/Calix/releases/tag/v1.10.2"><strong>정식판 1.10.2</strong></a>　/
+  <a href="https://github.com/luttechan/Calix/releases/tag/v1.10.3"><strong>정식판 1.10.3</strong></a>　/
   <a href="https://luttechan.github.io/calix/">공식 사이트</a>　/
   <a href="https://luttechan.github.io/calix/guide/">사용 설명서</a>
 </p>
 
 ## Windows 10 / 11 x64
 
-| 패키지 | 1.10.2 정식판 | 별빛 과수원 |
+| 패키지 | 1.10.3 정식판 | 별빛 과수원 |
 | :--- | :--- | :--- |
-| **Full Pack** | [216.35 MiB 다운로드](https://github.com/luttechan/Calix/releases/download/v1.10.2/Calix-1.10.2-Setup-x64.exe) | 포함 |
-| **Light Pack** | [148.81 MiB 다운로드](https://github.com/luttechan/Calix/releases/download/v1.10.2/Calix-1.10.2-Lite-Setup-x64.exe) | 설정에서 별도 설치 |
+| **Full Pack** | [216.67 MiB 다운로드](https://github.com/luttechan/Calix/releases/download/v1.10.3/Calix-1.10.3-Setup-x64.exe) | 포함 |
+| **Light Pack** | [149.13 MiB 다운로드](https://github.com/luttechan/Calix/releases/download/v1.10.3/Calix-1.10.3-Lite-Setup-x64.exe) | 설정에서 별도 설치 |
 
-## 1.10.2
+## 1.10.3
+
+- [iPhone용 Calix Vesper 0.5.9](https://github.com/luttechan/CalixiOS/releases/tag/v0.5.9)와 학습 기록 동기화
+- 설정의 **성능 모드**에서 기본, 균형, 저사양 선택
+- PDF 페이지 편집과 저장 확인, 학교 동기화, 식단 기록 개선
+
+### iPhone 연동
+
+1. PC의 **설정 → 기기 연동**에서 Calix Account로 로그인한 뒤 **Vesper 동기화**를 선택합니다.
+2. iPhone의 **더 보기 → CalixCloud**에서 같은 계정으로 로그인하고 연결 키를 스캔합니다.
+3. iPhone에서 수정한 기록은 PC에서 **Vesper 동기화**를 실행하면 반영됩니다.
+
+건강 기록은 별도 동의 시에만 동기화합니다. 비밀 일기, 사진, 문서 원본과 음원은 일반 Vesper 동기화에서 제외됩니다. 캘린더 사진은 [서버 전송함 설정](supabase/migrations/202612210002_photo_transit.sql)이 완료된 환경에서 따로 보냅니다.
+
+## 주요 기능
 
 <table>
   <tr>
-    <td width="50%"><a href="https://luttechan.github.io/calix/guide/#pdf-edit"><img src="https://raw.githubusercontent.com/luttechan/Calix/v1.10.2/docs/images/aurora-1102/pdf-edit.png" alt="페이지 순서와 쪽별 수정 결과"></a></td>
-    <td width="50%"><a href="https://luttechan.github.io/calix/guide/#nutrition"><img src="https://raw.githubusercontent.com/luttechan/Calix/v1.10.2/docs/images/aurora-1102/diet.png" alt="플래너의 하루 섭취 열량과 영양성분"></a></td>
+    <td width="50%"><a href="https://luttechan.github.io/calix/guide/#pdf-edit"><img src="https://raw.githubusercontent.com/luttechan/Calix/v1.10.3/docs/images/aurora-1102/pdf-edit.png" alt="페이지 순서와 쪽별 수정 결과"></a></td>
+    <td width="50%"><a href="https://luttechan.github.io/calix/guide/#nutrition"><img src="https://raw.githubusercontent.com/luttechan/Calix/v1.10.3/docs/images/aurora-1102/diet.png" alt="플래너의 하루 섭취 열량과 영양성분"></a></td>
   </tr>
   <tr>
     <td valign="top"><b>Interpreter 페이지 편집</b><br>축소판을 끌어 순서 변경, 두 쪽의 위치 교환<br>텍스트와 필기 추가, 자르기, 쪽 교체 후 사본 저장</td>
@@ -34,18 +48,18 @@
 
 <table>
   <tr>
-    <td width="50%"><a href="https://github.com/luttechan/Calix/blob/v1.10.2/docs/bufs-academic.md"><img src="https://raw.githubusercontent.com/luttechan/Calix/v1.10.2/docs/images/aurora-1102/plan.png" alt="수강 후보 세 가지와 주간 시간표"></a></td>
-    <td width="50%"><a href="https://raw.githubusercontent.com/luttechan/Calix/v1.10.2/docs/images/aurora-1102/library.png"><img src="https://raw.githubusercontent.com/luttechan/Calix/v1.10.2/docs/images/aurora-1102/library.png" alt="집필 원고별 참고문헌과 검토 중인 문헌"></a></td>
+    <td width="50%"><a href="https://github.com/luttechan/Calix/blob/v1.10.3/docs/bufs-academic.md"><img src="https://raw.githubusercontent.com/luttechan/Calix/v1.10.3/docs/images/aurora-1102/plan.png" alt="수강 후보 세 가지와 주간 시간표"></a></td>
+    <td width="50%"><a href="https://raw.githubusercontent.com/luttechan/Calix/v1.10.3/docs/images/aurora-1102/library.png"><img src="https://raw.githubusercontent.com/luttechan/Calix/v1.10.3/docs/images/aurora-1102/library.png" alt="집필 원고별 참고문헌과 검토 중인 문헌"></a></td>
   </tr>
   <tr>
-    <td valign="top"><b>수강신청 계획표</b><br>A, B, C안 비교와 시간 중복 확인<br>2016~2026학번 <a href="https://github.com/luttechan/Calix/blob/v1.10.2/docs/bufs-academic.md">부산외대 학점사정</a></td>
+    <td valign="top"><b>수강신청 계획표</b><br>A, B, C안 비교와 시간 중복 확인<br>2016~2026학번 <a href="https://github.com/luttechan/Calix/blob/v1.10.3/docs/bufs-academic.md">부산외대 학점사정</a></td>
     <td valign="top"><b>연구실</b><br>논문 한 편부터 폴더 단위까지<br>집필 원고별 문헌 분류, arXiv 검색</td>
   </tr>
 </table>
 
 ### Calix Scholar
 
-<img align="right" src="https://raw.githubusercontent.com/luttechan/Calix/v1.10.2/docs/images/aurora-1102/scholar.png" width="45%" alt="함수 비교와 그래프 분석">
+<img align="right" src="https://raw.githubusercontent.com/luttechan/Calix/v1.10.3/docs/images/aurora-1102/scholar.png" width="45%" alt="함수 비교와 그래프 분석">
 
 **연구실 → Calix Scholar**
 
@@ -55,7 +69,7 @@
 - 물리학과 공학　신호, 단위, 불확도, 제어
 - 프로젝트별 입력 자료와 연구 기록
 
-[실습 안내](https://github.com/luttechan/Calix/blob/v1.10.2/docs/scholar/Guide.md)　[계산 검증](https://github.com/luttechan/Calix/blob/v1.10.2/docs/scholar/QA.md)　[1.10.2 소스](https://github.com/luttechan/Calix/tree/v1.10.2)
+[실습 안내](https://github.com/luttechan/Calix/blob/v1.10.3/docs/scholar/Guide.md)　[계산 검증](https://github.com/luttechan/Calix/blob/v1.10.3/docs/scholar/QA.md)　[1.10.3 소스](https://github.com/luttechan/Calix/tree/v1.10.3)
 
 <br clear="all">
 
@@ -70,7 +84,7 @@
 | 대학원 Beta | 학위 요건, 논문 집필 현황, 연구 과제, 미팅 |
 | [Calix Interpreter](https://luttechan.github.io/calix/guide/#research-interpreter) | 페이지 편집, PDF 검색, 주석, 선택 번역, OCR, 단어장, 인쇄 |
 | 별빛 과수원 | 과일 육성, 소꿉집 꾸미기, 합성, 별빛 강화, 학습 기록 공유 |
-| [CalixCloud](https://github.com/luttechan/Calix/blob/v1.10.2/docs/CALIX_CLOUD.md) | Calix Account를 통한 PC 간 동기화 |
+| [CalixCloud](https://github.com/luttechan/Calix/blob/v1.10.3/docs/CALIX_CLOUD.md) | PC 간 동기화와 iPhone용 Vesper 연동 |
 
 <details>
 <summary>학습 기록과 보상</summary>
@@ -99,7 +113,7 @@
 <details>
 <summary>소스 실행</summary>
 
-[1.10.2 소스](https://github.com/luttechan/Calix/tree/v1.10.2)　[데스크톱 빌드](https://github.com/luttechan/Calix/blob/v1.10.2/desktop/README.md)
+[1.10.3 소스](https://github.com/luttechan/Calix/tree/v1.10.3)　[데스크톱 빌드](https://github.com/luttechan/Calix/blob/v1.10.3/desktop/README.md)
 
 Python 3.14.10, Node.js 24, pnpm 11, Rust, Windows C++ 빌드 도구가 필요합니다.
 
@@ -117,12 +131,12 @@ React 미리보기는 `.venv\Scripts\python main.py --preview`로 실행합니�
 
 Lutté Laurent, Lutein Studio
 
-Pretendard 기반 Calix Sans. © 2021 Kil Hyung-jin. [SIL OFL 1.1](https://github.com/luttechan/Calix/blob/v1.10.2/asset/style/Pretendard-OFL.txt)
+Pretendard 기반 Calix Sans. © 2021 Kil Hyung-jin. [SIL OFL 1.1](https://github.com/luttechan/Calix/blob/v1.10.3/asset/style/Pretendard-OFL.txt)
 
-Wanted Sans. [SIL OFL 1.1](https://github.com/luttechan/Calix/blob/v1.10.2/asset/style/OFL-WantedSans.txt)
+Wanted Sans. [SIL OFL 1.1](https://github.com/luttechan/Calix/blob/v1.10.3/asset/style/OFL-WantedSans.txt)
 
-Noto Sans SC / TC. © 2014–2021 Adobe. [SIL OFL 1.1](https://github.com/luttechan/Calix/blob/v1.10.2/asset/style/NotoSansCJK-OFL.txt)
+Noto Sans SC / TC. © 2014–2021 Adobe. [SIL OFL 1.1](https://github.com/luttechan/Calix/blob/v1.10.3/asset/style/NotoSansCJK-OFL.txt)
 
-Cinzel. © 2020 The Cinzel Project Authors. [SIL OFL 1.1](https://github.com/luttechan/Calix/blob/v1.10.2/desktop/public/fonts/cinzel/OFL.txt)
+Cinzel. © 2020 The Cinzel Project Authors. [SIL OFL 1.1](https://github.com/luttechan/Calix/blob/v1.10.3/desktop/public/fonts/cinzel/OFL.txt)
 
-[Scholar 고지문](https://github.com/luttechan/Calix/blob/v1.10.2/docs/scholar/notices/README.md)　[전체 릴리즈](https://github.com/luttechan/Calix/releases)
+[Scholar 고지문](https://github.com/luttechan/Calix/blob/v1.10.3/docs/scholar/notices/README.md)　[전체 릴리즈](https://github.com/luttechan/Calix/releases)

@@ -4,7 +4,7 @@ from functools import lru_cache
 from hashlib import sha256
 import json
 import re
-from secrets import randbelow
+from .vesper_lottery import randbelow
 
 from . import star_catalog as cat
 from .orchard_space import SPACE_DESTINATIONS, can_travel

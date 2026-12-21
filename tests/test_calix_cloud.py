@@ -1447,3 +1447,692 @@ def test_migration_sync_keeps_the_old_origin_with_new_study_on_another_pc(device
     assert first.focus.rewards()["tierCredit"] == 1750
     for pc in (first, other):
         assert _sessions(pc) == [15] and pc.focus.rewards()["stageGrowth"] == 33500
+
+
+def test_mobile_roundtrip(devices,monkeypatch):
+    from learning_calendar import vesper_cloud as mobile
+    a,b,state=devices
+    login(a)
+    a.orchard_pack.enable(True)
+    a.settings["avatar"]="NEVER_COPY_AVATAR"
+    monkeypatch.setattr("learning_calendar.clock_style.photo", lambda *a,**kw: pytest.fail("photo accessed"))
+    box={"revision":0}
+    def rpc(path,payload,bearer):
+        assert bearer=="test-access"
+        if path.endswith("mobile_read"):return box.copy()
+        assert path.endswith("mobile_write")
+        assert payload["p_expected"]==box["revision"]
+        box.update(revision=box["revision"]+1,side=payload["p_side"],body=payload["p_body"])
+        return box["revision"]
+    monkeypatch.setattr(client,"request",rpc)
+    assert call(a,"mobile")["error"]=="consent"
+    change(a,1500)
+    reply=call(a,"mobile",confirm=True)
+    assert reply["state"]=="mobileSaved", {k:v for k,v in reply.items() if k not in ("mobileKey","mobileQR")}
+    key=reply["mobileKey"]
+    msg=mobile.unseal(box,key,UID)
+    assert "NEVER_COPY_AVATAR" not in str(msg)
+    assert "day" not in msg["extra"]["planner"]
+    assert "vault" not in msg["extra"]
+    assert msg["snapshot"]["records"]["focus"]
+    assert "photos" not in msg["extra"]
+    assert "ankiReview" not in msg["extra"] and msg["acknowledged"]==""
+    assert "rewards" in msg["extra"]
+    with pytest.raises(client.CloudError):mobile.unseal(box,key,"different")
+    with pytest.raises(client.CloudError):mobile.unseal(dict(box,revision=3),key,UID)
+    ident="5"*32
+    edits=[dict(kind="memo",id=ident,value=dict(text="메모",pinned=True)),
+           dict(kind="research",id="6"*32,value=dict(title="논문",kind="paper")),
+           dict(kind="exam",id="7"*32,value=dict(title="자격증",duration=60,spent=300000,stamp=1797777777000)),
+           dict(kind="day",id="2026-01-02",value=dict(oneLine="연동 금지"))]
+    def deliver(rev,edits):
+        incoming=dict(workspace=msg["workspace"],offer=dict(receipt="sample-id",changes={"focus":{"m:"+"9"*32:{"value":{"seconds":500,"day":"2026-01-02"}}}},schoolRevision=1),edits=edits)
+        box.update(revision=rev,side="vesper",body=mobile.seal(incoming,key,UID,"vesper",rev))
+        return call(a,"mobile",confirm=True)
+    a.settings["avatar"]=""
+    reply=deliver(2,edits)
+    assert reply["state"]=="mobileSaved",reply.get("error")
+    new=mobile.unseal(box,key,UID)
+    assert new["acknowledged"]=="sample-id"
+    assert new["snapshot"]["conflicts"]==["planner/day/2026-01-02"]
+    assert new["extra"]["planner"]["memo"][0]["text"]=="메모"
+    assert new["extra"]["research"][0]["title"]=="논문"
+    assert new["extra"]["practice"]["record"][0]["spent"]==300000
+    assert len(new["snapshot"]["records"]["focus"])==2
+    assert state["revision"]==0
+    accept(a,health=True)
+    reply=deliver(4,[dict(kind="memo",id=ident,base="stale",value=dict(text="overwritten")),edits[-1]])
+    assert reply["state"]=="mobileSaved",reply.get("error")
+    new=mobile.unseal(box,key,UID)
+    assert new["extra"]["planner"]["memo"][0]["text"]=="메모"
+    assert new["extra"]["planner"]["day"][0]["oneLine"]=="연동 금지"
+    assert new["snapshot"]["conflicts"]==["planner/memo/"+ident]
+    assert len(new["snapshot"]["records"]["focus"])==2
+
+    before = set(a.folder.glob("recovery-vesper-*.calix"))
+    assert not mobile.accept(a,dict(offer=dict(changes={"event":{}})),6,UID)
+    with pytest.raises(mobile.CloudError):
+        mobile.accept(a,dict(offer=dict(changes={}),edits=[None]),6,UID)
+    assert before == set(a.folder.glob("recovery-vesper-*.calix"))
+    assert call(a,"mobile",confirm=True)["state"]=="mobileSaved"
+    assert mobile.unseal(box,key,UID)["snapshot"]["conflicts"]==["planner/memo/"+ident]
+
+
+def test_vesper_cottage_transactions(devices):
+    from learning_calendar import assistant_home as h, vesper_cloud as mobile, vesper_workshop as workshop, vesper_lottery
+    from learning_calendar import home_fusion
+    a,_,_=devices
+    login(a)
+    a.orchard_pack.enable(True)
+    change(a,19800)
+    a.store.set_meta(workshop.ROLL,"a"*32)
+    packet=mobile.capture(a,{},[])
+    seed=packet["extra"]["workshop"]["turn"]
+    assert seed=="a"*32
+    boxes=packet["extra"]["assistant_homes"]["boxes"]
+    assert boxes>=10
+    def order(key,kind,seed,item,**opts):
+        return dict(id=key*32, version=1, action=kind, who="clone",turn=seed,item=item,**opts)
+    def send(row):
+        workshop.apply(a,row["id"],row)
+    name=order("1","name",seed,"미리내")
+    send(name)
+    send(name)
+    assert h.read_home_names(a.store)["names"]["clone"]=="미리내"
+    current=workshop.next_turn(seed)
+    with pytest.raises(ValueError):
+        send(order("4","equip",current,"ribbon-lamp"))
+    assert workshop.turn(a.store)==current
+    prior=h.read_home(a.store)
+    rev=home_fusion.read(a.store,prior["owned"])["revision"]
+    open_ten=order("2","open_ten",current,dict(boxes=boxes,revision=rev),expect={})
+    with pytest.raises(ValueError):send(open_ten)
+    assert workshop.turn(a.store)==current and h.read_home(a.store)==prior
+    result=[]
+    def preview(view):
+        result.append(dict(ids=[i["id"] for i in view["draws"]],finishes=view["interior"]["won"],
+                        bonus=view["interior"]["building"]["won"],points=view["points_earned"],
+                        tickets=view["rename_tickets_earned"],count=10))
+        raise ValueError("rollback")
+    with pytest.raises(ValueError,match="rollback"),vesper_lottery.rolls(current):
+        h.visit(a.store,"clone",a.focus.rewards()["earnedTier"]+1,
+                sum(d["seconds"]>=600 for d in a.focus.focus_days()),"open_ten",receipt=preview)
+    open_ten["expect"]=result[0]
+    send(open_ten)
+    send(open_ten)
+    assert h.read_home(a.store)["boxes"]==boxes-10
+    assert h.read_home(a.store)["owned"]==result[0]["ids"]
+    with pytest.raises(ValueError):send(dict(open_ten,id="7"*32))
+    with pytest.raises(ValueError):send(dict(open_ten,action="open_all"))
+    turn=workshop.turn(a.store)
+    put=order("5","equip",turn,result[0]["ids"][0],sequence=1)
+    light=order("6","lighting",workshop.next_turn(turn),"night",sequence=2)
+    reply=dict(offer=dict(changes={"event":{}}),edits=[dict(id=e["id"],kind="room",value=e) for e in (light,put)])
+    assert mobile.accept(a,reply,30,UID)==[]
+    assert mobile.accept(a,reply,30,UID)==[]
+    assert h.read_home(a.store)["rooms"]["clone"]["lighting"]=="night"
+    assert workshop.turn(a.store)==workshop.next_turn(workshop.next_turn(turn))
+
+
+def test_vesper_timed_materials_and_reader_choice(devices,tmp_path):
+    from learning_calendar import vesper_cloud as m, home_stars,reader_progress, assistant_home
+    a,_,_=devices
+    login(a)
+    a.orchard_pack.enable(True)
+    a.reader_library=tmp_path/"reader"
+    digest="c"*64
+    position=dict(pageIndex=3,offset=556600,updatedAt=100,vesper=1,aurora=0)
+    reply=dict(offer=dict(readerVersion=1,readerProgress={digest:[position]},
+                changes={"focus":{"m:"+"b"*32:{"value":{"seconds":3600,"day":"2026-01-02"}}}}))
+    assert m.accept(a,reply,7,UID)==[]
+    assert not (a.reader_library/reader_progress.FILE).exists()
+    assert "readerProgress" not in m.capture(a,{},[])["snapshot"]
+    state=home_stars.read(a.store)
+    assert len(state["runs"])==1 and next(iter(state["runs"].values()))[:2]==["orchard",2]
+    assert m.accept(a,reply,8,UID,positions=True)==[]
+    back=m.capture(a,{},[],positions=True)
+    assert back["snapshot"]["readerProgress"][digest]==[position]
+    assert home_stars.read(a.store)["runs"]==state["runs"]
+    assert assistant_home.read_home(a.store)["boxes"]==2
+    with pytest.raises(m.CloudError):
+        m.accept(a,dict(offer=dict(changes={},readerVersion=1,readerProgress={digest:[dict(position,path="hidden")]})),9,UID,positions=True)
+    assert m.capture(a,{},[],positions=True)["snapshot"]["readerProgress"]=={digest:[position]}
+
+def test_vesper_gana_isolated_from_unlicensed_aurora(devices,monkeypatch):
+    from learning_calendar import vesper_cloud as mobile, vesper_workshop as workshop
+    from learning_calendar import assistant_home as house, assistant_bond as bond, focus_assistant
+    a,_,_=devices
+    login(a)
+    a.orchard_pack.enable(True)
+    change(a,3600)
+    browser={"calix-orchard-assistant":"custom"}
+    first=mobile.capture(a,browser,[])["extra"]
+    assert first["workshop"]["who"]=="clone"
+    assert a.dispatch("focus.assistant",{}) is None
+    seed=first["workshop"]["turn"]
+    def order(key,version,action,item,who="gana"):
+        return dict(id=key*32,who=who,version=version,action=action,
+                    item=item,turn=seed,day=house.today_key(),sequence=int(key))
+    denied=[order("1",1,"name","코코아"), order("2",2,"name","코코아"),
+            order("3",2,"lighting","night"),
+            order("4",2,"bond",{"action":"gift","gift":"chocolate"}),
+            dict(order("5",1,"bond",{"action":"gift","gift":"chocolate"}),castTicket="A"*88)]
+    approved=order("6",1,"name","딸기","clone")
+    edits=[dict(kind="room",id=r["id"],value=r) for r in denied+[approved]]
+    reply=dict(offer=dict(changes={"event":{}}),edits=edits)
+    rejected=["planner/room/"+r["id"] for r in denied]
+    assert mobile.accept(a,reply,20,UID)==rejected
+    assert mobile.accept(a,reply,20,UID)==rejected
+    assert mobile.accept(a,reply,21,UID)==rejected
+    assert workshop.turn(a.store)==workshop.next_turn(seed)
+    after=mobile.capture(a,browser,[])["extra"]
+    assert after["workshop"]["who"]=="clone"
+    assert after["assistant_home_names"]["names"].get("clone")=="딸기"
+    assert not after["assistant_home_names"]["names"].get("gana")
+    assert after["assistant_homes"]["rooms"].get("gana",{}).get("lighting")!="night"
+    assert after["assistant_homes"]["boxes"]==first["assistant_homes"]["boxes"]
+    assert not (a.folder/"orchard-assistant.dpapi").exists()
+    assert a.dispatch("focus.assistant",{}) is None
+    for method in ("focus.bond.read","focus.bond.interact","focus.home.read","focus.home.interact",
+                   "focus.home.memories","focus.home.background"):
+        with pytest.raises(ValueError,match="설치된 어시스턴트"):
+            a.dispatch(method,{"assistant":"gana","version":2,"action":"greet"})
+    with pytest.raises(ValueError,match="설치된 어시스턴트"):
+        a.dispatch("focus.home.interact",{"assistant":"clone","departure_assistant":"gana"})
+    assert bond.bond_state(a.store,"gana")["points"]==0
+    monkeypatch.setattr(focus_assistant,"load_assistant",lambda *args,**kwargs: {"name":"가나"})
+    assert workshop.actor(a,browser)=="gana"
+    assert workshop.actor(a,{"calix-orchard-assistant":'"custom"'})=="gana"
+    assert workshop.actor(a,{"calix-orchard-assistant":"clone"})=="clone"
+    assert a.dispatch("focus.bond.read",{"assistant":"gana"})["points"]==0
+
+
+def test_vesper_companions_are_independent(devices,monkeypatch):
+    from base64 import b64encode
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from learning_calendar import vesper_cloud as mobile, vesper_workshop as workshop, assistant_home as h
+    a,_,_=devices
+    login(a)
+    a.orchard_pack.enable(True)
+    change(a,3600)
+    data=mobile.capture(a,{},[])["extra"]
+    assert data["workshop"]["who"]=="clone" and data["workshop"]["secondary"]["who"]=="gana"
+    seed=data["workshop"]["turn"]
+    row=dict(id="a"*32,who="gana",version=1,action="name",item="초콜릿 다락",turn=seed)
+    with pytest.raises(ValueError):
+        workshop.apply(a,row["id"],row)
+    key=Ed25519PrivateKey.generate()
+    from cryptography.hazmat.primitives.serialization import Encoding,PublicFormat
+    monkeypatch.setattr(workshop,"CAST_PUBLIC",key.public_key().public_bytes(Encoding.Raw,PublicFormat.Raw))
+    proof=key.sign(("vesper-companion-v1|"+seed+"|"+row["id"]+"|name").encode("ascii"))
+    row["castTicket"]=b64encode(proof).decode()
+    assert workshop.admits(row)
+    assert not workshop.admits(dict(row,turn="f"*32))
+    assert not workshop.admits(dict(row,action="remodel"))
+    workshop.apply(a,row["id"],row)
+    workshop.apply(a,row["id"],row)
+    assert h.read_home_names(a.store)["names"].get("gana")=="초콜릿 다락"
+    assert not h.read_home_names(a.store)["names"].get("clone")
+    assert mobile.capture(a,{},[])["extra"]["workshop"]["who"]=="clone"
+    assert h.read_home(a.store)["boxes"]==data["assistant_homes"]["boxes"]
+
+
+def test_vesper_preserves_later_boxes(devices):
+    from learning_calendar import assistant_home as h
+    a,_,_=devices
+    login(a)
+    a.orchard_pack.enable(True)
+    change(a,7200)
+    boxes=h.visit(a.store,"clone",1,1)["boxes"]
+    assert boxes>=4
+    with pytest.raises(ValueError):
+        h.visit(a.store,"clone",1,1,"open_all",reserved=2)
+    with pytest.raises(ValueError):
+        h.visit(a.store,"clone",1,1,"open_all",reserved=boxes+1,receipt=lambda result:None)
+    reply=h.visit(a.store,"clone",1,1,"open_all",reserved=2,receipt=lambda result:None)
+    assert reply["opened_count"]==2
+    assert h.read_home(a.store)["boxes"]==boxes-2
+
+def test_mobile_practice_plans_and_scores(devices):
+    from learning_calendar import vesper_cloud as v, practice
+    a,_,_=devices
+    login(a)
+    key="6"*32
+    item=dict(id=key,stamp=1730000000000,paper=dict(code="ios",title="영어",rule="sum",
+        stages=[dict(name="듣기",minutes=15,rest=10),dict(name="독해",minutes=15)],
+        fields=[dict(name="영어",count=5,full=100,method="equal")]))
+    with a.store.db:
+        v.study_edit(a.store,"examPlan",key,None,item)
+    data=v.capture(a,{},[])
+    rev=data["versions"]["examPlan/"+key]
+    assert data["extra"]["practice"]["plan"][0]["paper"]["stages"][0]["rest"]==10
+    with pytest.raises(ValueError),a.store.db:
+        v.study_edit(a.store,"examPlan",key,"3"*32,None)
+    with a.store.db:
+        v.study_edit(a.store,"examPlan",key,rev,None)
+    assert practice._get(a.store.db,"plan",key) is None
+    with pytest.raises(ValueError),a.store.db:
+        v.study_edit(a.store,"exam",key,None,dict(item,spent=2100000))
+    with a.store.db:
+        v.study_edit(a.store,"exam",key,None,dict(item,spent=1800000))
+    record=practice._get(a.store.db,"record",key)
+    grading=dict(stars=4,marks=[dict(hits=4,answers="12345",key="12341")],overall=80,note="수요일")
+    with a.store.db:
+        v.study_edit(a.store,"exam",key,record["rev"],dict(item,assessment=grading,spent=60000))
+    row=practice._get(a.store.db,"record",key)
+    assert row["spent"]==1800000 and row["assessment"]["overall"]==80 and row["assessment"]["stars"]==4
+    assert len(v.capture(a,{},[])["extra"]["practice"]["record"])==1
+
+def test_vesper_research_graph_and_rollback(devices):
+    from learning_calendar import vesper_cloud as v, research
+    a,_,_=devices
+    login(a)
+    paper="1"*32
+    project="2"*32
+    link="3"*32
+    def edit(i,k,**row):
+        return dict(kind="research",id=i,value=dict(kind=k,id=i,title="노트",**row))
+    groups=[dict(id="4"*32,name="참고문헌",role="cite",papers=[paper]),
+            dict(id="5"*32,name="읽는 중",role="read",papers=[])]
+    original=[edit(paper,"paper",project=project,arxiv="1912.11223v1",doi="10.1000/test",
+                   author="Jane",path="private.pdf",finding="결과"),
+              edit(link,"note",type="analysis",links=[paper],method="실험",project=project),
+              edit(project,"project",manuscript=dict(groups=groups,source=""))]
+    assert v.apply_research(a.store,original)==[]
+    data=v.capture(a,{},[])["extra"]["research"]
+    assert "private.pdf" not in str(data)
+    assert len(data)==3
+    assert research._get(a.store.db,project)["manuscript"]["groups"]==groups
+    assert research._get(a.store.db,paper)["project"]==project
+    draft=edit("b"*32,"paper",arxiv="1912.11223v2")
+    batch=[draft,edit("c"*32,"note",links=["b"*32]),edit("d"*32,"meeting",people="조교")]
+    assert len(v.apply_research(a.store,batch))==2
+    assert not research._get(a.store.db,"b"*32) and not research._get(a.store.db,"c"*32)
+    assert research._get(a.store.db,"d"*32)["people"]=="조교"
+    assert v.apply_research(a.store,original)
+    old=research._get(a.store.db,paper)
+    new=dict(old,status="done",current=13)
+    assert not v.apply_research(a.store,[dict(id=paper,value=new,base=old["rev"])])
+    updated=research._get(a.store.db,paper)
+    assert updated["status"]=="done" and updated["finding"]=="결과" and updated["rev"]!=old["rev"]
+    assert v.apply_research(a.store,[dict(id=paper,value=new,base=old["rev"])])
+    assert v.apply_research(a.store,[edit("7"*32,"degree",type="master")])
+    assert v.apply_research(a.store,[edit("8"*32,"task",project="9"*32)])
+    assert v.apply_research(a.store,[edit("a"*32,"paper",authors={"id":"bad"},title2="a",year="202x")])
+    assert len(research.export_local(a.store))==4
+
+def test_vesper_stored_plans(devices):
+    from learning_calendar import vesper_cloud as v, enrollment
+    a,_,_=devices
+    login(a)
+    term="2026학년도 2학기"
+    sheet=dict(year=2021,earned=42.5,limit=18,target=128,track="언어",milestones=[],
+            areas=[dict(id="core",name="주전공",earned=15,year=2021,target=36)],
+            courses=[dict(id="ling",title="구문론",section="1",professor="",area="core",credits=3,
+                   code="LANG-101",memo="",retake=False,plans=["A","B"],mode="class",
+                   slots=[dict(day=0,start="12:00",end="12:50",room="201")])])
+    def write(base,data):
+        with a.store.db:
+            v.study_edit(a.store,"enrollment",term,base,dict(id=term,sheet=data))
+    write(None,sheet)
+    snap=v.capture(a,{},[])
+    rev=snap["versions"]["enrollment/"+term]
+    assert snap["extra"]["enrollment"][term]["sheet"]==sheet
+    with pytest.raises(ValueError):write(None,sheet)
+    with pytest.raises(ValueError):write(rev,{**sheet,"path":"private.pdf"})
+    with pytest.raises(ValueError):write(rev,{**sheet,"courses":[dict(sheet["courses"][0],plans=["Z"])]})
+    assert enrollment.export_records(a.store)[term]["sheet"]==sheet
+    write(rev,{**sheet,"earned":47})
+    assert enrollment.export_records(a.store)[term]["sheet"]["earned"]==47
+
+
+def test_mobile_planner_offline_entries_and_dependencies(devices):
+    from learning_calendar import vesper_cloud as v, planner
+    a,_,_=devices
+    login(a)
+    db=a.store.db
+    today=planner.today_key()
+    book="b"*32
+    med="c"*32
+    quote="a"*32
+    habit="f"*32
+    def sync(kind,key,base,value,consent=True):
+        with db:
+            v.planner_edit(a.store,kind,key,base,value,consent)
+    edits=[
+        dict(kind="quote",id=quote,value=dict(book=book,text="시선",day="2020-02-05",readingDate="2020-02-05",page=14,star=True)),
+        dict(kind="day",id=today,value=dict(meals=[1,0,2],foods=[{"nutrition":{"kcal":200,"servings":0.5}},{},{}],snacks=[dict(menu="간식",at="10:00")],
+           checks=[habit],doses=[dict(medicine=med,slot="09:00",state="taken",at="09:01",name="기록")])),
+        dict(kind="habit",id=habit,value=dict(title="체조",start="2020-01-01",weekdays=list(range(7)))),
+        dict(kind="book",id=book,value=dict(title="초행",total=200,page=21,state="reading",readingDate="2020-02-07",
+                      log={"2020-02-05":3,"2020-02-07":2})),
+        dict(kind="medicine",id=med,value=dict(name="기록",start=today,until=today,times=["09:00"]))]
+    for edit in sorted(edits,key=v.mobile_order):
+        sync(edit["kind"],edit["id"],None,edit["value"])
+    b=planner._get(db,"book",book)
+    assert b["updated"]=="2020-02-07" and sum(b["log"].values())==5
+    assert planner._get(db,"quote",quote)["day"]=="2020-02-05"
+    assert planner._get(db,"day",today)["doses"][0]["medicine"]==med
+    sync("book",book,v.fingerprint(b),dict(b,page=23,log={**b["log"],"2020-02-09":2},readingDate="2020-02-09"))
+    new=planner._get(db,"book",book)
+    assert new["log"]=={"2020-02-05":3,"2020-02-07":2,"2020-02-09":2}
+    for row in [dict(new,readingDate="2999-01-01"),dict(new,readingDate=today,log={today:23})]:
+        with pytest.raises(ValueError):sync("book",book,v.fingerprint(new),row)
+    assert planner._get(db,"book",book)==new
+    day=planner._get(db,"day",today)
+    with pytest.raises(ValueError):sync("day",today,v.fingerprint(day),dict(day,note="비공개"),False)
+    assert planner._get(db,"day",today)==day
+
+
+def test_vesper_focus_context_and_rest(devices):
+    from learning_calendar import vesper_cloud as v,planner
+    a,_,_=devices
+    login(a)
+    day=planner.today_key()
+    ident="m:"+"d"*32
+    data={"seconds":1530,"day":day,"activity":"컴퓨터구조","review":True}
+    ident2="e"*32
+    change=dict(kind="rest",id=ident2,value=dict(id=ident2,day=day,seconds=120))
+    reply=dict(offer=dict(changes={"focus":{ident:{"value":data}}}),edits=[change])
+    for rev in [7,8,8]:
+        assert v.accept(a,reply,rev,UID)==[]
+    current=v.capture(a,{},[])
+    assert current["snapshot"]["records"]["focus"][ident]["value"]==data
+    assert current["extra"]["focus_rest"]==[dict(day=day,seconds=120)]
+    assert len(current["extra"]["focus_activities"])==1
+    assert current["extra"]["focus_activities"][0]["review"]==1
+    assert current["extra"]["focus_activities"][0]["seconds"]==1530
+    assert current["extra"]["focus_activities"][0]["title"]=="컴퓨터구조"
+    with pytest.raises(ValueError):
+        with a.store.db:
+            v.apply_rest(a.store,ident2,dict(change["value"],seconds=480))
+    assert a.store.db.execute("SELECT sum(seconds) FROM focus_rest").fetchone()[0]==120
+    assert a.store.db.execute("SELECT sum(seconds) FROM focus_sessions").fetchone()[0]==1530
+    snapshot=current["snapshot"]["records"]["focus"][ident]
+    removed=dict(offer=dict(changes={"focus":{ident:{"base":snapshot["revision"],"value":None}}}))
+    assert v.accept(a,removed,9,UID)==[]
+    assert not a.store.db.execute("SELECT * FROM focus_activities").fetchall()
+    assert not a.store.db.execute("SELECT * FROM focus_sessions").fetchall()
+
+def test_mobile_study_decks_and_acknowledgement(monkeypatch):
+    from learning_calendar import anki, vesper_cloud as mobile
+    def schedule(*, forecast):
+        assert forecast
+        return dict(totals={"review":4,"new":2,"learning":1,"text":"not exported"},
+                    forecast={"overdue":2,"today":2,"ifSkipped":8,"tomorrow":4},
+                    decks=[dict(id=123,name="Basics::Nouns",new=2,review=4,learning=1,card="no",
+                                forecast={"tomorrow":4,"pending":4,"original":"no"})])
+    monkeypatch.setattr(anki,"read_review",schedule)
+    data=mobile.mobile_decks()
+    assert data["forecast"]["ifSkipped"]==8 and data["review"]==4
+    assert data["decks"]==[dict(id="123",name="Basics::Nouns",new=2,review=4,learning=1,
+                                forecast={"tomorrow":4,"pending":4})]
+    assert "text" not in data
+    def offline(**kw):raise ValueError("absent")
+    monkeypatch.setattr(anki,"read_review",offline)
+    assert mobile.mobile_decks()=={"issue":"offline"}
+    received=mobile.receipt({"offer":{"receipt":"id-2"}},"vesper")
+    assert mobile.receipt({"acknowledged":received},"aurora")=="id-2"
+    assert mobile.receipt({"offer":{"receipt":"p"*65}},"vesper")==""
+    assert mobile.receipt({"offer":{"receipt":"invalid+/"}},"vesper")==""
+
+def test_phone_honors_are_derived_and_clothes_use_per_slot_revisions(devices):
+    from learning_calendar import vesper_cloud as v
+    a,_,_=devices
+    login(a)
+    a.orchard_pack.enable(True)
+    ui={"calix-focus-nameplate":"hearth","calix-focus-frame":"summit"}
+    packet=v.capture(a,ui,[])
+    assert packet["extra"]["workshop"]["ledger"]["level"]==1
+    assert len(packet["extra"]["workshop"]["ledger"]["trials"])==3
+    assert packet["extra"]["workshop"]["styles"]["frame"]=="summit"
+    def select(key,value):
+        return dict(kind="style",id=key,value=dict(id=key,choice=value),base=packet["versions"].get("style/"+key))
+    edits=[select("frame",""),select("title","growth/1"),select("nameplate","tide"),
+           select("developer","grant"),select("title","not valid")]
+    ui["calix-focus-nameplate"]="dewdrop"
+    failures=[]
+    changes=v.stage_styles(a,{"edits":edits},ui,failures)
+    assert failures==["planner/style/"+k for k in ("nameplate","developer","title")]
+    assert changes=={"frame":{"before":"summit","after":""},"title":{"before":"","after":"growth/1"}}
+    assert ui["calix-focus-title"]=="growth/1" and ui["calix-focus-nameplate"]=="dewdrop"
+    assert "calix-focus-developer" not in ui
+    failures.clear()
+    assert len(v.stage_styles(a,{"edits":edits[:2]},ui,failures))==2
+    assert not failures
+
+def test_mobile_appearance_does_not_unlock_pet_preview(devices):
+    from learning_calendar import vesper_cloud as v
+    a,_,_=devices
+    login(a)
+    a.orchard_pack.enable(True)
+    packet=v.capture(a,{},[])
+    assert not packet["extra"]["rewards"]["grape"]
+    base=packet["versions"]["style/pet"]
+    def send(rev,choice):
+        reply=dict(offer=dict(changes={},schoolRevision=1),edits=[dict(kind="style",id="pet",
+                   base=base,value={"id":"pet","choice":choice})])
+        return v.accept(a,reply,rev,UID)
+    assert send(24,"grape")==["planner/style/pet"]
+    assert send(25,"29")==["planner/style/pet"]
+    assert send(26,"0")==[]
+    assert send(26,"0")==[]
+    assert a.store.get_meta("focus_pet_appearance")=="0"
+    assert send(27,"")==["planner/style/pet"]
+    assert a.store.get_meta("focus_pet_appearance")=="0"
+
+def _sample_jpeg(color):
+    from PySide6.QtCore import QBuffer,QIODevice
+    from PySide6.QtGui import QImage
+    raw=QBuffer()
+    raw.open(QIODevice.OpenModeFlag.WriteOnly)
+    img=QImage(280,208,QImage.Format.Format_RGB32)
+    img.fill(color)
+    assert img.save(raw,"JPEG",86)
+    return bytes(raw.data())
+
+
+def test_photo_transfer_offline_and_receipt_retry(devices,monkeypatch):
+    import base64,hashlib
+    from learning_calendar import photo_transit as tr,vesper_cloud as mobile,secure_session,study_photos,planner
+    a,_,_=devices
+    login(a)
+    day="2026-01-02"
+    args=dict(context=planner.context(a.store),confirm=True,mode="receive")
+    assert call(a,"photos",**args)["error"]=="photoPair"
+    path,key=mobile.binding(a,UID)
+    secure_session.save_session(path,key.encode())
+    slot,secret=tr.scope(UID,mobile.wire.workspace_id(a.store),key)
+    packet=tr.pack(slot,secret,day,_sample_jpeg(0xfa6699),side="vesper")
+    files={packet["p_id"]:packet}
+    break_ack=[True]
+    seen=[]
+    def rpc(route,payload,bearer):
+        assert bearer=="test-access" and payload["p_channel"]==slot
+        name=route.split("_")[-1]
+        seen.append(name)
+        if name=="list":
+            return [dict(id=k,sender=item["p_sender"],bytes=len(base64.b64decode(item["p_body"])),expires=1900000000) for k,item in files.items()]
+        file=payload["p_id"]
+        if name=="put":
+            files[file]=payload
+            return True
+        if name=="get":return {"body":files[file]["p_body"]}
+        if name=="ack":
+            if payload["p_digest"]!=hashlib.sha256(base64.b64decode(files[file]["p_body"])).hexdigest():return False
+            if break_ack[0]:
+                break_ack[0]=False
+                raise client.CloudError("network")
+            del files[file]
+            return True
+        pytest.fail("request")
+    monkeypatch.setattr(client,"request",rpc)
+    first=call(a,"photos",**args)
+    assert first.get("error")=="photoPending",first
+    assert seen==["list","get","ack"] and len(files)==1
+    photos=study_photos.manifest(a.store.db)
+    assert len(photos)==1 and photos[0]["day"]==day
+    assert "photos" not in mobile.capture(a,{},[])["extra"]
+    assert not snap.capture(a.store,a)["records"]["photos"]
+    assert tr.history(a.store.db,slot)
+    recovered=call(a,"photos",**args)
+    assert recovered["state"]=="photoSaved" and recovered["photoCount"]==1
+    assert seen[-2:]==["list","ack"] and not files and not tr.history(a.store.db,slot)
+    assert study_photos.manifest(a.store.db)==photos
+    # Lost deletion response followed by the user resending the same photograph.
+    files[packet["p_id"]]=packet
+    break_ack[0]=True
+    assert call(a,"photos",**args).get("error")=="photoPending"
+    again=tr.pack(slot,secret,day,_sample_jpeg(0xfa6699),side="vesper")
+    assert again["p_id"]==packet["p_id"] and again["p_body"]!=packet["p_body"]
+    files[packet["p_id"]]=again
+    assert call(a,"photos",**args)["photoCount"]==1 and not files
+    assert seen[-4:]==["list","ack","get","ack"] and not tr.history(a.store.db,slot)
+    assert study_photos.manifest(a.store.db)==photos
+    assert call(a,"photos",confirm=True,mode="send",context=args["context"],day=day,id=photos[0]["id"])["state"]=="photoSent"
+    assert len(files)==1
+    outbound=next(iter(files.values()))
+    assert outbound["p_sender"]=="aurora"
+    assert not any(k in json.dumps(outbound) for k in ("2026-01-02",UID,photos[0]["id"],key))
+    assert call(a,"photos",**args)["photoCount"]==0 and len(files)==1
+    current=snap.capture(a.store,a)
+    validated=snap.validated(current,a.store,a)
+    assert len(validated["study_photos"])==1
+    assert validated["study_photos"][0]["id"]==photos[0]["id"]
+
+
+def test_transit_rejects_wrong_workspace_corruption_and_overflow(devices):
+    import base64
+    from learning_calendar import photo_transit as tr,study_photos
+    a,_,_=devices
+    key=client.new_key()
+    channel,secret=tr.scope(UID,"a"*32,key)
+    other,other_key=tr.scope(UID,"b"*32,key)
+    assert other!=channel and other_key!=secret
+    for i in range(5):
+        day="2026-01-03"
+        media=_sample_jpeg([0x13991a,0xff1231,0x2217fc,0x015678,0xefa451][i])
+        p=tr.pack(channel,secret,day,media,side="vesper")
+        body={"body":p["p_body"]}
+        data=base64.b64decode(body["body"])
+        row=dict(sender="vesper",id=p["p_id"],bytes=len(data))
+        with pytest.raises(client.CloudError):tr.unpack(other,other_key,row,body)
+        with pytest.raises(client.CloudError):tr.unpack(channel,secret,row,{"body":base64.b64encode(data[:-1]+bytes([data[-1]^1]))})
+        opened=tr.unpack(channel,secret,row,body)
+        if i<4:
+            assert tr.receive(a.store,channel,row,opened)==opened[2]
+        else:
+            with pytest.raises(client.CloudError,match="photoLimit"):
+                tr.receive(a.store,channel,row,opened)
+            assert row["id"] not in tr.history(a.store.db,channel)
+    assert len(study_photos.manifest(a.store.db))==4
+    with pytest.raises(client.CloudError):
+        tr.receive(a.store,channel,{"id":"1"*32},(day,b"broken","5"*64))
+    assert len(study_photos.manifest(a.store.db))==4
+
+def test_transit_local_backup_keeps_private_photo_out_of_cloud(devices,tmp_path):
+    from learning_calendar import photo_transit as tr,study_photos
+    import hashlib
+    a,b,_=devices
+    day="2026-01-02"
+    blob=_sample_jpeg(0xee7799)
+    marker=hashlib.sha256(blob).hexdigest()
+    tr.receive(a.store,"a"*32,dict(id="b"*32),(day,blob,marker))
+    archive=tmp_path/"album.calix"
+    local_backup.write_backup(archive,a.store,a.folder)
+    local=local_backup.read_backup(archive)
+    assert local["local_photo_markers"]==tr.local_markers(a.store.db,study_photos.manifest(a.store.db))
+    with pytest.raises(ValueError):
+        tr.validate_markers(local["study_photos"],{"a"*32:"x"})
+    local_backup.restore_backup(local,b.store,b.folder)
+    assert study_photos.manifest(a.store.db)==study_photos.manifest(b.store.db)
+    assert not snap.capture(b.store,b)["records"]["photos"]
+    assert not tr.history(b.store.db,"a"*32)
+
+
+def test_photo_batch_rejects_changed_album_and_resumes_each_file(devices,monkeypatch):
+    from learning_calendar import photo_transit as tr,vesper_cloud as mobile,secure_session,study_photos,planner
+    a,_,_=devices
+    login(a)
+    day="2026-01-04"
+    path,key=mobile.binding(a,UID)
+    secure_session.save_session(path,key.encode())
+    rows=[]
+    for color in [0x992288,0x118855,0x3355bb,0xb76221]:
+        sample=tr._image(_sample_jpeg(color))
+        rows.append(dict(image=study_photos._url(tr._encode(sample,False)),thumb=study_photos._url(tr._encode(sample,True))))
+    args=dict(context=planner.context(a.store),confirm=True,mode="send",day=day)
+    study_photos.dispatch(a.store,"album.add",dict(context=args["context"],day=day,expected=[],photos=rows))
+    ids=[r["id"] for r in study_photos.manifest(a.store.db)]
+    remote={}
+    interrupt=[True]
+    def put(route,parcel,token):
+        assert route.endswith("_photo_put") and token=="test-access"
+        if len(remote)==1 and interrupt[0]:
+            interrupt[0]=False
+            raise client.CloudError("network")
+        if parcel["p_id"] in remote:raise client.CloudError("stale")
+        remote[parcel["p_id"]]=parcel["p_body"]
+        return True
+    monkeypatch.setattr(client,"request",put)
+    for bad in [[],[ids[1],ids[1]],[ids[0],"0"*32],ids+[ids[2]],[None],ids[0]]:
+        assert call(a,"photos",ids=bad,**args).get("error")=="stale"
+        assert not remote
+    first=call(a,"photos",ids=ids,**args)
+    assert first["state"]=="photoPartial" and first["photoWaiting"]==3 and first["photoCount"]==1
+    second=call(a,"photos",ids=ids,**args)
+    assert second["state"]=="photoSent" and second["photoCount"]==4
+    assert len(remote)==4
+    assert [r["id"] for r in study_photos.manifest(a.store.db)]==ids
+    assert not snap.capture(a.store,a)["records"]["photos"]
+
+
+def test_photo_conversion_does_not_hold_engine_or_cross_profiles(devices, monkeypatch):
+    import base64, threading
+    from learning_calendar import photo_transit as tr, vesper_cloud as mobile, secure_session, study_photos, planner
+
+    a, _, _ = devices
+    login(a)
+    path, key = mobile.binding(a, UID)
+    secure_session.save_session(path, key.encode())
+    channel, secret = tr.scope(UID, mobile.wire.workspace_id(a.store), key)
+    packet = tr.pack(channel, secret, "2026-01-02", _sample_jpeg(0x42ebbc), side="vesper")
+    current = planner.context(a.store)
+    calls = []
+    def request(route, payload, bearer):
+        name = route.split("_")[-1]
+        calls.append(name)
+        if name == "list":
+            return [dict(id=packet["p_id"], sender="vesper", bytes=len(base64.b64decode(packet["p_body"])))]
+        if name == "get":
+            return {"body": packet["p_body"]}
+        raise AssertionError("A stale job must not acknowledge a photo")
+
+    started, resume = threading.Event(), threading.Event()
+    original = tr.prepare
+    worker = []
+    def delayed(*args):
+        worker.append(threading.get_ident())
+        started.set()
+        if not resume.wait(4):
+            raise TimeoutError()
+        return original(*args)
+
+    monkeypatch.setattr(client, "request", request)
+    monkeypatch.setattr(tr, "prepare", delayed)
+    answer = a.dispatch("cloud.photos", dict(mode="receive", confirm=True, context=current))
+    try:
+        assert answer["state"] == "busy"
+        for _ in range(120):
+            if started.wait(.01):
+                break
+            a.dispatch("cloud.poll", {})
+        assert started.is_set() and worker[0] != threading.get_ident()
+        assert a.dispatch("cloud.poll", {})["state"] == "busy"
+        assert not study_photos.manifest(a.store.db)
+        monkeypatch.setattr(planner, "context", lambda _: "other-profile")
+    finally:
+        resume.set()
+    assert call(a, "poll").get("error") == "stale"
+    assert calls == ["list", "get"]
+    assert not study_photos.manifest(a.store.db) and not tr.history(a.store.db, channel)

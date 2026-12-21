@@ -3,6 +3,7 @@
 import json
 import secrets
 import threading
+from learning_calendar import vesper_cloud as mobile, photo_transit as transit
 import time
 from datetime import datetime
 
@@ -19,6 +20,8 @@ class Cloud:
         self.pending = self.job = self.latest = None
         self.key = ""
         self.recovery = ""
+        self.mobile = None
+        self.photos = None
         self.automatic = False
         self.ui = {}
         self.stage = None
@@ -60,7 +63,35 @@ class Cloud:
                     if updated["uid"] != account["uid"]:
                         raise CloudError("account")
                     result["session"] = account = updated
-                if action == "check":
+                if action == "photo":
+                    task, payload, *decode = args
+                    result["task"] = task
+                    parcel = transit.request(task, payload, account["access"])
+                    if task == "get" and parcel is not None:
+                        # Decode and resize on the worker. A corrupt photo must not block later deliveries.
+                        try:
+                            parcel = transit.prepare(*decode, parcel)
+                        except ValueError as error:
+                            parcel = CloudError(str(error) if isinstance(error, CloudError) else "photoData")
+                    result["parcel"] = parcel
+                elif action == "mobileRead":
+                    result["deleted"]=[]
+                    for parcel in args[1]:
+                        try:
+                            if not transit.request("ack",parcel,account["access"]):continue
+                        except CloudError:break
+                        result["deleted"].append(parcel)
+                    if args and args[0] is True:
+                        result["anki"] = mobile.mobile_decks()
+                    result["mail"] = client.request("/rest/v1/rpc/calix_mobile_read", {}, account["access"])
+                elif action == "mobileWrite":
+                    revision, body = args
+                    written = client.request("/rest/v1/rpc/calix_mobile_write",
+                        {"p_expected":revision,"p_side":"aurora","p_body":body}, account["access"])
+                    if type(written) is not int or written != revision + 1:
+                        raise CloudError("stale")
+                    result["revision"] = written
+                elif action == "check":
                     result["head"] = client.head(account["access"])
                 elif action == "upload":
                     result["head"] = client.append(account["access"], *args)
@@ -87,6 +118,15 @@ class Cloud:
             self.account = result["session"]
             self.save()
         if result.get("error"):
+            delivery,self.photos=self.photos,None
+            if (action=="photo" and result.get("task")=="put" and delivery and delivery.get("sent")
+                    and result["error"]!="expired" and delivery["uid"]==self.account.get("uid")
+                    and delivery["context"]==transit.planner.context(api.store)):
+                return self.status("photoPartial",error=result["error"],photoCount=delivery["sent"],
+                                   photoWaiting=delivery["total"]-delivery["sent"])
+            if action=="photo" and result.get("task")=="ack" and result["error"] in ("network","rate"):
+                result["error"]="photoPending"
+            self.mobile = None
             if action == "upload":
                 pending, self.pending = self.pending, None
                 # Only a remote compare-and-swap race is safe to retry
@@ -108,6 +148,42 @@ class Cloud:
             raise CloudError(result["error"])
         if action in ("signup", "login"):
             return self.status("ready" if self.account else "verify")
+        if action=="photo":return self.photo_finish(api,result["task"],result["parcel"])
+        if action in ("mobileRead", "mobileWrite"):
+            self.guard(api)
+            context, self.mobile = self.mobile, None
+            if not context or context["uid"] != self.account["uid"]:
+                raise CloudError("stale")
+            uid, key = context["uid"], context["key"]
+            if action == "mobileWrite":
+                return self.status("mobileSaved", revision=result["revision"], mobileKey=key,
+                    mobileStyle=context.get("closet",{}), mobileQR=mobile.qr(key), mobileConflicts=context["conflicts"], mobileBytes=context["bytes"])
+            for parcel in result.get("deleted",[]):
+                transit.forget(api.store,parcel["p_channel"],parcel["p_id"],parcel["p_digest"])
+            packet = result["mail"]
+            revision = packet["revision"]
+            if type(revision) is not int or revision < 0:
+                raise CloudError("invalid")
+            incoming = None
+            if revision:
+                incoming = mobile.unseal(packet, key, uid)
+                if incoming["workspace"] != mobile.wire.workspace_id(api.store):
+                    raise CloudError("account")
+            secure_session.save_session(context["path"], key.encode())
+            if secure_session.load_session(context["path"]) != key.encode():
+                raise CloudError("local")
+            conflicts = incoming["snapshot"]["conflicts"] if revision and packet["side"]=="aurora" else []
+            if revision and packet["side"] == "vesper":
+                conflicts = mobile.accept(api, incoming, revision, uid, positions=context.get("positions",False))
+                context["closet"]=mobile.stage_styles(api,incoming,context["display"],conflicts)
+            outgoing = mobile.capture(api,context["display"],conflicts,positions=context.get("positions",False))
+            outgoing["acknowledged"] = mobile.receipt(incoming,packet.get("side"))
+            if "anki" in result:
+                outgoing["extra"]["ankiReview"] = result["anki"]
+            body = mobile.seal(outgoing,key,uid,"aurora",revision+1)
+            context.update(conflicts=len(conflicts),bytes=len(body))
+            self.mobile = context
+            return self.launch("mobileWrite",revision,body)
         self.latest = result["head"]
         if action == "upload":
             pending, self.pending = self.pending, None
@@ -148,6 +224,94 @@ class Cloud:
                 savedAt=self.latest.get("savedAt"),
             )
         return self.preview(api)
+
+    def photo_begin(self,api,p):
+        """A photo never enters the normal Vesper or desktop backup packet."""
+        self.guard(api)
+        if p.get("context")!=transit.planner.context(api.store):raise CloudError("stale")
+        uid=self.account["uid"]
+        path,key=mobile.binding(api,uid)
+        if not path.exists() or secure_session.load_session(path)!=key.encode():raise CloudError("photoPair")
+        channel,secret=transit.scope(uid,mobile.wire.workspace_id(api.store),key)
+        self.pending=self.latest=None
+        self.photos=dict(uid=uid,channel=channel,secret=secret,context=p["context"],queue=[],received=0,refused=0)
+        if p.get("mode")=="send":
+            ids=p.get("ids",[p.get("id")])
+            if (not isinstance(ids,list) or not 1<=len(ids)<=transit.album.PER_DAY or
+                    not all(isinstance(x,str) and len(x)==32 for x in ids) or len(set(ids))!=len(ids)):
+                self.photos=None
+                raise CloudError("stale")
+            day=transit.planner._day(p.get("day"))
+            present={r[0] for r in api.store.db.execute("SELECT id FROM study_photos WHERE day=?",(day,))}
+            if not set(ids)<=present:
+                self.photos=None
+                raise CloudError("stale")
+            self.photos.update(day=day,queue=ids.copy(),sent=0,total=len(ids))
+            return self._next_photo(api,self.photos)
+        if p.get("mode")!="receive":raise CloudError("invalid")
+        return self.launch("photo","list",{"p_channel":channel})
+
+    def _next_photo(self,api,c):
+        # Validate the current day and read only one attachment at a time.
+        self.photos=None
+        self.guard(api)
+        package=transit.outbound(api.store,c["channel"],c["secret"],c["day"],c["queue"].pop(0))
+        self.photos=c
+        return self.launch("photo","put",package)
+
+    def photo_finish(self,api,task,value):
+        c,self.photos=self.photos,None
+        if (not c or c["uid"]!=self.account.get("uid") or
+                c["context"]!=transit.planner.context(api.store)):raise CloudError("stale")
+        if task=="put":
+            c["sent"]+=1
+            if not c["queue"]:return self.status("photoSent",photoCount=c["sent"])
+            try:return self._next_photo(api,c)
+            except CloudError as error:
+                return self.status("photoPartial",photoCount=c["sent"],
+                                   photoWaiting=c["total"]-c["sent"],error=str(error))
+        channel=c["channel"]
+        def call(name,args):
+            self.photos=c
+            decode = (channel, c["secret"], c["current"].copy()) if name == "get" else ()
+            return self.launch("photo", name, dict(p_channel=channel,**args), *decode)
+        if task=="ack" and value is False:
+            self.guard(api)
+            item=c["current"]
+            if c.get("refetch")==item["id"]:raise CloudError("photoPending")
+            c["refetch"]=item["id"]
+            return call("get",dict(p_id=item["id"],p_sender=transit.PEER))
+        if task=="ack":
+            transit.forget(api.store,channel,c["current"]["id"],c.pop("digest"))
+            c["received"]+=1
+        self.guard(api)
+        if task=="list":
+            c["queue"]=transit.pending(value)
+            # Retry committed deliveries first, even if the last HTTP response was lost.
+            sent=transit.history(api.store.db,channel)
+            listed={row["id"] for row in c["queue"]}
+            for ident,digest in sent.items():
+                if ident not in listed:transit.forget(api.store,channel,ident,digest)
+            c["queue"].sort(key=lambda row:row["id"] not in sent)
+        elif task=="get" and value is not None:
+            item=c["current"]
+            try:
+                if isinstance(value, CloudError):
+                    raise value
+                digest = transit.receive(api.store, channel, item, value)
+                c["digest"]=digest
+                return call("ack",dict(p_id=item["id"],p_sender=transit.PEER,p_digest=digest))
+            except (ValueError,CloudError) as failed:
+                c["refused"]+=1
+                c["why"]=str(failed) if isinstance(failed,CloudError) else "photoData"
+        if c["queue"]:
+            item=c["current"]=c["queue"].pop(0)
+            seen=transit.history(api.store.db,channel).get(item["id"])
+            if seen:
+                c["digest"]=seen
+                return call("ack",dict(p_id=item["id"],p_sender=transit.PEER,p_digest=seen))
+            return call("get",dict(p_id=item["id"],p_sender=transit.PEER))
+        return self.status("photoSaved",photoCount=c["received"],photoWaiting=c["refused"],error=c.get("why",""))
 
     def guard(self, api):
         if api.security.material and self.verified_until < time.monotonic():
@@ -290,6 +454,8 @@ class Cloud:
         upload = pending["mode"] in ("upload", "merge")
         if upload:
             target = pending["remote"] if pending["mode"] == "merge" else local
+            if target.get("records",{}).get("photos"):
+                target["records"]["photos"]=transit.select_album(target["records"]["photos"],transit.local_ids(api.store.db))
             blob = client.encrypt(target, key, uid, rev + 1)
         else:
             value = snap.validated(pending["remote"], api.store, api)
@@ -353,6 +519,7 @@ class Cloud:
         )
 
     def clear_preview(self):
+        self.mobile = None
         self.verified_until = 0
         self.stage = None
         self.clips = {}
@@ -465,6 +632,25 @@ class Cloud:
                 self.account, self.key = {}, ""
                 self.latest = self.pending = None
                 return self.status("busy")
+            if action in ("mobile","photos"):
+                if p.get("confirm") is not True:
+                    raise CloudError("consent")
+                if p.get("password"):
+                    try:
+                        api.dispatch("security.verify", {"password":p["password"]})
+                    except ValueError:
+                        raise CloudError("protected") from None
+                    self.verified_until = time.monotonic() + 300
+                self.guard(api)
+                self.latest = self.pending = None
+                uid = self.account["uid"]
+                if action=="photos":return self.photo_begin(api,p)
+                path,key = mobile.binding(api,uid,p.get("mobileKey","").strip())
+                self.mobile = dict(uid=uid,path=path,key=key,positions=p.get("positions") is True,display=snap.cloud_portable.browser(p.get("display",{})))
+                channel,_=transit.scope(uid,mobile.wire.workspace_id(api.store),key)
+                retry=[dict(p_channel=channel,p_id=i,p_sender=transit.PEER,p_digest=d)
+                       for i,d in transit.history(api.store.db,channel).items()]
+                return self.launch("mobileRead",p.get("decks") is True,retry)
             if action == "verify":
                 try:
                     api.dispatch("security.verify", {"password": p.get("password")})

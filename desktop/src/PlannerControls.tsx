@@ -26,7 +26,7 @@ export function PlanError({ actions, inline = false }: { actions: PlanActions; i
           title={t("새로고침")}
           aria-label={t("새로고침")}
           disabled={actions.busy}
-          onClick={() => actions.read()}
+          onClick={actions.retry}
         >
           <RefreshCw size={15} />
         </button>

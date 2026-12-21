@@ -648,9 +648,7 @@ class EngineAPI:
             if method == "focus.home.background":
                 return assistant_home.orchard_background(self.store, level, growth, change="item" in p,
                                                          item=p.get("item"), catalog=p.get("catalog") is True)
-            study_days = self.store.db.execute("""
-                SELECT COUNT(*) FROM (SELECT day FROM focus_sessions GROUP BY day HAVING SUM(seconds) >= 600)
-            """).fetchone()[0]
+            study_days = sum(row["seconds"] >= 600 for row in self.focus.focus_days())
             result = assistant_home.visit(self.store, assistant, level, study_days,
                                           p.get("action") if method == "focus.home.interact" else "read", p.get("item"),
                                           growth=growth, departure_assistant=departure_assistant,
@@ -674,7 +672,7 @@ class EngineAPI:
         if method == "focus.assistant":
             from learning_calendar.focus_assistant import load_assistant
 
-            return load_assistant(self.folder)
+            return load_assistant(self.folder, _include_arrival=p.get("includeArrival") is not False)
         if method == "focus.assistant.art":
             from learning_calendar.focus_assistant import read_assistant_art
 

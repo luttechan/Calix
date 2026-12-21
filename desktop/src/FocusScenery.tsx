@@ -1,3 +1,4 @@
+import { usePerformanceMode } from "./performanceMode";
 import { paintPixelTile } from "./PixelScene";
 import { useEffect, useRef, type CSSProperties } from "react";
 import launchCampus from "./assets/orchard-launch-campus.png";
@@ -92,7 +93,9 @@ export function landscapeSource(scene: "orchard" | "city" | "commute" | "river" 
 
 function SceneAmbience({ scene }: { scene?: FocusScene }) {
   const motion = scene ? sceneMotion[scene] : "wind";
-  const count = motion === "rain" ? 32 : 12;
+  const mode = usePerformanceMode();
+  if (mode === "low") return null;
+  const count = (motion === "rain" ? 32 : 12) / (mode === "balanced" ? 2 : 1);
   return <span className="focus-scene-ambience" data-motion={motion} aria-hidden="true">
     {Array.from({length: count}, (_, index) => <i key={index} style={{
       "--scene-x": `${motion === "ripples" ? 29 + (index * 17) % 59 : (index * 67 + 3) % 101}%`,

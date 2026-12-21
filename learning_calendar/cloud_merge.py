@@ -247,14 +247,91 @@ def _schedule(a, b, old):
     return result
 
 
+def _food(a, b, old):
+    food = _fields(a, b, old)
+    # Deleting one nutrient and editing another on a second device are independent.
+    values = _fields(a.get("nutrition", {}), b.get("nutrition", {}), (old or {}).get("nutrition"))
+    if values:
+        food["nutrition"] = values
+    else:
+        food.pop("nutrition", None)
+    return food
+
+
+def _snack_index(rows, old):
+    """Pair legacy rows only when their identity is unambiguous on both sides."""
+    keys = {i: ("id", row["id"]) for i, row in enumerate(rows) if "id" in row}
+    remaining = {key: row for key, row in old.items() if key not in keys.values()}
+    # Match unchanged occurrences first, even when a menu was recorded twice.
+    for i, row in enumerate(rows):
+        if i in keys:
+            continue
+        exact = next((key for key, prior in remaining.items() if row == prior), None)
+        if exact is not None:
+            keys[i] = exact
+            del remaining[exact]
+
+    # Each old device may have changed a different field, or stripped the ID.
+    # A new ID is never inferred to be a previous entry, even with identical food.
+    def pair_unique(matches):
+        possible = {
+            i: [key for key, prior in remaining.items() if matches(row, prior)]
+            for i, row in enumerate(rows) if i not in keys
+        }
+        uses = Counter(key for choices in possible.values() for key in choices)
+        for i, choices in possible.items():
+            if len(choices) == 1 and uses[choices[0]] == 1:
+                keys[i] = choices[0]
+                del remaining[choices[0]]
+
+    # Resolve unchanged dishes and matching menu/time pairs before considering
+    # single-field edits. Otherwise several coffees can match every coffee.
+    if remaining and len(keys) < len(rows):
+        pair_unique(lambda row, prior: row == {k: v for k, v in prior.items() if k != "id"})
+        pair_unique(lambda row, prior: row["menu"] == prior["menu"] and row["at"] == prior["at"])
+        pair_unique(lambda row, prior: any(row[f] and row[f] == prior[f] for f in ("menu", "at")))
+
+    indexed, seen = {}, Counter()
+    for i, row in enumerate(rows):
+        if i in keys:
+            key = keys[i]
+            if key[0] == "id" and "id" not in row:
+                row = dict(row, id=key[1])
+        else:
+            sig = fingerprint(row)
+            seen[sig] += 1
+            key = ("row", sig, seen[sig])
+        if key in indexed:
+            raise CloudError("conflict")
+        indexed[key] = row
+    return indexed
+
+
+def _snacks(pc, server, before):
+    old = {("id", row["id"]) if "id" in row else ("legacy", i): row for i, row in enumerate(before)}
+    left, right = _snack_index(pc, old), _snack_index(server, old)
+    pc, server = list(left.values()), list(right.values())
+    if pc == server or pc == before or server == before:
+        return _pick(pc, server, before)
+
+    result = []
+    for key in _keys(left, right):
+        previous = old.get(key, ABSENT)
+        row = _pick(left.get(key, ABSENT), right.get(key, ABSENT), previous,
+                    tie=lambda x, y: _food(x, y, old.get(key)))
+        if row is not ABSENT:
+            result.append(row)
+    return result
+
+
 def _day(a, b, old):
     from .planner import _daily
 
     # An empty water count or mood on a newly paired PC isn't an edit.
     base = old or _daily({})
     out = _fields(a, b, base)
-    for k in ("snacks", "readings"):
-        out[k] = _independent(a[k], b[k], base.get(k))
+    out["readings"] = _independent(a["readings"], b["readings"], base.get("readings"))
+    out["snacks"] = _snacks(a["snacks"], b["snacks"], base.get("snacks", []))
     out["checks"] = _union(a["checks"], b["checks"], base.get("checks"))
     out["doses"] = _rows(
         [r for r in a["doses"] if r["medicine"]],
@@ -275,12 +352,7 @@ def _day(a, b, old):
 
         state, food = _pick(meal(a), meal(b), meal(base))
         if a["meals"][i] == b["meals"][i] == 1:
-            prev = base["foods"][i]
-            food = _fields(a["foods"][i], b["foods"][i], prev, overrides={
-                "nutrition": lambda x, y: _fields(x, y, prev.get("nutrition")),
-            })
-            if not food.get("nutrition"):
-                food.pop("nutrition", None)
+            food = _food(a["foods"][i], b["foods"][i], base["foods"][i])
         out["meals"].append(state)
         out["foods"].append(food)
     return out

@@ -45,3 +45,22 @@ dialog.modal.cloud-privacy[open] { display:flex; flex-direction:column; overflow
 .cloud-sizes div {display:grid;align-content:space-between;gap:5px;color:var(--muted);font-size:12px;}
 .cloud-sizes strong {font-size:17px;color:var(--ink);font-variant-numeric:tabular-nums;}
 .cloud-sizes div:last-child strong {color:var(--accent);}
+
+.cloud-album { gap:16px; }
+.cloud-album-head, .cloud-album-row { display:flex; align-items:center; flex-wrap:wrap; gap:14px 20px; min-width:0; }
+.cloud-album-head > div:first-child { flex:1 1 280px; display:grid; gap:6px; }
+.cloud-album-head strong { display:flex; align-items:center; gap:8px; font-size:16px; }
+.cloud-album-head strong svg { color:var(--accent); }
+.cloud-album-head p { margin:0; font-size:13px; color:var(--muted); line-height:1.55; text-wrap:pretty; }
+.cloud-album-row { border-top:1px solid var(--ui-border); padding-top:14px; }
+.cloud-album-row > label { flex:0 1 174px; min-width:0; margin:0; }
+.cloud-album-photos { flex:1 1 180px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-height:74px; }
+.cloud-album-photos > button { position:relative; border:2px solid transparent; background:none; border-radius:14px; padding:3px; width:74px; height:74px; }
+.cloud-album-photos > button[aria-pressed="true"] { border-color:var(--accent); }
+.cloud-album-photos > button:hover { background:color-mix(in srgb,var(--accent) 15%,transparent); }
+.cloud-album-photos img { width:64px;height:64px;display:block;border-radius:9px;object-fit:cover; }
+.cloud-album-photos svg { position:absolute; top:7px; right:7px; padding:2px; width:19px; height:19px; background:var(--accent); color:var(--surface); border-radius:50%; }
+.cloud-album-photos > small { color:var(--muted); }
+.cloud-album .cloud-actions { margin-left:0; justify-content:flex-start; }
+.cloud-album-row > .primary { flex:0 1 auto; min-height:42px; gap:8px; }
+.cloud-album .delivery-count { display:inline-grid; place-items:center; width:22px; height:22px; border-radius:50%; background:color-mix(in srgb,currentColor 12%,transparent); font-size:12px; font-weight:700; font-variant-numeric:tabular-nums; }

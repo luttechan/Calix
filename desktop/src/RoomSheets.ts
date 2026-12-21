@@ -1,4 +1,6 @@
 import { useLayoutEffect, useState } from "react";
+import { onPerformanceChange, performanceMode } from "./performanceMode";
+import { decodeSheetImage } from "./artworkBudget";
 import { buildingParts, type Plan } from "./roomBlueprint";
 import furnishings from "./assets/orchard-build-furnishings.png";
 import niches from "./assets/orchard-build-niches.png";
@@ -166,33 +168,63 @@ atlas([...desks, ...smallItems], furnishings, [
 export const cottageSprite = (id: string) => smallItems.includes(id);
 export const deskSheet = furnishings;
 
-const pictures = new Map<string, HTMLImageElement>();
+type Sheet = Awaited<ReturnType<typeof decodeSheetImage>>;
+const pictures = new Map<string, Sheet>();
 const pending = new Map<string, Promise<void>>();
+const visible = new Map<string, number>();
 
-export function decodeSheet(url: string) {
+function trimSheets() {
+  const mode = performanceMode();
+  const retain = mode === "standard" ? Infinity : mode === "balanced" ? 2 : 0;
+  const idle = [...pictures.keys()].filter(url => !visible.has(url));
+  for (const url of idle.slice(0, Math.max(0, idle.length - retain))) {
+    const entry = pictures.get(url);
+    if (entry && "close" in entry.image) entry.image.close();
+    pictures.delete(url);
+  }
+}
+onPerformanceChange(() => {
+  // The quality preset changes in Settings, with no room mounted. Do not
+  // reuse smaller sheets when returning to the original resolution.
+  for (const [url, { image }] of pictures) {
+    if (!visible.has(url)) {
+      if ("close" in image) image.close();
+      pictures.delete(url);
+    }
+  }
+});
+
+function decodeSheet(url: string) {
   if (pictures.has(url)) return Promise.resolve();
-  const request = pending.get(url);
+  const mode = performanceMode();
+  const key = mode + ":" + url;
+  const request = pending.get(key);
   if (request) return request;
-  const img = new Image();
-  img.decoding = "async";
-  img.src = url;
-  const ready = img
-    .decode()
-    .then(() => {
-      pictures.set(url, img);
-    })
-    .finally(() => {
-      pending.delete(url);
-    });
-  pending.set(url, ready);
+  const ready = decodeSheetImage(async () => {
+    const img = new Image();
+    img.decoding = "async";
+    img.src = url;
+    await img.decode();
+    return img;
+  }).then(sheet => {
+    if (mode !== performanceMode()) {
+      if ("close" in sheet.image) sheet.image.close();
+      return;
+    }
+    pictures.set(url, sheet);
+    trimSheets();
+  }).finally(() => { pending.delete(key); });
+  pending.set(key, ready);
   return ready;
 }
-export function picture(url: string) {
-  return pictures.get(url);
-}
+
 export function sprite(id: string) {
   const part = parts.get(id);
-  return part && { ...part, image: picture(part.url) };
+  if (!part) return undefined;
+  const sheet = pictures.get(part.url);
+  const [x, y, w, h] = part.rect;
+  const sample: Box = sheet ? [x * sheet.scaleX, y * sheet.scaleY, w * sheet.scaleX, h * sheet.scaleY] : part.rect;
+  return { ...part, sample, image: sheet?.image };
 }
 export function sheetsFor(plan?: Plan | null) {
   if (!plan) return [];
@@ -213,6 +245,7 @@ export function sheetsFor(plan?: Plan | null) {
   return [...new Set(ids.flatMap((id) => (id && parts.has(id) ? [parts.get(id)!.url] : [])))];
 }
 export function preloadRoom() {
+  if (performanceMode() !== "standard") return;
   void Promise.allSettled(
     [niches, windows, curtains, screens, lights, posts, eaves, furnishings, panelSheet, platformSheet].map(
       decodeSheet,
@@ -225,16 +258,30 @@ export function preloadRoom() {
 export function useSheets(urls: string[]) {
   const key = urls.join("\n");
   const [settled, setSettled] = useState<string>();
-  const available = urls.every((url) => pictures.has(url));
+  const available = urls.every(url => pictures.has(url));
   useLayoutEffect(() => {
-    if (available || !key) return;
+    if (!key) { setSettled(undefined); return; }
+    const sources = key.split("\n");
+    for (const url of sources) visible.set(url, (visible.get(url) ?? 0) + 1);
     let active = true;
-    void Promise.allSettled(key.split("\n").map(decodeSheet)).then(() => {
-      if (active) setSettled(key);
-    });
+    if (sources.every(url => pictures.has(url))) {
+      if (!available) setSettled(key);
+    } else {
+      setSettled(undefined);
+      void Promise.allSettled(sources.map(decodeSheet)).then(() => {
+        if (active) setSettled(key);
+      });
+    }
     return () => {
       active = false;
+      for (const url of sources) {
+        const count = visible.get(url) ?? 0;
+        if (count > 1) visible.set(url, count - 1);
+        else visible.delete(url);
+      }
+      // A sheet may move from the editor to the scene within the same commit.
+      queueMicrotask(trimSheets);
     };
-  }, [key, available]);
+  }, [key]);
   return available || key === settled;
 }

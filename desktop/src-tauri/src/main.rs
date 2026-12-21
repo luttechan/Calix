@@ -19,7 +19,7 @@ pub struct DeveloperState(pub std::sync::atomic::AtomicBool);
 // Serve only two bundled exam cues and 31 CSAT announcements to the main WebView.
 // The player creates a Blob to keep download managers out of the playback path.
 #[tauri::command]
-fn practice_broadcast(app: tauri::AppHandle, webview: tauri::Webview, path: String, clip: u8)
+async fn practice_broadcast(app: tauri::AppHandle, webview: tauri::Webview, path: String, clip: u8)
     -> Result<tauri::ipc::Response, String>
 {
     let missing = || "Exam audio asset is unavailable".to_owned();
@@ -52,7 +52,7 @@ fn practice_broadcast(app: tauri::AppHandle, webview: tauri::Webview, path: Stri
 }
 
 #[tauri::command]
-fn focus_sound_asset(app: tauri::AppHandle, webview: tauri::Webview, path: String) -> Result<tauri::ipc::Response, String> {
+async fn focus_sound_asset(app: tauri::AppHandle, webview: tauri::Webview, path: String) -> Result<tauri::ipc::Response, String> {
     let missing = || "Focus audio asset is unavailable".to_string();
     auth::trusted(&webview, &["main"])?;
     let tracks = ["alpha", "beta", "gamma", "delta", "theta", "rain", "fireplace",
@@ -379,7 +379,25 @@ fn main() {
     if check.is_some() { context.config_mut().app.windows.clear(); }
     let check_mode = check.is_some();
     let builder = tauri::Builder::default()
-        .register_uri_scheme_protocol("orchard", |_, request| orchard::asset(request))
+        .on_page_load(move |view, page| {
+            if check_mode || view.label() == "campus-worker" {
+                let loaded = matches!(page.event(), tauri::webview::PageLoadEvent::Finished)
+                    && page.url().scheme() != "about";
+                view.state::<campus::CampusState>().set_loaded(view.label(), loaded);
+            }
+        })
+        .register_asynchronous_uri_scheme_protocol("orchard", |_, request, responder| {
+            // Disk reads must not block window input. Bound concurrent file buffers
+            // when a gallery requests many location or inventory thumbnails at once.
+            static READS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(3);
+            tauri::async_runtime::spawn(async move {
+                let _permit = READS.acquire().await.expect("permanent asset semaphore");
+                let response = tauri::async_runtime::spawn_blocking(move || orchard::asset(request))
+                    .await.unwrap_or_else(|_| tauri::http::Response::builder()
+                        .status(500).body(Vec::new()).unwrap());
+                responder.respond(response);
+            });
+        })
         .manage(campus::CampusState::default())
         .manage(DeveloperState::default())
         .manage(reminder::ReminderState::default())
@@ -387,7 +405,7 @@ fn main() {
         .manage(auth::AuthGate(std::sync::Mutex::new(())))
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![scholar::read_scholar, scholar::save_scholar, scholar::export_scholar, privacy_lock, practice_broadcast, focus_sound_asset, external_media::external_media_session, focus_widget::focus_widget_update, focus_widget::focus_widget_ready, focus_widget::focus_widget_payload, focus_widget::focus_widget_action, reminder::reminder_show, reminder::reminder_payload, reminder::reminder_ready, reminder::reminder_close, reminder::reminder_snooze_today, reminder::reminder_open_event, developer_console, developer_console_publish, developer_console_action, developer_disable, developer_devtools, developer_export, study_image::save_study_image, study_image::save_references, campus::campus_identity, campus::campus_collect, campus::campus_cancel, campus::campus_debug, quit_app, restart_app, app_ready, auth::auth_open, auth::auth_mount, auth::auth_complete, auth::auth_status, auth::auth_reload, auth::auth_logout, auth::backup_file, auth::research_folder])
+        .invoke_handler(tauri::generate_handler![campus::resource_policy, scholar::read_scholar, scholar::save_scholar, scholar::export_scholar, privacy_lock, practice_broadcast, focus_sound_asset, external_media::external_media_session, focus_widget::focus_widget_update, focus_widget::focus_widget_ready, focus_widget::focus_widget_payload, focus_widget::focus_widget_action, reminder::reminder_show, reminder::reminder_payload, reminder::reminder_ready, reminder::reminder_close, reminder::reminder_snooze_today, reminder::reminder_open_event, developer_console, developer_console_publish, developer_console_action, developer_disable, developer_devtools, developer_export, study_image::save_study_image, study_image::save_references, campus::campus_identity, campus::campus_collect, campus::campus_cancel, campus::campus_debug, quit_app, restart_app, app_ready, auth::auth_open, auth::auth_mount, auth::auth_complete, auth::auth_status, auth::auth_reload, auth::auth_logout, auth::backup_file, auth::research_folder])
         .setup(move |app| {
             if let Some(path) = check.clone() {
                 #[cfg(windows)]
@@ -469,7 +487,17 @@ fn main() {
         show(app);
         let _ = app.emit_to("main", "app:launch", ());
     })) };
-    builder.run(context).expect("Calix failed to start");
+    if check_mode {
+        // The diagnostic closes its last WebView before writing the report.
+        // Only its explicit exit, after sync_all, may stop the event loop.
+        builder.build(context).expect("Calix failed to start").run(|_, event| {
+            if let tauri::RunEvent::ExitRequested { code: None, api, .. } = event {
+                api.prevent_exit();
+            }
+        });
+    } else {
+        builder.run(context).expect("Calix failed to start");
+    }
 }
 
 #[cfg(test)]

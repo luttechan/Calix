@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS focus_semesters (
   session_id TEXT PRIMARY KEY, semester TEXT NOT NULL, course_id INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS focus_sessions (id TEXT PRIMARY KEY, day TEXT NOT NULL, seconds INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS focus_sessions_day_seconds ON focus_sessions(day, seconds);
 CREATE TABLE IF NOT EXISTS focus_activities (id TEXT PRIMARY KEY, title TEXT NOT NULL, review INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS focus_rest (day TEXT PRIMARY KEY, seconds INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS focus_feeding (day TEXT PRIMARY KEY, free_used INTEGER NOT NULL, paid INTEGER NOT NULL);
@@ -81,6 +82,8 @@ class Store:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(str(self.path), timeout=15)
         self.db.row_factory = sqlite3.Row
+        self._focus_revision = None
+        self._focus_results = {}
         try:
             # executescript normally commits every table separately. A single
             # transaction also rolls migrations back if any later step fails.
@@ -153,7 +156,23 @@ class Store:
             )
         checklist_store.seed_defaults(self.db)
 
+    def focus_summary(self, query: str) -> tuple:
+        """Reuse only the fixed, date-independent study aggregates for this open store."""
+        db = self.db
+        if db.in_transaction:
+            # A rollback does not rewind total_changes. Never keep uncommitted reads.
+            return tuple(db.execute(query))
+        # total_changes covers this connection, data_version covers other writers.
+        revision = db.total_changes, db.execute("PRAGMA data_version").fetchone()[0]
+        if revision != self._focus_revision:
+            self._focus_results.clear()
+            self._focus_revision = revision
+        if query not in self._focus_results:
+            self._focus_results[query] = tuple(db.execute(query))
+        return self._focus_results[query]
+
     def close(self):
+        self._focus_results.clear()
         self.db.close()
 
     def courses(self) -> list[Course]:

@@ -1,5 +1,5 @@
 """Bonus rolls share the existing workshop transaction, without changing normal loot."""
-from secrets import randbelow
+from .vesper_lottery import randbelow
 
 from . import room_build
 

@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { useState, useRef, useEffect, useMemo, type ReactNode } from "react";
+import { memo, useCallback, useState, useRef, useEffect, useMemo, type ReactNode } from "react";
 import {
   Bookmark,
   BookOpenCheck,
@@ -39,6 +39,9 @@ import { Timetable, labelFor } from "./PracticeEditor";
 import { ExamTimer, ExamBackdrop } from "./PracticeTimer";
 import { usePracticeTimer, errorText } from "./usePracticeTimer";
 import "./practice.css";
+
+// The timer ticks while the catalogue is open. Keep its rows stable between ticks.
+const ExamLibrary = memo(Browse);
 
 type Sheet = "sound" | "background" | "saved" | "save" | "start" | "attempt" | "finish" | "reset";
 type Current = { paper: Paper; plan?: Plan; preset?: Published };
@@ -174,6 +177,34 @@ export default function Practice({
     const id = window.setTimeout(() => tell(""), 4000);
     return () => window.clearTimeout(id);
   }, [feedback]);
+  const clear = useCallback(() => {
+    edit(undefined);
+    show(undefined);
+  }, []);
+  const load = useCallback((value: Current) => {
+    setCurrent(value);
+    setRound("");
+    pick(0);
+    only(false);
+    clear();
+    ask(undefined);
+    records(false);
+    touch(false);
+    tell("");
+  }, [clear]);
+  const switchPaper = useCallback((next: Current) => {
+    if (edited) {
+      ask(next);
+      show("reset");
+    } else load(next);
+  }, [edited, load]);
+  const choose = useCallback((item: Published) => switchPaper(standard(item)), [switchPaper]);
+  const custom = useCallback(() => {
+    const paper = customPaper();
+    paper.fields[0].name = paper.stages[0].name = t("{0}교시", [1]);
+    switchPaper({ paper });
+  }, [switchPaper]);
+  const myPlans = useCallback(() => show("saved"), []);
   if (!visible)
     return finished ? (
       createPortal(
@@ -203,33 +234,6 @@ export default function Practice({
   const source = byCode.get(paper.code);
   const selected = paperSlice(paper, from, one);
   const clock = schedule(selected);
-  const clear = () => {
-    edit(undefined);
-    show(undefined);
-  };
-  const load = (value: Current) => {
-    setCurrent(value);
-    setRound("");
-    pick(0);
-    only(false);
-    clear();
-    ask(undefined);
-    records(false);
-    touch(false);
-    tell("");
-  };
-  const switchPaper = (next: Current) => {
-    if (edited) {
-      ask(next);
-      show("reset");
-    } else load(next);
-  };
-  const choose = (item: Published) => switchPaper(standard(item));
-  const custom = () => {
-    const paper = customPaper();
-    paper.fields[0].name = paper.stages[0].name = t("{0}교시", [1]);
-    switchPaper({ paper });
-  };
   const patch = (changes: Partial<Paper>) => {
     touch(true);
     tell("");
@@ -321,7 +325,7 @@ export default function Practice({
           />
         ) : (
           <div className="exam-workspace">
-            <Browse selected={paper} choose={choose} custom={custom} myPlans={() => show("saved")} />
+            <ExamLibrary selected={paper} choose={choose} custom={custom} myPlans={myPlans} />
             <section className="exam-detail glass">
               <div className="exam-overview">
                 <div className="exam-main-info">

@@ -26,7 +26,8 @@ import { PagePicker } from "./PagePicker";
 import { NumberField } from "./NumberField";
 import { AnkiReview } from "./AnkiReview";
 import { AnvStatus } from "./AnvStatus";
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { deferredPage } from "./deferredPage";
+import { Suspense, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { Apple, Coins, Backpack, BookOpen, CalendarDays, Check, ClipboardList, ChevronLeft, ChevronRight, Coffee, Droplet, Footprints, Frame, Hand, Heart, Layers, Map as MapIcon, Maximize2, Minus, Moon, Orbit, Pin, Pause, Play, Plus, Square, Search, Settings, SkipForward, Star, Target, Timer, Trophy, X } from "lucide-react";
 import { rpc, subscribe } from "./bridge";
 import { Modal, useCalix } from "./App";
@@ -35,11 +36,12 @@ import { OmniumAchievement } from "./RouteReunion";
 import postBangVoid from "./assets/orchard-route-nothingness.webp";
 import postBangStars from "./assets/orchard-route-creation-stars.webp";
 import postBangGarden from "./assets/orchard-route-creation-garden.webp";
-import { AssistantHome, fruitGear, orchardHomeTitle, type OrchardEquipment } from "./AssistantHome";
+import type { OrchardEquipment } from "./AssistantHome";
 import { OrchardMemories } from "./MemoryDrawer";
 import { AssistantBond, useAssistantBond, type AssistantId } from "./AssistantBond";
-import { OrchardAssistant, assistantArtwork, cloneAssistant, peekCloneFrames, preloadClone, preloadPack, type AssistantFrames, type AssistantSkin, type CareAction, type CareReaction } from "./OrchardAssistant";
-import { PixelFruit, StudyPixelSprite } from "./PixelFruit";
+import { performanceMode, usePerformanceMode } from "./performanceMode";
+import { OrchardAssistant, assistantArtwork, cloneAssistant, peekCloneFrames, preloadClone, releaseClone, preloadPack, type AssistantFrames, type AssistantSkin, type CareAction, type CareReaction } from "./OrchardAssistant";
+import { PixelFruit, StudyPixelSprite, type FruitGear } from "./PixelFruit";
 import { OathBackdrop } from "./OathBackdrop";
 import { ChaliceLandscape } from "./ChaliceLandscape";
 import "./focus-sprite.css";
@@ -424,11 +426,16 @@ export function OrchardShortcut({ onOpen }: { onOpen: () => void }) {
   useLanguage();
   const reward = useRewards();
   useEffect(() => {
-    void readMenu<Achievements>("focus.achievements").catch(() => {});
-    void readMenu<AssistantSkin | null>("focus.assistant").catch(() => {});
     let live = true;
-    void refreshRewards(() => live).catch(() => {});
-    return () => { live = false; };
+    // Queue the shortcut after the visible page has submitted its reads.
+    const ticket = setTimeout(() => {
+      void refreshRewards(() => live).catch(() => {});
+      if (performanceMode() === "standard") {
+        void readMenu<Achievements>("focus.achievements").catch(() => {});
+        void readMenu<AssistantSkin | null>("focus.assistant", { includeArrival: false }).catch(() => {});
+      }
+    }, 0);
+    return () => { live = false; clearTimeout(ticket); };
   }, []);
   const pet = equippedPet(reward);
   const name = t(pet.name);
@@ -491,6 +498,9 @@ function FrameCorners() {
   return <span className="growth-frame-corners" aria-hidden="true"><i /><i /><i /><i /></span>;
 }
 
+const AssistantHome = deferredPage(() => import("./AssistantHome").then(module => module.AssistantHome));
+export const prepareAssistantHome = AssistantHome.prepare;
+
 function OrchardLoading() {
   return <div className="orchard-loading">
     <div className="orchard-loading-scene" role="status">
@@ -501,10 +511,10 @@ function OrchardLoading() {
 }
 
 function useInstalledAssistant() {
-  const [assistant, setAssistant] = useState<AssistantSkin | null | undefined>(() => peekMenuRead("focus.assistant"));
+  const [assistant, setAssistant] = useState<AssistantSkin | null | undefined>(() => peekMenuRead("focus.assistant", { includeArrival: false }));
   useEffect(() => {
     let active = true;
-    void readMenu<AssistantSkin | null>("focus.assistant")
+    void readMenu<AssistantSkin | null>("focus.assistant", { includeArrival: false })
       .then(result => {
         if (active) setAssistant(previous => JSON.stringify(previous) === JSON.stringify(result) ? previous : result);
       })
@@ -514,22 +524,34 @@ function useInstalledAssistant() {
   return assistant;
 }
 
-function useOrchardCast(assistant: AssistantSkin | null) {
+function useOrchardCast(assistant: AssistantSkin | null | undefined) {
+  const mode = usePerformanceMode();
   const [customArtwork, setCustomArtwork] = useState<{ skin: AssistantSkin; frames: AssistantFrames | null }>();
   const [cloneFrames, setCloneFrames] = useState<AssistantFrames | null | undefined>(peekCloneFrames);
   const [selectedAssistant, setSelectedAssistant] = useState(() => {
     try { return localStorage.getItem("calix-orchard-assistant") === "clone" ? "clone" : "custom"; }
     catch { return "custom"; }
   });
+  const customFrames = customArtwork && customArtwork.skin === assistant ? customArtwork.frames : undefined;
+  const chosenAssistant = selectedAssistant === "custom" && assistant && customFrames !== null ? assistant : cloneAssistant;
+  const needsClone = chosenAssistant === cloneAssistant && (assistant !== undefined || selectedAssistant === "clone");
   useEffect(() => {
+    if (!needsClone) {
+      if (mode !== "standard") setCloneFrames(undefined);
+      return;
+    }
     let active = true;
-    void preloadClone().then(frames => { if (active) setCloneFrames(frames); })
-      .catch(() => { if (active) setCloneFrames(null); });
-    return () => { active = false; };
-  }, []);
+    setCloneFrames(peekCloneFrames());
+    const show = (frames: AssistantFrames) => { if (active) setCloneFrames(frames); };
+    void preloadClone(show).then(show).catch(() => { if (active) setCloneFrames(null); });
+    return () => { active = false; releaseClone(); };
+  }, [needsClone, mode]);
   useEffect(() => {
     const atlas = assistant?.atlasBytes;
-    if (!atlas || !assistant) return;
+    if (!atlas || !assistant || selectedAssistant !== "custom") {
+      setCustomArtwork(undefined);
+      return;
+    }
     let active = true;
     const complete = (frames: AssistantFrames | null) => {
       if (!active) return;
@@ -540,15 +562,15 @@ function useOrchardCast(assistant: AssistantSkin | null) {
     const timeout = setTimeout(() => complete(null), 12_000);
     void (async () => {
       const blob = await assistantArtwork(atlas, "orchard", () => active);
-      if (active) complete(blob ? await preloadPack(blob) : null);
+      if (active) complete(blob ? await preloadPack(blob, frames => {
+        if (active) setCustomArtwork({ skin: assistant, frames });
+      }) : null);
     })().catch(() => complete(null));
     return () => {
       active = false;
       clearTimeout(timeout);
     };
-  }, [assistant]);
-  const customFrames = customArtwork?.skin === assistant ? customArtwork.frames : undefined;
-  const chosenAssistant = selectedAssistant === "custom" && assistant && customFrames !== null ? assistant : cloneAssistant;
+  }, [assistant, selectedAssistant, mode]);
   const assistantLoading = chosenAssistant === cloneAssistant
     ? cloneFrames === undefined
     : Boolean(assistant?.atlasBytes) && customFrames === undefined;
@@ -639,10 +661,14 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
   }, [tier]);
   const stretching = useRef(false);
   const [expanded, setExpanded] = useState(false);
-  const [equipment, setEquipment] = useState<OrchardEquipment>();
+  const [gear, setGear] = useState<FruitGear>();
   useEffect(() => {
     let current = true;
-    void rpc<OrchardEquipment>("focus.home.equipment").then(value => { if (current) setEquipment(value); }).catch(() => {});
+    void rpc<OrchardEquipment>("focus.home.equipment").then(async ({ fruit }) => {
+      if (!current || !(fruit?.weapon || fruit?.trinket)) return;
+      const { fruitGear } = await import("./AssistantHome");
+      if (current) setGear(fruitGear(fruit));
+    }).catch(() => {});
     return () => { current = false; };
   }, []);
   const [inventory, setInventory] = useState(false);
@@ -706,7 +732,7 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
     <div className="focus-pixel-idle">
       <PixelFruit {...pet} name={t(pet.name)} fire={reward?.fire ?? false}
         perched reaction={contact?.revision} onStretch={reward?.earnedTier === 0 && pet.tier === 0 && !pet.grape && !reward.grape ? stretchCheek : undefined}
-        gear={fruitGear(equipment?.fruit)} />
+        gear={gear} />
     </div>
     {effect && <span key={effect.revision} className="focus-caretaking-effect" data-care={effect.action} aria-hidden="true" />}
     {effect?.action === "pet" && <Heart key={"heart-" + effect.revision} className="focus-pet-heart" size={26} fill="currentColor" aria-hidden="true" />}
@@ -1671,7 +1697,7 @@ export function OrchardHomePage({ initialView, onOpenOrchard }: { initialView: "
   const reward = useRewards();
   const {plate} = useRegalia();
   const assistant = useInstalledAssistant();
-  const { assistantId, assistantLoading, cloneFrames, customFrames } = useOrchardCast(assistant ?? null);
+  const { assistantId, assistantLoading, cloneFrames, customFrames } = useOrchardCast(assistant);
 
   useEffect(() => {
     let active = true;
@@ -1681,14 +1707,15 @@ export function OrchardHomePage({ initialView, onOpenOrchard }: { initialView: "
 
   const pet = equippedPet(reward);
   const studyMinute = focus?.phase === "focus" ? Math.floor(focus.elapsed / 60) : -1;
+  const loading = <div className="home-page-loading"><OrchardLoading /></div>;
   return <section className="learning-page orchard-home-page" {...styleFor(plate)} data-omnium={omniumRealm(reward) || undefined}>
-    <RealmHeading title={realmLabel(orchardHomeTitle)} reward={reward} help />
-    {assistant === undefined || assistantLoading ? <div className="home-page-loading"><OrchardLoading /></div>
-      : <AssistantHome room={assistantId} initialView={initialView} onOpenOrchard={onOpenOrchard} loading={<OrchardLoading />}
+    <RealmHeading title={realmLabel("소꿉집")} reward={reward} help />
+    {assistant === undefined || assistantLoading ? loading
+      : <Suspense fallback={loading}><AssistantHome room={assistantId} initialView={initialView} onOpenOrchard={onOpenOrchard} loading={<OrchardLoading />}
         studyMinute={studyMinute} atlasBytes={assistant?.atlasBytes}
         renderAssistant={room => <OrchardAssistant skin={room === "gana" && assistant ? assistant : cloneAssistant}
           artwork={(room === "gana" ? customFrames : cloneFrames) ?? undefined} />}
-        fruit={(gear, crying) => <PixelFruit {...pet} name={t(pet.name)} fire={false} perched gear={gear} crying={crying} />} />}
+        fruit={(gear, crying) => <PixelFruit {...pet} name={t(pet.name)} fire={false} perched gear={gear} crying={crying} />} /></Suspense>}
   </section>;
 }
 

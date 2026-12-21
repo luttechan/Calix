@@ -84,7 +84,8 @@ def read_assistant_art(folder: Path, offset, asset="orchard"):
         name, field = ARRIVAL_NAME, "arrivalBytes"
     else:
         raise ValueError("Unknown assistant artwork.")
-    pack = load_assistant(folder, _include_data=asset == "arrival")
+    # Reading one atlas chunk must not decode the separate arrival scene.
+    pack = load_assistant(folder, _include_data=asset == "arrival", _include_arrival=asset == "arrival")
     if not pack or offset >= pack.get(field, 0):
         return None
     if "_frames" in pack:

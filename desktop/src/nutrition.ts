@@ -12,8 +12,13 @@ export function nutritionDraft(values?: Nutrition): NutritionDraft {
   return Object.fromEntries(Object.entries(values ?? {}).map(([key, n]) => [key, String(n)]));
 }
 
-export function decimalAmount(raw: string): number | null {
-  const text = raw.trim().replace(",", ".");
+export function decimalAmount(raw: string, grouped = false): number | null {
+  const trimmed = raw.trim();
+  // Labelled amounts are also pasted back from localized totals such as 1,200 mg.
+  // Fractions of a serving and body weight keep their decimal-comma syntax.
+  const text = grouped && /^[1-9]\d{0,2}(?:,\d{3})+(?:\.\d{0,3})?$/.test(trimmed)
+    ? trimmed.replaceAll(",", "")
+    : trimmed.replace(",", ".");
   return /^(?:\d+\.?\d{0,3}|\.\d{1,3})$/.test(text) && Number.isFinite(Number(text)) ? Number(text) : null;
 }
 
@@ -23,7 +28,7 @@ export function parseNutrition(draft: NutritionDraft) {
   for (const key of [...nutrients, "servings"] as const) {
     const raw = draft[key]?.trim();
     if (!raw) continue;
-    const n = decimalAmount(raw);
+    const n = decimalAmount(raw, key !== "servings");
     if (n === null || n > limits[key] || (key === "servings" && n === 0)) invalid.add(key);
     else values[key] = n;
   }

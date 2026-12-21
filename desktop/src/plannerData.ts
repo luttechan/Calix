@@ -39,7 +39,7 @@ export type Habit = {
   color: Color;
   archived: boolean;
 };
-export type Food = { menu: string; at: string; nutrition?: Nutrition };
+export type Food = { id?: string; menu: string; at: string; nutrition?: Nutrition };
 export const skies = {
   sun: "맑음",
   partly: "구름 조금",
@@ -182,6 +182,7 @@ export type PlannerEntities = {
 export type Kind = keyof PlannerEntities;
 export type PlanActions = {
   read: (day?: string) => void;
+  retry: () => void;
   save: <K extends Kind>(kind: K, item: Partial<PlannerEntities[K]>) => Promise<Planner | null>;
   wake: (origin: string, wake: string) => Promise<Planner | null>;
   schedule: (items: Partial<Block>[]) => Promise<Planner | null>;

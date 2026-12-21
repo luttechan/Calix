@@ -4,7 +4,7 @@ from collections import Counter
 from datetime import datetime
 from json import dumps, loads
 from random import SystemRandom
-from secrets import randbelow
+from .vesper_lottery import randbelow, tickets
 
 from .assistant_bond import ASSISTANTS, _valid_day, read_bonds, RANKS
 from .models import KST
@@ -414,7 +414,7 @@ def _route_pictures(record):
     return unlocked
 
 
-def orchard_background(store, level, growth, *, change=False, item=None, catalog=False):
+def orchard_background(store, level, growth, *, change=False, item=None, catalog=False, receipt=None):
     def available(key, pictures):
         if not isinstance(key, str):
             return None
@@ -433,6 +433,8 @@ def orchard_background(store, level, growth, *, change=False, item=None, catalog
             if record["space_background"] != item:
                 record["space_background"] = item
                 _save_home(store, record, read_home_names(store, strict=True))
+            if receipt:
+                receipt({})
     else:
         record = read_home(store)
         pictures = _route_pictures(record)
@@ -748,7 +750,7 @@ def _unseal(count, owned, groups, stats, region, destination, patterns=None):
 
 
 def visit(store, assistant, level, study_days, action="read", item_id=None, *, growth=0,
-          departure_assistant=None, earned_progress=None):
+          departure_assistant=None, earned_progress=None, receipt=None, reserved=None):
     star_level, star_growth = earned_progress or (level, growth)
     departure_assistant = assistant if departure_assistant is None else departure_assistant
     if assistant not in ASSISTANTS or action not in ("read", "star_site", "star_up", *OPEN_ACTIONS, "equip", "clear", "wallpaper", "region", "space",
@@ -845,6 +847,9 @@ def visit(store, assistant, level, study_days, action="read", item_id=None, *, g
             home_fusion.save(store, patterns, owned)
             changed = True
         groups = _drop_groups(set(owned), stats, region, drop_destination)
+        if reserved is not None and (action != "open_all" or receipt is None or item_id is not None
+                                     or type(reserved) is not int or not 1 <= reserved <= min(10000, record["boxes"])):
+            raise ValueError("상자 수가 변경됐습니다. 수량을 다시 확인하세요.")
         if action in OPEN_ACTIONS and item_id is not None:
             if (not isinstance(item_id, dict)
                     or type(item_id.get("revision")) is not int or item_id["revision"] != patterns["revision"]
@@ -853,7 +858,7 @@ def visit(store, assistant, level, study_days, action="read", item_id=None, *, g
         if action == "open_ten" and record["boxes"] < 10:
             raise ValueError("달빛 상자가 10개 필요합니다.")
         if action in OPEN_ACTIONS and record["boxes"]:
-            opened_count = {"open": 1, "open_ten": 10, "open_all": record["boxes"]}[action]
+            opened_count = {"open": 1, "open_ten": 10, "open_all": reserved or record["boxes"]}[action]
             record["boxes"] -= opened_count
             items, points_earned, groups = _unseal(opened_count, owned, groups, stats, region, drop_destination, patterns)
             finishes = home_interiors.draw(interiors, opened_count)
@@ -865,7 +870,7 @@ def visit(store, assistant, level, study_days, action="read", item_id=None, *, g
             ticket_space = 2**31 - 1 - names["tickets"]
             if ticket_space > 0:
                 tickets_earned = (int(randbelow(100) < RENAME_TICKET_CHANCE) if opened_count == 1
-                                  else CHEST_RANDOM.binomialvariate(opened_count, RENAME_TICKET_CHANCE / 100))
+                                  else tickets(CHEST_RANDOM, opened_count, RENAME_TICKET_CHANCE))
                 tickets_earned = min(ticket_space, tickets_earned)
                 names["tickets"] += tickets_earned
             changed = True
@@ -949,7 +954,7 @@ def visit(store, assistant, level, study_days, action="read", item_id=None, *, g
         # The first mutation may have created this assistant's room.
         room = record["rooms"].get(assistant, {})
 
-        return {
+        result = {
             "interior": home_interiors.view(interiors, assistant, finishes, components) if interiors is not None else None,
             "fusion": home_fusion.view(patterns, owned, fusion) if patterns is not None else None,
             "memories": memories, "equipment": equipment(record), "catalog": [BY_ID[key] for key in reversed(owned)],
@@ -978,3 +983,6 @@ def visit(store, assistant, level, study_days, action="read", item_id=None, *, g
                       "worldEndAvailable": route is not None, "finalRoute": route,
                       "worldEndCompleted": record["world_end"]},
         }
+        if receipt:
+            receipt(result)
+        return result

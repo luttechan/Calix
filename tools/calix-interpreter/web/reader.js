@@ -88,6 +88,7 @@ async function quit() {
   let exit = false;
   try {
     if (view) {
+      if (ctx?.confirmPageExit && !(await ctx.confirmPageExit())) return;
       await ctx?.flushOCR?.();
       await save();
       if (view.shelf.failed || view.shelf.dirty) {

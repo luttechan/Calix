@@ -178,7 +178,7 @@ export class Ink {
     if (!part?.image) return;
     const a = this.snap(x),
       b = this.snap(y);
-    this.ctx.drawImage(part.image, ...part.rect, a, b, this.snap(x + w) - a, this.snap(y + h) - b);
+    this.ctx.drawImage(part.image, ...part.sample, a, b, this.snap(x + w) - a, this.snap(y + h) - b);
   }
   star(x: number, y: number, size: number, light = this.c.gold) {
     this.fill(

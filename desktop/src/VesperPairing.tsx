@@ -47,7 +47,7 @@ export function VesperPairing() {
 
   useEffect(() => {
     let active = true;
-    void rpc<string[]>("vesper.transfer.addresses").then(list => { if (active) setInterfaces(list); }).catch(() => {});
+    void rpc<string[]>("vesper.transfer.addresses").then(list => { if (active && Array.isArray(list)) setInterfaces([...new Set(list.filter(ip => typeof ip==="string" && ip.length>0 && ip.length<=64))]); }).catch(() => {});
     return () => {
       active = false;
       request.current++;
@@ -74,7 +74,7 @@ export function VesperPairing() {
       if (polling || secondsLeft(code) === 0) return;
       polling = true;
       void rpc<Status>("vesper.transfer.status").then(next => {
-        if (open) setStatus(previous => previous.phase === "complete" ? previous : next);
+        if (open && next && ["closed","waiting","approval","complete"].includes(next.phase)) setStatus(previous => previous.phase === "complete" ? previous : next);
       }).catch(() => {}).finally(() => { polling = false; });
     };
     const timer = window.setInterval(poll, 1000);
@@ -125,6 +125,7 @@ export function VesperPairing() {
     setFailed(null);
     try {
       const next = await mutate("vesper.transfer.approve", { reader: Boolean(status.reader && (status.readerOnly || reader)) }) as Status;
+      if (!next || next.phase!=="complete") throw Error("Pairing incomplete");
       setCode(null);
       setStatus(next);
     } catch {

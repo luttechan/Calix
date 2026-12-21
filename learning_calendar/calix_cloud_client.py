@@ -97,7 +97,7 @@ def request(path, payload, bearer=None):
             buf = bytearray()
             for part in response.iter_content(65536):
                 buf.extend(part)
-                if len(buf) > 3_000_000:
+                if len(buf) > (24_000_000 if path in ('/rest/v1/rpc/calix_mobile_read','/rest/v1/rpc/calix_photo_get') else 3_000_000):
                     raise CloudError("size")
             if code == 429:
                 raise CloudError("rate")

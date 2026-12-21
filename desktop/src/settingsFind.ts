@@ -39,6 +39,7 @@ const entries: SettingJump[] = [
   { category: "profile", label: "홈 문구", target: "[data-setting=greeting]", keywords: "인사말" },
   { category: "appearance", label: "홈 시계", target: "[data-setting=clock]", keywords: "날짜 닉시관 공항 플립 시계 테마 아날로그 clock nixie flip" },
   { category: "appearance", label: "테마 선택", target: "[data-setting=theme]", keywords: "다크모드 라이트모드 색상 dark light" },
+  { category: "appearance", label: "성능 모드", target: "[data-setting=performance]", keywords: "저사양 저전력 균형 기본 메모리 3.5GB 램 성능 속도 로딩 RAM low memory balanced performance 省メモリ 低内存 低記憶體" },
   { category: "appearance", label: "글래스", target: "[data-setting=glass]", keywords: "반투명 블러" },
   { category: "appearance", label: "모션 줄이기", target: "[data-setting=motion]", keywords: "애니메이션 움직임" },
   { category: "appearance", label: "글꼴", target: "[data-setting=font]", keywords: "폰트 font" },

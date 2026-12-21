@@ -1,6 +1,6 @@
 import { FinishPicker, FinishLoot, RoomFinish, finishNames, sameFinish, type Interior } from "./Interiors";
 import { RoomEditor, RenovateButton } from "./RoomEditor";
-import { cottageSprite, decodeSheet, deskSheet, sheetsFor } from "./RoomSheets";
+import { cottageSprite, deskSheet, sheetsFor, useSheets } from "./RoomSheets";
 import { ComponentArt, CottageSprite } from "./RoomConstruction";
 import { samePlan, partName, type Remodel } from "./roomBlueprint";
 import { useRealmLabel } from "./OmniumRealm";
@@ -108,7 +108,6 @@ type Home = {
     rooms: Record<AssistantId, { percent: number; slots: number; furniture: number; complete: number; matching: number; variety: number; starBonus?: number; bySlot?: Partial<Record<HomeItem["slot"], number>> }>;
   };
 };
-export const orchardHomeTitle = "소꿉집";
 const panels = [
   { id: "studio", icon: Armchair, name: "방 꾸미기" },
   { id: "book", icon: BookOpen, name: "소꿉 도감" },
@@ -554,17 +553,24 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
   const windowArt = data && (!building || building.window)
     ? (data.space.current ? spacePictureUrl(data.space.current) : landscapeSource(data.region))
     : undefined;
-  const sceneKey = data ? [room,building?"":baseRoomArt,windowArt,deskSheet,...sheetsFor(building)].join("|") : "";
+  const placed = data?.equipment.rooms[room];
+  const needsFurniture = placed?.desk || decorSlots.some(slot => {
+    const item = placed?.[slot];
+    return item && cottageSprite(item.id);
+  });
+  const inRoom = view === "room" && !!data;
+  const sheetsReady = useSheets(inRoom ? [...sheetsFor(building), ...(needsFurniture ? [deskSheet] : [])] : []);
+  const sceneKey = inRoom ? [room, building ? "" : baseRoomArt, windowArt].join("|") : "";
   useEffect(() => {
     if(!sceneKey)return;
     let active = true;
-    const [,base,view,...parts]=sceneKey.split("|");
+    const [,base,view]=sceneKey.split("|");
     const pictures=[base,view].filter(Boolean).map(source=>{
       const image=new Image();
       image.src=source;
       return image.decode();
     });
-    void Promise.allSettled([...pictures,...parts.map(decodeSheet)])
+    void Promise.allSettled(pictures)
       .then(()=>{if(active)setDecodedRoom(sceneKey);});
     return () => { active = false; };
   }, [sceneKey]);
@@ -886,7 +892,7 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
   {remodel===undefined&&errorPanel}
   <div className="home-grid" data-panel={panel}>
     <div className="home-gallery">
-      {data && decodedRoom === sceneKey ? <HomeScene room={room} data={roomData} actor={actor} fruit={fruit} editing={editing} pending={pending}
+      {data && sheetsReady && decodedRoom === sceneKey ? <HomeScene room={room} data={roomData} actor={actor} fruit={fruit} editing={editing} pending={pending}
         preview={preview} onShelf={()=>switchPanel("drawer")} atlasBytes={atlasBytes}
         onPlace={async(slot, offset) => {await act("layout", { slot, offset });}} />
         : <div className="home-scene home-scene-loading" aria-busy="true">{loading}</div>}

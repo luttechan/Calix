@@ -18,7 +18,8 @@ function BasalCalculator({ close }: { close: () => void }) {
   const [band, choose] = useState<AdultBand | "">("");
   const [weight, set] = useState("");
   const result = basalRate(sex, band, weight);
-  const invalid = weight !== "" && (!(decimalAmount(weight) ?? 0) || Number(weight.replace(",", ".")) > 1000);
+  const kg = decimalAmount(weight);
+  const invalid = weight !== "" && (kg === null || kg <= 0 || kg > 1000);
   return <Modal title={t("기초대사량 계산기")} className="plan-modal bmr-dialog" onClose={close}>
     <div className="plan-form">
       <fieldset><legend>{t("성별")}</legend>
@@ -35,7 +36,7 @@ function BasalCalculator({ close }: { close: () => void }) {
       </fieldset>
       <label>{t("체중")}
         <span className="diet-value">
-          <input type="text" aria-label={t("체중")} inputMode="decimal" autoComplete="off" maxLength={8}
+          <input type="text" aria-label={t("체중")} inputMode="decimal" autoComplete="off" maxLength={24}
             aria-invalid={invalid || undefined} value={weight} placeholder="—" onChange={e => set(e.target.value)} />
           <small>kg</small>
         </span>
