@@ -16,11 +16,14 @@
 
 | 패키지 | 1.10.3 정식판 | 별빛 과수원 |
 | :--- | :--- | :--- |
-| **Full Pack** | [216.67 MiB 다운로드](https://github.com/luttechan/Calix/releases/download/v1.10.3/Calix-1.10.3-Setup-x64.exe) | 포함 |
-| **Light Pack** | [149.13 MiB 다운로드](https://github.com/luttechan/Calix/releases/download/v1.10.3/Calix-1.10.3-Lite-Setup-x64.exe) | 설정에서 별도 설치 |
+| **Full Pack** | [216.69 MiB 다운로드](https://github.com/luttechan/Calix/releases/download/v1.10.3/Calix-1.10.3-Setup-x64.exe) | 포함 |
+| **Light Pack** | [149.17 MiB 다운로드](https://github.com/luttechan/Calix/releases/download/v1.10.3/Calix-1.10.3-Lite-Setup-x64.exe) | 설정에서 별도 설치 |
 
 ## 1.10.3
 
+**계정 인증 수정판**　기존 1.10.3 사용자는 위 설치기를 다시 실행하세요.
+
+- 앱 잠금 암호 입력 전 오류 표시 수정, [이메일 인증 및 재전송](https://github.com/luttechan/Calix/blob/v1.10.3/docs/CALIX_CLOUD.md) 추가
 - [iPhone용 Calix Vesper 0.5.9](https://github.com/luttechan/CalixiOS/releases/tag/v0.5.9)와 학습 기록 동기화
 - 설정의 **성능 모드**에서 기본, 균형, 저사양 선택
 - PDF 페이지 편집과 저장 확인, 학교 동기화, 식단 기록 개선

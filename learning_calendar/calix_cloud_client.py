@@ -5,6 +5,7 @@ import json
 import re
 import secrets
 import time
+from urllib.parse import parse_qs, urlencode, urlsplit
 import uuid
 import zlib
 
@@ -13,6 +14,8 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 PROJECT = "https://suoshfcspxexucqmgctj.supabase.co"
+CONFIRMATION_URL = "https://luttechan.github.io/calix/account/"
+_REDIRECT = "?" + urlencode({"redirect_to": CONFIRMATION_URL})
 PUBLIC_KEY = "sb_publishable_KONrGHFZR-gxwvT3FXqr2Q_hjZlgYge"
 MAX_BLOB = 48 * 1024 * 1024
 MAX_RAW = 64 * 1024 * 1024
@@ -107,16 +110,25 @@ def request(path, payload, bearer=None):
                 raise CloudError("stale")
             if code == 413:
                 raise CloudError("quota")
+            if code >= 500 and (b"Error sending confirmation email" in buf or b"email_send_failed" in buf):
+                raise CloudError("mail")
             if code >= 500 or 300 <= code < 400:
                 raise CloudError("network")
             if code >= 400:
+                route = path.partition("?")[0]
                 if b"email_not_confirmed" in buf:
                     raise CloudError("confirm")
                 if b"email_address_not_authorized" in buf:
                     raise CloudError("mail")
+                if b"over_email_send_rate_limit" in buf or b"over_request_rate_limit" in buf:
+                    raise CloudError("rate")
+                if route == "/auth/v1/verify":
+                    raise CloudError("mailCode")
+                if route == "/auth/v1/resend":
+                    raise CloudError("mail")
                 if "refresh_token" in path or code == 401:
                     raise CloudError("expired")
-                raise CloudError("signup" if path.endswith("signup") else "login" if "grant_type" in path else "invalid")
+                raise CloudError("signup" if route == "/auth/v1/signup" else "login" if "grant_type" in path else "invalid")
             return json.loads(buf) if buf else None
     except requests.RequestException:
         raise CloudError("network") from None
@@ -126,15 +138,72 @@ def request(path, payload, bearer=None):
         raise CloudError("invalid") from None
 
 
+def _valid_email(value):
+    return isinstance(value, str) and len(value) <= 254 and re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", value)
+
+
+def _email_options():
+    # The external browser only confirms the address. No implicit access/refresh
+    # tokens in its redirect. Sign-in always happens separately inside Calix.
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(secrets.token_urlsafe(48).encode()).digest())
+    return {"code_challenge": challenge.rstrip(b"=").decode("ascii"), "code_challenge_method": "s256"}
+
+
+def resend_signup(email):
+    if not _valid_email(email):
+        raise CloudError("email")
+    request("/auth/v1/resend" + _REDIRECT, {"type": "signup", "email": email, **_email_options()})
+
+
+def _confirmation_payload(email, otp):
+    if not _valid_email(email):
+        raise CloudError("email")
+    if not isinstance(otp, str) or len(otp) > 4096:
+        raise CloudError("mailCode")
+    value = otp.strip()
+    if re.fullmatch(r"[0-9]{6,10}", value):
+        return {"type": "signup", "email": email, "token": value}
+    # Support previously delivered Supabase links without following any pasted
+    # address or its redirect_to (including localhost links from old installs).
+    try:
+        parsed = urlsplit(value)
+        if (parsed.scheme != "https" or parsed.netloc != urlsplit(PROJECT).netloc
+                or parsed.path != "/auth/v1/verify" or parsed.fragment
+                or any(ch.isspace() or ord(ch) < 32 for ch in value)):
+            raise ValueError()
+        fields = parse_qs(parsed.query, keep_blank_values=True, strict_parsing=True, max_num_fields=8)
+        if (set(fields) - {"type", "token", "redirect_to"} or any(len(v) != 1 for v in fields.values())
+                or fields["type"] not in (["signup"], ["email"])):
+            raise ValueError()
+        token = fields["token"][0]
+        if not re.fullmatch(r"(?:pkce_)?[A-Za-z0-9_-]{32,256}", token):
+            raise ValueError()
+        return {"type": "signup", "token_hash": token}
+    except (KeyError, ValueError):
+        raise CloudError("mailCode") from None
+
+
+def verify_signup(email, otp):
+    result = request("/auth/v1/verify", _confirmation_payload(email, otp))
+    user = result.get("user") if isinstance(result, dict) else None
+    if (not isinstance(user, dict) or not user.get("email_confirmed_at")
+            or not isinstance(user.get("email"), str) or user["email"].casefold() != email.casefold()):
+        raise CloudError("mailCode")
+    # Never persist a session obtained from a pasted link or change local identity.
+
+
 def authenticate(email="", password="", *, refresh=None, register=False):
     if refresh:
         data = request("/auth/v1/token?grant_type=refresh_token", {"refresh_token": refresh})
     else:
-        if (not isinstance(email, str) or len(email) > 254 or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email)
+        if (not _valid_email(email)
                 or not isinstance(password, str) or not 1 <= len(password) <= 512 or (register and (len(password) < 6 or len(password.encode("utf-8")) > 72))):
             raise CloudError("signup" if register else "login")
-        data = request("/auth/v1/" + ("signup" if register else "token?grant_type=password"),
-                       {"email": email, "password": password})
+        path = "/auth/v1/signup" + _REDIRECT if register else "/auth/v1/token?grant_type=password"
+        body = {"email": email, "password": password}
+        if register:
+            body.update(_email_options())
+        data = request(path, body)
         if register and isinstance(data, dict) and not data.get("access_token"):
             return None
     try:

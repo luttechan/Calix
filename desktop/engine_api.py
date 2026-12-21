@@ -461,6 +461,8 @@ class EngineAPI:
                     self._open_stores()
             elif method == "security.configure":
                 self.security.configure(p.get("password"), p.get("policy"), p.get("replacement"), p.get("mode"))
+                if getattr(self, "cloud", None):
+                    self.cloud.clear_preview()
                 self._lock_vault()
             elif method == "security.lock":
                 scope = p.get("scope", "main")

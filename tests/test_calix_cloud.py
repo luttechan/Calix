@@ -82,7 +82,7 @@ def publish(a):
     login(a)
     p = call(a, "check")
     if a.security.material:
-        assert p["error"] == "protected"
+        assert p["state"] == "localAuth" and not p.get("error")
         p = call(a, "verify", password="source-locked-12345")
     assert p["state"] == "upload", p
     key = p["recoveryKey"]
@@ -254,7 +254,7 @@ def test_secret_diary_rewrap(devices):
     )
     key = publish(a)
     login(b)
-    assert call(b, "check")["error"] == "protected"
+    assert call(b, "check")["state"] == "localAuth"
     assert call(b, "verify", password="destination-12345")["state"] == "unlock"
     p = call(b, "unlock", key=key)
     assert p["state"] == "download", p
@@ -304,7 +304,12 @@ def test_password_boundary(monkeypatch):
     assert calls == []
     for valid in ("123456", "가" * 6, "a" * 72):
         assert client.authenticate("test@example.invalid", valid, register=True) is None
-    assert calls == ["/auth/v1/signup"] * 3
+    from urllib.parse import parse_qs, urlsplit
+    assert len(calls) == 3
+    for call_path in calls:
+        target = urlsplit(call_path)
+        assert target.path == "/auth/v1/signup"
+        assert parse_qs(target.query) == {"redirect_to": ["https://luttechan.github.io/calix/account/"]}
 
 
 def test_health_consent_not_inferred(devices):
@@ -574,7 +579,7 @@ def sync(dev, key=None, password=None, display=None):
     """Exercise the same automatic continuation as the desktop Sync button."""
     ui = {} if display is None else display
     p = call(dev, "check", reconcile=True, display=ui)
-    if p.get("error") == "protected" and password:
+    if p["state"] == "localAuth" and password:
         p = call(dev, "verify", password=password, reconcile=True, display=ui)
     if p["state"] == "unlock" and key:
         p = call(dev, "unlock", key=key, display=ui)

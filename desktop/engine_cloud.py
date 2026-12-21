@@ -58,6 +58,12 @@ class Cloud:
                 if action in ("signup", "login"):
                     result["session"] = client.authenticate(*args, register=action == "signup")
                     return
+                if action == "confirmEmail":
+                    client.verify_signup(*args)
+                    return
+                if action == "resendEmail":
+                    client.resend_signup(*args)
+                    return
                 if account.get("expires", 0) < time.time() + 60:
                     updated = client.authenticate(refresh=account["refresh"])
                     if updated["uid"] != account["uid"]:
@@ -146,6 +152,10 @@ class Cloud:
                 self.key = ""
                 self.path.unlink(missing_ok=True)
             raise CloudError(result["error"])
+        if action == "confirmEmail":
+            return self.status("emailVerified")
+        if action == "resendEmail":
+            return self.status("verify")
         if action in ("signup", "login"):
             return self.status("ready" if self.account else "verify")
         if action=="photo":return self.photo_finish(api,result["task"],result["parcel"])
@@ -312,6 +322,24 @@ class Cloud:
                 return call("ack",dict(p_id=item["id"],p_sender=transit.PEER,p_digest=seen))
             return call("get",dict(p_id=item["id"],p_sender=transit.PEER))
         return self.status("photoSaved",photoCount=c["received"],photoWaiting=c["refused"],error=c.get("why",""))
+
+    def lock_prompt(self, api, rejected=False):
+        state = api.security.state()
+        return self.status("localAuth", credentialMode=state["credential_mode"],
+                           retryAfter=state["retry_after"], rejected=rejected)
+
+    def authorize(self, api, password):
+        # A challenge is not an incorrect attempt. Never send a PC credential
+        # to the network worker or reuse it as the account password.
+        if api.security.material and password:
+            try:
+                api.dispatch("security.verify", {"password": password})
+            except ValueError:
+                self.verified_until = 0
+                return self.lock_prompt(api, rejected=True)
+            self.verified_until = time.monotonic() + 300
+        self.guard(api)
+        return None
 
     def guard(self, api):
         if api.security.material and self.verified_until < time.monotonic():
@@ -610,14 +638,19 @@ class Cloud:
                 return self.status()
             if action in ("signup", "login") and not self.account:
                 return self.launch(action, p["email"].strip(), p["password"])
-            if action == "measure":
-                if p.get("password"):
-                    try:
-                        api.dispatch("security.verify", {"password": p["password"]})
-                    except ValueError:
-                        raise CloudError("protected") from None
-                    self.verified_until = time.monotonic() + 300
-                self.guard(api)
+            if action in ("confirmEmail", "resendEmail") and not self.account:
+                email = p.get("email")
+                if not isinstance(email, str) or len(email) > 254:
+                    raise CloudError("email")
+                if action == "resendEmail":
+                    return self.launch(action, email.strip())
+                return self.launch(action, email.strip(), p.get("otp"))
+            if action in ("authorize", "measure"):
+                prompt = self.authorize(api, p.get("password"))
+                if prompt:
+                    return prompt
+                if action == "authorize":
+                    return self.status("authorized")
                 local = snap.capture(api.store, api, self.ui, self.clips)
                 snap.validated(local, api.store, api)
                 sizes = client.measure(local)
@@ -635,13 +668,9 @@ class Cloud:
             if action in ("mobile","photos"):
                 if p.get("confirm") is not True:
                     raise CloudError("consent")
-                if p.get("password"):
-                    try:
-                        api.dispatch("security.verify", {"password":p["password"]})
-                    except ValueError:
-                        raise CloudError("protected") from None
-                    self.verified_until = time.monotonic() + 300
-                self.guard(api)
+                prompt = self.authorize(api, p.get("password"))
+                if prompt:
+                    return prompt
                 self.latest = self.pending = None
                 uid = self.account["uid"]
                 if action=="photos":return self.photo_begin(api,p)
@@ -652,11 +681,9 @@ class Cloud:
                        for i,d in transit.history(api.store.db,channel).items()]
                 return self.launch("mobileRead",p.get("decks") is True,retry)
             if action == "verify":
-                try:
-                    api.dispatch("security.verify", {"password": p.get("password")})
-                except ValueError:
-                    raise CloudError("protected") from None
-                self.verified_until = time.monotonic() + 300
+                prompt = self.authorize(api, p.get("password"))
+                if prompt:
+                    return prompt
                 action = "check"
             if action == "check":
                 self.guard(api)
@@ -670,6 +697,9 @@ class Cloud:
                 return self.apply(api, p)
             raise CloudError("stale")
         except CloudError as exc:
+            if str(exc) == "protected":
+                self.clips = {}
+                return self.lock_prompt(api)
             return self.status(
                 "unlock" if str(exc) == "key" and self.latest and self.latest["revision"] else "ready",
                 error=str(exc),

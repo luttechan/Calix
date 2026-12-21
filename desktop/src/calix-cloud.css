@@ -64,3 +64,19 @@ dialog.modal.cloud-privacy[open] { display:flex; flex-direction:column; overflow
 .cloud-album .cloud-actions { margin-left:0; justify-content:flex-start; }
 .cloud-album-row > .primary { flex:0 1 auto; min-height:42px; gap:8px; }
 .cloud-album .delivery-count { display:inline-grid; place-items:center; width:22px; height:22px; border-radius:50%; background:color-mix(in srgb,currentColor 12%,transparent); font-size:12px; font-weight:700; font-variant-numeric:tabular-nums; }
+
+.cloud-app-lock { gap: 10px; }
+.cloud-app-lock label > span, .cloud-lock-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cloud-app-lock label svg { color: var(--accent); }
+.cloud-lock-actions { flex-wrap: wrap; justify-content: space-between; }
+.cloud-lock-actions > span { font-size: 13px; line-height: 1.5; word-break: keep-all; }
+.cloud-lock-actions > span:not(.danger) { color: var(--muted); }
+.cloud-lock-actions .cloud-actions { margin: 0 0 0 auto; }
+.cloud-lock-actions > .cloud-change { margin: 0; min-height: 40px; }
+.cloud-email-confirm strong { display: flex; align-items: center; gap: 8px; }
+.cloud-email-confirm strong svg { color: var(--accent); }
+.cloud-email-confirm p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; word-break: keep-all; }

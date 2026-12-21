@@ -3,13 +3,15 @@ import { ArrowUpRight,ArrowDownToLine,Images,Check,Cloud, KeyRound, RefreshCw, S
 import { downloadCues, stageCues, type CueList } from "./cloudCues";
 import { restoreCues } from "./practiceAudio";
 import { readDisplay, restoreDisplay } from "./cloudDisplay";
+import { CloudAppLock, type LockChallenge } from "./CloudAppLock";
+import { CloudEmailVerification } from "./CloudEmailVerification";
 import { CloudConsent } from "./CloudConsent";
 import { useCalix } from "./App";
 import { rpc } from "./bridge";
 import { useLanguage } from "./i18n";
 import "./calix-cloud.css";
 
-type View = {
+type View = LockChallenge & {
   photoCount?:number; photoWaiting?:number;
   mobileKey?:string; mobileQR?:string[]; mobileBytes?:number; mobileConflicts?:number;
   media?:CueList; merged?:boolean; retry?: boolean;
@@ -82,11 +84,9 @@ function CalendarDelivery({context,busy,send,view}:{context:string;busy:boolean;
 
 export function CalixCloud() {
   const { mutate, data, refresh, notify } = useCalix();
-  const [photoJob,setPhotoJob]=useState<CloudParams|null>(null);
-  const [mobile,setMobile] = useState(false);
+  const [lockJob, setLockJob] = useState<{method: string; params: CloudParams} | null>(null);
   const [withAnki, setWithAnki] = useState(false);
   const [withPosition, setWithPosition] = useState(false);
-  const [measuring,setMeasuring] = useState(false);
   const size = (bytes:number) => bytes < 100000
     ? (bytes / 1000).toLocaleString(language,{maximumFractionDigits:1})+" KB"
     : (bytes / 1000000).toLocaleString(language,{maximumFractionDigits:3})+" MB";
@@ -95,7 +95,9 @@ export function CalixCloud() {
     ({ ko: kr, en, ja, "zh-Hans": cn, "zh-Hant": tw })[language];
   const mobileTitle = tr("Vesper 동기화","Sync Vesper","Vesper と同期","同步 Vesper","同步 Vesper");
   const [view, setView] = useState<View>({state: "busy"});
-  const [form, setForm] = useState<"signup"|"login"|null>(null);
+  const [form, setForm] = useState<"signup"|"login"|"email"|null>(null);
+  const [address, setAddress] = useState("");
+  const [sentUntil, setSentUntil] = useState(0);
   const [privacy,setPrivacy] = useState(false);
   const [confirm, setConfirm] = useState("");
   const [pending, setPending] = useState(false);
@@ -103,6 +105,7 @@ export function CalixCloud() {
   const busy = pending || view.state === "busy";
   const logged = !!view.email;
   const signup = form === "signup";
+  const challenge = view.state === "localAuth" && !!lockJob;
   const preview = !!view.recoveryKey;
   const sizes = view.sizes;
   const measure = tr("용량 확인","Check size","容量を確認","查看大小","查看大小");
@@ -119,7 +122,8 @@ export function CalixCloud() {
     recheck: tr("다른 기기의 변경 사항 확인 중…","Checking the other device’s changes…","ほかの端末の変更を再確認中…","正在重新检查其他设备的更改…","正在重新檢查其他裝置的變更…"),
     merged: tr("이 PC와 클라우드의 기록 병합 완료","Records merged and synced.","記録を統合し、同期しました。","记录已合并并同步。","紀錄已合併並同步。"),
     current: tr("동기화할 변경 사항 없음","Up to date.","最新の状態です。","已是最新。","已是最新。"),
-    verify: tr("이메일 인증 후 로그인하세요.","Open the link in your email, then sign in.","メールで認証後、ログインしてください。","请通过邮件验证后登录。","請透過電子郵件驗證後登入。"),
+    verify: tr("인증 메일을 보냈습니다.","Confirmation email sent.","認証メールを送信しました。","已发送验证邮件。","已寄出驗證信。"),
+    emailVerified: tr("이메일 인증 완료. Calix Account로 로그인하세요.","Email verified. Sign in to Calix Account.","認証完了。ログインしてください。","邮箱已验证，请登录。","信箱已驗證，請登入。"),
     photoSent: tr("전송 대기 중. iPhone에서 사진을 받으세요.","Waiting for iPhone","iPhone の受信待ち","等待 iPhone 接收","等待 iPhone 接收"),
     photoSaved:tr("사진 수신 완료","Received","写真受信完了","已接收照片","已接收照片"),
     mobileSaved: tr("Vesper 전송 완료","Vesper transfer complete","Vesper 転送完了","已传输至 Vesper","已傳輸至 Vesper"),
@@ -131,7 +135,12 @@ export function CalixCloud() {
     signup: tr("가입 실패. 이메일과 비밀번호를 확인하세요.","Check the address and password.","登録情報を確認してください。","请检查注册信息。","請檢查註冊資訊。"),
     rate: tr("잠시 후 다시 시도하세요.","Try again later.","時間をおいて再試行してください。","请稍后再试。","請稍後再試。"),
     mail: tr("인증 메일 발송 실패. 잠시 후 다시 시도하세요.","Email delivery is restricted.","認証メールを送れません。","无法发送验证邮件。","無法傳送驗證郵件。"),
-    confirm: notes.verify,
+    confirm: tr("이메일 인증이 필요합니다.","Verify your email first.","メール認証が必要です。","请先验证邮箱。","請先驗證信箱。"),
+    email: tr("이메일 주소를 확인하세요.","Check your email address.","メールアドレスを確認してください。","请检查邮箱地址。","請檢查信箱。"),
+    mailCode: tr("인증 정보를 확인할 수 없습니다. 이미 인증했다면 로그인하고, 만료됐다면 메일을 다시 받으세요.",
+      "Could not verify. Sign in if already confirmed, or request a new email if the link expired.",
+      "認証できません。認証済みの場合はログインし、期限切れの場合はメールを再送してください。",
+      "验证失败。若已验证，请登录。链接过期时请重新发送邮件。","驗證失敗。若已驗證，請登入。連結過期時請重新寄送郵件。"),
     key: tr("복구 키를 확인하세요.","Check the recovery key.","復旧キーを確認してください。","请检查恢复密钥。","請檢查復原金鑰。"),
     expired: tr("다시 로그인하세요.","Sign in again.","再ログインしてください。","请重新登录。","請重新登入。"),
     active: tr("학습 타이머, 시험, 기기 간 전송 종료 후 다시 시도하세요.","Finish timers, exams and transfers first.","タイマー、試験、転送の終了後にお試しください。","请先结束计时、考试和传输。","請先結束計時、考試和傳輸。"),
@@ -155,7 +164,6 @@ export function CalixCloud() {
     health: tr("건강 기록 포함. 개인정보 설정에서 민감정보 동의 여부를 확인하세요.","This revision contains health records. Check your privacy settings.","健康記録が含まれます。プライバシー設定で同意内容を確認してください。","此版本包含健康记录。请检查隐私设置。","此版本包含健康紀錄。請檢查隱私設定。"),
     vault: tr("비밀 일기를 복원하려면 이 PC에 앱 비밀번호를 설정하세요.","Set an app password on this PC to restore private journals.","非公開の日記を復元するにはアプリのパスワードを設定してください。","请先在此电脑设置应用密码以恢复私密日记。","請先在此電腦設定應用程式密碼以還原私人日記。"),
     scopes: tr("시간표와 학점 메뉴의 잠금을 풀고 다시 시도하세요.","Unlock Timetable and Grades first.","時間割と成績のロックを解除してください。","请先解锁课表和成绩。","請先解鎖課表和成績。"),
-    protected: tr("앱 잠금 비밀번호를 확인하세요.","Verify the app password.","アプリのパスワードを確認してください。","请验证应用密码。","請驗證應用程式密碼。"),
     consent: tr("개인정보 설정에서 클라우드 이용 여부를 선택하세요.","Check cloud access in privacy settings.","プライバシー設定でクラウドの利用を選んでください。","请在隐私设置中选择是否使用云同步。","請在隱私設定中選擇是否使用雲端同步。"),
     invalid: tr("기록 검증 실패로 동기화 중단 완료","Record validation failed.","記録を検証できません。","验证记录失败。","驗證紀錄失敗。"),
     mobileKey: tr("이전 PC의 iPhone 연결 키를 입력하세요.","Enter the previous PC’s iPhone key.","以前のキーを入力","输入原连接密钥","輸入原連線密鑰"),
@@ -186,15 +194,31 @@ export function CalixCloud() {
     setView({state:"ready",email:next.email});
   }
 
-  async function send(method: string, params: CloudParams = {}) {
+  async function send(method: string, params: CloudParams = {}, localPassword?: string) {
     if (busy || activeOperation) return;
     setPending(true);
     setConfirm("");
-    setMobile(method==="mobile");
-    if (method!=="photos") setPhotoJob(null);
-    setMeasuring(method==="measure");
+    // Only retain the requested action. The device password is never part of a sync payload.
+    const hold = (result: View) => {
+      if (result.state !== "localAuth") return false;
+      const resume = ["photos","mobile","measure"].includes(method);
+      setLockJob(resume ? {method, params} : {method:"check", params:{}});
+      setView(result);
+      return true;
+    };
     const run = async () => {
-      const include = ["check","verify","unlock","apply","measure"].includes(method);
+      if (localPassword !== undefined ||
+          (data.security?.configured && ["check","measure","mobile","photos"].includes(method))) {
+        setPhase("busy");
+        const authorization = await rpc<View>("cloud.authorize", localPassword === undefined ? {} : {password:localPassword});
+        if (hold(authorization)) return;
+        if (authorization.state !== "authorized") {
+          setLockJob(null);
+          setView(authorization);
+          return;
+        }
+      }
+      const include = ["check","unlock","apply","measure"].includes(method);
       let step = method;
       let payload = params;
       let retried = false;
@@ -222,6 +246,7 @@ export function CalixCloud() {
           const next = await settled(incoming
             ? await mutate("cloud.apply",{...args,display:readDisplay(audio)},{inlineError:true}) as View
             : await rpc<View>("cloud."+step,args));
+          if (hold(next)) return;
           if (next.retry && !retried && !incoming && next.error==="stale") {
             retried=true;
             step="check";
@@ -258,9 +283,17 @@ export function CalixCloud() {
             await refresh().catch(()=>{});
           }
           if(next.state==="photoSaved"||next.state==="photoSent") await refresh().catch(()=>{});
-          if (!next.error) setPhotoJob(null);
+          setLockJob(null);
           setView(next);
-          if (!next.error) setForm(null);
+          if (next.state === "verify" || next.error === "confirm") {
+            if (next.state === "verify") setSentUntil(Date.now()+60000);
+            setForm("email");
+          } else if (next.state === "emailVerified") {
+            setForm("login");
+          } else if (!next.error) {
+            setForm(null);
+            setAddress("");
+          }
           return;
         } finally {
           if (undo) await undo();
@@ -273,6 +306,7 @@ export function CalixCloud() {
       activeOperation = run();
       await activeOperation;
     } catch (err) {
+      setLockJob(null);
       setView({email:view.email,state:"ready",error:err instanceof Error?err.message:"local"});
     } finally {
       activeOperation=undefined;
@@ -280,7 +314,9 @@ export function CalixCloud() {
     }
   }
   function reset() {
+    setLockJob(null);
     setForm(null);
+    setAddress("");
     setConfirm("");
     setView({state:"ready", email:view.email});
   }
@@ -291,13 +327,13 @@ export function CalixCloud() {
         <span>{view.email || tr("클라우드 동기화","Cloud sync","クラウド同期","云同步","雲端同步")}</span>
       </div>
       <div className="cloud-actions">
-        {view.state === "disabled" ? <button className="primary" onClick={()=>setPrivacy(true)}>{tr("클라우드 설정","Cloud settings","クラウド設定","云端设置","雲端設定")}</button> : !logged && !form && view.error!=="protected" && <>
+        {view.state === "disabled" ? <button className="primary" onClick={()=>setPrivacy(true)}>{tr("클라우드 설정","Cloud settings","クラウド設定","云端设置","雲端設定")}</button> : !logged && !form && !challenge && <>
           <button disabled={busy} onClick={() => setForm("signup")}>{create}</button>
           <button className="primary" disabled={busy} onClick={() => setForm("login")}>{login}</button>
         </>}
         {logged && <>
           <button disabled={busy} onClick={() => void send("logout")}>{tr("로그아웃","Sign out","ログアウト","退出","登出")}</button>
-          {!preview && view.state !== "unlock" && view.error!=="protected" && <button className="primary" disabled={busy} onClick={() => void send("check")}><RefreshCw size={15}/>{check}</button>}
+          {!preview && view.state !== "unlock" && !challenge && <button className="primary" disabled={busy} onClick={() => void send("check")}><RefreshCw size={15}/>{check}</button>}
         </>}
       </div>
     </div>
@@ -315,9 +351,9 @@ export function CalixCloud() {
     </p>
     {view.state!=="disabled" && <div className="cloud-actions">
       <button className="cloud-change" disabled={busy} onClick={()=>setPrivacy(true)}>{tr("개인정보 설정","Privacy settings","プライバシー設定","隐私设置","隱私設定")}</button>
-      {!preview && !form && view.state!=="unlock" && view.error!=="protected" && <button className="cloud-change" disabled={busy} onClick={()=>void send("measure")}>{measure}</button>}
+      {!preview && !form && view.state!=="unlock" && !challenge && <button className="cloud-change" disabled={busy} onClick={()=>void send("measure")}>{measure}</button>}
     </div>}
-    {logged && !form && !preview && view.state!=="unlock" && view.error!=="protected" && <div className="cloud-box">
+    {logged && !form && !preview && view.state!=="unlock" && !challenge && <div className="cloud-box">
       <strong>Calix Vesper</strong>
       <label><input type="checkbox" checked={withAnki} disabled={busy} onChange={e=>setWithAnki(e.currentTarget.checked)}/> {tr("Anki 덱 이름과 복습 수 포함","Include Anki deck names and review counts","Anki のデッキ名と復習件数を含める","包含 Anki 牌组名称和复习数量","包含 Anki 牌組名稱和複習數量")}</label>
       <label><input type="checkbox" checked={withPosition} disabled={busy} onChange={e=>setWithPosition(e.currentTarget.checked)}/> {tr("PDF 읽기 위치 포함 (문서 식별자와 진도)","Include PDF progress and document IDs","PDF の識別子と読書位置を含める","包含 PDF 标识和阅读进度","包含 PDF 識別碼和閱讀進度")}</label>
@@ -340,14 +376,19 @@ export function CalixCloud() {
       <button className="secondary" disabled={busy || (view.error==="mobileKey" && confirm.length!==43)}
         onClick={()=>void send("mobile",view.error==="mobileKey"?{mobileKey:confirm}:{})}>{mobileTitle}</button>
     </div>}
-    {logged && data.plannerContext && !form && !preview && view.state!=="unlock" && view.error!=="protected" && <CalendarDelivery busy={busy} context={data.plannerContext} view={view} send={job=>{setPhotoJob(job);void send("photos",job);}}/>}
+    {logged && data.plannerContext && !form && !preview && view.state!=="unlock" && !challenge && <CalendarDelivery busy={busy} context={data.plannerContext} view={view} send={job=>void send("photos",job)}/>}
     {sizes && <div className="cloud-sizes" aria-live="polite">
       <div>{tr("원본 데이터","Original data","元データ","原始数据","原始資料")}<strong>{size(sizes.raw)}</strong></div>
       <div>{tr("압축 및 암호화","Encrypted","圧縮と暗号化","压缩加密","壓縮加密")}<strong>{size(sizes.encrypted)}</strong></div>
       <div>{tr("전송 데이터","Transfer payload","転送データ","传输数据","傳輸資料")}<strong>{size(sizes.body)}</strong></div>
     </div>}
     {privacy && <CloudConsent onDone={()=>{reset();setPrivacy(false);setView({state:"busy"});}}/>}
-    {!logged && form && <form key={form} className="cloud-box" onSubmit={e=>{
+    {!logged && form==="email" && <CloudEmailVerification email={address} busy={busy} sentUntil={sentUntil}
+      onEmail={setAddress}
+      onVerify={(email,otp)=>void send("confirmEmail",{email,otp})}
+      onResend={email=>void send("resendEmail",{email})}
+      onLogin={()=>{setView({state:"ready"});setForm("login");}}/>}
+    {!logged && (form==="login" || form==="signup") && <form key={form} className="cloud-box" onSubmit={e=>{
       e.preventDefault();
       const values = new FormData(e.currentTarget);
       const secret = String(values.get("password"));
@@ -358,24 +399,28 @@ export function CalixCloud() {
       void send(form,{email:String(values.get("email")),password:String(values.get("password"))});
     }}>
       <div className="cloud-fields">
-        <label>{tr("이메일","Email","メール","邮箱","信箱")}<input name="email" required type="email" maxLength={254} autoComplete="email" disabled={busy}/></label>
+        <label>{tr("이메일","Email","メール","邮箱","信箱")}<input name="email" required type="email" maxLength={254} autoComplete="email" disabled={busy}
+          value={address} onChange={e=>setAddress(e.currentTarget.value)}/></label>
         <label>{tr("비밀번호","Password","パスワード","密码","密碼")}
           <input name="password" required type="password" minLength={signup?6:1} maxLength={512} disabled={busy}
             placeholder={signup?tr("6자 이상, 72바이트 이내","6+ characters, up to 72 bytes","6文字以上、72バイトまで","至少6位，最多72字节","至少6位，最多72位元組"):""}
             autoComplete={signup?"new-password":"current-password"}/></label>
       </div>
       {signup && <span>{tr("15자 이상 권장. 다른 계정과 같은 비밀번호는 피하세요.","Use a unique password of 15 or more characters.","使い回さない15文字以上のパスワードを推奨します。","建议使用至少15位的独立密码。","建議使用至少15位的獨立密碼。")}</span>}
-      <div className="cloud-actions"><button type="button" disabled={busy} onClick={reset}>{cancel}</button>
-        <button className="primary" disabled={busy} type="submit">{signup?create:login}</button></div>
+      <div className="cloud-lock-actions">
+        <button className="cloud-change" type="button" disabled={busy}
+          onClick={()=>{setView({state:"ready"});setForm("email");}}>
+          {tr("이메일 인증 및 재전송","Verify or resend email","メール認証・再送","邮箱验证或重发","信箱驗證或重寄")}
+        </button>
+        <div className="cloud-actions"><button type="button" disabled={busy} onClick={reset}>{cancel}</button>
+          <button className="primary" disabled={busy} type="submit">{signup?create:login}</button></div>
+      </div>
     </form>}
-    {view.error==="protected" && <form className="cloud-box" onSubmit={e=>{
-      e.preventDefault();if(photoJob)void send("photos",{...photoJob,password:confirm});else void send(mobile?"mobile":measuring?"measure":"verify",{password:confirm});
-    }}>
-      <label>{tr("이 PC의 앱 잠금 비밀번호","App password on this PC","このPCのアプリパスワード","本机应用密码","本機應用程式密碼")}
-        <input type="password" disabled={busy} autoComplete="off" value={confirm} onChange={e=>setConfirm(e.target.value)} required/></label>
-      <div className="cloud-actions"><button type="button" disabled={busy} onClick={reset}>{cancel}</button>
-        <button className="primary" disabled={busy||!confirm}>{photoJob?tr("사진 전송","Transfer","転送","传输","傳送"):mobile?mobileTitle:measuring?measure:check}</button></div>
-    </form>}
+    {challenge && lockJob && <CloudAppLock challenge={view} pending={busy} cancel={cancel}
+      action={lockJob.method === "measure" ? measure : lockJob.method === "mobile" ? mobileTitle :
+        lockJob.method === "photos" ? tr("사진 전송","Transfer photos","写真転送","传输照片","傳輸照片") : check}
+      onCancel={reset}
+      onVerify={secret=>void send(lockJob.method,lockJob.params,secret)} />}
     {view.state==="unlock" && <form className="cloud-box" onSubmit={e=>{
       e.preventDefault();void send("unlock",{key:confirm});
     }}>
