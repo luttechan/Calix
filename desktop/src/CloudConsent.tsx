@@ -32,6 +32,7 @@ export function CloudConsent({startup=false,onDone}:{startup?:boolean;onDone?:()
       const result=await rpc<{state:string}>("cloud.consent",{version:info.version,allowed,transfer,age,health});
       if(result.state!=="saved") throw new Error();
       setClosed(true);
+      window.dispatchEvent(new Event("calix:cloud-privacy"));
       onDone?.();
     } catch {setFailed(true);} finally {setSaving(false);}
   }
@@ -43,9 +44,9 @@ export function CloudConsent({startup=false,onDone}:{startup?:boolean;onDone?:()
       <fieldset disabled={saving}>
         <label><input type="checkbox" checked={age} onChange={e=>setAge(e.target.checked)}/>만 14세 이상입니다.</label>
         <label><input type="checkbox" checked={general} onChange={e=>setGeneral(e.target.checked)}/>개인정보 수집 및 이용에 동의합니다</label>
-        <div><strong>계정 인증, 기기 간 동기화 및 복원</strong>을 위해 Calix Project가 이메일, 계정 ID, 인증 정보, 접속 IP와 로그, 닉네임, 인사말, 학과, 졸업 예정일과 졸업 기록, 프로필과 캘린더 사진, 시계 배경 사진, 일정 및 변경 이력, 공휴일 설정, 시간표, 학번 연동용 학교 계정 식별자, 수강 과목, 과제, 수강 및 출결 내역, 채점 의견, 체크리스트, 학습 및 시험 기록, 직접 등록한 시험 음원, 성적, 독서 기록, 플래너 메모장, 일반 및 비밀 일기, 과수원 및 소꿉집 기록, 화면과 알림 설정을 처리합니다. 자료는 PC에서 암호화합니다.</div>
+        <div><strong>계정 인증, 기기 간 동기화 및 복원</strong>을 위해 Calix Project가 이메일, 계정 ID, 인증 정보, 접속 IP와 로그, 닉네임, 인사말, 학과, 졸업 예정일과 졸업 기록, 일정 및 변경 이력, 공휴일 설정, 시간표, 학번 연동용 학교 계정 식별자, 수강 과목, 과제, 수강 및 출결 내역, 채점 의견, 체크리스트, 학습 및 시험 기록, 학기별 보관 기록, 수강 계획, 연구 노트와 문헌 목록, 열람 이력, Scholar 프로젝트, Interpreter 주석과 OCR 텍스트, 단어장, 성적, 독서 기록, 플래너 메모장, 일반 및 비밀 일기, 과수원 및 소꿉집 기록, 화면과 알림 설정을 처리합니다. 자료는 PC에서 암호화합니다. 사진, 음원, 문서 파일은 동기화 대상에서 제외합니다. iPhone에 직접 전송한 사진은 수신 시 또는 7일 뒤 서버에서 삭제합니다.</div>
         <label><input type="checkbox" checked={health} onChange={e=>setHealth(e.target.checked)}/>민감정보 처리에 별도로 동의합니다 (선택)</label>
-        <div><strong>건강 및 생활 기록 동기화와 복원</strong>을 위해 <strong>수면, 식사, 음주, 복약, 혈당, 혈압, 습관과 일별 플래너 기록(오늘의 한 줄 포함)</strong>을 처리합니다. 미동의 시 이 항목은 전송하지 않습니다. 일기와 사진 등 직접 입력한 내용은 자동 분류하지 않으므로 민감한 내용이 있으면 이 PC에서만 사용하세요.</div>
+        <div><strong>건강 및 생활 기록 동기화와 복원</strong>을 위해 <strong>수면, 식사, 음주, 복약, 혈당, 혈압, 습관과 일별 플래너 기록(오늘의 한 줄 포함)</strong>을 처리합니다. 미동의 시 이 항목은 전송하지 않습니다. 일기와 연구 노트 등 직접 입력한 내용은 자동 분류하지 않으므로 민감한 내용이 있으면 이 PC에서만 사용하세요.</div>
         <label><input type="checkbox" checked={transfer} onChange={e=>setTransfer(e.target.checked)}/>국외 처리위탁 및 이전에 동의합니다</label>
         <div>기본 저장 위치는 대한민국 서울입니다. 인증, 동기화 시 및 장애나 보안 사고 대응 시 위 동의 항목과 접속 로그가 암호화된 통신망을 통해 <strong>싱가포르 Supabase Pte. Ltd.</strong>와 <strong>미국 Supabase, Inc.</strong>에서 처리될 수 있습니다. 처리 목적은 서비스 운영과 기술 지원입니다. 수탁자 연락처는 privacy@supabase.com입니다.</div>
       </fieldset>

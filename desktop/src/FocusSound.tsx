@@ -95,6 +95,14 @@ function stop(status: Status = "stopped") {
   mediaUrl = undefined;
   publish({ status, position: 0, duration: status === "stopped" ? state.duration : 0 });
 }
+// A profile restore must never start a track or raise the volume of a playing one.
+if (typeof window !== "undefined") window.addEventListener("calix:display-restored", () => {
+  const incoming = preferences();
+  if (incoming.sound !== state.sound) stop("idle");
+  else if (player && state.status === "playing" && incoming.volume > player.volume) pause();
+  if (player) player.volume = incoming.volume;
+  publish(incoming);
+});
 function pause() {
   if (state.status !== "playing") return;
   player?.pause();

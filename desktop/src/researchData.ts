@@ -94,12 +94,13 @@ export type Folder = { id: string; path: string; name: string; count: number; sc
 export type Stacks = {
   entries: Entry[];
   files: FileInfo[];
+  catalog?: FileInfo[];
   folders: Folder[];
   job: string;
   graduate: boolean;
   credits?: number;
 };
-export type Paper = Entry & { kind: "paper"; file?: FileInfo };
+export type Paper = Entry & { kind: "paper"; file?: FileInfo; history?: FileInfo };
 export type ReadBrief = Pick<Entry, "id" | "title" | "kind" | "day" | "at">;
 export type Brief = {
   upcoming: ReadBrief[];
@@ -213,24 +214,26 @@ export const empty = (kind: Kind): Entry => ({
   target: 0,
 });
 export function record(item: Draft): Entry {
-  const { file, ...row } = item as Draft & { file?: FileInfo };
+  const { file, history, ...row } = item as Draft & { file?: FileInfo; history?: FileInfo };
   return { ...empty(item.kind), ...row };
 }
 export function papers(data: Stacks) {
   const rows = new Map<string, Paper>();
   for (const item of data.entries) if (item.kind === "paper") rows.set(item.id, { ...item, kind: "paper" });
-  for (const file of data.files) {
+  for (const file of [...(data.catalog || []), ...data.files]) {
+    const attachment = file.locations.length ? {file} : {history:file};
     const item = rows.get(file.id);
     rows.set(
       file.id,
       item
-        ? { ...item, file }
+        ? { ...item, ...attachment }
         : {
             ...empty("paper"),
             kind: "paper",
             id: file.id,
-            file,
+            ...attachment,
             title: file.title,
+            year: file.yearHint,
             author: file.author,
             target: file.pages,
           },
@@ -246,12 +249,12 @@ export const byDue = (a: Entry, b: Entry) =>
   (a.day || "9999").localeCompare(b.day || "9999") ||
   (a.at || "24:00").localeCompare(b.at || "24:00") ||
   b.updated.localeCompare(a.updated);
-const byLast = (a: Paper, b: Paper) => (b.file?.last || "").localeCompare(a.file?.last || "");
-const byHits = (a: Paper, b: Paper) => (b.file?.hits || 0) - (a.file?.hits || 0);
-const byRecent = (a: Paper, b: Paper) => (b.file?.recentHits || 0) - (a.file?.recentHits || 0);
+const byLast = (a: Paper, b: Paper) => ((b.file ?? b.history)?.last || "").localeCompare((a.file ?? a.history)?.last || "");
+const byHits = (a: Paper, b: Paper) => ((b.file ?? b.history)?.hits || 0) - ((a.file ?? a.history)?.hits || 0);
+const byRecent = (a: Paper, b: Paper) => ((b.file ?? b.history)?.recentHits || 0) - ((a.file ?? a.history)?.recentHits || 0);
 const byPin = (a: Paper, b: Paper) => Number(b.pinned) - Number(a.pinned);
 export function shortlist(all: Paper[], shelf: "frequent" | "recent" | "pinned") {
-  const list = all.filter((p) => !p.archived && (shelf === "pinned" ? p.pinned : !!p.file?.hits));
+  const list = all.filter((p) => !p.archived && (shelf === "pinned" ? p.pinned : !!(p.file ?? p.history)?.hits));
   if (shelf === "frequent") return list.sort((a, b) => byRecent(a, b) || byHits(a, b) || byLast(a, b));
   return list.sort((a, b) => byLast(a, b) || b.updated.localeCompare(a.updated));
 }
@@ -260,7 +263,7 @@ export function matching(all: Paper[], filters: Criteria, projects: Map<string, 
   const search = quickFind(q);
   const list = all.filter((p) => {
     if (p.archived !== (shelf === "archive")) return false;
-    if ((shelf === "pinned" && !p.pinned) || ((shelf === "frequent" || shelf === "recent") && !p.file?.hits))
+    if ((shelf === "pinned" && !p.pinned) || ((shelf === "frequent" || shelf === "recent") && !(p.file ?? p.history)?.hits))
       return false;
     if ((shelf === "missing" && p.file) || (shelf === "duplicates" && (p.file?.locations.length || 0) < 2))
       return false;
@@ -290,7 +293,7 @@ export function matching(all: Paper[], filters: Criteria, projects: Map<string, 
         p.quote,
         p.action,
         projects.get(p.project)?.title || "",
-        p.file?.keywords || "",
+        (p.file ?? p.history)?.keywords || "",
         ...p.tags,
         ...(p.file?.locations || []).map((l) => l.name),
       )

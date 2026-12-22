@@ -168,7 +168,7 @@ pub async fn reminder_snooze_today(app: AppHandle, webview: Webview, revision: u
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
             .map_err(|_| "현재 시각을 확인하지 못했습니다.")?;
         let day = (now.as_secs() + 9 * 3600) / 86400;
-        std::fs::write(profile.join(format!("reminder-muted-{stage}")), day.to_string())
+        std::fs::write(crate::account_profile::scoped(profile).join(format!("reminder-muted-{stage}")), day.to_string())
             .map_err(|_| "알림 설정을 저장하지 못했습니다.")?;
         dismiss(&handle, Some(revision))
     }).await.map_err(|_| "알림 설정을 저장하지 못했습니다.")?

@@ -92,8 +92,9 @@ def _keep_reference(store, key, graduate):
     # Save a minimal citation as well as the index key. Removing the folder
     # later must not erase the references in a manuscript or its local backup.
     details = db.execute("SELECT info FROM research_files WHERE digest=? LIMIT 1", (key,)).fetchone()
-    _need(details, STALE)
-    info = json.loads(details[0])
+    from .cloud_records import catalog_entry
+    info = json.loads(details[0]) if details else catalog_entry(store, key)
+    _need(info, STALE)
     title = " ".join("".join(c if c.isprintable() else " " for c in info["title"]).split())
     _save(store, dict(id=key, kind="paper", title=title[:300] or key, author=info.get("author", ""),
                       year=info.get("yearHint", ""), target=min(9999999, info.get("pages", 0))), graduate)
@@ -173,7 +174,7 @@ def _write(db, item):
 
 
 def restore_local(store, records):
-    # A missing field is an older backup. A cloud sync must never replace this notebook.
+    # Older archives do not carry a notebook.
     if records is None:
         return
     rows = validate(records)
@@ -191,13 +192,15 @@ def _save(store, raw, graduate):
     _need(isinstance(raw, dict))
     db = store.db
     ident = _id(raw["id"], paper=True) if raw.get("id") else uuid4().hex
+    from .cloud_records import catalog_entry
     before = _get(db, ident)
     if before:
         _need(raw.get("rev") == before["rev"] and raw.get("kind", before["kind"]) == before["kind"], STALE)
     else:
         _need(not raw.get("rev"), STALE)
         _need(not raw.get("id") or (raw.get("kind") == "paper" and
-              db.execute("SELECT 1 FROM research_files WHERE digest=? LIMIT 1", (ident,)).fetchone()), STALE)
+              (db.execute("SELECT 1 FROM research_files WHERE digest=? LIMIT 1", (ident,)).fetchone()
+               or catalog_entry(store, ident))), STALE)
         _need(db.execute("SELECT count(*) FROM research_entries").fetchone()[0] < LIMIT,
               "연구 기록 저장 한도 초과")
     item = _fields({**(before or {}), **raw, "id": ident, "rev": uuid4().hex,
@@ -212,7 +215,7 @@ def _save(store, raw, graduate):
     for paper in set(item["links"]) - set((before or {}).get("links", [])):
         _need(db.execute("""SELECT 1 FROM research_entries WHERE id=? AND kind='paper'
                             UNION ALL SELECT 1 FROM research_files WHERE digest=? LIMIT 1""",
-                         (paper, paper)).fetchone(), STALE)
+                         (paper, paper)).fetchone() or catalog_entry(store, paper), STALE)
     if item.get("arxiv") and item["arxiv"] != (before or {}).get("arxiv"):
         key = _arxiv_key(item["arxiv"])
         for (raw,) in db.execute("SELECT data FROM research_entries WHERE kind='paper' AND id<>? AND instr(data, 'arxiv')>0", (ident,)):
@@ -278,12 +281,19 @@ def _brief(store, graduate):
     recent = store.db.execute("""
         SELECT r.digest, e.data, p.info FROM (
             SELECT digest, max(opened) AS last FROM research_reads GROUP BY digest
-        ) r JOIN research_files p ON p.digest=r.digest
+        ) r LEFT JOIN research_files p ON p.digest=r.digest
         LEFT JOIN research_entries e ON e.id=r.digest ORDER BY r.last DESC
         """)
     last = None
+    catalog = None
     for digest, saved, metadata in recent:
-        data = json.loads(saved or metadata)
+        if not metadata:
+            if catalog is None:
+                from .cloud_records import stored, CATALOG
+                catalog = stored(store, CATALOG, {})
+            if digest not in catalog:
+                continue
+        data = json.loads(saved or metadata) if saved or metadata else catalog[digest]
         if not data.get("archived"):
             last = dict(id=digest, title=data["title"], kind="paper")
             break

@@ -950,6 +950,9 @@ def visit(store, assistant, level, study_days, action="read", item_id=None, *, g
             home_interiors.change(interiors, assistant, action, item_id)
             home_fusion.save(store, patterns, owned)
         if changed:
+            if action in (*OPEN_ACTIONS, "name", "fuse"):
+                from .cloud_records import record_move
+                record_move(store)
             _save_home(store, record, names)
         # The first mutation may have created this assistant's room.
         room = record["rooms"].get(assistant, {})

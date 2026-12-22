@@ -398,7 +398,7 @@ def main():
                 elif method == "session.logout":
                     self.sync_reminder_token = None
                     self.restore_token = None
-                    (folder / "canvas_session.dpapi").unlink(missing_ok=True)
+                    (api.folder / "canvas_session.dpapi").unlink(missing_ok=True)
                     self.logged_in = False
                     self.pending_sync = False
                     self.notify("authentication", loggedIn=False)
@@ -524,7 +524,7 @@ def main():
                         enabled=api.settings.get("developer_mode") is True,
                     )
                 else:
-                    if (method.startswith("backup.") or method in ("cloud.check", "cloud.apply", "cloud.unlock", "cloud.verify", "cloud.measure")) and (
+                    if (method.startswith("backup.") or method in ("cloud.check", "cloud.apply", "cloud.unlock", "cloud.verify", "cloud.measure", "cloud.switchProfile", "cloud.importAccount")) and (
                         self.task or self.collector or self.restore_token
                     ):
                         raise ValueError("동기화가 끝난 뒤 다시 시도하세요.")

@@ -193,7 +193,8 @@ def listen(api, publish, profile=None):
     if sys.platform != "win32":
         return None
     try:
-        api.reader_library = library_path(profile)
+        from learning_calendar import cloud_workspace
+        cloud_workspace.bind(api, profile)
         return ReaderServer(api, publish, api.reader_library)
     except (OSError, KeyError, ImportError, RuntimeError):
         # A read-only filesystem must not block ordinary study.

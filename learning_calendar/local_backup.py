@@ -767,10 +767,16 @@ def restore_backup(value, store, folder, *, cloud=False):
                             from . import photo_transit
                             photo_transit.restore_markers(store, value["study_photos"], value["local_photo_markers"])
                     if "clock_scene" in value:
-                        from .clock_style import restore_scene
+                        if "transfer" in value:
+                            from .cloud_records import restore_scene
+                        else:
+                            from .clock_style import restore_scene
                         restore_scene(store, value["clock_scene"])
                     if "exam_scene" in value:
-                        from .clock_style import restore_scene
+                        if "transfer" in value:
+                            from .cloud_records import restore_scene
+                        else:
+                            from .clock_style import restore_scene
                         restore_scene(store, value["exam_scene"], exam=True)
                     if "checklist" in value:
                         from .checklist_store import restore_state
@@ -848,7 +854,10 @@ def restore_backup(value, store, folder, *, cloud=False):
                         db.executemany("INSERT INTO focus_activities VALUES(?,?,?)",
                                        [(r["id"], r["title"], r["review"]) for r in value.get("focus_activities", [])])
                     semester_archive.restore_local(store, value.get("semester_history"))
-                    if not cloud and "research" in value:
+                    if cloud and "transfer" in value:
+                        from . import cloud_records
+                        cloud_records.restore_db(store, value["transfer"])
+                    if "research" in value and (not cloud or "transfer" in value):
                         from . import research
                         research.restore_local(store, value["research"])
                     if "focus_rest" in value:

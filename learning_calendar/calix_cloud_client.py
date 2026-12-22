@@ -215,7 +215,11 @@ def authenticate(email="", password="", *, refresh=None, register=False, verifie
         data = request(path, body)
         if register and isinstance(data, dict) and not data.get("access_token"):
             return None
-    return _session(data)
+    session = _session(data)
+    if not refresh:
+        from .account_keys import login_key
+        session["seal"] = login_key(session["email"], password)
+    return session
 
 
 def exchange_signup(email, code, verifier):

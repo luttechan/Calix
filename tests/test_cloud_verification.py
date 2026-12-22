@@ -101,6 +101,28 @@ def test_credential_change_and_scopes_revoke_authorization(api):
     assert call(api, "measure")["state"] == "localAuth"
 
 
+def test_cloud_protected_records_require_explicit_confirmation_and_keep_pages_locked(api):
+    setup(api, timetable=True, grades=True)
+    challenge = call(api, "authorize")
+    assert challenge["state"] == "localAuth"
+    sections = challenge["protectedSections"]
+    assert sections == ["timetable", "grades"]
+    assert call(api, "authorize", protectedSections=sections)["state"] == "localAuth"
+    assert call(api, "authorize", password="wrong", protectedSections=sections)["rejected"]
+    for wrong in (None, ["grades"], ["grades", "diary"], True):
+        assert call(api, "authorize", password="private-example", protectedSections=wrong)["error"] == "scopes"
+    assert call(api, "authorize")["state"] == "localAuth"
+    assert call(api, "authorize", password="private-example", protectedSections=sections)["state"] == "authorized"
+    assert call(api, "measure")["sizes"]["fits"]
+    for scope in sections:
+        with pytest.raises(ValueError):
+            api.dispatch(scope + ".read", {})
+    assert api.security.scopes == set()
+    api.dispatch("security.lock", {"scope": "grades"})
+    assert call(api, "measure")["state"] == "localAuth"
+    assert call(api, "authorize", protectedSections=sections)["state"] == "localAuth"
+
+
 def test_mobile_and_photos_are_blocked_before_authorization(api, monkeypatch):
     setup(api)
     # Lock setup reopens the database. Sign into the reopened profile through

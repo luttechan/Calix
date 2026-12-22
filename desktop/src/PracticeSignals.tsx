@@ -143,7 +143,7 @@ export function SoundWindow({
           }}
         />
         <h3>{t("내 음원")}</h3>
-        <p className="exam-hint">{t("교시별 종료음 설정. CalixCloud 동기화 시 등록한 음원도 전송합니다.")}</p>
+        <p className="exam-hint">{t("교시별 종료음은 이 PC에 저장됩니다.")}</p>
         <p className="exam-hint">{t("영어 시험 시작 시 수능 듣기 파일 자동 재생")}</p>
         {(error || timer.notice) && (
           <p role="alert" className="exam-warning">

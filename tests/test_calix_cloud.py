@@ -13,6 +13,10 @@ UID = "3b690383-9356-4367-928a-61ff18a8a247"
 
 @pytest.fixture
 def devices(tmp_path, monkeypatch):
+    # Exercise the original v1–v3 protocol with archived audio, photo and
+    # manual recovery plans. Current PC policy is tested in test_account_profiles.
+    from engine_cloud import Cloud
+    monkeypatch.setattr(Cloud, "records_only", False)
     state = {"revision": 0}
 
     def auth(*a, **kw):

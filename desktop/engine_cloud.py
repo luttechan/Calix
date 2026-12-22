@@ -10,13 +10,23 @@ from datetime import datetime
 from learning_calendar import calix_cloud_client as client, cloud_snapshot as snap
 from learning_calendar import secure_session, practice, local_backup
 from learning_calendar.calix_cloud_client import CloudError, fingerprint
+from learning_calendar import account_keys
+import engine_account_import as imports
+import engine_profiles as profiles
 
 
 class Cloud:
+    # Protocol policy is fixed by the engine. WebView parameters, including
+    # requests left over from an older UI, cannot opt a PC back into file sync.
+    records_only = True
+
     def __init__(self, api):
         self.store = api.store
         self.path = api.folder / "calix-cloud.dpapi"
         self.account = {}
+        self.key_path = api.folder / "account-key.dpapi"
+        self.switch_needed = False
+        self.email_seal = None
         self.pending = self.job = self.latest = None
         self.signup_pending = None  # (address, PKCE verifier, monotonic start), never persisted
         self.key = ""
@@ -24,10 +34,12 @@ class Cloud:
         self.mobile = None
         self.photos = None
         self.automatic = False
+        self.migrate_library = None
         self.ui = {}
         self.stage = None
         self.clips = {}
         self.verified_until = 0
+        self.verified_sections = frozenset()
         try:
             record = json.loads(secure_session.load_session(self.path) or b"{}")
             if record.get("database") == self.store.path.name and record.get("project") == client.PROJECT:
@@ -35,22 +47,63 @@ class Cloud:
                 self.key = record.get("key", "")
         except (KeyError, TypeError, ValueError, AttributeError):
             self.account = {}
+            self.key = ""
+        incoming = profiles.incoming(api)
+        if incoming:
+            self.account, self.key = incoming, self.saved_key(incoming)
+            self.save()
+            (api.folder / "account-switch.dpapi").unlink(missing_ok=True)
+        if self.account:
+            self.switch_needed = profiles.needs_switch(api, self.account["uid"])
+            if self.switch_needed:
+                self.key = ""
+            elif self.records_only and not profiles.owner(api):
+                # A 1.10.4 session may predate its first upload. Bind that
+                # profile before logout, expiry or consent withdrawal clears it.
+                profiles.claim(api, self.account["uid"])
+
+    def saved_key(self, account):
+        # Logout discards the session, not the only copy of an older vault key.
+        try:
+            cached = json.loads(secure_session.load_session(self.key_path) or b"{}")
+            if cached.get("project") == client.PROJECT and cached.get("uid") == account["uid"]:
+                client.key_bytes(cached["key"])
+                return cached["key"]
+        except (TypeError, KeyError, ValueError, AttributeError):
+            pass
+        return ""
+
+    def remember_key(self):
+        if self.key and self.account and not self.switch_needed:
+            client.key_bytes(self.key)
+            raw = client.canonical(dict(project=client.PROJECT, uid=self.account["uid"], key=self.key))
+            secure_session.save_session(self.key_path, raw)
+            if secure_session.load_session(self.key_path) != raw:
+                raise CloudError("local")
 
     def save(self):
+        if self.switch_needed:
+            return
         record = dict(
             database=self.store.path.name,
             project=client.PROJECT,
             key=self.key,
-            account={k: self.account[k] for k in ("uid", "refresh", "email")},
+            account={k: self.account[k] for k in ("uid", "refresh", "email", "seal") if k in self.account},
         )
         secure_session.save_session(self.path, client.canonical(record))
+        self.remember_key()
 
     def status(self, state="ready", **extra):
+        if self.account and self.switch_needed:
+            extra["switchProfile"] = True
+        elif self.account and not self.account.get("seal") and self.key:
+            extra["upgradeAvailable"] = True
         return dict(state=state, email=self.account.get("email", ""), **extra)
 
     def launch(self, action, *args):
         # Network jobs keep no reference to the API or to a database connection.
         account = self.account.copy()
+        library = self.migrate_library if self.records_only else None
         result = {}
 
         def run():
@@ -60,6 +113,8 @@ class Cloud:
                     verifier = client.new_email_verifier()
                     if action == "signup":
                         result["session"] = client.authenticate(*args, register=True, verifier=verifier)
+                        if not result["session"]:
+                            result["email_seal"] = account_keys.login_key(*args)
                     else:
                         client.resend_signup(*args, verifier=verifier)
                     if not result.get("session"):
@@ -74,10 +129,15 @@ class Cloud:
                 if action == "confirmEmail":
                     client.verify_signup(*args)
                     return
+                if action == "connectAccount":
+                    result["session"] = imports.verify(account["email"], args[0], account["uid"])
+                    return
                 if account.get("expires", 0) < time.time() + 60:
                     updated = client.authenticate(refresh=account["refresh"])
                     if updated["uid"] != account["uid"]:
                         raise CloudError("account")
+                    if account.get("seal"):
+                        updated["seal"] = account["seal"]
                     result["session"] = account = updated
                 if action == "photo":
                     task, payload, *decode = args
@@ -99,7 +159,12 @@ class Cloud:
                         result["deleted"].append(parcel)
                     if args and args[0] is True:
                         result["anki"] = mobile.mobile_decks()
-                    result["mobile_packet"] = client.request("/rest/v1/rpc/calix_mobile_read", {}, account["access"])
+                    packet = client.request("/rest/v1/rpc/calix_mobile_read", {}, account["access"])
+                    if not isinstance(packet, dict) or type(packet.get("revision")) is not int or packet["revision"] < 0:
+                        raise CloudError("invalid")
+                    if account.get("seal"):
+                        result["mobile_key"] = account_keys.resolve(account, packet, args[2], "mobile")
+                    result["mobile_packet"] = packet
                 elif action == "mobileWrite":
                     revision, body = args
                     written = client.request("/rest/v1/rpc/calix_mobile_write",
@@ -107,10 +172,28 @@ class Cloud:
                     if type(written) is not int or written != revision + 1:
                         raise CloudError("stale")
                     result["revision"] = written
+                elif action == "switchProfile":
+                    result["switch"] = account["uid"]
+                elif action == "importAccount":
+                    from learning_calendar import cloud_workspace
+                    cloud_workspace.prepare_reader(library)
+                    result.update(imports.read_both(account, *args))
                 elif action == "check":
+                    from learning_calendar import cloud_workspace
+                    cloud_workspace.prepare_reader(library)
+                    saved, automatic = args
                     result["head"] = client.head(account["access"])
+                    if automatic and account.get("seal"):
+                        result["sync_key"] = account_keys.resolve(account, result["head"], saved)
                 elif action == "upload":
-                    result["head"] = client.append(account["access"], *args)
+                    previous, blob, key = args
+                    if key and account.get("seal"):
+                        actual = account_keys.load(account)
+                        if not actual:
+                            actual = account_keys.publish(account, key)
+                        if not secrets.compare_digest(actual, key):
+                            raise CloudError("stale")
+                    result["head"] = client.append(account["access"], previous, blob)
                 elif action == "logout":
                     client.request("/auth/v1/logout?scope=local", {}, account["access"])
             except CloudError as exc:
@@ -131,15 +214,35 @@ class Cloud:
         if action == "logout":
             return self.status("ready", error="offlineLogout" if result.get("error") else "")
         if result.get("signup_pending"):
+            if result.get("email_seal"):
+                self.email_seal = result["email_seal"]
+            elif (not self.signup_pending or self.signup_pending[0].casefold() !=
+                  result["signup_pending"][0].casefold()):
+                self.email_seal = None
             self.signup_pending = result["signup_pending"]
         if result.get("session"):
-            previous, self.account = self.account, result["session"]
+            previous = self.account, self.key, self.switch_needed
             try:
+                self.account = result["session"]
+                if action == "emailReturn" and self.email_seal:
+                    self.account["seal"] = self.email_seal
+                self.switch_needed = profiles.needs_switch(api, self.account["uid"])
+                if self.switch_needed:
+                    self.key = ""
+                elif previous[0].get("uid") != self.account["uid"]:
+                    self.key = self.saved_key(self.account)
+                if self.records_only and not self.switch_needed:
+                    # Work created between login and first sync still belongs to
+                    # that account, even if the first network write fails.
+                    profiles.claim(api, self.account["uid"])
                 self.save()
             except Exception:
-                self.account = previous
+                self.account, self.key, self.switch_needed = previous
                 raise
-            self.signup_pending = None
+            if previous[0].get("uid") != self.account["uid"]:
+                self.verified_sections = frozenset()
+                self.verified_until = 0
+            self.signup_pending = self.email_seal = None
         if result.get("error"):
             delivery,self.photos=self.photos,None
             if (action=="photo" and result.get("task")=="put" and delivery and delivery.get("sent")
@@ -159,16 +262,29 @@ class Cloud:
                     and result["error"] == "stale"
                     and pending
                     and pending.get("rev")
+                    and not pending.get("import_receipt")
                     and not pending.get("interrupted")
                 ):
                     self.guard(api)
                     return self.status(error="stale", retry=True, backup=self.recovery)
             if result["error"] == "expired":
+                self.remember_key()
                 self.clear_preview()
                 self.account = {}
                 self.key = ""
                 self.path.unlink(missing_ok=True)
+            if action == "check" and result["error"] == "upgradeAccount":
+                self.latest = result["head"]
+                return self.status("legacyKey")
             raise CloudError(result["error"])
+        if action == "switchProfile":
+            self.guard(api)
+            if not self.switch_needed or result.get("switch") != self.account["uid"]:
+                raise CloudError("stale")
+            profiles.select(api, self.account)
+            return self.status("restart")
+        if action == "connectAccount":
+            return self.status("connected")
         if action == "confirmEmail":
             self.signup_pending = None
             return self.status("emailVerified")
@@ -188,15 +304,27 @@ class Cloud:
                     mobileStyle=context.get("closet",{}), mobileQR=mobile.qr(key), mobileConflicts=context["conflicts"], mobileBytes=context["bytes"])
             for parcel in result.get("deleted",[]):
                 transit.forget(api.store,parcel["p_channel"],parcel["p_id"],parcel["p_digest"])
+            key = result.get("mobile_key", key)
             packet = result["mobile_packet"]
             revision = packet["revision"]
             if type(revision) is not int or revision < 0:
                 raise CloudError("invalid")
             incoming = None
+            workspace = mobile.cloud_workspace(api.store, uid)
             if revision:
                 incoming = mobile.unseal(packet, key, uid)
-                if incoming["workspace"] != mobile.wire.workspace_id(api.store):
-                    raise CloudError("account")
+                remote_id = incoming["workspace"]
+                if remote_id != workspace:
+                    # A new PC may join an existing encrypted phone mailbox only
+                    # after it has synchronized the same account's desktop data.
+                    if (not result.get("mobile_key") or context["paired"] or
+                            api.store.get_meta(mobile.workspace_key(uid))):
+                        raise CloudError("mobileWorkspace")
+                    link = json.loads(api.store.get_meta(snap.LINK) or "{}")
+                    if link.get("uid") != uid:
+                        raise CloudError("syncFirst")
+                    transit.scope(uid, remote_id, key)
+                    workspace = remote_id
             secure_session.save_session(context["path"], key.encode())
             if secure_session.load_session(context["path"]) != key.encode():
                 raise CloudError("local")
@@ -205,14 +333,23 @@ class Cloud:
                 conflicts = mobile.accept(api, incoming, revision, uid, positions=context.get("positions",False))
                 context["closet"]=mobile.stage_styles(api,incoming,context["display"],conflicts)
             outgoing = mobile.capture(api,context["display"],conflicts,positions=context.get("positions",False))
+            outgoing["workspace"] = workspace
+            api.store.set_meta(mobile.workspace_key(uid), workspace)
+            profiles.claim(api, uid)
             outgoing["acknowledged"] = mobile.receipt(incoming,packet.get("side"))
             if "anki" in result:
                 outgoing["extra"]["ankiReview"] = result["anki"]
             body = mobile.seal(outgoing,key,uid,"aurora",revision+1)
-            context.update(conflicts=len(conflicts),bytes=len(body))
+            context.update(key=key,conflicts=len(conflicts),bytes=len(body))
             self.mobile = context
             return self.launch("mobileWrite",revision,body)
         self.latest = result["head"]
+        if action == "importAccount":
+            self.guard(api)
+            if not result.get("verified_seal"):
+                raise CloudError("verifyAccount")
+            self.account["seal"] = result["verified_seal"]
+            self.save()
         if action == "upload":
             pending, self.pending = self.pending, None
             if not pending or pending.get("interrupted"):
@@ -236,6 +373,7 @@ class Cloud:
                     media=self.media(pending["remote"]),
                     sizes=pending["sizes"],
                 )
+            profiles.claim(api, self.account["uid"])
             snap.link(
                 api.store,
                 self.account["uid"],
@@ -251,7 +389,7 @@ class Cloud:
                 sizes=pending["sizes"],
                 savedAt=self.latest.get("savedAt"),
             )
-        return self.preview(api)
+        return self.preview(api, result.get("sync_key", ""), result.get("import_source"))
 
     def photo_begin(self,api,p):
         """A photo never enters the normal Vesper or desktop backup packet."""
@@ -260,7 +398,7 @@ class Cloud:
         uid=self.account["uid"]
         path,key=mobile.binding(api,uid)
         if not path.exists() or secure_session.load_session(path)!=key.encode():raise CloudError("photoPair")
-        channel,secret=transit.scope(uid,mobile.wire.workspace_id(api.store),key)
+        channel,secret=transit.scope(uid,mobile.cloud_workspace(api.store, uid),key)
         self.pending=self.latest=None
         self.photos=dict(uid=uid,channel=channel,secret=secret,context=p["context"],queue=[],received=0,refused=0)
         if p.get("mode")=="send":
@@ -341,20 +479,32 @@ class Cloud:
             return call("get",dict(p_id=item["id"],p_sender=transit.PEER))
         return self.status("photoSaved",photoCount=c["received"],photoWaiting=c["refused"],error=c.get("why",""))
 
+    @staticmethod
+    def locked_sections(api):
+        state = api.security.state()
+        return [key for key in ("timetable", "grades")
+                if state["policy"][key] and key not in state["unlocked"]]
+
     def lock_prompt(self, api, rejected=False):
         state = api.security.state()
         return self.status("localAuth", credentialMode=state["credential_mode"],
+                           protectedSections=self.locked_sections(api),
                            retryAfter=state["retry_after"], rejected=rejected)
 
-    def authorize(self, api, password):
+    def authorize(self, api, password, sections=None):
         # A challenge is not an incorrect attempt. Never send a PC credential
         # to the network worker or reuse it as the account password.
         if api.security.material and password:
+            self.verified_until = 0
+            self.verified_sections = frozenset()
             try:
                 api.dispatch("security.verify", {"password": password})
             except ValueError:
-                self.verified_until = 0
                 return self.lock_prompt(api, rejected=True)
+            # Only the protected sections explicitly named in this prompt.
+            # This short-lived grant never changes the normal page locks.
+            if sections and sections == self.locked_sections(api):
+                self.verified_sections = frozenset(sections)
             self.verified_until = time.monotonic() + 300
         self.guard(api)
         return None
@@ -363,8 +513,10 @@ class Cloud:
         if api.security.material and self.verified_until < time.monotonic():
             raise CloudError("protected")
         try:
-            api.security.require("timetable.read")
-            api.security.require("grades.read")
+            api.security.require("cloud.authorize")
+            for section in ("timetable", "grades"):
+                if section not in self.verified_sections:
+                    api.security.require(section + ".read")
         except ValueError:
             raise CloudError("scopes") from None
         if (api.focus.has_unfinished_session() or getattr(api.focus, "_anki_checkpoint", None)
@@ -373,21 +525,23 @@ class Cloud:
 
     @staticmethod
     def media(snapshot):
-        if snapshot["schema"] == 3:
+        if snapshot["schema"] == 3 and "transfer" not in snapshot["records"]:
             return {
                 slot: dict(name=item["name"], count=len(item["parts"]))
                 for slot, item in snapshot["records"]["cues"].items()
             }
         return None
 
-    def preview(self, api, entered=""):
+    def preview(self, api, entered="", importing=None):
         self.guard(api)
         self.pending = None
         uid, rev = self.account["uid"], self.latest["revision"]
         marker = json.loads(api.store.get_meta(snap.LINK) or "{}")
-        if marker and marker["uid"] != uid:
+        if (marker and marker["uid"] != uid) or profiles.needs_switch(api, uid):
             raise CloudError("account")
-        local = snap.capture(api.store, api, self.ui, self.clips)
+        if self.records_only and not rev and not self.account.get("seal"):
+            return self.status("connectNeeded", upgradeAvailable=True)
+        local = snap.capture(api.store, api, self.ui, self.clips, records_only=self.records_only)
         remote = None
         key = entered or self.key
         if rev:
@@ -408,7 +562,14 @@ class Cloud:
             # Preserve the check/confirm contract for clients without merge support.
             mode = snap.plan(api.store, uid, local, remote, rev)
             target = remote if mode == "download" else local
+        review = None
+        if importing:
+            if mode != "current" or not rev:
+                raise CloudError("syncFirst")
+            target, review = imports.combine(api, local, importing, local)
+            mode = "merge"
         if mode == "current":
+            profiles.claim(api, uid)
             if (
                 not marker
                 or marker["revision"] != rev
@@ -424,7 +585,8 @@ class Cloud:
         sizes = client.measure(target)
         if not sizes["fits"]:
             return self.status(error="size", sizes=sizes)
-        if not rev:
+        managed = bool(self.automatic and self.account.get("seal") and key)
+        if not rev and not managed:
             key = client.new_key()
         token = secrets.token_urlsafe(24)
         self.pending = dict(
@@ -437,22 +599,25 @@ class Cloud:
             sizes=sizes,
             uid=uid,
             marker=api.store.get_meta(snap.LINK),
-            expires=time.monotonic() + 600,
+            managed=managed,
+            import_receipt=importing["receipt"] if importing else "",
+            expires=time.monotonic() + (300 if importing else 600),
         )
         # WebView swaps the IndexedDB audio clips immediately before apply.
         # Save the original clips on disk before exposing a download token.
-        media = self.media(target) if mode == "download" else None
+        media = self.media(target) if mode == "download" and not self.records_only else None
         if self.automatic and media is not None and (media or self.clips):
             self.backup_before_sync(api, self.pending, local)
         self.clips = {}
         return self.status(
-            mode,
+            "importPreview" if review else mode,
+            review=review,
             media=media,
             sizes=sizes,
             token=token,
             revision=rev,
             savedAt=self.latest.get("savedAt"),
-            recoveryKey=key if not rev else "",
+            recoveryKey=key if not rev and not managed else "",
             sessions=len(target["records"]["focus_sessions"]),
         )
 
@@ -465,7 +630,7 @@ class Cloud:
         api.dispatch("backup.export", {"path": str(path)})
         if not path.is_file() or not path.stat().st_size:
             raise CloudError("local")
-        if fingerprint(snap.capture(api.store, api, self.ui, self.clips)) != pending["digest"]:
+        if fingerprint(snap.capture(api.store, api, self.ui, self.clips, records_only=self.records_only)) != pending["digest"]:
             raise CloudError("stale")
         self.recovery = str(path)
         if pending["mode"] != "upload":
@@ -475,6 +640,8 @@ class Cloud:
                 portable=local["records"]["portable"],
                 cues=local["records"]["cues"],
             )
+            if "transfer" in local["records"]:
+                extra["transfer"] = local["records"]["transfer"]
             sidecar = path.with_suffix(".profile.dpapi")
             raw = client.canonical(extra)
             secure_session.save_session(sidecar, raw)
@@ -488,9 +655,13 @@ class Cloud:
         if not pending or p.get("token") != pending["token"] or pending["expires"] < time.monotonic():
             raise CloudError("stale")
         rev, key, uid = pending["rev"], pending["key"], self.account["uid"]
-        if not rev and p.get("confirm") != key[-6:]:
+        if not rev and not pending.get("managed") and p.get("confirm") != key[-6:]:
             raise CloudError("key")
-        local = snap.capture(api.store, api, self.ui, self.clips)
+        if pending.get("import_receipt") and not pending.get("merged") and p.get("confirmImport") is not True:
+            raise CloudError("verifyAccount")
+        if profiles.needs_switch(api, uid):
+            raise CloudError("stale")
+        local = snap.capture(api.store, api, self.ui, self.clips, records_only=self.records_only)
         if (
             uid != pending["uid"]
             or api.store.get_meta(snap.LINK) != pending["marker"]
@@ -512,18 +683,24 @@ class Cloud:
                 snap.prepare_merge(api.store, uid, key, rev + 1, local, target)
             self.key = key
             self.save()
-            return self.launch("upload", rev, blob)
+            return self.launch("upload", rev, blob, key if self.automatic and self.account.get("seal") else "")
         self.pending = None
         from learning_calendar.focus import FocusClock
         from learning_calendar.preferences import write_settings
 
-        avatar = pending["remote"]["records"].get("avatar", api.settings.get("avatar", ""))
+        avatar = api.settings.get("avatar", "")
+        if not self.records_only:
+            avatar = pending["remote"]["records"].get("avatar", avatar)
         previous_settings = api.settings
         portable = value.get("portable", {})
         updated = dict(api.settings, avatar=avatar, **portable.get("settings", {}))
+        if (updated.get("nickname") and updated.get("department") and
+                updated.get("graduation_year") and updated.get("graduation_month")):
+            updated["onboarding_complete"] = True
         restored_ui = portable.get("browser", self.ui)
         # A vault might have been unlocked again during the network round
         # trip. Never keep the previous key active after replacing its header.
+        profiles.claim(api, uid)
         if api.vault:
             api.vault.close()
             api.vault = None
@@ -532,7 +709,9 @@ class Cloud:
             if updated != api.settings:
                 write_settings(api.settings_path, updated)
                 api.settings = updated
-            local_backup.restore_backup(value, api.store, api.folder, cloud=True)
+            from learning_calendar.cloud_workspace import restoring
+            with restoring(api, local["records"].get("transfer"), value.get("transfer")):
+                local_backup.restore_backup(value, api.store, api.folder, cloud=True)
         except Exception:
             if api.settings is not previous_settings:
                 write_settings(api.settings_path, previous_settings)
@@ -543,19 +722,34 @@ class Cloud:
                 lambda: api.store, session_locked=api.session_locked, sleep_clock=api.sleep_clock
             )
         api.holidays.reload()
+        # A vault created before the first visit to the orchard has no growth
+        # anchors. The first screen read initializes them. Include those same
+        # local defaults in the acknowledged fingerprint, never as a new edit.
+        if self.records_only and any(not api.store.get_meta(name) for name in (
+            "focus_growth_baseline", "focus_practice_anchor", "focus_tier_credit", "focus_stage"
+        )):
+            api.focus.rewards()
         self.ui = restored_ui
         self.clips = pending["remote"]["records"].get("cues", self.clips)
+        applied = snap.capture(api.store, api, self.ui, self.clips, records_only=self.records_only)
+        if "transfer" in value:
+            # An editor may save again immediately after releasing its lock.
+            # Acknowledge only the state we applied, so the next sync sees that edit.
+            applied["records"]["transfer"]["workspace"] = value["transfer"]["workspace"]
         snap.link(
             api.store,
             uid,
             rev,
-            fingerprint(snap.capture(api.store, api, self.ui, self.clips)),
+            fingerprint(applied),
             fingerprint(pending["remote"]),
             self.latest["body"],
         )
         self.clips = {}
+        if pending.get("import_receipt"):
+            api.store.set_meta("calix_import_" + pending["import_receipt"], "1")
         return self.status(
             "downloaded",
+            imported=bool(pending.get("import_receipt")),
             revision=rev,
             backup=self.recovery,
             display=self.ui,
@@ -572,16 +766,18 @@ class Cloud:
         return self.status("verify", pendingEmail=email, resendAfter=delay)
 
     def cancel_mail(self):
-        self.signup_pending = None
+        self.signup_pending = self.email_seal = None
         # Discard late responses after cancellation or locking, even if the
         # HTTP worker already returned a session while the UI was unmounted.
-        if self.job and self.job[1] in ("signup", "resendEmail", "emailReturn", "confirmEmail", "login"):
+        if self.job and self.job[1] in ("signup", "resendEmail", "emailReturn", "confirmEmail", "login",
+                                           "connectAccount", "importAccount", "switchProfile"):
             self.job = None
 
     def clear_preview(self):
         self.cancel_mail()
         self.mobile = None
         self.verified_until = 0
+        self.verified_sections = frozenset()
         self.stage = None
         self.clips = {}
         self.ui = {}
@@ -599,6 +795,13 @@ class Cloud:
             self.pending = None
         try:
             consent = snap.consent(api.store)
+            if action == "indicator":
+                # A toolbar probe may never consume a pending worker result.
+                signal = ("busy" if self.job else "attention" if self.switch_needed
+                          else "online" if self.account and consent.get("allowed") else "off")
+                return {"signal": signal}
+            if action == "status" and api.profile_restart:
+                return self.status("restart")
             if action == "privacy":
                 return dict(
                     version=snap.NOTICE,
@@ -617,7 +820,11 @@ class Cloud:
                     with api.store.db:
                         api.store.db.execute("DELETE FROM meta WHERE key IN (?,?)", (snap.CACHE, snap.RETRY))
                 if not allow:
+                    # Consent withdrawal invalidates credentials and cancels the
+                    # transfer. It must not destroy the only key to a legacy vault.
+                    self.remember_key()
                     self.path.unlink(missing_ok=True)
+                    self.switch_needed = False
                     self.account, self.key = {}, ""
                 self.latest = self.pending = None
                 data = dict(
@@ -633,6 +840,8 @@ class Cloud:
             if not consent.get("allowed"):
                 return self.status("disabled", error="consent" if action != "status" else "")
             if action in ("beginAudio", "addAudio", "readAudio"):
+                if self.records_only:
+                    raise CloudError("schema")
                 if self.job:
                     raise CloudError("active")
                 if action == "beginAudio":
@@ -657,7 +866,11 @@ class Cloud:
                 if type(index) is not int or not 0 <= index < len(parts):
                     raise CloudError("invalid")
                 return dict(state="accepted", part=parts[index])
-            if action in ("check", "unlock", "verify", "apply", "measure") and not self.job:
+            if action in ("check", "unlock", "verify", "apply", "measure", "importAccount") and not self.job:
+                if action not in ("apply", "unlock"):
+                    self.migrate_library = getattr(api, "reader_library", None) if api.folder == api.device_folder else None
+                if self.records_only and p.get("stage"):
+                    raise CloudError("schema")
                 self.ui = snap.cloud_portable.browser(p.get("display", {}))
                 self.clips = {}
                 if p.get("stage"):
@@ -689,12 +902,13 @@ class Cloud:
                     return self.launch(action, email.strip())
                 return self.launch(action, email.strip(), p.get("otp"))
             if action in ("authorize", "measure"):
-                prompt = self.authorize(api, p.get("password"))
+                prompt = self.authorize(api, p.get("password"),
+                                        p.get("protectedSections") if action == "authorize" else None)
                 if prompt:
                     return prompt
                 if action == "authorize":
                     return self.status("authorized")
-                local = snap.capture(api.store, api, self.ui, self.clips)
+                local = snap.capture(api.store, api, self.ui, self.clips, records_only=self.records_only)
                 snap.validated(local, api.store, api)
                 sizes = client.measure(local)
                 self.clips = {}
@@ -702,12 +916,35 @@ class Cloud:
             if not self.account:
                 raise CloudError("login")
             if action == "logout":
+                self.remember_key()
                 self.path.unlink(missing_ok=True)
+                self.switch_needed = False
                 self.clear_preview()
                 self.launch(action)
                 self.account, self.key = {}, ""
                 self.latest = self.pending = None
                 return self.status("busy")
+            if action == "cancelPreview":
+                self.pending = self.latest = None
+                self.clips = {}
+                return self.status()
+            if self.switch_needed or profiles.needs_switch(api, self.account["uid"]):
+                if not self.switch_needed:
+                    raise CloudError("account")
+                if action == "switchProfile" and p.get("confirm") is True:
+                    self.guard(api)
+                    return self.launch(action)
+                return self.status("chooseProfile")
+            if action == "connectAccount":
+                self.guard(api)
+                self.pending = self.latest = None
+                return self.launch(action, p["password"])
+            if action == "importAccount":
+                self.guard(api)
+                self.pending = self.latest = None
+                self.automatic = True
+                self.recovery = ""
+                return self.launch(action, p["password"], p["sourceEmail"], p["sourcePassword"], self.key)
             if action in ("mobile","photos"):
                 if p.get("confirm") is not True:
                     raise CloudError("consent")
@@ -718,11 +955,13 @@ class Cloud:
                 uid = self.account["uid"]
                 if action=="photos":return self.photo_begin(api,p)
                 path,key = mobile.binding(api,uid,p.get("mobileKey","").strip())
-                self.mobile = dict(uid=uid,path=path,key=key,positions=p.get("positions") is True,display=snap.cloud_portable.browser(p.get("display",{})))
-                channel,_=transit.scope(uid,mobile.wire.workspace_id(api.store),key)
+                paired = path.exists() and secure_session.load_session(path) == key.encode()
+                self.mobile = dict(uid=uid,path=path,key=key,paired=paired,positions=p.get("positions") is True,display=snap.cloud_portable.browser(p.get("display",{})))
+                channel,_=transit.scope(uid,mobile.cloud_workspace(api.store,uid),key)
                 retry=[dict(p_channel=channel,p_id=i,p_sender=transit.PEER,p_digest=d)
                        for i,d in transit.history(api.store.db,channel).items()]
-                return self.launch("mobileRead",p.get("decks") is True,retry)
+                return self.launch("mobileRead",p.get("decks") is True,retry,
+                                   key if paired or p.get("mobileKey") else "")
             if action == "verify":
                 prompt = self.authorize(api, p.get("password"))
                 if prompt:
@@ -730,17 +969,24 @@ class Cloud:
                 action = "check"
             if action == "check":
                 self.guard(api)
-                self.automatic = p.get("reconcile") is True
+                self.automatic = self.records_only or p.get("reconcile") is True
+                if self.records_only and not self.account.get("seal") and not self.key:
+                    return self.status("connectNeeded", upgradeAvailable=True)
                 self.recovery = ""
                 self.pending = self.latest = None
-                return self.launch(action)
+                return self.launch(action, self.key, self.automatic)
             if action == "unlock" and self.latest and self.latest["revision"]:
+                if self.records_only and self.account.get("seal"):
+                    self.guard(api)
+                    return self.launch("check", p["key"].strip(), True)
                 return self.preview(api, p["key"].strip())
             if action == "apply":
                 return self.apply(api, p)
             raise CloudError("stale")
         except CloudError as exc:
-            if str(exc) == "protected":
+            if str(exc) == "protected" or (
+                str(exc) == "scopes" and action == "authorize" and not p.get("password")
+            ):
                 self.clips = {}
                 return self.lock_prompt(api)
             return self.status(

@@ -388,7 +388,16 @@ def overview(store, api):
             indexed[key] = location
             files[digest]["locations"].append(location)
     job = getattr(api, "paper_job", None)
-    return dict(folders=folders, files=list(files.values()), job=job.id if job else "")
+    from .cloud_records import stored, CATALOG
+    catalog = []
+    for digest, details in stored(store, CATALOG, {}).items():
+        if digest not in files:
+            last, hits, recent = usage.get(digest, ("", 0, 0))
+            catalog.append(dict(id=digest, locations=[], hits=hits, last=last, recentHits=recent, **details))
+    result = dict(folders=folders, files=list(files.values()), job=job.id if job else "")
+    if catalog:
+        result["catalog"] = catalog
+    return result
 
 
 def _resolve(store, p):

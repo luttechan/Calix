@@ -1,0 +1,21 @@
+.cloud-shortcut .icon-button {
+  position:relative;
+}
+.cloud-shortcut .icon-button::after {
+  content:"";
+  position:absolute;
+  right:calc(50% - 11px);
+  bottom:calc(50% - 9px);
+  inline-size:6px;
+  block-size:6px;
+  border-radius:50%;
+  box-shadow:0 0 0 1.5px var(--surface);
+  pointer-events:none;
+}
+.cloud-shortcut [data-cloud-state=off]::after {display:none}
+.cloud-shortcut [data-cloud-state=online]::after {background:#2ac992}
+.cloud-shortcut [data-cloud-state=attention]::after {background:#ffa457}
+.cloud-shortcut [data-cloud-state=busy]::after {background:var(--accent);animation:cloud-breathe 1s ease infinite alternate}
+.cloud-shortcut [aria-expanded=true] {background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent)}
+@keyframes cloud-breathe {to{opacity:.45}}
+@media(prefers-reduced-motion: reduce){.cloud-shortcut [data-cloud-state=busy]::after{animation:none}}

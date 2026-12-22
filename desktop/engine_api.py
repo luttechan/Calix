@@ -21,8 +21,12 @@ from learning_calendar import clock_style, graduation, planner, practice
 
 class EngineAPI:
     def __init__(self, folder, *, session_locked=lambda: False, sleep_clock=lambda: 0.0):
-        self.folder = Path(folder)
-        self.folder.mkdir(parents=True, exist_ok=True)
+        from engine_profiles import current
+        self.device_folder = Path(folder)
+        self.device_folder.mkdir(parents=True, exist_ok=True)
+        self.folder = current(self.device_folder)
+        self.profile_restart = False
+        self.profile_welcome = (self.folder / "account-switch.dpapi").is_file()
         from learning_calendar.app_security import AppSecurity
         self.security = AppSecurity(self.folder)
         self.session_locked = session_locked
@@ -40,7 +44,7 @@ class EngineAPI:
             from learning_calendar.assistant_home import read_home
             home = read_home(self.store)
             existing = bool(home["owned"] or home["rooms"] or home["boxes"] or home["space_background"])
-        self.orchard_pack = OrchardPack(self.folder, existing)
+        self.orchard_pack = OrchardPack(self.device_folder, existing)
 
     def _open_stores(self, *, replace_placeholder=False):
         from learning_calendar.grades import initialize
@@ -199,6 +203,7 @@ class EngineAPI:
         year = datetime.now(KST).year
         return dict(
             version=VERSION,
+            accountSwitch=self.profile_welcome,
             plannerContext=planner.context(self.store),
             hasPractice=practice.has_active(self.store),
             clockStyle=clock_style.read(self.store),
@@ -397,6 +402,8 @@ class EngineAPI:
     def dispatch(self, method, p):
         if not isinstance(method, str) or not isinstance(p, dict):
             raise ValueError("요청을 확인하세요.")
+        if self.profile_restart and method not in ("quit", "bootstrap", "security.state", "cloud.status"):
+            raise ValueError("계정을 전환하려면 Calix를 다시 시작하세요.")
         self.security.require(method)
         if method.startswith("timetable.plan."):
             from learning_calendar import enrollment
@@ -455,11 +462,7 @@ class EngineAPI:
                     self.security.activity = time.monotonic()
                 return self.security.state()
             if method == "security.verify":
-                from learning_calendar.diary_crypto import wipe
-
-                if not self.security.material or self.security.expired():
-                    raise ValueError("먼저 잠금을 해제하세요.")
-                wipe(self.security.authenticate(p.get("password")))
+                self.security.verify(p.get("password"))
                 return True
             if method == "security.setup":
                 if self.security.material:
@@ -617,7 +620,7 @@ class EngineAPI:
 
             if not self.session_locked():
                 self.focus_admin.poll_qa()
-            return qa_badge_receipt(self.folder)
+            return qa_badge_receipt(self.device_folder)
         if method == "focus.developer.badge":
             from learning_calendar.master_protocol import read_badge_overrides
 
@@ -634,7 +637,7 @@ class EngineAPI:
             from learning_calendar.master_protocol import read_badge_overrides
             from learning_calendar.qa_badge import has_qa_badge
 
-            return {**self.focus.orchard_badges(), "qa_tester": has_qa_badge(self.folder),
+            return {**self.focus.orchard_badges(), "qa_tester": has_qa_badge(self.device_folder),
                     "overrides": read_badge_overrides(self.store)}
         if method == "focus.achievements":
             return self.focus.achievements()
@@ -651,7 +654,7 @@ class EngineAPI:
             departure_assistant = p.get("departure_assistant")
             if assistant == "gana" or departure_assistant == "gana":
                 from learning_calendar.focus_assistant import load_assistant
-                if load_assistant(self.folder, _include_arrival=False) is None:
+                if load_assistant(self.device_folder, _include_arrival=False) is None:
                     raise ValueError("설치된 어시스턴트를 확인하세요.")
             if method == "focus.home.memories":
                 from learning_calendar import home_memories
@@ -694,7 +697,7 @@ class EngineAPI:
             assistant = p.get("assistant")
             if assistant == "gana":
                 from learning_calendar.focus_assistant import load_assistant
-                if load_assistant(self.folder, _include_arrival=False) is None:
+                if load_assistant(self.device_folder, _include_arrival=False) is None:
                     raise ValueError("설치된 어시스턴트를 확인하세요.")
             self.focus.tick()
             if method == "focus.bond.interact":
@@ -703,11 +706,11 @@ class EngineAPI:
         if method == "focus.assistant":
             from learning_calendar.focus_assistant import load_assistant
 
-            return load_assistant(self.folder, _include_arrival=p.get("includeArrival") is not False)
+            return load_assistant(self.device_folder, _include_arrival=p.get("includeArrival") is not False)
         if method == "focus.assistant.art":
             from learning_calendar.focus_assistant import read_assistant_art
 
-            return read_assistant_art(self.folder, p.get("offset"), p.get("asset", "orchard"))
+            return read_assistant_art(self.device_folder, p.get("offset"), p.get("asset", "orchard"))
         if method == "focus.rewards":
             return self.focus.rewards()
         if method == "focus.appearance":

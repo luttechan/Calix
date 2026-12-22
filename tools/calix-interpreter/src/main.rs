@@ -6,6 +6,9 @@ mod language;
 mod output;
 mod progress;
 mod recent;
+mod records;
+#[path = "../../../desktop/src-tauri/src/account_profile.rs"]
+mod account_profile;
 mod study;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -325,6 +328,13 @@ fn forget_handle(state: State<'_, Library>) -> Outcome<()> {
 
 fn main() {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    let mut config = tauri::generate_context!();
+    if args.len() == 1 && args[0] == "--prepare-study-records" {
+        for window in &mut config.config_mut().app.windows {
+            window.visible = false;
+            window.focus = false;
+        }
+    }
     tauri::Builder::default()
         .manage(language::Live::default())
         .manage(study::Session::default())
@@ -332,11 +342,11 @@ fn main() {
         .setup(move |app| {
             let reader = Arc::new(Reader {
                 // Keep the native history with an explicitly isolated WebView2 profile too.
-                library: std::env::var_os("WEBVIEW2_USER_DATA_FOLDER")
+                library: account_profile::scoped(std::env::var_os("WEBVIEW2_USER_DATA_FOLDER")
                     .map(PathBuf::from)
                     .filter(|p| p.is_absolute())
                     .map(|p| p.join("CalixInterpreter"))
-                    .unwrap_or(app.path().app_local_data_dir()?)
+                    .unwrap_or(app.path().app_local_data_dir()?))
                     .join("library"),
                 ..Default::default()
             });
@@ -349,6 +359,11 @@ fn main() {
             pick_pdf,
             read_range,
             forget_handle,
+            records::reader_study_status,
+            records::reader_study_ready,
+            records::reader_migration_failed,
+            records::reader_record,
+            records::save_reader_record,
             recent::identify_document,
             recent::remember_document,
             recent::list_recent,
@@ -395,7 +410,7 @@ fn main() {
                 }
             }
         })
-        .run(tauri::generate_context!())
+        .run(config)
         .expect("Calix Interpreter");
 }
 

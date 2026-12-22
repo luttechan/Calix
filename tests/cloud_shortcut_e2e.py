@@ -1,0 +1,75 @@
+"""Offline JSON bridge for cloud_shortcut_e2e.cjs. All profiles are temporary."""
+import json
+import os
+from pathlib import Path
+import re
+import sys
+from tempfile import TemporaryDirectory
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+
+def offline(event, args):
+    if event in ("socket.connect", "socket.getaddrinfo"):
+        raise RuntimeError("External connections are disabled in this check")
+
+
+def main():
+    if sys.platform != "win32":
+        raise SystemExit("This check exercises Windows PIN protection")
+    sys.addaudithook(offline)
+    with TemporaryDirectory(prefix="calix-ui-") as temp:
+        root = Path(temp)
+        for name in ("APPDATA", "LOCALAPPDATA", "WEBVIEW2_USER_DATA_FOLDER"):
+            destination = root / name
+            destination.mkdir()
+            os.environ[name] = str(destination)
+        from test_account_profiles import CloudServer, EngineAPI, add, client, snap, times
+        from learning_calendar.preferences import read_settings, write_settings
+
+        server = CloudServer()
+        client.request = server.request
+        api = None
+        try:
+            for line in sys.stdin:
+                method, p = json.loads(line)
+                try:
+                    result = None
+                    if method == "@device":
+                        assert re.fullmatch("[A-Za-z0-9-]+", p["device"])
+                        if api:
+                            api.close()
+                        api = EngineAPI(root / p["device"])
+                        api.settings.update(onboarding_complete=True, nickname="Calix QA",
+                                            department="영어학과", graduation_month=2, graduation_year=2029,
+                                            language=p.get("language","ko"), theme=p.get("theme","dark"))
+                        write_settings(api.settings_path, api.settings)
+                        api.settings = read_settings(api.settings_path)
+                        api.dispatch("cloud.consent", dict(version=snap.NOTICE, allowed=True, transfer=True, age=True))
+                        if p.get("seconds"):
+                            add(api, p["seconds"])
+                        if p.get("pin"):
+                            api.dispatch("security.setup", dict(password="0193", mode="pin4",
+                                policy=dict(main=True, grades=True, timetable=True, idle_minutes=5)))
+                    elif method == "@stats":
+                        result = dict(writes=len(server.writes), rows=len(times(api)))
+                    elif method == "@theme":
+                        result = api.settings["theme"]
+                    elif method == "@locked":
+                        result = api.security.state()["unlocked"]
+                    elif method.startswith(("system.", "anki.", "updates.")) or method in ("sync", "session.prepare"):
+                        pass
+                    else:
+                        if method in ("cloud.check", "cloud.importAccount", "cloud.apply"):
+                            assert p.get("recordsOnly") and not p.get("stage")
+                        result = api.dispatch(method, p)
+                    print(json.dumps(["ok", result]), flush=True)
+                except Exception as error:
+                    print(json.dumps(["error", type(error).__name__]), flush=True)
+        finally:
+            if api:
+                api.close()
+
+
+if __name__ == "__main__":
+    main()

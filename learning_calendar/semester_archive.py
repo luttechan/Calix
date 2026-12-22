@@ -138,7 +138,7 @@ def close_semester(store, semester, target):
 
 
 def export_local(store):
-    """Excluded from the cloud payload. Archive data contains no LMS credentials."""
+    """Archived courses and the semester assigned to each study session."""
     return {
         "archives": [
             dict(name=row["semester"], savedAt=row["saved_at"], data=json.loads(row["data"]))

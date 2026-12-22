@@ -90,3 +90,95 @@ dialog.modal.cloud-privacy[open] { display:flex; flex-direction:column; overflow
 .cloud-mail-footer { border-top:1px solid var(--ui-border); padding-top:12px; }
 .cloud-mail-count { min-width:3em; font-variant-numeric:tabular-nums; font-size:12px; }
 .cloud-mail-footer .cloud-change:disabled { color:var(--muted); opacity:1; }
+
+/* Keep both the account address and counts readable at narrow panel widths. */
+.cloud-panel { container-type:inline-size; }
+.account-tools { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; }
+.account-tools .cloud-change, .account-merge > strong, .account-switch > strong {
+  display:inline-flex; align-items:center; gap:8px; line-height:1.5;
+}
+.account-connect { display:flex; flex-wrap:wrap; flex:1 0 100%; align-items:center; gap:12px;
+  margin-top:16px; padding:14px; background:var(--ui-field); border-radius:var(--ui-radius); }
+.account-connect span { flex:1 1 205px; font-size:13px; color:var(--muted); }
+.account-merge label, .account-merge span, .account-switch span, .account-route bdi {
+  overflow-wrap:anywhere; line-height:1.6;
+}
+.account-route { display:flex; flex-wrap:wrap; align-items:center; gap:10px; color:var(--muted); font-size:14px; }
+.account-route bdi:last-child, .account-merge td:last-child { color:var(--accent); font-weight:700; }
+.account-merge table { width:100%; border-collapse:collapse; font-size:14px; font-variant-numeric:tabular-nums; }
+.account-merge th, .account-merge td { background:none; border:0; border-bottom:1px solid var(--ui-border);
+  padding:10px 8px; text-align:end; word-break:keep-all; overflow-wrap:anywhere; white-space:normal; }
+.account-merge th:first-child { text-align:start; padding-left:0; }
+.account-merge thead th { font-size:12px; color:var(--muted); }
+.account-merge td:last-child, .account-merge th:last-child { padding-right:0; }
+.cloud-box .cloud-backup-link { display:grid; gap:10px; }
+.cloud-backup-link > summary { font-size:13px; color:var(--muted); cursor:pointer; margin-bottom:8px; }
+.cloud-setup-dialog { width:min(670px,94vw); padding:0; max-height:90dvh; color:inherit;
+  background:var(--surface); border:1px solid var(--ui-border); border-radius:var(--ui-radius); overflow:auto; }
+.cloud-setup-dialog::backdrop { background:rgb(10 18 32 / .62); }
+.cloud-setup-dialog .cloud-panel { border:0; margin:0; padding:24px; box-shadow:none; }
+.cloud-setup-dialog .cloud-panel > .cloud-change { min-height:38px; }
+@container (max-width:420px) {
+  .account-merge { padding:12px; }
+  .account-merge table { font-size:12px; }
+  .account-merge th, .account-merge td { padding:9px 3px; }
+  .account-route { flex-direction:column; align-items:flex-start; gap:4px; }
+  .account-route svg { transform:rotate(90deg); }
+  .cloud-panel > .cloud-actions { gap:12px; }
+}
+
+dialog.modal.cloud-dialog {
+  width:min(452px,calc(100vw - 32px));
+  max-height:min(90dvh,860px);
+  padding:0;
+  overflow-y:auto;
+  border-radius:20px;
+}
+dialog.modal.cloud-dialog:has(.account-merge) {width:min(610px,calc(100vw - 32px))}
+.cloud-dialog .cloud-panel:has(section.account-merge) > .cloud-head {display:none}
+.cloud-dialog .cloud-panel section.account-merge {margin:0;gap:12px}
+.cloud-dialog .account-merge label {margin-block:0}
+.cloud-dialog .account-merge th,.cloud-dialog .account-merge td {padding-block:8px}
+.cloud-dialog .account-merge > span:lang(ko) {word-break:keep-all;text-wrap:pretty}
+@media (max-height:760px) {
+  .cloud-dialog .cloud-panel:has(section.account-merge) {padding-block:18px}
+  .cloud-dialog .account-merge th,.cloud-dialog .account-merge td {padding-block:5px}
+  .cloud-dialog .cloud-panel section.account-merge {gap:9px}
+}
+.cloud-dialog > header {padding:16px 20px 12px;margin:0;border-bottom:1px solid var(--ui-border)}
+.cloud-dialog > header h2 {font-size:16px;letter-spacing:-.035em}
+.cloud-dialog .cloud-panel {
+  border:none; margin:0; padding:22px 24px 24px;
+  border-radius:0; box-shadow:none;
+  background:linear-gradient(145deg,color-mix(in srgb,var(--accent) 6%,transparent),transparent 42%);
+}
+.cloud-dialog .cloud-icon {flex-basis:54px;height:54px;border-radius:17px}
+.cloud-dialog .cloud-head h3 {font-size:20px}
+.cloud-dialog .cloud-box {padding:0;background:transparent;border:0;margin-top:22px}
+.cloud-dialog .cloud-fields {grid-template-columns:minmax(0,1fr);gap:15px}
+.cloud-dialog .cloud-fields input {height:46px;padding-inline:14px;font-size:15px;border-radius:11px}
+.cloud-dialog .cloud-fields label {gap:6px;margin-block:0}
+.cloud-dialog .cloud-head > .cloud-actions:empty {display:none}
+.cloud-dialog .cloud-head > .cloud-actions {flex:1 0 100%; margin-top:5px}
+.cloud-dialog .cloud-head > .cloud-actions .primary {flex:1; min-width:0; justify-content:center}
+.cloud-dialog .cloud-head > .cloud-actions .primary:only-child {min-height:44px}
+.cloud-dialog .account-tools:not(:empty) {margin-top:10px}
+.cloud-backup-path {font-size:13px;color:var(--muted);margin-top:6px}
+.cloud-backup-path summary {cursor:pointer;padding-block:4px}
+.cloud-backup-path small {padding:9px 12px;background:var(--ui-field);border-radius:9px}
+.cloud-dialog .cloud-sizes {grid-template-columns:repeat(3,minmax(0,1fr));overflow-wrap:anywhere}
+.cloud-dialog form:has(input[name=email]) > .cloud-lock-actions {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:6px 14px;
+}
+.cloud-dialog form:has(input[name=email]) .cloud-lock-actions > .cloud-actions {display:contents}
+.cloud-dialog form:has(input[name=email]) .cloud-lock-actions .primary {
+  grid-column:1/-1; grid-row:1; height:46px; width:100%; margin-top:4px;
+}
+.cloud-dialog .cloud-lock-actions .cloud-change {margin:0;min-height:34px}
+.cloud-dialog .cloud-lock-actions > .cloud-change {justify-self:start}
+.cloud-dialog .cloud-state {overflow-wrap:anywhere}
+.cloud-dialog .cloud-more {min-height:36px;gap:5px}
+@media (max-width:430px) {
+  .cloud-dialog .cloud-panel {padding:18px;}
+  .cloud-dialog form:has(input[name=email]) > .cloud-lock-actions {gap:6px 10px;}
+}

@@ -1067,7 +1067,7 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
               Ctrl J　현재 분석 기록
             </p>
             <b>저장 및 이전</b>
-            <p>이 PC에 최대 24 MiB 저장. CalixCloud 동기화 제외.</p>
+            <p>프로젝트 저장 한도 24 MiB</p>
             <p>다른 PC로 이전할 때는 프로젝트 → 전체 백업을 이용하세요.</p>
           </div>
         </Dialog>

@@ -171,6 +171,7 @@ export type Graduation = { state: "available" } | {
   snapshot: GraduationSnapshot;
 };
 export type Snapshot = {
+  accountSwitch?: boolean;
   plannerContext?: string;
   hasPractice?: boolean;
   clockStyle?: import("./clockStyle").ClockStyle;

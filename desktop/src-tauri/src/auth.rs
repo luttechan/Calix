@@ -73,7 +73,7 @@ pub async fn auth_mount(app: AppHandle, webview: Webview, bounds: Bounds) -> Res
         return Ok(());
     }
     let window = app.get_window("login").ok_or("로그인 창이 닫혔습니다.")?;
-    let directory = app.path().app_local_data_dir().map_err(|_| "로그인 저장소를 찾지 못했습니다.")?.join("campus-session");
+    let directory = crate::campus::directory(&app)?;
     let page_app = app.clone();
     let popup_app = app.clone();
     let builder = WebviewBuilder::new("school-login", WebviewUrl::External("https://canvas.bufs.ac.kr/login".parse().unwrap()))
@@ -136,7 +136,7 @@ pub async fn auth_logout(app: AppHandle, webview: Webview) -> Result<(), String>
         tauri::async_runtime::spawn_blocking(move || child.clear_all_browsing_data()).await
             .map_err(|_| "로그아웃하지 못했습니다.")?.map_err(|_| "로그아웃하지 못했습니다.")?;
     } else {
-        let directory = app.path().app_local_data_dir().map_err(|_| "로그인 저장소를 찾지 못했습니다.")?.join("campus-session");
+        let directory = crate::campus::directory(&app)?;
         if directory.exists() {
             let cleanup = WebviewWindowBuilder::new(&app, "session-clear", WebviewUrl::External("about:blank".parse().unwrap()))
                 .data_directory(directory).additional_browser_args(crate::campus::ARGS).visible(false).skip_taskbar(true).build().map_err(|_| "로그아웃을 준비하지 못했습니다.")?;

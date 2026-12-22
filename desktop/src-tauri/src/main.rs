@@ -5,6 +5,7 @@ mod scholar;
 mod focus_widget;
 mod external_media;
 mod mail_return;
+mod account_profile;
 use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{TrayIconBuilder, TrayIconEvent, MouseButton, MouseButtonState};
@@ -94,7 +95,7 @@ fn developer_settings_enabled(value: &serde_json::Value) -> bool {
 
 pub(crate) fn require_developer() -> Result<(), String> {
     let enabled = std::env::var_os("APPDATA").map(std::path::PathBuf::from)
-        .map(|path|path.join("LutteLaurent/Calix/settings.json"))
+        .map(|path|account_profile::scoped(path.join("LutteLaurent/Calix")).join("settings.json"))
         .and_then(|path|std::fs::metadata(&path).ok().filter(|meta|meta.len() <= 5_000_000).and_then(|_|std::fs::read(path).ok()))
         .and_then(|data|serde_json::from_slice::<serde_json::Value>(&data).ok())
         .is_some_and(|value|developer_settings_enabled(&value));
@@ -375,6 +376,7 @@ fn main() {
     for window in &mut context.config_mut().app.windows {
         if window.label == "main" {
             window.title = window_title.clone();
+            window.data_directory = account_profile::main_data();
         }
     }
     if check.is_some() { context.config_mut().app.windows.clear(); }

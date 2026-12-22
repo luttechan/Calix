@@ -43,7 +43,12 @@ def check(exe):
     for required in (
         "engine_api",
         "engine_cloud",
+        "engine_profiles",
+        "engine_account_import",
+        "learning_calendar.account_keys",
         "learning_calendar.cloud_snapshot",
+        "learning_calendar.cloud_records",
+        "learning_calendar.cloud_workspace",
         "learning_calendar.calix_cloud_client",
         "engine_utility",
         "engine_runtime",

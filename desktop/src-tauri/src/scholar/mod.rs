@@ -156,6 +156,7 @@ impl Vault {
     }
     fn load(&self, previous: bool) -> Answer<Snapshot> {
         let _guard = self.1.lock().map_err(|_| ERR)?;
+        let _disk = self.disk_lock()?;
         let raw = read(&self.current())?;
         let revision = digest(raw.as_deref());
         let backup = if previous {
@@ -175,10 +176,17 @@ impl Vault {
         };
         Ok(Snapshot { data, revision })
     }
+    fn disk_lock(&self) -> Answer<fs::File> {
+        fs::create_dir_all(&self.0).map_err(|_| ERR)?;
+        let file = fs::OpenOptions::new().read(true).write(true).create(true).truncate(false)
+            .open(self.0.join(".lock")).map_err(|_| ERR)?;
+        file.lock().map_err(|_| ERR)?;
+        Ok(file)
+    }
     fn save(&self, text: &str, rev: &str, recovery: bool) -> Answer<String> {
         let _guard = self.1.lock().map_err(|_| ERR)?;
         validate(text)?;
-        fs::create_dir_all(&self.0).map_err(|_| ERR)?;
+        let _disk = self.disk_lock()?;
         let old = read(&self.current())?;
         if digest(old.as_deref()) != rev {
             return Err(CONFLICT.into());
@@ -315,7 +323,7 @@ pub(crate) fn register(app: &tauri::App) -> tauri::Result<()> {
         .filter(|p| p.is_absolute())
         .map(|p| p.join("CalixScholar"))
         .unwrap_or(app.path().local_data_dir()?.join("io.github.luttechan.calix.scholar"));
-    app.manage(Vault(root.join("projects"), Mutex::new(())));
+    app.manage(Vault(crate::account_profile::scoped(root).join("projects"), Mutex::new(())));
     Ok(())
 }
 
@@ -377,6 +385,7 @@ mod tests {
         for p in [
             db.prior(),
             db.current(),
+            dir.join(".lock"),
             dir.join(format!("unreadable-{}.bin", digest(Some(b"damaged")))),
         ] {
             fs::remove_file(p).unwrap()

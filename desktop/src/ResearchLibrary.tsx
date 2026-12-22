@@ -205,10 +205,10 @@ function ShelfStrip({
 }) {
   const { all, open } = useDesk();
   const [group, show] = useState<"pinned" | "frequent" | "recent">(() =>
-    all.some((p) => !p.archived && p.file?.hits) ? "frequent" : "pinned",
+    all.some((p) => !p.archived && (p.file ?? p.history)?.hits) ? "frequent" : "pinned",
   );
   const list = useMemo(() => shortlist(all, group), [all, group]);
-  const total = all.some((p) => !p.archived && (p.pinned || p.file?.hits));
+  const total = all.some((p) => !p.archived && (p.pinned || (p.file ?? p.history)?.hits));
   if (!total) return null;
   return (
     <section className="glass lab-strip">
@@ -246,9 +246,9 @@ function ShelfStrip({
                   <strong>{p.title}</strong>
                   <small>
                     {group === "frequent"
-                      ? t("30일 {0}회 / 전체 {1}회", [p.file?.recentHits || 0, p.file?.hits || 0])
-                      : group === "recent" && p.file?.last
-                        ? dateTime(p.file.last)
+                      ? t("30일 {0}회 / 전체 {1}회", [(p.file ?? p.history)?.recentHits || 0, (p.file ?? p.history)?.hits || 0])
+                      : group === "recent" && (p.file ?? p.history)?.last
+                        ? dateTime((p.file ?? p.history)!.last)
                         : source(p)}
                   </small>
                 </span>
@@ -548,8 +548,8 @@ function Details({
             </div>
           )}
           <div className="lab-footnote">
-            {item.file && <span>{t("전체 {0}회", [item.file.hits])}</span>}
-            {item.file?.last && <time>{dateTime(item.file.last)}</time>}
+            {(item.file || item.history) && <span>{t("전체 {0}회", [(item.file ?? item.history)!.hits])}</span>}
+            {(item.file ?? item.history)?.last && <time>{dateTime((item.file ?? item.history)!.last)}</time>}
           </div>
         </>
       )}

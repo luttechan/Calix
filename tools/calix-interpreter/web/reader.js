@@ -1,5 +1,5 @@
 import { icon, icons } from "./icons.js";
-import { Shelf } from "./shelf.js";
+import { Shelf, prepareStorage } from "./shelf.js";
 import { View, selection } from "./view.js";
 import { cite } from "./passage.js";
 import { Flow } from "./flow.js";
@@ -861,6 +861,12 @@ function bind() {
   });
 }
 async function start() {
+  try {
+    if (await prepareStorage()) return;
+  } catch {
+    if (globalThis.__TAURI_INTERNALS__ && await invoke("reader_migration_failed").catch(() => false)) return;
+    hint("기존 학습 기록을 확인하지 못했습니다. 문서를 열 때 다시 시도합니다.");
+  }
   // Scale the initial window to the usable desktop on smaller laptop displays.
   if (
     window.__TAURI__.dpi &&

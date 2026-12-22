@@ -3129,7 +3129,7 @@ export const messages: Readonly<Record<string, readonly [string, string]>> = {
   "시작음": ["Start sound", "開始音"],
   "종료음": ["End sound", "終了音"],
   "내 음원": ["My audio", "自分の音声"],
-  "교시별 종료음 설정. CalixCloud 동기화 시 등록한 음원도 전송합니다.": ["Set an end sound for each period. Syncing with CalixCloud also transfers your audio files.", "時限ごとに終了音を設定できます。CalixCloud で同期すると、登録した音声ファイルも転送されます。"],
+  "교시별 종료음은 이 PC에 저장됩니다.": ["End sounds are saved on this PC.", "時限ごとの終了音はこの PC に保存されます。"],
   "영어 시험 시작 시 수능 듣기 파일 자동 재생": ["Add the English listening file to play it when the CSAT English period begins.", "英語のリスニング音声を登録すると、修能の英語開始時に再生されます。"],
   "종료음 {0}": ["End sound {0}", "終了音 {0}"],
   "수능 영어 듣기": ["CSAT English listening", "修能の英語リスニング"],

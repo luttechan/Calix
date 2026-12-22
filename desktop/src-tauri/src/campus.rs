@@ -108,7 +108,7 @@ impl Drop for CampusVisit {
 }
 
 pub fn directory(app: &AppHandle) -> Result<std::path::PathBuf, String> {
-    app.path().app_local_data_dir().map(|p| p.join("campus-session")).map_err(|_| "학교 저장소를 준비하지 못했습니다.".into())
+    app.path().app_local_data_dir().map(|p| crate::account_profile::scoped(p).join("campus-session")).map_err(|_| "학교 저장소를 준비하지 못했습니다.".into())
 }
 
 fn worker(app: &AppHandle) -> Result<WebviewWindow, String> {

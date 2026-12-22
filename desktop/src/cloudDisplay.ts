@@ -24,5 +24,7 @@ export function restoreDisplay(value: Record<string,string>, audio:string) {
     }
   };
   try {write(value);} catch(error) {write(before);throw error;}
+  window.dispatchEvent(new Event("calix:display-restored"));
+  window.dispatchEvent(new Event("calix:mobile-wardrobe"));
   window.dispatchEvent(new Event("calix:focus-rewards-changed"));
 }

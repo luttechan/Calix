@@ -7,7 +7,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from . import cloud_cues, local_backup, cloud_portable
+from . import cloud_cues, local_backup, cloud_portable, cloud_records
 from .calix_cloud_client import CloudError, canonical, fingerprint
 
 FIELDS = frozenset("""
@@ -30,7 +30,7 @@ from .avatar import validate_avatar
 from .diary_crypto import app_bound_header, open_app_diary_key, wrap_diary_for_app, wipe
 
 EXTRA = {"grades", "grade_scales", "grade_canvas_rosters", "journals", "vault", "avatar", "photos"}
-NOTICE = "calixcloud-2026-12-v3"
+NOTICE = "calixcloud-2026-12-v4"
 EXTENDED = {
     "holiday_preferences",
     "holiday_overrides",
@@ -48,8 +48,8 @@ def consent(store):
     return value if value.get("version") == NOTICE else {}
 
 
-def capture(store, api=None, ui=None, cues=None):
-    data = local_backup._personal_records(store)
+def capture(store, api=None, ui=None, cues=None, *, records_only=False):
+    data = local_backup._personal_records(store, media=not records_only)
     records = {k: data[k] for k in FIELDS}
     for key in ("anki_chest_days", "orchard_stars", "focus_tier_credit"):
         if data.get(key):
@@ -76,10 +76,10 @@ def capture(store, api=None, ui=None, cues=None):
             vault["portable"] = secret.hex()
         finally:
             wipe(secret)
-    records["avatar"] = validate_avatar(api.settings.get("avatar", ""))
+    records["avatar"] = "" if records_only else validate_avatar(api.settings.get("avatar", ""))
     records["photos"] = []
     from . import photo_transit as transit
-    for entry in transit.select_album(study_photos.manifest(store.db),transit.local_ids(store.db)):
+    for entry in () if records_only else transit.select_album(study_photos.manifest(store.db),transit.local_ids(store.db)):
         photo, thumb = store.db.execute(
             "SELECT photo,thumb FROM study_photos WHERE id=?", (entry["id"],)
         ).fetchone()
@@ -94,7 +94,9 @@ def capture(store, api=None, ui=None, cues=None):
         catholic=api.holidays.catholic_enabled, klone_birthday=api.holidays.birthday_enabled
     )
     records["portable"] = cloud_portable.capture(api, {} if ui is None else ui)
-    records["cues"] = cloud_cues.validate({} if cues is None else cues)
+    records["cues"] = {} if records_only else cloud_cues.validate({} if cues is None else cues)
+    if records_only:
+        records["transfer"] = cloud_records.capture(api, records)
     return {"schema": 3, "health": include, "records": records}
 
 
@@ -116,10 +118,14 @@ def validated(snapshot, store, api=None):
         optional = {"anki_chest_days", "orchard_stars", "focus_tier_credit"}
         if full:
             optional.add("enrollment")
+        if extended:
+            optional.add("transfer")
         if set(records) - optional != keys or set(records["planner"]) not in (kinds, kinds - {"memo"}):
             raise CloudError("schema")
         owner = store.get_meta("canvas_user_id")
-        if owner and owner != records["schedule"]["owner"]:
+        if owner and owner != records["schedule"]["owner"] and (
+            records["schedule"]["owner"] or "transfer" not in records
+        ):
             raise CloudError("owner")
         data = dict(
             records,
@@ -130,6 +136,7 @@ def validated(snapshot, store, api=None):
             holiday_overrides=[],
             planner=dict(records["planner"], day=[], medicine=[], habit=[]),
         )
+        transfer = cloud_records.validate(data, records) if "transfer" in records else None
         if extended:
             data["holiday_overrides"] = records["holiday_overrides"]
             portable = cloud_portable.validate(data.pop("portable"))
@@ -172,8 +179,12 @@ def validated(snapshot, store, api=None):
         else:
             value.pop("holiday_overrides", None)
         if full:
-            from . import photo_transit as transit
-            value.update(study_photos=transit.preserve(store.db,items), include_health=health)
+            value["include_health"] = health
+            if transfer is not None:
+                value["transfer"] = transfer
+            else:
+                from . import photo_transit as transit
+                value["study_photos"] = transit.preserve(store.db, items)
         else:
             value.pop("journals")
             value.pop("vault")
@@ -187,7 +198,8 @@ def validated(snapshot, store, api=None):
 def blank(snapshot):
     records = snapshot["records"]
     if (
-        records["focus_sessions"]
+        cloud_records.has_content(records)
+        or records["focus_sessions"]
         or records.get("anki_chest_days")
         or records.get("orchard_stars")
         or records.get("enrollment")
@@ -281,6 +293,10 @@ def reconcile(store, uid, key, local, remote, rev):
         if marker:
             raise CloudError("conflict")
         return "upload", local
+    transfers = "transfer" in local["records"]
+    if "transfer" in remote["records"] and not transfers:
+        raise CloudError("schema")
+    upgrading = transfers and "transfer" not in remote["records"]
     left, right = fingerprint(local), fingerprint(remote)
     if marker and (rev < marker["revision"] or (rev == marker["revision"] and right != marker["remote"])):
         raise CloudError("stale")
@@ -305,7 +321,8 @@ def reconcile(store, uid, key, local, remote, rev):
         if not reset:
             if same_server:
                 return "upload", local
-            if same_pc and remote["schema"] == 3 and local["health"] == remote["health"]:
+            loses_owner = local["records"]["schedule"]["owner"] and not remote["records"]["schedule"]["owner"]
+            if same_pc and not upgrading and not loses_owner and remote["schema"] == 3 and local["health"] == remote["health"]:
                 return "download", remote
             cipher = store.get_meta(CACHE)
             if cipher:
@@ -314,6 +331,10 @@ def reconcile(store, uid, key, local, remote, rev):
                     raise CloudError("invalid")
     # The first sync on an existing PC has no baseline. A missing record on a
     # device is not evidence of deletion. Retain records from both devices.
+    if transfers:
+        # Keep the original wire fingerprint for stale/replay checks. Drop old
+        # media before the first three-way reconciliation with a legacy PC.
+        remote, common = cloud_records.project(remote), cloud_records.project(common)
     merged = cloud_merge.merge(local, remote, common)
     if merged == remote:
         return "download", remote

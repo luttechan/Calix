@@ -6,6 +6,7 @@ import { useCredentialFocus } from "./useCredentialFocus";
 
 export type LockChallenge = {
   credentialMode?: "password" | "legacy" | "pin4" | "pin6";
+  protectedSections?: ("timetable" | "grades")[];
   retryAfter?: number;
   rejected?: boolean;
 };
@@ -48,6 +49,16 @@ export function CloudAppLock({ challenge, action, pending, cancel, onCancel, onV
   const hint = digits
     ? tr("이 PC에서 설정한 "+digits+"자리 PIN", digits+"-digit PIN on this PC", "この PC の "+digits+" 桁の PIN", "本机 "+digits+" 位 PIN", "本機 "+digits+" 位 PIN")
     : tr("이 PC에서 Calix를 열 때 쓰는 비밀번호", "The password used to unlock Calix on this PC", "この PC で Calix のロックを解除するパスワード", "用于在本机解锁 Calix 的密码", "用於在本機解鎖 Calix 的密碼");
+  const parts = (challenge.protectedSections || []).map(key => key === "timetable"
+    ? tr("시간표", "Timetable", "時間割", "课表", "課表")
+    : tr("학점", "Grades", "成績", "成绩", "成績"));
+  const protectedInfo = parts.length ? tr(
+    `보호 항목(${parts.join(", ")})을 포함합니다. 메뉴 잠금은 유지됩니다.`,
+    `Includes ${parts.join(" and ")}. The pages stay locked.`,
+    `${parts.join("、")}を含みます。メニューのロックは解除されません。`,
+    `包含${parts.join("、")}，菜单保持锁定。`,
+    `包含${parts.join("、")}，選單保持鎖定。`,
+  ) : "";
   const invalid = digits
     ? tr("PIN이 일치하지 않습니다.", "Incorrect PIN.", "PIN が違います。", "PIN 不正确。", "PIN 不正確。")
     : tr("앱 잠금 비밀번호가 일치하지 않습니다.", "Incorrect app password.", "アプリのパスワードが違います。", "应用锁密码不正确。", "應用程式鎖密碼不正確。");
@@ -63,6 +74,7 @@ export function CloudAppLock({ challenge, action, pending, cancel, onCancel, onV
       onCancel();
     }
   }}>
+    {protectedInfo && <span role="note">{protectedInfo}</span>}
     {digits ? <PinKeypad label={label} length={digits} value={value} onChange={setValue}
       pending={blocked} invalid={showError} describedBy={help} autoFocus /> :
     <label><span><LockKeyhole size={16} aria-hidden="true"/>{label}</span>

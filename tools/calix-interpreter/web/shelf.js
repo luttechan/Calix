@@ -11,7 +11,87 @@ function stored(m) {
   return { ...fields, pageIndex: page - 1 };
 }
 
-export function database() {
+
+const runningNative = () => !!globalThis.__TAURI_INTERNALS__ && !!globalThis.__TAURI__?.core?.invoke;
+const native = (command, args) => globalThis.__TAURI__.core.invoke(command, args);
+const local = {native: true, close() {}};
+
+async function updateRecord(key, change) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const { record, version } = await native("reader_record", {key});
+    if (!change) return record ?? {};
+    const edit = change(record ?? {});
+    if (await native("save_reader_record", {key, version, edit:edit ?? null})) return edit;
+  }
+  throw Error("다른 창에서 수정한 기록을 확인하세요.");
+}
+
+function keepBoth(legacy, current, key) {
+  if (key === "@lexicon") {
+    const entries = new Map((current.entries || []).map((entry) => [entry.key, entry]));
+    for (const item of legacy.entries || []) {
+      const saved = entries.get(item.key);
+      if (!saved) entries.set(item.key, item);
+      else {
+        const meanings = new Set([saved.meaning, item.meaning].join("\n").split("\n"));
+        const examples = new Map([...saved.examples, ...item.examples].map((ex) =>
+          [JSON.stringify([ex.id, ex.pageIndex, ex.from, ex.to, ex.text]), ex]));
+        entries.set(item.key, {...saved, examples: [...examples.values()], meaning: [...meanings].join("\n")});
+      }
+    }
+    return {entries:[...entries.values()]};
+  }
+  const result = {...legacy, ...current, ocr: {...legacy.ocr, ...current.ocr}};
+  for (const field of ["marks", "sessions"]) {
+    if (!legacy[field]) continue;
+    const records = new Map();
+    for (const row of [...legacy[field], ...(current[field] || [])]) {
+      const name = row.id || [row.pageIndex ?? row.page - 1, row.from, row.to].join(":");
+      if ((records.get(name)?.updatedAt || 0) <= (row.updatedAt || 0)) records.set(name, row);
+    }
+    if (records.size > (field === "marks" ? LIMIT : 1000)) throw Error("학습 기록 한도 초과");
+    result[field] = [...records.values()];
+  }
+  return result;
+}
+
+async function importOldStore() {
+  const db = await oldDatabase();
+  try {
+    const keys = await new Promise((ok, bad) => {
+      const req = db.transaction("papers").objectStore("papers").getAllKeys();
+      req.onsuccess = () => ok(req.result);
+      req.onerror = () => bad(req.error);
+    });
+    for (const key of keys) {
+      if (key !== "@lexicon" && !/^[0-9a-f]{64}$/.test(key)) continue;
+      const row = await transact(db, key);
+      await updateRecord(key, (current) => keepBoth(row, current, key));
+    }
+  } finally {
+    db.close();
+  }
+}
+
+let migration;
+export function prepareStorage() {
+  if (!runningNative()) return Promise.resolve(false);
+  migration ??= (async () => {
+    const {migrate, hidden} = await native("reader_study_status");
+    if (migrate) await importOldStore();
+    if (migrate || hidden) await native("reader_study_ready");
+    return hidden;
+  })().catch(err => { migration = undefined; throw err; });
+  return migration;
+}
+
+export async function database() {
+  if (!runningNative()) return oldDatabase();
+  await prepareStorage();
+  return local;
+}
+
+function oldDatabase() {
   return new Promise((ok, bad) => {
     const req = indexedDB.open("calix-interpreter", 1);
     req.onupgradeneeded = () => req.result.createObjectStore("papers");
@@ -26,6 +106,7 @@ export function database() {
 }
 
 export function transact(db, key, change) {
+  if (db === local) return updateRecord(key, change);
   return new Promise((resolve, reject) => {
     const tx = db.transaction("papers", change ? "readwrite" : "readonly");
     const store = tx.objectStore("papers");
@@ -176,7 +257,8 @@ export class Shelf {
         for (const change of changes) {
           if (change.ocr) ocr[change.ocr.page - 1] = change.ocr.value;
         }
-        return { ...d, version: 2, position: pos || d.position, marks: marks.map(stored), ocr };
+        return { ...d, version: 2, title:(this.info.name || "").split(/[\\/]/).pop(),
+          position: pos || d.position, marks: marks.map(stored), ocr };
       });
       this.loaded = true;
       this.edits.splice(0, changes.length);

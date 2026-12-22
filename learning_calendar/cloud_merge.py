@@ -447,10 +447,46 @@ def _parents(rows, refs, available):
             needed.remove(row["id"])
 
 
-def _portable(a, b, old):
+def _preferences(left, right, previous):
+    """Merge independent palette colours, reminders and timetable slots."""
+    picked = _fields(left, right, previous)
+    for name in left.keys() & right.keys():
+        x, y = left[name], right[name]
+        before = previous.get(name, ABSENT)
+        if isinstance(x, dict) and isinstance(y, dict) and x != y:
+            picked[name] = _preferences(x, y, before if isinstance(before, dict) else {})
+        elif (name == "slots" and isinstance(x, list) and isinstance(y, list)
+              and isinstance(before, list) and len(x) == len(y) == len(before)):
+            picked[name] = [_pick(i, j, orig) for i, j, orig in zip(x, y, before, strict=True)]
+    return picked
+
+
+def _portable(a, b, old, *, first_connection=False):
     from .preferences import normalize_settings
 
-    settings = _fields(a["settings"], b["settings"], old.get("settings") or normalize_settings({}))
+    previous = old.get("settings") or normalize_settings({})
+    if first_connection:
+        # A default colour/font is also a saved choice. With no shared
+        # history the new PC's theme is not an edit of that choice.
+        for name in ("theme", "font_mode", "language", "date_era", "glass", "reduce_motion",
+                     "home_clock", "attendance_visible"):
+            previous[name] = a["settings"][name]
+        # Preserve independent palette entries and course-specific colours.
+        for name in ("theme_palettes", "timetable_colors"):
+            previous.pop(name, None)
+    settings = _preferences(a["settings"], b["settings"], previous)
+    # A reminder interval and its presentation unit are one setting.
+    def interval(prefs):
+        alarms = prefs["reminders"]
+        return alarms.get("urgent_minutes"), alarms.get("urgent_unit")
+
+    minutes, unit = _pick(interval(a["settings"]), interval(b["settings"]), interval(previous))
+    if minutes is not None:
+        settings["reminders"]["urgent_minutes"] = minutes
+        if unit is not None:
+            settings["reminders"]["urgent_unit"] = unit
+        else:
+            settings["reminders"].pop("urgent_unit", None)
 
     # Month and year are a single choice.
     def year(entry):
@@ -656,6 +692,24 @@ def _growth_origin(a, b, result):
         result[CARRY_KEY] = str(max(int(r.get(CARRY_KEY) or 0) for r in (a, b)))
 
 
+def _balance(left, right, previous, limit, *, independent=False):
+    """Combine only *changes* since an acknowledged balance.
+
+    No common ancestor means two snapshots can be copies of the same save.
+    Repeated observations of one operation are not a second purchase or grant.
+    Never silently clip a double spend or discard an earned balance.
+    """
+    if previous is None:
+        value = max(left, right)
+    elif left == right and not independent:
+        value = right
+    else:
+        value = left + right - previous
+    if not 0 <= value <= limit:
+        raise CloudError("inventoryConflict")
+    return value
+
+
 def _orchard(a, b, old, result):
     from . import anki_rewards, home_fusion, home_stars
     from .assistant_home import BY_ID, ROLL_SECONDS, MAX_BOXES, update_roll_counters
@@ -701,22 +755,27 @@ def _orchard(a, b, old, result):
     )
     if claims:
         result[ledger] = claims
+    # Both PCs can observe the same deduction (e.g. retry after an
+    # interrupted local apply). A balance isn't a transaction log.
+    # Only count separate spending when both produced distinct drops.
+    inventory = ("orchard_fusion", "assistant_home_names", "assistant_home_chest_points")
+
+    def outcome(records):
+        return (set(records["assistant_homes"]["owned"]), *(records.get(k) for k in inventory))
+
+    independent = bool(prior and outcome(a) != outcome(b) and outcome(old) not in (outcome(a), outcome(b)))
+    if prior and "transfer" in old:
+        baseline = set(old["transfer"]["moves"])
+        left_moves = set(a["transfer"]["moves"]) - baseline
+        right_moves = set(b["transfer"]["moves"]) - baseline
+        if left_moves and right_moves:
+            independent = bool(left_moves - right_moves and right_moves - left_moves)
     if prior and min(sx, sy) >= s0:
         distinct = max(0, limit - s0) // ROLL_SECONDS
         paid = max(paid, min(sx + sy - s0, s0 + distinct * ROLL_SECONDS))
         base = prior["boxes"]
         costs = [base + (credit - s0) // ROLL_SECONDS + extra - row["boxes"]
                  for credit, extra, row in ((sx, gain_x, x), (sy, gain_y, y))]
-        # Both PCs can observe the same deduction (e.g. retry after an
-        # interrupted local apply). A balance isn't a transaction log.
-        # Only count separate spending when both produced distinct drops.
-        inventory = ("orchard_fusion", "assistant_home_names", "assistant_home_chest_points")
-
-        def outcome(records):
-            return (set(records["assistant_homes"]["owned"]), *(records.get(k) for k in inventory))
-
-        outcomes = (outcome(a), outcome(b), outcome(old))
-        independent = outcomes[0] != outcomes[1] and outcomes[2] not in outcomes[:2]
         spent = sum(max(n, 0) for n in costs) if independent else max(*costs, 0)
         boxes = base + (paid - s0) // ROLL_SECONDS + gain - spent
         if min(costs) < 0:  # A manual grant is a balance, not a second income stream.
@@ -729,7 +788,9 @@ def _orchard(a, b, old, result):
             for credit, extra, row in ((sx, gain_x, x), (sy, gain_y, y)) if credit
         )
     result[sec] = paid if a[sec] is not None or b[sec] is not None else None
-    house["boxes"] = min(MAX_BOXES, max(0, boxes))
+    if boxes < 0 or boxes > MAX_BOXES:
+        raise CloudError("inventoryConflict")
+    house["boxes"] = boxes
     if result[sec] is not None:
         today = sum(r["seconds"] for r in result["focus_sessions"] if r["day"] == day)
         update_roll_counters(house, day, limit, today)
@@ -747,11 +808,12 @@ def _orchard(a, b, old, result):
     key = "assistant_home_names"
     result[key] = dict(
         names=_fields(a[key]["names"], b[key]["names"], old.get(key, {}).get("names")),
-        tickets=_pick(a[key]["tickets"], b[key]["tickets"], old.get(key, {}).get("tickets", 0), tie=min),
+        tickets=_balance(a[key]["tickets"], b[key]["tickets"], old.get(key, {}).get("tickets"),
+                         2**31 - 1, independent=independent),
     )
-    result["assistant_home_chest_points"] = max(
-        a["assistant_home_chest_points"], b["assistant_home_chest_points"]
-    )
+    points = "assistant_home_chest_points"
+    result[points] = _balance(a[points], b[points], old.get(points),
+                              2**63 - 1, independent=independent)
     key = "orchard_fusion"
     x, y = home_fusion.current(a[key]), home_fusion.current(b[key])
     prior = home_fusion.current(old[key]) if old.get(key) else {}
@@ -780,7 +842,9 @@ def _orchard(a, b, old, result):
     # Preserve distinct patterns. A spent pattern can't be resurrected by a stale PC.
     stock = {}
     for k in _keys(x["stock"], y["stock"]):
-        n = _pick(x["stock"].get(k, 0), y["stock"].get(k, 0), prior.get("stock", {}).get(k, 0), tie=min)
+        n = _balance(x["stock"].get(k, 0), y["stock"].get(k, 0),
+                     prior["stock"].get(k, 0) if prior else None, home_fusion.LIMIT,
+                     independent=independent)
         if n:
             stock[k] = n
     craft["stock"] = stock
@@ -801,7 +865,7 @@ def merge(local, remote, common=None):
     prior = common["records"] if common else {}
     # Only fields both clients know can have a common history.
     old = {k: prior[k] for k in prior.keys() & a.keys() & b.keys()}
-    if a["schedule"]["owner"] and a["schedule"]["owner"] != b["schedule"]["owner"]:
+    if a["schedule"]["owner"] and b["schedule"]["owner"] and a["schedule"]["owner"] != b["schedule"]["owner"]:
         raise CloudError("owner")
     result = _fields(a, b, old)
     # An independently initialized device supplies defaults for these fields.
@@ -907,17 +971,24 @@ def merge(local, remote, common=None):
         result["focus_config"] = config
     if "cues" in b:
         result["cues"] = _fields(a["cues"], b["cues"], old.get("cues"))
+    first_connection = not common and "transfer" in a
     for k in ("clock_scene", "exam_scene"):
         if k in b:
-            result[k] = _pick(a[k], b[k], old.get(k, dict(settings=DEFAULT, photo="")))
+            result[k] = b[k] if first_connection else _pick(a[k], b[k], old.get(k, dict(settings=DEFAULT, photo="")))
     if a["focus_goal"] and b["focus_goal"]:
         goal = max((b["focus_goal"], a["focus_goal"]), key=lambda r: (r["day"], r["changes"]))
         result["focus_goal"] = dict(goal, spent=max(a["focus_goal"]["spent"], b["focus_goal"]["spent"]))
     if "portable" in b:
-        result["portable"] = _portable(a["portable"], b["portable"], old.get("portable", {}))
+        result["portable"] = _portable(a["portable"], b["portable"], old.get("portable", {}),
+                                        first_connection=first_connection)
     if "journals" in b:
         result["journals"] = _journals(a["journals"], b["journals"], old.get("journals"))
         result["vault"] = _vault(a["vault"], b["vault"], old.get("vault"))
         result["photos"] = _photos(a["photos"], b["photos"], old.get("photos"))
     _orchard(a, b, old, result)
+    if "transfer" in a or "transfer" in b:
+        from . import cloud_records
+        result["transfer"] = cloud_records.merge(a.get("transfer"), b.get("transfer"),
+                                                 old.get("transfer"), result["focus_sessions"])
+        cloud_records.no_media(result)
     return dict(schema=3, health=local["health"], records=result)

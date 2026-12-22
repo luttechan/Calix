@@ -1,4 +1,5 @@
 import { CloudConsent } from "./CloudConsent";
+import { CloudShortcut } from "./CloudShortcut";
 import "./navigation-polish.css";
 import { OmniumRealm, realmLabel } from "./OmniumRealm";
 import { calixCredit } from "./calixCredit";
@@ -128,6 +129,7 @@ import { PageLoading } from "./PageLoading";
 import { deferredPage } from "./deferredPage";
 // Request code only, never a user's documents, when a menu is targeted.
 const ResearchPage = deferredPage(() => import("./Research").then(m => m.default));
+const CloudDialog = lazy(() => import("./CalixCloud").then(view=>({default:view.CloudDialog})));
 const ResearchHome = lazy(() => import("./ResearchHome"));
 const Practice = deferredPage(() => import("./Practice").then(m => m.default));
 const CachedDiary = deferredPage(() => import("./Diary").then(m => memo(m.DiaryPage)));
@@ -619,6 +621,7 @@ export function App() {
     [credits, setCredits] = useState(false),
     [exit, setExit] = useState(false),
     [updateOpen, setUpdateOpen] = useState(false),
+    [cloudOpen, setCloudOpen] = useState(false),
     [exitError, setExitError] = useState(""),
     [install, setInstall] = useState(false),
     [restart, setRestart] = useState(false),
@@ -746,7 +749,7 @@ export function App() {
     privacyLocked.current = true;
     setData(previous => previous ? { ...previous, security } : previous);
     setSearchOpen(false); setSelected(null); setAddDate(null);
-    setExit(false); setExitError(""); setCredits(false); setUpdateOpen(false);
+    setExit(false); setExitError(""); setCredits(false); setUpdateOpen(false); setCloudOpen(false);
     setInstall(false); setRestart(false); setToast(null);
     if (toastTimer.current) clearTimeout(toastTimer.current);
     if (isTauri()) await invoke("privacy_lock");
@@ -979,6 +982,26 @@ export function App() {
   const needsAcademics = Boolean(data && (!data.preferences.department || !data.preferences.graduation_year || !data.preferences.graduation_month));
   const requiresSetup = newProfile || needsAcademics;
   const readyForReminders = Boolean(data && !requiresSetup && !data.security?.locked);
+  const openedAccount = useRef(false);
+  useEffect(() => {
+    if (!pageReady || !data?.accountSwitch || openedAccount.current) return;
+    openedAccount.current = true;
+    if (!requiresSetup) {
+      setSettingsJump({category:"devices",label:"Calix Account",target:".cloud-panel"});
+      setPage("settings");
+    }
+  }, [pageReady, data?.accountSwitch, requiresSetup]);
+  useEffect(() => {
+    const reload = () => {
+      try {setCompactNav(localStorage.getItem("calix:compact-nav")==="1");} catch { /* Storage unavailable */ }
+      invalidateMenuReads();
+      setOpenedChecklist(false);
+      setOpenedPractice(false);
+      setOpenedDiary(false);
+    };
+    window.addEventListener("calix:display-restored",reload);
+    return ()=>window.removeEventListener("calix:display-restored",reload);
+  }, []);
   useEffect(() => {
     if (!readyForReminders) return;
     let live = true;
@@ -1397,6 +1420,8 @@ export function App() {
           </button></div>
           <div className="top-actions">
             <FocusSoundTransport />
+            {data && !requiresSetup && <CloudShortcut key={stateGeneration} expanded={cloudOpen}
+              disabled={!context || !!data.security?.locked} onOpen={()=>setCloudOpen(true)} />}
             <span className="workspace-action-hint" data-label={busy ? t("동기화 중단") : t("동기화")}>
               <button
                 className="icon-button"
@@ -1645,6 +1670,18 @@ export function App() {
           {context && !locked && <UpdateStatus onInstall={context.requestInstall} onError={message => notify(message, true)} />}
         </footer>
       </div>
+      {context && cloudOpen && !requiresSetup && <Context.Provider value={context}>
+        <Suspense fallback={<Modal title="CalixCloud" onClose={()=>setCloudOpen(false)}><PageLoading /></Modal>}>
+          <CloudDialog close={()=>{
+            setCloudOpen(false);
+            window.dispatchEvent(new Event("calix:cloud-refresh"));
+          }} onRestored={()=>setStateGeneration(value=>value+1)}
+            devices={()=>{
+              setCloudOpen(false);
+              void navigate("settings", "room", {category:"devices",label:"Calix Account",target:".cloud-panel"});
+            }}/>
+        </Suspense>
+      </Context.Provider>}
       {searchOpen && <WorkspaceSearch settingsOnly={searchOpen === "settings"} menu={[
         ...navigation.flatMap(group=>group.links.filter(([id])=>id!=="attendance"||attendanceVisible).map(([id,title,icon])=>({
           id, title: pageLabel(id,title), icon,

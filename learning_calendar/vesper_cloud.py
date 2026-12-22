@@ -41,6 +41,15 @@ def unseal(packet, key, uid):
         raise CloudError("mobileKey") from None
 
 
+def workspace_key(uid):
+    return "calix_mobile_" + fingerprint([client.PROJECT, uid])
+
+
+def cloud_workspace(store, uid):
+    # Direct Wi-Fi pairing and its receipts remain local to this PC.
+    return store.get_meta(workspace_key(uid)) or wire.workspace_id(store)
+
+
 def binding(api, uid, supplied=""):
     path = api.folder / ("vesper-" + fingerprint([uid, wire.workspace_id(api.store)]) + ".dpapi")
     saved = secure_session.load_session(path)

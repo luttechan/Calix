@@ -155,6 +155,16 @@ class AppSecurity:
         self.failures = 0
         return key
 
+    def verify(self, password):
+        """Check the local credential and policy without opening a protected page."""
+        if not self.material or self.expired():
+            raise ValueError("먼저 잠금을 해제하세요.")
+        key = self.authenticate(password)
+        try:
+            self._verify_policy(key)
+        finally:
+            wipe(key)
+
     def initialize(self, password, policy, mode="legacy"):
         if self.material:
             raise ValueError("이미 비밀번호가 설정되어 있습니다.")
@@ -191,6 +201,9 @@ class AppSecurity:
     def _activate_profile(self):
         secure_db.register(self.folder, self.key)
         for path in self.folder.rglob("*.db"):
+            # Account profiles each have their own app lock and independent keys.
+            if path.relative_to(self.folder).parts[0] == "account-profiles":
+                continue
             if path.is_symlink() or not path.resolve().is_relative_to(self.folder.resolve()):
                 raise ValueError("암호화할 파일 경로를 확인하세요.")
             secure_db.encrypt_database(path, bytes(self.key))

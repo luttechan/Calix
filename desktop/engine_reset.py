@@ -9,6 +9,7 @@ import shutil
 
 def reset_data(api):
     folder = api.folder.resolve()
+    device = api.device_folder
     names = {
         "app-lock.json",
         "learning.db",
@@ -19,6 +20,8 @@ def reset_data(api):
         "settings.json",
         "canvas_session.dpapi",
         "calix-cloud.dpapi",
+        "account-switch.dpapi",
+        "account-key.dpapi",
     }
     owned = []
     for path in folder.iterdir():
@@ -48,6 +51,7 @@ def reset_data(api):
             base in names
             or re.fullmatch(r"learning-user-[0-9]+\.db", base)
             or re.fullmatch(r"recovery-[0-9-]+\.calix", path.name)
+            or re.fullmatch(r"recovery-[0-9]{8}-[0-9]{6}-[0-9]{6}\.profile\.dpapi", path.name)
         ):
             if (
                 path.is_symlink()
@@ -70,10 +74,10 @@ def reset_data(api):
         for path, target in reversed(moved):
             target.replace(path)
         staging.rmdir()
-        api.__init__(folder)
+        api.__init__(device)
         raise ValueError("자료를 사용하는 다른 창을 닫은 뒤 다시 초기화하세요.")
     try:
-        api.__init__(folder)
+        api.__init__(device)
     except Exception:
         for path in folder.iterdir():
             if path.is_file() and (
@@ -84,7 +88,7 @@ def reset_data(api):
         for path, target in reversed(moved):
             target.replace(path)
         staging.rmdir()
-        api.__init__(folder)
+        api.__init__(device)
         raise
     assert staging.resolve().parent == folder and staging.name.startswith(
         ".calix-reset-"

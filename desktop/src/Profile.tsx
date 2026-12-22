@@ -2,7 +2,7 @@ import { HonorTag, styleFor, useRegalia } from "./Regalia";
 import { FocusScenery, canEquipScene, inventoryScenes, readFocusInventory, type FocusScene } from "./FocusScenery";
 import { rpc } from "./bridge";
 import { locale, t, useLanguage } from "./i18n";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   ArrowLeft,
@@ -99,8 +99,10 @@ function AcademicFields({ department, setDepartment, year, setYear, month, setMo
   </div>;
 }
 
+const SetupAccount = lazy(() => import("./CalixCloud").then(view => ({default:view.CalixCloud})));
+
 export function Onboarding({ academicOnly = false }: { academicOnly?: boolean }) {
-  useLanguage();
+  const language = useLanguage();
   const { data, mutate } = useCalix(),
     dialog = useRef<HTMLDialogElement>(null);
   const [step, setStep] = useState(0),
@@ -111,6 +113,9 @@ export function Onboarding({ academicOnly = false }: { academicOnly?: boolean })
     [month, setMonth] = useState(String(data.preferences.graduation_month ?? "")),
     [saving, setSaving] = useState(false);
   const [academicError, setAcademicError] = useState("");
+  const [cloud, setCloud] = useState(!academicOnly && !!data.accountSwitch);
+  const accountLabel = {ko:"기존 계정으로 로그인",en:"Sign in to Calix",ja:"既存のアカウントでログイン",
+    "zh-Hans":"登录已有账号","zh-Hant":"登入已有帳號"}[language];
   useEffect(() => {
     const open = () => {
       if (!document.getElementById("calix-startup")) {
@@ -144,6 +149,13 @@ export function Onboarding({ academicOnly = false }: { academicOnly?: boolean })
       setSaving(false);
     }
   };
+  if (cloud) return (
+    <dialog ref={dialog} className="cloud-setup-dialog" aria-label="Calix Account" onCancel={e=>e.preventDefault()}>
+      <Suspense fallback={<LoaderCircle size={22} className="spin" />}>
+        <SetupAccount back={()=>setCloud(false)}/>
+      </Suspense>
+    </dialog>
+  );
   if (academicOnly) return (
     <dialog ref={dialog} className="modal academic-setup" aria-labelledby="calix-setup-title"
       onCancel={event => event.preventDefault()}>
@@ -213,6 +225,8 @@ export function Onboarding({ academicOnly = false }: { academicOnly?: boolean })
           }} />
         )}
         <div className="setup-actions">
+          {step === 0 && <button type="button" className="quiet" disabled={saving}
+            onClick={()=>setCloud(true)}>{accountLabel}</button>}
           {step === 1 && (
             <button
               type="button"
