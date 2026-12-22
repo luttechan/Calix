@@ -394,7 +394,7 @@ dependencies = [
 
 [[package]]
 name = "calix-desktop"
-version = "1.10.3"
+version = "1.10.4"
 dependencies = [
  "quick-xml",
  "rfd",

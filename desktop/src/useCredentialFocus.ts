@@ -16,7 +16,8 @@ export function useCredentialFocus(
       const dialogs = document.querySelectorAll("dialog[open]");
       if ((owner && !owner.open) || (dialogs.length && dialogs[dialogs.length - 1] !== owner)) return;
       const active = document.activeElement;
-      if (active && active !== document.body && active !== document.documentElement && active !== input) {
+      if (active === input) return;
+      if (active && active !== document.body && active !== document.documentElement) {
         if (!force || !input.form?.contains(active) || active.matches("input,textarea,select,[contenteditable]")) return;
       }
       input.focus({ preventScroll: true });
@@ -29,7 +30,7 @@ export function useCredentialFocus(
     // Wait until focus has settled before deciding whether the user tabbed
     // to another control or simply clicked the backdrop.
     const afterBlur = (e: FocusEvent) => {
-      if (e.relatedTarget || !document.hasFocus()) return;
+      if (e.target !== ref.current || e.relatedTarget || !document.hasFocus()) return;
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => { if (document.hasFocus()) focus(); });
     };

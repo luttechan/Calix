@@ -13,6 +13,23 @@
   outline-offset: 2px;
 }
 
+/* Account and lock fields share a single inset focus ring. */
+input[type="password"]:not(.pin-reader input),
+.cloud-box input[type="email"] {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 15px;
+  line-height: 1.4;
+}
+input[type="password"]:not(.pin-reader input):focus,
+.cloud-box input[type="email"]:focus {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: -2px;
+  box-shadow: none;
+}
+
 .page-heading {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

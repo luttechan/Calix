@@ -66,7 +66,9 @@ dialog.modal.cloud-privacy[open] { display:flex; flex-direction:column; overflow
 .cloud-album .delivery-count { display:inline-grid; place-items:center; width:22px; height:22px; border-radius:50%; background:color-mix(in srgb,currentColor 12%,transparent); font-size:12px; font-weight:700; font-variant-numeric:tabular-nums; }
 
 .cloud-app-lock { gap: 10px; }
-.cloud-app-lock label > span, .cloud-lock-actions {
+.cloud-app-lock .pin-keypad { justify-self: center; }
+.cloud-app-lock .cloud-actions button { min-height: 44px; border-radius: 10px; }
+.cloud-app-lock > label > span, .cloud-lock-actions {
   display: flex;
   align-items: center;
   gap: 8px;

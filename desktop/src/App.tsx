@@ -210,12 +210,16 @@ export function Modal({
       const editable = dialog.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
         'input[data-initial-focus], form input:not([type]), form input:is([type=text], [type=search], [type=number]), form textarea',
       );
-      for (const input of Array.from(editable)) {
-        if (input.closest("dialog") !== dialog || input.disabled || input.readOnly || !input.getClientRects().length) continue;
-        if (input.getBoundingClientRect().top < dialog.getBoundingClientRect().bottom)
-          input.focus({ preventScroll: true });
-        break;
-      }
+      // querySelectorAll returns document order, regardless of selector order.
+      // A preceding suggestion field must not open over the intended editor.
+      const bounds = dialog.getBoundingClientRect();
+      const candidates = Array.from(editable).filter(input => {
+        if (input.closest("dialog") !== dialog || input.disabled || input.readOnly || !input.getClientRects().length) return false;
+        const rect = input.getBoundingClientRect();
+        return rect.bottom > bounds.top && rect.top < bounds.bottom;
+      });
+      const first = candidates.find(input => input.hasAttribute("data-initial-focus")) ?? candidates[0];
+      first?.focus({ preventScroll: true });
     }
     return () => {
       dialog?.close();

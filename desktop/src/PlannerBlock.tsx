@@ -112,7 +112,7 @@ export function BlockEditor({ initial, plan, actions, close }: EditView) {
             <input
               aria-label={t("할 일")}
               value={title}
-              autoFocus
+              data-initial-focus
               required
               placeholder={t("예: 3단원 기출문제 15개")}
               maxLength={96}

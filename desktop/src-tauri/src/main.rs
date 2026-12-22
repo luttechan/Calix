@@ -461,9 +461,7 @@ fn main() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if matches!(window.label(), "main" | "login") && matches!(event, WindowEvent::Focused(true)) {
-                focus_active_content(window.app_handle(), window.label());
-            }
+            // Re-focusing WebView2 on Focused(true) can retrigger the same event.
             if window.label() == CONSOLE_WINDOW && matches!(event, WindowEvent::Destroyed) {
                 restore_developer_priority(window.app_handle());
             }

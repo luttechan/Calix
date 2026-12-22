@@ -961,8 +961,9 @@ button.home-quote > svg {
   gap: 8px;
   min-width: 0;
 }
-.planner-quantity select {
+.plan-form .planner-quantity > select {
   width: auto;
+  max-width: 48%;
   flex: none;
 }
 .planner-quantity input {

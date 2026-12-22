@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { LockKeyhole } from "lucide-react";
 import { useLanguage } from "./i18n";
-import { pinLength, validPin } from "./PinKeypad";
+import { PinKeypad, pinLength, validPin } from "./PinKeypad";
 import { useCredentialFocus } from "./useCredentialFocus";
 
 export type LockChallenge = {
@@ -41,7 +41,7 @@ export function CloudAppLock({ challenge, action, pending, cancel, onCancel, onV
   const blocked = pending || remaining > 0;
   const canSend = !blocked && !!value && validPin(challenge.credentialMode, value);
   const showError = !!challenge.rejected && !blocked && !value && !challenge.retryAfter;
-  useCredentialFocus(input, !blocked, !!challenge.rejected);
+  useCredentialFocus(input, !digits && !blocked, !!challenge.rejected);
   const label = digits
     ? tr("앱 잠금 PIN", "App PIN", "アプリの PIN", "应用锁 PIN", "應用程式鎖 PIN")
     : tr("앱 잠금 비밀번호", "App password", "アプリのパスワード", "应用锁密码", "應用程式鎖密碼");
@@ -63,15 +63,14 @@ export function CloudAppLock({ challenge, action, pending, cancel, onCancel, onV
       onCancel();
     }
   }}>
+    {digits ? <PinKeypad label={label} length={digits} value={value} onChange={setValue}
+      pending={blocked} invalid={showError} describedBy={help} autoFocus /> :
     <label><span><LockKeyhole size={16} aria-hidden="true"/>{label}</span>
       <input ref={input} type="password" required autoComplete="off"
         aria-invalid={showError || undefined} aria-describedby={help} disabled={blocked}
-        maxLength={digits || 1024} inputMode={digits ? "numeric" : "text"} autoCapitalize="none" spellCheck={false}
-        value={value} onChange={e => {
-          const next = e.currentTarget.value;
-          if (!digits || /^[0-9]*$/.test(next)) setValue(next);
-        }}/>
-    </label>
+        maxLength={1024} autoCapitalize="none" spellCheck={false}
+        value={value} onChange={e => setValue(e.currentTarget.value)}/>
+    </label>}
     <div className="cloud-lock-actions">
       <span id={help} role="status" className={showError ? "danger" : undefined}>
         {remaining ? tr(remaining+"초 후 다시 시도하세요.", "Try again in "+remaining+"s.", remaining+" 秒後に再試行してください。", remaining+" 秒后重试。", remaining+" 秒後重試。") : showError ? invalid : hint}

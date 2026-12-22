@@ -21,7 +21,7 @@ export function PinDots({ value, length }: { value: string; length: number }) {
   </span>;
 }
 
-export function PinKeypad({ label, value, length, onChange, pending, invalid, autoFocus }: {
+export function PinKeypad({ label, value, length, onChange, pending, invalid, autoFocus, describedBy }: {
   label: string;
   value: string;
   length: number;
@@ -29,6 +29,7 @@ export function PinKeypad({ label, value, length, onChange, pending, invalid, au
   pending?: boolean;
   invalid?: boolean;
   autoFocus?: boolean;
+  describedBy?: string;
 }) {
   const id = useId();
   const keypad = useRef<HTMLDivElement>(null);
@@ -56,13 +57,16 @@ export function PinKeypad({ label, value, length, onChange, pending, invalid, au
     document.addEventListener("keydown", onKeyDown, true);
     return () => document.removeEventListener("keydown", onKeyDown, true);
   }, [autoFocus]);
-  const add = (digit: string) => { if (!pending && value.length < length) onChange(value + digit); };
+  const refocusAfterPointer = (detail: number) => {
+    const field = input.current;
+    if (detail && field && document.activeElement !== field) field.focus({ preventScroll: true });
+  };
   return <div ref={keypad} className="pin-keypad" data-invalid={invalid || undefined}>
     <span className="pin-caption" aria-hidden="true">{label}</span>
     <label className="pin-indicator" htmlFor={id}>
       <span className="pin-reader">
         <PinDots value={value} length={length} />
-        <input ref={input} id={id} type="password" aria-label={label} value={value} inputMode="none"
+        <input ref={input} id={id} type="password" aria-label={label} value={value} inputMode="numeric" aria-describedby={describedBy}
           autoComplete="off" aria-invalid={invalid || undefined} maxLength={length}
           disabled={pending} autoFocus={autoFocus}
           onChange={event => onChange(event.target.value.replace(/[^0-9]/g, "").slice(0, length))} />
@@ -71,12 +75,16 @@ export function PinKeypad({ label, value, length, onChange, pending, invalid, au
     <div className="pin-keys" role="group" aria-label={t("숫자 키패드")}>
       {["1","2","3","4","5","6","7","8","9","0"].map(digit => <button key={digit} type="button"
         className="pin-key" disabled={pending} onPointerDown={event => event.preventDefault()}
-        onClick={event => { add(digit); if (event.detail) input.current?.focus({ preventScroll: true }); }}>{digit}</button>)}
-      <button type="button" className="icon-button pin-delete" aria-label={t("마지막 숫자 지우기")}
+        onClick={event => {
+          if (pending || value.length >= length) return;
+          onChange(value + digit);
+          refocusAfterPointer(event.detail);
+        }}>{digit}</button>)}
+      <button type="button" className="pin-delete" aria-label={t("마지막 숫자 지우기")}
         title={t("마지막 숫자 지우기")} disabled={pending || !value}
         onPointerDown={event => event.preventDefault()} onClick={event => {
           onChange(value.slice(0, -1));
-          if (event.detail) input.current?.focus({ preventScroll: true });
+          refocusAfterPointer(event.detail);
         }}><Delete size={21} aria-hidden="true" /></button>
     </div>
   </div>;
