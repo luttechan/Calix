@@ -1,0 +1,110 @@
+/* Keep the saved theme untouched. The two play spaces share the same window. */
+.workspace main:has(> .learning-page[data-omnium]) {
+  background: linear-gradient(90deg,#080b15bf,#10101e33 68%,#080b1599),
+    linear-gradient(#0a0a1655, #090c17 520px), url("./assets/orchard-route-redshift.webp") center 45% / cover no-repeat, #090c17;
+}
+.app-shell[data-omnium] {
+  color-scheme: dark;
+  --ink: #faf3e8;
+  --muted: #bfbcca;
+  --bg: #0a0d18;
+  --surface: #181a29;
+  --line: #d7bf983b;
+  --accent: #f4cf91;
+  --accent-soft: #382b2b;
+  --glass: #111321ed;
+  --rail: #0e101a;
+  --shadow: 0 9px 28px #03030a4d;
+  --ui-border: #4d4141;
+  --ui-field: #121522;
+  --ui-panel: #191927;
+  --ui-focus: #ffe3aa;
+  --ui-hover: #30262d;
+  color: var(--ink);
+}
+.realm-heading {
+  display:flex; align-items:center; gap:clamp(10px,1.2vw,22px); padding: 2px 0 5px;
+  color:var(--accent);
+}
+.realm-heading .realm-crest {
+  width:clamp(55px,4.7vw,80px); stroke-width:1.25; overflow:visible;
+  filter:drop-shadow(0 0 9px #ff945763);
+}
+.realm-heading span { font:600 clamp(10px,.7vw,12px)/1.4 "Calix Cinzel",Georgia,serif; letter-spacing:.22em; }
+.workspace main .realm-heading h1 { margin:2px 0 0; font-size:clamp(24px,2vw,34px); letter-spacing:.03em; line-height:1.2; color:#fff5df; }
+.realm-heading i {
+  flex:1; min-width:8px; height:1px; position:relative; margin:0 9px;
+  background:linear-gradient(90deg,#e2b57699,#fad7b221 42%,#e2b57699);
+}
+.realm-heading i::before, .realm-heading i::after {
+  content:""; position:absolute; top:-3px; width:7px; height:7px; transform:rotate(45deg);
+  border:1px solid var(--accent); background:#57302d; box-shadow:0 0 10px #ffba7777;
+}
+.realm-heading i::after { right:0; }
+.realm-orbit { transform-origin:center; }
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-reduce-motion]) .realm-orbit { animation:realm-orbit 80s linear infinite; }
+}
+@keyframes realm-orbit { to {transform:rotate(360deg)} }
+.learning-page[data-omnium] :is(.orchard-stage,.orchard-rebuilding,.orchard-rewards,.orchard-oath,.home-gallery,.home-collection-column,.modal.focus-game) {
+  border:1px solid #b9946270;
+  border-radius:13px;
+  background-color:#121421;
+  box-shadow: 0 16px 40px #03040c4d, inset 0 1px #ffe4b40f;
+}
+.learning-page[data-omnium] :is(.focus-game-hud,.home-collection-column,.orchard-oath,.orchard-rewards) {
+  background: linear-gradient(128deg,#34202b77,transparent 38%),linear-gradient(155deg,#191b2b,#10121e);
+}
+.learning-page[data-omnium] .focus-game-hud { border-inline-start:1px solid var(--line); }
+.learning-page[data-omnium] .focus-game-hud > :not(.orchard-profile-card) { background-color:#0b0d1877; }
+.learning-page[data-omnium] :is(.orchard-play-controls,.orchard-field-toolbar) {
+  background:#10111eeb; border:1px solid #d6ad6e99; color:#ffe6b6;
+}
+.learning-page[data-omnium] :is(.focus-game-field,.home-scene) { outline:1px solid #f8db9d45; outline-offset:-5px; }
+.learning-page[data-omnium] :is(.orchard-rewards,.orchard-oath,.modal.focus-game) h2 { color:#ffe6be; letter-spacing:.025em; }
+.learning-page[data-omnium] .orchard-oath li[data-unlocked=true] { background:linear-gradient(115deg,#422a26,#191821); border-color:#dfb78577; }
+.learning-page[data-omnium] .home-layout { --studio-rose:var(--accent); --studio-wash:#f3c47812; --studio-paper:#211f2a; }
+.learning-page[data-omnium] .studio-tabs {
+  background:linear-gradient(90deg,#130f19,#221a24);
+  border-bottom-color:#bd985363; gap:6px;
+}
+.learning-page[data-omnium] .studio-tabs button[aria-pressed=true],
+.learning-page[data-omnium] .home-categories button[aria-pressed=true] {
+  background:linear-gradient(#463032,#241e26); border-color:#c4a26e8c;
+  color:#ffdfae; box-shadow:inset 0 -2px var(--accent);
+}
+.learning-page[data-omnium] :is(.studio-slot,.studio-tools,.home-room-tabs,.studio-light,.home-map-heading) { color:var(--ink); }
+.learning-page[data-omnium] .home-room-tabs .home-map-tab,
+.learning-page[data-omnium] .studio-card,
+.learning-page[data-omnium] .studio-arrange { border-color:#dab78455; }
+.learning-page[data-omnium] :is(.primary,button.primary):not(:disabled) { background:#f2ce94; color:#241815; }
+.learning-page[data-omnium] button.primary:not(:disabled):hover { background:#ffe1aa; }
+@media (forced-colors:active) {
+  .workspace main:has(> .learning-page[data-omnium]) { background: Canvas; }
+}
+
+.app-shell[data-omnium]::before {
+  background: radial-gradient(ellipse at 0 0,#46233066,transparent 42%),#090b15;
+}
+.app-shell[data-omnium] > .sidebar {
+  background:linear-gradient(165deg,#291924aa,transparent 42%,#27223955),#0c0d18;
+  border-color:#b9976759;
+}
+.app-shell[data-omnium] .brand-name { color:#ffe2af; }
+.app-shell[data-omnium] .brand img { filter:drop-shadow(0 0 8px #ffca8055); }
+.app-shell[data-omnium] .sidebar .nav-label { color:#d1b48a; letter-spacing:.09em; }
+.app-shell[data-omnium] .sidebar nav button.active {
+  background:linear-gradient(100deg,#513037,#251b26);
+  border-color:#d7ac7170; color:#ffe0a7;
+}
+.app-shell[data-omnium] .sidebar nav button.active::before { background:#efc788; }
+.app-shell[data-omnium] .topbar {
+  background:linear-gradient(105deg,#221622,#100f1c 54%,#1b1723);
+  box-shadow:inset 0 -1px #deb77944;
+}
+.app-shell[data-omnium] .topbar .workspace-add {
+  color:#201420; background:#edca90; border-color:#ffe6b2;
+}
+.app-shell[data-omnium] .topbar .workspace-add:hover { background:#ffe1aa; }
+.app-shell[data-omnium] .statusbar { background:var(--bg); box-shadow:inset 0 1px #deb77933; color:var(--muted); }
+.app-shell[data-omnium] .sidebar nav button:focus-visible { outline-color:#fada96; }

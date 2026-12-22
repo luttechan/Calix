@@ -14,6 +14,9 @@ def test_local_photo_decode_is_allowed_without_broadening_other_policies():
     }
     assert "blob:" in directives["img-src"] and "data:" in directives["img-src"]
     assert directives["script-src"] == ["'self'"]
-    assert directives["connect-src"] == ["'self'", "ipc:", "http://ipc.localhost"]
+    # Detached orchard assets are fetched from the app's registered local protocol.
+    assert directives["connect-src"] == [
+        "'self'", "ipc:", "http://ipc.localhost", "http://orchard.localhost",
+    ]
     assert directives["object-src"] == directives["frame-src"] == ["'none'"]
     assert "*" not in directives["img-src"] and "https:" not in directives["img-src"]

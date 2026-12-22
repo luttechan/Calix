@@ -7,6 +7,7 @@ from datetime import datetime
 from urllib.parse import urlsplit
 import time
 
+from learning_calendar import __version__ as VERSION
 from engine_logging import SecretSafeFormatter
 
 
@@ -70,7 +71,7 @@ class Diagnostics(logging.Handler):
 
         return dict(
             schema=1,
-            version="1.9.2",
+            version=VERSION,
             python=platform.python_version(),
             platform=platform.system(),
             architecture=platform.machine(),
@@ -96,7 +97,8 @@ class Diagnostics(logging.Handler):
             if not owner.enabled:
                 return original(session, request, **kwargs)
             url = urlsplit(request.url)
-            target = f"{request.method} {url.hostname}{url.path}"
+            # No URL path: account IDs and temporary download codes can be path segments.
+            target = f"{request.method} {url.hostname}"
             owner.add("HTTP START " + target, source="sync")
             try:
                 response = original(session, request, **kwargs)

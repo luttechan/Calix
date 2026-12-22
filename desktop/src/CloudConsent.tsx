@@ -1,0 +1,65 @@
+import { useEffect, useState } from "react";
+import { ShieldCheck } from "lucide-react";
+import { Modal } from "./App";
+import { rpc } from "./bridge";
+import "./calix-cloud.css";
+
+type Decision = {version:string; answered:boolean; allowed:boolean; health:boolean};
+export function CloudConsent({startup=false,onDone}:{startup?:boolean;onDone?:()=>void}) {
+  const [info,setInfo]=useState<Decision>();
+  const [closed,setClosed]=useState(false);
+  const [general,setGeneral]=useState(false);
+  const [health,setHealth]=useState(false);
+  const [transfer,setTransfer]=useState(false);
+  const [age,setAge]=useState(false);
+  const [failed,setFailed]=useState(false);
+  const [saving,setSaving]=useState(false);
+  useEffect(()=>{
+    let live=true;
+    void rpc<Decision>("cloud.privacy").then(data=>{
+      if (!live || !data?.version) return;
+      setInfo(data);
+      if (data.allowed) {setGeneral(true);setTransfer(true);setAge(true);setHealth(data.health);}
+    }).catch(()=>setFailed(true));
+    return ()=>{live=false;};
+  },[]);
+  if (closed || (startup && (!info || info.answered))) return null;
+  function dismiss() { if(!saving){setClosed(true);onDone?.();} }
+  async function save(allowed:boolean) {
+    if (!info || saving) return;
+    setSaving(true);
+    try {
+      const result=await rpc<{state:string}>("cloud.consent",{version:info.version,allowed,transfer,age,health});
+      if(result.state!=="saved") throw new Error();
+      setClosed(true);
+      onDone?.();
+    } catch {setFailed(true);} finally {setSaving(false);}
+  }
+  return <Modal title="CalixCloud" className="cloud-privacy" onClose={dismiss}>
+    <div className="cloud-notice">
+      <h3><ShieldCheck size={21}/> CalixCloud 동기화</h3>
+      <p>동의 후 로그인하고 <strong>동기화</strong>를 누르면 이 PC의 기존 기록을 포함한 개인정보가 <strong>Supabase 기반 CalixCloud 서버</strong>로 전송됩니다. 양쪽 기록을 비교해 변경 사항을 PC와 클라우드에 자동으로 반영합니다.</p>
+      <p>동의하지 않아도 이 PC에서 기존 기록과 로컬 기능을 사용할 수 있습니다. 만 14세 미만은 이 PC에서만 이용할 수 있습니다.</p>
+      <fieldset disabled={saving}>
+        <label><input type="checkbox" checked={age} onChange={e=>setAge(e.target.checked)}/>만 14세 이상입니다.</label>
+        <label><input type="checkbox" checked={general} onChange={e=>setGeneral(e.target.checked)}/>개인정보 수집 및 이용에 동의합니다</label>
+        <div><strong>계정 인증, 기기 간 동기화 및 복원</strong>을 위해 Calix Project가 이메일, 계정 ID, 인증 정보, 접속 IP와 로그, 닉네임, 인사말, 학과, 졸업 예정일과 졸업 기록, 프로필과 캘린더 사진, 시계 배경 사진, 일정 및 변경 이력, 공휴일 설정, 시간표, 학번 연동용 학교 계정 식별자, 수강 과목, 과제, 수강 및 출결 내역, 채점 의견, 체크리스트, 학습 및 시험 기록, 직접 등록한 시험 음원, 성적, 독서 기록, 플래너 메모장, 일반 및 비밀 일기, 과수원 및 소꿉집 기록, 화면과 알림 설정을 처리합니다. 자료는 PC에서 암호화합니다.</div>
+        <label><input type="checkbox" checked={health} onChange={e=>setHealth(e.target.checked)}/>민감정보 처리에 별도로 동의합니다 (선택)</label>
+        <div><strong>건강 및 생활 기록 동기화와 복원</strong>을 위해 <strong>수면, 식사, 음주, 복약, 혈당, 혈압, 습관과 일별 플래너 기록(오늘의 한 줄 포함)</strong>을 처리합니다. 미동의 시 이 항목은 전송하지 않습니다. 일기와 사진 등 직접 입력한 내용은 자동 분류하지 않으므로 민감한 내용이 있으면 이 PC에서만 사용하세요.</div>
+        <label><input type="checkbox" checked={transfer} onChange={e=>setTransfer(e.target.checked)}/>국외 처리위탁 및 이전에 동의합니다</label>
+        <div>기본 저장 위치는 대한민국 서울입니다. 인증, 동기화 시 및 장애나 보안 사고 대응 시 위 동의 항목과 접속 로그가 암호화된 통신망을 통해 <strong>싱가포르 Supabase Pte. Ltd.</strong>와 <strong>미국 Supabase, Inc.</strong>에서 처리될 수 있습니다. 처리 목적은 서비스 운영과 기술 지원입니다. 수탁자 연락처는 privacy@supabase.com입니다.</div>
+      </fieldset>
+      <details><summary>보유 기간과 동의 철회 방법</summary>
+        <p>계정 정보는 회원 탈퇴 시까지, 동기화한 자료와 이전 저장본은 삭제 요청 또는 탈퇴 시까지 보관합니다. 국외 수탁자는 위탁 목적 달성 또는 계약 종료 시까지 처리합니다. 법령에 따른 보존 의무가 있으면 해당 기간만 보관합니다.</p>
+        <p>설정 → 기기 연동 → 개인정보 설정에서 이 PC의 전송을 중지할 수 있습니다. 다른 기기의 전송 중단, 서버에 저장한 자료의 열람, 정정, 삭제, 처리 정지 및 회원 탈퇴는 lutte_laurent@naver.com으로 요청하세요.</p>
+      </details>
+      <p><strong>계정은 탈퇴 시까지, 저장본은 삭제 요청 또는 탈퇴 시까지 보관합니다.</strong> 수집 및 이용이나 국외 이전에 동의하지 않으면 클라우드를 이용할 수 없습니다. 이 PC에서만 사용해도 서버에 저장한 자료는 자동으로 삭제되지 않습니다.</p>
+      <p>설정 → 기기 연동에서 변경 가능　/　lutte_laurent@naver.com</p>
+      {failed && <p role="alert">동의 설정을 저장하지 못했습니다. 진행 중인 작업을 마친 뒤 다시 시도하세요.</p>}
+    </div>
+    <div className="cloud-actions">
+      <button disabled={saving || !info} onClick={()=>void save(false)}>이 PC에서만 사용</button>
+      <button className="primary" disabled={!info||saving||!age||!general||!transfer} onClick={()=>void save(true)}>동의하고 계속</button>
+    </div>
+  </Modal>;
+}

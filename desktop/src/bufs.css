@@ -1,0 +1,541 @@
+dialog.modal.enroll-edit.bf-edit {
+  width: min(816px, calc(100vw - 28px));
+  padding-bottom: 18px;
+}
+.bf-edit form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.bf-edit .bf-wrap {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 14px;
+}
+.bf-top,
+.bf-bar,
+.bf-caption,
+.bf-caption strong,
+.bf-note,
+.bf-sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.bf-bar,
+.bf-caption,
+.bf-top {
+  justify-content: space-between;
+}
+.bf-edit .bf-top label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+.bf-edit .bf-top select {
+  min-width: 114px;
+  width: auto;
+}
+.bf-edit .bf-top > div {
+  display: grid;
+  gap: 2px;
+  justify-items: end;
+  font-size: 14px;
+}
+.bf-top small,
+.bf-edit .bf-bar p,
+.bf-sub,
+.bf-remaining,
+.bf-box p,
+.bf-file small,
+.bf-preview p,
+.bf-milestones small,
+.bf-start p {
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--muted);
+  margin: 0;
+  font-weight: 500;
+}
+.bf-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--surface);
+}
+.bf-tabs button {
+  border-radius: 9px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--muted);
+  min-width: 0;
+  gap: 6px;
+}
+.bf-tabs button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+}
+.bf-tabs button:enabled:hover {
+  color: var(--ink);
+  background: var(--accent-soft);
+}
+.bf-edit .bf-panel {
+  height: clamp(160px, calc(100dvh - 354px), 528px);
+  overflow: auto;
+  scrollbar-gutter: stable;
+  padding: 2px 9px 4px 2px;
+  display: grid;
+  align-content: start;
+  grid-auto-rows: max-content;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  overscroll-behavior: contain;
+}
+.bf-edit .bf-panel p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.bf-start {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  height: clamp(180px, 38vh, 380px);
+  gap: 8px;
+}
+.bf-start svg,
+.bf-caption svg,
+.bf-note svg {
+  color: var(--accent);
+}
+.bf-start button {
+  margin-top: 12px;
+}
+.bf-grid,
+.bf-milestones,
+.bf-sources {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.bf-sources button {
+  justify-content: space-between;
+}
+.bf-edit .bf-grid label {
+  font-size: 12.5px;
+  color: var(--muted);
+  font-weight: 600;
+  align-content: end;
+}
+.bf-edit .bf-grid label.ep-check {
+  display: flex;
+  flex-direction: row;
+  align-self: center;
+  color: var(--ink);
+}
+.bf-edit .bf-milestones {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 20px;
+}
+.bf-edit .bf-milestones label {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  gap: 9px;
+}
+.bf-milestones small,
+.bf-file small {
+  display: block;
+}
+.bf-edit .bf-milestones select {
+  width: 130px;
+  flex-shrink: 0;
+}
+.bf-two {
+  grid-column: span 2;
+}
+.bf-edit .bf-grid output {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 0 12px;
+  min-height: 40px;
+  color: var(--ink);
+}
+.bf-caption,
+.bf-bar,
+.bf-preview {
+  font-size: 14px;
+}
+.bf-bar,
+.bf-box,
+.bf-preview {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 15px;
+  background: var(--surface);
+}
+.bf-bar {
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+}
+.bf-number {
+  font-size: 24px;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+.bf-box summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+}
+.bf-box summary svg {
+  vertical-align: middle;
+  margin: 0 6px;
+}
+.bf-box p + p,
+.bf-box[open] summary + p {
+  margin-top: 6px;
+}
+.bf-bar input[hidden] {
+  display: none !important;
+}
+.bf-table,
+.bf-compare {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--ink);
+}
+.bf-line,
+.bf-compare-head,
+.bf-edit fieldset .bf-compare button {
+  display: grid;
+  grid-template-columns: minmax(95px, 1.7fr) 0.7fr 1fr 0.65fr 1fr;
+  gap: 6px;
+  align-items: center;
+  justify-items: end;
+  text-align: right;
+  padding: 9px 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+  letter-spacing: -0.015em;
+  min-width: 0;
+}
+.bf-line > span:first-child,
+.bf-compare-head > span:first-child,
+.bf-compare strong {
+  text-align: left;
+  justify-self: start;
+  font-weight: 650;
+}
+.bf-line > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bf-line + .bf-line {
+  border-top: 1px solid var(--line);
+}
+.bf-head,
+.bf-compare-head {
+  font-size: 12px;
+  background: var(--surface);
+  color: var(--muted);
+  font-weight: 650;
+}
+.bf-compare-head,
+.bf-edit fieldset .bf-compare button {
+  grid-template-columns: 1.05fr repeat(5, minmax(0, 1fr));
+}
+.bf-edit fieldset .bf-compare button {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  min-height: 39px;
+}
+.bf-edit fieldset .bf-compare button:is(:hover, [aria-pressed="true"]),
+.bf-total {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 680;
+}
+.bf-edit fieldset .bf-compare button[aria-pressed="true"] {
+  box-shadow: inset 3px 0 var(--accent);
+}
+.bf-edit .bf-line input[type="number"] {
+  width: 82px;
+  max-width: 100%;
+  text-align: right;
+  padding: 3px 6px;
+  min-height: 30px;
+  height: 31px;
+  border-radius: 7px;
+  font-size: 13px;
+}
+.bf-edit .bf-line:has(input) {
+  padding-block: 5px;
+}
+.bf-lack {
+  color: color-mix(in srgb, var(--ink) 38%, #de761e) !important;
+}
+.bf-good {
+  color: var(--accent);
+}
+.bf-good svg {
+  vertical-align: middle;
+}
+.bf-reset {
+  margin-right: auto;
+}
+.bf-edit .dialog-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.bf-edit .bf-panel .ep-inline {
+  justify-content: flex-end;
+}
+.bf-edit .bf-panel .bf-table,
+.bf-edit .bf-panel .bf-compare {
+  min-height: max-content;
+}
+.bf-preview {
+  display: grid;
+  gap: 10px;
+}
+.bf-edit .bf-file {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) 126px;
+  gap: 8px;
+}
+.bf-file > span {
+  overflow-wrap: anywhere;
+}
+.bf-edit .bf-wrap > p {
+  margin: 0;
+  font-size: 13px;
+}
+.bf-remaining,
+.bf-summary {
+  display: grid;
+  gap: 6px;
+}
+.bf-summary .bf-table {
+  margin-block: 5px;
+}
+.bf-summary .bf-line {
+  font-size: 12px;
+  gap: 4px;
+  grid-template-columns: minmax(84px, 1.75fr) 0.7fr 0.8fr 0.66fr 1fr;
+  padding: 8px 9px;
+}
+.bf-note {
+  font-size: 13px;
+  font-weight: 670;
+}
+.bf-remaining {
+  gap: 3px;
+}
+.bf-note span {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+}
+.bf-summary {
+  container-type: inline-size;
+}
+@container (max-width:420px) {
+  .bf-summary .bf-line {
+    grid-template-columns: minmax(70px, 1.5fr) 0.65fr 0.75fr 0.7fr 0.85fr;
+    font-size: 11.5px;
+    padding: 7px;
+  }
+}
+@media (max-width: 650px) {
+  .bf-tabs button svg {
+    display: none;
+  }
+  .bf-edit .bf-tabs button {
+    padding-inline: 3px;
+    font-size: 12px;
+  }
+  .bf-grid,
+  .bf-sources {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bf-edit .bf-milestones {
+    grid-template-columns: 1fr;
+  }
+  .bf-top > div {
+    justify-items: start;
+  }
+  .bf-compare-head,
+  .bf-line {
+    padding-inline: 6px;
+    font-size: 11px;
+  }
+  .bf-edit .bf-top label {
+    flex-wrap: wrap;
+  }
+  .bf-edit .bf-panel {
+    padding-right: 1px;
+    height: clamp(148px, calc(100dvh - 398px), 445px);
+  }
+  .bf-reset {
+    width: 100%;
+  }
+}
+.bf-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.bf-buttons button {
+  padding-inline: 10px;
+  font-size: 13px;
+}
+.bf-apply {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--muted);
+  margin: 0;
+}
+.bf-apply strong {
+  font-weight: 650;
+  color: var(--ink);
+}
+.bf-apply svg {
+  color: var(--accent);
+}
+
+dialog.modal.bf-edit[open] {
+  display: flex;
+  flex-direction: column;
+  height: min(860px, calc(100dvh - 52px));
+  max-height: calc(100dvh - 52px);
+  overflow: hidden;
+}
+dialog.bf-edit > header,
+.bf-edit form > .dialog-actions,
+.bf-edit .bf-wrap > :not(.bf-panel) {
+  flex-shrink: 0;
+}
+dialog.bf-edit > form,
+.bf-edit .bf-wrap,
+.bf-edit .bf-panel {
+  flex: 1 1 0;
+  min-height: 0;
+}
+.bf-edit fieldset.bf-wrap {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-height: 0;
+}
+.bf-edit .bf-panel {
+  height: 0;
+  padding-top: 0;
+}
+.bf-edit .bf-extras {
+  padding: 10px 13px;
+  background: var(--ui-panel);
+  border-radius: 10px;
+}
+.bf-edit .bf-extras summary {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.bf-edit .bf-extras summary:hover {
+  color: var(--ink);
+}
+.bf-edit .bf-extras[open] p {
+  margin-top: 7px;
+}
+.bf-line.bf-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.bf-edit .bf-panel .bf-table {
+  overflow: clip;
+}
+.bf-edit .bf-panel .bf-line.bf-head {
+  border-bottom: 1px solid var(--line);
+}
+.bf-edit .bf-line.bf-head + .bf-line {
+  border-top: 0;
+}
+.bf-edit .bf-start {
+  height: clamp(110px, 30vh, 310px);
+}
+.bf-edit .bf-panel .bf-extras,
+.bf-edit .bf-panel .bf-line input {
+  scroll-margin-top: 42px;
+}
+@media (max-height: 660px) {
+  dialog.modal.bf-edit[open] {
+    height: calc(100dvh - 18px);
+    max-height: calc(100dvh - 18px);
+    padding-bottom: 10px;
+  }
+  .bf-edit .bf-wrap {
+    gap: 9px;
+  }
+  .bf-edit form > .dialog-actions {
+    margin-top: 9px;
+  }
+  dialog.bf-edit > header {
+    padding-block: 7px;
+    margin-bottom: 8px;
+  }
+}
+@media (max-height: 480px) {
+  dialog.modal.bf-edit[open] {
+    display: block;
+    overflow: auto;
+  }
+  .bf-edit .bf-wrap .bf-panel {
+    height: 180px;
+    flex: none;
+  }
+}
+
+.bf-edit .bf-apply select {
+  width: auto;
+  min-width: 165px;
+  min-height: 32px;
+  height: 32px;
+  padding-block: 2px;
+  color: var(--accent);
+  font-size: 13px;
+}
+.bf-edit .bf-tabs button {
+  white-space: normal;
+  line-height: 1.3;
+}
+.bf-edit .bf-apply {
+  min-height: 22px;
+}
+.bf-edit .bf-line input[type="number"] {
+  scroll-margin-block: 50px 9px;
+}
+.bf-edit .bf-milestones label > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

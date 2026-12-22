@@ -1,0 +1,717 @@
+.studio-tools:has(.rb-entry) {
+  row-gap: 14px;
+}
+.studio-tools .rb-entry {
+  display: grid;
+  grid-template-columns: 59px 1fr auto 20px;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  text-align: start;
+  color: var(--ink);
+  border-radius: 14px;
+  min-height: 64px;
+  background: linear-gradient(103deg, var(--studio-wash), transparent 76%), var(--surface);
+  border-color: color-mix(in srgb, var(--studio-rose) 33%, var(--line));
+}
+.rb-entry .rb-entry-icon {
+  height: 44px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: var(--studio-rose);
+  background:
+    repeating-linear-gradient(0deg, transparent 0 7px, var(--studio-wash) 7px 8px),
+    repeating-linear-gradient(90deg, transparent 0 7px, var(--studio-wash) 7px 8px), var(--studio-wash);
+  border: 1px solid color-mix(in srgb, var(--studio-rose) 23%, transparent);
+}
+.rb-entry .rb-motif {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+}
+.rb-entry strong,
+.rb-entry small {
+  display: block;
+}
+.rb-entry small,
+.rb-entry span:nth-child(3) {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.rb-entry:hover {
+  box-shadow: 0 3px 18px var(--studio-wash);
+  border-color: var(--studio-rose);
+}
+.modal.wide.rb-editor {
+  --rb-line: color-mix(in srgb, var(--studio-rose) 21%, var(--line));
+  --rb-a: var(--studio-rose);
+  --rb-tint: color-mix(in srgb, var(--studio-rose) 11%, transparent);
+  --rb-pad: clamp(14px, 1.5vw, 23px);
+  width: min(1270px, calc(100vw - 40px));
+  height: min(905px, calc(100dvh - 40px), calc(44vw + 311px));
+  max-width: 100%;
+  max-height: calc(100dvh - 28px);
+  overflow: hidden;
+  padding: 0;
+  border-radius: 23px;
+  border-color: var(--rb-line);
+  box-shadow: 0 36px 130px #090d2559;
+}
+.modal.rb-editor[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.modal.rb-editor::backdrop {
+  background: #090c204f;
+  backdrop-filter: blur(7px);
+}
+.modal.rb-editor > header {
+  margin: 0;
+  padding: 10px var(--rb-pad);
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(100deg, var(--rb-tint), transparent 51%);
+}
+.modal.rb-editor > header h2 {
+  font-size: 19px;
+  letter-spacing: -0.03em;
+  margin: 0;
+  white-space: nowrap;
+}
+.modal.rb-editor :is(button, .icon-button) {
+  font-size: 13px;
+  min-width: 0;
+  gap: 6px;
+  min-height: 34px;
+  line-height: 1.28;
+}
+.modal.rb-editor :is(button, input):focus-visible {
+  outline: 2px solid var(--rb-a);
+  outline-offset: 2px;
+}
+.rb-history,
+.rb-footer,
+.rb-look,
+.rb-tones,
+.rb-peek,
+.rb-kits,
+.rb-caption,
+.rb-adjust > div,
+.rb-hint,
+.rb-history .rb-tally {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.rb-history {
+  margin-inline-start: auto;
+}
+.rb-history .rb-tally {
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  padding-inline-end: 15px;
+  border-inline-end: 1px solid var(--line);
+}
+.rb-history .rb-tally b {
+  color: var(--ink);
+}
+.rb-editor-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1.48fr) minmax(387px, 1fr);
+  min-height: 0;
+}
+.rb-preview,
+.rb-work {
+  padding: var(--rb-pad);
+  min-height: 0;
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+}
+.rb-preview {
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  border-inline-end: 1px solid var(--line);
+  background:
+    radial-gradient(ellipse at 45% 41%, var(--rb-tint), transparent 69%),
+    color-mix(in srgb, var(--surface), #483860 6%);
+}
+.rb-space {
+  min-height: 0;
+  min-width: 0;
+  display: grid;
+  place-items: center;
+  container-type: size;
+}
+.rb-stage {
+  position: relative;
+  width: min(100cqw, 133.3333cqh);
+  aspect-ratio: 4/3;
+  isolation: isolate;
+  border-radius: 14px;
+  box-shadow:
+    0 10px 28px #0b0b2823,
+    0 0 0 1px var(--line);
+}
+.rb-static {
+  pointer-events: none;
+}
+.rb-stage[data-edit="true"] {
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .rb-stage[data-edit="true"][data-part]::after {
+    content: attr(data-part);
+    position: absolute;
+    bottom: 9px;
+    right: 9px;
+    z-index: 2;
+    pointer-events: none;
+    user-select: none;
+    color: #fff9eb;
+    background: #251934cf;
+    padding: 6px 10px;
+    line-height: 1.2;
+    border-radius: 9px;
+    font-size: 12px;
+    box-shadow: 0 2px 6px #15112736;
+  }
+}
+.rb-static .home-scene {
+  display: block;
+  aspect-ratio: 4/3;
+  height: auto;
+  width: 100%;
+  max-height: none;
+}
+.rb-stage[data-clean="true"]
+  .home-scene
+  > :is(.home-decor, .home-table, .home-actor, .home-fruit, .craft-ensemble, .studio-dust, .memo-shelf) {
+  display: none;
+}
+.rb-before {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 6px 11px;
+  border-radius: 9px;
+  background: #1e182dcc;
+  color: white;
+  font-size: 12px;
+  font-weight: 650;
+  box-shadow: 0 2px 6px #15112742;
+}
+.modal.rb-editor button.rb-handle {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  touch-action: none;
+  cursor: grab;
+  background: #221c35bd;
+  color: #fff;
+  border: 1.5px solid #fff9;
+  box-shadow: 0 2px 12px #1e143b66;
+  padding: 0;
+  min-height: 34px;
+  height: 34px;
+  width: 34px;
+  border-radius: 50%;
+  transition: background-color 0.2s;
+}
+.modal.rb-editor button.rb-handle:active {
+  cursor: grabbing;
+  opacity: 0.62;
+}
+.modal.rb-editor button.rb-handle:hover {
+  background: #1d1735e8;
+}
+.rb-look {
+  container-type: inline-size;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 5px;
+}
+.rb-tones {
+  gap: 7px;
+}
+.modal.rb-editor .rb-tones button {
+  border-radius: 50%;
+  border: 2px solid var(--surface);
+  padding: 0;
+  min-height: 28px;
+  width: 28px;
+  height: 28px;
+  background: linear-gradient(135deg, var(--rb-wall) 0 49%, var(--rb-oak) 51%);
+  color: white;
+  box-shadow: 0 0 0 1px var(--line);
+  transition: box-shadow 0.15s;
+}
+.rb-tones button svg {
+  filter: drop-shadow(0 1px 1px #331a23);
+}
+.modal.rb-editor .rb-tones button:is(:hover, [aria-pressed="true"]) {
+  box-shadow: 0 0 0 1.5px var(--rb-a);
+}
+@container (max-width:515px) {
+  .rb-peek button span {
+    display: none;
+  }
+}
+.rb-peek button {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  padding: 5px 8px;
+}
+.rb-peek button:hover,
+.rb-peek button[aria-pressed="true"],
+.rb-groups button[aria-pressed="true"],
+.rb-footer .rb-default:hover,
+.rb-reflect[aria-pressed="true"] {
+  color: var(--rb-a);
+  background: var(--rb-tint);
+  border-color: var(--rb-line);
+}
+.rb-kits {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+.modal.rb-editor .rb-kits button {
+  display: grid;
+  grid-template-columns: clamp(38px, 4.2vw, 63px) 1fr;
+  min-height: 54px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  word-break: keep-all;
+}
+.rb-kits .rb-motif {
+  width: 100%;
+  aspect-ratio: 4/3;
+  border-radius: 7px;
+}
+.modal.rb-editor .rb-kits button[aria-pressed="true"],
+.modal.rb-editor .rb-kits button:hover {
+  border-color: var(--rb-a);
+  background: var(--rb-tint);
+}
+.rb-work {
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto auto;
+  gap: 11px;
+  position: relative;
+}
+.rb-groups,
+.rb-kinds {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 5px;
+}
+.modal.rb-editor .rb-groups button {
+  display: flex;
+  flex-direction: column;
+  min-height: 62px;
+  padding: 7px 3px;
+  line-height: 1.15;
+  border-radius: 12px;
+  font-size: 13px;
+  white-space: normal;
+  word-break: keep-all;
+}
+.rb-groups button:not([aria-pressed="true"]) {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
+.rb-groups button:hover:not([aria-pressed="true"]) {
+  color: var(--ink);
+  background: var(--rb-tint);
+}
+.rb-kinds {
+  background: color-mix(in srgb, var(--surface), var(--ink) 5%);
+  border-radius: 11px;
+  gap: 4px;
+  padding: 4px;
+}
+.modal.rb-editor .rb-kinds button {
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid transparent;
+  padding: 6px 3px;
+  min-height: 32px;
+  border-radius: 8px;
+  word-break: keep-all;
+}
+.modal.rb-editor .rb-kinds button:is([aria-pressed="true"], :hover) {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--line);
+  box-shadow: 0 1px 4px #1511270d;
+}
+.rb-caption {
+  gap: 9px;
+  min-height: 34px;
+  padding-inline: 2px;
+}
+.rb-caption span {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rb-caption small {
+  margin-left: auto;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.modal.rb-editor :is(.rb-caption, .rb-adjust) button {
+  min-height: 28px;
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 550;
+  padding: 3px 6px;
+  gap: 3px;
+  color: var(--muted);
+  border: 0;
+  background: transparent;
+}
+.modal.rb-editor :is(.rb-caption, .rb-adjust) button:hover {
+  background: var(--rb-tint);
+  color: var(--ink);
+}
+.rb-choices {
+  position: relative;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: 9px;
+  padding: 3px 5px 5px 3px;
+  margin: 0 -5px 0 -2px;
+}
+.modal.rb-editor .rb-choices button {
+  display: flex;
+  position: relative;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  min-height: max-content;
+  padding: 4px 4px 7px;
+  letter-spacing: -0.018em;
+  border-radius: 13px;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 550;
+  gap: 8px;
+  white-space: normal;
+  word-break: keep-all;
+}
+.rb-choices button > span:last-of-type {
+  overflow-wrap: anywhere;
+  flex-shrink: 0;
+}
+.rb-choices .rb-motif {
+  width: 100%;
+  height: clamp(64px, 10.2dvh, 106px);
+  flex: none;
+}
+.modal.rb-editor .rb-groups .rb-motif {
+  width: 40px;
+  height: 30px;
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+}
+.rb-work .rb-groups button,
+.rb-kits button,
+.rb-caption > span,
+.rb-entry strong,
+.rb-editor > header h2 {
+  font-family: "Calix Galmuri", Calix, sans-serif;
+  font-weight: normal;
+}
+.rb-choices button:has(.rb-motif canvas[data-house="false"]) .rb-motif {
+  background:
+    radial-gradient(ellipse at center, #ffdeac44, transparent 78%),
+    color-mix(in srgb, var(--rb-shade), #513041 45%);
+  box-shadow:
+    inset 0 0 0 1px #ffe2be34,
+    inset 0 -5px #160d213b;
+}
+.rb-groups button:not([aria-pressed="true"]):not(:hover) .rb-motif {
+  filter: saturate(0.75) brightness(0.93);
+}
+.modal.rb-editor .rb-choices button:hover {
+  background: var(--rb-tint);
+  border-color: var(--rb-line);
+}
+.modal.rb-editor .rb-choices button[aria-pressed="true"] {
+  color: var(--rb-a);
+  border-color: var(--rb-a);
+  background: var(--rb-tint);
+  box-shadow: 0 0 0 1px var(--rb-a);
+}
+.rb-check {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  border-radius: 50%;
+  padding: 2px;
+  background: #232036dc;
+  color: #fff;
+}
+.rb-adjust {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+  padding: 7px 12px 9px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface), var(--studio-wash) 25%);
+  border-radius: 13px;
+}
+.rb-adjust > div {
+  font-size: 13px;
+  color: var(--ink);
+}
+.rb-adjust > div button {
+  margin-left: auto;
+}
+.modal.rb-editor .rb-adjust label {
+  min-height: 0;
+  margin: 0;
+  line-height: 1.23;
+  display: grid;
+  align-items: center;
+  grid-template-columns: 86px 1fr 42px;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.rb-adjust output {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--ink);
+}
+.modal.rb-editor .rb-adjust input[type="range"] {
+  appearance: none;
+  min-height: 0;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  background: none;
+  padding: 0;
+  margin: 0;
+  border: none;
+  height: 27px;
+  cursor: ew-resize;
+  box-shadow: none;
+}
+.rb-adjust input[type="range"]::-webkit-slider-runnable-track {
+  height: 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--surface), var(--muted) 45%);
+}
+.rb-adjust input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  margin-top: -5px;
+  background: var(--rb-a);
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 1px 5px #1f12275a;
+}
+.rb-hint {
+  grid-row: 6;
+  justify-content: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+.rb-footer {
+  border-top: 1px solid var(--line);
+  padding: 12px var(--rb-pad);
+  gap: 9px;
+}
+.modal.rb-editor .rb-footer button {
+  min-height: 39px;
+  padding: 7px 19px;
+}
+.modal.rb-editor .rb-footer .primary {
+  min-width: 112px;
+}
+.modal.rb-editor .rb-footer .rb-default {
+  margin-right: auto;
+  padding: 7px 9px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+.rb-error {
+  font-size: 12px;
+  color: var(--danger);
+}
+@media (max-width: 980px), (max-height: 720px) {
+  .modal.rb-editor .rb-groups .rb-motif {
+    width: 28px;
+    height: 21px;
+  }
+  .modal.wide.rb-editor {
+    width: calc(100vw - 22px);
+    max-height: calc(100dvh - 22px);
+    height: calc(100dvh - 22px);
+    --rb-pad: 12px;
+    border-radius: 17px;
+  }
+  .modal.rb-editor > header,
+  .modal.rb-editor .rb-footer {
+    padding-block: 7px;
+  }
+  .rb-work,
+  .rb-preview {
+    gap: 7px;
+  }
+  .rb-editor-content {
+    grid-template-columns: minmax(0, 1.35fr) minmax(322px, 1fr);
+  }
+  .modal.rb-editor .rb-groups button {
+    min-height: 43px;
+    font-size: 12px;
+    padding: 4px 2px;
+    gap: 3px;
+  }
+  .modal.rb-editor .rb-kinds button {
+    font-size: 12px;
+    min-height: 30px;
+  }
+  .modal.rb-editor .rb-kits button {
+    grid-template-columns: 1fr;
+    font-size: 11px;
+    min-height: 36px;
+  }
+  .rb-kits .rb-motif,
+  .rb-peek button span {
+    display: none;
+  }
+  .rb-choices {
+    gap: 7px;
+  }
+  .rb-choices .rb-motif {
+    height: 61px;
+  }
+  .rb-adjust {
+    gap: 0;
+    padding: 4px 9px;
+  }
+  .modal.rb-editor .rb-adjust input[type="range"] {
+    height: 23px;
+  }
+}
+@media (max-width: 710px) {
+  .rb-editor-content {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 1fr);
+  }
+  .rb-kits {
+    gap: 4px;
+  }
+  .rb-tones {
+    gap: 5px;
+  }
+  .modal.rb-editor .rb-tones button {
+    width: 23px;
+    height: 23px;
+    min-height: 23px;
+  }
+  .rb-peek {
+    gap: 1px;
+  }
+  .rb-work,
+  .rb-preview {
+    padding: 9px;
+  }
+  .rb-caption span {
+    font-size: 13px;
+  }
+}
+@media (max-width: 590px), (max-height: 535px) {
+  .modal.wide.rb-editor {
+    display: block;
+    overflow: auto;
+  }
+  .modal.wide.rb-editor:not([open]) {
+    display: none;
+  }
+  .rb-editor-content {
+    display: flex;
+    flex-direction: column;
+  }
+  .rb-preview {
+    border-right: none;
+  }
+  .rb-space {
+    height: min(60vw, 260px);
+  }
+  .rb-choices {
+    max-height: 215px;
+    min-height: 115px;
+  }
+  .rb-work {
+    display: flex;
+    flex-direction: column;
+  }
+  .rb-footer {
+    position: sticky;
+    bottom: 0;
+    background: var(--surface);
+    z-index: 2;
+  }
+  .rb-history .rb-tally {
+    display: none;
+  }
+}
+
+.home-treasure .finish-loot > div {
+  max-height: 186px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.home-treasure .finish-loot > .rb-loot-tray {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+.home-treasure .rb-loot-tray button {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  text-align: start;
+  min-width: 0;
+  white-space: normal;
+  padding: 5px;
+  word-break: keep-all;
+}
+.rb-loot-tray .rb-motif {
+  width: 35px;
+  height: 32px;
+  flex: none;
+  border-radius: 6px;
+}
+.home-layout .home-decor[data-item="ribbon-lamp"] {
+  bottom: 27.45%;
+}

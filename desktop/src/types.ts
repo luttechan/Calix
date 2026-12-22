@@ -95,8 +95,8 @@ export type ReminderPayload = {
   total: number;
   events: (Pick<
     EventItem,
-    "key" | "title" | "course_name" | "kind" | "due_at"
-  > & { urgent?: boolean })[];
+    "key" | "title" | "course_name" | "due_at"
+  > & { kind: EventItem["kind"] | "medicine"; urgent?: boolean })[];
 };
 export type PaletteColor = "canvas" | "surface" | "accent" | "muted";
 export type ThemePalette = Partial<Record<PaletteColor, string>>;
@@ -105,6 +105,8 @@ export type Preferences = {
   attendance_visible: boolean;
   attendance_sync: boolean;
   anki_sync?: boolean;
+  anki_auto_focus?: boolean;
+  home_clock?: import("./clockThemes").ClockId;
   developer_mode: boolean;
   beta_updates?: boolean;
   reminders: ReminderSettings;
@@ -113,6 +115,7 @@ export type Preferences = {
   timetable_colors?: TimetableColors;
   glass: boolean;
   reduce_motion: boolean;
+  autosave_minutes?: number;
   font_mode: string;
   language?: import("./i18n").Language;
   date_era?: import("./dateEra").DateEra;
@@ -120,6 +123,9 @@ export type Preferences = {
   birthday: boolean;
   avatar: string;
   nickname: string;
+  department?: string;
+  graduation_year?: number | null;
+  graduation_month?: number | null;
   greeting: string;
   onboarding_complete: boolean;
 };
@@ -145,16 +151,43 @@ export type TimetableColors = {
   terms: Record<string, TimetableAppearance>;
   presets: Record<string, TimetableAppearance>;
 };
+export type GraduationSnapshot = {
+  nickname: string;
+  department: string;
+  graduated_on: string;
+  first_record: string | null;
+  first_use: string | null;
+  focus_seconds: number;
+  rest_seconds?: number | null;
+  best_day: { day: string; seconds: number } | null;
+  review_sessions: number;
+  completed_assignments: number;
+  first_assignment: string | null;
+  first_timetable: string | null;
+};
+export type Graduation = { state: "available" } | {
+  state: "unlocked" | "completed";
+  scene: number;
+  snapshot: GraduationSnapshot;
+};
 export type Snapshot = {
+  plannerContext?: string;
+  hasPractice?: boolean;
+  clockStyle?: import("./clockStyle").ClockStyle;
+  examStyle?: import("./clockStyle").ClockStyle;
+  graduation?: Graduation | null;
   security?: SecurityState;
   version: string;
   events: EventItem[];
   hiddenEvents?: EventItem[];
   courses: Course[];
+  coursesByTerm?: Record<string, Course[]>;
+  semesterArchives?: { name: string; savedAt: string }[];
   types: { id: number; name: string; color: string }[];
   sessions: Session[];
   timetableTerms: { name: string; offDays: number[] }[];
   mainTerm: string;
+  otherProgramTerm?: string | null;
   timetableConfigured: boolean;
   sections: { id: number; name: string }[];
   statuses: { id: number; name: string; color: string; kind: string }[];
@@ -174,6 +207,11 @@ export type Page =
   | "grades"
   | "attendance"
   | "study"
+  | "planner"
+  | "practice"
+  | "research"
+  | "orchard"
+  | "orchard-home"
   | "home"
   | "calendar"
   | "assignments"
@@ -181,4 +219,5 @@ export type Page =
   | "timetable"
   | "checklist"
   | "diary"
+  | "my-page"
   | "settings";

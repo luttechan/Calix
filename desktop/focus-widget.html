@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Calix Focus</title>
+  </head>
+  <body>
+    <main>
+      <p id="speech" role="status" hidden><span></span></p>
+      <div class="focus-study-sprite" aria-hidden="true">
+        <canvas width="40" height="32"></canvas>
+        <canvas width="40" height="32"></canvas>
+      </div>
+      <img class="app-mark" src="/assets/icons/calix.svg" alt="">
+      <div class="readout">
+        <span id="phase">Calix</span>
+        <span id="nap" hidden></span>
+        <strong id="clock" role="timer">00:00</strong>
+      </div>
+      <button id="toggle" type="button"></button>
+      <button id="rest" type="button"></button>
+      <button id="dismiss" type="button"></button>
+    </main>
+    <script type="module" src="/src/focus-widget-entry.ts"></script>
+  </body>
+</html>

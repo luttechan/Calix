@@ -31,7 +31,7 @@ def credential_minimum(password, mode):
     if mode in PIN_LENGTHS:
         length = PIN_LENGTHS[mode]
         if sys.platform != "win32":
-            raise ValueError("PIN은 Windows에서만 설정할 수 있습니다.")
+            raise ValueError("PIN 설정은 Windows에서만 지원합니다.")
         if not isinstance(password, str) or not re.fullmatch(r"[0-9]{%d}" % length, password):
             raise ValueError("선택한 자릿수만큼 숫자를 입력하세요.")
         return length
@@ -50,7 +50,7 @@ def unlock_app_material(material, password):
         try:
             material = _protect(material[len(PIN_HEADER):], decrypt=True)
         except (OSError, RuntimeError):
-            raise ValueError("PIN은 백업을 만든 Windows 계정에서 사용하세요.") from None
+            raise ValueError("PIN은 백업을 만든 Windows 계정에서만 사용 가능합니다.") from None
     return unlock_material(material, password)
 
 
@@ -66,6 +66,7 @@ class AppSecurity:
         self.root_open = True
         self.scopes = set()
         self.activity = time.monotonic()
+        self.keep_open = lambda: False
         self.failures = 0
         self.retry_at = 0
         if self.path.exists():
@@ -121,7 +122,9 @@ class AppSecurity:
 
     def expired(self):
         if self.material and self.policy["main"] and self.root_open:
-            if time.monotonic() - self.activity >= self.policy["idle_minutes"] * 60:
+            if self.keep_open():
+                self.activity = time.monotonic()
+            elif time.monotonic() - self.activity >= self.policy["idle_minutes"] * 60:
                 self.lock("main")
         return not self.root_open
 

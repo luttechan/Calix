@@ -55,7 +55,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         session = self.server.session
-        if self.path not in ("/offer", "/result", "/received"):
+        if self.path not in ("/offer", "/reader-offer", "/result", "/received"):
             self.send_error(404)
             return
         try:
@@ -156,11 +156,24 @@ class Transfer:
             receipt = value.get("receipt")
             if not isinstance(receipt, str) or not re.fullmatch(r"[a-f0-9]{32}", receipt):
                 raise ValueError()
-            if route == "offer":
+            if route in ("offer", "reader-offer"):
+                # A progress-only offer uses its own authenticated route so that
+                # older Aurora versions fail closed instead of returning academic data.
+                if route == "reader-offer":
+                    allowed = {"receipt", "name", "changes", "readerVersion", "readerProgress"}
+                    if (value.keys() != allowed or value.get("changes") != {}
+                            or type(value.get("readerVersion")) is not int or value["readerVersion"] != 1):
+                        raise ValueError()
+                    from .reader_progress import validate
+                    validate(value["readerProgress"])
+                    value["readerOnly"] = True
+                elif "readerOnly" in value:
+                    raise ValueError()
                 name = value.get("name")
                 if not isinstance(name, str) or not name.strip() or len(name) > 80 or not name.isprintable():
                     raise ValueError()
-                if self.offer and self.offer["receipt"] != receipt:
+                if self.offer and (self.offer["receipt"] != receipt
+                                   or self.offer.get("readerOnly") != value.get("readerOnly")):
                     return 409, b""
                 if self.phase == "waiting":
                     self.offer = value
@@ -182,7 +195,12 @@ class Transfer:
             if self.expired():
                 return {"phase": "closed"}
             if self.phase == "approval":
-                return {"phase": "approval", "name": self.offer["name"], "code": self.offer["receipt"][:6].upper()}
+                response = {"phase": "approval", "name": self.offer["name"], "code": self.offer["receipt"][:6].upper()}
+                if type(self.offer.get("readerVersion")) is int and self.offer["readerVersion"] == 1:
+                    response["reader"] = True
+                    if self.offer.get("readerOnly"):
+                        response["readerOnly"] = True
+                return response
             return {"phase": self.phase}
 
     def approve(self, apply):
@@ -197,7 +215,11 @@ class Transfer:
             self.timer = Timer(max(0, self.deadline - time.monotonic()), self.close)
             self.timer.daemon = True
             self.timer.start()
-            return {"phase": self.phase, "conflicts": len(result["conflicts"])}
+            response = {"phase": self.phase, "conflicts": len(result["conflicts"])}
+            if result.get("readerVersion") == 1:
+                response["readerSkipped"] = result.get("readerSkipped", False)
+                response["readerConflicts"] = sum(len(v) > 1 for v in result.get("readerProgress", {}).values())
+            return response
 
     def close(self):
         with self.guard:

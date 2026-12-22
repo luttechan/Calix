@@ -1,0 +1,126 @@
+#reader-positions {
+  font-size: 12px;
+  color: var(--accent);
+  padding: 0 7px;
+  height: 23px;
+  background: var(--selected);
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.choose-positions {
+  display: grid;
+  gap: 10px;
+}
+.choose-positions p {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 0 0 4px;
+}
+.device-location {
+  padding: 13px 15px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  cursor: pointer;
+}
+.device-location div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "device point" "time point";
+  gap: 3px 12px;
+  flex: 1;
+  align-items: center;
+}
+.device-location strong {
+  grid-area: point;
+  font-weight: 700;
+  font-size: 17px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.device-location b {
+  grid-area: device;
+  font-weight: 650;
+  font-size: 13px;
+  color: var(--accent);
+}
+.device-location time {
+  grid-area: time;
+  font-variant-numeric: tabular-nums;
+}
+#dialog-body .device-location input[type="radio"] {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 17px;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--accent);
+}
+@media (max-width: 410px) {
+  .device-location div {
+    grid-template-columns: 1fr;
+    grid-template-areas: "device" "point" "time";
+  }
+}
+.device-location:is(:hover, :has(:checked), :focus-within) {
+  border-color: var(--accent);
+  background: var(--selected);
+}
+.device-location time,
+#reader-inbox time {
+  color: var(--muted);
+  font-size: 12px;
+}
+#reader-inbox {
+  max-width: 92vw;
+  width: 520px;
+  font-size: 13px;
+  margin-bottom: 14px;
+}
+#reader-inbox summary {
+  color: var(--accent);
+  font-weight: 620;
+  cursor: pointer;
+}
+#welcome #reader-inbox p {
+  font-size: 12px;
+  margin: 9px;
+}
+.unlinked-files {
+  max-height: 180px;
+  overflow: auto;
+}
+#welcome .inbox-file {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  font-size: 12px;
+  margin: 0;
+  padding: 9px 10px;
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  margin-bottom: 5px;
+}
+.inbox-file span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inbox-file time {
+  margin-left: auto;
+}
+.inbox-file b {
+  color: var(--accent);
+}
+@media (max-width: 660px) {
+  #reader-inbox time {
+    display: none;
+  }
+  .inbox-file b {
+    margin-left: auto;
+  }
+}

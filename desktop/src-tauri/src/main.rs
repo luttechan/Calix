@@ -1,15 +1,83 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod reminder;
+mod study_image;
+mod scholar;
+mod focus_widget;
+mod external_media;
 use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{TrayIconBuilder, TrayIconEvent, MouseButton, MouseButtonState};
 mod auth;
 mod campus;
+mod orchard;
 #[cfg(windows)]
 mod taskbar;
 
 #[derive(Default)]
 pub struct DeveloperState(pub std::sync::atomic::AtomicBool);
+
+// Serve only two bundled exam cues and 31 CSAT announcements to the main WebView.
+// The player creates a Blob to keep download managers out of the playback path.
+#[tauri::command]
+async fn practice_broadcast(app: tauri::AppHandle, webview: tauri::Webview, path: String, clip: u8)
+    -> Result<tauri::ipc::Response, String>
+{
+    let missing = || "Exam audio asset is unavailable".to_owned();
+    auth::trusted(&webview, &["main"])?;
+    if clip > 32 {
+        return Err(missing());
+    }
+    let stem = match clip {
+        0 => "maiden".to_owned(),
+        32 => "west".to_owned(),
+        _ => format!("{clip:03}"),
+    };
+    let prefix = format!("/assets/{stem}-");
+    if let Some(hash) = path.strip_prefix(prefix.as_str()).and_then(|s| s.strip_suffix(".mp3")) {
+        if !hash.is_empty() && hash.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')) {
+            return app.asset_resolver().get(path)
+                .map(|asset| tauri::ipc::Response::new(asset.bytes)).ok_or_else(missing);
+        }
+    }
+    #[cfg(debug_assertions)]
+    {
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../asset/sound");
+        let filename = if clip == 0 || clip == 32 { folder.join(format!("{stem}.mp3")) }
+            else { folder.join("korean_sat").join(format!("{stem}.mp3")) };
+        return std::fs::read(filename)
+            .map(tauri::ipc::Response::new).map_err(|_| missing());
+    }
+    #[cfg(not(debug_assertions))]
+    Err(missing())
+}
+
+#[tauri::command]
+async fn focus_sound_asset(app: tauri::AppHandle, webview: tauri::Webview, path: String) -> Result<tauri::ipc::Response, String> {
+    let missing = || "Focus audio asset is unavailable".to_string();
+    auth::trusted(&webview, &["main"])?;
+    let tracks = ["alpha", "beta", "gamma", "delta", "theta", "rain", "fireplace",
+                  "city", "inside-car", "airplane", "white-noise"];
+    if let Some(name) = path.strip_prefix("/assets/") {
+        if let Some(stem) = name.strip_suffix(".ogg") {
+            if stem.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+                && tracks.iter().any(|track| stem.strip_prefix(*track).is_some_and(|suffix| suffix.starts_with('-')))
+            {
+                return app.asset_resolver().get(path)
+                    .map(|asset| tauri::ipc::Response::new(asset.bytes))
+                    .ok_or_else(missing);
+            }
+        }
+    }
+    #[cfg(debug_assertions)]
+    if let Some(stem) = path.strip_prefix("/src/assets/focus-audio/").and_then(|name| name.strip_suffix(".ogg")) {
+        if tracks.contains(&stem) {
+            let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/assets/focus-audio");
+            return std::fs::read(folder.join(format!("{stem}.ogg"))).map(tauri::ipc::Response::new)
+                .map_err(|_| missing());
+        }
+    }
+    Err(missing())
+}
 
 const CONSOLE_WINDOW: &str = "developer-console";
 const DEFAULT_THEME: &str = "aurora";
@@ -144,8 +212,17 @@ async fn developer_export(app: tauri::AppHandle, webview: tauri::Webview, report
     let selected = app.dialog().file().set_parent(&parent).add_filter("JSON report", &["json"])
         .set_file_name("Calix-diagnostics.json").blocking_save_file();
     let Some(selected) = selected else { return Ok(false); };
-    let path = selected.into_path().map_err(|_| "Invalid destination.")?;
-    std::fs::write(path, content).map_err(|_| "Unable to save diagnostics report.")?;
+    let mut path = selected.into_path().map_err(|_| "Invalid destination.")?;
+    if path.extension().is_none() {
+        path.set_extension("json");
+        if path.exists() {
+            return Err("같은 이름의 파일이 있습니다. 다른 이름을 지정하세요.".into());
+        }
+    }
+    if !path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("json")) {
+        return Err("파일 형식을 확인하세요.".into());
+    }
+    study_image::save(&path, &content).map_err(|_| "파일을 저장하지 못했습니다.")?;
     Ok(true)
 }
 
@@ -164,16 +241,36 @@ fn restart_app(app: tauri::AppHandle, webview: tauri::Webview) -> Result<(), Str
     clear_taskbar_identity(&app);
     app.restart();
 }
+// Focusing the Tauri window alone does not route keyboard input to WebView2.
+// The startup callback can arrive after the user has switched applications.
+fn focus_active_content(app: &tauri::AppHandle, label: &str) {
+    let Some(view) = app.get_webview(label) else { return };
+    let window = view.window();
+    if !window.is_visible().unwrap_or(false) || window.is_minimized().unwrap_or(true) { return; }
+    #[cfg(windows)]
+    {
+        use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+        let Ok(hwnd) = window.hwnd() else { return };
+        // SAFETY: GetForegroundWindow takes no arguments and returns a borrowed handle.
+        if unsafe { GetForegroundWindow() }.0 != hwnd.0 { return; }
+    }
+    #[cfg(not(windows))]
+    if !window.is_focused().unwrap_or(false) { return; }
+    let _ = view.set_focus();
+}
+
 #[tauri::command]
 fn app_ready(app: tauri::AppHandle, webview: tauri::Webview) -> Result<(), String> {
     auth::trusted(&webview, &["main"])?;
     if let Some(window) = app.get_webview_window("main") { let _ = window.set_always_on_top(false); }
+    focus_active_content(&app, "main");
     Ok(())
 }
 
 fn show(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize(); let _ = window.show(); let _ = window.set_focus();
+        focus_active_content(app, "main");
     }
 }
 
@@ -243,11 +340,25 @@ fn verify_taskbar_identity(app: &tauri::App, title: &str) -> Result<String, Stri
 }
 
 #[tauri::command]
-async fn privacy_lock(app: tauri::AppHandle) {
+async fn privacy_lock(app: tauri::AppHandle, webview: tauri::Webview) -> Result<(), String> {
+    auth::trusted(&webview, &["main"])?;
     close_developer_console(&app);
     if let Some(window) = app.get_webview_window("main") { window.close_devtools(); }
     if let Some(window) = app.get_webview_window("login") { let _ = window.hide(); }
+    let _ = focus_widget::dismiss(app.clone(), false).await;
     let _ = reminder::dismiss_window(app).await;
+    Ok(())
+}
+
+// Diagnostic switches should never truncate a file named on the command line.
+fn write_check_result(path: &std::path::Path, report: &serde_json::Value) -> std::io::Result<()> {
+    use std::io::Write;
+    if !path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("json")) {
+        return Err(std::io::ErrorKind::InvalidInput.into());
+    }
+    let mut output = std::fs::OpenOptions::new().create_new(true).write(true).open(path)?;
+    output.write_all(report.to_string().as_bytes())?;
+    output.sync_all()
 }
 
 fn main() {
@@ -268,13 +379,33 @@ fn main() {
     if check.is_some() { context.config_mut().app.windows.clear(); }
     let check_mode = check.is_some();
     let builder = tauri::Builder::default()
+        .on_page_load(move |view, page| {
+            if check_mode || view.label() == "campus-worker" {
+                let loaded = matches!(page.event(), tauri::webview::PageLoadEvent::Finished)
+                    && page.url().scheme() != "about";
+                view.state::<campus::CampusState>().set_loaded(view.label(), loaded);
+            }
+        })
+        .register_asynchronous_uri_scheme_protocol("orchard", |_, request, responder| {
+            // Disk reads must not block window input. Bound concurrent file buffers
+            // when a gallery requests many location or inventory thumbnails at once.
+            static READS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(3);
+            tauri::async_runtime::spawn(async move {
+                let _permit = READS.acquire().await.expect("permanent asset semaphore");
+                let response = tauri::async_runtime::spawn_blocking(move || orchard::asset(request))
+                    .await.unwrap_or_else(|_| tauri::http::Response::builder()
+                        .status(500).body(Vec::new()).unwrap());
+                responder.respond(response);
+            });
+        })
         .manage(campus::CampusState::default())
         .manage(DeveloperState::default())
         .manage(reminder::ReminderState::default())
+        .manage(focus_widget::FocusWidget::default())
         .manage(auth::AuthGate(std::sync::Mutex::new(())))
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![privacy_lock, reminder::reminder_show, reminder::reminder_payload, reminder::reminder_ready, reminder::reminder_close, reminder::reminder_snooze_today, reminder::reminder_open_event, developer_console, developer_console_publish, developer_console_action, developer_disable, developer_devtools, developer_export, campus::campus_identity, campus::campus_collect, campus::campus_cancel, campus::campus_debug, quit_app, restart_app, app_ready, auth::auth_open, auth::auth_mount, auth::auth_complete, auth::auth_status, auth::auth_reload, auth::auth_logout, auth::backup_file])
+        .invoke_handler(tauri::generate_handler![campus::resource_policy, scholar::read_scholar, scholar::save_scholar, scholar::export_scholar, privacy_lock, practice_broadcast, focus_sound_asset, external_media::external_media_session, focus_widget::focus_widget_update, focus_widget::focus_widget_ready, focus_widget::focus_widget_payload, focus_widget::focus_widget_action, reminder::reminder_show, reminder::reminder_payload, reminder::reminder_ready, reminder::reminder_close, reminder::reminder_snooze_today, reminder::reminder_open_event, developer_console, developer_console_publish, developer_console_action, developer_disable, developer_devtools, developer_export, study_image::save_study_image, study_image::save_references, campus::campus_identity, campus::campus_collect, campus::campus_cancel, campus::campus_debug, quit_app, restart_app, app_ready, auth::auth_open, auth::auth_mount, auth::auth_complete, auth::auth_status, auth::auth_reload, auth::auth_logout, auth::backup_file, auth::research_folder])
         .setup(move |app| {
             if let Some(path) = check.clone() {
                 #[cfg(windows)]
@@ -295,8 +426,8 @@ fn main() {
                         }
                     }
                     let passed = report["passed"].as_bool() == Some(true);
-                    let _=std::fs::write(path,report.to_string());
-                    handle.exit(if passed {0}else{1});
+                    let saved = write_check_result(std::path::Path::new(&path), &report).is_ok();
+                    handle.exit(if passed && saved {0}else{1});
                 });
                 return Ok(());
             }
@@ -306,6 +437,7 @@ fn main() {
                     eprintln!("Could not set the Windows taskbar title: {error}");
                 }
             }
+            scholar::register(app)?;
             let open = MenuItem::with_id(app, "open", "열기", true, None::<&str>)?;
             let exit = MenuItem::with_id(app, "exit", "종료", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open, &exit])?;
@@ -329,11 +461,17 @@ fn main() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            // Re-focusing WebView2 on Focused(true) can retrigger the same event.
             if window.label() == CONSOLE_WINDOW && matches!(event, WindowEvent::Destroyed) {
                 restore_developer_priority(window.app_handle());
             }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() == "main" { api.prevent_close();let _ = window.emit("app:hidden", ());let _ = window.hide(); }
+                else if window.label() == focus_widget::WINDOW {
+                    api.prevent_close();
+                    let app = window.app_handle().clone();
+                    tauri::async_runtime::spawn(async move { let _ = focus_widget::dismiss(app, true).await; });
+                }
                 else if window.label() == "reminder" {
                     api.prevent_close();
                     let app=window.app_handle().clone();
@@ -347,12 +485,33 @@ fn main() {
         show(app);
         let _ = app.emit_to("main", "app:launch", ());
     })) };
-    builder.run(context).expect("Calix failed to start");
+    if check_mode {
+        // The diagnostic closes its last WebView before writing the report.
+        // Only its explicit exit, after sync_all, may stop the event loop.
+        builder.build(context).expect("Calix failed to start").run(|_, event| {
+            if let tauri::RunEvent::ExitRequested { code: None, api, .. } = event {
+                api.prevent_exit();
+            }
+        });
+    } else {
+        builder.run(context).expect("Calix failed to start");
+    }
 }
 
 #[cfg(test)]
 mod developer_gate_tests {
     use super::*;
+    #[test]
+    fn diagnostic_checks_create_only_new_json_files() {
+        let path = std::env::temp_dir().join(format!("calix-{}-check.json", std::process::id()));
+        let report = serde_json::json!({"passed":true});
+        assert!(write_check_result(&path.with_extension("db"), &report).is_err());
+        write_check_result(&path, &report).unwrap();
+        assert!(write_check_result(&path, &serde_json::json!({})).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), report.to_string());
+        std::fs::remove_file(path).unwrap();
+    }
+
     #[test]
     fn developer_tools_require_explicit_boolean_consent() {
         assert!(developer_settings_enabled(&serde_json::json!({"developer_mode":true,"developer_acknowledged":true})));

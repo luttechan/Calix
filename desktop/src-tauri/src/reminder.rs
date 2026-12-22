@@ -4,7 +4,7 @@ use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, Webview,
 
 const REMINDER_WIDTH: f64 = 444.0;
 
-pub const UI_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows";
+pub const UI_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI --autoplay-policy=no-user-gesture-required --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows";
 #[derive(Default)]
 pub struct ReminderState {
     payload: Mutex<Value>,
@@ -30,7 +30,7 @@ fn validate(value: &Value) -> Result<(),String> {
         for (key,limit) in [("key",400),("title",4000),("course_name",2000),("due_at",100)] {
             if event[key].as_str().is_none_or(|s| s.len()>limit) { return Err("알림 일정을 확인하세요.".into()); }
         }
-        if !["assignment","movie"].contains(&event["kind"].as_str().unwrap_or("")) { return Err("일정 유형을 확인하세요.".into()); }
+        if !["assignment","movie","medicine"].contains(&event["kind"].as_str().unwrap_or("")) { return Err("일정 유형을 확인하세요.".into()); }
         if event.get("urgent").is_some_and(|value| !value.is_boolean()) { return Err("알림 일정을 확인하세요.".into()); }
     }
     Ok(())
@@ -242,7 +242,8 @@ pub async fn self_check(app:AppHandle)->Result<Value,String>{
                 if value["passed"]!=true {return Err(value.to_string());}
                 let window_count=app.webview_windows().len();
                 check_developer_console(&app,&profile).await?;
-                return Ok(json!({"passed":true,"imageDecoded":value["imageDecoded"],"sounds":value["sounds"],"logonDecoded":value["logonDecoded"],"consoleWindow":true,"ipc":ipc,"windowCount":window_count}));
+                crate::focus_widget::self_check(app.clone()).await?;
+                return Ok(json!({"passed":true,"imageDecoded":value["imageDecoded"],"sounds":value["sounds"],"logonDecoded":value["logonDecoded"],"consoleWindow":true,"focusWidget":true,"ipc":ipc,"windowCount":window_count}));
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
@@ -271,4 +272,27 @@ async fn check_developer_console(app: &AppHandle, profile: &std::path::Path) -> 
     }.await;
     let _ = console.destroy();
     test
+}
+
+#[cfg(test)]
+mod medication_tests {
+    use super::*;
+
+    #[test]
+    fn accepts_private_medication_and_assignment_together() {
+        let mut payload = json!({
+            "title":"일정과 복용 알림", "message":"생활 기록", "urgent":true,
+            "theme":"dark", "glass":false, "sound":"", "volume":0.5, "total":2,
+            "events":[
+                {"key":"hw", "kind":"assignment", "title":"과제", "course_name":"수업",
+                 "due_at":"2028-03-01T11:00:00+09:00", "urgent":true},
+                {"key":"calix:medicine:2028-03-01:0123456789abcdef0123456789abcdef:09:00",
+                 "kind":"medicine", "title":"", "course_name":"",
+                 "due_at":"2028-03-01T09:00:00+09:00", "urgent":false}
+            ]
+        });
+        assert!(validate(&payload).is_ok());
+        payload["events"][1]["kind"] = json!("unknown");
+        assert!(validate(&payload).is_err());
+    }
 }

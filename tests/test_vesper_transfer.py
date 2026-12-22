@@ -76,3 +76,25 @@ def test_private_listener_waits_for_approval_and_closes_after_save():
         assert connection.status() == {"phase": "closed"}
     finally:
         connection.close()
+
+def test_profile_photo_revisions_and_deletion(tmp_path):
+    from hashlib import sha256
+    from types import SimpleNamespace
+    from learning_calendar.vesper_records import sync_avatar
+
+    import struct, zlib
+    def chunk(kind, value):
+        return struct.pack(">I", len(value)) + kind + value + struct.pack(">I", zlib.crc32(kind + value))
+    png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
+           + chunk(b"IDAT", zlib.compress(b"\0\x20\x80\x40")) + chunk(b"IEND", b""))
+    photo = "data:image/png;base64," + base64.b64encode(png).decode()
+    api = SimpleNamespace(settings={"avatar": ""}, settings_path=tmp_path / "settings.json")
+    conflicts = []
+    assert sync_avatar(api, {"value": photo}, conflicts) == photo
+    assert json.loads(api.settings_path.read_text(encoding="utf-8"))["avatar"] == photo
+    assert sync_avatar(api, None, conflicts) == photo
+    assert sync_avatar(api, {"value": "", "base": "stale"}, conflicts) == photo
+    assert conflicts == ["profile/avatar"]
+    revision = "photo:" + sha256(photo.encode()).hexdigest()
+    assert sync_avatar(api, {"value": "", "base": revision}, []) == ""
+    assert json.loads(api.settings_path.read_text(encoding="utf-8"))["avatar"] == ""

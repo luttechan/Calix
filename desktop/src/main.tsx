@@ -1,4 +1,5 @@
 import "./contextMenuPolicy";
+import "./prepareDesktop";
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
@@ -7,9 +8,9 @@ import "./typography.css";
 import "./interface.css";
 import "./select.css";
 import "./checklist.css";
-import { restoreMotionPreference } from "./motion";
+import "./shortcuts.css";
+import "./performance.css";
 
-restoreMotionPreference();
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <App />

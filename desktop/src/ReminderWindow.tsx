@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { ArrowRight, Bell, BellRing, ClipboardList, Play, Timer, Volume2, X } from "lucide-react";
+import { ArrowRight, Bell, BellRing, ClipboardList, Pill, Play, Timer, Volume2, X } from "lucide-react";
 import type { ReminderPayload } from "./types";
 import { acceptReminder } from "./reminderState";
 import { locale, setLanguage, t, useLanguage } from "./i18n";
@@ -86,10 +86,12 @@ export function ReminderCard({
   });
   const day = new Intl.DateTimeFormat(locale(), { timeZone: "Asia/Seoul", month: "short", day: "numeric" });
   const count = new Intl.NumberFormat(locale()).format(payload.total);
+  const hasMedicine = payload.events.some(row => row.kind === "medicine");
+  const onlyMedicine = hasMedicine && payload.events.every(row => row.kind === "medicine");
   return (
     <article className={`reminder-card ${payload.urgent ? "urgent" : ""}`} data-shown={shown || undefined}>
       <header className="reminder-brand" onMouseDown={dragWindow}>
-        <span>
+        <span className="calix-wordmark">
           <img src="/assets/icons/calix.svg" alt="" />
           Calix
         </span>
@@ -102,8 +104,10 @@ export function ReminderCard({
         </button>
       </header>
       <div className="reminder-intro">
-        {payload.urgent ? <BellRing size={20} aria-hidden="true" /> : <Bell size={20} aria-hidden="true" />}
-        <h1>{t(payload.urgent ? "긴급 마감" : payload.due_today ? "오늘 마감" : "다가오는 마감")}</h1>
+        {onlyMedicine ? <Pill size={20} aria-hidden="true" /> :
+          payload.urgent ? <BellRing size={20} aria-hidden="true" /> : <Bell size={20} aria-hidden="true" />}
+        <h1>{t(onlyMedicine ? "복용 알림" : hasMedicine ? "일정과 복용 알림" :
+          payload.urgent ? "긴급 마감" : payload.due_today ? "오늘 마감" : "다가오는 마감")}</h1>
         <span className="reminder-count" aria-label={t("총 {0}건", [count])}>{count}</span>
       </div>
       {Number.isFinite(earliest) && (
@@ -113,19 +117,23 @@ export function ReminderCard({
           <strong>{countdown(earliest, now)}</strong>
         </div>
       )}
-      <div className="reminder-events" role="region" aria-label={t("마감 예정 일정")} tabIndex={0}>
+      <div className="reminder-events" role="region" aria-label={t(hasMedicine ? "알림" : "마감 예정 일정")} tabIndex={0}>
         {payload.events.map((event) => {
           const due = new Date(event.due_at ?? "");
           const valid = Number.isFinite(due.getTime());
           const assignment = event.kind === "assignment";
+          const medicine = event.kind === "medicine";
+          const typeName = t(medicine ? "약 복용" : assignment ? "과제" : "영상");
+          const name = medicine && !event.title ? typeName : event.title;
+          const sub = medicine ? t("생활 기록") : event.course_name;
           return (
           <button key={event.key} onClick={() => onOpen(event.key)} data-urgent={event.urgent || undefined}>
-            <span className={`reminder-type ${event.kind}`} aria-label={t(assignment ? "과제" : "영상")} title={t(assignment ? "과제" : "영상")}>
-              {assignment ? <ClipboardList size={17} aria-hidden="true" /> : <Play size={17} aria-hidden="true" />}
+            <span className={`reminder-type ${event.kind}`} aria-label={typeName} title={typeName}>
+              {medicine ? <Pill size={17} aria-hidden="true" /> : assignment ? <ClipboardList size={17} aria-hidden="true" /> : <Play size={17} aria-hidden="true" />}
             </span>
             <span className="reminder-event-name">
-              <strong title={event.title}>{event.title}</strong>
-              <small title={event.course_name}>{event.course_name}</small>
+              <strong title={name}>{name}</strong>
+              <small title={sub}>{sub}</small>
             </span>
             {valid && <time dateTime={event.due_at!}><span>{day.format(due)}</span><strong>{time.format(due)}</strong></time>}
           </button>
@@ -136,13 +144,13 @@ export function ReminderCard({
           </p>
         )}
       </div>
-      {onSnooze && <label className="reminder-snooze">
+      {onSnooze && !onlyMedicine && <label className="reminder-snooze">
         <input type="checkbox" checked={muting} disabled={muting} onChange={() => {
           setMuteError(false);
           setMuting(true);
           void onSnooze().catch(() => { setMuteError(true); setMuting(false); });
         }} />
-        <span>{t(payload.urgent ? "오늘 긴급 마감 알림 보지 않기" : "오늘 일반 마감 알림 보지 않기")}</span>
+        <span>{t(payload.urgent ? "오늘 긴급 마감 알림 끄기" : "오늘 일반 마감 알림 끄기")}</span>
       </label>}
       {muteError && <small className="reminder-snooze-error" role="alert">{t("알림 설정을 저장하지 못했습니다.")}</small>}
       <footer>
@@ -153,8 +161,8 @@ export function ReminderCard({
           </button>
         )}
         <span />
-        <button className="primary" onClick={() => onOpen("")}>
-          {t("일정 보기")}
+        <button className="primary" onClick={() => onOpen(onlyMedicine ? payload.events[0].key : "")}>
+          {t(onlyMedicine ? "생활 기록 열기" : "일정 보기")}
           <ArrowRight size={15} aria-hidden="true" />
         </button>
       </footer>

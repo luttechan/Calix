@@ -1,0 +1,302 @@
+/* Display lettering is scoped to the orchard and studio, never the study timer or subtitles. */
+@font-face {
+  font-family: "Orchard Jua";
+  src: url("../../asset/style/growth/Jua-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Orchard Gowun";
+  src: url("../../asset/style/growth/GowunBatang-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+
+.garden-heading.page-heading {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: clamp(9px, 1vw, 16px);
+}
+.garden-heading .garden-mark {
+  flex: none;
+  width: clamp(34px, 3vw, 46px);
+  filter: drop-shadow(0 3px 4px #2f14252b);
+}
+.workspace main .garden-heading h1 {
+  margin: 0;
+  line-height: 1.2;
+  font-size: clamp(27px, 2.2vw, 36px);
+  letter-spacing: -.015em;
+}
+.garden-heading > i {
+  position: relative;
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, var(--accent), var(--line) 25%, transparent);
+}
+.garden-heading > i::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: -3px;
+  width: 7px;
+  height: 7px;
+  background: var(--accent);
+  transform: rotate(45deg);
+  border-radius: 2px;
+}
+
+:lang(ko):is(.orchard-page,.orchard-home-page,.focus-game) {
+  --garden-letter: "Orchard Jua", Calix, sans-serif;
+  --garden-weight: 400;
+}
+:lang(ko):is(.orchard-page,.orchard-home-page)[data-omnium],
+.app-shell[data-omnium] .focus-game:lang(ko) {
+  --garden-letter: "Orchard Gowun", Calix, serif;
+  --garden-weight: 700;
+}
+.workspace main .learning-page:lang(ko) > :is(.garden-heading,.realm-heading) h1,
+.orchard-home-page:lang(ko) .home-layout :is(.home-room-name strong, .studio-tools h3, .home-inventory h3, .studio-journal h3, .home-treasure > header h3),
+.focus-game-grid:lang(ko) .orchard-growth-summary .focus-pet-title strong {
+  font-family: var(--garden-letter);
+  font-weight: var(--garden-weight);
+  font-synthesis: none;
+}
+.orchard-home-page:lang(ko) .home-layout .home-room-name strong,
+.focus-game-grid:lang(ko) .orchard-growth-summary .focus-pet-title strong {
+  font-size: 19px;
+  line-height: 1.22;
+}
+.orchard-home-page:lang(ko) .home-layout :is(.studio-tools h3, .home-inventory h3, .studio-journal h3) {
+  font-size: 18px;
+}
+.orchard-home-page .home-treasure > header h3 { font-size: 21px; }
+.orchard-home-page .studio-arrange h3 span {
+  font: 650 12px/1.3 Calix, sans-serif;
+  color: var(--muted);
+  margin-inline-start: 5px;
+}
+
+/* Use the same accent on the resting icon, selected tab and keyboard focus. */
+.studio-tabs button[data-panel=studio] { --tint: #fa9fb3; }
+.studio-tabs button[data-panel=book] { --tint: #72cfb5; }
+.studio-tabs button[data-panel=box] { --tint: #f7bd62; }
+.studio-tabs button[data-panel=fusion] { --tint: #c09bff; }
+.studio-tabs button[data-panel=journal] { --tint: #82c1ef; }
+.studio-tabs button[data-panel=drawer] { --tint: #ec9984; }
+.home-layout .studio-tabs button[data-panel] {
+  --tab-color: color-mix(in srgb, var(--tint) 61%, var(--ink));
+  color: color-mix(in srgb, var(--muted) 56%, var(--ink));
+  border-radius: 12px;
+  font-weight: 650;
+}
+.home-layout .studio-tabs button[data-panel] svg { color: var(--tab-color); }
+.home-layout .studio-tabs button[data-panel][aria-pressed=true],
+.home-layout .studio-tabs button[data-panel]:enabled:is(:hover,:focus-visible) {
+  background: linear-gradient(165deg, color-mix(in srgb, var(--tint) 20%, var(--surface)), color-mix(in srgb, var(--tint) 7%, var(--surface)));
+  border-color: color-mix(in srgb, var(--tint) 46%, var(--line));
+  color: var(--ink);
+  box-shadow: inset 0 1px #ffffff17;
+}
+.home-layout .studio-tabs b {
+  color: #4a2a17;
+  border: 1px solid var(--surface);
+  padding: 1px 4px;
+  max-width: 100%;
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+  top: 1px;
+}
+.home-layout .studio-slot { border-radius: 12px; }
+.home-layout .studio-slot .studio-plus {
+  border: 1px dashed color-mix(in srgb, var(--studio-rose) 54%, var(--line));
+  background: var(--studio-wash);
+  color: var(--studio-rose);
+}
+.home-layout .studio-slot:has(button:enabled:is(:hover,:focus-visible)) {
+  border-color: var(--studio-rose);
+  background: var(--studio-wash);
+}
+.home-layout .studio-tools .finish-kinds button {
+  border-radius: 10px;
+  font-weight: 650;
+  min-height: 38px;
+}
+.home-layout .studio-tools .finish-kinds button small {
+  font-variant-numeric: tabular-nums;
+  opacity: 1;
+  color: color-mix(in srgb, var(--ink) 48%, var(--muted));
+}
+.home-layout .finish-hint { color: color-mix(in srgb, var(--ink) 35%, var(--muted)); }
+.home-layout .finish-hint svg { color: var(--studio-rose); }
+
+.focus-game-grid .focus-game-hud[data-hud] > .hud-switch button {
+  min-width: 0;
+  font-weight: 650;
+}
+.focus-game-grid .focus-game-hud .hud-switch button[aria-pressed=true] svg { color: var(--accent); }
+.focus-game-grid .focus-pet-wallet {
+  align-items: center;
+  justify-content: space-between;
+  line-height: 1.4;
+}
+.focus-game-grid .focus-pet-wallet > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 16px;
+  font-weight: 750;
+  overflow-wrap: anywhere;
+}
+.focus-pet-wallet > span:first-child svg { flex: none; color: color-mix(in srgb, #f0ab29 74%, var(--ink)); }
+.focus-game-grid .focus-pet-wallet > span + span {
+  border-radius: 7px;
+  padding: 3px 7px;
+  font-weight: 620;
+  background: var(--accent-soft);
+  color: color-mix(in srgb, var(--accent) 50%, var(--ink));
+}
+.focus-game-grid .orchard-food-options button {
+  border-color: var(--line);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--surface) 85%, var(--glass));
+}
+.focus-game-grid .orchard-food-options button:is([aria-pressed=true],:enabled:hover) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: inset 0 -2px color-mix(in srgb,var(--accent) 32%,transparent);
+}
+.focus-game-hud .orchard-care-tile[data-action=feed] { --care-color: color-mix(in srgb,#72d6ac 64%,var(--ink)); }
+.focus-game-hud .orchard-care-tile[data-action=batch] { --care-color: color-mix(in srgb,#f7b650 64%,var(--ink)); }
+.focus-game-grid .focus-game-hud .orchard-care-tile {
+  border-radius: 12px;
+  border-color: color-mix(in srgb,var(--care-color) 26%,var(--line));
+  background: linear-gradient(115deg, color-mix(in srgb,var(--care-color) 11%,var(--surface)), var(--surface));
+}
+.focus-game-grid .focus-game-hud .orchard-care-tile:has(button:disabled) {
+  border-color: var(--line);
+  background: var(--surface);
+}
+.focus-game-grid .focus-game-hud .orchard-care-tile button { gap: 7px; font-size: 14px; font-weight: 680; }
+.focus-game-grid .focus-game-hud .orchard-care-tile small {
+  padding-inline-start: 23px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--ink) 29%,var(--muted));
+}
+.focus-game-grid .focus-game-hud .orchard-care-tile:has(button:enabled:is(:hover,:focus-visible)) {
+  border-color: var(--care-color);
+  background: color-mix(in srgb,var(--care-color) 17%,var(--surface));
+}
+
+.home-treasure-odds li[data-rarity=common] { --rarity-color: #9ad7a8; }
+.home-treasure-odds li[data-rarity=rare] { --rarity-color: #edb4cc; }
+.home-treasure-odds li[data-rarity=legendary] { --rarity-color: #f1cb83; }
+.home-treasure-odds li[data-rarity=transcendent] { --rarity-color: #ccbcff; }
+.home-layout .home-treasure-odds ul { gap: 6px; margin-top: 0; }
+.home-layout .home-treasure-odds li {
+  min-width: 0;
+  align-items: center;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--rarity-color) 9%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+.home-layout .home-treasure-odds li:not([data-rarity]) { --rarity-color: #cce4ff; }
+.chest-extras, .chest-extras span { display: flex; align-items: center; gap: 6px; }
+.chest-extras { flex-wrap: wrap; justify-content: space-between; margin-top: 12px; color: #ddd8f5; }
+.chest-extras svg { color: #f4cd87; }
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion]) :is(.studio-tabs button, .orchard-food-options button, .orchard-care-tile, .studio-slot) {
+    transition: background-color .16s, border-color .16s, box-shadow .16s;
+  }
+  :root:not([data-reduce-motion]) :is(.studio-tabs button:enabled:hover svg, .orchard-food-options button:enabled:hover span) {
+    transform: translateY(-2px);
+  }
+}
+
+.home-layout .studio-tabs .studio-tab-icon {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+.home-layout .studio-tabs .studio-tab-icon .memo-unread { left: auto; right: -4px; top: -3px; }
+.home-layout .studio-slot .studio-plus {
+  position: relative;
+  border-style: solid;
+  background: color-mix(in srgb, var(--studio-rose) 9%, var(--surface));
+}
+.home-layout .studio-slot .studio-plus svg + svg {
+  position: absolute;
+  inset: auto -3px -3px auto;
+  background: var(--studio-rose);
+  color: var(--surface);
+  border: 1px solid var(--surface);
+  border-radius: 50%;
+  stroke-width: 3;
+  width: 15px;
+  height: 15px;
+}
+.home-layout .studio-slot button > span:last-child { color: color-mix(in srgb, var(--ink) 52%, var(--muted)); }
+
+.focus-game-hud[data-hud] .assistant-bond-footer {
+  grid-template-columns: minmax(0,1fr);
+  gap: 9px;
+}
+.focus-game-hud[data-hud] .assistant-bond-footer > small {
+  text-align: end;
+  white-space: normal;
+  font-size: 12px;
+  color: color-mix(in srgb,var(--ink) 32%,var(--muted));
+}
+.focus-game-hud[data-hud] .assistant-bond-buttons button svg {
+  color: var(--bond-accent);
+}
+.focus-game-hud[data-hud] .assistant-bond-buttons button::before {
+  word-break: keep-all;
+  text-wrap: balance;
+}
+.focus-game-hud[data-hud] .assistant-bond-notice { text-align: center; block-size: auto; min-height: 1.5em; }
+.focus-game-hud[data-hud] .assistant-bond-notice small { font-size: 12px; }
+.focus-game-hud .focus-pet-stress meter::-webkit-meter-bar {
+  border: 0;
+  height: 6px;
+  background: var(--line);
+}
+.focus-game-hud .focus-pet-stress[data-high=false] meter::-webkit-meter-optimum-value {
+  background: var(--accent);
+}
+.focus-game-hud .focus-pet-stress[data-high=false] meter::-webkit-meter-suboptimum-value {
+  background: #df995c;
+}
+
+/* The chest and the Hyper card keep a dark background in light themes, too. */
+.home-layout .home-treasure .finish-loot {
+  color: #fff4de;
+  background: #ffffff0b;
+  border-color: #c9bcec38;
+}
+.home-layout .home-treasure .finish-loot small { color: #d6cfe7; }
+.home-layout .home-treasure .finish-loot progress {
+  appearance: none;
+  border: none;
+  border-radius: 8px;
+  background: #ffffff24;
+  height: 5px;
+}
+.home-layout .finish-loot progress::-webkit-progress-bar { background: transparent; }
+.home-layout .finish-loot progress::-webkit-progress-value { background: #b7e3d7; border-radius: 8px; }
+.home-layout .finish-loot progress::-moz-progress-bar { background: #b7e3d7; }
+.orchard-profile-card .orchard-growth-summary[data-hyper] .focus-level-readout small { color: #f6eafa; }
+.orchard-profile-card .orchard-growth-summary[data-hyper] .focus-hyper-badge { color: var(--hyper-trim); }
+.home-layout .studio-tabs button[data-panel=box] b {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+@container crafts (max-width: 540px) {
+  .home-layout .studio-tabs button[data-panel=box] b { max-width: none; }
+  .home-layout .studio-tabs button[data-panel=box] > span:nth-child(2) { min-width: 0; }
+}

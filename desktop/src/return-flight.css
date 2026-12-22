@@ -1,0 +1,51 @@
+/* Return flight. Keep the radio peaks in step with the two taps at the fence. */
+.route-film.homebound { container-type:inline-size; }
+.route-film.homebound:is([data-scene=signal],[data-scene=hatch],[data-scene=stops]) .route-shot {
+  image-rendering:auto;
+}
+.route-film.homebound[data-scene=land] .studio-knock { left:22%; bottom:29%; }
+.route-film.homebound[data-scene=land] .studio-knock i + i { left:9.9cqw; }
+.route-film.homebound[data-scene=land] .route-shot { animation-duration:.55s; }
+.route-film.homebound:is([data-scene=land],[data-scene=returning],[data-scene=hatch]) .route-frame::after {
+  background:linear-gradient(0deg,#11213ade,transparent 25%);
+}
+.route-film.homebound[data-scene=signal] .route-caption {
+  font-family:var(--font-family,system-ui); font-weight:600; letter-spacing:0;
+  font-size:clamp(13px,1.7cqw,22px); bottom:6%; word-break:keep-all;
+}
+.homeward-pulses { position:absolute; inset:0; pointer-events:none; }
+.homeward-pulses i {
+  position:absolute; top:41%; left:55.3%; width:8%; aspect-ratio:1; translate:-50% -50%;
+  background:radial-gradient(closest-side,#fff7c7,#ffb4327d 46%,transparent); opacity:0;
+}
+.homeward-pulses i + i { left:69.3%; }
+.route-film.homebound .route-stops {
+  background:#0c1829f5; border-color:#b88e59; overflow:auto;
+  inset:10% 7% 6%; max-height:84%; box-sizing:border-box;
+}
+.route-film.homebound .route-stop-options { min-height:76px; padding:3px; gap:7px; }
+.route-film.homebound .route-stop-options button { background:#182639; border-color:#657087; word-break:keep-all; }
+.route-film.homebound .route-stop-options button[aria-pressed=true] { background:#483928; color:#ffe4b9; }
+.route-film.homebound .route-stops :focus-visible { outline:2px solid white; outline-offset:1px; }
+.route-film.homebound .route-stops ol { margin:0; gap:6px 24px; }
+.route-film.homebound .route-stops li button { padding:.3em .5em; }
+@container (max-width:860px) {
+  .route-film.homebound .route-stops { padding:10px; inset:12% 3% 4%; gap:6px; font-size:13px; }
+  .route-film.homebound .route-stop-options button { font-size:13px; min-height:34px; padding:5px; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-reduce-motion]) .homeward-pulses i { animation:signal-reply .49s .95s ease-out both; }
+  :root:not([data-reduce-motion]) .homeward-pulses i + i { animation-delay:1.23s; }
+  :root:not([data-reduce-motion]) .homeward-hatch {
+    position:absolute; inset:0; background:radial-gradient(ellipse,#0b142400 53%,#101725 54%,#20243a 55%,#0a1020 56%);
+    animation:hatch-open 3.8s cubic-bezier(.38,.05,.23,1) both;
+  }
+  :root:not([data-reduce-motion]) .route-film.homebound[data-scene=hatch] .route-shot { animation:hatch-daylight 4.2s both; }
+}
+@keyframes signal-reply { 0% {opacity:0;scale:.25} 20% {opacity:.93} 100% {opacity:0;scale:1.6} }
+@keyframes hatch-open { 0%,13% {scale:1.05} 75%,100% {scale:2;opacity:0} }
+@keyframes hatch-daylight {
+  0%,7% {opacity:0;filter:brightness(1.35)}
+  38% {opacity:1;filter:brightness(1.07)}
+  100% {opacity:1;filter:none}
+}

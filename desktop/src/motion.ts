@@ -1,14 +1,17 @@
+import { applyPerformanceMode, performanceMode } from "./performanceMode";
+
 const preferenceKey = "calix.reduce-motion";
 
 function applyPreference(reduced: boolean) {
-  document.documentElement.toggleAttribute("data-reduce-motion", reduced);
+  document.documentElement.toggleAttribute("data-reduce-motion", reduced || performanceMode() === "low");
 }
 
 export function restoreMotionPreference() {
+  applyPerformanceMode();
   try {
     applyPreference(localStorage.getItem(preferenceKey) === "true");
   } catch {
-    // The engine preference is applied after bootstrap when storage is unavailable.
+    applyPreference(false);
   }
 }
 

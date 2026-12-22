@@ -1,0 +1,200 @@
+.rb-shell,
+.rb-shell > .rb-layer,
+.rb-shell > .rb-grain {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.home-actor .focus-assistant-sprite {
+  width: 100%;
+}
+.home-scene[data-built="true"] {
+  background-image: none;
+}
+.rb-shell {
+  isolation: isolate;
+  background: var(--rb-wall);
+  overflow: hidden;
+}
+.rb-shell > .home-wallpaper {
+  mask: none;
+  opacity: 0.94;
+  bottom: calc(100% - var(--rb-horizon));
+}
+.rb-shell > .rb-layer,
+.rb-motif canvas,
+.home-scene .home-item-sprite.rb-furniture,
+.home-book .home-collection-card .home-item-sprite.rb-furniture,
+.home-layout .home-item-sprite.rb-furniture {
+  image-rendering: auto;
+}
+.rb-shell > .rb-layer {
+  display: block;
+}
+.rb-tiles {
+  position: absolute;
+  inset: var(--rb-horizon) 0 0;
+  overflow: hidden;
+  perspective: 44cqi;
+  perspective-origin: 50% 0%;
+}
+.rb-tiles > div {
+  position: absolute;
+  inset: 0 -50% -170%;
+  transform: rotateX(60deg);
+  transform-origin: 50% 0;
+  background: var(--pattern), var(--base);
+  background-size: var(--size);
+  box-shadow: inset 0 2cqi 6cqi #2a1d28ad;
+}
+.rb-grain {
+  background:
+    radial-gradient(ellipse at 50% 44%, transparent 50%, #3211353d 99%),
+    linear-gradient(0deg, #26052531, transparent 11% 87%, #2b0f2d42);
+}
+.rb-outdoor {
+  position: absolute;
+  overflow: hidden;
+  background: #87bcca;
+}
+.rb-outdoor > div {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+.home-scene .rb-outdoor :is(.home-region-art, .home-space-art) {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16/9;
+  object-fit: cover;
+  image-rendering: auto;
+  filter: saturate(0.83) contrast(0.92) brightness(1.06);
+}
+.home-scene .home-window-view > :is(.home-region-art, .home-space-art) {
+  image-rendering: auto;
+}
+.rb-outdoor::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background:
+    linear-gradient(
+      122deg,
+      #ffeedf13 28%,
+      #ffe4a83b 28% 33%,
+      transparent 33% 38%,
+      #fffde326 38% 40%,
+      transparent 40%
+    ),
+    radial-gradient(ellipse at 44% 47%, transparent 29%, #43223654 72%);
+}
+.rb-outdoor > div {
+  filter: blur(clamp(0.34px, 0.088cqi, 0.88px));
+}
+
+.rb-outdoor[data-place="commute"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(105deg, #cfe8ff5e 0 1px, transparent 1px 17px) 50% 0/53px 47px;
+}
+.rb-outdoor[data-place="library"] > div {
+  left: 41%;
+}
+.home-scene[data-lighting="dusk"] .rb-outdoor {
+  filter: sepia(0.32) brightness(0.9) saturate(1.2);
+}
+.home-scene[data-lighting="night"] .rb-outdoor {
+  filter: brightness(0.8) saturate(0.9);
+}
+.rb-motif {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 9px;
+  background:
+    radial-gradient(
+      ellipse at 50% 48%,
+      var(--rb-wall),
+      color-mix(in srgb, var(--rb-wall) 38%, var(--rb-shade))
+    ),
+    var(--rb-shade);
+  box-shadow: inset 0 0 1px #fff8dfaa;
+}
+.rb-motif > img,
+.rb-motif > canvas {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  object-fit: contain;
+}
+.rb-motif > img,
+.rb-motif > canvas[data-house="true"] {
+  object-fit: cover;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion]) .rb-outdoor[data-place="commute"]::after {
+    animation: pane-drizzle 1.2s linear infinite;
+  }
+}
+
+.home-scene .home-table:has(.rb-desk-art) {
+  background: none;
+}
+.home-scene .home-table:has(.rb-desk-art)::before,
+.home-scene .home-table:has(.rb-desk-art)::after {
+  display: none;
+}
+.home-table .rb-desk-art {
+  position: absolute;
+  top: 0;
+  left: -3%;
+  width: 106%;
+  height: auto;
+  image-rendering: auto;
+}
+.home-scene .home-decor[data-item="cocoa-stove"]::after {
+  content: "";
+  position: absolute;
+  inset: 34% 25% 8%;
+  pointer-events: none;
+  background: radial-gradient(closest-side, #ffed9961, #ff993200);
+  opacity: 0.55;
+}
+.home-scene .home-decor[data-item="ribbon-lamp"]::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 25%;
+  pointer-events: none;
+  background: radial-gradient(closest-side, #ffffbc54, #ffc27400);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion]) .home-scene .home-decor[data-item="cocoa-stove"]::after {
+    animation: rb-embers 2.7s ease-in-out infinite;
+  }
+}
+@keyframes rb-embers {
+  0%,
+  100% {
+    opacity: 0.4;
+  }
+  23% {
+    opacity: 0.7;
+  }
+  52% {
+    opacity: 0.23;
+  }
+  71% {
+    opacity: 1;
+  }
+  83% {
+    opacity: 0.42;
+  }
+}

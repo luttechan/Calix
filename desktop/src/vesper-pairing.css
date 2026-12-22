@@ -50,5 +50,16 @@
   letter-spacing: .12em;
   font-variant-numeric: tabular-nums;
 }
+.vesper-pairing-approval .vesper-reader-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--line);
+  text-align: left;
+  cursor: pointer;
+}
+.vesper-reader-option input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); }
+.vesper-reader-option small { display: block; margin-top: 2px; color: var(--muted); }
 .vesper-pairing-approval p { margin: 0; color: var(--muted); }
 .vesper-pairing-result { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }

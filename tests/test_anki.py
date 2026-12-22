@@ -90,3 +90,30 @@ def test_preference_defaults_off_and_restores_boolean_only(tmp_path):
     assert read_settings(path)["anki_sync"] is True
     write_settings(path, {"anki_sync": "true"})
     assert read_settings(path)["anki_sync"] is False
+
+
+def test_only_current_review_exposes_deck_name(monkeypatch):
+    seen = []
+    payload = {"cardId": 314, "deckName": " 일본어::중급 ", "fields": {"A": "private"}, "answer": "private"}
+    def request(action, *, timeout):
+        seen.append((action, timeout))
+        return payload
+    monkeypatch.setattr(anki, "_request", request)
+    assert anki.review_deck() == "일본어::중급"
+    assert seen == [("guiCurrentCard", 1)]
+    for payload in [None, {}, {"cardId": True, "deckName": "A"}, {"cardId": 3, "deckName": "  "},
+                    {"cardId": -1, "deckName": "a"}, {"cardId": 7, "deckName": "a" + chr(0)}]:
+        assert anki.review_deck() is None
+    def closed(*args, **kw):
+        raise ValueError("reviewer is not active")
+    monkeypatch.setattr(anki, "_request", closed)
+    assert anki.review_deck() is None
+
+
+def test_anki_timer_setting_is_separate(tmp_path):
+    path = tmp_path / "settings.json"
+    write_settings(path, {"anki_sync": True})
+    assert read_settings(path)["anki_auto_focus"] is True
+    write_settings(path, {"anki_sync": True, "anki_auto_focus": False})
+    settings = read_settings(path)
+    assert settings["anki_sync"] is True and settings["anki_auto_focus"] is False

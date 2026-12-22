@@ -42,6 +42,9 @@ def check(exe):
         modules.append(name)
     for required in (
         "engine_api",
+        "engine_cloud",
+        "learning_calendar.cloud_snapshot",
+        "learning_calendar.calix_cloud_client",
         "engine_utility",
         "engine_runtime",
         "engine_transport",
@@ -63,6 +66,9 @@ def check(exe):
         "learning_calendar.app_security",
         "learning_calendar.grades",
         "learning_calendar.anki",
+        "learning_calendar.anki_rewards",
+        "learning_calendar.home_stars",
+        "learning_calendar.star_catalog",
         "learning_calendar.vesper_pairing",
         "learning_calendar.vesper_transfer",
         "learning_calendar.vesper_records",

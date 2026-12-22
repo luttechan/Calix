@@ -2,12 +2,18 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+from tempfile import NamedTemporaryFile
+from time import sleep
 
 SERVICE = "Calix"
 LEGACY_SERVICE = "BUFS Learning Calendar"
 ACCOUNT_KEY = "__account_id__"
 LANGUAGES = ("ko", "en", "ja", "zh-Hans", "zh-Hant")
 DEFAULT_THEME = "aurora"
+HOME_CLOCKS = ("plain", "minimal", "twelve", "mono", "serif",
+               "dial", "numerals", "index", "fine", "duo",
+               "nixie", "flip", "led", "lcd", "matrix", "tape",
+               "terminal", "studio", "classic", "rings", "orchard", "orbit", "sunset", "tide")
 DATE_ERAS = ("gregorian", "dangi", "buddhist", "japanese")
 THEMES = (DEFAULT_THEME, "aurora-dawn", "aurora-dusk", "pink", "sky", "mint", "purple", "dark", "peach", "amber", "olive", "lavender")
 PALETTE_COLORS = {"canvas", "surface", "accent", "muted"}
@@ -91,7 +97,30 @@ def prepare_credentials():
     _credential_backend_ready = True
 
 
+AUTOSAVE_MINUTES = (0, 1, 3, 5, 10, 15)
+
+
+def valid_department(value):
+    return isinstance(value, str) and 0 < len(value.strip()) <= 80 and value.strip().isprintable()
+
+
+def valid_graduation_year(value):
+    return type(value) is int and 1900 <= value <= 2199
+
+
+def valid_graduation_month(value):
+    return type(value) is int and 1 <= value <= 12
+
+
 def read_settings(path: str | Path) -> dict:
+    try:
+        settings = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        settings = {}
+    return normalize_settings(settings)
+
+
+def normalize_settings(settings) -> dict:
     from .reminders import DEFAULTS, validate as validate_reminders
 
     defaults = {
@@ -99,15 +128,18 @@ def read_settings(path: str | Path) -> dict:
         "attendance_visible": False,
         "attendance_sync": False,
         "anki_sync": False,
+        "anki_auto_focus": True,
         "window_width": 1240,
         "window_height": 840,
         "active_db": "learning.db",
         "theme": DEFAULT_THEME,
+        "home_clock": HOME_CLOCKS[0],
         "theme_palettes": {},
         "timetable_colors": default_timetable_colors(),
         "notifications": False,
         "glass": True,
         "reduce_motion": False,
+        "autosave_minutes": 5,
         "developer_mode": False,
         "developer_acknowledged": False,
         "beta_updates": False,
@@ -116,11 +148,13 @@ def read_settings(path: str | Path) -> dict:
         "date_era": "gregorian",
         "avatar": "",
         "nickname": "",
+        "department": "",
+        "graduation_year": None,
+        "graduation_month": None,
         "greeting": "{닉네임}님, 오셨군요!",
         "onboarding_complete": False,
     }
     try:
-        settings = json.loads(Path(path).read_text(encoding="utf-8"))
         if isinstance(settings, dict):
             try:
                 reminders = validate_reminders(settings.get("reminders", {}))
@@ -132,6 +166,9 @@ def read_settings(path: str | Path) -> dict:
                 defaults["reminders"] = reminders
             except (ValueError, TypeError):
                 pass
+            minutes = settings.get("autosave_minutes")
+            if type(minutes) is int and minutes in AUTOSAVE_MINUTES:
+                defaults["autosave_minutes"] = minutes
             for key in ("window_width", "window_height"):
                 value = settings.get(key)
                 if type(value) is int and 240 <= value <= 16384:
@@ -143,6 +180,7 @@ def read_settings(path: str | Path) -> dict:
                 "attendance_visible",
                 "attendance_sync",
                 "anki_sync",
+                "anki_auto_focus",
                 "onboarding_complete",
                 "developer_mode",
                 "developer_acknowledged",
@@ -158,12 +196,23 @@ def read_settings(path: str | Path) -> dict:
                     and not any(ord(c) < 32 and c != "\n" for c in value)
                 ):
                     defaults[key] = value.strip()
+            department = settings.get("department")
+            if valid_department(department):
+                defaults["department"] = department.strip()
+            year = settings.get("graduation_year")
+            if valid_graduation_year(year):
+                defaults["graduation_year"] = year
+                month = settings.get("graduation_month")
+                if valid_graduation_month(month):
+                    defaults["graduation_month"] = month
             from .avatar import validate_avatar
 
             try:
                 defaults["avatar"] = validate_avatar(settings.get("avatar", ""))
             except ValueError:
                 pass
+            if settings.get("home_clock") in HOME_CLOCKS:
+                defaults["home_clock"] = settings["home_clock"]
             if settings.get("theme") in THEMES:
                 defaults["theme"] = settings["theme"]
             try:
@@ -225,6 +274,7 @@ def write_settings(path: str | Path, settings: dict):
             "window_height",
             "active_db",
             "theme",
+            "home_clock",
             "theme_palettes",
             "timetable_colors",
             "notifications",
@@ -232,8 +282,10 @@ def write_settings(path: str | Path, settings: dict):
             "attendance_visible",
             "attendance_sync",
             "anki_sync",
+            "anki_auto_focus",
             "glass",
             "reduce_motion",
+            "autosave_minutes",
             "developer_mode",
             "developer_acknowledged",
             "beta_updates",
@@ -241,6 +293,9 @@ def write_settings(path: str | Path, settings: dict):
             "language",
             "date_era",
             "nickname",
+            "department",
+            "graduation_year",
+            "graduation_month",
             "greeting",
             "onboarding_complete",
             "avatar",
@@ -250,9 +305,25 @@ def write_settings(path: str | Path, settings: dict):
     if isinstance(reminders, dict) and "urgent_unit" in reminders:
         safe["reminder_urgent_unit"] = reminders["urgent_unit"]
         safe["reminders"] = {key: value for key, value in reminders.items() if key != "urgent_unit"}
-    temp = path.with_suffix(".tmp")
-    temp.write_text(json.dumps(safe, ensure_ascii=False, indent=2), encoding="utf-8")
-    temp.replace(path)
+    # A reader may briefly hold the published file open on Windows. Keep
+    # the last settings intact and use a private staging file for each save.
+    pending = NamedTemporaryFile("w", encoding="utf-8", dir=path.parent,
+                                 prefix=path.name + ".", suffix=".tmp", delete=False)
+    staging = Path(pending.name)
+    try:
+        with pending:
+            json.dump(safe, pending, ensure_ascii=False, indent=2)
+        for attempt in range(5):
+            try:
+                staging.replace(path)
+                return
+            except PermissionError as error:
+                if getattr(error, "winerror", None) not in (5, 32, 33) or attempt == 4:
+                    raise
+                sleep(.025 * (attempt + 1))
+    except BaseException:
+        staging.unlink(missing_ok=True)
+        raise
 
 
 def read_account() -> str:

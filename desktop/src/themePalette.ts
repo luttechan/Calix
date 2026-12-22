@@ -1,10 +1,10 @@
 import type { PaletteColor, ThemePalette } from "./types";
 
 export const paletteTokens = [
-  ["canvas", "Canvas", "--bg"],
-  ["surface", "Surface", "--surface"],
-  ["accent", "Accent", "--accent"],
-  ["muted", "Muted", "--muted"],
+  ["canvas", "화면 배경", "--bg"],
+  ["surface", "패널 배경", "--surface"],
+  ["accent", "강조색", "--accent"],
+  ["muted", "보조 텍스트", "--muted"],
 ] as const;
 
 export function validPaletteColor(value: string | undefined): value is string {

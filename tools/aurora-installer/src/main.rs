@@ -1,0 +1,490 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use sha2::{Digest, Sha256};
+use std::{
+    collections::hash_map::RandomState,
+    env,
+    ffi::{c_void, OsString},
+    fs::{self, File, OpenOptions},
+    hash::{BuildHasher, Hasher},
+    io::{self, Read, Seek, SeekFrom, Write},
+    os::windows::{ffi::OsStringExt, process::CommandExt},
+    path::{Path, PathBuf},
+    process::{self, Command, ExitStatus},
+    sync::atomic::{AtomicI32, AtomicU8, Ordering},
+    thread,
+    time::Duration,
+};
+use tauri::{Emitter, Manager, WindowEvent};
+use windows_sys::Win32::System::Registry::{
+    RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ, RRF_SUBKEY_WOW6464KEY,
+};
+
+const WORKER: &str = "calix-remove-core.exe";
+const REMOVE_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Calix";
+
+const FOOTER: &[u8; 16] = b"CALIX-NSIS-BIN\0\0";
+const FOOTER_SIZE: u64 = 56;
+const CREATE_NO_WINDOW: u32 = 0x08000000;
+
+#[link(name = "kernel32")]
+extern "system" {
+    fn GetCommandLineW() -> *const u16;
+    fn CreateMutexW(attributes: *mut c_void, owner: i32, name: *const u16) -> *mut c_void;
+    fn GetLastError() -> u32;
+    fn SetLastError(error: u32);
+    fn CloseHandle(handle: *mut c_void) -> i32;
+}
+
+#[link(name = "user32")]
+extern "system" {
+    fn MessageBoxW(window: *mut c_void, text: *const u16, title: *const u16, flags: u32) -> i32;
+}
+
+fn wide(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain(Some(0)).collect()
+}
+
+fn show_error(message: &str) {
+    unsafe {
+        MessageBoxW(
+            std::ptr::null_mut(),
+            wide(message).as_ptr(),
+            wide("Calix Aurora").as_ptr(),
+            0x10,
+        );
+    }
+}
+
+struct SetupLock(*mut c_void);
+
+impl SetupLock {
+    fn acquire() -> io::Result<Option<Self>> {
+        let name = wide("Local\\LuteinStudio.Calix.Aurora.Setup.WebView2");
+        let (handle, error) = unsafe {
+            SetLastError(0);
+            let handle = CreateMutexW(std::ptr::null_mut(), 0, name.as_ptr());
+            (handle, GetLastError())
+        };
+        if handle.is_null() {
+            return Err(io::Error::from_raw_os_error(error as i32));
+        }
+        let lock = Self(handle);
+        if error == 183 {
+            return Ok(None);
+        }
+        Ok(Some(lock))
+    }
+}
+
+impl Drop for SetupLock {
+    fn drop(&mut self) {
+        unsafe { CloseHandle(self.0) };
+    }
+}
+
+fn original_arguments() -> OsString {
+    // The old setup requires an unquoted /D= value at the very end, even when it contains spaces.
+    unsafe {
+        let start = GetCommandLineW();
+        let length = (0..).find(|&index| *start.add(index) == 0).unwrap_or(0);
+        let line = std::slice::from_raw_parts(start, length);
+        let end = if line.first() == Some(&34) {
+            line[1..].iter().position(|&ch| ch == 34).map_or(length, |index| index + 2)
+        } else {
+            line.iter().position(|&ch| ch == 32 || ch == 9).unwrap_or(length)
+        };
+        let args = line[end..].iter().position(|&ch| ch != 32 && ch != 9);
+        args.map_or_else(OsString::new, |index| OsString::from_wide(&line[end + index..]))
+    }
+}
+
+struct Options {
+    raw: OsString,
+    silent: bool,
+    passive: bool,
+    advanced: bool,
+    update: bool,
+    removing: bool,
+}
+
+impl Options {
+    fn read() -> Self {
+        let mut options = Self {
+            raw: original_arguments(),
+            silent: false,
+            passive: false,
+            advanced: false,
+            update: false,
+            removing: false,
+        };
+        for arg in env::args_os().skip(1) {
+            let arg = arg.to_string_lossy();
+            if arg.starts_with("/D=") {
+                break;
+            }
+            options.silent |= arg.eq_ignore_ascii_case("/S");
+            options.update |= arg.eq_ignore_ascii_case("/UPDATE");
+            options.passive |= arg.eq_ignore_ascii_case("/P") || arg.eq_ignore_ascii_case("/UPDATE");
+            options.advanced |= arg.eq_ignore_ascii_case("/OPTIONS");
+            options.removing |= arg.eq_ignore_ascii_case("/UNINSTALL");
+        }
+        options
+    }
+}
+
+struct Workspace(PathBuf);
+
+impl Workspace {
+    fn new() -> io::Result<Self> {
+        let nonce = RandomState::new().build_hasher().finish();
+        let path = env::temp_dir().join(format!("Calix-Setup-{}-{nonce:016x}", process::id()));
+        fs::create_dir(&path)?;
+        Ok(Self(path))
+    }
+
+    fn unpack(&self) -> io::Result<PathBuf> {
+        let mut bundle = File::open(env::current_exe()?)?;
+        let size = bundle.metadata()?.len();
+        if size < FOOTER_SIZE {
+            return Err(invalid_payload());
+        }
+        bundle.seek(SeekFrom::End(-(FOOTER_SIZE as i64)))?;
+        let mut footer = [0_u8; FOOTER_SIZE as usize];
+        bundle.read_exact(&mut footer)?;
+        let length = u64::from_le_bytes(footer[16..24].try_into().unwrap());
+        if &footer[..16] != FOOTER || length < 4096 || length > size - FOOTER_SIZE {
+            return Err(invalid_payload());
+        }
+
+        let offset = size - FOOTER_SIZE - length;
+        let path = self.0.join("Calix-Install-Payload.exe");
+        let mut output = OpenOptions::new().write(true).create_new(true).open(&path)?;
+        bundle.seek(SeekFrom::Start(offset))?;
+        let mut data = bundle.take(length);
+        let mut hash = Sha256::new();
+        let mut buffer = vec![0_u8; 128 * 1024];
+        loop {
+            let count = data.read(&mut buffer)?;
+            if count == 0 {
+                break;
+            }
+            hash.update(&buffer[..count]);
+            output.write_all(&buffer[..count])?;
+        }
+        if data.limit() != 0 || hash.finalize()[..] != footer[24..] {
+            return Err(invalid_payload());
+        }
+        output.flush()?;
+        Ok(path)
+    }
+}
+
+impl Drop for Workspace {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(self.0.join("status.txt"));
+        let _ = fs::remove_file(self.0.join("Calix-Install-Payload.exe"));
+        let _ = fs::remove_dir(&self.0);
+    }
+}
+
+fn invalid_payload() -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, "설치 파일이 손상됐습니다. 다시 다운로드하세요.")
+}
+
+fn phase(path: &Path) -> Option<&'static str> {
+    match fs::read_to_string(path).ok()?.lines().last()?.trim_end_matches('\r') {
+        "runtime" => Some("runtime"),
+        "checking" => Some("checking"),
+        "installing" => Some("installing"),
+        "finishing" => Some("finishing"),
+        "complete" => Some("complete"),
+        "removing" => Some("removing"),
+        _ => None,
+    }
+}
+
+fn run_package(options: &Options, foreground: bool, report: impl Fn(&str)) -> io::Result<ExitStatus> {
+    let workspace = Workspace::new()?;
+    let payload = workspace.unpack()?;
+    let status_path = workspace.0.join("status.txt");
+    let mut command = Command::new(payload);
+    command.creation_flags(CREATE_NO_WINDOW).env("CALIX_SETUP_STATUS", &status_path);
+    if foreground && !options.silent {
+        command.arg("/S");
+    }
+    if foreground && !options.passive {
+        command.arg("/R");
+    }
+    if !options.raw.is_empty() {
+        command.raw_arg(&options.raw);
+    }
+    watch_package(command.spawn()?, &status_path, report)
+}
+
+fn watch_package(mut installer: process::Child, status_path: &Path, report: impl Fn(&str)) -> io::Result<ExitStatus> {
+    let mut previous = None;
+    loop {
+        if let Some(status) = installer.try_wait()? {
+            if status.success() && phase(status_path) != Some("complete") {
+                return Err(io::Error::other("작업이 끝나기 전에 종료됐습니다."));
+            }
+            return Ok(status);
+        }
+        if let Some(current) = phase(status_path) {
+            if previous != Some(current) {
+                previous = Some(current);
+                report(current);
+            }
+        }
+        thread::sleep(Duration::from_millis(90));
+    }
+}
+
+fn invalid_location() -> io::Error {
+    io::Error::other("등록된 Calix 설치 위치를 확인할 수 없습니다.")
+}
+
+// Do not trust a directory passed in from the environment or command line.
+fn installed_at(root: &Path) -> io::Result<()> {
+    if !root.is_absolute() || root.parent().is_none() {
+        return Err(invalid_location());
+    }
+    let mut value = [0u16; 32768];
+    let mut bytes = std::mem::size_of_val(&value) as u32;
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER, wide(REMOVE_KEY).as_ptr(), wide("InstallLocation").as_ptr(),
+            RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY, std::ptr::null_mut(),
+            value.as_mut_ptr().cast(), &mut bytes,
+        )
+    };
+    if status != 0 { return Err(invalid_location()); }
+    let end = value.iter().position(|&c| c == 0).ok_or_else(invalid_location)?;
+    let name = String::from_utf16(&value[..end]).map_err(|_| invalid_location())?;
+    let path = name.strip_prefix('"').and_then(|v| v.strip_suffix('"')).ok_or_else(invalid_location)?;
+    let registered = Path::new(path);
+    if !registered.is_absolute() || fs::canonicalize(registered)? != fs::canonicalize(root)? {
+        return Err(invalid_location());
+    }
+    for file in ["uninstall.exe", WORKER] {
+        let path = root.join(file);
+        if !fs::symlink_metadata(&path)?.is_file() || fs::canonicalize(path)?.parent() != Some(fs::canonicalize(root)?.as_path()) {
+            return Err(invalid_location());
+        }
+    }
+    Ok(())
+}
+
+fn fingerprint(path: &Path) -> io::Result<[u8; 32]> {
+    let mut input = File::open(path)?;
+    let mut digest = Sha256::new();
+    let mut buf = [0_u8; 65536];
+    loop {
+        let n = input.read(&mut buf)?;
+        if n == 0 { return Ok(digest.finalize().into()); }
+        digest.update(&buf[..n]);
+    }
+}
+
+fn run_removal(report: impl Fn(&str)) -> io::Result<ExitStatus> {
+    let root = env::var_os("CALIX_UNINSTALL_DIR").map(PathBuf::from).ok_or_else(invalid_location)?;
+    installed_at(&root)?;
+    let exe = env::current_exe()?;
+    let temporary = exe.parent().ok_or_else(invalid_location)?;
+    let payload = temporary.join(WORKER);
+    if fs::canonicalize(temporary)? == fs::canonicalize(&root)?
+        || !fs::symlink_metadata(&payload)?.is_file()
+        || fingerprint(&exe)? != fingerprint(&root.join("uninstall.exe"))?
+        || fingerprint(&payload)? != fingerprint(&root.join(WORKER))?
+    {
+        return Err(io::Error::other("제거 파일이 일치하지 않습니다. 제거 창을 다시 여세요."));
+    }
+    for name in ["calix-desktop.exe", "calix-engine.exe"] {
+        let binary = root.join(name);
+        if binary.exists() && OpenOptions::new().write(true).open(binary).is_err() {
+            return Err(io::Error::other("Calix를 종료한 뒤 다시 시도하세요."));
+        }
+    }
+    let workspace = Workspace::new()?;
+    let status_path = workspace.0.join("status.txt");
+    // NSIS requires _?= to be the last raw, unquoted argument, including spaces.
+    let mut target = OsString::from("_?=");
+    target.push(&root);
+    let process = Command::new(payload).arg("/S").arg("/P").raw_arg(target)
+        .creation_flags(CREATE_NO_WINDOW).env("CALIX_SETUP_STATUS", &status_path)
+        .env_remove("CALIX_UNINSTALL_DIR").spawn()?;
+    let status = watch_package(process, &status_path, report)?;
+    if status.success() && ["calix-desktop.exe", "calix-engine.exe", "uninstall.exe", WORKER]
+        .iter().any(|name| root.join(name).exists())
+    {
+        return Err(io::Error::other("일부 파일을 제거하지 못했습니다. Calix를 종료한 뒤 다시 시도하세요."));
+    }
+    Ok(status)
+}
+
+fn launch_removal(exe: &Path, options: &Options) -> io::Result<()> {
+    let root = exe.parent().ok_or_else(invalid_location)?;
+    installed_at(root)?;
+    // The first process exits before removal to release the installed shell.
+    let mut stage = Command::new(root.join(WORKER));
+    stage.current_dir(env::temp_dir()).creation_flags(CREATE_NO_WINDOW)
+        .env_remove("CALIX_SETUP_STATUS").env_remove("CALIX_UNINSTALL_DIR");
+    if options.update {
+        // Compatibility with installers that still wait for uninstall.exe.
+        let mut target = OsString::from("_?=");
+        target.push(root);
+        let result = stage.args(["/S", "/P", "/UPDATE"]).raw_arg(target).status()?;
+        if !result.success() || root.join("calix-desktop.exe").exists() {
+            return Err(io::Error::other("이전 버전 정리에 실패했습니다."));
+        }
+        fs::remove_file(root.join(WORKER))?;
+    } else {
+        stage.arg(if options.silent { "/S" } else { "/CALIX-UI" }).spawn()?;
+    }
+    Ok(())
+}
+
+fn check_origin(view: &tauri::WebviewWindow) -> Result<(), String> {
+    let url = view.url().map_err(|_| "창 주소를 확인하지 못했습니다.")?;
+    if view.label() == "main" && url.port().is_none() && url.username().is_empty()
+        && url.password().is_none() && matches!(url.path(), "/" | "/index.html")
+        && matches!((url.scheme(), url.host_str()), ("tauri", Some("localhost"))
+            | ("http" | "https", Some("tauri.localhost")))
+    { Ok(()) } else { Err("허용되지 않는 창입니다.".to_owned()) }
+}
+
+struct Setup {
+    options: Options,
+    stage: AtomicU8,
+    exit_code: AtomicI32,
+}
+
+#[tauri::command]
+fn setup_mode(setup: tauri::State<'_, Setup>) -> &'static str {
+    if setup.options.removing { "remove" } else { "install" }
+}
+
+#[tauri::command]
+async fn perform_setup(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Result<(), String> {
+    check_origin(&window)?;
+    let setup = app.state::<Setup>();
+    setup.stage.compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire)
+        .map_err(|_| "이미 작업이 진행 중입니다.".to_owned())?;
+    let handle = app.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let setup = handle.state::<Setup>();
+        let report = |phase: &str| { let _ = handle.emit("setup-phase", phase); };
+        if setup.options.removing {
+            run_removal(report)
+        } else {
+            run_package(&setup.options, true, report)
+        }
+    })
+    .await;
+    let status = result.map_err(|_| "작업을 시작하지 못했습니다.".to_owned())
+        .and_then(|result| result.map_err(|error| error.to_string()));
+    let code = status.as_ref().ok().and_then(ExitStatus::code).unwrap_or(2);
+    setup.exit_code.store(code, Ordering::Release);
+    let successful = matches!(&status, Ok(value) if value.success());
+    setup.stage.store(if setup.options.removing && !successful { 0 } else { 2 }, Ordering::Release);
+    let status = status?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("Calix를 종료한 뒤 다시 시도하세요. (오류 {code})"))
+    }
+}
+
+#[tauri::command]
+fn close_setup(app: tauri::AppHandle) {
+    let setup = app.state::<Setup>();
+    if setup.stage.load(Ordering::Acquire) != 1 {
+        app.exit(setup.exit_code.load(Ordering::Acquire));
+    }
+}
+
+fn main() {
+    let options = Options::read();
+    let entry = env::current_exe().unwrap_or_default();
+    let installed = entry.file_name().is_some_and(|n| n.eq_ignore_ascii_case("uninstall.exe"));
+    let staged = installed && options.removing && env::var_os("CALIX_UNINSTALL_DIR").is_some();
+    if installed && !staged {
+        if let Err(error) = launch_removal(&entry, &options) {
+            if !options.silent && !options.update { show_error(&error.to_string()); }
+            process::exit(2);
+        }
+        return;
+    }
+    let removing = options.removing;
+    if removing && !staged { process::exit(2); }
+    let _running = match SetupLock::acquire() {
+        Ok(Some(lock)) => lock,
+        Ok(None) => {
+            if !options.silent {
+                show_error("Calix 설치 또는 제거 진행 중");
+            }
+            process::exit(1);
+        }
+        Err(_) => {
+            if !options.silent {
+                show_error("설치기를 시작하지 못했습니다.");
+            }
+            process::exit(1);
+        }
+    };
+
+    if !removing && (options.silent || options.advanced) {
+        let code = run_package(&options, false, |_| {}).map_or(2, |status| status.code().unwrap_or(2));
+        process::exit(code);
+    }
+
+    let app = tauri::Builder::default()
+        .manage(Setup { options, stage: AtomicU8::new(0), exit_code: AtomicI32::new(0) })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if window.state::<Setup>().stage.load(Ordering::Acquire) == 1 {
+                    api.prevent_close();
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![setup_mode, perform_setup, close_setup])
+        .build(tauri::generate_context!());
+
+    match app {
+        Ok(app) => {
+            if let Some(window) = app.get_webview_window("main") {
+                if removing {
+                    let _ = window.set_title("Calix Aurora 제거");
+                }
+            }
+            app.run(|_, _| {});
+        }
+        Err(_) if removing => {
+            // An installed machine may have had WebView2 removed separately.
+            let confirm = unsafe { MessageBoxW(
+                std::ptr::null_mut(),
+                wide("Calix Aurora를 제거할까요? 일정, 학습 기록과 설정은 이 PC에 보관합니다.").as_ptr(),
+                wide("Calix Aurora 제거").as_ptr(),
+                0x124,
+            ) };
+            if confirm == 6 {
+                match run_removal(|_| {}) {
+                    Ok(status) if status.success() => {}
+                    _ => { show_error("제거 실패. Calix를 종료한 뒤 다시 시도하세요."); process::exit(2); }
+                }
+            }
+        }
+        Err(_) => {
+            // On PCs without WebView2, the payload installs the runtime before Calix.
+            let result = run_package(&Options::read(), true, |_| {});
+            match result {
+                Ok(status) if status.success() => {}
+                _ => {
+                    show_error("설치 실패. WebView2 런타임과 설치 파일을 확인하세요.");
+                    process::exit(2);
+                }
+            }
+        }
+    }
+}

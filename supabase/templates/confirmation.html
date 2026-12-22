@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;background:#f3f5fa;color:#16223b;font-family:-apple-system,BlinkMacSystemFont,'Malgun Gothic',sans-serif">
+  <div style="padding:32px 14px">
+    <div style="max-width:446px;margin:0 auto;border-radius:20px;background:#fff;padding:32px">
+      <div style="font-size:17px;font-weight:800;letter-spacing:-0.5px">Calix <span style="color:#667390;font-weight:500">Account</span></div>
+      <h1 style="font-size:26px;letter-spacing:-1px;margin:29px 0 12px">이메일 인증</h1>
+      <p style="font-size:15px;line-height:1.7;margin:0 0 22px">가입을 마치려면 아래 버튼을 누르세요.</p>
+      <a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#25375a;color:#fff;padding:14px 24px;border-radius:11px;font-weight:bold;text-decoration:none">이메일 인증하기</a>
+      <p style="border-top:1px solid #e7ebf4;margin:28px 0 10px;padding-top:22px;font-size:14px;line-height:1.7">Calix 앱에서도 아래 코드로 인증할 수 있어요.</p>
+      <div style="background:#f2f5fb;border-radius:12px;text-align:center;padding:18px 6px;font-size:24px;letter-spacing:3px;font-weight:700;color:#213a6f">{{ .Token }}</div>
+      <p style="color:#64728b;font-size:12px;margin:24px 0 0;line-height:1.6">가입을 요청하지 않으셨다면 이 메일을 무시하세요.<br>인증 코드와 링크를 다른 사람에게 보내지 마세요.</p>
+    </div>
+  </div>
+</body>
+</html>

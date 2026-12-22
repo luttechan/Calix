@@ -1,0 +1,58 @@
+.home-page .research-home {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  margin-block-end: 16px;
+}
+.research-home > div {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.research-home button {
+  font-size: 13px;
+  padding: 6px 10px;
+  gap: 8px;
+  min-height: 33px;
+  border-radius: 10px;
+}
+.research-home > button {
+  font-weight: 750;
+  color: var(--accent);
+  background: none;
+  border-color: transparent;
+  white-space: nowrap;
+}
+.research-home > div button {
+  flex: auto;
+  min-width: min(155px, 100%);
+  width: 0;
+  justify-content: flex-start;
+}
+.research-home button span {
+  font-weight: 600;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.research-home svg {
+  color: var(--accent);
+  flex: none;
+}
+.research-home button small {
+  margin-inline-start: auto;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 11px;
+}
+.research-home small[data-late="true"] {
+  color: color-mix(in srgb, #d3674f 76%, var(--ink));
+}
+@media (max-width: 860px) {
+  .home-page .research-home {
+    flex-wrap: wrap;
+  }
+}

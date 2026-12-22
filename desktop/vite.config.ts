@@ -1,4 +1,5 @@
 import { defineConfig } from "vite";
+import { orchardCodec } from "./tools/orchardCodec";
 import react from "@vitejs/plugin-react";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -7,7 +8,7 @@ const startup = {
   transformIndexHtml: {
     order: "pre" as const,
     handler: (html: string, context: { filename: string }) =>
-      ["login.html", "reminder.html", "reminder-probe.html", "developer-console.html"].some((name) =>
+      ["login.html", "reminder.html", "reminder-probe.html", "developer-console.html", "focus-widget.html"].some((name) =>
         context.filename.endsWith(name),
       )
         ? html
@@ -17,15 +18,25 @@ const startup = {
           ),
   },
 };
-export default defineConfig({
+const orchardAsset = (path: string) =>
+  !/orchard-(?:launch-campus|starlight|parade)\.(?:png|webp)$/.test(path) &&
+  /(?:[/\\]orchard-[^/\\]+\.(?:png|webp|bin)$|[/\\]orchard-maps[/\\][^/\\]+\.(?:png|webp)$|[/\\]space-scenes[/\\][^/\\]+\.webp$|[/\\]ending-titles[/\\][^/\\]+\.svg$|[/\\]transcendence[/\\][^/\\]+\.(?:png|webp)$)/.test("/" + path);
+
+export default defineConfig(({ mode }) => ({
   define: {
+    __CALIX_ORCHARD_SPLIT__: JSON.stringify(mode === "orchard-slim"),
     __CALIX_VERSION__: JSON.stringify(
       JSON.parse(
         readFileSync(new URL("./package.json", import.meta.url), "utf8"),
       ).version,
     ),
   },
-  plugins: [startup, react()],
+  plugins: [startup, react(), mode === "orchard-slim" && process.env.CALIX_FFMPEG && orchardCodec(process.env.CALIX_FFMPEG)],
+  experimental: {
+    renderBuiltUrl(filename) {
+      if (mode === "orchard-slim" && filename.startsWith("orchard-content/")) return "http://orchard.localhost/" + filename.slice(16);
+    },
+  },
   clearScreen: false,
   server: {
     host: "127.0.0.1",
@@ -39,19 +50,25 @@ export default defineConfig({
       },
     },
   },
+  worker: { format: "es" },
   build: {
     target: "es2022",
     rolldownOptions: {
+      output: {
+        assetFileNames: (asset) => mode === "orchard-slim" && asset.originalFileNames.some(orchardAsset)
+          ? "orchard-content/[name]-[hash][extname]" : "assets/[name]-[hash][extname]",
+      },
       input: {
         main: fileURLToPath(new URL("./index.html", import.meta.url)),
         reminder: fileURLToPath(new URL("./reminder.html", import.meta.url)),
         reminderProbe: fileURLToPath(
           new URL("./reminder-probe.html", import.meta.url),
         ),
+        focusWidget: fileURLToPath(new URL("./focus-widget.html", import.meta.url)),
         login: fileURLToPath(new URL("./login.html", import.meta.url)),
         developerConsole: fileURLToPath(new URL("./developer-console.html", import.meta.url)),
       },
     },
   },
   envPrefix: ["VITE_", "TAURI_ENV_"],
-});
+}));

@@ -1,3 +1,5 @@
+import { TermEditor } from "./SemesterSettings";
+import { inProgram, programTerms, sortedTerms } from "./academicProgram";
 import { semesterName, t, useLanguage } from "./i18n";
 import { ChangedNumber } from "./ChangedNumber";
 import { invalidateMenuReads, peekMenuRead, readMenu, rememberMenuRead } from "./menuReads";
@@ -13,7 +15,7 @@ import {
   Trash2,
   Undo2,
 } from "lucide-react";
-import { Modal, useCalix } from "./App";
+import { Modal, useAutoSave, useCalix } from "./App";
 import { rpc } from "./bridge";
 import {
   changeCount,
@@ -59,7 +61,7 @@ const GradeRow = memo(function GradeRow({
   const error = (key: GradeField) =>
     errors[key] && (
       <span className="grade-field-error" id={`${item.id}-${key}-error`}>
-        {errors[key]}
+        {t(errors[key])}
       </span>
     );
   const attrs = (key: GradeField) => ({
@@ -170,6 +172,7 @@ const GradeRow = memo(function GradeRow({
 export function GradesPage() {
   useLanguage();
   const { data, notify, leave, soundError } = useCalix();
+  const [addingTerm, setAddingTerm] = useState(false);
   const [semester, setSemester] = useState(
       data.mainTerm || data.timetableTerms[0]?.name || "",
     ),
@@ -207,8 +210,8 @@ export function GradesPage() {
   }, []);
   const count = sheet ? changeCount(sheet) : 0;
   const courseStamp = useMemo(() => JSON.stringify([
-    data.lastSync, data.mainTerm, data.courses,
-  ]), [data.lastSync, data.mainTerm, data.courses]);
+    data.lastSync, data.mainTerm, data.coursesByTerm ?? data.courses,
+  ]), [data.lastSync, data.mainTerm, data.coursesByTerm, data.courses]);
   const importChoices = useMemo(() => {
     const ids = new Set(sheet?.items.map((item) => item.id));
     const names = new Set(
@@ -216,12 +219,13 @@ export function GradesPage() {
         .filter((item) => !item.id.startsWith("course:"))
         .map((item) => item.title.trim().replace(/\s+/g, " ").toLowerCase()),
     );
-    return data.courses.filter(
+    const catalog = data.coursesByTerm ? Object.entries(data.coursesByTerm).filter(([name]) => inProgram(data.mainTerm, name)).flatMap(([,rows]) => rows) : data.courses;
+    return [...new Map(catalog.map(course => [course.id, course])).values()].filter(
       (course) =>
         !ids.has(`course:${course.id}`) &&
         !names.has(course.name.trim().replace(/\s+/g, " ").toLowerCase()),
     );
-  }, [data.courses, sheet?.items]);
+  }, [data.mainTerm, data.coursesByTerm, data.courses, sheet?.items]);
   const load = useCallback(
     async (term: string) => {
       const id = ++request.current;
@@ -252,17 +256,17 @@ export function GradesPage() {
     [update],
   );
   useEffect(() => {
-    if (!data.timetableTerms.some((term) => term.name === semester)) {
-      const next = data.mainTerm || data.timetableTerms[0]?.name;
-      if (next && next !== semester) setSemester(next);
-      return;
-    }
     mounted.current = true;
     return () => {
       mounted.current = false;
       ++request.current;
     };
   }, []);
+  useEffect(() => {
+    if (programTerms(data).some((term) => term.name === semester)) return;
+    const next = data.mainTerm || data.timetableTerms[0]?.name;
+    if (next && next !== semester) setSemester(next);
+  }, [data.mainTerm, data.timetableTerms, semester]);
   useEffect(() => {
     if (
       latest.current?.base.semester === semester &&
@@ -334,6 +338,12 @@ export function GradesPage() {
     job.current = task;
     return task;
   };
+  useAutoSave(async () => {
+    const current = latest.current;
+    if (!current || job.current || document.querySelector("dialog[open]") || current.deleted.length ||
+        !changeCount(current) || Object.keys(validateSheet(current)).length) return;
+    await save(true);
+  });
   saveRef.current = save;
   const changeCourses = async (operation: "import" | "reset") => {
     if (job.current || !latest.current) return;
@@ -379,8 +389,8 @@ export function GradesPage() {
           ).length;
           notify(
             added
-              ? t("과목 {0}개를 가져왔습니다.", [String(added)])
-              : t("추가할 과목이 없습니다."),
+              ? t("과목 {0}개를 불러왔습니다.", [String(added)])
+              : t("추가 가능한 과목 없음"),
           );
         } else notify("학점 기록을 초기화했습니다.");
       } catch (reason) {
@@ -483,7 +493,23 @@ export function GradesPage() {
   };
   return (
     <>
-    <PageHeading title={t("학점 계산기")} />
+    <PageHeading title={t("학점 계산기")}>
+      <button type="button" aria-haspopup="dialog" disabled={pending || loading}
+        onClick={() => void save(true).then(() => { if (mounted.current) setAddingTerm(true); })
+          .catch((e: Error) => notify(e.message, true))}>
+        <Plus size={16} aria-hidden/>{t(data.timetableConfigured ? "학기 추가" : "메인 학기 설정")}
+      </button>
+    </PageHeading>
+    {addingTerm && <TermEditor setup={!data.timetableConfigured} onClose={() => setAddingTerm(false)}
+      onSaved={name => {
+        setAddingTerm(false);
+        update(null);
+        setSemester(name);
+        setQuery("");
+        setErrors({});
+        setOrder([]);
+        if (name === semester) void load(name);
+      }}/>}
     <section className="grades-page">
       <div className="grades-toolbar">
         <label>{t("학기")}{" "}<select
@@ -502,7 +528,7 @@ export function GradesPage() {
                 .catch((reason) => notify(reason.message, true));
             }}
           >
-            {data.timetableTerms.map((term) => (
+            {sortedTerms(data).map((term) => (
               <option key={term.name} value={term.name}>{semesterName(term.name)}</option>
             ))}
           </select>
@@ -532,7 +558,9 @@ export function GradesPage() {
             className="button primary"
             disabled={!sheet || pending || !importChoices.length}
             onClick={() =>
-              setImportIds(new Set(importChoices.map((course) => course.id)))
+              setImportIds(new Set(importChoices.filter(course =>
+                (data.coursesByTerm?.[semester] ?? data.courses).some(entry => entry.id === course.id),
+              ).map((course) => course.id)))
             }
           >
             <Download size={16} aria-hidden="true" />{" "}{t("과목 일괄 가져오기")}{" "}</button>
@@ -569,7 +597,7 @@ export function GradesPage() {
       </div>
       {error && (
         <div className="grade-error-banner" role="alert">
-          <span>{error}</span>
+          <span>{t(error)}</span>
           <button
             type="button"
             onClick={() => (count ? setDiscard(true) : void load(semester))}
@@ -589,7 +617,7 @@ export function GradesPage() {
                   >
                     {sheet?.items.find((item) => item.id === id)?.title ||
                       t("새 과목")}
-                    : {message}
+                    : {t(message)}
                   </button>
                 </li>
               )),
@@ -598,7 +626,7 @@ export function GradesPage() {
         </div>
       )}
       {loading && !sheet && (
-        <div className="empty" role="status">{t("불러오는 중")}{" "}</div>
+        <div className="empty" role="status" data-page-loading="true">{t("불러오는 중")}{" "}</div>
       )}
       {sheet && summary && (
         <>
@@ -632,7 +660,7 @@ export function GradesPage() {
               </strong>
             </article>
           </div>
-          <p className="grade-policy">{t("P는 취득 학점에만 반영합니다.")}</p>
+          <p className="grade-policy">{t("P는 취득 학점에만 산입")}</p>
           <form
             id="grade-form"
             ref={form}
@@ -745,7 +773,7 @@ export function GradesPage() {
           </div>
           <details className="grade-sources">
             <summary>{t("계산 기준")}</summary>
-            <p>{t("과목별 학점과 평점의 곱을 합산한 뒤 평점 산입 학점으로 나눕니다.")}{" "}</p>
+            <p>{t("평점 평균 = 과목별 (학점 × 평점)의 합 ÷ 평점 산입 학점")}{" "}</p>
             {(
               [
                 ["grade45", "4.5 기준 / 부산외대"],
@@ -777,12 +805,12 @@ export function GradesPage() {
               type="button"
               disabled={pending}
               onClick={() => setReset("all")}
-            >{t("전체 초기화")}{" "}</button>
+            >{t("현재 과정 초기화")}{" "}</button>
           </div>
         </>
       )}
       {remove && (
-        <Modal title={t("정말 삭제하시겠습니까?")} onClose={() => setRemove(null)}>
+        <Modal title={t("선택한 항목을 삭제할까요?")} onClose={() => setRemove(null)}>
           <div className="dialog-actions">
             <button type="button" onClick={() => setRemove(null)}>{t("취소")}{" "}</button>
             <button
@@ -811,7 +839,7 @@ export function GradesPage() {
       )}
       {discard && (
         <Modal
-          title={t("변경 내용을 취소하시겠습니까?")}
+          title={t("변경 사항을 취소할까요?")}
           onClose={() => setDiscard(false)}
         >
           <div className="dialog-actions">
@@ -823,7 +851,7 @@ export function GradesPage() {
                 setDiscard(false);
                 update(null);
                 setQuery("");
-                const term = data.timetableTerms.some(
+                const term = programTerms(data).some(
                   (term) => term.name === semester,
                 )
                   ? semester
@@ -858,6 +886,9 @@ export function GradesPage() {
                   }}
                 />
                 <span>{course.name}</span>
+                <small>{Object.entries(data.coursesByTerm ?? {}).filter(([name]) => inProgram(data.mainTerm, name))
+                  .filter(([, courses]) => courses.some(entry => entry.id === course.id))
+                  .map(([name]) => semesterName(name)).join(", ")}</small>
               </label>
             ))}
           </div>
@@ -896,15 +927,15 @@ export function GradesPage() {
       {reset && (
         <Modal
           title={
-            reset === "all" ? t("전체 학점 기록 초기화") : t("학기 학점 기록 초기화")
+            reset === "all" ? t("현재 과정 학점 초기화") : t("학기 학점 기록 초기화")
           }
           onClose={() => {
             if (!pending) setReset(null);
           }}
         >
           <p>
-            {reset === "all" ? t("모든 학기") : semester}{t("의 입력한 성적과 평점 기준을 초기화합니다.")}{" "}</p>
-          <p className="muted">{t("자동 연결 과목은 빈 성적으로 표시됩니다.")}</p>
+            {reset === "all" ? t("현재 과정의 모든 학기") : semesterName(semester)}{t("에 입력한 성적과 평점 기준을 초기화합니다.")}{" "}</p>
+          <p className="muted">{t("자동 연동 과목은 성적만 초기화합니다.")}</p>
           <div className="dialog-actions grade-confirm-actions">
             <button
               type="button"

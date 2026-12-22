@@ -1,0 +1,115 @@
+.home-layout .home-treasure {
+  border-radius:0; border:none; padding:clamp(14px,3.8cqi,23px); gap:15px; min-width:0;
+  --glow:color-mix(in srgb,var(--rarity-color) 60%,#dacdff);
+  background:linear-gradient(165deg,#251d36,#171628 77%);
+}
+.home-layout .home-treasure>header h3 { color:#fff3df; font-weight:720; }
+.home-layout .home-treasure>header span {
+  color:#ffe4af; background:#ffdda811; border:1px solid #ddad7536; border-radius:20px;
+  font-size:13px; padding:5px 12px;
+}
+.home-layout .home-treasure .home-treasure-stage {
+  min-height:220px; isolation:isolate; border:1px solid #ffeacf1a; border-radius:15px; overflow:hidden;
+  grid-template-columns:minmax(0,1fr); padding:0;
+  background:radial-gradient(ellipse at 50% 65%,color-mix(in srgb,var(--glow) 13%,transparent),transparent 72%),#161429;
+}
+.home-layout .home-treasure .home-treasure-stage::before {
+  content:""; position:absolute; inset:0;
+  background:
+    radial-gradient(circle at 12% 34%,#ecc986 0 1px,transparent 1.4px),
+    radial-gradient(circle at 23% 73%,#fff2bc 0 1px,transparent 1.5px),
+    radial-gradient(circle at 78% 16%,#e2d4ff 0 1px,transparent 1.5px),
+    radial-gradient(circle at 92% 54%,#dbc6f7 0 1px,transparent 1.5px),
+    radial-gradient(circle at 74% 82%,#fbdcaa 0 1px,transparent 1.55px);
+}
+.moon-casket { position:relative; width:100%; min-height:206px; display:grid; place-items:center; }
+.moon-ornament,.moon-ornament::after,.moon-ornament::before {
+  position:absolute; margin:auto; border:1px solid color-mix(in srgb,var(--glow) 25%,transparent);
+  inset:0; width:186px; aspect-ratio:1; border-radius:50%; pointer-events:none;
+}
+.moon-ornament::before { content:""; inset:8px; width:auto; opacity:.5; }
+.moon-ornament::after { content:""; inset:17px; width:auto; transform:rotate(45deg); border-radius:2px; }
+.moon-ornament i { position:absolute; width:7px; height:7px; background:var(--glow); outline:2px solid #47374c;
+  transform:rotate(45deg); box-shadow:0 0 12px var(--glow); }
+.moon-ornament i:first-child { top:-4px; left:calc(50% - 3px); }
+.moon-ornament i:nth-child(2) { bottom:-4px; left:calc(50% - 3px); }
+.moon-ornament i:nth-child(3) { top:calc(50% - 3px); left:-4px; }
+.moon-ornament i:last-child { top:calc(50% - 3px); right:-4px; }
+.moon-halo { position:absolute; inset:0; pointer-events:none; background:radial-gradient(closest-side,color-mix(in srgb,var(--glow) 26%,transparent),transparent 96%); }
+.moon-box { position:relative; aspect-ratio:1; width:144px; filter:drop-shadow(0 8px 3px #140d29b3); }
+.moon-box canvas { position:absolute; inset:0; }
+.moon-box i { position:absolute; top:42%; left:10%; width:80%; height:8%; opacity:0; background:#fff8cd; box-shadow:0 0 25px 10px #ffe699; }
+.home-treasure[data-phase=revealed] .moon-box i { opacity:.87; }
+.home-treasure[data-phase=revealed] [data-sprite=lid] { translate:0 -14%; rotate:-6deg; }
+.home-layout .home-treasure[data-phase=revealed] .home-treasure-stage { grid-template-columns:40% minmax(0,1fr); }
+.home-treasure[data-phase=revealed] .moon-box { width:min(96px,96%); }
+.home-treasure[data-phase=revealed] .moon-ornament { width:min(76%,126px); }
+.home-treasure[data-phase=revealed] .home-treasure-loot {
+  gap:8px; padding:15px 14px 15px 0; grid-template-columns:minmax(0,1fr);
+}
+.home-treasure[data-phase=revealed] .home-treasure-loot strong { line-height:1.4; font-size:15px; color:#fff6e1; }
+.home-treasure[data-phase=revealed] .home-treasure-loot small { font-size:13px; font-weight:710; }
+.home-treasure .home-treasure-loot div {gap:4px;}
+.home-treasure .home-treasure-icon { width:68px; padding:5px; }
+.home-treasure .home-treasure-progress,.home-treasure .home-treasure-odds { font-size:13px; }
+.home-treasure .home-treasure-odds summary { font-weight:630; padding:10px 0; }
+.home-treasure .home-draw-collection { background:transparent; border-color:#efd8a53b; color:#ffe8b5; justify-self:end; padding:7px 12px; }
+.home-treasure .home-draw-collection:hover { color:#fff4d6; background:#ffffff15; }
+.home-layout .home-treasure>footer {display:grid;grid-template-columns:minmax(0,1fr);gap:13px}
+.home-treasure .home-treasure-buttons {width:100%;gap:7px}
+.home-treasure .home-treasure-buttons button {flex:1 1 0;min-width:0;min-height:40px;padding-inline:7px;font-size:13px;line-height:1.35;white-space:normal;overflow-wrap:anywhere;word-break:keep-all}
+.home-treasure .home-treasure-buttons button svg {flex:none}
+.home-treasure .home-treasure-buttons>strong {flex-basis:100%;font-size:13px;color:#ffe4af;text-align:center}
+.chest-star {display:grid;gap:6px;font-size:13px;color:#dbc3ff;font-variant-numeric:tabular-nums}
+.chest-star>div:first-child{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.chest-star strong{font-weight:650;margin-left:auto;color:#f1e3ff}
+.chest-star-track{height:6px;overflow:hidden;background:#483c5a;border-radius:4px}
+.chest-star-track i{display:block;height:100%;background:linear-gradient(90deg,#a687f8,#f0c6fd);border-radius:inherit}
+.chest-star[data-paused=true] strong{color:#c2b7cf;font-weight:500}
+.chest-star[data-paused=true] .chest-star-track i{background:#9186a4}
+.chest-star[data-ready=true] strong{color:#ffdc92}
+.chest-star[data-ready=true] .chest-star-track{box-shadow:0 0 9px #edb9ff66}
+.home-treasure-odds .chest-assurance {
+  margin-inline-start: 12px; font-size:12px; font-weight:550; color:#ffdf9e;
+  display:inline-block; max-width:calc(100% - 12px); white-space:normal; text-wrap:balance;
+}
+.home-treasure-odds p{font-size:12px;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere}
+@container crafts (max-width:369px) {
+  .home-treasure .home-treasure-buttons button svg{display:none}
+  .home-treasure .home-treasure-buttons button{font-size:12px;padding-inline:3px}
+}
+@media (prefers-reduced-motion:no-preference){
+  :root:not([data-reduce-motion]) .chest-star-track i{transition:width .32s ease-out}
+}
+.prize-browser { display:grid; gap:10px; padding-top:12px; border-top:1px solid #ffdaae26; }
+.prize-browser header,.prize-browser header>div,.prize-tabs { display:flex; align-items:center; gap:6px; justify-content:space-between; }
+.prize-browser h4 { margin:0; font-size:15px; font-weight:650; color:#fff0d6; }
+.prize-browser header small { min-width:50px; text-align:center; font-variant-numeric:tabular-nums; }
+.home-treasure .prize-browser button { background:#fffefa08; border:1px solid #ffeaec23; padding:6px 9px; color:#e8deef; }
+.home-treasure .prize-browser button:enabled:hover { background:#fffefa22; color:#fff5dd; }
+.prize-tabs { justify-content:start; flex-wrap:wrap; }
+.prize-tabs b { color:var(--rarity-color); }
+.home-treasure .prize-tabs button[aria-pressed=true] { background:#ffe3bd18; border-color:#e8c990a1; color:#ffebc5; }
+.prize-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+.home-treasure .prize-grid button { display:grid; grid-template-columns:40px 1fr 13px; gap:8px; align-items:center; padding:7px; min-width:0; }
+.home-treasure .prize-grid .home-item-thumb { width:40px; aspect-ratio:1; display:grid; place-items:center; }
+.prize-grid button span:nth-child(2) { display:grid; gap:4px; min-width:0; text-align:start; }
+.home-treasure .prize-grid small { color:var(--rarity-color); font-size:11px; font-weight:620; }
+.home-treasure .prize-grid strong { font-size:13px; line-height:1.4; color:#f9f1fe; white-space:normal; word-break:keep-all; overflow-wrap:anywhere; }
+.home-treasure .prize-grid button>svg { opacity:.64; }
+@container (max-width:455px) {
+  .home-treasure .prize-grid { grid-template-columns:minmax(0,1fr); }
+  .home-treasure .home-treasure-buttons button { padding-inline:9px; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-reduce-motion]) .home-treasure[data-phase=sealed] .moon-ornament { animation:casket-orbit 65s linear infinite; }
+  :root:not([data-reduce-motion]) .home-treasure[data-phase=sealed] .moon-box { animation:casket-hover 4.4s steps(9,end) infinite; }
+  :root:not([data-reduce-motion]) .home-treasure[data-phase=opening] .moon-box { animation:casket-rock 480ms ease-out both; }
+  :root:not([data-reduce-motion]) .home-treasure[data-phase=revealed] .moon-box [data-sprite=lid] { animation:casket-open 660ms steps(13,end) both; }
+  :root:not([data-reduce-motion]) .home-treasure[data-phase=revealed] .moon-halo { animation:casket-dawn .8s both; }
+}
+@keyframes casket-hover { 0%,100% { translate:0 2px; } 48% { translate:0 -5px; } }
+@keyframes casket-orbit { to { rotate:360deg; } }
+@keyframes casket-rock { 0%,100% { rotate:0deg; } 18%,62% { rotate:-7deg; } 36%,84% { rotate:7deg; } }
+@keyframes casket-open { 0% { translate:0 0; rotate:0deg; } 42% { translate:0 -26%; rotate:-12deg; } to {translate:0 -14%; rotate:-6deg;} }
+@keyframes casket-dawn { 0% { opacity:0;} 38% { filter:brightness(2.3); } to { filter:none; } }

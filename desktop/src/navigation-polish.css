@@ -1,0 +1,166 @@
+.app-shell .calix-finder{display:flex;gap:8px;align-items:center;flex:1 1 355px;min-width:40px}
+.calix-finder .rail-switch{background:none;color:var(--muted);border-color:transparent;flex:none}
+.app-shell .calix-finder .workspace-search-trigger{white-space:nowrap}
+.app-shell .calix-finder .workspace-search-trigger span{text-overflow:ellipsis}
+.calix-finder .rail-switch:hover,.app-shell .calix-finder .workspace-search-trigger:hover{color:var(--ink);background:var(--ui-hover);border-color:var(--ui-border)}
+.calix-jumps{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:10px}
+.workspace-search-dialog .workspace-search-list .calix-jumps button{display:flex;min-height:34px;gap:7px;padding:7px 11px;border:1px solid var(--line);background:var(--accent-soft);font-size:13px;max-width:100%;overflow-wrap:anywhere;white-space:normal}
+.workspace-search-dialog .workspace-search-list .calix-jumps button:is(:focus-visible,:hover){border-color:var(--accent)}
+.calix-jumps svg{color:var(--accent);flex:none}
+.app-shell :is(.sidebar,.workspace) button:focus-visible,.app-shell summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+@media(min-width:901px){
+ .app-shell[data-compact-nav]>.sidebar{width:70px;padding:17px 8px 10px}
+ .app-shell[data-compact-nav] .sidebar .brand{padding:0 0 12px;display:flex;justify-content:center}
+ .app-shell[data-compact-nav] .sidebar :is(.brand-lockup,.nav-label,.workspace-profile-name,nav button span){display:none}
+ .app-shell[data-compact-nav] .sidebar nav button{padding:0;justify-content:center;gap:0;position:relative;display:flex}
+ .app-shell[data-compact-nav] .sidebar nav button small{position:absolute;right:0;top:0;font-size:9px;padding:1px 3px}
+ .app-shell[data-compact-nav] .navigation-group+.navigation-group{margin-top:6px;padding-top:6px;border-top:1px solid var(--ui-border)}
+ .app-shell[data-compact-nav] .workspace-system-actions{display:grid;grid-template-columns:1fr;gap:1px;justify-items:center}
+ .app-shell[data-compact-nav] .sidebar-bottom .creator{padding:3px;display:flex;justify-content:center}
+}
+@media(max-width:900px){.app-shell .rail-switch{display:none}}
+.workspace main:has(.orchard-page,.home-layout){overflow-anchor:none;scrollbar-gutter:stable}
+.learning-page.orchard-page .orchard-stage .focus-game-grid{align-items:start;grid-template-rows:minmax(0,1fr)}
+.orchard-page .orchard-stage{--scene-height:min(var(--scene-available,calc(100dvh - 200px)),780px)}
+.focus-game-grid .focus-game-field{container-type:size;min-width:0}
+.focus-game-grid .focus-game-field .focus-orchard-cast{--orchard-pixel:round(down,clamp(2px,min(1.1cqw,1.3cqh),6px),1px)}
+@container (max-width:520px){
+ .focus-game-field .focus-orchard-cast{margin-bottom:max(0px,66px - 5cqh)}
+}
+.focus-game-grid .focus-game-hud{scroll-padding-top:56px;overflow-anchor:none;overscroll-behavior-y:contain;scrollbar-gutter:stable}
+.modal.focus-game[open] .focus-game-grid{align-content:stretch}
+.home-layout .home-grid{align-items:start}
+.home-layout .home-gallery .home-scene{flex:none;align-self:start;aspect-ratio:4/3}
+.learning-page.orchard-page .orchard-stage .focus-game-field{height:var(--scene-height);min-height:0}
+.learning-page.orchard-page .orchard-stage .focus-game-hud{height:var(--scene-height);overflow-y:auto;overscroll-behavior-y:auto;scrollbar-gutter:stable;padding:13px;gap:10px}
+.focus-game-grid .focus-game-hud[data-hud]>.hud-switch{position:sticky;top:0;z-index:4;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;padding:4px;background:linear-gradient(color-mix(in srgb,var(--ink) 5%,var(--surface)) 0 100%);box-shadow:0 -10px 0 var(--surface);border:1px solid var(--line)}
+.focus-game-hud[data-hud]>.hud-switch button{padding:6px 2px;gap:4px;min-height:34px;border:1px solid transparent;border-radius:8px;color:var(--muted);background:transparent;font-size:13px;white-space:normal;word-break:keep-all;line-height:1.2}
+.focus-game-hud[data-hud]>.hud-switch button:hover{color:var(--ink)}
+.focus-game-hud[data-hud]>.hud-switch button[aria-pressed=true]{background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 55%,transparent);color:var(--ink);font-weight:750}
+.focus-game-hud[data-hud]:not([data-hud=bond])>:is(.focus-assistant-picker,.assistant-bond),
+.focus-game-hud[data-hud]:not([data-hud=care])>.focus-pet-care,
+.focus-game-hud[data-hud]:not([data-hud=levels])>.focus-game-levels,
+.focus-game-hud[data-hud]>.focus-game-levels>summary{display:none}
+.focus-game-hud[data-hud]>.focus-game-levels{padding:12px}
+.focus-game-hud[data-hud]>.orchard-profile-card .focus-card-badges{display:flex;align-items:center;flex-wrap:wrap;gap:5px;justify-content:flex-start;margin:0;min-height:0}
+.focus-game-hud[data-hud] .focus-card-badges .focus-space-title{display:flex;width:auto;flex:0 1 auto;justify-content:start}
+.focus-game-hud[data-hud] .orchard-growth-summary.focus-pet-card{gap:6px}
+.focus-game-hud[data-hud] .orchard-care-tile button{min-height:32px}
+.focus-game-hud[data-hud] .orchard-care-tile:hover:has(button:enabled){border-color:var(--accent);background:var(--accent-soft)}
+.orchard-page .orchard-milestones{border:1px solid var(--line);border-radius:14px;background:var(--glass);overflow:clip}
+.orchard-milestones>summary{display:flex;align-items:center;gap:9px;font-size:15px;font-weight:700;padding:14px 18px;cursor:pointer}
+.orchard-milestones>summary svg{color:var(--accent)}
+.orchard-milestones>summary svg:last-child{margin-inline-start:auto}
+.orchard-milestones[open]>summary svg:last-child{transform:rotate(90deg)}
+.orchard-milestones>.glass{border-radius:0;box-shadow:none;border:0;border-top:1px solid var(--line);background:transparent}
+.orchard-milestones .orchard-rewards>h2{display:none}
+@media(max-width:1070px),(max-height:840px){
+ .learning-page.orchard-page .orchard-stage .focus-game-hud{padding:9px;gap:7px}
+ .learning-page.orchard-page .focus-game-hud>.focus-pet-care{padding:8px;gap:6px}
+ .learning-page.orchard-page .focus-game-hud .orchard-profile-card{padding-top:19px}
+ .learning-page.orchard-page .focus-game-hud .orchard-care-tile{padding:5px}
+ .focus-game-hud[data-hud]>.hud-switch button{font-size:12px}
+}
+@media(max-width:779px){
+ .learning-page.orchard-page .orchard-stage .focus-game-grid{grid-template:auto auto/minmax(0,1fr);overflow:visible}
+ .learning-page.orchard-page .orchard-stage .focus-game-field{height:min(var(--scene-height),clamp(310px,44dvh,440px));min-height:0}
+ .learning-page.orchard-page .orchard-stage .focus-game-hud{height:auto;overflow:visible;scrollbar-gutter:auto}
+}
+@media(min-width:981px) and (max-width:1279px){
+ .learning-page.orchard-page .orchard-stage .focus-game-grid{grid-template:auto/minmax(0,1fr) 302px}
+ .home-layout[data-view=room] .home-grid{grid-template-columns:minmax(0,1fr) minmax(374px,46%)}
+ .home-layout[data-view=room] .home-gallery{position:sticky}
+}
+
+
+.focus-game-hud[data-hud] .assistant-bond-footer{flex-wrap:wrap;gap:10px}
+.focus-game-hud[data-hud] .assistant-bond-buttons{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.focus-game-hud[data-hud] .assistant-bond-buttons button{display:flex;gap:6px;flex-direction:column;width:100%;height:auto;min-height:64px;white-space:normal;line-height:1.25;padding:8px 4px;border:1px solid var(--line)}
+.focus-game-hud[data-hud] .assistant-bond-buttons button::before{content:attr(aria-label);font-size:12px;color:inherit;position:static;display:block;order:1;white-space:normal;overflow-wrap:anywhere;transform:none;opacity:1;visibility:visible;width:auto;height:auto;border:0;background:none;box-shadow:none}
+.focus-game-hud[data-hud] .assistant-bond-buttons button::after{display:none}
+.focus-game-hud[data-hud] .assistant-bond-notice:has(.assistant-bond-feedback:empty):not(:has(small)){display:none}
+.orchard-page .orchard-milestones .orchard-rewards > h2{display:none}
+.focus-game-hud[data-hud] .orchard-profile-card .orchard-growth-summary .focus-card-badges{justify-self:start;justify-items:start;grid-template-columns:1fr}
+
+.focus-game-hud[data-hud] .focus-card-badges .focus-hyper-badge{margin:0}
+.focus-game-hud[data-hud] .focus-card-badges{max-width:100%}
+@media(min-width:780px) and (max-width:980px){
+ .learning-page.orchard-page .orchard-stage .focus-game-grid{grid-template:auto/minmax(0,1fr) 294px}
+
+}
+@media(max-width:900px){
+ .app-shell>.sidebar .brand-version{overflow-wrap:anywhere;white-space:normal;line-height:1.15}
+ .app-shell>.sidebar .brand-version span{white-space:normal;overflow-wrap:anywhere}
+}
+@media(min-height:880px){
+ .learning-page.orchard-page .focus-game-hud[data-hud] .orchard-care-tile{min-height:86px;gap:6px}
+ .learning-page.orchard-page .focus-game-hud[data-hud] .orchard-care-tile button{font-size:15px}
+ .learning-page.orchard-page .focus-game-hud[data-hud] .orchard-food-options button{min-height:46px}
+ .learning-page.orchard-page .focus-game-hud[data-hud] .focus-pet-care{gap:13px}
+}
+
+.learning-page.orchard-page .orchard-stage .focus-game-hud[data-hud]>.hud-switch{box-shadow:0 -6px 0 var(--surface)}
+
+/* Fit the sixteen destinations into short windows. Keep a usable minimum
+   and let the rail scroll when a larger text size needs more room. */
+.app-shell .sidebar nav{container:calix-nav / size}
+@container calix-nav (max-height:692px){
+ .app-shell .sidebar nav .navigation-group{gap:0}
+ .app-shell .sidebar nav .navigation-group+.navigation-group{margin-top:3px}
+ .app-shell .sidebar nav .nav-label{padding-block:2px 1px;line-height:16px}
+ .app-shell .sidebar nav button{min-height:clamp(24px,calc((100cqh - 90px) / 16),34px);padding-block:2px}
+}
+@container calix-nav (max-width:90px) and (max-height:608px){
+ .app-shell .sidebar nav .navigation-group+.navigation-group{padding-top:2px;margin-top:2px}
+ .app-shell .sidebar nav button{min-height:clamp(24px,calc((100cqh - 16px) / 16),34px);padding-block:0}
+}
+
+.focus-game-grid .focus-game-hud[data-hud] .orchard-care-tile button span{min-width:0;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:980px){
+ .focus-game-grid .focus-game-hud[data-hud] .orchard-care-tile:lang(ja) button{font-size:13px;gap:5px}
+}
+@media(min-width:780px) and (max-height:760px){
+ .learning-page.orchard-page .orchard-stage .focus-game-hud{gap:6px;padding-block:4px}
+ .orchard-page .orchard-stage .focus-game-hud .orchard-profile-card{margin-top:19px}
+ .orchard-page .orchard-stage .focus-game-hud .orchard-growth-summary.focus-pet-card{
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;
+  gap:3px 6px;padding:6px 10px;
+ }
+ .orchard-page .orchard-stage .orchard-growth-summary > .focus-pet-title{padding-inline-end:0}
+ .orchard-page .orchard-stage .focus-game-hud .orchard-profile-card .focus-card-badges{gap:4px}
+ .orchard-page .orchard-stage .focus-game-hud .orchard-profile-card .focus-card-badges small{font-size:11px;padding-inline:5px}
+ .orchard-page .orchard-stage .focus-game-hud .orchard-profile-card .focus-space-title{min-width:0}
+ .orchard-page .orchard-stage .focus-game-hud .orchard-profile-card .focus-level{
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;
+  flex:1 0 100%;min-width:0;gap:2px 4px;
+ }
+ .orchard-page .orchard-stage .focus-game-hud .focus-level > :is(.focus-level-readout:first-child,.orchard-progress){flex:1 0 100%}
+ .orchard-page .orchard-stage .focus-game-hud .focus-level > .orchard-progress ~ .focus-level-readout{flex:0 1 auto;width:auto}
+ .learning-page.orchard-page .orchard-stage .focus-game-hud[data-hud] .focus-pet-care{padding:6px;gap:5px}
+ .learning-page.orchard-page .orchard-stage .focus-game-hud[data-hud] .orchard-care-tile{min-height:50px;gap:2px;padding:4px 6px}
+ .learning-page.orchard-page .orchard-stage .focus-game-hud[data-hud] .orchard-care-tile button{min-height:24px;padding-block:0}
+}
+
+/* Keep the contact shadow below the moving sprite, including atlas pets and equipment. */
+.focus-orchard-fruit .focus-pet-figure,.home-scene .home-fruit{isolation:isolate}
+.focus-orchard-fruit .focus-pet-figure::before,.home-scene .home-fruit::before{
+ content:"";position:absolute;z-index:-1;pointer-events:none;
+ inset:auto 19% 1%;height:12%;
+ background:radial-gradient(ellipse,#0b1229bc 0 34%,#1218328f 58%,#10132c52 75%);
+ clip-path:polygon(0 40%,8% 40%,8% 20%,23% 20%,23% 0,77% 0,77% 20%,92% 20%,92% 40%,100% 40%,100% 60%,92% 60%,92% 80%,77% 80%,77% 100%,23% 100%,23% 80%,8% 80%,8% 60%,0 60%);
+}
+.home-scene .home-fruit::before{background:#301c397d;clip-path:none;border-radius:50%;filter:blur(1px)}
+.focus-game-field .focus-orchard-fruit{flex:0 1 calc(40 * var(--orchard-pixel))}
+.focus-game-field .focus-orchard-fruit .focus-pet-title{
+ justify-content:center;align-items:center;max-width:calc(100% + 16px);
+ padding:5px 8px;font-size:12px;line-height:1.25;text-align:center;word-break:keep-all;overflow-wrap:anywhere;
+}
+.focus-game-hud .focus-game-levels ol{grid-template-columns:repeat(auto-fit,minmax(min(100%,158px),1fr))}
+.focus-game-hud .focus-game-levels>ol{grid-template-columns:repeat(auto-fit,minmax(min(100%,116px),1fr))}
+.focus-game-hud .focus-game-levels li{min-height:36px}
+.focus-game-hud .focus-game-levels>ol li{gap:4px;padding-inline:4px}
+.home-layout .home-scene .home-fruit{bottom:calc(12% + 30px)}
+.focus-game-hud .focus-game-levels li > .focus-stage-name{font-size:13px}
+.focus-game-hud .focus-game-levels li > .focus-stage-replay{flex:none}
+.focus-game-hud .focus-game-levels li > button{width:30px;height:30px;min-height:30px}
+.focus-game-hud .focus-transcendence-row strong{min-width:0;overflow-wrap:anywhere}

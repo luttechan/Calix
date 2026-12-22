@@ -13,8 +13,7 @@ CREATE TABLE IF NOT EXISTS checklist_tasks(id TEXT PRIMARY KEY,section_id INTEGE
 CREATE INDEX IF NOT EXISTS checklist_section_rows ON checklist_tasks(section_id,trashed);
 '''
 
-def initialize(db):
-    db.executescript(SCHEMA)
+def seed_defaults(db):
     if not db.execute('SELECT 1 FROM checklist_sections LIMIT 1').fetchone():db.execute("INSERT INTO checklist_sections VALUES(1,'수업')")
     if not db.execute('SELECT 1 FROM checklist_statuses LIMIT 1').fetchone():db.executemany('INSERT INTO checklist_statuses VALUES(?,?,?,?)',DEFAULT_STATUSES)
 
@@ -46,7 +45,7 @@ class ChecklistStore:
         name=checked_text(name,24,True);color=normalize_color(color)
         if not color or kind not in ('open','done','cancel'):raise ValueError('상태의 색상과 유형을 확인하세요.')
         if item_id is None and len(self.statuses())>=50:raise ValueError('상태는 최대 50개입니다.')
-        if item_id==1 and kind!='open' or item_id==4 and kind!='done' or item_id==5 and kind!='cancel':raise ValueError('계획 / 완료 / 취소의 상태 유형은 유지해야 합니다.')
+        if item_id==1 and kind!='open' or item_id==4 and kind!='done' or item_id==5 and kind!='cancel':raise ValueError('기본 상태인 계획, 완료, 취소의 유형은 바꿀 수 없습니다.')
         try:
             with self.db:
                 if item_id is None:return self.db.execute('INSERT INTO checklist_statuses(name,color,kind) VALUES(?,?,?)',(name,color,kind)).lastrowid
@@ -54,7 +53,7 @@ class ChecklistStore:
                 return item_id
         except sqlite3.IntegrityError:raise ValueError('같은 이름의 상태가 있습니다.') from None
     def delete_status(self,item_id):
-        if item_id<=5:raise ValueError('기본 상태는 이름과 색상을 변경할 수 있습니다.')
+        if item_id<=5:raise ValueError('기본 상태의 이름과 색상 변경 가능')
         with self.db:
             self.db.execute('UPDATE checklist_tasks SET status_id=1 WHERE status_id=?',(item_id,))
             self.db.execute('UPDATE checklist_tasks SET previous_status=NULL WHERE previous_status=?',(item_id,))

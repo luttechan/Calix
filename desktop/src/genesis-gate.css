@@ -1,0 +1,277 @@
+/* The pale court only exists while this chapter is on screen. */
+.workspace main:has(> .learning-page[data-omnium] .gate.genesis) {
+  background: linear-gradient(#182032eb,#283443cf 280px,#131923 950px),
+    url("./assets/orchard-route-sovereign.png") center 25% / cover no-repeat, #162131;
+}
+.learning-page:has(.gate.genesis) .realm-heading { --accent:#fffbef; }
+.learning-page:has(.gate.genesis) .realm-crest { filter:drop-shadow(0 0 9px #ffffff66); }
+.home-layout .home-space-chapters button.route-tab.genesis { border-color:#e3dfd4; }
+.home-layout .home-space-chapters button.route-tab.genesis[aria-pressed=true] {
+  background:#fffdf6; color:#2b2330; border-color:white; box-shadow:inset 0 -2px #9b2933,0 0 15px #fff4;
+}
+.route-final.gate.genesis, .route-film.genesis {
+  --metal:#755637;
+  --wash:#f8f3e9;
+  --route-border:#c4ac84;
+  --route-ink:#78333a;
+  color:#262331;
+  background:#fffcf6;
+  border-color:#fff9e9;
+  box-shadow:0 0 0 1px #cdb68d,0 8px 44px #0d101d3b;
+}
+.gate.genesis .gate-crown, .gate.genesis .route-manifest {
+  background:linear-gradient(100deg,#eee9de,#fffefa 32%,#faf9f7 67%,#ece8df);
+  color:#27232d;
+  border-color:#ccb898;
+}
+.gate.genesis .gate-crown h2, .gate.genesis .route-goals > div, .gate.genesis .route-manifest summary > span { color:#242330; }
+.gate.genesis .route-manifest summary small { color:#635a54; }
+.gate.genesis .gate-rule { background:linear-gradient(90deg,#b99b6a,#b99b6a38,#b99b6a); }
+.gate.genesis .gate-sigil { filter:none; }
+.gate.genesis .route-chapter-ticks i:not([data-selected]), .gate.genesis .route-goals progress::-webkit-progress-bar { background:#dcd6ca; }
+.gate.genesis .gate-gems i[data-lit] { background:#92303b; }
+.gate.genesis .route-world-layout[data-chart] {
+  background:#fbfaf6;
+  grid-template-columns:1.62fr 1fr;
+}
+.gate.genesis .route-world-layout .route-world-chart { min-height:clamp(310px,34cqi,550px); background:white; }
+.gate.genesis .route-world-chart::before {
+  background-image:linear-gradient(90deg,transparent 88%,#fbfaf6),var(--route-chart-art);
+}
+.gate.genesis .route-world-chart button .route-chart-mark {
+  color:#56442d; background:#fffdf9; border-color:#9a7d56; box-shadow:0 0 0 4px #fff9;
+}
+.gate.genesis .route-world-chart button[aria-pressed=true] .route-chart-mark {
+  color:white; background:#822735; border-color:#ffead2; box-shadow:0 0 0 4px #fff8,0 0 22px #b37262;
+}
+.gate.genesis .route-world-chart button[aria-pressed=true] .route-chart-mark::after { color:#91323c; --metal:currentColor; }
+.gate.genesis .route-world-chart button .route-chart-name {
+  background:#fffdf9f5; color:#352c2e; border:1px solid #c7b698; text-shadow:none;
+}
+.gate.genesis .route-world-chart button[aria-pressed=true] .route-chart-name { color:#fffdf9; background:#392532; }
+.gate.genesis .route-world-chart button:focus-visible { outline:2px solid #7e1525; outline-offset:5px; }
+.gate.genesis .route-world-layout .route-plate { background:#fbfaf6; }
+.gate.genesis .gate-art { background-position:center 36%; bottom:12%; }
+.gate.genesis .gate-art::after {
+  background:linear-gradient(90deg,#fbfaf6,transparent 27%),linear-gradient(0deg,#fbfaf6 0%,#fbfaf6ed 23%,transparent 72%);
+}
+.gate.genesis .route-world-layout .route-stage-heading { text-shadow:0 1px 7px white; }
+.gate.genesis .route-stage-heading h3.route-stage-name { color:#211e2b; }
+.gate.genesis .route-stage-heading :is(.gate-number,.route-stage-latin) { color:#782635; }
+.gate.genesis .route-plate button.route-launch:enabled, .route-film.genesis .route-roll button {
+  color:#fffef6; border:1px solid #765038; background:#292332; box-shadow:inset 0 0 0 3px #292332,inset 0 0 0 4px #c7a772;
+}
+.gate.genesis .route-plate button.route-launch:enabled:hover, .route-film.genesis .route-roll button:hover { background:#6c2635; }
+@container route-gate (max-width:930px) {
+  .gate.genesis .route-world-layout[data-chart] { grid-template-columns:1fr; }
+  .gate.genesis .route-world-layout .route-world-chart { min-height:54cqi; }
+  .gate.genesis .route-world-chart::before { background-image:linear-gradient(0deg,#fbfaf6,transparent 10%),var(--route-chart-art); }
+  .gate.genesis .gate-art { bottom:0; }
+  .gate.genesis .gate-art::after { background:linear-gradient(180deg,#fbfaf6,transparent 15%),linear-gradient(90deg,#fbfaf6 0%,#fbfaf6ec 30%,transparent 92%); }
+}
+@container route-gate (max-width:540px) {
+  .gate.genesis .route-world-layout .route-world-chart { min-height:235px; }
+  .gate.genesis .gate-art::after { background:linear-gradient(90deg,#fbfaf6 0%,#fbfaf6eb 52%,transparent 100%); }
+}
+
+.route-film.genesis { container-type:inline-size; border-radius:3px; }
+.route-film.genesis::backdrop { background:#0f101bec; }
+.route-film.genesis .route-frame::after {
+  background:none; border:1px solid #aa885775; inset:9px; outline:1px solid #fff9; outline-offset:2px;
+}
+.route-film.genesis .route-shot { image-rendering:auto; }
+.route-film.genesis :is(.route-audio,.route-exit) { color:white; background:#26212df2; border-color:#ccb98c; }
+.route-film.genesis :is(.route-audio,.route-exit):hover { background:#872534; }
+.route-film.genesis .route-caption { bottom:6%; text-shadow:none; }
+.route-film.genesis .route-caption span {
+  padding:.55em 1.4em; background:linear-gradient(90deg,transparent,#171521e6 9% 91%,transparent);
+  font-size:clamp(13px,1.6cqw,22px);
+}
+.route-film.genesis[data-scene=dawn] .route-caption { top:10%; bottom:auto; }
+.fate-title, .route-film.genesis .route-roll {
+  position:absolute; inset:0; display:grid; justify-items:center; align-content:center;
+  gap:1.5cqw; color:#292231; background:radial-gradient(ellipse,#fff 10%,#faf8f2 60%,#e5ddcf);
+  text-align:center;
+}
+.fate-title::before, .route-film.genesis .route-roll::before {
+  content:""; position:absolute; inset:0; pointer-events:none;
+  background:linear-gradient(90deg,transparent 49.93%,#a92d3d 50%,transparent 50.07%);
+  mask-image:linear-gradient(black,transparent 34% 66%,black);
+}
+.fate-title h2, .route-film.genesis .route-roll h2 {
+  margin:0; color:#211d27; font-size:clamp(28px,4.2cqw,60px); letter-spacing:.12em;
+}
+.fate-title :is(span,small), .route-film.genesis .route-roll small {
+  color:#873341; font:600 clamp(11px,1.3cqw,20px)/1.35 "Calix Cinzel",Georgia,serif;
+  letter-spacing:.38em; padding-left:.38em;
+}
+.fate-title small { color:#785e41; font-size:clamp(10px,1.05cqw,16px); }
+.route-film.genesis .route-roll button { z-index:1; padding:10px 28px; margin-top:1cqw; border-radius:2px; }
+.fate-action { position:absolute; inset:0; --radius:10cqw; }
+.fate-action[data-seed] { --radius:13cqw; }
+.fate-pivot { position:absolute; left:var(--axis); top:var(--origin); width:0; height:0; }
+.fate-halo, .fate-burst {
+  position:absolute; width:var(--radius); height:var(--radius); translate:-50% -50%; overflow:visible;
+  color:#85162a; filter:drop-shadow(0 0 1px white); pointer-events:none;
+}
+.fate-burst { overflow:visible; }
+.route-film.genesis button.fate-choice {
+  position:absolute; width:var(--radius); height:var(--radius); left:0; top:0; translate:-50% -50%;
+  background:none; border:0; border-radius:50%; padding:0; min-height:0; color:#fff;
+  overflow:visible; box-shadow:none; cursor:pointer;
+}
+.fate-choice span {
+  position:absolute; top:calc(50% + 5.3cqw); left:50%; translate:-50% 0; white-space:nowrap;
+  background:#241c2af5; padding:.72em 2.3em; font-size:clamp(12px,1.35cqw,21px);
+  border:1px solid #ffe7bd; box-shadow:0 0 0 2px #532534,0 6px 24px #31192f36;
+}
+.fate-choice span::before, .fate-choice span::after {
+  content:""; position:absolute; top:50%; width:6px; height:6px; background:#eed3a1; transform:translateY(-50%) rotate(45deg);
+}
+.fate-choice span::before { left:12px; }
+.fate-choice span::after { right:12px; }
+.fate-action:not([data-seed]) .fate-choice span {
+  left:calc(100% + 2cqw); top:50%; translate:0 -50%;
+}
+.fate-action[data-seed] .fate-choice span { top:calc(50% + 9cqw); }
+@container (max-width:580px) {
+  .fate-choice span { font-size:11px; padding:.6em 1.4em; }
+  .fate-choice span::before,.fate-choice span::after { display:none; }
+  .fate-action:not([data-seed]) .fate-choice span { max-width:36cqw; white-space:normal; width:max-content; }
+}
+.fate-action[data-broken]:not([data-seed])::before {
+  content:""; position:absolute; left:var(--axis); translate:-50% 0; top:var(--knot); height:var(--thread-height); width:.42%;
+  background:linear-gradient(#f6f1ed,#f8f4fc 40%,#fffcff); box-shadow:0 0 6px 3px #fff9;
+}
+.fate-recoil { position:absolute; inset:0; width:100%; height:100%; stroke:#b91b28; stroke-width:2.4; fill:none; }
+.fate-recoil path { stroke-dasharray:180; stroke-dashoffset:180; }
+.fate-choice:is(:hover,:focus-visible) span { background:#7a1f2e; }
+.route-film.genesis button.fate-choice:focus-visible { outline:2px solid #9f283d; outline-offset:3px; }
+.fate-action[data-broken]::after {
+  content:""; position:absolute; inset:0;
+  background:radial-gradient(circle at var(--axis) var(--origin),#fff 8%, #fffced 24%, #fffc);
+}
+.fate-rift {
+  position:absolute; width:122cqw; height:2px; top:0; left:0; translate:-50% -50%; rotate:-17deg;
+  background:white; box-shadow:0 0 5px 1px #b12230,0 0 14px 4px #ffd88e;
+}
+.fate-action[data-seed] .fate-rift { rotate:0deg; box-shadow:0 0 8px 3px #f9c86a; }
+
+@media (prefers-reduced-motion:no-preference) {
+  .fate-title h2 { animation:fate-inscribe 3.2s ease-out both; }
+  .fate-title::before { animation:fate-draw 2.8s ease-out both; }
+  .route-film.genesis:is([data-scene=cut],[data-scene=release]) .route-shot { animation:none; }
+  .fate-action:not([data-broken]) .fate-halo { animation:fate-turn 38s linear infinite; }
+  .fate-action:not([data-broken]) .fate-pivot { animation:fate-summon 1.6s ease-out both; }
+  .fate-action[data-broken] .fate-sector { animation:fate-scatter 1.45s var(--delay) cubic-bezier(.55,0,.9,.5) both; }
+  .fate-recoil path { animation:fate-unbind .95s ease-out both; }
+  .fate-recoil path:first-child { animation-name:fate-unbind, fate-snap-up; }
+  .fate-recoil path:last-child { animation-name:fate-unbind, fate-snap-down; }
+  .fate-burst path { animation:fate-shards 1.24s var(--delay) ease-out both; }
+  .fate-action[data-broken]::after { animation:fate-whiteout 2.32s ease-in both; }
+  .fate-rift { animation:fate-cut 1.35s cubic-bezier(.12,.79,.36,1) both; }
+}
+:root[data-reduce-motion] .fate-action[data-broken]::after { opacity:.32; }
+@media(prefers-reduced-motion:reduce) { .fate-action[data-broken]::after { opacity:.32; } }
+@keyframes fate-turn { to { rotate:1turn; } }
+@keyframes fate-inscribe {
+  0% { opacity:0; letter-spacing:.38em; }
+  40%,85% { opacity:1; letter-spacing:.12em; }
+  100% { opacity:0; }
+}
+@keyframes fate-draw { from { scale:1 0; } 45% { scale:1 1; } }
+@keyframes fate-summon { 0%,35% { opacity:0; } 100% { opacity:1; } }
+@keyframes fate-scatter { 0% { opacity:1; } 100% { transform:translateY(-520px) rotate(80deg); opacity:0; } }
+@keyframes fate-shards { 0% { transform:translateY(-24px); opacity:0; } 12% { opacity:1; } 100% { transform:translateY(-480px) rotate(140deg); opacity:0; } }
+@keyframes fate-whiteout { 0%,45% { opacity:0; } 100% { opacity:1; } }
+.route-film.genesis .fate-action[data-broken]::after { background: #06030b; }
+.route-film.genesis[data-scene=first-stars] .route-caption { animation-delay:1.9s; }
+.route-film.genesis:is([data-scene=cut],[data-scene=release]) .route-frame::after { border:none; outline:none; }
+@keyframes fate-cut { from { scale:0 1; } 27% { scale:1 1; } 100% { scale:1 16; opacity:0; } }
+
+@keyframes fate-unbind { 0%,30% { stroke-dashoffset:0; } 100% { stroke-dashoffset:180; } }
+@keyframes fate-snap-up {
+  35% { d:path("M0 0 C12 50 -43 65 -107 54"); }
+  100% { d:path("M0 0 C-23 -39 -132 -4 -194 -12"); }
+}
+@keyframes fate-snap-down {
+  35% { d:path("M0 0 C3 -53 44 -83 130 -52"); }
+  100% { d:path("M0 0 C62 15 118 -10 184 -76"); }
+}
+
+/* Let the horizon go dark at each evening. Day seven holds the last frame. */
+.route-film[data-day] .route-frame::after { display:none }
+.creation-day {
+  position:absolute; z-index:1; bottom:0; left:0; width:100%; padding:8% 6% 5%;
+  background:linear-gradient(transparent,#050512be); color:#fff7dd;
+  font:500 clamp(12px,1.14cqw,21px) "Calix Cinzel",Georgia,serif;
+  display:grid; justify-items:start; gap:.7cqw; letter-spacing:.23em;
+  text-shadow:0 1px 7px #03010a; pointer-events:none;
+}
+.creation-day strong {
+  font:400 clamp(24px,3.6cqw,74px)/1.15 Georgia,serif;
+  letter-spacing:-.03em; color:#fffaf4;
+}
+.creation-day small { letter-spacing:.14em; font-size:.82em }
+.route-film[data-day] .route-shot, .route-film.danger .route-shot { image-rendering:auto; }
+.route-film[data-scene=gather] .route-shot,
+.route-film[data-scene=gather] .route-record>div,
+.route-film[data-scene=gather] .route-seal { animation:none; }
+.gather-zero { position:absolute; inset:0; background-size:cover; background-position:center; }
+.route-film[data-scene=new-world] .route-caption { top:10%;bottom:auto }
+.route-film.genesis:is([data-scene=defy],[data-scene=guard]) .route-shot { animation-duration:1.85s }
+.route-film.genesis .fate-action:not([data-broken]) .fate-pivot { animation-duration:2.35s }
+.route-film[data-scene=sowing] .route-shot { transform:scale(1.12) }
+.route-film[data-scene=sowing] .route-spacetime { z-index:1 }
+.route-film.genesis .route-frame::after { display:none; }
+.route-film[data-scene=first-stars] .route-caption { animation-delay:1.75s }
+@media(prefers-reduced-motion:no-preference) {
+  :root:not([data-reduce-motion]) .route-film:is(.genesis,.danger)[data-scene=title] .route-frame,
+  :root:not([data-reduce-motion]) .route-film[data-scene=last-page] .route-frame,
+  :root:not([data-reduce-motion]) .route-film[data-day]:not([data-day="1"],[data-day="6"],[data-day="7"]) .route-frame {
+    animation:daylight var(--scene-length) both;
+  }
+  .route-film[data-scene=last-page] .route-shot { animation:none;filter:brightness(.55); }
+  .route-film[data-scene=gather] .route-shot { animation:close-leaf 1.35s .58s both; }
+  .route-film[data-scene=gather] .route-seal { animation:close-leaf .86s both; }
+  .route-film[data-scene=gather] .route-confirm { animation:close-leaf .24s both; }
+  .route-film[data-day] .route-shot { animation:day-break var(--scene-length) ease-in-out both; }
+  .route-film[data-day] .creation-day { animation:day-verse var(--scene-length) both; }
+  .route-film[data-day="1"] .route-shot,
+  .route-film[data-day="4"] .route-shot { animation:none; }
+  .route-film[data-day="1"] .route-frame { animation:close-leaf 1.4s 5.2s both; }
+  .route-film[data-day="2"] .route-shot { animation:open-sky var(--scene-length) both; }
+  .route-film[data-day="6"] .creation-day { animation:day-verse 5.4s 4.1s both; }
+  .route-film[data-day="6"] .route-shot { animation:sixth-day var(--scene-length) both; }
+  .route-film[data-day="7"] .route-shot { animation:none; }
+  .route-film[data-day="7"] .creation-day { animation:day-verse 5.3s both; }
+  .route-film[data-day="7"] .route-frame { animation:close-leaf 2.3s 4.05s both; }
+  .route-film:is([data-scene=first-stars],[data-scene=dawn],[data-scene=glow],[data-scene=record],[data-scene=imprint],[data-scene=farewell]) .route-frame {
+    animation:close-leaf 1.34s calc(var(--scene-length) - 1.45s) both;
+  }
+  .route-film[data-scene=sowing] .route-shot { animation:voyage-fade 2.4s .4s both }
+  .route-film:is([data-scene=seed],[data-scene=imprint]) .route-shot { animation:none; }
+  .route-film[data-scene=new-world] .route-caption { animation:earth-caption 5.2s both; }
+  .route-film[data-scene=redshift] .route-shot { animation: redshift-fade 5.4s both,voyage-fade 1s both; }
+}
+@keyframes day-verse {
+  0%,15%,88%,100% { opacity:0 }
+  32%,68% { opacity:1 }
+}
+@keyframes daylight {
+  0%,100% { opacity:0 }
+  20%,80% { opacity:1 }
+}
+@keyframes close-leaf { from {opacity:1} to {opacity:0} }
+@keyframes day-break { from {transform:scale(1.09)} to {transform:scale(1)} }
+@keyframes open-sky {
+  from {clip-path:inset(55% 0 44%);transform:scale(1.1)}
+  56%,100% {clip-path:inset(0);transform:scale(1)}
+}
+@keyframes sixth-day {
+  0% {opacity:0;transform:scale(1.88);transform-origin:left 72%}
+  18% {opacity:1}
+  26% {transform:scale(1.88);transform-origin:left 72%}
+  82%,100% {transform:scale(1);transform-origin:left 72%}
+}
+@keyframes earth-caption { 0%,100% {opacity:0} 23%,76% {opacity:1} }

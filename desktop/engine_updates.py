@@ -7,6 +7,7 @@ import tempfile
 from pathlib import Path
 from PySide6.QtCore import QObject, QTimer, QUrl
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkRequest, QNetworkReply
+from learning_calendar import __version__ as VERSION
 from learning_calendar.updates import (
     BETA_API,
     LATEST_API,
@@ -19,8 +20,6 @@ from learning_calendar.updates import (
     version_key,
     MAX_INSTALLER,
 )
-
-VERSION = "1.9.2"
 
 
 class UpdateService(QObject):
@@ -95,6 +94,8 @@ class UpdateService(QObject):
         self.publish("idle")
 
     def check(self, automatic=False):
+        if self.phase in ("downloading", "ready"):
+            return
         self.cancel()
         self.release = None
         self.automatic = automatic
@@ -104,6 +105,8 @@ class UpdateService(QObject):
         self.request(BETA_API if self.beta_enabled else LATEST_API)
 
     def download(self):
+        if self.phase in ("downloading", "ready"):
+            return
         if (
             not self.release
             or not self.release.installer_url
@@ -112,9 +115,14 @@ class UpdateService(QObject):
         ):
             raise ValueError("업데이트를 먼저 확인하세요.")
         self.cancel()
-        directory = Path(tempfile.mkdtemp(prefix="Calix-update-"))
-        self.partial = directory / "setup.part"
-        self.file = self.partial.open("xb", buffering=0)
+        try:
+            directory = Path(tempfile.mkdtemp(prefix="Calix-update-"))
+            self.partial = directory / "setup.part"
+            self.file = self.partial.open("xb", buffering=0)
+        except OSError:
+            self.cancel()
+            self.publish("error", "설치 파일을 저장하지 못했습니다.", latest=self.release.tag)
+            return
         self.hash = hashlib.sha256()
         self.received = 0
         self.redirects = 0
@@ -149,10 +157,13 @@ class UpdateService(QObject):
             self.fail("설치 파일을 저장하지 못했습니다.")
             return
         self.hash.update(data)
+        progress = int(self.received * 100 / self.release.size)
+        if progress == self.state.get("progress"):
+            return
         self.publish(
             "downloading",
             "다운로드 중",
-            progress=int(self.received * 100 / self.release.size),
+            progress=progress,
             latest=self.release.tag,
         )
 
@@ -209,7 +220,10 @@ class UpdateService(QObject):
             self.partial.replace(path)
             self.partial = None
             self.installer = (str(path), self.release.digest)
-        except (OSError, ValueError):
+        except OSError:
+            self.fail("설치 파일을 저장하지 못했습니다.")
+            return
+        except ValueError:
             self.fail("설치 파일 검증에 실패했습니다.")
             return
         self.publish("ready", "설치 준비 완료", latest=self.release.tag, progress=100)
@@ -219,7 +233,7 @@ class UpdateService(QObject):
             self.release_reply()
             self.finish_beta_check()
         else:
-            self.fail("연결 시간이 초과됐습니다.")
+            self.fail("연결 시간 초과")
 
     def check_reply(self, connected):
         try:
@@ -274,15 +288,22 @@ class UpdateService(QObject):
             self.fail("릴리즈 정보를 확인할 수 없습니다.")
             return
         if version_key(self.release.tag) <= version_key(VERSION):
-            self.publish("current", "최신 버전입니다.")
+            self.publish("current", "최신 버전 사용 중")
         elif self.release.installer_url:
-            self.publish("available", "업데이트가 있습니다.", latest=self.release.tag)
+            self.publish("available", "업데이트 가능", latest=self.release.tag)
         else:
-            self.publish("manual", "새 버전이 있습니다.", latest=self.release.tag)
+            self.publish("manual", "새 버전 출시", latest=self.release.tag)
 
     def fail(self, message):
+        latest = self.release.tag if self.phase == "downloading" and self.release else None
         self.cancel()
-        self.publish("error", message)
+        self.publish("error", message, **({"latest": latest} if latest else {}))
+
+    def stop(self):
+        if self.phase != "downloading":
+            return
+        self.cancel()
+        self.publish("available", "업데이트 가능", latest=self.release.tag)
 
     def cancel(self, keep_installer=False):
         self.release_reply()

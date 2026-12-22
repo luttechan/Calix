@@ -35,15 +35,23 @@ export function shiftMonth(month: string, step: number) {
   const [y, m] = month.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1 + step, 1)).toISOString().slice(0, 7);
 }
+function validTimestamp(value: string | null | undefined): value is string {
+  return typeof value === "string" && Number.isFinite(Date.parse(value));
+}
+
+export function normalizeEventTiming(event: EventItem): EventItem {
+  const due_at = validTimestamp(event.due_at) ? event.due_at : null;
+  const start_at = !event.start_at || validTimestamp(event.start_at) ? event.start_at : null;
+  return event.due_at === due_at && event.start_at === start_at ? event : { ...event, due_at, start_at };
+}
+
 export function localInput(value: string | null) {
-  return value
-    ? new Date(new Date(value).getTime() + 9 * 3600000)
-        .toISOString()
-        .slice(0, 16)
+  return validTimestamp(value)
+    ? new Date(Date.parse(value) + 9 * 3600000).toISOString().slice(0, 16)
     : "";
 }
 export function dueText(value: string | null) {
-  if (!value) return t("기한 없음");
+  if (!validTimestamp(value)) return t("기한 없음");
   const language = locale();
   let formatter = dueFormatters.get(language);
   if (!formatter) {
@@ -62,6 +70,29 @@ export function dueText(value: string | null) {
 export function isExcusedMovie(event: EventItem) {
   return event.kind === "movie" && event.lms_data?.attendance_status === "excused";
 }
+export function weeklyMetrics(events: EventItem[], start: string, end: string) {
+  const rows = events.filter(e => {
+    if (e.manual || !validTimestamp(e.due_at)) return false;
+    const day = dateKey(e.due_at);
+    return day >= start && day <= end;
+  });
+  const isDone = (e: EventItem) => e.manually_completed || isExcusedMovie(e) || (e.completed && e.completion_verified);
+  const ratio = (kind: string) => {
+    const all = rows.filter((e) => e.kind === kind),
+      done = all.filter(isDone).length;
+    return {
+      total: all.length,
+      done,
+      percent: all.length ? Math.round((done / all.length) * 100) : null,
+    };
+  };
+  return {
+    videos: ratio("movie"),
+    assignments: ratio("assignment"),
+    pending: rows.filter((e) => !isDone(e)).length,
+  };
+}
+
 export function status(event: EventItem, now = Date.now()): string {
   if (isExcusedMovie(event)) return t("공결");
   if (event.manually_completed && !event.source_completed)
@@ -79,15 +110,37 @@ export function status(event: EventItem, now = Date.now()): string {
     if (state === "missing") return t("미제출");
   }
   if (event.completed) return t(event.kind === "movie" ? "시청 완료" : "완료");
-  if (!event.due_at) return t("기한 없음");
-  const diff = new Date(event.due_at).getTime() - now;
+  if (!validTimestamp(event.due_at)) return t("기한 없음");
+  const diff = Date.parse(event.due_at) - now;
   if (diff <= 0) return t(event.kind === "assignment" ? "미완료" : "기한 경과");
-  if (diff < 3600000) return t("{0}분 전", [Math.max(1, Math.ceil(diff / 60000))]);
-  if (diff < 86400000) return t("{0}시간 전", [Math.ceil(diff / 3600000)]);
-  return t("{0}일 전", [Math.max(1, Math.floor(diff / 86400000))]);
+  if (diff < 3600000) return t("{0}분 남음", [Math.max(1, Math.ceil(diff / 60000))]);
+  if (diff < 86400000) return t("{0}시간 남음", [Math.ceil(diff / 3600000)]);
+  return t("{0}일 남음", [Math.max(1, Math.floor(diff / 86400000))]);
 }
+// Schedule the next visible change, even when the user leaves a list open.
+// Under a day status() rounds up, while whole days round down.
+export function nextDeadlineChange(events: readonly EventItem[], now: number, countdown: boolean) {
+  let next = Infinity;
+  for (const event of events) {
+    if (event.completed || !event.due_at) continue;
+    const due = Date.parse(event.due_at);
+    const left = due - now;
+    if (!(left > 0)) continue;
+    next = Math.min(next, due);
+    if (!countdown) continue;
+    if (left >= 86_400_000) {
+      next = Math.min(next, now + left % 86_400_000 + 1);
+    } else {
+      const unit = left >= 3_600_000 ? 3_600_000 : 60_000;
+      next = Math.min(next, now + (left % unit || unit));
+      if (unit === 3_600_000) next = Math.min(next, due - unit + 1);
+    }
+  }
+  return next;
+}
+
 export function remaining(events: EventItem[], now = Date.now()) {
   return events.filter(
-    (e) => !e.completed && (!e.due_at || new Date(e.due_at).getTime() > now),
+    (e) => !e.completed && (!validTimestamp(e.due_at) || Date.parse(e.due_at) > now),
   );
 }

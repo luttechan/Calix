@@ -1,0 +1,167 @@
+.wardrobe-caption,
+.pet-wardrobe h3,
+.pet-wardrobe button.wardrobe-auto,
+.focus-appearance-picker button.wardrobe-toggle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  justify-content: space-between;
+}
+.wardrobe-caption > span + span {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.focus-appearance-picker button.wardrobe-toggle {
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  height: auto;
+  padding: 6px 10px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-field);
+  color: var(--ink);
+  font-size: 13px;
+  text-align: start;
+  border-radius: 10px;
+}
+.wardrobe-toggle span {
+  flex: 1;
+  min-width: 0;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.focus-appearance-picker .wardrobe-toggle:hover {
+  border-color: var(--accent);
+}
+.wardrobe-toggle canvas,
+.pet-wardrobe canvas {
+  image-rendering: pixelated;
+  flex: none;
+  width: 40px;
+  height: 32px;
+}
+.wardrobe-toggle canvas {
+  width: 32px;
+  height: 26px;
+}
+dialog.modal.pet-wardrobe {
+  width: min(826px, calc(100dvw - 28px));
+  max-height: min(850px, calc(100dvh - 32px));
+  padding: 20px;
+  box-sizing: border-box;
+  overflow: hidden;
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--ink);
+}
+dialog.modal.pet-wardrobe[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+dialog.modal.pet-wardrobe > header {
+  margin: 0;
+  flex: none;
+}
+.pet-wardrobe button.wardrobe-auto {
+  justify-content: start;
+  padding: 10px 14px;
+  height: auto;
+  min-height: 43px;
+  font-size: 14px;
+  flex: none;
+  flex-wrap: wrap;
+  text-align: start;
+}
+.wardrobe-auto span {
+  font-size: 12px;
+  margin-inline-start: auto;
+  color: var(--muted);
+}
+.wardrobe-rows {
+  min-height: 0;
+  overflow: auto;
+  padding: 3px;
+  overscroll-behavior: contain;
+}
+.wardrobe-rows > section + section {
+  margin-top: 16px;
+}
+.pet-wardrobe .wardrobe-rows h3 {
+  margin: 0 1px 7px;
+  font-size: 14px;
+}
+.pet-wardrobe h3 small {
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--muted);
+}
+.wardrobe-grid {
+  display: grid;
+  gap: 7px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.pet-wardrobe .wardrobe-grid button,
+.pet-wardrobe button.wardrobe-auto {
+  border-radius: 11px;
+  color: var(--ink);
+  background: var(--ui-field);
+  border: 1px solid var(--ui-border);
+}
+.pet-wardrobe .wardrobe-grid button {
+  display: flex;
+  align-items: center;
+  justify-content: start;
+  gap: 7px;
+  height: auto;
+  min-width: 0;
+  min-height: 55px;
+  text-align: start;
+  padding: 7px 8px;
+  white-space: normal;
+}
+.pet-wardrobe .wardrobe-grid button span {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+}
+.pet-wardrobe .wardrobe-grid button span small {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.25;
+}
+.pet-wardrobe .wardrobe-grid button span strong {
+  font-size: 13px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.pet-wardrobe .wardrobe-grid button svg {
+  color: var(--accent);
+  margin-inline-start: auto;
+  flex: none;
+}
+.pet-wardrobe .wardrobe-grid button:is(:hover, :focus-visible),
+.pet-wardrobe button.wardrobe-auto:hover {
+  background: var(--ui-hover);
+  border-color: var(--accent);
+}
+.pet-wardrobe .wardrobe-grid button[aria-pressed="true"],
+.pet-wardrobe button.wardrobe-auto[aria-pressed="true"] {
+  background: var(--picker-selected);
+  border-color: var(--accent);
+}
+@media (max-width: 765px) {
+  .wardrobe-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 565px) {
+  .wardrobe-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 380px) {
+  .wardrobe-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

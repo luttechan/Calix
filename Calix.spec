@@ -30,9 +30,12 @@ for name in ('PySide6','PySide6_Essentials','PySide6_Addons','PySide6_WebEngine'
             if path.is_file():license_data.append((str(path),f'licenses/{name}'))
 a = Analysis(
     [str(root/'desktop/engine_main.py')], pathex=[str(root),str(root/'desktop')],
-    binaries=[], datas=[(str(root/'learning_calendar/media_types.json'),'learning_calendar')] + asset_data + collect_data_files('tzdata') + runtime_data + license_data,
+    binaries=[], datas=[(str(root/'learning_calendar'/name),'learning_calendar') for name in ('media_types.json','orchard_badge_catalog.json')] + asset_data + collect_data_files('tzdata') + runtime_data + license_data,
     hiddenimports=['sqlcipher3.dbapi2'],
-    hookspath=[str(root/'tools/pyinstaller_hooks')], hooksconfig={}, runtime_hooks=[], excludes=['PySide6.QtTest'], noarchive=False,
+    hookspath=[str(root/'tools/pyinstaller_hooks')], hooksconfig={}, runtime_hooks=[],
+    # CFFI's extension builder references setuptools. All Calix extensions are
+    # precompiled, so the sidecar need not initialize a build tool at startup.
+    excludes=['PySide6.QtTest','setuptools'], noarchive=False,
 )
 system_dlls = {'icuuc.dll', 'icuin.dll', 'ucrtbase.dll'}
 python_tls=set()
@@ -42,6 +45,9 @@ for module in (_ssl,_hashlib):
     python_tls.update(item.dll.decode('ascii').lower() for item in pe.DIRECTORY_ENTRY_IMPORT)
     pe.close()
 a.datas=[item for item in a.datas if keep_entry(item[0])]
+sealed = root / 'desktop/.build/arrival.enc'
+if sealed.is_file():
+    a.datas.append(('learning_calendar/arrival.enc', str(sealed), 'DATA'))
 a.binaries = [item for item in a.binaries
               if keep_entry(item[0]) and keep_tls_library(item[0],python_tls) and Path(item[0]).name.lower() not in system_dlls
               and not Path(item[0]).name.lower().startswith(('icudt', 'api-ms-win-'))]

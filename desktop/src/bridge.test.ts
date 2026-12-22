@@ -220,3 +220,19 @@ test("forced collection waits for native cancellation to finish", async () => {
   );
   command.handlers.close();
 });
+
+test("warmup and bootstrap share a single process and await event setup", async () => {
+  const bridge = await import("./bridge");
+  let ready!: () => void;
+  mock.invoke.mockImplementationOnce(() => new Promise<void>(resolve => { ready = resolve; }));
+  bridge.prepareEngine();
+  const snapshot = bridge.rpc("bootstrap");
+  await vi.waitFor(() => expect(mock.commands[0]?.spawn).toHaveBeenCalledTimes(1));
+  const command = mock.commands[0];
+  expect(command.writes).toHaveLength(0);
+  ready();
+  await vi.waitFor(() => expect(command.writes).toHaveLength(1));
+  command.handlers.stdout(JSON.stringify({ id: JSON.parse(command.writes[0]).id, result: 123 }));
+  expect(await snapshot).toEqual(123);
+  expect(mock.commands).toHaveLength(1);
+});

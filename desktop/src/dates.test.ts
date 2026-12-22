@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { dateKey, monthGrid, remaining, status } from "./dates";
+import { dateKey, dueText, localInput, monthGrid, normalizeEventTiming, nextDeadlineChange, remaining, status, weeklyMetrics } from "./dates";
 import type { EventItem } from "./types";
 const event = (values: Partial<EventItem> = {}): EventItem => ({
   key: "a",
@@ -21,6 +21,25 @@ const event = (values: Partial<EventItem> = {}): EventItem => ({
   ...values,
 });
 describe("calendar dates", () => {
+  it("counts local submissions and viewings until revoked, excluding unverified LMS completions", () => {
+    const manual = event({ completed: true, completion_verified: false, manually_completed: true });
+    const metrics = weeklyMetrics([
+      manual, { ...manual, kind: "movie" }, { ...manual, manually_completed: false, completed: false },
+      event({ completed: true, completion_verified: false }),
+      event({ kind: "movie", lms_data: { attendance_status: "excused" } }),
+      event({ manual: true }), event({ due_at: "invalid" }),
+    ], "2026-10-26", "2026-11-01");
+    expect(metrics).toEqual({
+      videos: { total: 2, done: 2, percent: 100 },
+      assignments: { total: 3, done: 1, percent: 33 },
+      pending: 2,
+    });
+  });
+  it("uses inclusive Korean week boundaries for deadlines", () => {
+    const metrics = weeklyMetrics(["2026-10-25T14:59:59Z", "2026-10-25T15:00:00Z",
+      "2026-11-01T14:59:59Z", "2026-11-01T15:00:00Z"].map(due_at => event({ due_at })), "2026-10-26", "2026-11-01");
+    expect(metrics.pending).toBe(2);
+  });
   it("uses Korea dates at the UTC midnight boundary", () =>
     expect(dateKey("2026-10-30T16:00:00Z")).toBe("2026-10-31"));
   it("keeps Monday-first dates aligned when the month starts on Sunday", () => {
@@ -29,6 +48,19 @@ describe("calendar dates", () => {
     expect(cells[0]).toBe("2026-10-26");
     expect(cells[6]).toBe("2026-11-01");
     expect(new Set(cells).size).toBe(42);
+  });
+  it("updates at the next visible countdown boundary and at the exact deadline", () => {
+    const now = Date.parse("2026-11-01T10:00:00+09:00");
+    const due = (ms: number) => event({ due_at: new Date(now + ms).toISOString() });
+    const next = (ms: number) => nextDeadlineChange([due(ms)], now, true) - now;
+    expect(next(3_500)).toBe(3_500);
+    expect(next(62_000)).toBe(2_000);
+    expect(next(3_600_000)).toBe(1);
+    expect(next(3_600_300)).toBe(300);
+    expect(next(86_400_500)).toBe(501);
+    expect(nextDeadlineChange([due(62_000), due(23_000)], now, false)).toBe(now + 23_000);
+    expect(nextDeadlineChange([due(0), due(-1), event({ due_at: null }),
+      event({ due_at: "invalid" }), event({ completed: true })], now, true)).toBe(Infinity);
   });
   it("does not include past or completed schedules in remaining counts", () => {
     const now = new Date("2026-10-30T12:00:00+09:00").getTime();
@@ -43,6 +75,16 @@ describe("calendar dates", () => {
         now,
       ).map((e) => e.key),
     ).toEqual(["future", "none"]);
+  });
+  it("keeps an imported event usable when its timestamps are invalid", () => {
+    const imported = event({ due_at: "unknown", start_at: "unknown" });
+    expect(normalizeEventTiming(imported)).toEqual({ ...imported, due_at: null, start_at: null });
+    expect(dueText(imported.due_at)).toBe("기한 없음");
+    expect(localInput(imported.due_at)).toBe("");
+    expect(status(imported)).toBe("기한 없음");
+    expect(remaining([imported])).toEqual([imported]);
+    const valid = event();
+    expect(normalizeEventTiming(valid)).toBe(valid);
   });
   it("marks overdue unsubmitted assignments and keeps unverified videos distinct", () => {
     const now = new Date("2026-11-02T12:00:00+09:00").getTime();

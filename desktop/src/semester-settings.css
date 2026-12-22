@@ -21,8 +21,6 @@
   background: var(--ui-panel);
 }
 .semester-warning svg { flex: none; color: var(--accent); }
-.semester-switch-fields > div { display: grid; align-content: start; gap: 11px; overflow-wrap: anywhere; }
-.semester-switch-fields > div small { color: var(--muted); }
 .semester-settings-controls { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
 .semester-list {
   list-style: none;
@@ -36,3 +34,229 @@
 .semester-list li + li { border-top: 1px solid var(--line); }
 .semester-list li strong { min-width: 0; overflow-wrap: anywhere; }
 .semester-list .count-pill { flex: none; }
+
+.modal.semester-picker { width: min(430px, calc(100vw - 40px)); }
+.semester-current, .semester-explain, .semester-record-tools, .semester-study h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.semester-current { padding: 5px 2px 18px; }
+.semester-current strong { min-width: 0; overflow-wrap: anywhere; }
+.semester-current .count-pill { margin-inline-start: auto; flex: none; }
+.semester-current svg, .semester-explain svg, .semester-archive-button svg,
+.semester-study h3 svg, .semester-transition svg, .semester-subject > summary > svg:first-child {
+  flex: none;
+  color: var(--accent);
+}
+.semester-picker .semester-create {
+  width: 100%;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  min-height: 42px;
+}
+.semester-picker .semester-create:hover { border-color: var(--accent); }
+.semester-options:not(:empty) {
+  margin-top: 14px;
+  border: 1px solid var(--ui-border);
+  border-radius: 11px;
+  overflow: auto;
+  max-height: min(35dvh, 270px);
+}
+.semester-options button {
+  width: 100%;
+  justify-content: space-between;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 12px 13px;
+  overflow-wrap: anywhere;
+}
+.semester-options button + button { border-top: 1px solid var(--line); }
+.semester-options button:hover, .semester-subject > summary:hover { background: var(--ui-panel); }
+.semester-picker > .semester-archive-button { margin-top: 14px; width: 100%; }
+.semester-use { font-size: 12px; padding: 7px 10px; min-height: 32px; flex: none; }
+.app-shell .timetable-page .timetable-strip { flex-wrap: wrap; flex: 0 1 auto; }
+.semester-transition {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 15px;
+  background: var(--ui-panel);
+  border: 1px solid var(--ui-border);
+  padding: 16px;
+  border-radius: 13px;
+}
+.semester-transition div { display: grid; gap: 6px; text-align: center; overflow-wrap: anywhere; }
+.semester-transition small, .semester-archive dt, .semester-archive time { color: var(--muted); font-size: 12px; }
+.semester-transition strong { font-size: 15px; }
+.semester-transition > :last-child strong { color: var(--accent); }
+.semester-explain { align-items: flex-start; margin: 19px 0 12px; line-height: 1.55; font-size: 14px; font-weight: 650; }
+.semester-explain svg { margin-top: 1px; }
+.semester-explain small, .semester-destination {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+  font-weight: 450;
+  margin: 4px 0 0;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.semester-destination { border-top: 1px solid var(--line); padding-top: 12px; }
+.semester-protected { margin-inline-start: auto; color: var(--muted); white-space: nowrap; }
+.grade-import-list label:has(.semester-protected) { cursor: default; color: var(--muted); }
+.semester-finish .semester-back { margin-inline-end: auto; }
+.semester-finish .dialog-actions { justify-content: flex-end; flex-wrap: wrap; margin-top: 18px; }
+.modal.wide.semester-archive[open] {
+  width: min(780px, calc(100vw - 44px));
+  height: min(790px, 88vh);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.semester-archive > :not(.semester-results) { flex: none; }
+.semester-record-tools { justify-content: space-between; flex-wrap: wrap; }
+.semester-find {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 6px 0 12px;
+  margin-bottom: 12px;
+  color: var(--muted);
+  background: var(--ui-field);
+  border: 1px solid var(--ui-border);
+  border-radius: 10px;
+}
+.semester-find > svg { flex: none; }
+.semester-find input[type="search"] {
+  min-width: 0;
+  flex: 1;
+  min-height: 37px;
+  padding: 0;
+  font-size: 13px;
+  border: 0;
+  box-shadow: none;
+  outline: 0;
+  background: none;
+}
+.semester-results {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding-inline-end: 6px;
+  margin-inline-end: -12px;
+}
+.semester-pages { outline: none; }
+.semester-pages .calix-pager { padding: 6px 0; }
+.semester-pages .calix-pager + ul { border-top: 1px solid var(--line); }
+.semester-work small { display: flex; flex-wrap: wrap; gap: 2px 12px; color: var(--muted); }
+.semester-work li > span { white-space: nowrap; }
+.semester-record-tools select { width: auto; max-width: 100%; }
+.semester-record-tools span { font-size: 12px; color: var(--muted); }
+.semester-record-tools span time { margin-inline-start: 5px; }
+.semester-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.35fr;
+  margin: 14px 0;
+  padding: 16px 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 9%, var(--ui-panel));
+}
+.semester-stats div { min-width: 0; padding: 0 17px; }
+.semester-stats div + div { border-inline-start: 1px solid var(--ui-border); }
+.semester-stats dd { font-size: 17px; font-weight: 700; margin: 4px 0 0; }
+.semester-stats dt { font-weight: 550; }
+.semester-subject, .semester-study ul {
+  border: 1px solid var(--ui-border);
+  border-radius: 11px;
+  overflow: clip;
+}
+.semester-subject + .semester-subject { margin-top: 8px; }
+.semester-subject > summary {
+  list-style: none;
+  cursor: pointer;
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 14px;
+}
+.semester-subject > summary:focus-visible, .semester-options button:focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: -3px;
+}
+.semester-subject > summary::-webkit-details-marker { display: none; }
+.semester-subject[open] > summary { background: var(--ui-panel); }
+.semester-subject[open] > summary > svg:last-child { transform: rotate(180deg); }
+.semester-subject small { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--muted); font-size: 12px; }
+.semester-work { list-style: none; margin: 0; padding: 0; }
+.semester-work li {
+  display: grid;
+  align-items: baseline;
+  grid-template-columns: auto minmax(0,1fr) auto;
+  gap: 10px;
+  padding: 11px 15px;
+  font-size: 13px;
+}
+.semester-work li + li, .semester-attendance { border-top: 1px solid var(--line); }
+.semester-work li > svg { align-self: start; color: var(--muted); margin-top: 2px; }
+.semester-work strong { font-weight: 550; }
+.semester-work p { margin: 4px 0 0; white-space: pre-wrap; color: var(--muted); }
+.semester-work li > span { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; }
+.semester-work li > .archive-done { color: var(--accent); }
+.semester-work small { margin-top: 3px; }
+.semester-attendance summary { padding: 11px 15px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.semester-personal { margin: 14px 0 0; }
+.semester-personal div { display: flex; align-items: baseline; gap: 12px; padding: 5px 2px; }
+.semester-personal dt { flex: none; }
+.semester-personal dd { margin: 0; font-size: 13px; }
+.semester-study h3 { margin: 22px 0 10px; font-size: 15px; }
+.semester-empty { text-align: center; padding: 20px; margin: 0; color: var(--muted); }
+@media (max-height: 520px) {
+  .modal.wide.semester-archive[open] { height: auto; max-height: 92vh; overflow-y: auto; }
+  .semester-archive .semester-results { flex: none; overflow: visible; margin-inline-end: 0; }
+}
+@media (max-width: 660px) {
+  .semester-stats div { padding-inline: 10px; }
+  .semester-stats dd { font-size: 14px; }
+  .semester-subject > summary { grid-template-columns: auto minmax(0,1fr) auto; gap: 4px 9px; }
+  .semester-subject > summary small { grid-row: 2; grid-column: 2; }
+  .semester-work li { grid-template-columns: auto minmax(0,1fr); gap: 4px 8px; }
+  .semester-work li > span { grid-column: 2; }
+  .semester-transition { gap: 8px; padding-inline: 10px; }
+}
+
+.academic-toggle {
+  display:inline-flex; align-items:center; gap:3px; padding:3px; min-height:36px;
+  border:1px solid var(--ui-border); border-radius:11px; background:var(--ui-panel);
+}
+.academic-toggle button {
+  min-height:30px; padding:3px 11px; gap:5px; font-size:13px; line-height:1.2;
+  white-space:nowrap; background:transparent; border:0; border-radius:8px;
+  font-weight:650; color:var(--muted); box-shadow:none;
+}
+.academic-toggle button[aria-pressed="true"] {
+  color:var(--accent); background:color-mix(in srgb,var(--accent) 14%,transparent); cursor:default;
+}
+.academic-toggle button small {
+  padding:2px 4px; border-radius:4px; font-size:10px; letter-spacing:.01em; color:inherit;
+  background:color-mix(in srgb,currentColor 9%,transparent);
+}
+.academic-toggle button[aria-pressed="false"]:hover { color:var(--accent); }
+.semester-settings .settings-heading { flex-wrap:wrap; }
+.semester-settings .academic-toggle { margin-inline-start:auto; }
+.home-page .page-heading-actions { flex-wrap:wrap; }
+@container (max-width:850px) {
+  .app-shell .workspace .home-page .page-heading { grid-template-columns:minmax(0,1fr); row-gap:8px; }
+  .app-shell .workspace .home-page .page-heading-actions { justify-content:flex-start; }
+}

@@ -1,79 +1,115 @@
-import { InlineError } from "./InlineError";
 import { useEffect, useState } from "react";
-import { Gauge, ShieldCheck } from "lucide-react";
-import { Modal } from "./App";
+import { FlaskConical, Plug } from "lucide-react";
+import { InlineError } from "./InlineError";
 import { rpc } from "./bridge";
 import { DeveloperRow, DeveloperSection } from "./DeveloperSection";
+import { t, useLanguage } from "./i18n";
 
-type AdminStatus = { enabled: boolean; levels: number; override: number | null };
+export type KitIssue = "pulse-delay" | "pulse-timeout" | "session-ended" | "transport";
+
+export function kitIssueLabel(issue: KitIssue) {
+  switch (issue) {
+    case "pulse-delay": return t("Dev Kit 응답 지연. 연결 확인 중");
+    case "pulse-timeout": return t("Dev Kit 응답 시간 초과. Kit에서 ‘연결 대기’를 다시 켜세요.");
+    case "session-ended": return t("Dev Kit 연결 끊김 또는 실행 상태 확인 실패");
+    case "transport": return t("Dev Kit 상태 조회 실패. 연결 확인 중");
+  }
+}
+
+export function useMasterKitConnection(allowed: boolean) {
+  const [connected, setConnected] = useState(false);
+  const [issue, setIssue] = useState<KitIssue | null>(null);
+  useEffect(() => {
+    if (!allowed) { setConnected(false); setIssue(null); return; }
+    let generation = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    const stop = () => {
+      generation++;
+      clearTimeout(timer);
+    };
+    const disconnected = (event: Event) => {
+      stop();
+      setConnected(false);
+      setIssue((event as CustomEvent<KitIssue>).detail ?? null);
+    };
+    const poll = async (current: number) => {
+      try {
+        const result = await rpc<{ enabled: boolean; changed: boolean; issue?: KitIssue }>("focus.admin.poll", {}, 5000);
+        if (current !== generation) return;
+        if (result.changed) window.dispatchEvent(new Event("calix:focus-rewards-changed"));
+        if (result.enabled) {
+          setConnected(true);
+          setIssue(result.issue ?? null);
+          timer = setTimeout(() => void poll(current), 500);
+        } else {
+          window.dispatchEvent(new CustomEvent("calix:tester-disconnected", { detail: result.issue }));
+        }
+      } catch {
+        if (current === generation) {
+          setIssue("transport");
+          timer = setTimeout(() => void poll(current), 1000);
+        }
+      }
+    };
+    const start = () => {
+      clearTimeout(timer);
+      void poll(++generation);
+    };
+    window.addEventListener("calix:tester-connected", start);
+    window.addEventListener("calix:tester-disconnected", disconnected);
+    start();
+    return () => {
+      stop();
+      window.removeEventListener("calix:tester-connected", start);
+      window.removeEventListener("calix:tester-disconnected", disconnected);
+    };
+  }, [allowed]);
+  return { connected: allowed && connected, issue: allowed ? issue : null };
+}
 
 export function FocusAdmin() {
-  const [status, setStatus] = useState<AdminStatus>();
-  const [open, setOpen] = useState(false);
-  const [level, setLevel] = useState("");
-  const [password, setPassword] = useState("");
-  const [pending, setPending] = useState(false);
+  useLanguage();
+  const [enabled, setEnabled] = useState(false);
+  const [pending, setPending] = useState(true);
   const [error, setError] = useState("");
-  const [statusFailed, setStatusFailed] = useState(false);
+  const [issue, setIssue] = useState<KitIssue | null>(null);
+
   useEffect(() => {
-    let mounted = true;
-    void rpc<AdminStatus>("focus.admin.status").then(result => {
-      if (mounted) setStatus(result);
-    }).catch(() => { if (mounted) setStatusFailed(true); });
-    return () => { mounted = false; };
+    let alive = true;
+    const disconnected = (event: Event) => {
+      setEnabled(false);
+      setIssue((event as CustomEvent<KitIssue>).detail ?? null);
+    };
+    void rpc<{ enabled: boolean; issue?: KitIssue }>("focus.admin.status").then(result => {
+      if (alive) { setEnabled(result.enabled); setIssue(result.issue ?? null); }
+    }).catch(reason => { if (alive) setError(String(reason)); })
+      .finally(() => { if (alive) setPending(false); });
+    window.addEventListener("calix:tester-disconnected", disconnected);
+    return () => { alive = false; window.removeEventListener("calix:tester-disconnected", disconnected); };
   }, []);
-  const close = () => {
-    if (pending) return;
-    setOpen(false);
-    setPassword("");
+
+  async function toggle() {
+    setPending(true);
     setError("");
-  };
-  return <DeveloperSection title="Growth Administrator" icon={ShieldCheck}>
-    <DeveloperRow title="Growth level" icon={Gauge} action={status?.enabled
-      ? <button type="button" onClick={() => {
-        setLevel(status.override == null ? "" : String(status.override));
-        setOpen(true);
-      }}>Set growth level</button>
-      : <span className="developer-status" role="status">
-        {statusFailed ? "Unavailable" : status ? "Not registered" : "Checking…"}
-      </span>}>
-      {status?.enabled && <p className="developer-row-detail">
-        {status.override == null ? "Automatic" : `Level ${status.override + 1}`}
-      </p>}
+    try {
+      const result = await rpc<{ enabled: boolean }>(enabled ? "focus.admin.disable" : "focus.admin.enable");
+      setEnabled(result.enabled);
+      setIssue(null);
+      window.dispatchEvent(new Event(result.enabled ? "calix:tester-connected" : "calix:tester-disconnected"));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return <DeveloperSection title="Calix Master Developer Kit" icon={FlaskConical}>
+    <DeveloperRow title={t("Master Kit 연결")} icon={Plug} action={
+      <button type="button" disabled={pending} onClick={() => void toggle()}>{t(enabled ? "연결 끊기" : "연결")}</button>
+    }>
+      <p className="developer-row-detail">{t(enabled ? "Dev Kit 연결됨. 배지와 성장 수치는 Kit에서 설정" : "Calix Master Developer Kit에서 ‘연결 대기’를 켜세요.")}</p>
+      {issue && !enabled && <p className="developer-row-detail" role="status">{kitIssueLabel(issue)}</p>}
+      <InlineError message={error} />
     </DeveloperRow>
-    {open && status?.enabled && <Modal title="Growth Administrator" closeLabel="Close" onClose={close}>
-      <form className="developer-tool-form" onSubmit={event => {
-        event.preventDefault();
-        if (pending || !password) return;
-        setPending(true);
-        setError("");
-        const override = level === "" ? null : Number(level);
-        void rpc("focus.admin.set", { level: override, password }).then(() => {
-          setStatus({ ...status, override });
-          setOpen(false);
-          window.dispatchEvent(new Event("calix:focus-rewards-changed"));
-        }).catch(reason => setError(reason.message || String(reason))).finally(() => {
-          setPassword("");
-          setPending(false);
-        });
-      }}>
-        <label>Growth level
-          <select value={level} onChange={event => setLevel(event.target.value)} disabled={pending}>
-            <option value="">Automatic</option>
-            {Array.from({ length: status.levels }, (_, index) =>
-              <option key={index} value={index}>Level {index + 1}</option>)}
-          </select>
-        </label>
-        <label>Administrator password
-          <input type="password" autoComplete="off" autoFocus required minLength={10} maxLength={128}
-            value={password} disabled={pending} onChange={event => setPassword(event.target.value)} />
-        </label>
-        <InlineError message={error} />
-        <div className="dialog-actions">
-          <button type="button" disabled={pending} onClick={close}>Cancel</button>
-          <button type="submit" className="primary" disabled={pending || !password}>Apply</button>
-        </div>
-      </form>
-    </Modal>}
   </DeveloperSection>;
 }

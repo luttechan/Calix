@@ -1,0 +1,158 @@
+/* The chapter dial and the stage share a single, continuous backdrop. */
+.route-final.gate {
+  --metal: #ffca9f;
+  --wash: #39151d;
+  isolation: isolate; position: relative; background: #0b0912; border-radius: 13px;
+  border: 1px solid color-mix(in srgb,var(--route-border) 85%,#332031);
+  box-shadow: 0 14px 36px #05030c38;
+  gap: 0; overflow: hidden; container: route-gate / inline-size;
+}
+.gate.genesis { --metal: #ebd5ff; --wash: #221c45; }
+.gate.homebound { --metal: #ffe2a2; --wash: #382514; }
+.gate .gate-crown {
+  display: flex; align-items: center; gap: clamp(10px,1.4cqi,24px); padding: 12px clamp(14px,2cqi,32px);
+  background: linear-gradient(105deg,var(--wash),transparent 60%),#100e17;
+  border-bottom: 1px solid color-mix(in srgb,var(--route-border) 44%,transparent);
+}
+.gate-crown h2 { margin: 2px 0 0; color: #fff3e7; font-size: clamp(18px,1.55cqi,25px); letter-spacing: .09em; }
+.gate-crown div > span { color: var(--metal); font: 650 11px/1.3 "Calix Cinzel",Georgia,serif; letter-spacing: .28em; }
+.gate-sigil { width: clamp(44px,4.1cqi,68px); flex: none; color: var(--metal); filter: drop-shadow(0 0 7px var(--route-border)); overflow: visible; }
+.gate-rule { height: 1px; background: linear-gradient(90deg,var(--route-border),#ffe0aa33 45%,var(--route-border)); flex: 1; position: relative; }
+.gate-rule::before, .gate-rule::after { content:""; position:absolute; top:-2px; width:5px; height:5px; transform:rotate(45deg); background:var(--metal); }
+.gate-rule::after { right:0; }
+.gate-crown .route-chapter-mark { color: var(--metal); font: 600 15px "Calix Cinzel",serif; }
+.gate-crown .route-chapter-ticks i { width: 13px; height: 3px; background: #ffffff36; }
+.gate-crown .route-chapter-ticks i[data-selected] { height: 7px; background: var(--metal); box-shadow: 0 0 10px var(--route-border); }
+.gate .route-world-layout[data-chart] { grid-template-columns: 1.38fr 1fr; gap: 0; background:#090710; }
+.gate .route-world-layout :is(.route-plate,.route-world-chart) { border:0; border-radius:0; }
+.gate .route-world-layout .route-world-chart {
+  width: 100%; aspect-ratio: auto; min-height: clamp(310px,30cqi,494px);
+}
+.gate .route-world-chart::before {
+  background-image: linear-gradient(90deg, transparent 79%, #090710),linear-gradient(0deg,#090710,transparent 24%),var(--route-chart-art);
+}
+.gate .route-world-chart .route-chart-mark {
+  position: relative; color: var(--metal); background: #110c19ef;
+  border-color: var(--route-border); box-shadow: 0 0 0 4px #100b16a6;
+}
+.gate .route-world-chart button[aria-pressed=true] .route-chart-mark {
+  background:var(--wash); border-color:var(--metal); color:#fff4da;
+  box-shadow: inset 0 0 10px var(--route-border),0 0 22px var(--route-border);
+}
+.gate .route-world-chart button[aria-pressed=true] .route-chart-mark::after {
+  content:""; position:absolute; inset:-9px; border:1px solid var(--metal); transform:rotate(45deg) scale(.85);
+  background:linear-gradient(135deg,var(--metal) 5%, transparent 5% 95%,var(--metal) 95%);
+}
+.gate .route-world-chart .route-chart-name { margin-top: 9px; padding: 4px 8px; font-size: clamp(12px,1cqi,15px); color: #eee4e5; }
+.gate .route-world-chart button[aria-pressed=true] .route-chart-name { color: var(--metal); background: #100812f5; }
+.gate .route-world-layout .route-plate { justify-content: end; min-width: 0; }
+.gate .route-world-layout .route-plate::before { content:none; }
+.gate-art { position:absolute; inset:0; z-index:-2; background-position: center; background-size:cover; }
+.gate-art::after { content:""; position:absolute; inset:0; background:linear-gradient(90deg,#090710,transparent 27%),linear-gradient(0deg,#090710 1%,#090710eb 17%,#09071088 43%,transparent 74%); }
+.gate .route-world-layout .route-stage-heading { padding: 26px clamp(18px,2.7cqi,48px) 0; text-shadow: 0 2px 8px #050512; }
+.gate-number { display: flex; align-items: center; gap: 12px; color: var(--metal); font: 600 18px "Calix Cinzel",serif; }
+.gate-number::after { content:""; height:1px; width: 95px; background:linear-gradient(90deg,currentColor,transparent); }
+.gate .route-stage-heading h3.route-stage-name { font-size:clamp(23px,2.7cqi,44px); color:#fff6ee; margin: 7px 0 4px; line-height:1.24; overflow-wrap:anywhere; letter-spacing:-.025em; }
+.gate .route-stage-heading .route-stage-latin { color:var(--metal); font:600 clamp(11px,.9cqi,14px) "Calix Cinzel",serif; letter-spacing:.19em; }
+.gate .route-world-layout .route-plate-controls { padding: 22px clamp(18px,2.7cqi,48px) 28px; }
+.gate .route-plate button.route-launch {
+  min-height: 46px; padding: 10px 28px; justify-content:center; border-radius: 3px; font-size: 15px;
+  color:#eee6de; border-color:#afa6aa70; background:#23202a; opacity: 1;
+}
+.gate .route-plate button.route-launch:enabled {
+  background:linear-gradient(110deg,var(--metal),var(--route-ink)); color: #21101b;
+  box-shadow: inset 0 0 0 3px #ffffff36,0 0 20px color-mix(in srgb,var(--route-border) 30%,transparent);
+}
+.gate .route-plate button.route-launch:enabled:hover { filter: brightness(1.14); }
+.gate .route-plate button.route-launch { width: min(236px,100%); padding-inline: 14px; }
+.gate .route-manifest summary > span:first-child small { color: inherit; opacity:.75; margin-left:9px; font-weight:500; }
+.gate .route-manifest summary strong { font-variant-numeric: tabular-nums; }
+.gate .route-manifest summary strong small { margin-inline-start: 9px; }
+.gate.homebound .route-plate { min-height: clamp(340px,29cqi,460px); }
+.gate.homebound .gate-art { background-position: center 54%; }
+.gate.homebound .gate-art::after { background: linear-gradient(0deg,#090710 0%,transparent 48%),linear-gradient(90deg,#090710b3,transparent 65%); }
+.gate .route-manifest { background: linear-gradient(90deg,color-mix(in srgb,var(--wash) 52%, #110e18), #110e18); border:0; border-top:1px solid #ffffff24; border-radius:0; }
+.gate.route-final .route-manifest summary {
+  display:grid; grid-template-columns:auto 1fr auto auto; align-items:center; gap:14px; padding:18px clamp(14px,2cqi,32px); list-style:none;
+  font-size:15px;
+}
+.gate .route-manifest summary::marker { content:""; }
+.gate .route-manifest summary strong { float:none; color:var(--metal); text-align:right; font-size:14px; }
+.gate .route-manifest summary::after { content:""; height:7px; width:7px; border: solid var(--metal); border-width:0 1px 1px 0; transform:rotate(45deg); margin: -4px 4px 0; }
+.gate .route-manifest[open] summary::after { transform:rotate(225deg); }
+.gate-gems { display:flex; align-items:center; gap:8px; padding-inline:6px; }
+.gate-gems i { width:10px; height:10px; transform:rotate(45deg); border:1px solid var(--route-border); }
+.gate-gems i[data-lit] { background:var(--metal); border-color:#fff0de; box-shadow:0 0 9px var(--route-border); }
+.gate .route-goals { grid-template-columns:repeat(4,minmax(0,1fr)); gap: 16px 26px; padding: 2px 2cqi 22px; }
+.gate .route-goals > div { align-content: end; align-items:end; font-size:13px; gap:8px; word-break:keep-all; overflow-wrap:anywhere; color:#f9ede8; }
+.gate .route-goals b { color:var(--metal); white-space:nowrap; font-size:13px; }
+.gate .route-goals progress { appearance:none; height:4px; border:0; border-radius:2px; overflow:hidden; }
+.gate .route-goals progress::-webkit-progress-bar { background:#ffffff21; }
+.gate .route-goals progress::-webkit-progress-value { background:var(--route-ink); }
+.gate .route-goals [data-met] progress::-webkit-progress-value { background:var(--metal); }
+.gate .route-goals [data-met] svg { color: var(--metal); }
+@container route-gate (max-width:930px) {
+  .gate .route-goals { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .gate .route-world-layout[data-chart] { grid-template-columns: 1fr; }
+  .gate .route-world-layout .route-world-chart { min-height:clamp(220px,40cqi,315px); }
+  .gate .route-world-layout[data-chart] .route-plate { min-height:240px; }
+  .gate .route-world-chart::before { background-image:linear-gradient(0deg,#090710,transparent 24%),var(--route-chart-art); }
+  .gate .route-world-chart .route-chart-name { font-size:12px; }
+}
+@container route-gate (max-width:540px) {
+  .gate .route-goals { grid-template-columns:1fr; }
+  .gate.route-final .route-manifest summary { grid-template-columns:auto 1fr auto; gap:8px; }
+  .gate .route-manifest summary small { display:block; margin:0; }
+  .gate .route-manifest summary .gate-gems, .gate .route-chapter-ticks { display:none; }
+  .gate .route-world-chart .route-chart-name { max-width: 23cqi; padding-inline: 3px; font-size:11px; white-space:normal; line-height:1.3; }
+}
+.route-film:is([data-scene=seal],[data-scene=gather]) .route-shot { filter:none; background-size:contain; background-repeat:no-repeat; }
+.route-film:is([data-scene=seal],[data-scene=gather]) .route-seal {
+  inset: 10% 5% 10% 4%; width: 31%; align-content:center; text-align:start; justify-items:start;
+  gap: 18px; overflow:auto; padding: 16px; background: radial-gradient(ellipse,#000b,transparent 72%);
+}
+.route-film:is([data-scene=seal],[data-scene=gather]) .route-seal h2 { font-size:clamp(16px,2vw,32px); }
+.route-film[data-scene="last-transmission"] .route-shot { animation-name:gate-silence; }
+.gate-dead-air { position:absolute; inset:0; background:repeating-linear-gradient(0deg,#0d081b44 0 1px,transparent 1px 4px); opacity:0; }
+@keyframes gate-silence { 0% {opacity:.1} 14%,46% {opacity:1} 70% {opacity:.65;filter:saturate(.38)} 100% {opacity:0;filter:saturate(0)} }
+@keyframes gate-interference { 0%,42%,55%,63%,100% {opacity:0} 44%,53%,61% {opacity:.75} }
+@keyframes gate-orbit { to {transform:rotate(360deg)} }
+@keyframes gate-reveal { from { opacity:.36; } }
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-reduce-motion]) .gate-orbit { animation:gate-orbit 60s linear infinite; }
+  :root:not([data-reduce-motion]) .gate-art { animation:gate-reveal .6s ease-out; }
+  :root:not([data-reduce-motion]) .gate-dead-air { animation:gate-interference 3.9s linear; }
+}
+
+.home-layout .home-space-chapters > button.route-tab.danger { color: var(--ink); }
+.home-layout .home-space-chapters > button.route-tab.danger[aria-pressed=true] { color: #ffe5d4; background:#52212c; }
+.home-layout .home-space-chapters { display:flex; flex-wrap:wrap; }
+.home-layout .home-space-chapters button { flex:1 0 112px; }
+.gate .route-goals:has(> div:nth-child(5):last-child) { grid-template-columns:repeat(5,minmax(0,1fr)); }
+.gate .route-goals:has(> div:nth-child(6):last-child) { grid-template-columns:repeat(3,minmax(0,1fr)); }
+@container route-gate (max-width:1190px) {
+  .gate .route-goals:has(> div:nth-child(5):last-child) { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+@container route-gate (max-width:930px) {
+  .gate .route-goals:has(> div:nth-child(n+5):last-child) { grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr)); }
+}
+@container dollhouse (max-width: 890px) {
+  .home-layout .home-space-chapters button { flex-basis: 25%; }
+  .home-layout .home-space-chapters:has(>button:nth-child(8)) button { flex-basis: 21%; }
+}
+
+.route-film:is([data-scene=seal],[data-scene=gather]) .route-record { grid-template-columns:1fr; }
+.route-film:is([data-scene=seal],[data-scene=gather]) .route-record > div { padding:8px; }
+.route-film:is([data-scene=seal],[data-scene=gather]) .route-record dt { word-break:keep-all; overflow-wrap:anywhere; }
+@media(max-width:850px),(max-height:580px){
+  .route-film:is([data-scene=seal],[data-scene=gather]) .route-seal { inset:7% auto 5% 2%; width:42%; gap:9px; padding:8px; }
+  .route-film:is([data-scene=seal],[data-scene=gather]) .route-record dt { font-size:12px; }
+}
+
+.gate .route-world-chart button[data-complete]:not([aria-pressed=true]) .route-chart-mark { color:var(--metal); }
+.route-film[data-scene=land] .studio-knock { left:26.8%; bottom:38.4%; }
+.route-film:is([data-scene=land],[data-scene=returning]) .route-shot { image-rendering:auto; }
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-reduce-motion]) .route-film[data-scene=returning] .route-shot { animation: voyage-fade .85s both, homeward-pass 4.7s ease-out both; }
+}
+@keyframes homeward-pass { from { transform:scale(1.075); transform-origin:80% 25%; } to { transform:scale(1); transform-origin:80% 25%; } }

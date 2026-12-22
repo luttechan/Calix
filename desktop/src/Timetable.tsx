@@ -1,12 +1,15 @@
+import { sortedTerms } from "./academicProgram";
+import { EnrollmentPage } from "./EnrollmentPage";
 import { semesterName, t, useLanguage } from "./i18n";
 import { PageHeading } from "./PageHeading";
+import { SetMainSemester } from "./SemesterSettings";
 import { ColorField } from "./ColorField";
 import {sessionLanes} from "./planningState";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
-import { Plus, Sun, Trash2, Monitor, ArrowUpRight, Paintbrush, Sparkles, Maximize2, Minimize2, CalendarRange, Ruler, Pencil, Check } from "lucide-react";
+import { CalendarPlus, Plus, Sun, Trash2, Monitor, ArrowUpRight, Paintbrush, Sparkles, Maximize2, Minimize2, CalendarRange, Ruler, Pencil, Check } from "lucide-react";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Modal, TypeBadge, useCalix } from "./App";
+import { Modal, TypeBadge, useCalix, useDraftExit } from "./App";
 import { weekdays, dueText, status } from "./dates";
 import { useTimetableScale } from "./useTimetableScale";
 import { TimeField } from "./TimeField";
@@ -80,10 +83,26 @@ export type TimetableViewState = {
   scrollTop: number;
 };
 
-export function TimetablePage({ onOpenHome, viewState }: {
+type TimetableProps = {
   onOpenHome: () => void;
   viewState: RefObject<TimetableViewState | null>;
-}) {
+};
+
+export function TimetablePage(props: TimetableProps) {
+  const {data} = useCalix();
+  const [planning, setPlanning] = useState("");
+  if (planning) return <EnrollmentPage initial={planning} onClose={semester=>{
+    const saved = props.viewState.current;
+    props.viewState.current = {
+      mainTerm:data.mainTerm, semester, days:saved?.days ?? 5, density:saved?.density ?? 0,
+      scrollLeft:saved?.semester===semester?saved.scrollLeft:0, scrollTop:saved?.semester===semester?saved.scrollTop:0,
+    };
+    setPlanning("");
+  }}/>;
+  return <TimetableBoard {...props} plan={setPlanning}/>;
+}
+
+function TimetableBoard({ onOpenHome, viewState, plan }: TimetableProps & {plan:(name:string)=>void}) {
   useLanguage();
   const { data, mutate } = useCalix();
   const previousView = viewState.current?.mainTerm === data.mainTerm ? viewState.current : null;
@@ -125,8 +144,8 @@ export function TimetablePage({ onOpenHome, viewState }: {
   const [semester, setSemester] = useState(previousView?.semester ?? data.mainTerm);
   const [viewing, setViewing] = useState<Session | null>(null);
   const term =
-    data.timetableTerms.find((t) => t.name === semester) ??
-    data.timetableTerms.find((t) => t.name === data.mainTerm) ??
+    sortedTerms(data).find((t) => t.name === semester) ??
+    sortedTerms(data).find((t) => t.name === data.mainTerm) ??
     { name: data.mainTerm, offDays: [] };
   const offDays = term.offDays;
   const sessions = useMemo(() => data.sessions.filter(s => s.semester === term.name), [data.sessions, term.name]);
@@ -234,11 +253,12 @@ export function TimetablePage({ onOpenHome, viewState }: {
     return () => { clearTimeout(timer); window.removeEventListener("focus", update); };
   }, [nextDeadline, now]);
   const name = (s: Session) =>
-    s.title || data.courses.find((c) => c.id === s.course_id)?.name || "수업";
+    s.title || (data.coursesByTerm?.[term.name] ?? data.courses).find((c) => c.id === s.course_id)?.name ||
+    Object.values(data.coursesByTerm ?? {}).flat().find((c) => c.id === s.course_id)?.name || t("수업");
   const work = (s: Session) => {
     const count = workloads.get(s.course_id) || { assignment: 0, movie: 0 };
     return (
-      s.course_id > 0 && (
+      term.name === data.mainTerm && s.course_id > 0 && (
         <div className="session-work">
           <span>{t("과제")}{" "}<ChangedNumber value={count.assignment} /></span>
           <span>{t("영상")}{" "}<ChangedNumber value={count.movie} /></span>
@@ -249,6 +269,9 @@ export function TimetablePage({ onOpenHome, viewState }: {
   return (
     <section className="timetable-page" data-expanded={expanded || undefined}>
       <PageHeading title={t("시간표")}>
+        <button type="button" className="ep-entry" onClick={()=>plan(term.name)}>
+          <CalendarPlus size={16} aria-hidden/>{t("수강신청 계획표")}
+        </button>
         {data.timetableConfigured && <div className="timetable-strip">
           <select className="timetable-term-select" aria-label={t("시간표 학기")} value={term.name}
             onChange={event => {
@@ -258,10 +281,11 @@ export function TimetablePage({ onOpenHome, viewState }: {
               setEdit(undefined);
               setOff(false);
             }}>
-            {data.timetableTerms.map(termOption => <option key={termOption.name} value={termOption.name}>
+            {sortedTerms(data).map(termOption => <option key={termOption.name} value={termOption.name}>
               {semesterName(termOption.name)}{termOption.name === data.mainTerm ? t(" (메인)") : ""}
             </option>)}
           </select>
+          <SetMainSemester name={term.name} />
           <div className="timetable-tools" role="group" aria-label={t("시간표")}>
             <button type="button" className="icon-button" aria-pressed={days === 7}
               aria-label={t("주간")} data-tooltip={t(days === 7 ? "주중만 보기" : "주간 보기")}
@@ -508,7 +532,7 @@ export function TimetablePage({ onOpenHome, viewState }: {
         </Modal>
       )}
       {deleteId !== null && (
-        <Modal title={t("정말 삭제하시겠습니까?")} onClose={() => setDeleteId(null)}>
+        <Modal title={t("선택한 항목을 삭제할까요?")} onClose={() => setDeleteId(null)}>
           <div className="dialog-actions">
             <span />
             <button onClick={() => setDeleteId(null)}>{t("취소")}</button>
@@ -544,7 +568,7 @@ function SessionViewer({
   const [filter, setFilter] = useState<"pending" | "all" | "done">("pending");
   const courseEvents = data.events.filter(
     (e) =>
-      e.course_id === session.course_id &&
+      session.semester === data.mainTerm && e.course_id === session.course_id &&
       session.course_id > 0 &&
       (e.kind === "assignment" || e.kind === "movie"),
   );
@@ -621,7 +645,9 @@ function SessionViewer({
           );
         })}
       </div> : <p className="session-events-empty" role="status">
-        {session.course_id <= 0 ? t("연결된 강의 없음") : courseEvents.length === 0 ? t("과제, 영상 없음") : filter === "pending" ? t("미완료 일정 없음") : t("완료 일정 없음")}
+        {session.course_id <= 0 ? t("연결된 강의 없음") :
+          session.semester !== data.mainTerm && data.semesterArchives?.some(row => row.name === session.semester)
+            ? t("지난 과제와 영상은 ‘학기 기록’에서 확인하세요.") : courseEvents.length === 0 ? t("과제, 영상 없음") : filter === "pending" ? t("미완료 일정 없음") : t("완료 일정 없음")}
       </p>}
     </Modal>
   );
@@ -640,11 +666,14 @@ function SessionEditor({
 }) {
   useLanguage();
   const { data, mutate } = useCalix();
+  const catalog = data.coursesByTerm?.[semester] ?? data.courses;
+  const preserved = session && Object.values(data.coursesByTerm ?? {}).flat().find(c => c.id === session.course_id);
+  const courses = preserved && !catalog.some(c => c.id === preserved.id) ? [...catalog, preserved] : catalog;
   const [form, setForm] = useState({
     course_id: session?.course_id || 0,
     title:
       session?.title ||
-      data.courses.find((c) => c.id === session?.course_id)?.name ||
+      courses.find((c) => c.id === session?.course_id)?.name ||
       "",
     is_online: !!session?.is_online,
     day: session?.day || 0,
@@ -659,13 +688,17 @@ function SessionEditor({
   >([]);
   const nextSlot = useRef(0);
   const [saving, setSaving] = useState(false);
+  const original = useRef(form);
+  const exit = useDraftExit(onClose, () =>
+    extra.length > 0 || (Object.keys(form) as (keyof typeof form)[]).some(key => form[key] !== original.current[key]),
+  saving);
   const field = (
     key: "title" | "professor" | "room" | "color" | "start_time" | "end_time",
     value: string,
   ) => setForm((previous) => ({ ...previous, [key]: value }));
   return (
-    <Modal title={session ? t("수업 수정") : t("수업 추가")} onClose={onClose}>
-      <form
+    <Modal title={session ? t("수업 수정") : t("수업 추가")} onClose={onClose} beforeClose={exit.beforeClose}>
+      <form inert={saving}
         onSubmit={(event) => {
           event.preventDefault();
           if (saving) return;
@@ -704,14 +737,14 @@ function SessionEditor({
                 ...previous,
                 course_id: id,
                 title: id
-                  ? data.courses.find((c) => c.id === id)?.name ||
+                  ? courses.find((c) => c.id === id)?.name ||
                     previous.title
                   : previous.title,
               }));
             }}
           >
             <option value={0}>{t("직접 입력")}</option>
-            {data.courses.map((c) => (
+            {courses.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
@@ -875,11 +908,13 @@ function SessionEditor({
               <Trash2 size={16} />{t("삭제")}{" "}</button>
           )}
           <span />
+          <button type="button" onClick={exit.cancel} disabled={saving}>{t("취소")}</button>
           <button className="primary" disabled={saving}>
             {saving ? t("저장 중") : t("저장")}
           </button>
         </div>
       </form>
+      {exit.confirmation}
     </Modal>
   );
 }

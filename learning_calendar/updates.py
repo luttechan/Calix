@@ -9,7 +9,9 @@ LATEST_API = "https://api.github.com/repos/luttechan/Calix/releases/latest"
 BETA_API = "https://api.github.com/repos/luttechan/Calix/releases?per_page=30"
 TAGS_API = "https://api.github.com/repos/luttechan/Calix/tags?per_page=20"
 TAG_RELEASE_API = "https://api.github.com/repos/luttechan/Calix/releases/tags/"
-MAX_INSTALLER = 220 * 1024 * 1024
+# Also used by the streaming download guard. A release can outgrow this
+# budget without disappearing from the version list.
+MAX_INSTALLER = 512 * 1024 * 1024
 
 
 def version_key(value):
@@ -121,8 +123,11 @@ def parse_release(payload, *, allow_beta=False):
             or not re.fullmatch(r"sha256:[a-fA-F0-9]{64}", digest)
         ):
             raise ValueError("설치 파일을 검증할 수 없습니다.")
-        if type(size) is not int or not 0 < size <= MAX_INSTALLER:
+        if type(size) is not int or size <= 0:
             raise ValueError("설치 파일 크기가 올바르지 않습니다.")
+        if size > MAX_INSTALLER:
+            # Only offer the trusted release page. Never pass this asset to the downloader.
+            return Release(tag, url, prerelease=prerelease, published_at=published_at)
         return Release(tag, url, download, digest[7:].lower(), size, prerelease, published_at)
     return Release(tag, url, prerelease=prerelease, published_at=published_at)
 

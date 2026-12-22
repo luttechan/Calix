@@ -1,0 +1,28 @@
+dialog.scholar-frame {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  background: var(--surface);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: hidden;
+  animation: none;
+  box-sizing: border-box;
+}
+dialog.scholar-frame::backdrop { background: var(--surface); }
+.scholar-slot { display: block; }
+.scholar-progress {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  gap: 16px;
+  place-content: center;
+  justify-items: center;
+}
+.scholar-progress strong { font-size: 1.3rem; }

@@ -1,9 +1,11 @@
+import { useCredentialFocus } from "./useCredentialFocus";
 import { locale, t, useLanguage } from "./i18n";
 import { PageHeading } from "./PageHeading";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { LockKeyhole, ShieldCheck, TriangleAlert, UserRound } from "lucide-react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Modal, useCalix } from "./App";
+import { isFocusRunning } from "./Study";
 import { rpc } from "./bridge";
 import { NumberField } from "./NumberField";
 import { InlineError } from "./InlineError";
@@ -23,31 +25,15 @@ function CredentialPicker({ mode, onChange, pinSupported }: {
   </select></label>;
 }
 
-function CredentialInput({ mode, value, onChange, label, required = true, current = false, autoFocus = false }: {
+function CredentialInput({ mode, value, onChange, label, required = true, current = false, autoFocus = false, retry = false, pending = false }: {
   mode?: CredentialMode | "legacy"; value: string; onChange: (value: string) => void;
-  label: string; required?: boolean; current?: boolean; autoFocus?: boolean;
+  label: string; required?: boolean; current?: boolean; autoFocus?: boolean; retry?: boolean; pending?: boolean;
 }) {
   const digits = pinLength(mode);
   const field = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (!autoFocus || digits) return;
-    const focus = () => {
-      if (!field.current?.closest("[inert]") &&
-          (document.activeElement === document.body || !document.activeElement?.matches("input,textarea,[contenteditable]"))) {
-        field.current?.focus({ preventScroll: true });
-      }
-    };
-    const frame = requestAnimationFrame(focus);
-    document.addEventListener("calix:startup-ready", focus);
-    window.addEventListener("focus", focus);
-    return () => {
-      cancelAnimationFrame(frame);
-      document.removeEventListener("calix:startup-ready", focus);
-      window.removeEventListener("focus", focus);
-    };
-  }, [autoFocus, digits]);
+  useCredentialFocus(field, autoFocus && !digits && !pending, retry);
   if (digits) return <PinField key={mode} title={t(label)} value={value} length={digits} onChange={onChange} />;
-  return <label>{t(label)}<input ref={field} type="password" autoComplete={current ? "current-password" : "new-password"}
+  return <label>{t(label)}<input ref={field} disabled={pending} aria-invalid={retry || undefined} type="password" autoComplete={current ? "current-password" : "new-password"}
     minLength={!current ? 6 : undefined} maxLength={1024}
     value={value} required={required} autoFocus={autoFocus} onChange={event => onChange(event.target.value)} /></label>;
 }
@@ -110,7 +96,7 @@ function LockedResetDialog({ onClose }: { onClose: () => void }) {
       <TriangleAlert size={19} aria-hidden="true" />
       <div><strong>{t("삭제한 데이터는 복구할 수 없습니다.")}</strong><p>{t("일정, 시간표, 학점, 일기와 비밀번호가 삭제됩니다.")}</p></div>
     </div>
-    <label className="lock-reset-field">{t("계속하려면 ‘초기화’를 입력하세요.")}{" "}<input autoFocus aria-label={t("초기화 확인 문구")} aria-describedby="lock-reset-warning" autoComplete="off" maxLength={32} value={confirmation} disabled={pending} onChange={event => setConfirmation(event.target.value)} />
+    <label className="lock-reset-field">{t("삭제하려면 ‘초기화’를 입력하세요.")}{" "}<input autoFocus aria-label={t("초기화 확인 문구")} aria-describedby="lock-reset-warning" autoComplete="off" maxLength={32} value={confirmation} disabled={pending} onChange={event => setConfirmation(event.target.value)} />
     </label>
     <InlineError message={error && t(error)} />
     <div className="dialog-actions lock-reset-actions">
@@ -249,7 +235,7 @@ export function UnlockView({ scope = "main", onExit }: {
       stopErrorCue();
       if (main) playLogonCue(reminders?.enabled !== false && reminders?.sound !== false, reminders?.volume);
     }).catch(reason => {
-      if (digits) setPassword("");
+      setPassword("");
       setError(reason.message);
     }).finally(() => {
       unlocking.current = false;
@@ -274,7 +260,8 @@ export function UnlockView({ scope = "main", onExit }: {
             setError("");
             if (value.length === digits) unlock(value);
           }} /> : <CredentialInput label={migrating ? "현재 비밀번호" : "비밀번호"}
-          mode={currentMode} value={password} onChange={setPassword} current autoFocus />}
+          mode={currentMode} value={password} onChange={value => { setPassword(value); setError(""); }}
+          pending={pending} retry={!!error} current autoFocus />}
         {migrating && <>
           <CredentialPicker mode={mode} onChange={next => { setMode(next); setReplacement(""); setConfirmation(""); }} pinSupported={data.security?.pin_supported} />
           <CredentialInput label={mode === "password" ? "새 비밀번호" : "새 PIN"} mode={mode} value={replacement} onChange={setReplacement} />
@@ -476,10 +463,12 @@ export function SecurityMonitor({ state, beforeLock, refresh }: {
       if (checking) return;
       checking = true;
       try {
+        if (isFocusRunning()) lastActivity = performance.now();
         if (state.policy.main && performance.now() - lastActivity >= Math.max(1000, state.policy.idle_minutes * 60000 - 4000)) {
           await callbacks.current.beforeLock();
           if (!active) return;
-          await rpc("security.lock", { scope: "main" });
+          const result = await rpc<SecurityState>("security.lock", { scope: "main", idle: true });
+          if (!result.locked) lastActivity = performance.now();
         }
         const current = await rpc<SecurityState>("security.state");
         if (current.locked && active) {

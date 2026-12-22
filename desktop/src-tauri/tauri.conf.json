@@ -1,11 +1,11 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Calix (1.9.2)",
-  "version": "1.9.2",
+  "productName": "Calix (1.10.4)",
+  "version": "1.10.4",
   "identifier": "io.github.luttechan.calix",
   "build": {
     "beforeDevCommand": "pnpm dev",
-    "beforeBuildCommand": "pnpm build",
+    "beforeBuildCommand": "pnpm build:installer && pnpm prepare:maintenance",
     "devUrl": "http://127.0.0.1:5173",
     "frontendDist": "../dist"
   },
@@ -21,13 +21,14 @@
         "minWidth": 820,
         "minHeight": 640,
         "decorations": false,
+        "dragDropEnabled": false,
         "alwaysOnTop": true,
         "backgroundColor": "#17141c",
-        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows"
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI --autoplay-policy=no-user-gesture-required --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows"
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: asset: http://asset.localhost; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'self'"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: asset: http://asset.localhost http://orchard.localhost; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost http://orchard.localhost; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'self'"
     }
   },
   "bundle": {
@@ -42,7 +43,9 @@
       "binaries/calix-engine"
     ],
     "resources": {
-      "engine/_internal/": "_internal/"
+      "engine/_internal/": "_internal/",
+      "engine/Calix-Interpreter.exe": "Calix-Interpreter.exe",
+      "engine/calix-maintenance.exe": "uninstall.exe"
     },
     "publisher": "Lutein Studio",
     "shortDescription": "일정 관리",
@@ -56,7 +59,11 @@
         ],
         "displayLanguageSelector": false,
         "installMode": "currentUser",
-        "template": "../installer/installer.nsi"
+        "sidebarImage": "../installer/aurora-finish.bmp",
+        "headerImage": "../installer/aurora-header.bmp",
+        "installerIcon": "../../asset/icons/calix.ico",
+        "template": "../installer/installer.nsi",
+        "installerHooks": "../installer/branding.nsh"
       }
     },
     "copyright": "Copyright 2026 JINYEONG OH, Lutein Studio"

@@ -77,9 +77,9 @@ def test_unknown_learning_content_cannot_authorize_empty_replacement():
 
 def test_shared_rules_are_included_in_native_and_python_bundles():
     root = Path(__file__).resolve().parents[1]
-    assert "learning_calendar/media_types.json" in (root / "Calix.spec").read_text(
-        encoding="utf-8"
-    )
+    python_spec = (root / "Calix.spec").read_text(encoding="utf-8")
+    assert "root/'learning_calendar'/name" in python_spec
+    assert "'media_types.json'" in python_spec
     assert "../../../learning_calendar/media_types.json" in (
         root / "desktop/src-tauri/src/campus.rs"
     ).read_text(encoding="utf-8")

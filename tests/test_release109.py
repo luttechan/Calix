@@ -91,3 +91,27 @@ def test_release_version_and_official_installer_validation():
     assert not trusted_download('https://github.com/evil/download.exe')
     assert not trusted_download('https://release-assets.githubusercontent.com:444/a')
 
+
+def test_upgrade_across_double_digit_minor_version():
+    from learning_calendar.updates import RELEASES, select_release
+
+    def release(version):
+        tag = f"v{version}"
+        name = f"Calix-{version}-Setup-x64.exe"
+        return {
+            "tag_name": tag,
+            "html_url": f"{RELEASES}/tag/{tag}",
+            "assets": [{
+                "name": name,
+                "browser_download_url": f"{RELEASES}/download/{tag}/{name}",
+                "size": 215_000_000,
+                "digest": "sha256:" + "a" * 64,
+            }],
+        }
+
+    versions = [release("1.9.11"), release("1.10.1"), release("1.9.8")]
+    latest = select_release(release("1.10.1"))
+    assert select_release(versions, allow_beta=True) == latest
+    assert latest.tag == "v1.10.1"
+    assert version_key(latest.tag) > version_key("1.9.11")
+    assert latest.installer_url.endswith("/v1.10.1/Calix-1.10.1-Setup-x64.exe")

@@ -31,11 +31,18 @@ def main():
     parser.add_argument("--data-dir")
     parser.add_argument("--dev-http", type=int)
     parser.add_argument("--demo", action="store_true")
+    parser.add_argument("--paper-reader", action="store_true")
     parser.add_argument("--utility", choices=["install"])
     parser.add_argument("--installer")
     parser.add_argument("--digest")
     parser.add_argument("--wait-pid", type=int)
     args = parser.parse_args()
+    if args.dev_http and (getattr(sys, "frozen", False) or not args.data_dir
+            or Path(args.data_dir).resolve() == data_folder().resolve()):
+        parser.error("Use a separate development profile in a source build.")
+    if args.paper_reader:
+        from engine_papers import worker
+        return worker()
     folder = Path(args.data_dir) if args.data_dir else data_folder()
     if args.utility:
         from engine_utility import install
@@ -49,6 +56,7 @@ def main():
     )
     from engine_api import EngineAPI
     from engine_transport import StdioInput
+    from engine_windows_session import make_session_lock_check, make_sleep_clock
 
     app = QCoreApplication([])
     app.setApplicationName("Calix")
@@ -65,7 +73,7 @@ def main():
     diagnostics = Diagnostics()
     logging.getLogger().addHandler(diagnostics)
     restore_trace = diagnostics.install_http_trace()
-    api = EngineAPI(folder)
+    api = EngineAPI(folder, session_locked=make_session_lock_check(), sleep_clock=make_sleep_clock())
     if args.demo:
         if not args.data_dir:
             raise ValueError("Demo requires an isolated data directory")
@@ -92,6 +100,8 @@ def main():
     class Service(QObject):
         incoming = Signal(object)
         anki_finished = Signal(object)
+        anki_reviewed = Signal(object)
+        anki_chests = Signal(object)
         anv_finished = Signal(object)
 
         def __init__(self):
@@ -102,6 +112,10 @@ def main():
             self.anki_busy = False
             self.anv_busy = False
             self.anki_generation = 0
+            self.review_generation = 0
+            self.review_enabled = False
+            self.review_pending = False
+            self.anki_reviewed.connect(self.finish_anki_review)
             self.task = None
             self.maintenance = None
             self.maintenance_state = dict(phase="idle")
@@ -126,13 +140,49 @@ def main():
             self.reminder_timer.setInterval(30000)
             self.reminder_timer.timeout.connect(self.check_reminders)
             self.reminder_timer.start()
+            self.focus_timer = QTimer(self)
+            self.focus_timer.setInterval(1000)
+            self.focus_timer.timeout.connect(self.tick_focus)
+            self.review_timer = QTimer(self)
+            self.review_timer.setInterval(1000)
+            self.review_timer.timeout.connect(self.poll_anki_review)
+            self.chest_pending = False
+            self.anki_chests.connect(self.finish_anki_chests)
+            self.chest_timer = QTimer(self)
+            self.chest_timer.setSingleShot(True)
+            self.chest_timer.timeout.connect(self.poll_anki_chests)
+            self.sync_review_timer()
             self.collection_timer = QTimer(self)
             self.collection_timer.setSingleShot(True)
             self.collection_timer.timeout.connect(
                 lambda: self.browser_failed(
-                    {"runId": self.collector, "message": "수집 시간이 초과됐습니다."}
+                    {"runId": self.collector, "message": "수집 시간 초과"}
                 )
             )
+
+        def publish_materials(self):
+            drops = getattr(api.focus, "drops", None)
+            if drops and drops.event and not api.security.state()["locked"]:
+                self.notify("study-materials", **drops.take_event())
+
+        def publish_rest_alert(self):
+            minutes = api.focus.take_rest_alert()
+            if minutes is not None:
+                self.notify("focus-rest-alert", minutes=minutes)
+
+        def tick_focus(self):
+            # History, reward and widget reads can expire a stale reviewer
+            # just before this callback. Publish that stop to other views too.
+            if not api.focus.active and not self.focus_timer.isActive():
+                return
+            resumed = api.focus.tick() if api.focus.active else False
+            self.publish_rest_alert()
+            self.publish_materials()
+            if not api.focus.active:
+                self.focus_timer.stop()
+                self.notify("focus-paused", state=api.focus.state())
+            elif resumed:
+                self.notify("focus-resumed", state=api.focus.state())
 
         def publish_busy(self):
             if self.closing:
@@ -161,6 +211,9 @@ def main():
         def handle(self, request):
             reply = request.pop("_reply", None)
             try:
+                if (not isinstance(request.get("method"), str) or len(request["method"]) > 100
+                        or not request["method"].isascii() or not request["method"].isprintable()):
+                    raise ValueError("요청을 확인하세요.")
                 if type(request.get("id")) is not int or not isinstance(
                     request.get("params", {}), dict
                 ):
@@ -193,7 +246,7 @@ def main():
                 if isinstance(method, str) and not method.startswith("diagnostics."):
                     diagnostics.add(f"RPC {method[:100]}")
                 if self.closing and method != "quit":
-                    raise ValueError("종료 중입니다.")
+                    raise ValueError("종료 처리 중")
                 if method in (
                     "session.prepare",
                     "session.import",
@@ -201,12 +254,22 @@ def main():
                     "session.logout",
                 ) and (self.task or self.collector):
                     raise ValueError("동기화가 끝난 뒤 로그인 상태를 변경하세요.")
+                if method in ("semester.main", "timetable.term.main", "semester.move",
+                              "semester.configure", "timetable.term.configure") and (
+                    self.task or self.collector or self.pending_sync or self.restart_sync
+                ):
+                    raise ValueError("동기화가 끝난 뒤 학기를 변경하세요.")
                 if method in ("security.setup", "security.configure", "security.recover"):
                     if self.task or self.collector or self.maintenance or self.restore_token:
                         raise ValueError("진행 중인 작업을 마친 뒤 잠금을 설정하세요.")
                     result = api.dispatch(method, params)
-                elif method == "anki.read":
-                    self.read_anki(request["id"], reply)
+                elif method == "anki.install":
+                    if params.get("confirm") != "2055492159":
+                        raise ValueError("AnkiConnect 설치를 확인하세요.")
+                    self.read_anki(request["id"], reply, install=True)
+                    return
+                elif method in ("anki.read", "anki.forecast"):
+                    self.read_anki(request["id"], reply, forecast=method == "anki.forecast")
                     return
                 elif method == "anv.status":
                     self.read_anv(request["id"], reply)
@@ -326,7 +389,7 @@ def main():
                                 remainingSeconds=params.get("remainingSeconds"),
                             )
                 elif method == "session.import":
-                    raise ValueError("학교 로그인 창에서 완료를 누르세요.")
+                    raise ValueError("학교 로그인 창에서 ‘로그인 완료’를 누르세요.")
                 elif method == "session.restore":
                     result = False
                 elif method == "session.prepare":
@@ -399,11 +462,7 @@ def main():
                         self.updates.download()
                         result = True
                     elif method == "update.cancel":
-                        self.updates.cancel(
-                            keep_installer=params.get("keepReady") is True
-                        )
-                        if not self.updates.installer:
-                            self.updates.publish("idle")
+                        self.updates.stop()
                         result = True
                     else:
                         raise ValueError("지원하지 않는 요청입니다.")
@@ -420,6 +479,8 @@ def main():
                     import webbrowser
 
                     links = {
+                        "ankiConnect": "https://ankiweb.net/shared/info/2055492159",
+                        "ankiDesktop": "https://apps.ankiweb.net/",
                         "github": "https://github.com/luttechan/Calix",
                         "family": "https://luttechan.github.io/lutte_family/",
                         "guide": "https://luttechan.github.io/calix/guide/",
@@ -463,11 +524,19 @@ def main():
                         enabled=api.settings.get("developer_mode") is True,
                     )
                 else:
-                    if method.startswith("backup.") and (
+                    if (method.startswith("backup.") or method in ("cloud.check", "cloud.apply", "cloud.unlock", "cloud.verify", "cloud.measure")) and (
                         self.task or self.collector or self.restore_token
                     ):
                         raise ValueError("동기화가 끝난 뒤 다시 시도하세요.")
                     result = api.dispatch(method, params)
+                    if method == "practice.control" and result.get("materials"):
+                        self.notify("study-materials", **result["materials"])
+                self.publish_materials()
+                self.sync_review_timer()
+                if api.focus.active and not self.focus_timer.isActive():
+                    self.focus_timer.start()
+                elif method == "focus.command" and not api.focus.active:
+                    self.focus_timer.stop()
                 response = dict(id=request["id"], result=result)
             except (KeyError, TypeError, ValueError) as error:
                 response = dict(
@@ -494,9 +563,149 @@ def main():
                 reply(response)
             else:
                 emit(response)
+            self.publish_rest_alert()
 
-        def read_anki(self, request_id, reply):
-            if api.settings.get("anki_sync") is not True:
+        def sync_review_timer(self):
+            connected = not self.closing and api.settings.get("anki_sync") is True
+            if not connected:
+                self.chest_timer.stop()
+            elif not self.chest_timer.isActive():
+                self.chest_timer.start(2500)
+            enabled = connected and api.settings.get("anki_auto_focus", True) is True
+            if enabled == self.review_enabled:
+                return
+            self.review_enabled = enabled
+            self.review_generation += 1
+            if enabled:
+                self.review_timer.start()
+            else:
+                self.review_timer.stop()
+                self.apply_anki_review(None)
+
+        def accepts_anki_chests(self):
+            return (not self.closing and api.settings.get("anki_sync") is True
+                    and not api.session_locked() and not api.security.state()["locked"])
+
+        def poll_anki_chests(self):
+            # Catch up on fast reviews and on a completion followed by an immediate
+            # Anki exit. A slow statistics call must never block the focus clock.
+            if self.closing or api.settings.get("anki_sync") is not True:
+                return
+            # A completion may land while a previous scan is still in flight.
+            self.chest_timer.start(1_000 if self.chest_pending else 45_000)
+            if self.chest_pending or not self.accepts_anki_chests():
+                return
+            from learning_calendar import anki, anki_rewards, assistant_home
+            generation, store, clock = self.anki_generation, api.store, api.focus
+            day = assistant_home.today_key()
+            try:
+                claimed = set(anki_rewards.paid_for_day(store, day))
+            except ValueError:
+                diagnostics.add("anki.chests: invalid ledger", level="error")
+                return
+
+            def fetch():
+                try:
+                    completed = anki.completed_decks(day, claimed)
+                except Exception:
+                    completed = {}  # Offline, changing collection or incomplete evidence.
+                try:
+                    self.anki_chests.emit((generation, store, clock, day, completed))
+                except RuntimeError:
+                    pass
+
+            self.chest_pending = True
+            try:
+                threading.Thread(target=fetch, daemon=True).start()
+            except RuntimeError:
+                self.chest_pending = False
+
+        def finish_anki_chests(self, payload):
+            self.chest_pending = False
+            generation, store, clock, day, completed = payload
+            if (not completed or generation != self.anki_generation or store is not api.store
+                    or clock is not api.focus or not self.accepts_anki_chests()):
+                return
+            from learning_calendar import anki_rewards
+            try:
+                fresh = anki_rewards.grant(store, day, completed)
+            except Exception:
+                logging.exception("Could not save Anki deck rewards")
+                return
+            if fresh:
+                self.notify("anki-chests", decks=len(fresh), boxes=sum(fresh.values()))
+
+        def accepts_review(self):
+            from learning_calendar import practice
+            return (not self.closing and self.review_enabled
+                    and api.focus.accepts_anki and not api.security.state()["locked"]
+                    and not api.session_locked() and not practice.has_active(api.store))
+
+        def apply_anki_review(self, deck):
+            if not api.focus.observe_anki(deck):
+                self.publish_materials()
+                return
+            state = api.focus.state()
+            if api.focus.active:
+                self.focus_timer.start()
+            else:
+                self.focus_timer.stop()
+            self.notify("focus-resumed" if state["running"] else "focus-paused", state=state)
+            self.publish_materials()
+
+        def poll_anki_review(self):
+            if not self.accepts_review():
+                self.apply_anki_review(None)
+                return
+            if self.review_pending:
+                return
+            from learning_calendar.anki import review_deck
+            from time import monotonic
+            generation, clock, started = self.review_generation, api.focus, monotonic()
+
+            def fetch():
+                try:
+                    deck, received = review_deck(), True
+                except Exception:
+                    deck, received = None, False
+                try:
+                    self.anki_reviewed.emit((generation, clock, started, deck, received))
+                except RuntimeError:
+                    pass  # Qt was destroyed while the local request was pending.
+
+            self.review_pending = True
+            try:
+                threading.Thread(target=fetch, daemon=True).start()
+            except RuntimeError:
+                self.review_pending = False
+                clock.miss_anki_review()
+
+        def finish_anki_review(self, payload):
+            from time import monotonic
+            generation, clock, started, deck, received = payload
+            self.review_pending = False
+            if self.closing or generation != self.review_generation or clock is not api.focus:
+                return
+            if not self.accepts_review():
+                deck = None
+            elif not received or monotonic() - started > 2:
+                clock.miss_anki_review()
+                if getattr(clock, "_anki_checkpoint", None):
+                    clock.tick()
+                    self.publish_materials()
+                # A late positive reply could resurrect a closed reviewer.
+                # A confirmed exit must invalidate any earlier checkpoint.
+                if not received or deck is not None:
+                    return
+            if clock.anki_deck is not None and deck != clock.anki_deck and self.accepts_anki_chests():
+                self.chest_timer.start(150)
+            try:
+                self.apply_anki_review(deck)
+            except ValueError:
+                self.apply_anki_review(None)
+
+        def read_anki(self, request_id, reply, *, forecast=False, install=False):
+            if not install and api.settings.get("anki_sync") is not True:
                 raise ValueError("설정에서 Anki 동기화를 켜세요.")
             if self.anki_busy:
                 raise ValueError("Anki 데이터를 가져오는 중입니다.")
@@ -506,12 +715,16 @@ def main():
 
             def fetch():
                 try:
-                    response = dict(id=request_id, result=read_review())
+                    if install:
+                        from learning_calendar.anki_setup import download_package
+                        response = dict(id=request_id, package=download_package())
+                    else:
+                        response = dict(id=request_id, result=read_review(forecast=True) if forecast else read_review())
                 except ValueError as error:
                     response = dict(id=request_id, error=str(error))
                 except Exception:
                     response = dict(id=request_id, error="Anki 데이터를 가져오지 못했습니다.")
-                self.anki_finished.emit((generation, store, reply, response))
+                self.anki_finished.emit((generation, store, reply, response, install))
 
             self.anki_busy = True
             try:
@@ -521,18 +734,38 @@ def main():
                 raise
 
         def finish_anki(self, payload):
-            generation, store, reply, response = payload
+            generation, store, reply, response, install = payload
             self.anki_busy = False
             if (
                 self.closing
                 or api.security.state()["locked"]
-                or api.settings.get("anki_sync") is not True
+                or (not install and api.settings.get("anki_sync") is not True)
                 or self.anki_generation != generation
                 or api.store is not store
             ):
-                response = dict(id=response["id"], error="Anki 조회가 취소됐습니다.")
+                response = dict(id=response["id"], error="Anki 조회 취소")
+            elif install and "package" in response:
+                from learning_calendar.anki_setup import handoff
+                from PySide6.QtCore import QStandardPaths
+                package = response.pop("package")
+                try:
+                    folder = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation)
+                    response["result"] = handoff(package, folder)
+                except (OSError, ValueError) as error:
+                    response["error"] = str(error)
+                except Exception:
+                    response["error"] = "AnkiConnect 설치 파일을 확인할 수 없습니다."
             elif "error" in response:
                 diagnostics.add(f"anki.read: {response['error']}", level="error")
+            elif not install:
+                from learning_calendar import anki_rewards, assistant_home
+                try:
+                    paid = anki_rewards.paid_for_day(store, assistant_home.today_key())
+                except ValueError:
+                    paid = {}
+                for row in response["result"]["decks"]:
+                    if row.get("id") in paid:
+                        row["chests"] = paid[row["id"]]
             if reply:
                 reply(response)
             else:
@@ -557,7 +790,7 @@ def main():
             self.anv_busy = False
             request_id, reply, status = payload
             response = (
-                dict(id=request_id, error="ANV 조회가 취소됐습니다.")
+                dict(id=request_id, error="ANV 조회 취소")
                 if self.closing or api.security.state()["locked"]
                 else dict(id=request_id, result=status)
             )
@@ -612,11 +845,11 @@ def main():
                 message=(
                     "Force Synchronizing: aborting active run; collector restart queued."
                     if restart
-                    else "동기화를 중단했습니다."
+                    else "동기화 중단 완료"
                 ),
             )
             if not restart:
-                self.notify("sync-cancelled", message="동기화를 중단했습니다.")
+                self.notify("sync-cancelled", message="동기화 중단 완료")
             if restart and not self.task:
                 self.restart_sync = False
                 self.sync()
@@ -716,6 +949,7 @@ def main():
             ):
                 return
             from learning_calendar.reminders import check
+            from learning_calendar.medication_reminders import include_medicines
 
             trigger = "startup" if self.startup_reminder_pending else "timer"
             if sync_token:
@@ -727,6 +961,10 @@ def main():
                     self.released_sync_reminder_token = None
                 if trigger == "startup" or payload:
                     self.startup_reminder_pending = False
+                try:
+                    payload = include_medicines(api, payload)
+                except Exception as error:
+                    diagnostics.add(f"Planner reminder failed: {type(error).__name__}")
                 if payload:
                     self.notify("reminder", payload=payload)
             except Exception as error:
@@ -775,6 +1013,8 @@ def main():
             if self.closing:
                 return
             self.closing = True
+            self.review_timer.stop()
+            self.chest_timer.stop()
             self.reminder_timer.stop()
             self.restart_sync = False
             self.restore_token = None
@@ -802,6 +1042,8 @@ def main():
             ):
                 return
             self.closed = True
+            if reader is not None:
+                reader.close()
             api.close()
             if self.install_on_exit and self.updates and self.updates.installer:
                 path, digest = self.updates.installer
@@ -831,6 +1073,21 @@ def main():
             QTimer.singleShot(0, app.quit)
 
     service = Service()
+
+    def reader_timer_changed():
+        if service.closing:
+            return
+        if api.focus.active:
+            service.focus_timer.start()
+        else:
+            service.focus_timer.stop()
+        service.notify("focus-resumed" if api.focus.running else "focus-paused", state=api.focus.state())
+        service.publish_materials()
+
+    from engine_reader import listen
+    # A demo or test engine never binds the signed-in user's reader.
+    isolated = folder if args.data_dir and folder.resolve() != data_folder().resolve() else None
+    reader = listen(api, reader_timer_changed, isolated)
     http = None
     if args.dev_http:
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -840,6 +1097,10 @@ def main():
             raise ValueError("Set a development token of at least 32 characters")
 
         class Handler(BaseHTTPRequestHandler):
+            def setup(self):
+                super().setup()
+                self.connection.settimeout(10)
+
             def log_message(self, *_):
                 pass
 
@@ -851,7 +1112,10 @@ def main():
                     return
                 if (
                     self.path != "/api"
-                    or self.headers.get("X-Calix-Token") != token
+                    or len(self.headers.get_all("X-Calix-Token", [])) != 1
+                    or not secrets.compare_digest(self.headers.get("X-Calix-Token", "").encode(), token.encode())
+                    or len(self.headers.get_all("Content-Length", [])) != 1
+                    or self.headers.get("Transfer-Encoding") is not None
                     or not 0 < length <= 2 * 1024 * 1024
                     or self.headers.get_content_type() != "application/json"
                     or self.headers.get("Origin") not in (None, "http://127.0.0.1:5173")
@@ -860,7 +1124,7 @@ def main():
                     return
                 try:
                     request = json.loads(self.rfile.read(length))
-                except ValueError:
+                except (ValueError, RecursionError, TimeoutError):
                     self.send_error(400)
                     return
                 if not isinstance(request, dict):

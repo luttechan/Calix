@@ -1,31 +1,83 @@
-export const DEFAULT_FOCUS_COMMENTS = { heading: "집중 타이머", focus_end: "집중 종료", break_end: "휴식 종료" };
+export const DEFAULT_FOCUS_COMMENTS = { heading: "집중 타이머", focus_end: "집중 종료", break_end: "휴식 종료", widget: "기본 메시지를 바꿔주세요" };
 export type FocusComments = typeof DEFAULT_FOCUS_COMMENTS;
 export type FocusState = {
   activity?: string;
+  anki?: boolean;
   comments?: FocusComments;
   session_id?: string;
   running: boolean;
+  napping?: boolean;
+  nap_elapsed_ms?: number;
+  rest_alert_minutes?: number;
+  count_sleep?: boolean;
+  clock_revision?: number;
   mode: "pomodoro" | "free";
+  preset?: "pomodoro" | "personal" | "task";
   phase: "focus" | "break";
   round: number;
   elapsed: number;
+  elapsed_ms?: number;
   duration: number;
   work: number;
   short: number;
   long: number;
   finished: boolean;
 };
-export function focusSeconds(state: FocusState, elapsedSinceRead: number) {
-  const elapsed =
-    state.elapsed +
-    (state.running ? Math.max(0, Math.floor(elapsedSinceRead / 1000)) : 0);
-  return state.mode === "free"
-    ? elapsed
-    : Math.max(0, state.duration - elapsed);
+function elapsedMilliseconds(state: FocusState, elapsedSinceRead: number) {
+  return (state.elapsed_ms ?? state.elapsed * 1000) + (state.running ? Math.max(0, elapsedSinceRead) : 0);
 }
-export function timerText(seconds: number) {
+
+export function focusSeconds(state: FocusState, elapsedSinceRead: number) {
+  const elapsed = Math.floor(elapsedMilliseconds(state, elapsedSinceRead) / 1000);
+  return state.mode === "free" ? elapsed : Math.max(0, state.duration - elapsed);
+}
+
+export function hasFocusSession(state: FocusState | null) {
+  return Boolean(state && (state.napping || (!state.finished &&
+    (state.running || state.session_id || (state.elapsed_ms ?? state.elapsed * 1000) > 0))));
+}
+
+export type WidgetDismissal = "anki" | "minimized" | null;
+
+export function focusWidgetVisible(
+  state: FocusState | null,
+  pinned: boolean,
+  minimized: boolean,
+  dismissed: WidgetDismissal,
+) {
+  if (!hasFocusSession(state)) return false;
+  if (pinned) return true;
+  return state?.anki ? dismissed !== "anki" : minimized && dismissed !== "minimized";
+}
+
+export function nextFocusTick(state: FocusState, elapsedSinceRead: number) {
+  return Math.ceil(1000 - elapsedMilliseconds(state, elapsedSinceRead) % 1000);
+}
+
+export function sameRunningFocus(before: FocusState | null, after: FocusState) {
+  return Boolean(before?.running && after.running && before.session_id === after.session_id
+    && before.phase === after.phase && before.round === after.round && before.mode === after.mode
+    && before.duration === after.duration && before.clock_revision === after.clock_revision);
+}
+
+export function timerText(seconds: number, withHours = false) {
   const value = Math.max(0, Math.floor(seconds));
-  return `${Math.floor(value / 60)
-    .toString()
-    .padStart(2, "0")}:${(value % 60).toString().padStart(2, "0")}`;
+  const pad = (amount: number) => amount.toString().padStart(2, "0");
+  const hours = withHours ? Math.floor(value / 3600) : 0;
+  const minutes = Math.floor(value / 60) - hours * 60;
+  return hours > 0 ? `${hours}:${pad(minutes)}:${pad(value % 60)}` : `${pad(minutes)}:${pad(value % 60)}`;
+}
+
+export const focusAlarmThresholds = [300, 180, 60, 30, 10] as const;
+
+export function crossedFocusAlarm(previous: number, remaining: number, selected: readonly number[], fired: ReadonlySet<number>) {
+  if (remaining <= 0 || remaining > previous) return undefined;
+  // Do not announce stale marks if the display was briefly suspended.
+  return focusAlarmThresholds.find(seconds => selected.includes(seconds) && !fired.has(seconds)
+    && seconds < previous && seconds >= remaining && seconds - remaining <= 2);
+}
+
+export function napSeconds(state: FocusState | null, sinceSample: number) {
+  if (!state) return 0;
+  return Math.floor(((state.nap_elapsed_ms ?? 0) + (state.napping ? Math.max(0, sinceSample) : 0)) / 1000);
 }

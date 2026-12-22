@@ -7,6 +7,12 @@ import pytest
     ('Cookie: sid=synthetic-cookie-a; xn_api_token=synthetic-cookie-b\nAuthorization: Basic synthetic-basic',('synthetic-cookie-a','synthetic-cookie-b','synthetic-basic')),
     (repr({'Cookie':'sid=synthetic-first; other=synthetic-second','password':"synthetic space ' quoted",'X-CSRF-Token':'synthetic-csrf'}),('synthetic-first','synthetic-second',"synthetic space",'synthetic-csrf')),
     ("endpoint=/test?xn_api_token=synthetic-api&ok=1 password='synthetic two words' session_id=synthetic-session",('synthetic-api','synthetic two words','synthetic-session')),
+    ("folder=C:\\Users\\sample\\private-papers\\2026.PDF", ('sample','private-papers')),
+    ('{"recoveryKey":"synthetic disconnected line', ('synthetic',)),
+    ('Bearer synthetic-temp.1234', ('synthetic-temp',)),
+    ('email="student@example.invalid"', ('student',)),
+    ('GET https://example.invalid/assets/synthetic-account?state=private', ('synthetic-account','private')),
+    ("ticket=private-folder-ticket", ('private-folder-ticket',)),
 ])
 def test_log_redaction_covers_complete_headers_and_quoted_values(message,secrets):
     # Load the actual formatter without starting the GUI or opening user logs.

@@ -1,12 +1,14 @@
 {
   "name": "calix-desktop",
-  "version": "1.9.2",
+  "version": "1.10.4",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
+    "build:installer": "tsc --noEmit && vite build --mode orchard-slim && python -B tools/pack_orchard.py",
     "test": "vitest run",
+    "prepare:maintenance": "python -B ../tools/aurora-installer/prepare_maintenance.py",
     "tauri": "tauri"
   },
   "dependencies": {
@@ -16,13 +18,19 @@
     "@tiptap/extension-text-style": "^3.32.1",
     "@tiptap/react": "^3.32.1",
     "@tiptap/starter-kit": "^3.32.1",
+    "complex.js": "2.4.3",
     "dompurify": "3.4.17",
+    "katex": "0.19.1",
     "lucide-react": "1.64.0",
+    "ml-matrix": "6.15.1",
+    "papaparse": "5.7.2",
+    "pdfjs-dist": "6.5.438",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.12.4",
+    "@types/papaparse": "5.5.3",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.1.2",

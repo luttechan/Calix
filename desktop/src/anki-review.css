@@ -1,57 +1,75 @@
-.anki-review {
-  display: grid;
-  gap: 12px;
-  margin-bottom: 16px;
-  padding: 18px;
-  min-width: 0;
+/* Review backlog and next-day forecast */
+.glass.anki-review {
+  display:flex;flex-direction:column;gap:15px;padding:22px;
+  min-width:0;margin-bottom:16px;container-type:inline-size;
 }
-.anki-review-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+.anki-review-header,.anki-review-header h2,.anki-select,.anki-small-counts,.anki-carry,.anki-carry>span,
+.anki-deck-filters,.anki-deck-filters>label,.anki-offline,.anki-package>div,.anki-code {
+  display:flex;align-items:center;min-width:0;gap:10px;
 }
-.anki-review-header h2 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
+.anki-review-header,.anki-select,.anki-carry,.anki-offline,.anki-code {justify-content:space-between;flex-wrap:wrap;}
+.anki-review :is(h2,p,dl,dt,dd),.anki-setup-body p{margin:0;}
+.anki-review-header h2 {font-size:19px;letter-spacing:-.02em;}
+.anki-review-header svg,.anki-carry svg {color:var(--accent);}
+.anki-offline,.anki-file,.anki-setup-body p,.anki-code small,.anki-note {font-size:13px;line-height:1.6;color:var(--muted);word-break:keep-all;overflow-wrap:anywhere;}
+.anki-offline{border-top:1px solid var(--plan-rule);padding-top:14px;}
+.anki-select select {min-width:0;width:min(340px,42%);font-weight:630;overflow:hidden;text-overflow:ellipsis;}
+.anki-small-counts{flex-wrap:wrap;gap:10px 21px;font-size:13px;color:var(--muted);}
+.anki-small-counts span{white-space:nowrap;}
+.anki-small-counts b{margin-inline-start:5px;color:var(--ink);font-size:15px;}
+.anki-review .anki-forecast {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;
+  background:var(--plan-soft);padding-block:18px;border-radius:13px;align-items:stretch;}
+.anki-forecast>div{padding-inline:clamp(12px,1.9cqw,26px);min-width:0;display:flex;flex-direction:column;gap:10px;}
+.anki-forecast>div+div{border-left:1px solid var(--plan-rule);}
+.anki-forecast dt{color:var(--muted);font-size:14px;line-height:1.35;font-weight:580;word-break:keep-all;}
+.anki-forecast div dd{font-size:clamp(19px,2.6cqw,36px);font-weight:700;letter-spacing:-.025em;line-height:1.22;margin-top:auto;overflow-wrap:anywhere;}
+.anki-forecast [data-count=overdue] dd{color:var(--plan-warn);}
+.anki-forecast [data-count=pending] dd,.anki-carry b {color:var(--plan-accent);}
+.anki-forecast dd>span:last-child {color:var(--muted);font-weight:540;font-size:13px;margin-inline-start:4px;}
+.anki-carry {font-size:14px;font-weight:560;color:var(--ink);padding:0 4px;}
+.anki-carry span {gap:6px;}
+.anki-review .anki-note{font-size:12px;margin-top:-4px;padding:0 4px;}
+.anki-review-decks{border-top:1px solid var(--plan-rule);padding-top:16px;}
+.anki-review-decks summary{font-size:15px;cursor:pointer;font-weight:670;}
+.anki-review-decks summary small{color:var(--muted);font-size:13px;font-weight:500;margin-left:4px;}
+.anki-deck-filters{flex-wrap:wrap;gap:10px 18px;margin:16px 0 11px;}
+.anki-deck-filters>label{font-size:13px;color:var(--muted);margin:0;flex-direction:row;gap:6px;}
+.anki-deck-filters>label.plan-search{flex:1;max-width:380px;min-width:min(180px,100%);}
+.anki-deck-filters .plan-search input{width:100%}
+.anki-deck-filters .plan-filters {margin-inline-start:auto;}
+.anki-table-scroll {width:100%;max-height:min(55vh,530px);overflow:auto;scrollbar-width:thin;border-bottom:1px solid var(--plan-rule);}
+.anki-table-scroll table {width:100%;border-collapse:separate;border-spacing:0;table-layout:auto;}
+.anki-table-scroll :is(td,th){text-align:right;white-space:nowrap;padding:12px clamp(6px,1.2cqw,16px);font-size:14px;border-bottom:1px solid var(--plan-rule);}
+.anki-table-scroll thead th{position:sticky;z-index:1;top:0;background:color-mix(in srgb,var(--surface) 94%,var(--ink));color:var(--muted);font-size:13px;font-weight:590;}
+.anki-table-scroll :is(td,th):first-child {text-align:left;}
+.anki-table-scroll th[scope=row]{width:42%;padding:0;min-width:150px;max-width:54cqw;}
+.anki-table-scroll th button {display:flex;align-items:center;justify-content:flex-start;gap:8px;min-height:40px;width:100%;text-align:start;
+  background:none;border:none;color:var(--ink);font-size:14px;font-weight:550;padding:11px clamp(6px,1.2cqw,16px);white-space:normal;overflow-wrap:anywhere;word-break:keep-all;}
+.anki-table-scroll th button > span:first-child {min-width:0;}
+.anki-deck-reward {display:inline-flex;align-items:center;gap:4px;flex:none;margin-inline-start:auto;white-space:nowrap;
+  border-radius:7px;background:var(--plan-soft);color:var(--plan-accent);font-size:12px;font-weight:700;padding:3px 6px;}
+.anki-table-scroll tbody tr:hover {background:var(--plan-soft);}
+.anki-table-scroll tbody tr[data-selected=true] {background:var(--accent-soft);color:var(--plan-accent);}
+.anki-table-scroll tr[data-selected=true] button {color:var(--plan-accent);font-weight:710;}
+.anki-review .anki-review-decks p.anki-note{margin-top:10px;}
+.anki-install-modal .anki-setup-body {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:16px 8px;}
+.anki-setup-body>:is(.anki-package,.anki-code,.plan-alert) {grid-column:1/-1;}
+.anki-setup-body>.quiet {justify-self:start;padding:0;background:none;border:0;font-size:13px;color:var(--muted);}
+.anki-package {background:var(--plan-soft);padding:16px 19px;border-radius:13px;display:grid;gap:10px;}
+.anki-package>div {flex-wrap:wrap;}
+.anki-package>div.anki-file{align-items:flex-start;flex-direction:column;gap:4px;user-select:text;}
+.anki-package strong {color:var(--ink);}
+.anki-code small{display:block;}
+.anki-code code{font-family:Consolas,monospace;}
+@container(max-width:680px) {
+  .anki-select select {width:100%;}
+  .anki-forecast>div{padding-inline:9px;}
+  .anki-forecast dt{font-size:13px;}
+  .anki-forecast dd>span:last-child{font-size:11px;margin-inline-start:1px;}
+  .anki-deck-filters .plan-filters{margin-inline-start:0;}
 }
-.anki-review-header h2 svg { color: var(--accent); }
-.anki-review-header button { gap: 6px; }
-.anki-review p { margin: 0; }
-.anki-review-totals {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  margin: 0;
+@container(max-width:500px){
+  .anki-review .anki-forecast{grid-template-columns:minmax(0,1fr);gap:10px;padding:14px;}
+  .anki-forecast>div{flex-direction:row;align-items:center;justify-content:space-between;}
+  .anki-forecast>div+div{border:none;}
 }
-.anki-review-totals div {
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-}
-.anki-review-totals dt, .anki-review-decks small { color: var(--muted); }
-.anki-review-totals dd {
-  margin: 3px 0 0;
-  font-size: 20px;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-.anki-review-decks summary { cursor: pointer; }
-.anki-review-decks small { margin-inline-start: 5px; }
-.anki-review-decks table {
-  width: 100%;
-  margin-top: 8px;
-  border-collapse: collapse;
-  font-variant-numeric: tabular-nums;
-}
-.anki-review-decks :is(th, td) {
-  padding: 8px 5px;
-  border-bottom: 1px solid var(--line);
-  text-align: right;
-}
-.anki-review-decks :is(th, td):not(:first-child) { width: 17%; }
-.anki-review-decks th:first-child { text-align: left; overflow-wrap: anywhere; }
-.anki-review-decks tbody th { font-weight: 500; }

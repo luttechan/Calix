@@ -1,0 +1,505 @@
+/* The lake is drawn in the same 720:252 coordinates at every size. */
+.home-clock {
+  position: relative;
+  min-width: 0;
+  isolation: isolate;
+  flex: 1;
+  display: flex;
+}
+.home-clock button.clock-enlarge {
+  display: block;
+  min-height: 0;
+  height: auto;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: #19284b;
+  border-radius: 0;
+  padding: 0;
+  color: white;
+  overflow: hidden;
+}
+.calix-live-clock,
+.clock-artwork,
+.clock-face,
+.clock-sample {
+  display: block;
+  width: 100%;
+  pointer-events: none;
+  user-select: none;
+}
+.home-clock .calix-live-clock {
+  height: 100%;
+  display: grid;
+  align-items: stretch;
+}
+.clock-artwork {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  aspect-ratio: 720/252;
+  min-height: 100%;
+  container-type: inline-size;
+  background: #15233e;
+  border-radius: inherit;
+}
+.clock-face {
+  height: auto;
+  aspect-ratio: 360/136;
+  font-family: Calix, "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.clock-artwork .calix-horizon {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.clock-artwork .clock-face {
+  position: absolute;
+  width: 48%;
+  left: 4.6%;
+  top: 55.5%;
+  transform: translateY(-50%);
+  border-radius: 1.7cqw;
+  filter: drop-shadow(0 1.1cqw 1.4cqw #0004);
+}
+.clock-artwork .clock-face[data-basic] {
+  left: 4.3%;
+  width: 49%;
+  filter: drop-shadow(0 0.35cqw 1cqw #0002);
+}
+.clock-artwork[data-model="orchard"] .clock-face {
+  top: 48%;
+  left: 4%;
+}
+.clock-artwork
+  .clock-face:is([data-face="dial"], [data-face="numerals"], [data-face="index"], [data-face="fine"]) {
+  top: 57%;
+  width: 68%;
+  left: -11%;
+}
+.clock-artwork .nixie-plate {
+  display: none;
+}
+.clock-caption {
+  color: #edf5ff;
+  font-size: clamp(12px, 2.46cqw, 31px);
+  font-weight: 580;
+  letter-spacing: 0.015em;
+  white-space: pre;
+  position: absolute;
+  top: 20%;
+  left: 6.4%;
+  line-height: 1.2;
+  text-shadow: 0 2px 8px #13203555;
+}
+.clock-artwork:is([data-model="dial"], [data-model="index"], [data-model="fine"], [data-model="numerals"])
+  .clock-caption {
+  top: 7%;
+}
+.clock-artwork:not(:has([data-basic])) .clock-caption {
+  top: 11%;
+  left: 5%;
+}
+.harvest-hero {
+  position: absolute;
+  left: 75.42%;
+  bottom: 14.8%;
+  width: 26%;
+  transform: translateX(-50%);
+  filter: drop-shadow(0 0.9cqw 0.45cqw #08061648);
+}
+.harvest-hero canvas.focus-pixel-fruit {
+  width: 100%;
+  height: auto;
+  display: block;
+  image-rendering: pixelated;
+  transform-origin: 50% 91%;
+  pointer-events: none;
+}
+.harvest-rank {
+  position: absolute;
+  left: 6.4%;
+  bottom: 18%;
+  display: flex;
+  align-items: center;
+  gap: 1cqw;
+  color: #fffbf1;
+  font-size: clamp(11px, 2.38cqw, 35px);
+  font-weight: 640;
+  white-space: nowrap;
+  line-height: 1.1;
+}
+.harvest-rank b {
+  color: #ffe594;
+  letter-spacing: 0.015em;
+  font-size: 0.9em;
+  font-weight: 700;
+}
+.harvest-meter {
+  background: #fffbf33d;
+  height: max(3px, 0.67cqw);
+  width: 13cqw;
+  margin-left: 0.85cqw;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.harvest-meter i {
+  display: block;
+  height: 100%;
+  background: #ffde96;
+  border-radius: inherit;
+}
+.clock-artwork[data-compact] .harvest-hero {
+  width: 33%;
+  bottom: 11%;
+}
+.home-clock .clock-enlarge > svg,
+.home-clock button.icon-button.clock-palette {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  border-radius: 10px;
+  width: 32px;
+  min-width: 0;
+  height: 32px;
+  min-height: 0;
+  color: #fff;
+  border: 1px solid #f4f9ff30;
+  padding: 6px;
+  background: #111a3266;
+  transition:
+    opacity 0.16s,
+    background 0.16s;
+}
+.home-clock button.icon-button.clock-palette:hover {
+  background: #111a32cc;
+}
+.home-clock .clock-enlarge > svg {
+  right: 50px;
+  opacity: 0;
+}
+.home-clock .clock-enlarge:is(:hover, :focus-visible) > svg {
+  opacity: 1;
+}
+.home-clock .clock-enlarge:focus-visible {
+  outline: 2px solid white;
+  outline-offset: -3px;
+}
+.modal.clock-expanded {
+  width: min(1320px, 94vw, 205vh);
+  max-width: none;
+}
+.clock-expanded .calix-live-clock,
+.clock-selection .calix-live-clock {
+  border-radius: 12px;
+  overflow: hidden;
+}
+.clock-setting.setting-row > button {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  border: 1px solid var(--ui-border);
+  border-radius: 11px;
+  padding: 4px 8px 4px 4px;
+  min-height: 0;
+  height: auto;
+  color: var(--muted);
+}
+.clock-setting .clock-sample {
+  width: 106px;
+  border-radius: 7px;
+}
+.clock-sample {
+  background: #1b293d;
+  overflow: hidden;
+  border-radius: 8px;
+}
+.modal.clock-picker {
+  width: min(680px, calc(100vw - 36px));
+  max-width: none;
+  max-height: min(800px, calc(100dvh - 36px));
+  padding: 21px 24px;
+  overflow: hidden;
+}
+.modal.clock-picker[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.modal.clock-picker > :is(header, .dialog-actions) {
+  margin: 0;
+  flex: none;
+}
+.clock-picker .clock-choice-body {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-inline: 1px;
+}
+.clock-selection {
+  width: min(100%, 85vh);
+  margin-inline: auto;
+}
+.clock-category {
+  margin: 12px 0;
+  display: flex;
+  gap: 17px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--ui-border);
+}
+.clock-category button {
+  position: relative;
+  gap: 6px;
+  padding: 7px 3px 10px;
+  min-height: 35px;
+  border-radius: 0;
+  color: var(--muted);
+  font-weight: 650;
+  border: none;
+  background: transparent;
+}
+.clock-category button[aria-pressed="true"],
+.clock-category button:hover {
+  color: var(--ink);
+}
+.clock-category button[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  left: 0;
+  right: 0;
+  background: var(--accent);
+}
+.clock-category small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.clock-tiles {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-content: start;
+  padding: 2px;
+}
+.clock-tiles[data-group="retro"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.clock-tiles:is([data-group="calix"], [data-group="design"]) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.clock-tiles button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 5px;
+  min-width: 0;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--ui-border);
+  border-radius: 11px;
+  gap: 6px;
+}
+.clock-tiles button:hover {
+  color: var(--ink);
+  border-color: var(--muted);
+}
+.clock-tiles button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+.clock-tile-label {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 650;
+  min-height: 17px;
+  line-height: 1.28;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.clock-tile-label svg {
+  color: var(--accent);
+  flex: none;
+}
+.clock-tiles button .clock-sample {
+  max-width: 170px;
+  aspect-ratio: 360/136;
+  display: flex;
+  align-items: center;
+}
+.clock-tiles:is([data-group="calix"], [data-group="design"]) button {
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 12px;
+}
+.clock-tiles:is([data-group="calix"], [data-group="design"]) .clock-sample {
+  width: 54%;
+  flex: none;
+}
+.clock-tiles .clock-artwork {
+  min-height: 0;
+}
+.chosen-clock {
+  margin-inline-end: auto;
+  font-weight: 650;
+  color: var(--muted);
+  font-size: 14px;
+}
+@media (max-height: 720px) {
+  .clock-picker .clock-selection {
+    width: min(100%, 68vh);
+  }
+  .clock-category {
+    margin: 8px 0;
+  }
+  .modal.clock-picker[open] {
+    gap: 10px;
+    padding-block: 16px;
+  }
+}
+@media (max-width: 620px) {
+  .clock-tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .clock-tiles:is([data-group="calix"], [data-group="design"]) button {
+    flex-direction: column;
+    gap: 4px;
+  }
+  .clock-tiles:is([data-group="calix"], [data-group="design"]) .clock-sample {
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion]) .harvest-hero .focus-pixel-fruit {
+    animation: clock-breathe 4.4s ease-in-out infinite;
+  }
+  :root:not([data-reduce-motion]) .clock-cloud-wisp {
+    animation: clock-drift 65s linear alternate infinite;
+  }
+  :root:not([data-reduce-motion]) .clock-precipitation {
+    animation: clock-shower 1.6s linear infinite;
+  }
+  :root:not([data-reduce-motion]) .clock-precipitation[data-flurry] {
+    animation: clock-fall 6s linear infinite;
+  }
+  :root:not([data-reduce-motion]) .clock-stars {
+    animation: clock-shine 5s ease-in-out infinite alternate;
+  }
+  :root:not([data-reduce-motion]) .clock-train {
+    animation: clock-line 28s linear infinite;
+  }
+  :root:not([data-reduce-motion]) .clock-spool {
+    animation: clock-turn 7s linear infinite;
+    transform-origin: 0 0;
+  }
+  :root:not([data-reduce-motion]) .clock-leaf {
+    transform-origin: 50% 50%;
+    transform-box: fill-box;
+    animation: clock-flip 0.28s ease-out;
+  }
+  :root:not([data-reduce-motion]) .clock-ripple {
+    animation: clock-wash 4s ease-in-out infinite alternate;
+  }
+}
+@keyframes clock-flip {
+  from {
+    transform: perspective(150px) rotateX(55deg);
+    opacity: 0.4;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes clock-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes clock-wash {
+  to {
+    transform: translate(-29px, 2px);
+  }
+}
+@keyframes clock-line {
+  from {
+    transform: translateX(-166px);
+  }
+  to {
+    transform: translateX(338px);
+  }
+}
+
+@keyframes clock-breathe {
+  0%,
+  100%,
+  46%,
+  67% {
+    transform: translateY(0);
+  }
+  32% {
+    transform: translateY(-1.8%);
+  }
+  56% {
+    transform: translateY(-5.5%);
+  }
+  73% {
+    transform: scale(1.02, 0.99);
+  }
+}
+@keyframes clock-drift {
+  from {
+    transform: translateX(-20px);
+  }
+  to {
+    transform: translateX(25px);
+  }
+}
+@keyframes clock-shower {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  23%,
+  78% {
+    opacity: 0.72;
+  }
+  to {
+    transform: translate(-24px, 58px);
+  }
+}
+@keyframes clock-fall {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  23%,
+  78% {
+    opacity: 0.72;
+  }
+  50% {
+    transform: translate(7px, 34px);
+  }
+  to {
+    transform: translate(-3px, 65px);
+  }
+}
+@keyframes clock-shine {
+  from {
+    opacity: 0.48;
+  }
+  to {
+    opacity: 1;
+  }
+}

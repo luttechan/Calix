@@ -56,3 +56,16 @@ it("refreshes aging external reads without discarding their old value first", as
     vi.useRealTimers();
   }
 });
+
+
+it("refreshes cached menu data when the system clock moves backwards", async () => {
+  vi.useFakeTimers();
+  try {
+    rememberMenuRead("focus.totals", {}, ["before"]);
+    vi.setSystemTime(Date.now() - 3600000);
+    call.mockResolvedValueOnce(["after"]);
+    await expect(readMenu("focus.totals")).resolves.toEqual(["after"]);
+  } finally {
+    vi.useRealTimers();
+  }
+});

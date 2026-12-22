@@ -18,6 +18,7 @@ def reset_data(api):
         api.store.path.name,
         "settings.json",
         "canvas_session.dpapi",
+        "calix-cloud.dpapi",
     }
     owned = []
     for path in folder.iterdir():
@@ -70,7 +71,7 @@ def reset_data(api):
             target.replace(path)
         staging.rmdir()
         api.__init__(folder)
-        raise ValueError("초기화하지 못했습니다. 자료를 사용하는 다른 창을 닫으세요.")
+        raise ValueError("자료를 사용하는 다른 창을 닫은 뒤 다시 초기화하세요.")
     try:
         api.__init__(folder)
     except Exception:
@@ -93,5 +94,5 @@ def reset_data(api):
     except OSError:
         logging.error("Reset completed but retired data could not be removed")
         raise ValueError(
-            "DB는 초기화됐지만 일부 이전 자료를 삭제하지 못했습니다. 앱을 종료한 뒤 다시 확인하세요."
+            "데이터베이스는 초기화됐지만 일부 자료가 남았습니다. 앱을 종료한 뒤 다시 확인하세요."
         )

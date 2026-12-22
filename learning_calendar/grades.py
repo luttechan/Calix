@@ -16,15 +16,17 @@ SCALES = {
 
 
 def initialize(store):
-    store.db.executescript("""
-    CREATE TABLE IF NOT EXISTS grade_items (
-        semester TEXT NOT NULL, id TEXT NOT NULL, title TEXT NOT NULL DEFAULT '',
-        credits REAL NOT NULL DEFAULT 0, grade TEXT NOT NULL DEFAULT '',
-        category TEXT NOT NULL DEFAULT '일반', excluded INTEGER NOT NULL DEFAULT 0,
-        PRIMARY KEY(semester,id));
-    CREATE TABLE IF NOT EXISTS grade_scales (
-        semester TEXT PRIMARY KEY, scale TEXT NOT NULL DEFAULT '4.5');
-    """)
+    with store.db:
+        store.db.executescript("""
+        BEGIN;
+        CREATE TABLE IF NOT EXISTS grade_items (
+            semester TEXT NOT NULL, id TEXT NOT NULL, title TEXT NOT NULL DEFAULT '',
+            credits REAL NOT NULL DEFAULT 0, grade TEXT NOT NULL DEFAULT '',
+            category TEXT NOT NULL DEFAULT '일반', excluded INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY(semester,id));
+        CREATE TABLE IF NOT EXISTS grade_scales (
+            semester TEXT PRIMARY KEY, scale TEXT NOT NULL DEFAULT '4.5');
+        """)
 
 
 def course_rosters(store):
@@ -42,18 +44,33 @@ def course_rosters(store):
 
 def roster_with_legacy(store, main):
     rosters = course_rosters(store)
-    if not rosters:
-        ids = [course.id for course in store.courses()]
-        if ids:
-            rosters = {main: ids}
+    # A pre-roster profile or a partial backup can contain unassigned courses.
+    known = {cid for ids in rosters.values() for cid in ids}
+    missing = {course.id for course in store.courses()} - known
+    if missing:
+        rosters[main] = sorted(set(rosters.get(main, ())) | missing)
     return rosters
 
 
 def anchor_cached_roster(store, main):
-    if not course_rosters(store):
-        rosters = roster_with_legacy(store, main)
-        if rosters:
-            store.set_meta(ROSTERS, json.dumps(rosters, ensure_ascii=False), _commit=False)
+    rosters = roster_with_legacy(store, main)
+    if rosters != course_rosters(store):
+        store.set_meta(ROSTERS, json.dumps(rosters, ensure_ascii=False), _commit=False)
+
+
+def other_course_ids(store, semester):
+    rosters = course_rosters(store)
+    return {cid for ids in rosters.values() for cid in ids}.difference(rosters.get(semester, ()))
+
+
+def courses_by_term(store, config):
+    courses = store.courses()
+    roster = roster_with_legacy(store, config["main"])
+    by_term = {}
+    for term in config["terms"]:
+        ids = set(roster.get(term["name"], ()))
+        by_term[term["name"]] = [c for c in courses if c.id in ids]
+    return by_term
 
 
 def move_canvas_courses(store, params):
@@ -72,7 +89,7 @@ def move_canvas_courses(store, params):
             raise ValueError("Canvas 과목 목록이 변경되었습니다. 다시 선택하세요.")
         stored = {row["id"] for row in store.db.execute("SELECT id FROM grade_items WHERE semester=?", (source,))}
         if any(f"course:{cid}" in stored for cid in chosen):
-            raise ValueError("선택한 과목 중 저장된 학점 기록이 있습니다. 해당 과목을 제외하고 다시 선택하세요.")
+            raise ValueError("학점 기록이 있는 과목은 이동할 수 없습니다.")
         rosters[source] = sorted(set(rosters[source]) - chosen)
         rosters[target] = sorted(set(rosters.get(target, ())) | chosen)
         store.set_meta(ROSTERS, json.dumps(rosters, ensure_ascii=False), _commit=False)
@@ -103,11 +120,8 @@ def rows(store, semester):
     saved = {row["id"]: dict(row) for row in store.db.execute(
         "SELECT * FROM grade_items WHERE semester=?", (semester,))}
     courses = {course.id: canvas_grade_title(course.name) for course in store.courses()}
-    rosters = course_rosters(store)
+    rosters = roster_with_legacy(store, store.timetable_config()["main"])
     linked = rosters.get(semester, [])
-    # Older versions only saved the list of extracted courses, without a roster per semester.
-    if not rosters and semester == store.timetable_config()["main"]:
-        linked = list(courses)
     other_names = {course_name_key(item["title"]) for key, item in saved.items() if not key.startswith("course:")}
     result = []
     for course_id in dict.fromkeys(linked):
@@ -151,8 +165,13 @@ def reset(store, semester, params):
         if read(store, semester)["revision"] != params.get("revision"):
             raise ValueError("저장된 성적이 변경되었습니다. 다시 불러오세요.")
         if scope == "all":
-            db.execute("DELETE FROM grade_items")
-            db.execute("DELETE FROM grade_scales")
+            from .timetable_terms import program
+
+            # "All" is scoped to the degree displayed in the grades menu.
+            targets = [(term["name"],) for term in store.timetable_config()["terms"]
+                       if program(term["name"]) == program(semester)]
+            db.executemany("DELETE FROM grade_items WHERE semester=?", targets)
+            db.executemany("DELETE FROM grade_scales WHERE semester=?", targets)
         else:
             db.execute("DELETE FROM grade_items WHERE semester=?", (semester,))
             db.execute("DELETE FROM grade_scales WHERE semester=?", (semester,))

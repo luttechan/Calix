@@ -68,8 +68,8 @@ function Fruit({ kind, onGrab, pull = 0 }: {
   }
 }
 
-export function FocusMascot({ tier, name, interactive = false }: { tier: number; name: string; interactive?: boolean }) {
-  const drag = useRef<{ pointer: number; start: number; side: number } | null>(null);
+export function FocusMascot({ tier, name, interactive = false, onStretch }: { tier: number; name: string; interactive?: boolean; onStretch?: () => void }) {
+  const drag = useRef<{ pointer: number; start: number; side: number; pulled: boolean } | null>(null);
   const [pull, setPull] = useState(0);
   const [grabbed, setGrabbed] = useState(false);
 
@@ -78,13 +78,15 @@ export function FocusMascot({ tier, name, interactive = false }: { tier: number;
     const svg = event.currentTarget.ownerSVGElement;
     if (!svg) return;
     svg.setPointerCapture(event.pointerId);
-    drag.current = { pointer: event.pointerId, start: event.clientX, side };
+    drag.current = { pointer: event.pointerId, start: event.clientX, side, pulled: false };
     setGrabbed(true);
   }
 
   function release(event: PointerEvent<SVGSVGElement>) {
-    if (event.pointerId !== drag.current?.pointer) return;
+    const active = drag.current;
+    if (event.pointerId !== active?.pointer) return;
     drag.current = null;
+    if (event.type === "pointerup" && active.pulled) onStretch?.();
     setGrabbed(false);
     setPull(0);
   }
@@ -97,6 +99,7 @@ export function FocusMascot({ tier, name, interactive = false }: { tier: number;
       if (event.pointerId !== active?.pointer) return;
       const width = event.currentTarget.getBoundingClientRect().width;
       const distance = (event.clientX - active.start) * 100 / width;
+      if (distance * active.side >= 8) active.pulled = true;
       setPull(active.side * Math.max(0, Math.min(11, distance * active.side)));
     } : undefined}
     onPointerUp={canPull ? release : undefined}

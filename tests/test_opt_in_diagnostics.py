@@ -44,7 +44,7 @@ def test_http_trace_has_no_query_headers_body_or_response_content(monkeypatch):
     session = requests.Session()
     request = requests.Request(
         "GET",
-        "https://canvas.bufs.ac.kr/api/test?secret=do-not-log",
+        "https://canvas.bufs.ac.kr/api/do-not-log?secret=do-not-log",
         headers={"Cookie": "secret-cookie"},
     ).prepare()
     try:
@@ -54,6 +54,7 @@ def test_http_trace_has_no_query_headers_body_or_response_content(monkeypatch):
         session.send(request)
         output = repr(log.read())
         assert "HTTP RESPONSE 200" in output
+        assert 'canvas.bufs.ac.kr' in output
         assert "do-not-log" not in output and "secret-cookie" not in output
     finally:
         restore()

@@ -45,13 +45,15 @@ def test_reset_can_cancel_a_pending_login_without_leaving_engine_busy(tmp_path):
 def test_onboarding_and_home_message_survive_restart(tmp_path):
     api = EngineAPI(tmp_path)
     assert api.bootstrap()["preferences"]["onboarding_complete"] is False
-    api.dispatch("onboarding.finish", {"nickname": "클로네", "theme": "purple"})
+    api.dispatch("onboarding.finish", {"nickname": "클로네", "theme": "purple", "department": "일본어과", "graduation_year": 2029, "graduation_month": 2})
     api.dispatch("profile.save", {"greeting": "좋은 하루예요, {닉네임}님."})
     api.close()
     reopened = EngineAPI(tmp_path)
     try:
         preferences = reopened.bootstrap()["preferences"]
         assert preferences["nickname"] == "클로네"
+        assert (preferences["department"], preferences["graduation_year"]) == ("일본어과", 2029)
+        assert preferences["graduation_month"] == 2
         assert preferences["theme"] == "purple"
         assert preferences["greeting"] == "좋은 하루예요, {닉네임}님."
         assert preferences["onboarding_complete"] is True
@@ -75,7 +77,7 @@ def test_reset_needs_confirmation_and_clears_every_account_without_touching_othe
 ):
     api = EngineAPI(tmp_path)
     api.activate_account("101")
-    api.dispatch("onboarding.finish", {"nickname": "테스트", "theme": "mint"})
+    api.dispatch("onboarding.finish", {"nickname": "테스트", "theme": "mint", "department": "컴퓨터공학과", "graduation_year": 2029, "graduation_month": 2})
     key = api.dispatch(
         "event.add",
         {"title": "보존 확인", "type_id": api.bootstrap()["types"][0]["id"]},
@@ -107,5 +109,36 @@ def test_reset_needs_confirmation_and_clears_every_account_without_touching_othe
         assert not (tmp_path / "canvas_session.dpapi").exists()
         assert not list(tmp_path.glob(".calix-reset-*"))
         assert (tmp_path / "unrelated.txt").read_text() == "keep"
+    finally:
+        api.close()
+
+def test_required_graduation_profile_on_new_and_existing_accounts(tmp_path):
+    from learning_calendar.preferences import write_settings
+
+    write_settings(tmp_path / "settings.json", {
+        "nickname": "기존 사용자", "onboarding_complete": True,
+        "department": "컴퓨터공학과", "graduation_year": 2030,
+    })
+    api = EngineAPI(tmp_path)
+    try:
+        before = api.bootstrap()["preferences"]
+        assert before["department"] == "컴퓨터공학과" and before["graduation_year"] == 2030
+        assert before["graduation_month"] is None
+        assert before["onboarding_complete"]
+        api.dispatch("onboarding.finish", {"nickname": "기존 사용자"})
+        with pytest.raises(ValueError, match="학과"):
+            api.dispatch("profile.save", {"department": "   ", "graduation_year": 2029})
+        for invalid in (True, "2029", 299, 2200):
+            with pytest.raises(ValueError, match="졸업"):
+                api.dispatch("profile.save", {"department": "컴퓨터공학과", "graduation_year": invalid})
+        for invalid in (True, "2", 0, 13):
+            with pytest.raises(ValueError, match="졸업 예정 월"):
+                api.dispatch("profile.save", {"graduation_month": invalid})
+        api.dispatch("profile.save", {"graduation_month": 8})
+        api.dispatch("profile.save", {"greeting": "좋은 하루!"})
+        after = api.bootstrap()["preferences"]
+        assert (after["department"], after["graduation_year"]) == ("컴퓨터공학과", 2030)
+        assert after["graduation_month"] == 8
+        assert after["nickname"] == before["nickname"] and after["onboarding_complete"]
     finally:
         api.close()

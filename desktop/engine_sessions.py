@@ -15,7 +15,7 @@ from learning_calendar.cookies import (
 
 def import_cookie_records(values):
     if not isinstance(values, list) or not 0 < len(values) <= 512:
-        raise ValueError("학교 로그인 후 완료를 누르세요.")
+        raise ValueError("학교 계정으로 로그인한 후 ‘로그인 완료’를 누르세요.")
     result = []
     for value in values:
         if not isinstance(value, dict):
@@ -42,7 +42,7 @@ def import_cookie_records(values):
         if record:
             result.append(record)
     if not canvas_session_available(result):
-        raise ValueError("학교 로그인 후 완료를 누르세요.")
+        raise ValueError("학교 계정으로 로그인한 후 ‘로그인 완료’를 누르세요.")
     return result
 
 
@@ -84,7 +84,7 @@ class SessionValidation(QThread):
                     )
                 )
             except AuthenticationRequired:
-                result.put((False, "학교 로그인 후 다시 완료를 누르세요."))
+                result.put((False, "학교 계정으로 로그인한 뒤 ‘로그인 완료’를 다시 누르세요."))
             except Exception:
                 result.put((False, "학교 연결을 확인하지 못했습니다. 다시 시도하세요."))
             finally:
@@ -100,7 +100,7 @@ class SessionValidation(QThread):
                 except Empty:
                     if time.monotonic() >= deadline:
                         cancelled.set()
-                        self.failed.emit("학교 연결 시간이 초과됐습니다.")
+                        self.failed.emit("학교 서버 연결 시간 초과")
                         return
                     continue
                 if not cancelled.is_set():

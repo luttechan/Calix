@@ -1,8 +1,12 @@
 import { languageOptions, t, useLanguage, type Language } from "./i18n";
+import { performanceOptions, setPerformanceMode, usePerformanceMode } from "./performanceMode";
 import { PageHeading } from "./PageHeading";
+import { PagePicker, usePagedList } from "./PagePicker";
+import { quickFind } from "./quickFind";
 import { ColorField } from "./ColorField";
 import { dateEras, type DateEra } from "./dateEra";
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { appLinks, categories, type SettingJump } from "./settingsFind";
 import {
   Plus,
   Trash2,
@@ -10,17 +14,13 @@ import {
   Check,
   Palette,
   CalendarDays,
-  CalendarRange,
+  Search,
   SlidersHorizontal,
   ArrowUpRight,
-  Bell,
-  ShieldCheck,
-  Terminal,
-  UserRound,
   Languages,
-  Link2,
 } from "lucide-react";
-import { Modal, TypeBadge, useCalix } from "./App";
+import { Modal, TypeBadge, useCalix, useDraftExit } from "./App";
+import { OrchardContentSettings } from "./OrchardContent";
 import { rpc } from "./bridge";
 import { InlineCell } from "./InlineCell";
 import { ChecklistDeadline, DateField } from "./ChecklistDeadline";
@@ -28,6 +28,7 @@ import { useChecklistWidths } from "./checklistWidths";
 import { isTauri, invoke } from "@tauri-apps/api/core";
 import { UpdateDialog } from "./UpdateDialog";
 import { ProfileSettings, ResetSettings } from "./Profile";
+import { FocusGrowthRecords, FocusHistoryList } from "./Study";
 import { ReminderSettingsPanel } from "./Reminders";
 import { DevPanel } from "./DevPanel";
 import { SecuritySettings } from "./Security";
@@ -35,6 +36,9 @@ import { SemesterSettings } from "./SemesterSettings";
 import { dateKey, dueText, status, weekdays } from "./dates";
 import type { Task } from "./types";
 import { ThemePicker } from "./ThemePicker";
+import { ClockSetting } from "./HomeClock";
+import { AnkiSetup } from "./AnkiReview";
+import { CalixCloud } from "./CalixCloud";
 import { VesperPairing } from "./VesperPairing";
 import { ChangedNumber } from "./ChangedNumber";
 const taskCollator = new Intl.Collator("ko", { numeric: true });
@@ -42,6 +46,9 @@ export function ChecklistPage() {
   useLanguage();
   const { data, mutate, notify } = useCalix();
   const columns = useChecklistWidths();
+  const [reveal, setReveal] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const newRow = useRef<HTMLTableRowElement>(null);
   const [listPage, setListPage] = useState(0),
     [section, setSection] = useState(1),
     [search, setSearch] = useState(""),
@@ -55,6 +62,17 @@ export function ChecklistPage() {
       key: "due_at",
       descending: false,
     });
+  const selectSection = (id: number) => {
+    setSection(id);
+    setListPage(0);
+    setReveal(null);
+  };
+  useLayoutEffect(() => {
+    if (data.sections.length && !data.sections.some(s => s.id === section)) {
+      selectSection(data.sections[0].id);
+    }
+  }, [data.sections, section]);
+  const find = useMemo(() => quickFind(search), [search]);
   const rows = useMemo(
     () =>
       data.tasks
@@ -62,10 +80,7 @@ export function ChecklistPage() {
           (t) =>
             t.section_id === section &&
             (!pending || t.status_kind === "open") &&
-            [t.title, t.category, t.role, t.professor, t.note]
-              .join(" ")
-              .toLocaleLowerCase()
-              .includes(search.toLocaleLowerCase()),
+            find(t.title, t.category ?? "", t.role ?? "", t.professor ?? "", t.note ?? ""),
         )
         .sort((a, b) => {
           const x = a[sort.key] ?? "",
@@ -75,19 +90,45 @@ export function ChecklistPage() {
             (sort.descending ? -1 : 1)
           );
         }),
-    [data.tasks, section, search, pending, sort],
+    [data.tasks, section, find, pending, sort],
   );
   const pageCount = Math.max(1, Math.ceil(rows.length / 25)),
     currentPage = Math.min(listPage, pageCount - 1),
     visibleRows = rows.slice(currentPage * 25, currentPage * 25 + 25);
+  const pager = usePagedList(currentPage, setListPage);
+  // A new task can land on any page when the table is sorted.
+  useLayoutEffect(() => {
+    if (!reveal) {
+      if (listPage !== currentPage) setListPage(currentPage);
+      return;
+    }
+    const index = rows.findIndex(row => row.id === reveal);
+    if (index < 0) return;
+    const page = Math.floor(index / 25);
+    if (listPage !== page) {
+      setListPage(page);
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      const row = newRow.current;
+      if (row?.getClientRects().length && !document.querySelector("dialog[open]")) {
+        const field = row.querySelector<HTMLButtonElement>(".task-title .cell-value");
+        field?.scrollIntoView({ block: "center", inline: "nearest" });
+        field?.click();
+        row.querySelector<HTMLInputElement>(".task-title input:not([type=checkbox])")?.select();
+      }
+      setReveal(null);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [rows, reveal, currentPage, listPage]);
   const suggestions = useMemo(() => {
     const unique = (values: string[]) => [...new Set(values.filter(Boolean))];
     return {
       category: unique([...data.tasks.map((task) => task.category), ...data.courses.map((course) => course.name)]),
       role: unique([...data.tasks.map((task) => task.role), "작성", "자료 조사", "발표", "검토"]),
-      professor: unique([...data.tasks.map((task) => task.professor), ...data.sessions.map((session) => session.professor)]),
+      professor: unique([...data.tasks.map((task) => task.professor), ...data.sessions.filter((session) => session.semester === data.mainTerm).map((session) => session.professor)]),
     };
-  }, [data.tasks, data.courses, data.sessions]);
+  }, [data.tasks, data.courses, data.sessions, data.mainTerm]);
   const save = (task: Task, field: string, value: unknown) => {
     if (task[field as keyof Task] !== value)
       void mutate("checklist.save", { id: task.id, field, value }).catch(
@@ -99,11 +140,17 @@ export function ChecklistPage() {
       <PageHeading title={t("체크리스트")}>
         <button
           className="primary"
-          onClick={() =>
-            void mutate("checklist.add", { section_id: section }).catch(
-              () => {},
-            )
-          }
+          disabled={adding}
+          onClick={async () => {
+            if (adding) return;
+            setAdding(true);
+            try {
+              const id = await mutate("checklist.add", { section_id: section });
+              setSearch("");
+              setReveal(String(id));
+            } catch { /* mutate reports the failure */ }
+            finally { setAdding(false); }
+          }}
         >
           <Plus size={17} />{t("할 일 추가")}{" "}</button>
       </PageHeading>
@@ -113,9 +160,9 @@ export function ChecklistPage() {
             <button
               className={s.id === section ? "selected" : ""}
               key={s.id}
-              onClick={() => setSection(s.id)}
+              onClick={() => selectSection(s.id)}
             >
-              {s.name}
+              {s.id === 1 && s.name === "수업" ? t("수업") : s.name}
               <small>
                 {data.tasks.filter((t) => t.section_id === s.id).length}
               </small>
@@ -144,20 +191,21 @@ export function ChecklistPage() {
       <section className="glass checklist-panel">
         <div className="checklist-tools">
           <input
+            type="search" autoComplete="off"
             aria-label={t("할 일 검색")}
             placeholder={t("할 일 검색")}
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => { setSearch(e.target.value); setListPage(0); setReveal(null); }}
           />
           <label className="checkbox-label">
             <input
               type="checkbox"
               checked={pending}
-              onChange={(e) => setPending(e.target.checked)}
+              onChange={(e) => { setPending(e.target.checked); setListPage(0); }}
             />{t("미완료만")}{" "}</label>
           <span className="muted"><ChangedNumber value={rows.length} />{t("개")}</span>
         </div>
-        <div className="table-scroll">
+        <div className="table-scroll" ref={pager.list} tabIndex={-1}>
           <table className="checklist-table" data-resized={Boolean(columns.widths)} style={columns.tableWidth ? {width: columns.tableWidth, minWidth: columns.tableWidth} : undefined}>
             {columns.widths && <colgroup>{columns.widths.map((width, index) => <col key={index} style={{width}} />)}<col style={{width:columns.actionWidth}} /></colgroup>}
             <thead>
@@ -173,13 +221,14 @@ export function ChecklistPage() {
                 ].map(([key, title], index) => (
                   <th key={key} aria-sort={sort.key === key ? (sort.descending ? "descending" : "ascending") : "none"}>
                     <button
-                      onClick={() =>
+                      onClick={() => {
+                        setListPage(0);
                         setSort({
                           key: key as keyof Task,
                           descending:
                             sort.key === key ? !sort.descending : false,
-                        })
-                      }
+                        });
+                      }}
                     >
                       {t(title)}
                       {sort.key === key ? (
@@ -194,7 +243,7 @@ export function ChecklistPage() {
             </thead>
             <tbody>
               {visibleRows.map((task) => (
-                <tr key={task.id}>
+                <tr key={task.id} ref={reveal === task.id ? newRow : undefined}>
                   <td>
                     <div className="task-title">
                       <input
@@ -276,23 +325,13 @@ export function ChecklistPage() {
         </div>
         {pageCount > 1 && (
           <div className="pagination">
-            <span>
-              {currentPage + 1} / {pageCount}
-            </span>
-            <button
-              disabled={!currentPage}
-              onClick={() => setListPage(currentPage - 1)}
-            >{t("이전")}{" "}</button>
-            <button
-              disabled={currentPage >= pageCount - 1}
-              onClick={() => setListPage(currentPage + 1)}
-            >{t("다음")}{" "}</button>
+            <PagePicker page={currentPage + 1} pages={pageCount} label={t("체크리스트")} onChange={pager.go} />
           </div>
         )}
       </section>
       {batch && <BatchImport onClose={() => setBatch(false)} />}
       {remove && (
-        <Modal title={t("정말 삭제하시겠습니까?")} onClose={() => setRemove(null)}>
+        <Modal title={t("선택한 항목을 삭제할까요?")} onClose={() => setRemove(null)}>
           <p className="muted">{remove.title}</p>
           <div className="dialog-actions">
             <span />
@@ -319,7 +358,7 @@ export function ChecklistPage() {
               const name = new FormData(e.currentTarget).get("name");
               void mutate("section.save", { name })
                 .then((id) => {
-                  setSection(Number(id));
+                  selectSection(Number(id));
                   setSectionEdit(false);
                 })
                 .catch(() => {});
@@ -404,16 +443,38 @@ function BatchImport({ onClose }: { onClose: () => void }) {
     [kind, setKind] = useState("all"),
     [keys, setKeys] = useState(new Set<string>()),
     [saving, setSaving] = useState(false);
+  const [selectedOnly, setSelectedOnly] = useState(false);
+  const [error, setError] = useState("");
   const imported = new Set(data.tasks.map((t) => t.source_key));
-  const rows = data.events.filter(
-    (e) =>
-      !e.manual &&
-      !imported.has(e.key) &&
-      (kind === "all" || e.kind === kind) &&
-      (e.title + " " + e.course_name).includes(query),
+  const available = data.events.filter(e => !e.manual && !imported.has(e.key));
+  const selected = available.filter(e => keys.has(e.key));
+  const reviewing = selectedOnly && selected.length > 0;
+  const find = quickFind(query);
+  const rows = reviewing ? selected : available.filter(e =>
+    (kind === "all" || e.kind === kind) && find(e.title, e.course_name ?? ""),
   );
+  const checked = rows.filter(e => keys.has(e.key)).length;
+  const filtered = kind !== "all" || query.trim() !== "";
+  const allChecked = rows.length > 0 && checked === rows.length;
+  const toggleResults = () => {
+    const next = new Set(keys);
+    for (const row of rows) {
+      if (allChecked) next.delete(row.key);
+      else next.add(row.key);
+    }
+    setKeys(next);
+  };
+  const exit = useDraftExit(onClose, () => selected.length > 0, saving, "selection");
   const pageCount = Math.max(1, Math.ceil(rows.length / 50)),
     currentPage = Math.min(page, pageCount - 1);
+  const pager = usePagedList(currentPage, setPage);
+  useLayoutEffect(() => {
+    if (pager.list.current) pager.list.current.scrollTop = 0;
+  }, [query, kind, reviewing, pager.list]);
+  useLayoutEffect(() => {
+    if (page !== currentPage) setPage(currentPage);
+    if (!selected.length) setSelectedOnly(false);
+  }, [page, currentPage, selected.length]);
   const toggle = (key: string) =>
     setKeys((previous) => {
       const next = new Set(previous);
@@ -422,25 +483,26 @@ function BatchImport({ onClose }: { onClose: () => void }) {
       return next;
     });
   return (
-    <Modal title={t("일괄 가져오기")} onClose={onClose} wide>
-      <div className="import-toolbar">
+    <Modal title={t("일괄 가져오기")} onClose={onClose} beforeClose={exit.beforeClose} className="checklist-import" wide>
+      <div className="import-toolbar" inert={saving}>
         <input
+          type="search" data-initial-focus autoComplete="off" disabled={reviewing}
           aria-label={t("가져올 일정 검색")}
           placeholder={t("일정 또는 과목 검색")}
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => { setQuery(e.target.value); setPage(0); }}
         />
         <select
-          aria-label={t("가져올 유형")}
+          disabled={reviewing} aria-label={t("가져올 유형")}
           value={kind}
-          onChange={(e) => setKind(e.target.value)}
+          onChange={(e) => { setKind(e.target.value); setPage(0); }}
         >
           <option value="all">{t("모든 유형")}</option>
           <option value="assignment">{t("과제")}</option>
           <option value="movie">{t("영상")}</option>
         </select>
       </div>
-      <div className="import-list">
+      <div className="import-list" ref={pager.list} tabIndex={-1} inert={saving}>
         {rows.slice(currentPage * 50, currentPage * 50 + 50).map((e) => (
           <label key={e.key} className="import-row">
             <input
@@ -456,61 +518,51 @@ function BatchImport({ onClose }: { onClose: () => void }) {
             <small>{dueText(e.due_at)}</small>
           </label>
         ))}
-        {!rows.length && <div className="empty">{t("가져올 일정 없음")}</div>}
+        {!rows.length && <div className="empty">{t(available.length ? "검색 결과 없음" : "가져올 일정 없음")}</div>}
       </div>
-      {pageCount > 1 && (
-        <div className="pagination">
-          <span>
-            {currentPage + 1} / {pageCount}
-          </span>
-          <button
-            disabled={!currentPage}
-            onClick={() => setPage(currentPage - 1)}
-          >{t("이전")}{" "}</button>
-          <button
-            disabled={currentPage >= pageCount - 1}
-            onClick={() => setPage(currentPage + 1)}
-          >{t("다음")}{" "}</button>
-        </div>
-      )}
+      <div className="selection-tools" inert={saving}>
+        <button type="button" aria-pressed={reviewing} disabled={!selected.length}
+          onClick={() => { setSelectedOnly(!reviewing); setPage(0); }}>
+          <Check size={15} aria-hidden="true" />{t("선택한 일정만")} <span>{selected.length}</span>
+        </button>
+        {!reviewing && <span aria-live="polite">{filtered
+          ? t("검색 결과 {0}개 중 {1}개 선택", [String(rows.length), String(checked)])
+          : t("전체 {0}개", [String(rows.length)])}</span>}
+        {pageCount > 1 && <PagePicker page={currentPage + 1} pages={pageCount} label={t("일괄 가져오기")} onChange={pager.go} />}
+      </div>
+      {error && <small className="danger" role="alert">{error}</small>}
       <div className="dialog-actions">
-        <button
-          onClick={() => setKeys(new Set([...keys, ...rows.map((e) => e.key)]))}
-        >{t("전체 선택")}{" "}</button>
-        <button
-          onClick={() =>
-            setKeys(
-              (previous) =>
-                new Set(
-                  [...previous].filter(
-                    (key) => !rows.some((e) => e.key === key),
-                  ),
-                ),
-            )
-          }
-        >{t("선택 해제")}{" "}</button>
+        {!reviewing && <button type="button" disabled={saving || !rows.length} onClick={toggleResults}>
+          {allChecked
+            ? t(filtered ? "검색 결과 선택 해제" : "선택 해제")
+            : t(filtered ? "검색 결과 선택" : "전체 선택")}
+        </button>}
+        {selected.length > 0 && (reviewing || !allChecked || selected.length > checked) && <button type="button" disabled={saving}
+          onClick={() => { setKeys(new Set()); setPage(0); }}>{t("전체 해제")}</button>}
         <span />
-        <small>{keys.size}{t("개 선택")}</small>
+        <small>{selected.length}{t("개 선택")}</small>
         <button
           className="primary"
-          disabled={!keys.size || saving}
+          disabled={!selected.length || saving}
           onClick={() => {
             setSaving(true);
-            void mutate("checklist.import", { keys: [...keys] })
-              .then((count) => {
-                notify(`${count}개 추가됨`);
+            setError("");
+            void mutate("checklist.import", { keys: selected.map(e => e.key) }, { inlineError: true })
+              .then(count => {
+                notify(t("{0}개 추가됨", [String(count)]));
                 onClose();
               })
-              .catch(() => {})
+              .catch(error => setError((error as Error).message))
               .finally(() => setSaving(false));
           }}
         >{t("가져오기")}{" "}</button>
       </div>
+      {exit.confirmation}
     </Modal>
   );
 }
 export { TimetablePage } from "./Timetable";
-export function SettingsPage() {
+export function SettingsPage({ jump, onSearch }: { jump?: SettingJump; onSearch: () => void }) {
   useLanguage();
   const { data, mutate, notify, requestInstall, requestRestart, openCredits } =
       useCalix(),
@@ -521,30 +573,49 @@ export function SettingsPage() {
     [restore, setRestore] = useState<string | null>(null),
     [backupPassword, setBackupPassword] = useState(""),
     [fileBusy, setFileBusy] = useState(false),
+    [autosaveSaving, setAutosaveSaving] = useState(false),
     [languageSaving, setLanguageSaving] = useState<Language | null>(null),
     [dateEraSaving, setDateEraSaving] = useState<DateEra | null>(null),
-    [ankiSelection, setAnkiSelection] = useState<boolean | null>(null);
-  const categories = [
-    ["profile", "내 프로필", UserRound],
-    ["appearance", "화면", Palette],
-    ["general", "일반 설정", Languages],
-    ["alarms", "알림과 소리", Bell],
-    ["calendar", "일정", CalendarDays],
-    ["semester", "학기", CalendarRange],
-    ["menus", "메뉴 활성화", SlidersHorizontal],
-    ["security", "비밀번호와 잠금", ShieldCheck],
-    ["devices", "기기 연동", Link2],
-    ["app", "앱 관리", Download],
-    ["dev", "Dev", Terminal],
-  ] as const;
-  const [category, setCategory] = useState<string>("profile");
+    [ankiSelection, setAnkiSelection] = useState<boolean | null>(null),
+    [ankiFocus, setAnkiFocus] = useState<boolean | null>(null),
+    [focusRecords, setFocusRecords] = useState<"study" | "growth" | null>(null);
+  const [category, setCategory] = useState<string>(jump?.category ?? "profile");
+  const performance = usePerformanceMode();
+  useLayoutEffect(() => {
+    if (!jump) return;
+    setCategory(jump.category);
+    let highlight: HTMLElement | null = null;
+    let clear: ReturnType<typeof setTimeout>;
+    const frame = requestAnimationFrame(() => {
+      const tab = document.getElementById("settings-tab-" + jump.category);
+      const pane = document.getElementById("settings-pane-" + jump.category);
+      const target = jump.target ? pane?.querySelector<HTMLElement>(jump.target) : null;
+      if (!target || !target.getClientRects().length) {
+        tab?.focus({ preventScroll: true });
+        tab?.scrollIntoView({ block: "nearest" });
+        return;
+      }
+      const control = target.matches("button, input, select, textarea") ? target
+        : target.querySelector<HTMLElement>("input:not([hidden]):not(:disabled), select:not(:disabled), textarea, button:not(:disabled)");
+      (control ?? tab)?.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "nearest" });
+      highlight = target;
+      highlight.classList.add("setting-found");
+      clear = setTimeout(() => highlight?.classList.remove("setting-found"), 2200);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(clear);
+      highlight?.classList.remove("setting-found");
+    };
+  }, [jump]);
   const selectCategory = (id: string) => {
     setCategory(id);
     document.querySelector(".workspace main")?.scrollTo({ top: 0 });
   };
   const requestFile = async (mode: string) => {
     if (!isTauri()) {
-      notify("파일 선택은 Windows 앱에서 진행합니다.");
+      notify("파일 선택은 Windows 앱에서만 가능합니다.");
       return;
     }
     setFileBusy(true);
@@ -564,7 +635,11 @@ export function SettingsPage() {
   };
   return (
     <>
-      <PageHeading title={t("설정")} />
+      <PageHeading title={t("설정")}>
+        <button type="button" className="settings-find" onClick={onSearch}>
+          <Search size={15} aria-hidden />{t("설정 검색")}
+        </button>
+      </PageHeading>
       <div
         className="settings-categories"
         role="tablist"
@@ -618,6 +693,7 @@ export function SettingsPage() {
       )}
       {category === "devices" && (
         <div role="tabpanel" id="settings-pane-devices" aria-labelledby="settings-tab-devices">
+          <CalixCloud key={data.plannerContext} />
           <VesperPairing />
         </div>
       )}
@@ -630,10 +706,10 @@ export function SettingsPage() {
           <section className="glass settings-panel menu-settings">
             <div className="settings-heading"><SlidersHorizontal aria-hidden="true" /><h2>{t("출결")}</h2></div>
             {([
-              ["attendance_visible", "메뉴 표시", "사이드바에 출결 메뉴를 표시합니다."],
-              ["attendance_sync", "출결 동기화", "다음 동기화부터 출결 기록을 가져옵니다."],
+              ["attendance_visible", "메뉴 표시", "사이드바에 출결 메뉴 표시"],
+              ["attendance_sync", "출결 동기화", "다음 동기화부터 출결 기록 포함"],
             ] as const).map(([key, label, description]) => (
-              <label className="menu-option" key={key}>
+              <label className="menu-option" key={key} data-setting={key}>
                 <span>
                   <strong>{t(label)}</strong>
                   <small>{t(description)}</small>
@@ -676,7 +752,7 @@ export function SettingsPage() {
         aria-labelledby="settings-tab-alarms"
         hidden={category !== "alarms"}
       >
-        <ReminderSettingsPanel active={category === "alarms"} />
+        <ReminderSettingsPanel active={category === "alarms"} jump={jump} />
       </div>
       <div
         role="tabpanel"
@@ -689,18 +765,36 @@ export function SettingsPage() {
             <Palette aria-hidden="true" />
             <h2>{t("화면")}</h2>
           </div>
-          <ThemePicker value={data.preferences.theme} onChange={theme => {
+          <div className="setting-row performance-setting" data-setting="performance">
+            <div>
+              <strong id="performance-label">{t("성능 모드")}</strong>
+              <small id="performance-hint" aria-live="polite">
+                {t(performanceOptions.find(([id]) => id === performance)![2])}
+              </small>
+            </div>
+            <div className="segmented" role="group" aria-labelledby="performance-label" aria-describedby="performance-hint">
+              {performanceOptions.map(([id, name, hint]) => (
+                <button key={id} type="button" className={performance === id ? "selected" : ""}
+                  aria-pressed={performance === id} title={t(hint)} onClick={() => {
+                    if (!setPerformanceMode(id)) notify(t("이 PC에 성능 설정을 저장하지 못했습니다."), true);
+                  }}>{t(name)}</button>
+              ))}
+            </div>
+          </div>
+          <div data-setting="theme"><ThemePicker value={data.preferences.theme} onChange={theme => {
             void mutate("preferences.save", { theme }).catch(() => {});
-          }} />
-          <div className="setting-row">
+          }} /></div>
+          <ClockSetting />
+          <div className="setting-row" data-setting="glass">
             <div>
               <strong>{t("글래스")}</strong>
               <small>{t("배경 블러와 반투명 패널")}</small>
             </div>
             <button
-              className={`switch ${data.preferences.glass ? "on" : ""}`}
+              className={`switch ${data.preferences.glass && performance === "standard" ? "on" : ""}`}
               role="switch"
-              aria-checked={data.preferences.glass}
+              disabled={performance !== "standard"}
+              aria-checked={data.preferences.glass && performance === "standard"}
               aria-label={t("글래스")}
               onClick={() =>
                 void mutate("preferences.save", {
@@ -711,14 +805,15 @@ export function SettingsPage() {
               <i />
             </button>
           </div>
-          <div className="setting-row">
+          <div className="setting-row" data-setting="motion">
             <strong>{t("모션 줄이기")}</strong>
             <button
               type="button"
-              className={`switch ${data.preferences.reduce_motion ? "on" : ""}`}
+              className={`switch ${data.preferences.reduce_motion || performance === "low" ? "on" : ""}`}
+              disabled={performance === "low"}
               role="switch"
               aria-label={t("모션 줄이기")}
-              aria-checked={data.preferences.reduce_motion === true}
+              aria-checked={data.preferences.reduce_motion === true || performance === "low"}
               onClick={() => void mutate("preferences.save", {
                 reduce_motion: !data.preferences.reduce_motion,
               }).catch(() => {})}
@@ -726,7 +821,7 @@ export function SettingsPage() {
               <i />
             </button>
           </div>
-          <div className="setting-row">
+          <div className="setting-row" data-setting="font">
             <strong>{t("글꼴")}</strong>
             <select
               aria-label={t("글꼴")}
@@ -778,7 +873,7 @@ export function SettingsPage() {
               </label>
             ))}
           </fieldset>
-          <div className="setting-row">
+          <div className="setting-row" data-setting="era">
             <strong>{t("날짜 표기")}</strong>
             <select aria-label={t("날짜 표기")} value={dateEraSaving ?? data.preferences.date_era ?? "gregorian"}
               disabled={dateEraSaving !== null} onChange={event => {
@@ -802,11 +897,11 @@ export function SettingsPage() {
             <CalendarDays aria-hidden="true" />
             <h2>{t("일정")}</h2>
           </div>
-          <button className="settings-link" onClick={() => setType(true)}>{t("내 일정 카테고리")}{" "}<ArrowUpRight size={17} />
+          <button className="settings-link" data-setting="event-type" onClick={() => setType(true)}>{t("내 일정 카테고리")}{" "}<ArrowUpRight size={17} />
           </button>
-          <button className="settings-link" onClick={() => setHoliday(true)}>{t("공휴일 등록")}{" "}<ArrowUpRight size={17} />
+          <button className="settings-link" data-setting="holiday" onClick={() => setHoliday(true)}>{t("공휴일 등록")}{" "}<ArrowUpRight size={17} />
           </button>
-          <button className="settings-link" onClick={() => setSpecial(true)}>{t("특수 일정 등록")}{" "}<ArrowUpRight size={17} />
+          <button className="settings-link" data-setting="special" onClick={() => setSpecial(true)}>{t("특수 일정 등록")}{" "}<ArrowUpRight size={17} />
           </button>
         </section>
       </div>
@@ -821,19 +916,30 @@ export function SettingsPage() {
             <Download aria-hidden="true" />
             <h2>{t("앱 관리")}</h2>
           </div>
-          {[
-            ["updates", "업데이트 확인"],
-            ["backup", "개인 자료 백업"],
-            ["restore", "백업 복원"],
-            ["credits", "앱 정보"],
-          ].map(([mode, label]) => (
+          <div className="setting-row settings-autosave">
+            <strong>{t("자동 저장 주기")}</strong>
+            <select aria-label={t("자동 저장 주기")} value={data.preferences.autosave_minutes ?? 5} disabled={autosaveSaving}
+              onChange={event => {
+                const minutes = Number(event.target.value);
+                setAutosaveSaving(true);
+                void mutate("preferences.save", { autosave_minutes: minutes }).catch(() => {}).finally(() => setAutosaveSaving(false));
+              }}>
+              {[0, 1, 3, 5, 10, 15].map(minutes => <option key={minutes} value={minutes}>
+                {minutes ? t("{0}분마다", [minutes]) : t("끄기")}
+              </option>)}
+            </select>
+          </div>
+          <OrchardContentSettings onBackup={() => void requestFile("backup")} />
+          {appLinks.map(([mode, label]) => (
             <button
               key={mode}
+              data-setting={mode}
               className="settings-link"
               disabled={fileBusy}
               onClick={() => {
                 if (mode === "credits") openCredits();
                 else if (mode === "updates") setUpdates(true);
+                else if (mode === "focus-study" || mode === "focus-growth") setFocusRecords(mode === "focus-study" ? "study" : "growth");
                 else void requestFile(mode);
               }}
             >
@@ -842,7 +948,7 @@ export function SettingsPage() {
             </button>
           ))}
           <button
-            className="settings-link"
+            className="settings-link" data-setting="guide"
             onClick={() =>
               void rpc("app.open", { page: "guide" }).catch((e) =>
                 notify(e.message, true),
@@ -852,27 +958,27 @@ export function SettingsPage() {
           </button>
 
           <button
-            className="settings-link"
+            className="settings-link" data-setting="restart"
             onClick={() => {
               if (isTauri()) requestRestart();
-              else notify("재시작은 Windows 앱에서 진행합니다.");
+              else notify("앱 재시작은 Windows에서만 가능합니다.");
             }}
           >{t("재시작")}{" "}<ArrowUpRight size={17} />
           </button>
         </section>
         <section className="glass settings-panel">
           <div className="settings-heading"><h2>{t("외부 연동")}</h2></div>
-          <label className="menu-option">
+          <label className="menu-option" data-setting="anki">
             <span>
               <strong>{t("Anki 동기화")}</strong>
-              <small>{t("같은 PC의 Anki에서 덱별 카드 수를 가져옵니다.")}</small>
+              <small>{t("이 PC의 Anki 덱별 카드 수와 복습 일정 조회")}</small>
             </span>
             <input
               type="checkbox"
               role="switch"
               aria-label={t("Anki 동기화")}
               checked={ankiSelection ?? data.preferences.anki_sync === true}
-              disabled={ankiSelection !== null}
+              disabled={ankiSelection !== null || ankiFocus !== null}
               onChange={(event) => {
                 const enabled = event.target.checked;
                 setAnkiSelection(enabled);
@@ -882,9 +988,37 @@ export function SettingsPage() {
               }}
             />
           </label>
+          {data.preferences.anki_sync && <label className="menu-option" data-setting="anki-focus">
+            <span>
+              <strong>{t("Anki 학습 자동 기록")}</strong>
+              <small>{t("첫 카드부터 ‘Anki / 덱 이름’으로 기록합니다. 학습 화면을 벗어나거나 Anki를 종료하면 기록이 중단됩니다.")}</small>
+            </span>
+            <input type="checkbox" role="switch" aria-label={t("Anki 학습 자동 기록")}
+              checked={ankiFocus ?? data.preferences.anki_auto_focus !== false}
+              disabled={ankiSelection !== null || ankiFocus !== null}
+              onChange={(event) => {
+                const enabled = event.target.checked;
+                setAnkiFocus(enabled);
+                void mutate("preferences.save", { anki_auto_focus: enabled })
+                  .catch(() => {})
+                  .finally(() => setAnkiFocus(null));
+              }}
+            />
+          </label>}
+          <div className="setting-row anki-setup-row">
+            <strong>AnkiConnect</strong>
+            <AnkiSetup />
+          </div>
         </section>
         <ResetSettings />
       </div>
+      {focusRecords && <Modal className="focus-record-settings" title={t(focusRecords === "study" ? "학습 기록" : "육성 기록")}
+        onClose={() => setFocusRecords(null)}>
+        {focusRecords === "study" ? <FocusHistoryList hideTitle /> : <FocusGrowthRecords />}
+        <div className="dialog-actions">
+          <button type="button" disabled={fileBusy} onClick={() => void requestFile("backup")}>{t("개인 자료 백업")}</button>
+        </div>
+      </Modal>}
       {type && (
         <Modal title={t("내 일정 카테고리")} onClose={() => setType(false)}>
           <div className="type-list">
@@ -956,10 +1090,10 @@ export function SettingsPage() {
       )}
       {restore && (
         <Modal
-          title={t("백업을 복원하시겠습니까?")}
+          title={t("백업을 복원할까요?")}
           onClose={() => setRestore(null)}
         >
-          <p className="muted">{t("현재 자료를 백업 파일로 바꿉니다.")}</p>
+          <p className="muted">{t("현재 자료를 백업에 저장된 내용으로 덮어씁니다.")}</p>
           <label>{t("백업 비밀번호")}<input type="password" autoComplete="current-password" placeholder={t("암호화된 백업만 입력")} value={backupPassword} onChange={event => setBackupPassword(event.target.value)} /></label>
           <div className="dialog-actions">
             <span />

@@ -131,19 +131,28 @@ class SyncTask(QThread):
                 store.set_meta("canvas_user_id", uid, _commit=False)
                 previous_ids = {c.id for c in store.courses()}
                 stats = store.apply_batch(courses, batches, _commit=False, grade_semester=self.grade_semester)
-                stats["new_courses"] = sum(c.id not in previous_ids for c in courses)
-                stats["reused_courses"] = sum(
-                    r.get("unchanged") is True
-                    for r in (self.dom_snapshot or {}).get("results", [])
-                )
+                from .grades import course_rosters, courses_by_term
                 from .incremental import KEY
                 import json
 
+                config = store.timetable_config()
+                term = self.grade_semester
+                if term not in {row["name"] for row in config["terms"]}:
+                    term = config["main"]
+                # apply_batch skips courses owned by a different semester. A server
+                # digest authorizes reuse only if we saved that exact movie batch.
+                owned = set(course_rosters(store).get(term, ()))
                 valid = {
                     str(cid): digest
                     for cid, digest in getattr(self, "video_fingerprints", {}).items()
-                    if course_checks.get(int(cid), {}).get("video_state") == "complete"
+                    if int(cid) in owned and (int(cid), "movie") in batches
+                    and course_checks.get(int(cid), {}).get("video_state") == "complete"
                 }
+                stats["new_courses"] = sum(c.id in owned and c.id not in previous_ids for c in courses)
+                stats["reused_courses"] = sum(
+                    r.get("unchanged") is True and str(r.get("course_id")) in valid
+                    for r in (self.dom_snapshot or {}).get("results", [])
+                )
                 store.set_meta(KEY, json.dumps(valid), _commit=False)
                 if (
                     (self.dom_snapshot or {}).get("transport") == "webview2"
@@ -155,7 +164,7 @@ class SyncTask(QThread):
                 store.set_meta("sync_partial", "1" if warnings else "0", _commit=False)
                 summary = sync_summary(warnings, course_checks)
                 store.set_meta("sync_summary", summary, _commit=False)
-                snapshot = Snapshot(store.events(), store.courses())
+                snapshot = Snapshot(store.current_events(), courses_by_term(store, config)[config["main"]])
                 if self.cancel_event.is_set():
                     raise SyncCancelled("취소됨")
             self.success.emit(

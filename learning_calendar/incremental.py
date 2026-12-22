@@ -3,7 +3,9 @@
 import json
 import re
 
-KEY = "lms_video_fingerprints_v1"
+# Older clients could advance a digest without applying the matching movie list.
+# Recheck those entries once on the next successful sync.
+KEY = "lms_video_fingerprints_v2"
 
 
 def fingerprints(store):

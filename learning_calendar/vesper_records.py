@@ -149,8 +149,12 @@ def scan(api, kinds):
             record("journal", f"diary:{row['id']}", row["id"],
                    {key: row[key] for key in ("date", "title", "body", "html")})
     if "focus" in result:
-        for row in db.execute("SELECT id,day,seconds FROM focus_sessions"):
-            record("focus", f"focus:{row['id']}", row["id"], dict(day=row["day"], seconds=row["seconds"]))
+        for row in db.execute("""SELECT f.id,f.day,f.seconds,a.title,a.review FROM focus_sessions f
+                               LEFT JOIN focus_activities a ON f.id=a.id"""):
+            value=dict(day=row["day"],seconds=row["seconds"])
+            if row["title"] or row["review"]:
+                value.update(activity=row["title"] or "",review=bool(row["review"]))
+            record("focus",f"focus:{row['id']}",row["id"],value)
     if "holiday" in result:
         for row in api.holidays.db.execute("SELECT day,name,enabled FROM overrides"):
             record("holiday", f"holiday:{row['day']}", row["day"],
@@ -333,8 +337,17 @@ def put(api, kind, native, value):
         return key
     if kind == "focus":
         key = native or new
-        db.execute("INSERT OR REPLACE INTO focus_sessions VALUES(?,?,?)",
+        db.execute("""INSERT INTO focus_sessions VALUES(?,?,?) ON CONFLICT(id)
+                   DO UPDATE SET day=excluded.day,seconds=excluded.seconds""",
                    (key, day_key(value, "day"), number(value, "seconds", 1, 86400)))
+        if "activity" in value or "review" in value:
+            activity=text(value,"activity",160)
+            review=int(flag(value,"review",False))
+            db.execute("""INSERT INTO focus_activities VALUES(?,?,?) ON CONFLICT(id)
+                       DO UPDATE SET title=excluded.title,review=excluded.review""",(key,activity,review))
+        if native is None:
+            from .semester_archive import tag_session
+            tag_session(db,key)
         return key
     from .holidays import validate_override
 
@@ -366,11 +379,25 @@ def drop(api, kind, native):
     elif kind == "timetableTerm":
         return
     else:
+        db.execute("DELETE FROM focus_activities WHERE id=?", (native,))
+        db.execute("DELETE FROM focus_semesters WHERE session_id=?", (native,))
         db.execute("DELETE FROM focus_sessions WHERE id=?", (native,))
 
 
-def reconcile(api, offer):
+def reconcile(api, offer, *, share_reader=False, mobile=False, workshop=False):
     from .vesper_transfer import LIMIT
+
+    if offer.get("readerOnly") is True:
+        if not share_reader or offer.get("changes") != {}:
+            raise ValueError("PDF 진도 연동을 승인하지 않았습니다.")
+        from .reader_progress import attach_positions
+
+        # Keep the v3 Codable envelope. Do not even read school records.
+        reply = dict(records={}, conflicts=[], school=[], attendance=[], owner="", mainTerm="")
+        attach_positions(api, offer, reply, LIMIT - 1024)
+        if reply.get("readerSkipped", True):
+            raise ValueError("PDF 진도를 연동하지 못했습니다.")
+        return reply
 
     changes = offer.get("changes")
     if not isinstance(changes, dict) or any(kind not in KINDS for kind in changes):
@@ -388,6 +415,7 @@ def reconcile(api, offer):
         not SCHOOL_ID.fullmatch(key) or not stamp({"due": value}, "due") for key, value in school_bases.items()
     ):
         raise ValueError("학교 일정의 기준 버전을 확인하세요.")
+    new_sessions = []
     with ExitStack() as transaction:
         for connection in (store.db, api.diary.db, api.holidays.db):
             transaction.enter_context(connection)
@@ -433,6 +461,8 @@ def reconcile(api, offer):
                                     identifier != "source:" + sha256(source.encode()).hexdigest()):
                                 raise ValueError()
                         updated = put(api, kind, native, value)
+                        if mobile and workshop and kind == "focus" and not previous and value["seconds"] >= 1800:
+                            new_sessions.append((identifier, value["seconds"]))
                         target.execute("RELEASE vesper_item")
                         aliases.setdefault(kind, {})[str(updated)] = identifier
                     except (ValueError, OverflowError):
@@ -441,6 +471,9 @@ def reconcile(api, offer):
                         conflicts.append(f"{kind}/{identifier}")
                 else:
                     conflicts.append(f"{kind}/{identifier}")
+        if new_sessions:
+            deposits = json.loads(store.get_meta("vesper_deposits", "[]"))
+            store.set_meta("vesper_deposits", json.dumps(deposits+new_sessions), _commit=False)
         store.set_meta("vesper_record_aliases", json.dumps(aliases, ensure_ascii=False), _commit=False)
         remote_owner = offer.get("schoolOwner")
         snapshot = outgoing(api, kinds, conflicts, share_school=not remote_owner or remote_owner == owner)
@@ -454,11 +487,43 @@ def reconcile(api, offer):
                     row["due"] = prior["due"]
                 if prior.get("done") is True:
                     row["done"] = True
-        if len(json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")).encode()) > LIMIT - 1024:
+        # Reserve enough space for either avatar before committing record changes.
+        share_avatar = type(offer.get("avatarVersion")) is int and offer["avatarVersion"] == 1
+        reserve = 400_032 if share_avatar else 0
+        if len(json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")).encode()) > (16 * 1024 * 1024 if mobile else LIMIT) - 1024 - reserve:
             raise ValueError("동기화 용량 한도를 초과했습니다.")
     api.holidays.reload()
     snapshot["nickname"] = sync_nickname(api, offer.get("nickname"), conflicts)
+    if share_avatar:
+        snapshot["avatar"] = sync_avatar(api, offer.get("avatar"), conflicts)
+    if share_reader:
+        from .reader_progress import attach_positions
+        attach_positions(api, offer, snapshot, LIMIT - 1024)
     return snapshot
+
+
+def sync_avatar(api, change, conflicts):
+    from .avatar import validate_avatar
+    from .preferences import write_settings
+
+    current = api.settings.get("avatar", "")
+    if change is None:
+        return current
+    expected = "photo:" + sha256(current.encode()).hexdigest() if current else ""
+    try:
+        if not isinstance(change, dict):
+            raise ValueError()
+        value = validate_avatar(change.get("value"))
+        if value == current:
+            return current
+        if change.get("base") != expected and not (change.get("base") is None and not current):
+            raise ValueError()
+        write_settings(api.settings_path, dict(api.settings, avatar=value))
+    except (ValueError, OSError):
+        conflicts.append("profile/avatar")
+        return current
+    api.settings["avatar"] = value
+    return value
 
 
 def import_school(store, incoming, *, bases=None, conflicts=None):

@@ -9,9 +9,49 @@ from urllib.parse import urlsplit
 from .models import Course, Event
 
 SCHEMA = """
-PRAGMA foreign_keys=ON;
+CREATE TABLE IF NOT EXISTS study_photos (
+  id TEXT PRIMARY KEY, day TEXT NOT NULL, photo BLOB NOT NULL, thumb BLOB NOT NULL, cover INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_study_photo_day ON study_photos(day,cover);
+CREATE TABLE IF NOT EXISTS practice_items (
+  kind TEXT NOT NULL, id TEXT NOT NULL, stamp INTEGER NOT NULL, code TEXT NOT NULL, data TEXT NOT NULL,
+  PRIMARY KEY(kind,id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_practice_active ON practice_items(kind) WHERE kind='active';
+CREATE INDEX IF NOT EXISTS idx_practice_time ON practice_items(kind,stamp DESC,id);
+CREATE INDEX IF NOT EXISTS idx_practice_code ON practice_items(kind,code,stamp DESC,id);
+CREATE TABLE IF NOT EXISTS planner_items (
+  kind TEXT NOT NULL, id TEXT NOT NULL, parent TEXT NOT NULL DEFAULT '', data TEXT NOT NULL,
+  PRIMARY KEY(kind, id)
+);
+CREATE INDEX IF NOT EXISTS idx_planner_parent ON planner_items(kind,parent);
+CREATE TABLE IF NOT EXISTS research_entries (
+  id TEXT PRIMARY KEY, kind TEXT NOT NULL, data TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS research_folders (
+  id TEXT PRIMARY KEY, path TEXT NOT NULL UNIQUE, scanned TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS research_files (
+  root TEXT NOT NULL, name TEXT NOT NULL, digest TEXT NOT NULL,
+  size INTEGER NOT NULL, modified INTEGER NOT NULL, info TEXT NOT NULL,
+  PRIMARY KEY(root, name)
+);
+CREATE INDEX IF NOT EXISTS idx_research_digest ON research_files(digest);
+CREATE TABLE IF NOT EXISTS research_reads (
+  digest TEXT NOT NULL, day TEXT NOT NULL, opened TEXT NOT NULL, hits INTEGER NOT NULL,
+  PRIMARY KEY(digest, day)
+);
+CREATE TABLE IF NOT EXISTS semester_archives (
+  semester TEXT NOT NULL, saved_at TEXT NOT NULL, data TEXT NOT NULL,
+  PRIMARY KEY(semester,saved_at)
+);
+CREATE TABLE IF NOT EXISTS focus_semesters (
+  session_id TEXT PRIMARY KEY, semester TEXT NOT NULL, course_id INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS focus_sessions (id TEXT PRIMARY KEY, day TEXT NOT NULL, seconds INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS focus_sessions_day_seconds ON focus_sessions(day, seconds);
 CREATE TABLE IF NOT EXISTS focus_activities (id TEXT PRIMARY KEY, title TEXT NOT NULL, review INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS focus_rest (day TEXT PRIMARY KEY, seconds INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS focus_feeding (day TEXT PRIMARY KEY, free_used INTEGER NOT NULL, paid INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS focus_petting (day TEXT PRIMARY KEY, count INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS courses (id INTEGER PRIMARY KEY, name TEXT NOT NULL, alias TEXT NOT NULL DEFAULT '');
@@ -42,20 +82,33 @@ class Store:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(str(self.path), timeout=15)
         self.db.row_factory = sqlite3.Row
-        self.db.executescript(SCHEMA)
+        self._focus_revision = None
+        self._focus_results = {}
+        try:
+            # executescript normally commits every table separately. A single
+            # transaction also rolls migrations back if any later step fails.
+            self.db.execute("PRAGMA foreign_keys=ON")
+            with self.db:
+                self._initialize()
+        except BaseException:
+            self.db.close()
+            raise
+
+    def _initialize(self):
+        from . import checklist_store
+
+        self.db.executescript("BEGIN;\n" + SCHEMA + checklist_store.SCHEMA)
         columns = {r["name"] for r in self.db.execute("PRAGMA table_info(courses)")}
         if "alias" not in columns:
             self.db.execute(
                 "ALTER TABLE courses ADD COLUMN alias TEXT NOT NULL DEFAULT ''"
             )
-            self.db.commit()
         if "color" not in {
             r["name"] for r in self.db.execute("PRAGMA table_info(timetable)")
         }:
             self.db.execute(
                 "ALTER TABLE timetable ADD COLUMN color TEXT NOT NULL DEFAULT ''"
             )
-            self.db.commit()
         timetable_columns = {
             r["name"] for r in self.db.execute("PRAGMA table_info(timetable)")
         }
@@ -101,12 +154,25 @@ class Store:
                 "INSERT INTO event_types(name,color) VALUES(?,?)",
                 [("할 일", "#7582E6"), ("약속", "#D48560"), ("공부", "#3AA68E")],
             )
-        from .checklist_store import initialize
+        checklist_store.seed_defaults(self.db)
 
-        initialize(self.db)
-        self.db.commit()
+    def focus_summary(self, query: str) -> tuple:
+        """Reuse only the fixed, date-independent study aggregates for this open store."""
+        db = self.db
+        if db.in_transaction:
+            # A rollback does not rewind total_changes. Never keep uncommitted reads.
+            return tuple(db.execute(query))
+        # total_changes covers this connection, data_version covers other writers.
+        revision = db.total_changes, db.execute("PRAGMA data_version").fetchone()[0]
+        if revision != self._focus_revision:
+            self._focus_results.clear()
+            self._focus_revision = revision
+        if query not in self._focus_results:
+            self._focus_results[query] = tuple(db.execute(query))
+        return self._focus_results[query]
 
     def close(self):
+        self._focus_results.clear()
         self.db.close()
 
     def courses(self) -> list[Course]:
@@ -115,7 +181,13 @@ class Store:
             for row in self.db.execute("SELECT * FROM courses ORDER BY name")
         ]
 
-    def events(self, include_inactive: bool = False) -> list[Event]:
+    def current_events(self) -> list[Event]:
+        return self.events(semester=self.timetable_config()["main"])
+
+    def events(self, include_inactive: bool = False, *, semester=None) -> list[Event]:
+        from .grades import other_course_ids
+
+        excluded = other_course_ids(self, semester) if semester is not None else set()
         where = "" if include_inactive else "WHERE e.active=1"
         rows = self.db.execute(
             f"""SELECT e.*, CASE WHEN e.manual=1 AND e.course_id=0 THEN '개인 일정' ELSE COALESCE(NULLIF(c.alias,''),c.name,'과목 '||e.course_id) END course_name,
@@ -153,7 +225,7 @@ class Store:
                 manually_completed=bool(r["manually_completed"]),
                 hidden=bool(r["hidden"]),
             )
-            for r in rows
+            for r in rows if r["course_id"] not in excluded
         ]
 
     def set_event_local_state(self, key: str, *, manually_completed=None, hidden=None):
@@ -189,7 +261,7 @@ class Store:
         if not title or len(title) > 200:
             raise ValueError("일정명은 1~200자로 입력하세요.")
         if len(note) > 20000:
-            raise ValueError("메모는 20,000자까지 저장할 수 있습니다.")
+            raise ValueError("메모는 20,000자 이내로 입력하세요.")
         if (
             type_id is not None
             and not self.db.execute(
@@ -269,7 +341,7 @@ class Store:
         if not title or len(title) > 200:
             raise ValueError("일정명은 1~200자로 입력하세요.")
         if len(note) > 20000:
-            raise ValueError("메모는 20,000자까지 저장할 수 있습니다.")
+            raise ValueError("메모는 20,000자 이내로 입력하세요.")
         validate_manual_period(start_at, due_at)
         if not self.db.execute(
             "SELECT 1 FROM event_types WHERE id=?", (type_id,)
@@ -747,12 +819,24 @@ class Store:
                 ):
                     raise ValueError("일정의 과목 또는 유형이 일치하지 않습니다.")
         with self.db if _commit else nullcontext():
+            from .grades import anchor_cached_roster, other_course_ids, record_canvas_roster
+
+            config = self.timetable_config()
+            anchor_cached_roster(self, config["main"])
+            if grade_semester not in {term["name"] for term in config["terms"]}:
+                grade_semester = config["main"]
+            # e-Class may continue returning closed courses with empty item lists.
+            # Only the owning semester may refresh an already assigned course.
+            excluded = other_course_ids(self, grade_semester)
+            courses = [course for course in courses if course.id not in excluded]
             for course in courses:
                 self.db.execute(
                     "INSERT INTO courses(id,name) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name",
                     (course.id, course.name),
                 )
             for (cid, kind), entries in batches.items():
+                if cid in excluded:
+                    continue
                 existing = {
                     r["key"]: r
                     for r in self.db.execute(
@@ -850,7 +934,5 @@ class Store:
             self.db.execute(
                 "INSERT OR REPLACE INTO meta VALUES (?,?)", ("last_sync", now)
             )
-            from .grades import record_canvas_roster
-
             record_canvas_roster(self, courses, grade_semester)
         return totals

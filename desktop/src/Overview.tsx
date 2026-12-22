@@ -1,7 +1,9 @@
 import { locale, t, useLanguage } from "./i18n";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { TypeBadge, useCalix } from "./App";
-import { ChevronRight, Search } from "lucide-react";
+import { quickFind } from "./quickFind";
+import { SemesterArchiveButton } from "./SemesterArchive";
+import { ChevronRight, FileText, ListFilter, Search, Video } from "lucide-react";
 import type { EventItem } from "./types";
 import { deadlineGroup, orderByDeadline } from "./overviewState";
 import "./overview.css";
@@ -56,20 +58,12 @@ function Items({ items }: { items: EventItem[] }) {
 export function DeadlinePage() {
   useLanguage();
   const { data } = useCalix();
-  const [now, setNow] = useState(() => new Date()),
-    [query, setQuery] = useState(""),
+  const now = new Date();
+  const [query, setQuery] = useState(""),
     [kind, setKind] = useState("all"),
     [planning, setPlanning] = useState(false),
     [planningOpened, setPlanningOpened] = useState(false);
-  useEffect(() => {
-    const update = () => setNow(new Date());
-    const timer = setInterval(update, 30000);
-    window.addEventListener("focus", update);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener("focus", update);
-    };
-  }, []);
+  const find = useMemo(() => quickFind(query), [query]);
   const items = useMemo(
     () =>
       orderByDeadline(
@@ -77,12 +71,10 @@ export function DeadlinePage() {
           (e) =>
             !e.completed &&
             (kind === "all" || e.kind === kind) &&
-            (e.title + " " + e.course_name)
-              .toLocaleLowerCase()
-              .includes(query.trim().toLocaleLowerCase()),
+            find(e.title, e.course_name ?? ""),
         ),
       ),
-    [data.events, kind, query],
+    [data.events, kind, find],
   );
   return (
     <>
@@ -107,21 +99,21 @@ export function DeadlinePage() {
           <label className="deadline-search">
             <Search size={16} aria-hidden="true" />
             <input
+              type="search" autoComplete="off"
               aria-label={t("마감 일정 검색")}
               placeholder={t("일정, 과목 검색")}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
           </label>
-          <select
-            aria-label={t("일정 종류")}
-            value={kind}
-            onChange={(e) => setKind(e.target.value)}
-          >
-            <option value="all">{t("전체 유형")}</option>
-            <option value="assignment">{t("과제")}</option>
-            <option value="movie">{t("영상")}</option>
-          </select>
+          <div className="segmented deadline-kinds" role="group" aria-label={t("일정 종류")}>
+            {([
+              ["all", "전체 유형", ListFilter], ["assignment", "과제", FileText], ["movie", "영상", Video],
+            ] as const).map(([value, label, Icon]) => <button type="button" key={value}
+              className={kind === value ? "selected" : undefined} aria-pressed={kind === value} onClick={() => setKind(value)}>
+              <Icon size={15} aria-hidden="true" /><span>{t(label)}</span>
+            </button>)}
+          </div>
         </div>
         {[
           ["overdue", "기한 경과"],
@@ -160,6 +152,7 @@ export function CourseOverviewPage() {
   const [query, setQuery] = useState(""),
     [onlyPending, setOnlyPending] = useState(false);
   const groups = useMemo(() => {
+    const find = quickFind(query);
     const names = new Map(data.courses.map((c) => [c.id, c.name]));
     data.events.forEach((e) => {
       if (!names.has(e.course_id))
@@ -173,19 +166,18 @@ export function CourseOverviewPage() {
       }))
       .filter(
         (c) =>
-          c.name
-            .toLocaleLowerCase()
-            .includes(query.trim().toLocaleLowerCase()) &&
+          find(c.name) &&
           (!onlyPending || c.items.some((e) => !e.completed)),
       )
       .sort((a, b) => a.name.localeCompare(b.name, "ko"));
   }, [data.courses, data.events, query, onlyPending]);
   return (
     <>
-    <PageHeading title={t("과목별 현황")} />
+    <PageHeading title={t("과목별 현황")}><SemesterArchiveButton /></PageHeading>
     <section className="overview-page">
       <div className="overview-tools">
         <input
+          type="search" autoComplete="off"
           aria-label={t("과목 검색")}
           placeholder={t("과목 검색")}
           value={query}
@@ -205,15 +197,19 @@ export function CourseOverviewPage() {
             percent = course.items.length
               ? Math.round((done / course.items.length) * 100)
               : 0;
+          const progress = (kind: EventItem["kind"]) => {
+            const items = course.items.filter(item => item.kind === kind);
+            return `${items.filter(item => item.completed).length}/${items.length}`;
+          };
           return (
             <article className="overview-card" key={course.id}>
               <h2>{course.name}</h2>
               <div className="course-counts">
-                <span className="type-badge assignment">{t("과제")}{" "}<ChangedNumber value={pending.filter((e) => e.kind === "assignment").length} />
+                <span className="type-badge assignment">{t("과제")}{" "}<ChangedNumber value={progress("assignment")} />
                 </span>
-                <span className="type-badge movie">{t("영상")}{" "}<ChangedNumber value={pending.filter((e) => e.kind === "movie").length} />
+                <span className="type-badge movie">{t("영상")}{" "}<ChangedNumber value={progress("movie")} />
                 </span>
-                <span>{t("완료")}{" "}<ChangedNumber value={`${done}/${course.items.length}`} />
+                <span>{t("전체 완료")}{" "}<ChangedNumber value={`${done}/${course.items.length}`} />
                 </span>
               </div>
               <progress

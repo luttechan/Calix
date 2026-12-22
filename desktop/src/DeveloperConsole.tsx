@@ -1,3 +1,4 @@
+import { t, useLanguage } from "./i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -17,6 +18,7 @@ export function DeveloperConsole({ allowed, onError, onOpenError }: {
   onOpenError: () => void;
 }) {
   const native = isTauri();
+  useLanguage();
   const [open, setOpen] = useState(false);
   const [enabled, setEnabled] = useState(false);
   const [rows, setRows] = useState<LogRow[]>([]);
@@ -190,7 +192,7 @@ export function DeveloperConsole({ allowed, onError, onOpenError }: {
       setForce(false);
     } else if (action === "capture" || action === "pause") {
       setError("");
-      void setLogging(action === "capture").catch(() => setError("Unable to change log capture."));
+      void setLogging(action === "capture").catch(() => setError("로그 기록 상태를 변경하지 못했습니다."));
     } else if (!requesting) {
       setRequesting(true);
       setError("");
@@ -215,7 +217,7 @@ export function DeveloperConsole({ allowed, onError, onOpenError }: {
 
   if (!open || !allowed || native) return null;
   return (
-    <Modal title="Developer Diagnostics" closeLabel="Close" wide onClose={() => setOpen(false)}>
+    <Modal title={t("개발자 진단")} closeLabel={t("닫기")} wide onClose={() => setOpen(false)}>
       <ConsoleView state={{ rows, enabled, busy, requesting, force, error }} onAction={act} />
     </Modal>
   );
