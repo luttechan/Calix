@@ -295,7 +295,7 @@ def test_device_migrates_legacy_key_without_replacing_records(pc,server):
     server.saved[ADA]=dict(revision=1,body=envelope,savedAt="2026-12-01")
     b = pc("b")
     login(b)
-    assert sync(b)["state"] == "legacyKey"
+    assert sync(b)["state"] == "unlinked"
     assert times(b) == [] and not server.writes
     # The original PC publishes its existing key and adds the extension once.
     assert sync(a)["state"] == "uploaded"
@@ -454,7 +454,8 @@ def test_concurrent_overspend_never_replaces_a_balance(pc, server):
     set_goods(b,2,2,5)
     assert sync(a)["state"] == "uploaded"
     prev = server.saved[ADA].copy()
-    assert sync(b).get("error") == "inventoryConflict"
+    choice = sync(b)
+    assert choice["state"] == "conflict" and choice["conflict"]["reason"] == "inventoryConflict"
     assert server.saved[ADA] == prev
     assert goods(a)[0] == 1 and goods(b)[0] == 2
 
@@ -710,7 +711,7 @@ def test_pre_upgrade_signin_cannot_create_an_unreadable_vault(pc, server):
     login(a)
     a.cloud.account.pop("seal")
     a.cloud.key = key = client.new_key()
-    assert sync(a)["state"] == "connectNeeded"
+    assert sync(a)["state"] == "verifySession"
     assert not server.writes
     assert send(a, "consent", version=snap.NOTICE, allowed=False)["state"] == "saved"
     assert not a.cloud.path.exists()
@@ -782,3 +783,347 @@ def test_edits_after_workspace_unlock_are_not_silently_acknowledged(pc, server, 
     assert migrate(a)["state"] == "downloaded"
     assert ws.capture(a)["scholar"] == project
     assert len(server.writes) == 2
+
+
+def _overlap(pc):
+    first, here = pc("classroom"), pc("library")
+    add(first, 1800)
+    add(here, 5400)
+    first.store.add_timetable(0, 2, "09:00", "10:00", title="동아시아사")
+    here.store.add_timetable(0, 2, "09:30", "10:30", title="인문지리")
+    login(first)
+    login(here)
+    assert sync(first)["state"] == "uploaded"
+    decision = sync(here)
+    assert decision["state"] == "conflict", decision
+    assert decision["conflict"]["reason"] == "overlap"
+    assert decision["conflict"]["cloud"]["seconds"] == 1800
+    assert decision["conflict"]["pc"]["seconds"] == 5400
+    assert "동아시아사" not in str(decision) and "인문지리" not in str(decision)
+    return first, here, decision
+
+
+def _resolve(here, decision, direction, ui=None):
+    return send(here, "resolve", token=decision["token"], confirm=True,
+                direction=direction, display=ui or {}, recordsOnly=True)
+
+
+def _take(here, decision, direction, ui=None):
+    result = _resolve(here, decision, direction, ui)
+    assert not result.get("token"), "a confirmed choice cannot be replayed"
+    return result
+
+
+def test_one_account_many_independent_clients_edits_arrive_once_in_any_order(pc, server):
+    devices = [pc(f"study-{i}") for i in range(7)]
+    lead, *others = devices
+    add(lead, 239)
+    set_goods(lead, 7, 3, 5, 9)
+    login(lead)
+    assert sync(lead)["state"] == "uploaded"
+    for dev in others:
+        login(dev)
+        assert sync(dev)["state"] == "downloaded"
+        assert times(dev) == [239] and goods(dev) == (7,3,5,9)
+    for i, dev in enumerate(devices):
+        add(dev, 301+i)
+    # All PC copies were edited while offline. None of them is the master.
+    for i in (4, 1, 6, 3, 0, 2, 5):
+        ack = sync(devices[i])
+        assert ack["state"] in ("uploaded", "downloaded"), ack
+    expected = [239, *range(301,308)]
+    for dev in reversed(devices):
+        assert sync(dev)["state"] in ("current", "downloaded")
+        assert times(dev) == expected
+        assert goods(dev) == (7,3,5,9)
+        assert sync(dev)["state"] == "current"
+    assert len(server.writes) == 8
+    assert len({dev.cloud.key for dev in devices}) == 1
+    assert lead.cloud.key not in str(server.saved) and lead.cloud.key not in str(server.chunks)
+
+
+@pytest.mark.parametrize("direction", ["download", "upload"])
+def test_direction_preserves_both_before_adopting_one_copy(pc, server, direction):
+    first, here, decision = _overlap(pc)
+    original = server.saved[ADA].copy()
+    assert not decision.get("retry") and not decision.get("error")
+    assert send(here, "apply", token=decision["token"])["error"] == "stale"
+    decision = sync(here)  # Wrong-operation attempts invalidate the earlier prompt.
+    assert send(here, "resolve", token=decision["token"], direction=direction)["error"] == "confirmDirection"
+    assert send(here, "resolve", token="x", direction=direction, confirm=True)["error"] == "stale"
+    assert server.saved[ADA] == original and times(here) == [5400]
+    answer = _take(here, decision, direction)
+    expected = "downloaded" if direction == "download" else "uploaded"
+    assert answer["state"] == expected and not answer.get("merged"), answer
+    before = Path(answer["backup"])
+    assert before.is_file() and before.stat().st_size > 0
+    local = json.loads(secure_session.load_session(before.with_suffix(".profile.dpapi")))
+    assert "transfer" in local and "portable" in local
+    cloud = json.loads(secure_session.load_session(before.with_suffix(".cloud.dpapi")))
+    assert cloud["body"] == original["body"] and cloud["revision"] == original["revision"]
+    assert not {"access", "password", "seal", "key", "refresh"} & cloud.keys()
+    assert _resolve(here, decision, direction)["error"] == "stale"
+    if direction == "download":
+        assert server.saved[ADA] == original
+        expected_time, title = [1800], "동아시아사"
+    else:
+        assert server.saved[ADA]["revision"] == original["revision"] + 1
+        assert sync(first)["state"] == "downloaded"
+        expected_time, title = [5400], "인문지리"
+    new = pc("fresh")
+    login(new)
+    assert sync(new)["state"] == "downloaded"
+    for dev in (here, first, new):
+        assert times(dev) == expected_time
+        assert [row["title"] for row in dev.store.timetable()] == [title]
+        assert sync(dev)["state"] == "current"
+    assert len(server.writes) == (1 if direction=="download" else 2)
+
+
+def test_conflict_cancel_lock_expiry_and_late_click_never_apply(pc, server):
+    _, here, choice = _overlap(pc)
+    original = server.saved[ADA].copy()
+    send(here, "cancelPreview", token=choice["token"])
+    assert _resolve(here, choice, "upload")["error"] == "stale"
+    second = sync(here)
+    send(here, "cancelPreview", token=choice["token"])
+    assert here.cloud.choice["token"] == second["token"]
+    here.cloud.choice["expires"] = 0
+    assert _resolve(here, second, "download")["error"] == "stale"
+    choice = sync(here)
+    here.cloud.clear_preview()
+    assert _resolve(here, choice, "upload")["error"] == "stale"
+    choice = sync(here)
+    assert _resolve(here, choice, "other")["error"] == "stale"
+    add(here, 42)
+    assert _resolve(here, choice, "download")["error"] == "stale"
+    assert server.saved[ADA] == original and times(here) == [42, 5400]
+    assert not list(here.folder.glob("recovery-*.calix"))
+
+
+@pytest.mark.parametrize("direction", ["download", "upload"])
+def test_another_device_wrote_while_dialog_open(pc, server, direction, monkeypatch):
+    _, here, decision = _overlap(pc)
+    latest = pc("another")
+    login(latest)
+    assert sync(latest)["state"] == "downloaded"
+    add(latest, 10)
+    assert sync(latest)["state"] == "uploaded"
+    original = server.saved[ADA].copy()
+    reply = _resolve(here, decision, direction)
+    assert reply.get("error") == "stale" and not reply.get("retry")
+    assert times(here) == [5400] and server.saved[ADA] == original
+    new = sync(here)
+    assert new["conflict"]["cloud"]["seconds"] == 1810 and new["token"] != decision["token"]
+    # A local edit or remote commit while the final request is in flight
+    # must block the chosen operation without automatic replay.
+    import threading
+    start, resume = threading.Event(), threading.Event()
+    head = client.head
+
+    def late_head(access):
+        value = head(access)
+        if access == here.cloud.account["access"]:
+            start.set()
+            assert resume.wait(10)
+        return value
+
+    with monkeypatch.context() as patch:
+        patch.setattr(client, "head", late_head)
+        try:
+            assert here.dispatch("cloud.resolve", dict(token=new["token"], direction=direction,
+                                 confirm=True))["state"] == "busy"
+            assert start.wait(10)
+            if direction == "upload":
+                add(latest, 35)
+                assert sync(latest)["state"] == "uploaded"
+            else:
+                add(here, 35)
+            original = server.saved[ADA].copy()
+        finally:
+            resume.set()
+        reply = send(here, "poll")
+    assert reply.get("error") == "stale" and not reply.get("retry")
+    assert times(here) == ([5400] if direction=="upload" else [35,5400])
+    assert server.saved[ADA] == original
+
+
+def test_choose_whole_copy_if_same_setting_or_inventory_edited_twice(pc, server):
+    a, b = pc("source"), pc("any")
+    add(a, 601)
+    set_goods(a,4,2,5)
+    login(a)
+    login(b)
+    assert sync(a)["state"] == "uploaded"
+    assert sync(b)["state"] == "downloaded"
+    left, right = {"calix-focus-title":"route-2"}, {"calix-focus-title":"route-3"}
+    assert sync(a, left)["state"] == "uploaded"
+    choice = sync(b, right)
+    assert choice["conflict"]["reason"] == "settingsConflict"
+    assert _take(b, choice, "download", right)["display"] == left
+    assert sync(b, left)["state"] == "current"
+    set_goods(a,1,2,5)
+    set_goods(b,2,2,5)
+    assert sync(a, left)["state"] == "uploaded"
+    choice = sync(b, left)
+    assert choice["conflict"]["reason"] == "inventoryConflict"
+    assert _take(b, choice, "upload", left)["state"] == "uploaded"
+    assert sync(a, left)["state"] == "downloaded"
+    assert goods(a) == goods(b) == (2,2,5,8)
+
+
+def test_failure_writing_backup_blocks_replacement(pc, server, monkeypatch):
+    _, here, choice = _overlap(pc)
+    original, save = server.saved[ADA].copy(), secure_session.save_session
+    def simulate_full_disk(path, *args, **kwargs):
+        if str(path).endswith(".cloud.dpapi"):
+            raise OSError("simulated")
+        return save(path, *args, **kwargs)
+    monkeypatch.setattr(secure_session, "save_session", simulate_full_disk)
+    for direction in ("upload", "download"):
+        result = _take(here, choice, direction)
+        assert result["error"] == "local"
+        assert times(here) == [5400] and server.saved[ADA] == original
+        choice = sync(here)
+
+
+def _old_cloud(pc, server):
+    origin = pc("old")
+    add(origin, 825)
+    login(origin)
+    origin.cloud.key = client.new_key()
+    origin.cloud.save()
+    uid = origin.cloud.account["uid"]
+    old = client.encrypt(snap.capture(origin.store,origin), origin.cloud.key, uid, 7)
+    server.saved[ADA] = dict(revision=7,body=old,savedAt="2026-11-01")
+    here = pc("current")
+    login(here)
+    return origin, here
+
+
+def test_unreadable_legacy_requires_real_local_data_and_explicit_upload(pc, server):
+    origin, here = _old_cloud(pc, server)
+    original = server.saved[ADA].copy()
+    result = sync(here)
+    assert result["state"] == "unlinked" and "token" not in result
+    assert send(here, "resolve", direction="upload", confirm=True)["error"] == "stale"
+    assert send(here, "unlock", key="not-accepted")["error"] == "stale"
+    add(here, 261)
+    choice = sync(here)
+    assert choice["conflict"]["cloud"] is None and choice["conflict"]["reason"] == "unlinked"
+    assert _resolve(here, choice, "download")["error"] == "stale"
+    assert not server.writes and server.saved[ADA] == original
+    ack = _take(here, choice, "upload")
+    assert ack["state"] == "uploaded" and ack["revision"] == 8
+    previous = Path(ack["backup"]).with_suffix(".cloud.dpapi")
+    assert json.loads(secure_session.load_session(previous))["body"] == original["body"]
+    third = pc("fresh")
+    login(third)
+    assert sync(third)["state"] == "downloaded" and times(third) == [261]
+    conflict = sync(origin)
+    assert conflict["conflict"]["reason"] == "relinked" and times(origin) == [825]
+    assert _take(origin, conflict, "download")["state"] == "downloaded"
+    assert times(origin) == [261] and sync(origin)["state"] == "current"
+    assert len(server.writes) == 1
+
+
+def test_legacy_failed_new_upload_does_not_lock_out_original(pc, server):
+    origin, here = _old_cloud(pc, server)
+    add(here, 480)
+    choice = sync(here)
+    server.collision = True
+    result = _take(here, choice, "upload")
+    assert not result.get("retry") and result["error"] == "stale"
+    assert not account_keys.load(origin.cloud.account)
+    assert not server.writes
+    server.collision = False
+    assert sync(origin)["state"] == "uploaded" and times(origin) == [825]
+    assert sync(here).get("merged")
+    assert times(here) == [480,825] and len(server.writes) == 2
+
+
+def test_legacy_first_write_can_resume_after_lost_reply_on_another_pc(pc, server, monkeypatch):
+    _, here = _old_cloud(pc, server)
+    add(here, 408)
+    choice = sync(here)
+    append = client.append
+
+    def response_lost(*a, **kw):
+        append(*a, **kw)
+        raise client.CloudError("network")
+
+    with monkeypatch.context() as m:
+        m.setattr(client, "append", response_lost)
+        assert _take(here, choice, "upload")["error"] == "network"
+    assert len(server.writes) == 1 and not account_keys.load(here.cloud.account)
+    elsewhere = pc("elsewhere")
+    login(elsewhere)
+    assert sync(elsewhere)["state"] == "downloaded"
+    assert times(elsewhere) == [408] and sync(here)["state"] == "current"
+    assert len(server.writes) == 1
+
+
+def test_cached_token_upgrade_reauthenticates_only_once(pc, server):
+    source = pc("migrated")
+    add(source, 92)
+    login(source)
+    source.cloud.account.pop("seal")
+    assert sync(source)["state"] == "verifySession" and not server.writes
+    assert send(source, "connectAccount", password="wrong")["error"] == "verifyAccount"
+    assert send(source, "connectAccount", password=PASS)["state"] == "connected"
+    assert sync(source)["state"] == "uploaded"
+    restart(source)
+    assert sync(pc("migrated"))["state"] == "current"
+    other = pc("new")
+    login(other)
+    assert sync(other)["state"] == "downloaded" and times(other) == [92]
+    assert len(server.writes) == 1
+
+
+def test_original_pc_reconnects_during_an_explicit_legacy_upload(pc, server, monkeypatch):
+    origin, here = _old_cloud(pc, server)
+    add(here, 1810)
+    choice = sync(here)
+    append = client.append
+
+    def old_pc_reappears(*args, **kwargs):
+        # A pre-update PC publishes its credential in the interval after the
+        # last envelope check but before the server accepts the selected copy.
+        account_keys.publish(origin.cloud.account, origin.cloud.key)
+        return append(*args, **kwargs)
+
+    with monkeypatch.context() as m:
+        m.setattr(client, "append", old_pc_reappears)
+        assert _take(here, choice, "upload")["state"] == "uploaded"
+    third = pc("arriving-late")
+    login(third)
+    assert sync(third)["state"] == "downloaded" and times(third) == [1810]
+    add(third, 202)
+    assert sync(third)["state"] == "uploaded"
+    assert sync(here)["state"] == "downloaded" and times(here) == [202, 1810]
+    assert sync(origin)["conflict"]["reason"] == "relinked"
+    assert times(origin) == [825]
+
+
+def test_different_changes_to_one_note_show_choices_and_do_not_expose_text(pc, server):
+    from learning_calendar import planner
+
+    a, b = pc("offline-1"), pc("offline-2")
+    def memo(dev, text, ident=None):
+        item = dict(text=text, id=ident) if ident else dict(text=text)
+        return dev.dispatch("planner.save", dict(
+            kind="memo", item=item, rev=planner._rev(dev.store)))["changed"]
+
+    ident = memo(a, "preliminary")
+    login(a)
+    login(b)
+    assert sync(a)["state"] == "uploaded" and sync(b)["state"] == "downloaded"
+    memo(a, "revised abroad", ident)
+    memo(b, "local note", ident)
+    assert sync(a)["state"] == "uploaded"
+    choice = sync(b)
+    assert choice["conflict"]["reason"] == "editConflict"
+    assert "revised abroad" not in str(choice) and "local note" not in str(choice)
+    assert _take(b, choice, "download")["state"] == "downloaded"
+    assert [row["text"] for row in planner.export_records(b.store)["memo"]] == ["revised abroad"]
+    assert sync(b)["state"] == "current"

@@ -51,6 +51,10 @@ def main():
                         if p.get("pin"):
                             api.dispatch("security.setup", dict(password="0193", mode="pin4",
                                 policy=dict(main=True, grades=True, timetable=True, idle_minutes=5)))
+                    elif method == "@lesson":
+                        api.store.add_timetable(0, 2, "09:00", "10:00", title=p["name"])
+                    elif method == "@titles":
+                        result = [item["title"] for item in api.store.timetable()]
                     elif method == "@stats":
                         result = dict(writes=len(server.writes), rows=len(times(api)))
                     elif method == "@theme":
@@ -60,9 +64,11 @@ def main():
                     elif method.startswith(("system.", "anki.", "updates.")) or method in ("sync", "session.prepare"):
                         pass
                     else:
-                        if method in ("cloud.check", "cloud.importAccount", "cloud.apply"):
+                        if method in ("cloud.check", "cloud.resolve", "cloud.importAccount", "cloud.apply"):
                             assert p.get("recordsOnly") and not p.get("stage")
                         result = api.dispatch(method, p)
+                        if method.startswith("cloud."):
+                            assert "recoveryKey" not in result and result.get("state") not in ("unlock", "legacyKey")
                     print(json.dumps(["ok", result]), flush=True)
                 except Exception as error:
                     print(json.dumps(["error", type(error).__name__]), flush=True)

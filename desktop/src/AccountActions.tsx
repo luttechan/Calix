@@ -16,7 +16,6 @@ type Props = {
   review?: AccountPreview;
   switching: boolean;
   restarting: boolean;
-  upgrade: boolean;
   busy: boolean;
   close: () => void;
   act: (action: string, data?: Record<string,string|boolean>) => void;
@@ -24,14 +23,14 @@ type Props = {
   restart: () => void;
 };
 
-export function AccountActions({email, tool, review, switching, restarting, upgrade, busy,
+export function AccountActions({email, tool, review, switching, restarting, busy,
                                 close, act, apply, restart}: Props) {
   const language = useLanguage();
   const t = (ko:string,en:string,ja:string,cn:string,tw:string) =>
     ({ko,en,ja,"zh-Hans":cn,"zh-Hant":tw})[language];
   const cancel = t("취소","Cancel","キャンセル","取消","取消");
   const merge = t("다른 계정의 기록 합치기","Import from another account","ほかのアカウントの記録を統合","合并其他账号记录","合併其他帳號紀錄");
-  const connect = t("다른 PC에서 이어 쓰기","Use on other PCs","ほかのPCと連携","连接其他电脑","連接其他電腦");
+  const connect = t("Calix 계정 확인","Verify Calix account","Calix アカウントの確認","验证 Calix 账号","驗證 Calix 帳號");
   if (restarting || switching) {
     return <div className="cloud-box account-switch">
       <strong><UserRoundCheck size={18}/>{t("계정 전환","Switch account","アカウント切替","切换账号","切換帳號")}</strong>
@@ -122,12 +121,6 @@ export function AccountActions({email, tool, review, switching, restarting, upgr
     </form>;
   }
   return <div className="account-tools">
-    {upgrade && <div className="account-connect">
-      <span>{t("다른 PC에서도 쓰려면 이 계정의 비밀번호를 한 번 확인하세요.",
-        "Confirm your password once to sync on another PC.","ほかのPCとの同期には一度パスワードの確認が必要です。",
-        "请确认一次密码，以便在其他电脑上同步。","請確認一次密碼，以便在其他電腦上同步。")}</span>
-      <button type="button" className="secondary" disabled={busy} onClick={()=>act("prepareConnect")}>{connect}</button>
-    </div>}
     <button type="button" className="cloud-change" disabled={busy} onClick={()=>act("prepareImport")}><CloudDownload size={16}/>{merge}</button>
   </div>;
 }

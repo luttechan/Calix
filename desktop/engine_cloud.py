@@ -26,6 +26,7 @@ class Cloud:
         self.account = {}
         self.key_path = api.folder / "account-key.dpapi"
         self.switch_needed = False
+        self.choice = None
         self.email_seal = None
         self.pending = self.job = self.latest = None
         self.signup_pending = None  # (address, PKCE verifier, monotonic start), never persisted
@@ -57,10 +58,12 @@ class Cloud:
             self.switch_needed = profiles.needs_switch(api, self.account["uid"])
             if self.switch_needed:
                 self.key = ""
-            elif self.records_only and not profiles.owner(api):
-                # A 1.10.4 session may predate its first upload. Bind that
-                # profile before logout, expiry or consent withdrawal clears it.
-                profiles.claim(api, self.account["uid"])
+            elif self.records_only:
+                # Pick up an existing account-bound credential on this machine.
+                if not self.key:
+                    self.key = self.saved_key(self.account)
+                if not profiles.owner(api):
+                    profiles.claim(api, self.account["uid"])
 
     def saved_key(self, account):
         # Logout discards the session, not the only copy of an older vault key.
@@ -96,8 +99,6 @@ class Cloud:
     def status(self, state="ready", **extra):
         if self.account and self.switch_needed:
             extra["switchProfile"] = True
-        elif self.account and not self.account.get("seal") and self.key:
-            extra["upgradeAvailable"] = True
         return dict(state=state, email=self.account.get("email", ""), **extra)
 
     def launch(self, action, *args):
@@ -178,22 +179,29 @@ class Cloud:
                     from learning_calendar import cloud_workspace
                     cloud_workspace.prepare_reader(library)
                     result.update(imports.read_both(account, *args))
+                elif action == "resolve":
+                    choice, direction = args
+                    result.update(choice=choice, direction=direction, head=client.head(account["access"]))
+                    if choice["reason"] == "unlinked":
+                        choice["key"] = account_keys.upload_key(account, choice["revision"])
                 elif action == "check":
                     from learning_calendar import cloud_workspace
                     cloud_workspace.prepare_reader(library)
                     saved, automatic = args
                     result["head"] = client.head(account["access"])
                     if automatic and account.get("seal"):
-                        result["sync_key"] = account_keys.resolve(account, result["head"], saved)
+                        result["sync_key"], result["snapshot"] = account_keys.desktop_copy(
+                            account, result["head"], saved,
+                        )
                 elif action == "upload":
-                    previous, blob, key = args
-                    if key and account.get("seal"):
-                        actual = account_keys.load(account)
-                        if not actual:
-                            actual = account_keys.publish(account, key)
-                        if not secrets.compare_digest(actual, key):
-                            raise CloudError("stale")
+                    previous, blob, key, replacement = args
+                    if replacement or key:
+                        account_keys.prepare_upload(account, previous, key, replacement)
                     result["head"] = client.append(account["access"], previous, blob)
+                    if replacement:
+                        # Only now can the standard envelope be claimed. A legacy
+                        # client may have completed its own sign-in in the meantime.
+                        account_keys.publish(account, key, first=True)
                 elif action == "logout":
                     client.request("/auth/v1/logout?scope=local", {}, account["access"])
             except CloudError as exc:
@@ -262,6 +270,7 @@ class Cloud:
                     and result["error"] == "stale"
                     and pending
                     and pending.get("rev")
+                    and not pending.get("direction")
                     and not pending.get("import_receipt")
                     and not pending.get("interrupted")
                 ):
@@ -273,9 +282,20 @@ class Cloud:
                 self.account = {}
                 self.key = ""
                 self.path.unlink(missing_ok=True)
-            if action == "check" and result["error"] == "upgradeAccount":
+            if action == "check" and result["error"] == "upgradeAccount" and self.records_only:
+                self.guard(api)
                 self.latest = result["head"]
-                return self.status("legacyKey")
+                local = snap.capture(api.store, api, self.ui, self.clips, records_only=True)
+                snap.validated(local, api.store, api)
+                if profiles.needs_switch(api, self.account["uid"]):
+                    raise CloudError("account")
+                marker = json.loads(api.store.get_meta(snap.LINK) or "{}")
+                if marker and (marker["uid"] != self.account["uid"]
+                               or self.latest["revision"] < marker["revision"]):
+                    raise CloudError("stale")
+                if snap.blank(local):
+                    return self.status("unlinked", savedAt=self.latest["savedAt"])
+                return self.choose(api, local, None, "unlinked")
             raise CloudError(result["error"])
         if action == "switchProfile":
             self.guard(api)
@@ -343,6 +363,8 @@ class Cloud:
             context.update(key=key,conflicts=len(conflicts),bytes=len(body))
             self.mobile = context
             return self.launch("mobileWrite",revision,body)
+        if action == "resolve":
+            return self.finish_choice(api, result)
         self.latest = result["head"]
         if action == "importAccount":
             self.guard(api)
@@ -373,6 +395,9 @@ class Cloud:
                     media=self.media(pending["remote"]),
                     sizes=pending["sizes"],
                 )
+            if pending.get("direction"):
+                self.key = pending["key"]
+                self.save()
             profiles.claim(api, self.account["uid"])
             snap.link(
                 api.store,
@@ -389,7 +414,8 @@ class Cloud:
                 sizes=pending["sizes"],
                 savedAt=self.latest.get("savedAt"),
             )
-        return self.preview(api, result.get("sync_key", ""), result.get("import_source"))
+        return self.preview(api, result.get("sync_key", ""), result.get("import_source"),
+                            decoded=result.get("snapshot"))
 
     def photo_begin(self,api,p):
         """A photo never enters the normal Vesper or desktop backup packet."""
@@ -532,28 +558,112 @@ class Cloud:
             }
         return None
 
-    def preview(self, api, entered="", importing=None):
+    def choose(self, api, local, remote, reason, key=None):
+        """Keep a short-lived decision on the engine, never send either snapshot."""
+        from learning_calendar.cloud_decision import summary
+
+        rev = self.latest["revision"]
+        assert self.records_only and rev
+        self.pending = None
+        self.clips = {}
+        token = secrets.token_urlsafe(24)
+        self.choice = dict(
+            token=token, revision=rev, uid=self.account["uid"],
+            digest=fingerprint(local), marker=api.store.get_meta(snap.LINK),
+            cloud=self.latest["body"], reason=reason, key=key or self.key,
+            expires=time.monotonic() + 600,
+        )
+        return self.status(
+            "conflict", token=token, revision=rev, savedAt=self.latest["savedAt"],
+            conflict=dict(reason=reason, pc=summary(local), cloud=summary(remote) if remote else None),
+        )
+
+    def resolve_choice(self, api, params):
+        self.guard(api)
+        choice = self.choice
+        direction = params.get("direction")
+        if (not choice or choice["expires"] < time.monotonic()
+                or choice["uid"] != self.account["uid"]
+                or choice["marker"] != api.store.get_meta(snap.LINK)
+                or choice["token"] != params.get("token")
+                or direction not in ("upload", "download")):
+            raise CloudError("stale")
+        if choice["reason"] == "unlinked" and direction != "upload":
+            raise CloudError("stale")
+        if params.get("confirm") is not True:
+            raise CloudError("confirmDirection")
+        # A third PC may have committed while this chooser was visible.
+        self.choice = None
+        return self.launch("resolve", choice, direction)
+
+    def finish_choice(self, api, result):
+        self.guard(api)
+        choice, head = result["choice"], result["head"]
+        if (choice["expires"] < time.monotonic() or choice["uid"] != self.account["uid"]
+                or choice["marker"] != api.store.get_meta(snap.LINK)
+                or head["revision"] != choice["revision"] or head.get("body") != choice["cloud"]
+                or not self.latest or self.latest.get("body") != choice["cloud"]):
+            raise CloudError("stale")
+        self.latest = head
+        # The confirmed direction is one operation. Never hand the WebView a
+        # reusable apply token between this fresh head check and local restore.
+        proposal = self.preview(api, direction=result["direction"], choice=choice)
+        if proposal["state"] != result["direction"] or proposal.get("error"):
+            return proposal
+        return self.apply(api, {"token": proposal["token"]})
+
+    def preview(self, api, entered="", importing=None, *, decoded=None, direction=None, choice=None):
         self.guard(api)
         self.pending = None
         uid, rev = self.account["uid"], self.latest["revision"]
         marker = json.loads(api.store.get_meta(snap.LINK) or "{}")
         if (marker and marker["uid"] != uid) or profiles.needs_switch(api, uid):
             raise CloudError("account")
-        if self.records_only and not rev and not self.account.get("seal"):
-            return self.status("connectNeeded", upgradeAvailable=True)
+        if self.records_only and not self.account.get("seal"):
+            return self.status("verifySession")
         local = snap.capture(api.store, api, self.ui, self.clips, records_only=self.records_only)
-        remote = None
-        key = entered or self.key
-        if rev:
-            if not key:
-                return self.status("unlock")
-            remote = client.decrypt(self.latest["body"], key, uid, rev)
-            snap.validated(remote, api.store, api)
-            self.key = key
-            self.save()
         snap.validated(local, api.store, api)
-        if self.automatic:
-            mode, target = snap.reconcile(api.store, uid, key, local, remote, rev)
+        if choice and choice["digest"] != fingerprint(local):
+            raise CloudError("stale")
+        replacement = bool(choice and choice["reason"] == "unlinked")
+        remote = None
+        key = choice["key"] if choice else entered or self.key
+        if replacement:
+            if direction != "upload" or not self.records_only or not rev or not key or snap.blank(local):
+                raise CloudError("stale")
+        elif rev:
+            if not key:
+                if self.records_only:
+                    raise CloudError("invalid")
+                return self.status("unlock")
+            remote = decoded if decoded is not None else client.decrypt(self.latest["body"], key, uid, rev)
+            snap.validated(remote, api.store, api)
+            if not choice and self.key and self.key != key and self.records_only:
+                # A previously unlinked save was replaced from another PC.
+                # Never treat the old local baseline as a delete in this revision.
+                if marker and rev <= marker["revision"]:
+                    raise CloudError("stale")
+                if not snap.blank(local) and local != remote:
+                    return self.choose(api, local, remote, "relinked", key)
+            if not choice:
+                self.key = key
+                self.save()
+        if direction:
+            if not choice or direction not in ("download", "upload"):
+                raise CloudError("stale")
+            mode = direction
+            target = local if mode == "upload" else snap.cloud_records.project(remote)
+            if mode == "download" and "transfer" not in target["records"]:
+                target = snap.with_local_extensions(target, local)
+                snap.validated(target, api.store, api)
+        elif self.automatic:
+            from learning_calendar.cloud_decision import CHOICES
+            try:
+                mode, target = snap.reconcile(api.store, uid, key, local, remote, rev)
+            except CloudError as error:
+                if not self.records_only or importing or not remote or str(error) not in CHOICES:
+                    raise
+                return self.choose(api, local, remote, str(error))
             if mode == "merge":
                 # Linked records, per-day photo limits and references must remain
                 # valid before uploading anything or replacing any local data.
@@ -586,6 +696,8 @@ class Cloud:
         if not sizes["fits"]:
             return self.status(error="size", sizes=sizes)
         managed = bool(self.automatic and self.account.get("seal") and key)
+        if self.records_only and not managed:
+            raise CloudError("invalid")
         if not rev and not managed:
             key = client.new_key()
         token = secrets.token_urlsafe(24)
@@ -599,7 +711,8 @@ class Cloud:
             sizes=sizes,
             uid=uid,
             marker=api.store.get_meta(snap.LINK),
-            managed=managed,
+            managed=managed, direction=direction, replacement=replacement,
+            source_digest=fingerprint(remote) if direction == "download" else None,
             import_receipt=importing["receipt"] if importing else "",
             expires=time.monotonic() + (300 if importing else 600),
         )
@@ -617,7 +730,7 @@ class Cloud:
             token=token,
             revision=rev,
             savedAt=self.latest.get("savedAt"),
-            recoveryKey=key if not rev and not managed else "",
+            **({"recoveryKey": key} if not self.records_only and not rev and not managed else {}),
             sessions=len(target["records"]["focus_sessions"]),
         )
 
@@ -633,7 +746,17 @@ class Cloud:
         if fingerprint(snap.capture(api.store, api, self.ui, self.clips, records_only=self.records_only)) != pending["digest"]:
             raise CloudError("stale")
         self.recovery = str(path)
-        if pending["mode"] != "upload":
+        if pending.get("direction"):
+            # Save the prior, still encrypted server revision as well as this PC.
+            # Neither the account session nor the password belongs in this copy.
+            prior = path.with_suffix(".cloud.dpapi")
+            raw = client.canonical(dict(project=client.PROJECT, uid=pending["uid"],
+                                        revision=pending["rev"], body=self.latest["body"],
+                                        savedAt=self.latest["savedAt"]))
+            secure_session.save_session(prior, raw)
+            if secure_session.load_session(prior) != raw:
+                raise CloudError("local")
+        if pending["mode"] != "upload" or pending.get("direction"):
             # The standard .calix archive omits browser options and LMS history.
             extra = dict(
                 avatar=api.settings.get("avatar", ""),
@@ -676,15 +799,20 @@ class Cloud:
             blob = client.encrypt(target, key, uid, rev + 1)
         else:
             value = snap.validated(pending["remote"], api.store, api)
-        if not rev or pending["mode"] != "upload":
+        if not rev or pending["mode"] != "upload" or pending.get("direction"):
             self.backup_before_sync(api, pending, local)
         if upload:
             if pending["mode"] == "merge":
                 snap.prepare_merge(api.store, uid, key, rev + 1, local, target)
+            if not pending.get("direction"):
+                self.key = key
+                self.save()
+            return self.launch("upload", rev, blob, key if self.automatic and self.account.get("seal") else "",
+                               pending.get("replacement", False))
+        self.pending = None
+        if pending.get("direction") and key != self.key:
             self.key = key
             self.save()
-            return self.launch("upload", rev, blob, key if self.automatic and self.account.get("seal") else "")
-        self.pending = None
         from learning_calendar.focus import FocusClock
         from learning_calendar.preferences import write_settings
 
@@ -741,7 +869,7 @@ class Cloud:
             uid,
             rev,
             fingerprint(applied),
-            fingerprint(pending["remote"]),
+            pending.get("source_digest") or fingerprint(pending["remote"]),
             self.latest["body"],
         )
         self.clips = {}
@@ -774,6 +902,7 @@ class Cloud:
             self.job = None
 
     def clear_preview(self):
+        self.choice = None
         self.cancel_mail()
         self.mobile = None
         self.verified_until = 0
@@ -783,6 +912,8 @@ class Cloud:
         self.ui = {}
         self.latest = None
         # After a lock, reconcile a completed server write on the next explicit sync.
+        if self.job and self.job[1] in ("resolve", "check"):
+            self.job = None
         if self.job and self.job[1] == "upload" and self.pending:
             self.pending = {"interrupted": True}
         else:
@@ -791,6 +922,12 @@ class Cloud:
     def dispatch(self, api, action, p):
         if self.stage and self.stage[1] < time.monotonic():
             self.stage = None
+        if action == "cancelPreview" and "token" in p and (
+                not self.choice or self.choice["token"] != p["token"]):
+            return self.status()
+        if self.choice and (self.choice["expires"] < time.monotonic()
+                            or action not in ("indicator", "status", "poll", "privacy", "authorize", "resolve")):
+            self.choice = None
         if not self.job and self.pending and self.pending.get("expires", 0) < time.monotonic():
             self.pending = None
         try:
@@ -866,7 +1003,7 @@ class Cloud:
                 if type(index) is not int or not 0 <= index < len(parts):
                     raise CloudError("invalid")
                 return dict(state="accepted", part=parts[index])
-            if action in ("check", "unlock", "verify", "apply", "measure", "importAccount") and not self.job:
+            if action in ("check", "unlock", "verify", "resolve", "apply", "measure", "importAccount") and not self.job:
                 if action not in ("apply", "unlock"):
                     self.migrate_library = getattr(api, "reader_library", None) if api.folder == api.device_folder else None
                 if self.records_only and p.get("stage"):
@@ -970,15 +1107,14 @@ class Cloud:
             if action == "check":
                 self.guard(api)
                 self.automatic = self.records_only or p.get("reconcile") is True
-                if self.records_only and not self.account.get("seal") and not self.key:
-                    return self.status("connectNeeded", upgradeAvailable=True)
                 self.recovery = ""
                 self.pending = self.latest = None
+                if self.records_only and not self.account.get("seal"):
+                    return self.status("verifySession")
                 return self.launch(action, self.key, self.automatic)
-            if action == "unlock" and self.latest and self.latest["revision"]:
-                if self.records_only and self.account.get("seal"):
-                    self.guard(api)
-                    return self.launch("check", p["key"].strip(), True)
+            if action == "resolve" and self.records_only:
+                return self.resolve_choice(api, p)
+            if action == "unlock" and not self.records_only and self.latest and self.latest["revision"]:
                 return self.preview(api, p["key"].strip())
             if action == "apply":
                 return self.apply(api, p)
@@ -989,6 +1125,8 @@ class Cloud:
             ):
                 self.clips = {}
                 return self.lock_prompt(api)
+            if self.records_only and str(exc) == "key":
+                return self.status(error="invalid")
             return self.status(
                 "unlock" if str(exc) == "key" and self.latest and self.latest["revision"] else "ready",
                 error=str(exc),

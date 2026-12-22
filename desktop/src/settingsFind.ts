@@ -64,7 +64,7 @@ const entries: SettingJump[] = [
 ];
 
 const aliases: Partial<Record<SettingJump["category"], string>> = {
-  security: "보안 암호 자동잠금 잠금시간 PIN", devices: "Calix Account 계정 가입 로그인 클라우드 동기화 복구 키 Vesper 베스퍼 연결 페어링 QR", semester: "학기 설정", dev: "개발자 dev kit",
+  security: "보안 암호 자동잠금 잠금시간 PIN", devices: "Calix Account 계정 가입 로그인 클라우드 동기화 업로드 내려받기 Vesper 베스퍼 연결 페어링 QR", semester: "학기 설정", dev: "개발자 dev kit",
 };
 
 // Search only locates a control. Opening backup, reset or other actions still requires a separate click.

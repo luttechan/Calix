@@ -259,3 +259,11 @@ export async function stopEngine(install = false) {
     stopped.delete(done);
   }
 }
+
+export async function settleCloud<T extends { state: string }>(view: T): Promise<T> {
+  while (view.state === "busy") {
+    await new Promise(resolve => window.setTimeout(resolve, 240));
+    view = await rpc<T>("cloud.poll");
+  }
+  return view;
+}

@@ -76,8 +76,82 @@ def publish(account, key, purpose="desktop", *, first=False):
     return actual
 
 
+# A second immutable slot is used only when the user explicitly starts a
+# new copy over an unreadable pre-account save. A failed CAS must not claim
+# that save, and a late legacy login must not strand the acknowledged one.
+MIGRATION = "desktop-migration-v1"
+
+
+def upload_key(account, previous):
+    if not previous or not account.get("seal") or load(account):
+        raise CloudError("stale")
+    return load(account, MIGRATION) or client.new_key()
+
+
+def prepare_upload(account, previous, key, replacement=False):
+    if not key or not account.get("seal"):
+        raise CloudError("stale")
+    boxed = load(account)
+    if replacement:
+        if not previous or boxed:
+            raise CloudError("stale")
+        publish(account, key, MIGRATION)
+        if load(account):
+            raise CloudError("stale")
+        return
+    if not boxed:
+        boxed = publish(account, key)
+    if not hmac.compare_digest(key, boxed) and not hmac.compare_digest(key, load(account, MIGRATION)):
+        raise CloudError("stale")
+
+
+def desktop_copy(account, head, saved="", *, link=True):
+    """Authenticate the current revision in the network worker.
+
+    Never use the presence of a staged envelope as proof of a successful
+    switch. The actual committed ciphertext decides which envelope applies.
+    Read-only cross-account previews cannot create envelopes.
+    """
+    revision = head["revision"]
+    primary = load(account)
+    if not revision:
+        if not link or not account.get("seal"):
+            raise CloudError("syncFirst")
+        return primary or publish(account, saved or client.new_key(), first=True), None
+
+    def read(key):
+        return client.decrypt(head["body"], key, account["uid"], revision)
+
+    if primary:
+        try:
+            return primary, read(primary)
+        except CloudError as exc:
+            if str(exc) != "key":
+                raise
+    staged = load(account, MIGRATION)
+    if staged:
+        try:
+            snapshot = read(staged)
+        except CloudError as exc:
+            if str(exc) != "key":
+                raise
+        else:
+            if not primary and link:
+                publish(account, staged, first=True)
+            return staged, snapshot
+    if primary:
+        raise CloudError("invalid")
+    if not saved:
+        raise CloudError("upgradeAccount")
+    snapshot = read(saved)
+    if link:
+        publish(account, saved)
+    return saved, snapshot
+
+
 def resolve(account, head, saved="", purpose="desktop"):
-    """Find an authenticated key. Never replace an unknown non-empty vault."""
+    if purpose == "desktop":
+        return desktop_copy(account, head, saved)[0]
     boxed = load(account, purpose)
     if boxed:
         if head["revision"] and saved and not hmac.compare_digest(saved, boxed):
@@ -85,10 +159,7 @@ def resolve(account, head, saved="", purpose="desktop"):
         return boxed
     if head["revision"]:
         if not saved:
-            raise CloudError("upgradeAccount" if purpose == "desktop" else "mobileKey")
-        if purpose == "desktop":
-            client.decrypt(head["body"], saved, account["uid"], head["revision"])
-        else:
-            from . import vesper_cloud
-            vesper_cloud.unseal(head, saved, account["uid"])
+            raise CloudError("mobileKey")
+        from . import vesper_cloud
+        vesper_cloud.unseal(head, saved, account["uid"])
     return publish(account, saved or client.new_key(), purpose, first=not head["revision"])

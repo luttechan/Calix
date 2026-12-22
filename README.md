@@ -89,7 +89,7 @@
 | 대학원 Beta | 학위 요건, 논문 집필 현황, 연구 과제, 미팅 |
 | [Calix Interpreter](https://luttechan.github.io/calix/guide/#research-interpreter) | 페이지 편집, PDF 검색, 주석, 선택 번역, OCR, 단어장, 인쇄 |
 | 별빛 과수원 | 과일 육성, 소꿉집 꾸미기, 합성, 별빛 강화, 학습 기록 공유 |
-| [CalixCloud](https://github.com/luttechan/Calix/blob/v1.10.4/docs/CALIX_CLOUD.md) | PC 간 동기화와 iPhone용 Vesper 연동 |
+| [CalixCloud](docs/CALIX_CLOUD.md) | PC 간 동기화와 iPhone용 Vesper 연동 |
 
 <details>
 <summary>학습 기록과 보상</summary>
@@ -110,8 +110,8 @@
 <summary>학기 보관과 기기 변경</summary>
 
 - 홈에서 학기를 선택한 뒤 **저장하고 전환**을 누릅니다. 지난 학기는 **과목별 현황 → 학기 기록**에서 조회합니다.
-- 학기 자료는 로컬 백업으로 옮깁니다. 연구실에 등록한 논문 원본은 별도로 백업합니다.
-- **설정 → 기기 연동 → Calix Account**에서 동기화를 시작합니다. 새 PC에서 복원할 때 최초 동기화 시 발급한 복구 키가 필요합니다.
+- **Aurora 1.10.5 Beta 2**에서 PC 대수와 관계없이 같은 계정으로 우측 상단 **CalixCloud → 동기화**를 선택합니다. 학기 기록, 화면 설정, 아이템 보유량을 동기화합니다. 사진, 음원, 문서 원본은 제외합니다.
+- 기록이 충돌하면 **CalixCloud에서 내려받기** 또는 **CalixCloud로 업로드 하기**를 선택합니다. [동기화 기준과 구버전 전환](docs/CALIX_CLOUD.md)
 
 </details>
 

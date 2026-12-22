@@ -100,6 +100,16 @@ def capture(store, api=None, ui=None, cues=None, *, records_only=False):
     return {"schema": 3, "health": include, "records": records}
 
 
+def with_local_extensions(remote, local):
+    """Keep unsupported fields on this PC when taking a pre-transfer copy."""
+    records = {**local["records"], **remote["records"]}
+    # Old versions could not write planner notes or transfer the workspace.
+    if "memo" not in records["planner"]:
+        records["planner"] = dict(records["planner"], memo=local["records"]["planner"].get("memo", []))
+    cloud_records.no_media(records)
+    return {"schema": 3, "health": remote.get("health", False), "records": records}
+
+
 def validated(snapshot, store, api=None):
     try:
         extended = snapshot.get("schema") == 3
@@ -335,6 +345,8 @@ def reconcile(store, uid, key, local, remote, rev):
         # Keep the original wire fingerprint for stale/replay checks. Drop old
         # media before the first three-way reconciliation with a legacy PC.
         remote, common = cloud_records.project(remote), cloud_records.project(common)
+        from .cloud_decision import check_edits
+        check_edits(local, remote, common)
     merged = cloud_merge.merge(local, remote, common)
     if merged == remote:
         return "download", remote

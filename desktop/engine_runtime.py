@@ -524,7 +524,7 @@ def main():
                         enabled=api.settings.get("developer_mode") is True,
                     )
                 else:
-                    if (method.startswith("backup.") or method in ("cloud.check", "cloud.apply", "cloud.unlock", "cloud.verify", "cloud.measure", "cloud.switchProfile", "cloud.importAccount")) and (
+                    if (method.startswith("backup.") or method in ("cloud.check", "cloud.apply", "cloud.resolve", "cloud.unlock", "cloud.verify", "cloud.measure", "cloud.switchProfile", "cloud.importAccount")) and (
                         self.task or self.collector or self.restore_token
                     ):
                         raise ValueError("동기화가 끝난 뒤 다시 시도하세요.")

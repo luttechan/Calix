@@ -37,18 +37,22 @@ def read_both(account, password, source_email, source_password, saved):
         source = client.head(donor["access"])
         if not source["revision"]:
             raise CloudError("noSource")
-        key = account_keys.load(donor)
-        if not key:
-            raise CloudError("sourceUpgrade")
-        snapshot = client.decrypt(source["body"], key, donor["uid"], source["revision"])
+        try:
+            _, snapshot = account_keys.desktop_copy(donor, source, link=False)
+        except CloudError as error:
+            if str(error) == "upgradeAccount":
+                raise CloudError("sourceUpgrade") from None
+            raise
         dest = client.head(proof["access"])
-        # No snapshot is written until the user has seen and confirmed the preview.
-        matched = account_keys.load(proof) or saved
-        if not dest["revision"] or not matched:
-            raise CloudError("syncFirst")
+        try:
+            matched, current = account_keys.desktop_copy(proof, dest, saved, link=False)
+        except CloudError as error:
+            if str(error) == "upgradeAccount":
+                raise CloudError("syncFirst") from None
+            raise
         return dict(head=dest, import_source=dict(snapshot=snapshot, email=donor["email"],
                      revision=source["revision"], receipt=fingerprint([donor["uid"], source["body"]])),
-                     verified_seal=proof["seal"], sync_key=matched)
+                     verified_seal=proof["seal"], sync_key=matched, snapshot=current)
     finally:
         _drop(donor, account)
         _drop(proof, account)

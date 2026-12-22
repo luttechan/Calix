@@ -91,7 +91,7 @@ import { UpdateDialog, UpdateStatus } from "./UpdateDialog";
 import { WindowControls } from "./WindowControls";
 import { dragWindow } from "./windowDrag";
 import { currentLanguage, setLanguage, t, useLanguage } from "./i18n";
-import { rpc, subscribe, stopEngine } from "./bridge";
+import { rpc, settleCloud, subscribe, stopEngine } from "./bridge";
 import { DateField } from "./ChecklistDeadline";
 import {
   dateKey,
@@ -759,7 +759,11 @@ export function App() {
     async (method: string, params: Record<string, unknown> = {}, options?: { inlineError?: boolean; quiet?: boolean }) => {
       let result;
       try {
-        result = await rpc(method, params);
+        // Wait for the engine to commit the chosen copy before invalidating
+        // cached menus and refreshing the open window.
+        result = method === "cloud.resolve"
+          ? await settleCloud(await rpc<{ state: string }>(method, params))
+          : await rpc(method, params);
       } catch (e) {
         // The lock may already be saved even if converting the records failed.
         // An unconfigured profile has no active lock monitor yet.
@@ -776,13 +780,13 @@ export function App() {
         throw e;
       }
       if (method === "security.unlock" || method === "security.recover" || method === "data.reset") setSetupInterrupted(false);
-      if (method === "data.reset" || method === "backup.restore" || method === "cloud.apply" || method === "security.setup" ||
+      if (method === "data.reset" || method === "backup.restore" || method === "cloud.apply" || method === "cloud.resolve" || method === "security.setup" ||
           method === "security.configure" || method === "security.unlock" || method === "security.recover") invalidateMenuReads();
       else if (method === "preferences.save" && "anki_sync" in params) invalidateMenuReads("anki.forecast", "anki.read");
       else if (method.startsWith("semester.") || method.startsWith("timetable.term."))
         invalidateMenuReads("grades.read", "semester.roster", "attendance.read");
       else if (method === "holiday.save" || method === "special.save") invalidateMenuReads("calendar.year");
-      if (method === "data.reset" || method === "backup.restore" || method === "cloud.apply" ||
+      if (method === "data.reset" || method === "backup.restore" || method === "cloud.apply" || method === "cloud.resolve" ||
           method === "semester.main" || method === "semester.configure" || method === "timetable.term.main") {
         timetableView.current = null;
         studyView.current = null;

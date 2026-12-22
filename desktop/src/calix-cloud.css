@@ -13,7 +13,6 @@
 .cloud-box label { display:grid; gap:7px; font-size:13px; line-height:1.55; min-width:0; }
 .cloud-box input { width:100%; min-width:0; }
 .cloud-box .cloud-key { font:14px Consolas,monospace; user-select:all; }
-.cloud-box .cloud-confirm { max-width:145px; letter-spacing:.2em; }
 .cloud-state:not(:empty) { margin-top:14px; line-height:1.55; font-size:14px; color:var(--accent); }
 .cloud-state small { display:block; margin-top:5px; user-select:text; overflow-wrap:anywhere; }
 
@@ -97,9 +96,6 @@ dialog.modal.cloud-privacy[open] { display:flex; flex-direction:column; overflow
 .account-tools .cloud-change, .account-merge > strong, .account-switch > strong {
   display:inline-flex; align-items:center; gap:8px; line-height:1.5;
 }
-.account-connect { display:flex; flex-wrap:wrap; flex:1 0 100%; align-items:center; gap:12px;
-  margin-top:16px; padding:14px; background:var(--ui-field); border-radius:var(--ui-radius); }
-.account-connect span { flex:1 1 205px; font-size:13px; color:var(--muted); }
 .account-merge label, .account-merge span, .account-switch span, .account-route bdi {
   overflow-wrap:anywhere; line-height:1.6;
 }
@@ -181,4 +177,71 @@ dialog.modal.cloud-dialog:has(.account-merge) {width:min(610px,calc(100vw - 32px
 @media (max-width:430px) {
   .cloud-dialog .cloud-panel {padding:18px;}
   .cloud-dialog form:has(input[name=email]) > .cloud-lock-actions {gap:6px 10px;}
+}
+
+/* Destructive sync directions have equal visual weight and no default. */
+.cloud-conflict {
+  display:grid;
+  gap:13px;
+  max-width:660px;
+  min-width:0;
+  margin:18px auto 0;
+  line-height:1.45;
+  overflow-wrap:anywhere;
+}
+.cloud-conflict:lang(ko) { word-break:keep-all; text-wrap:pretty; }
+.cloud-conflict h4 { margin:0; font-size:17px; letter-spacing:-.025em; line-height:1.35; }
+.cloud-conflict p { margin:6px 0 0; color:var(--muted); font-size:13px; }
+.cloud-conflict table {
+  width:100%;
+  table-layout:fixed;
+  border-collapse:separate;
+  border-spacing:0;
+  border:1px solid var(--ui-border);
+  border-radius:13px;
+  background:var(--ui-field);
+  overflow:hidden;
+  font-size:13px;
+  font-variant-numeric:tabular-nums;
+}
+.cloud-conflict :is(th,td) { padding:6px 9px; text-align:right; line-height:1.35; }
+.cloud-conflict thead { background:color-mix(in srgb,var(--accent) 8%,transparent); }
+.cloud-conflict thead td { width:29%; }
+.cloud-conflict thead span { display:inline-flex; align-items:center; gap:5px; color:var(--accent); }
+.cloud-conflict tbody th { text-align:left; color:var(--muted); font-weight:500; }
+.cloud-conflict tbody tr+tr > * { border-top:1px solid var(--ui-border); }
+.cloud-conflict small { color:var(--muted); font-size:12px; margin-top:-5px; text-align:right; }
+.cloud-conflict .sync-routes { display:grid; gap:8px; grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr)); }
+.cloud-conflict .sync-route {
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  gap:9px;
+  min-width:0;
+  min-height:44px;
+  padding:10px 12px;
+  white-space:normal;
+  font-size:14px;
+  font-weight:650;
+  line-height:1.35;
+  border-radius:11px;
+  color:inherit;
+  border:1px solid var(--ui-border);
+  background:var(--ui-field);
+}
+.cloud-conflict .sync-route svg { color:var(--accent); flex:none; }
+.cloud-conflict .sync-route:is(:hover,:focus-visible):enabled {
+  border-color:var(--accent);
+  background:color-mix(in srgb,var(--accent) 10%,var(--surface));
+}
+.cloud-conflict .sync-replace { font-size:14px; }
+.cloud-conflict .sync-replace .cloud-actions { margin-top:12px; }
+.cloud-panel .cloud-conflict .sync-cancel { justify-self:center; margin-top:-6px; min-height:32px; color:var(--muted); }
+.cloud-dialog .cloud-panel:has(.cloud-conflict) { padding-block:16px; }
+.cloud-dialog .cloud-panel:has(.cloud-conflict) .cloud-icon { flex-basis:38px; height:38px; border-radius:12px; }
+.cloud-dialog .cloud-panel:has(.cloud-conflict) .cloud-icon svg { width:24px; }
+.cloud-dialog .cloud-panel:has(.cloud-conflict) .cloud-head h3 { font-size:16px; }
+@container (max-width:345px) {
+  .cloud-conflict :is(th,td) { font-size:12px; padding:6px; }
+  .cloud-conflict thead svg { display:none; }
 }

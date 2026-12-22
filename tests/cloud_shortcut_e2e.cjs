@@ -51,7 +51,7 @@ const shot = async (name, el = page) => {
     }));
 
     assert(bounds.overflow <= 2, name + " has horizontal overflow");
-    if (["aurora-dialog", "login-dialog", "preview", "merge-form", "completed"].includes(name))
+    if (["aurora-dialog", "login-dialog", "preview", "merge-form", "completed", "conflict", "replace", "conflict-light"].includes(name))
       assert(bounds.hidden <= 2, name + " actions below fold");
   }
   if (process.env.CALIX_QA_OUTPUT) {
@@ -253,6 +253,59 @@ async function syncDone() {
     await syncDone();
     assert.deepEqual(await call("@stats"), { writes: 3, rows: 2 });
     await close();
+    // The same account can run on arbitrary PCs. A conflict never writes by itself.
+    await call("@lesson", { name: "물리학" });
+    await show();
+    await press("동기화");
+    await syncDone();
+    await close();
+    const conflict = async () => {
+      await press("동기화");
+      await pop().getByText("CalixCloud에 있는 데이터가 서로 충돌합니다.", { exact: true }).waitFor();
+      await pop().locator(".cloud-panel[aria-busy=false]").waitFor();
+      assert.equal(await pop().locator("input").count(), 0);
+      assert.equal(await pop().locator(".sync-route").count(), 2);
+      assert.doesNotMatch(await pop().innerText(), /복구 ?키|연결 키|Recovery key/);
+    };
+    await init("traveller", 820, 640, { seconds: 3661, theme: "dark" });
+    await call("@lesson", { name: "대수학" });
+    await show();
+    await login("traveller");
+    await conflict();
+    await shot("conflict", pop());
+    await press("CalixCloud로 업로드 하기");
+    await press("뒤로");
+    await press("취소");
+    assert.deepEqual(await call("@stats"), { writes: 4, rows: 1 });
+    assert.deepEqual(await call("@titles"), ["대수학"]);
+    await conflict();
+    await press("CalixCloud에서 내려받기");
+    await shot("replace", pop());
+    await press("내려받기");
+    await syncDone();
+    assert.deepEqual(await call("@stats"), { writes: 4, rows: 2 });
+    assert.deepEqual(await call("@titles"), ["물리학"]);
+    await close();
+    await init("second-study", 1024, 700, { seconds: 9720, theme: "aurora" });
+    await call("@lesson", { name: "지리학" });
+    await show();
+    await login("second-study");
+    await conflict();
+    await shot("conflict-light", pop());
+    await press("CalixCloud로 업로드 하기");
+    await press("업로드");
+    await syncDone();
+    assert.deepEqual(await call("@stats"), { writes: 5, rows: 1 });
+    await close();
+    await init("new-laptop", 1280, 720, { theme: "dark" });
+    await show();
+    await login("new-laptop");
+    await press("동기화");
+    await syncDone();
+    assert.deepEqual(await call("@stats"), { writes: 5, rows: 1 });
+    assert.deepEqual(await call("@titles"), ["지리학"]);
+    await close();
+    console.log("PASS: cancel, explicit download, explicit upload, new PC retrieval and no recovery prompts");
     for (const language of ["en", "ja", "zh-Hans", "zh-Hant"]) {
       await init("locale" + language, 1024, 700, { theme: "aurora", language });
       await show();
@@ -271,7 +324,13 @@ async function syncDone() {
     if (page) await shot("qa-error").catch(() => {});
     process.exitCode = 1;
   } finally {
-    child.stdin.end();
-    if (browser) await browser.close();
+    // A final indicator refresh can still be in flight after the dialog closes.
+    // Drain browser requests before cutting off the engine fixture's input.
+    try {
+      if (browser) await browser.close();
+    } finally {
+      stopped = true;
+      child.stdin.end();
+    }
   }
 })();
