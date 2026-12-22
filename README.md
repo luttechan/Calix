@@ -17,14 +17,18 @@
 | 패키지 | 1.10.4 정식판 | 별빛 과수원 |
 | :--- | :--- | :--- |
 | **Full Pack** | [216.69 MiB 다운로드](https://github.com/luttechan/Calix/releases/download/v1.10.4/Calix-1.10.4-Setup-x64.exe) | 포함 |
-| **Light Pack** | [149.16 MiB 다운로드](https://github.com/luttechan/Calix/releases/download/v1.10.4/Calix-1.10.4-Lite-Setup-x64.exe) | 설정에서 별도 설치 |
+| **Light Pack** | [149.14 MiB 다운로드](https://github.com/luttechan/Calix/releases/download/v1.10.4/Calix-1.10.4-Lite-Setup-x64.exe) | 설정에서 별도 설치 |
 
 ## 1.10.4 긴급 패치
 
+- 가입 메일의 인증 링크에서 Calix로 돌아와 자동 로그인
+- 잠금 해제 중 저장 파일을 열지 못한 뒤 다시 시도하면 기록이 비어 보이던 문제 수정
 - 입력칸을 클릭하거나 창을 복원한 뒤 화면과 커서가 반복해서 깜빡이던 문제 수정
 - 앱 잠금과 Calix Account의 PIN 키패드 통일
 - 공부 계획 창을 열면 ‘할 일’에 바로 입력
 - 플래너 목표량 입력칸이 좁아지던 문제 수정
+
+이미 1.10.4를 설치했다면 새 설치 파일을 실행하세요.
 
 ### iPhone 연동
 

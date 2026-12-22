@@ -18,6 +18,7 @@ type View = LockChallenge & {
   sizes?: {raw:number; encrypted:number; body:number; fits:boolean};
   mobileStyle?:Partial<Record<"frame"|"title"|"nameplate"|"profile"|"orchard",{before:string;after:string}>>;
   display?:Record<string,string>;
+  pendingEmail?:string; resendAfter?:number;
   email?: string; state: string; error?: string; revision?: number; savedAt?: string;
   token?: string; sessions?: number; recoveryKey?: string; backup?: string;
 };
@@ -31,6 +32,32 @@ async function settled(view: View): Promise<View> {
     view = await rpc<View>("cloud.poll");
   }
   return view;
+}
+
+// A browser callback can arrive while the user is in another menu. Only the
+// engine has the signup verifier. Passing a link never initiates a sync.
+const mailListeners = new Set<(result: View | null) => void>();
+export async function acceptMailLink(code: unknown): Promise<"signedIn"|"failed"|"ignored"> {
+  if (typeof code !== "string" || !/^[A-Za-z0-9_-]{32,128}$/.test(code)) return "ignored";
+  if (activeOperation) await activeOperation.catch(() => {});
+  if (activeOperation) return "ignored";
+  let outcome: "signedIn"|"failed"|"ignored" = "ignored";
+  const run = async () => {
+    const first = await rpc<View>("cloud.emailReturn", {code});
+    if (first.state !== "busy") return;
+    mailListeners.forEach(update => update(null));
+    const result = await settled(first).catch(():View => ({state:"ready", error:"mailReturn"}));
+    if (result.state === "signedIn" && result.email) outcome = "signedIn";
+    else if (result.error) outcome = "failed";
+    mailListeners.forEach(update => update(result));
+  };
+  try {
+    activeOperation = run();
+    await activeOperation;
+    return outcome;
+  } finally {
+    activeOperation = undefined;
+  }
 }
 
 type CloudParams=Record<string,string|string[]>;
@@ -98,11 +125,13 @@ export function CalixCloud() {
   const [form, setForm] = useState<"signup"|"login"|"email"|null>(null);
   const [address, setAddress] = useState("");
   const [sentUntil, setSentUntil] = useState(0);
+  const [mailWaiting, setMailWaiting] = useState(false);
+  const [mailBusy, setMailBusy] = useState(false);
   const [privacy,setPrivacy] = useState(false);
   const [confirm, setConfirm] = useState("");
   const [pending, setPending] = useState(false);
   const [phase, setPhase] = useState("busy");
-  const busy = pending || view.state === "busy";
+  const busy = pending || mailBusy || view.state === "busy";
   const logged = !!view.email;
   const signup = form === "signup";
   const challenge = view.state === "localAuth" && !!lockJob;
@@ -122,8 +151,8 @@ export function CalixCloud() {
     recheck: tr("다른 기기의 변경 사항 확인 중…","Checking the other device’s changes…","ほかの端末の変更を再確認中…","正在重新检查其他设备的更改…","正在重新檢查其他裝置的變更…"),
     merged: tr("이 PC와 클라우드의 기록 병합 완료","Records merged and synced.","記録を統合し、同期しました。","记录已合并并同步。","紀錄已合併並同步。"),
     current: tr("동기화할 변경 사항 없음","Up to date.","最新の状態です。","已是最新。","已是最新。"),
-    verify: tr("인증 메일을 보냈습니다.","Confirmation email sent.","認証メールを送信しました。","已发送验证邮件。","已寄出驗證信。"),
-    emailVerified: tr("이메일 인증 완료. Calix Account로 로그인하세요.","Email verified. Sign in to Calix Account.","認証完了。ログインしてください。","邮箱已验证，请登录。","信箱已驗證，請登入。"),
+    signedIn: tr("이메일 인증 및 로그인 완료","Email verified. Signed in.","認証とログインが完了しました。","验证及登录成功","驗證及登入成功"),
+    mailBusy: tr("이메일 인증 확인 중…","Verifying email…","メール認証の確認中…","正在验证邮箱…","正在驗證信箱…"),
     photoSent: tr("전송 대기 중. iPhone에서 사진을 받으세요.","Waiting for iPhone","iPhone の受信待ち","等待 iPhone 接收","等待 iPhone 接收"),
     photoSaved:tr("사진 수신 완료","Received","写真受信完了","已接收照片","已接收照片"),
     mobileSaved: tr("Vesper 전송 완료","Vesper transfer complete","Vesper 転送完了","已传输至 Vesper","已傳輸至 Vesper"),
@@ -134,13 +163,15 @@ export function CalixCloud() {
     login: tr("이메일과 비밀번호를 확인하세요.","Check your email and password.","メールとパスワードを確認してください。","请检查邮箱和密码。","請檢查信箱和密碼。"),
     signup: tr("가입 실패. 이메일과 비밀번호를 확인하세요.","Check the address and password.","登録情報を確認してください。","请检查注册信息。","請檢查註冊資訊。"),
     rate: tr("잠시 후 다시 시도하세요.","Try again later.","時間をおいて再試行してください。","请稍后再试。","請稍後再試。"),
+    mailRestricted: tr("현재 이 주소로 인증 메일을 보낼 수 없습니다. 운영자에게 문의하세요.","Delivery to this address is restricted. Contact support.","このアドレスへの送信は制限されています。管理者にご連絡ください。","此地址的邮件发送受限，请联系管理员。","此地址的郵件傳送受限，請聯絡管理員。"),
+    mailRate: tr("인증 메일 발송 한도에 도달했습니다. 잠시 후 다시 시도하세요.","Email limit reached. Try again later.","送信上限に達しました。時間をおいて再試行してください。","已达邮件发送上限，请稍后重试。","已達郵件傳送上限，請稍後重試。"),
     mail: tr("인증 메일 발송 실패. 잠시 후 다시 시도하세요.","Email delivery is restricted.","認証メールを送れません。","无法发送验证邮件。","無法傳送驗證郵件。"),
     confirm: tr("이메일 인증이 필요합니다.","Verify your email first.","メール認証が必要です。","请先验证邮箱。","請先驗證信箱。"),
     email: tr("이메일 주소를 확인하세요.","Check your email address.","メールアドレスを確認してください。","请检查邮箱地址。","請檢查信箱。"),
-    mailCode: tr("인증 정보를 확인할 수 없습니다. 이미 인증했다면 로그인하고, 만료됐다면 메일을 다시 받으세요.",
-      "Could not verify. Sign in if already confirmed, or request a new email if the link expired.",
-      "認証できません。認証済みの場合はログインし、期限切れの場合はメールを再送してください。",
-      "验证失败。若已验证，请登录。链接过期时请重新发送邮件。","驗證失敗。若已驗證，請登入。連結過期時請重新寄送郵件。"),
+    mailReturn: tr("자동 로그인에 실패했습니다. 인증을 마쳤다면 직접 로그인하세요.",
+      "Automatic sign-in failed. Sign in manually if you verified your email.",
+      "自動ログインに失敗しました。認証済みの場合は手動でログインしてください。",
+      "自动登录失败。验证后请手动登录。","自動登入失敗。驗證後請手動登入。"),
     key: tr("복구 키를 확인하세요.","Check the recovery key.","復旧キーを確認してください。","请检查恢复密钥。","請檢查復原金鑰。"),
     expired: tr("다시 로그인하세요.","Sign in again.","再ログインしてください。","请重新登录。","請重新登入。"),
     active: tr("학습 타이머, 시험, 기기 간 전송 종료 후 다시 시도하세요.","Finish timers, exams and transfers first.","タイマー、試験、転送の終了後にお試しください。","请先结束计时、考试和传输。","請先結束計時、考試和傳輸。"),
@@ -171,6 +202,30 @@ export function CalixCloud() {
     display: tr("기록 복원 완료. 화면 설정 적용 실패","Records restored. Display settings could not be applied.","記録を復元しましたが、表示設定を適用できませんでした。","记录已恢复，无法应用显示设置。","紀錄已復原，無法套用顯示設定。"),
     local: tr("작업을 마치지 못했습니다. 앱 잠금과 저장 공간을 확인하세요.","Check the app lock and free space.","ロックと空き容量を確認してください。","请检查应用锁和存储空间。","請檢查應用程式鎖和儲存空間。"),
   };
+  function showMail(next: View) {
+    if (next.pendingEmail) setAddress(next.pendingEmail);
+    setSentUntil(Date.now() + (next.resendAfter ?? 0));
+    setMailWaiting(next.state === "verify");
+    setForm("email");
+    setView(next);
+  }
+
+  useEffect(() => {
+    const update = (result: View | null) => {
+      setMailBusy(!result);
+      if (result?.state === "signedIn" && result.email) {
+        setForm(null);
+        setMailWaiting(false);
+        setAddress("");
+        setView(result);
+      } else if (result?.error) {
+        setView({...result, error: result.error === "network" ? "mailReturn" : result.error});
+      }
+    };
+    mailListeners.add(update);
+    return () => { mailListeners.delete(update); };
+  }, []);
+
   useEffect(() => {
     if (view.state !== "busy") return;
     let live = true;
@@ -182,6 +237,7 @@ export function CalixCloud() {
         if (!live) return;
         // Preview tokens from an interrupted operation are never replayed.
         if (["upload","download","merge","unlock"].includes(next.state)) resetToReady(next);
+        else if (next.state === "verify") showMail(next);
         else setView(next);
       } catch {
         if (live) setView({state:"ready", error:"local"});
@@ -286,10 +342,7 @@ export function CalixCloud() {
           setLockJob(null);
           setView(next);
           if (next.state === "verify" || next.error === "confirm") {
-            if (next.state === "verify") setSentUntil(Date.now()+60000);
-            setForm("email");
-          } else if (next.state === "emailVerified") {
-            setForm("login");
+            showMail(next);
           } else if (!next.error) {
             setForm(null);
             setAddress("");
@@ -313,7 +366,18 @@ export function CalixCloud() {
       setPending(false);
     }
   }
+  function leaveMail(target: "login"|"signup"|null) {
+    if (busy) return;
+    void rpc("cloud.cancelEmail").catch(() => {});
+    setMailWaiting(false);
+    setSentUntil(0);
+    setView({state:"ready"});
+    setForm(target);
+    if (target !== "login") setAddress("");
+  }
   function reset() {
+    setMailWaiting(false);
+    setSentUntil(0);
     setLockJob(null);
     setForm(null);
     setAddress("");
@@ -337,7 +401,7 @@ export function CalixCloud() {
         </>}
       </div>
     </div>
-    <p className="cloud-scope"><ShieldCheck size={16}/>
+    {form!=="email" && <p className="cloud-scope"><ShieldCheck size={16}/>
       {logged ? tr("두 기기의 변경 사항을 병합합니다. 양쪽에서 수정한 일기는 두 버전 모두 보관합니다.",
         "Changes sync both ways. If both devices edited the same journal entry, both versions are kept.",
         "変更は両方の端末に反映されます。同じ日記を両方で編集した場合は、両方の内容を残します。",
@@ -348,8 +412,8 @@ export function CalixCloud() {
         "予定、時間割、タスク、集中記録、学習計画、模試、果樹園と部屋を暗号化して手動同期します。",
         "手动加密同步日程、课表、清单、专注、学习计划、模拟考试、果园和小屋。",
         "手動加密同步日程、課表、清單、專注、學習計畫、模擬考試、果園和小屋。")}
-    </p>
-    {view.state!=="disabled" && <div className="cloud-actions">
+    </p>}
+    {view.state!=="disabled" && form!=="email" && <div className="cloud-actions">
       <button className="cloud-change" disabled={busy} onClick={()=>setPrivacy(true)}>{tr("개인정보 설정","Privacy settings","プライバシー設定","隐私设置","隱私設定")}</button>
       {!preview && !form && view.state!=="unlock" && !challenge && <button className="cloud-change" disabled={busy} onClick={()=>void send("measure")}>{measure}</button>}
     </div>}
@@ -384,10 +448,10 @@ export function CalixCloud() {
     </div>}
     {privacy && <CloudConsent onDone={()=>{reset();setPrivacy(false);setView({state:"busy"});}}/>}
     {!logged && form==="email" && <CloudEmailVerification email={address} busy={busy} sentUntil={sentUntil}
-      onEmail={setAddress}
-      onVerify={(email,otp)=>void send("confirmEmail",{email,otp})}
+      waiting={mailWaiting} onEmail={setAddress}
+      onChangeAddress={()=>leaveMail("signup")}
       onResend={email=>void send("resendEmail",{email})}
-      onLogin={()=>{setView({state:"ready"});setForm("login");}}/>}
+      onLogin={()=>leaveMail("login")} onCancel={()=>leaveMail(null)}/>}
     {!logged && (form==="login" || form==="signup") && <form key={form} className="cloud-box" onSubmit={e=>{
       e.preventDefault();
       const values = new FormData(e.currentTarget);
@@ -410,7 +474,7 @@ export function CalixCloud() {
       <div className="cloud-lock-actions">
         <button className="cloud-change" type="button" disabled={busy}
           onClick={()=>{setView({state:"ready"});setForm("email");}}>
-          {tr("이메일 인증 및 재전송","Verify or resend email","メール認証・再送","邮箱验证或重发","信箱驗證或重寄")}
+          {tr("인증 메일 재전송","Resend email","認証メールを再送","重新发送验证邮件","重新寄送認證信")}
         </button>
         <div className="cloud-actions"><button type="button" disabled={busy} onClick={reset}>{cancel}</button>
           <button className="primary" disabled={busy} type="submit">{signup?create:login}</button></div>
@@ -447,7 +511,7 @@ export function CalixCloud() {
         </button></div>
     </div>}
     <div role="status" aria-live="polite" className="cloud-state">
-      {busy ? (notes[phase] || notes.busy) : view.error ? <span className="danger">{errors[view.error]||errors.local}</span> : notes[view.merged ? "merged" : view.state]}
+      {mailBusy ? notes.mailBusy : busy ? (notes[phase] || notes.busy) : view.error ? <span className="danger">{errors[view.error]||errors.local}</span> : notes[view.merged ? "merged" : view.state]}
       {!busy && !view.error && !preview && view.savedAt && <small>{tr("서버 저장 시각","Cloud save","クラウド保存","云端保存","雲端儲存")} {new Date(view.savedAt).toLocaleString(language)}</small>}
       {view.backup && <small>{tr("백업 파일","Backup","バックアップ","备份","備份")}　{view.backup}</small>}
     </div>

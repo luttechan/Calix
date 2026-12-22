@@ -1,5 +1,8 @@
 """Calix Account prompts, device verification and mail links. No external deliveries."""
+import base64
+import hashlib
 import json
+import threading
 from pathlib import Path
 import sys
 import time
@@ -15,6 +18,8 @@ from learning_calendar import calix_cloud_client as client, cloud_snapshot as sn
 EMAIL = "student@example.invalid"
 PIN = "0123"
 TOKEN = "f" * 56
+CODE = "1a2b3c4d-1234-4567-8abc-123456789000"
+UID = "11111111-2222-4333-8444-555555555555"
 REDIRECT = "https://luttechan.github.io/calix/account/"
 LINK = f"{client.PROJECT}/auth/v1/verify?token={TOKEN}&type=signup&redirect_to=http%3A%2F%2Flocalhost%3A3000"
 
@@ -168,8 +173,8 @@ def test_email_verification_rejects_wrong_account_and_unconfirmed(api,monkeypatc
 
 
 @pytest.mark.parametrize(("route","status","code","error"), [
-    ("signup", 422, "weak_password", "signup"), ("resend", 429, "over_email_send_rate_limit", "rate"),
-    ("signup", 400, "email_address_not_authorized", "mail"), ("verify", 403, "otp_expired", "mailCode"),
+    ("signup", 422, "weak_password", "signup"), ("resend", 429, "over_email_send_rate_limit", "mailRate"),
+    ("signup", 400, "email_address_not_authorized", "mailRestricted"), ("verify", 403, "otp_expired", "mailCode"),
     ("verify", 400, "invalid_otp", "mailCode"), ("resend", 500, "Error sending confirmation email", "mail"),
     ("token?grant_type=password", 400,"email_not_confirmed","confirm")])
 def test_auth_errors_use_safe_codes(monkeypatch,route,status,code,error):
@@ -184,3 +189,110 @@ def test_auth_errors_use_safe_codes(monkeypatch,route,status,code,error):
         client.request("/auth/v1/"+route+("" if "?" in route else client._REDIRECT),{})
     assert str(raised.value)==error
     assert post.call_args.kwargs["allow_redirects"] is False
+
+def approved_session(email=EMAIL):
+    return dict(user=dict(email=email, id=UID, email_confirmed_at="done"),
+                access_token="access-example", refresh_token="refresh-example", expires_in=3600)
+
+
+@pytest.mark.parametrize("action", ["signup", "resendEmail"])
+def test_mail_return_exchanges_once_with_original_challenge(api, monkeypatch, action):
+    network = Mock(side_effect=[{}, approved_session(EMAIL.upper())])
+    monkeypatch.setattr(client, "request", network)
+    prompt = call(api, action, email=EMAIL, password="example-login")
+    assert prompt["state"] == "verify" and not prompt["email"] and prompt["pendingEmail"] == EMAIL
+    assert 0 < call(api, "status")["resendAfter"] <= 60000
+    assert not api.cloud.account and not api.cloud.path.exists()
+    result = call(api, "emailReturn", code=CODE, email="ignored@example.invalid")
+    assert result == dict(state="signedIn", email=EMAIL.upper())
+    path, request = network.call_args.args
+    assert path == "/auth/v1/token?grant_type=pkce"
+    assert set(request) == {"auth_code", "code_verifier"} and request["auth_code"] == CODE
+    secret = request["code_verifier"]
+    expected = base64.urlsafe_b64encode(hashlib.sha256(secret.encode()).digest()).decode().rstrip("=")
+    assert network.call_args_list[0].args[1]["code_challenge"] == expected
+    assert api.cloud.path.exists() and api.cloud.signup_pending is None and not api.cloud.pending
+    for value in [secret, CODE, "example-login", "access-example", "refresh-example"]:
+        assert value not in json.dumps([result, prompt]) and value.encode() not in api.cloud.path.read_bytes()
+    assert call(api, "emailReturn", code=CODE)["state"] == "ignored"
+    assert call(api, "status")["email"] == EMAIL.upper()
+    assert network.call_count == 2  # No implicit record upload, sync, or sign-in polling.
+
+
+def test_email_callback_inactive_and_after_cancel_or_expiry(api, monkeypatch):
+    network = Mock(return_value={})
+    monkeypatch.setattr(client, "request", network)
+    assert call(api, "emailReturn", code=CODE)["state"] == "ignored"
+    call(api, "signup", email=EMAIL, password="example-login")
+    call(api, "cancelEmail")
+    assert call(api, "emailReturn", code=CODE)["state"] == "ignored"
+    call(api, "resendEmail", email=EMAIL)
+    email, verifier, started = api.cloud.signup_pending
+    api.cloud.signup_pending = (email, verifier, started - 3601)
+    assert call(api, "emailReturn", code=CODE)["state"] == "ignored"
+    assert network.call_count == 2 and not api.cloud.account and not api.cloud.signup_pending
+
+
+def test_mail_wrong_account_unconfirmed_and_malformed_never_persist(api, monkeypatch):
+    unconfirmed = approved_session()
+    del unconfirmed["user"]["email_confirmed_at"]
+    network = Mock(side_effect=[{}, approved_session("other@example.invalid"), unconfirmed, None,
+                                client.CloudError("network"), approved_session()])
+    monkeypatch.setattr(client, "request", network)
+    call(api, "signup", email=EMAIL, password="example-login")
+    for malformed in ["", None, 123, "code", "a" * 129, CODE + "?access_token=x", LINK]:
+        assert call(api, "emailReturn", code=malformed)["error"] == "mailReturn"
+    assert network.call_count == 1
+    for expected in ["mailReturn", "mailReturn", "mailReturn", "network"]:
+        assert call(api, "emailReturn", code=CODE)["error"] == expected
+        assert not api.cloud.account and not api.cloud.path.exists()
+    assert call(api, "emailReturn", code=CODE)["email"] == EMAIL
+
+
+def test_resend_replaces_verifier_only_on_success(api, monkeypatch):
+    network = Mock(side_effect=[{}, client.CloudError("mailRate"), {}, client.CloudError("mailReturn"),
+                                approved_session()])
+    monkeypatch.setattr(client, "request", network)
+    call(api, "signup", email=EMAIL, password="example-login")
+    initial = api.cloud.signup_pending
+    assert call(api, "resendEmail", email=EMAIL)["error"] == "mailRate"
+    assert api.cloud.signup_pending == initial
+    call(api, "resendEmail", email=EMAIL)
+    assert api.cloud.signup_pending[1] != initial[1]
+    assert call(api, "emailReturn", code=CODE)["error"] == "mailReturn"
+    assert not api.cloud.account
+    assert call(api, "emailReturn", code=CODE[:-1]+"1")["state"] == "signedIn"
+
+
+@pytest.mark.parametrize("cancel", ["cancelEmail", "lock"])
+def test_mail_cancel_in_flight_discards_stale_result(api, monkeypatch, cancel):
+    setup(api)
+    started = threading.Event()
+    release = threading.Event()
+
+    def network(route, data):
+        if route.startswith("/auth/v1/signup"):
+            return {}
+        assert route == "/auth/v1/token?grant_type=pkce"
+        started.set()
+        assert release.wait(3)
+        return approved_session()
+
+    monkeypatch.setattr(client, "request", network)
+    call(api, "signup", email=EMAIL, password="example-login")
+    assert api.dispatch("cloud.emailReturn", dict(code=CODE))["state"] == "busy"
+    worker = api.cloud.job[0]
+    try:
+        assert started.wait(2)
+        assert api.dispatch("cloud.emailReturn", dict(code=CODE))["state"] == "ignored"
+        if cancel == "lock":
+            api.dispatch("security.lock", dict(scope="main"))
+        else:
+            call(api, "cancelEmail")
+    finally:
+        release.set()
+        worker.join(3)
+    if cancel == "lock":
+        api.dispatch("security.unlock", dict(scope="main", password="private-example"))
+    assert not call(api, "status")["email"]
+    assert not api.cloud.path.exists() and not api.cloud.signup_pending

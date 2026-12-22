@@ -4,6 +4,7 @@ mod study_image;
 mod scholar;
 mod focus_widget;
 mod external_media;
+mod mail_return;
 use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{TrayIconBuilder, TrayIconEvent, MouseButton, MouseButtonState};
@@ -481,9 +482,14 @@ fn main() {
             }
         })
         ;
-    let builder = if check_mode { builder } else { builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+    let builder = if check_mode { builder } else { builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
         show(app);
-        let _ = app.emit_to("main", "app:launch", ());
+        if let Some(code) = mail_return::confirmation(&args) {
+            // Only the main window can complete an existing, in-memory signup.
+            let _ = app.emit_to("main", "cloud:mail-return", code);
+        } else if !args.iter().skip(1).any(|arg| arg.starts_with("calix-aurora:")) {
+            let _ = app.emit_to("main", "app:launch", ());
+        }
     })) };
     if check_mode {
         // The diagnostic closes its last WebView before writing the report.

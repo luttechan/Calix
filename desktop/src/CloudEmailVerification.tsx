@@ -1,67 +1,88 @@
-import { useEffect, useRef, useState } from "react";
-import { MailCheck } from "lucide-react";
+import { useEffect, useState } from "react";
+import { MailOpen, Send } from "lucide-react";
 import { useLanguage } from "./i18n";
 
-export function CloudEmailVerification({email, busy, sentUntil, onEmail, onVerify, onResend, onLogin}: {
+type Props = {
   email: string;
+  waiting: boolean;
   busy: boolean;
   sentUntil: number;
   onEmail: (email: string) => void;
-  onVerify: (email: string, otp: string) => void;
+  onChangeAddress: () => void;
   onResend: (email: string) => void;
   onLogin: () => void;
-}) {
+  onCancel: () => void;
+};
+
+export function CloudEmailVerification({
+  email, waiting, busy, sentUntil, onEmail, onChangeAddress, onResend, onLogin, onCancel
+}: Props) {
   const language = useLanguage();
-  const tr = (ko: string, en: string, ja: string, cn: string, tw: string) =>
+  const tr = (ko:string, en:string, ja:string, cn:string, tw:string) =>
     ({ko, en, ja, "zh-Hans":cn, "zh-Hant":tw})[language];
-  const [value,setValue] = useState("");
-  const [,setNow] = useState(Date.now);
-  const emailField = useRef<HTMLInputElement>(null);
+  const [, setNow] = useState(Date.now);
   useEffect(() => {
     if (sentUntil <= Date.now()) return;
-    const timer = window.setInterval(()=>{
+    const timer = window.setInterval(() => {
       const time = Date.now();
       setNow(time);
       if (time >= sentUntil) window.clearInterval(timer);
-    }, 500);
+    }, 1000);
     return () => window.clearInterval(timer);
-  },[sentUntil]);
-  // A resend may finish long after this form first opened.
-  const wait = Math.max(0,Math.ceil((sentUntil - Date.now())/1000));
-  const unit = tr("초","s","秒","秒","秒");
-  return <form className="cloud-box cloud-email-confirm" onSubmit={event=>{
-    event.preventDefault();
-    if (!busy && value.trim() && email.trim()) {
-      onVerify(email.trim(),value.trim());
-      setValue("");
-    }
+  }, [sentUntil]);
+  const wait = Math.max(0, Math.ceil((sentUntil - Date.now()) / 1000));
+  const resend = tr("인증 메일 재전송","Resend email","認証メールを再送","重新发送","重新寄送");
+  const cancel = tr("취소","Cancel","キャンセル","取消","取消");
+  const login = tr("로그인","Sign in","ログイン","登录","登入");
+
+  if (!waiting) return <form className="cloud-box cloud-email-confirm" onSubmit={e => {
+    e.preventDefault();
+    if (!busy && !wait && email.trim()) onResend(email.trim());
   }}>
-    <strong><MailCheck size={18} aria-hidden="true"/>{tr("이메일 인증","Verify email","メール認証","邮箱验证","電子郵件驗證")}</strong>
-    <p>{tr("메일에서 인증을 마쳤다면 바로 로그인하세요. 링크가 열리지 않으면 메일의 인증 버튼 주소를 복사해 아래에 붙여 넣으세요.",
-      "Already verified? Sign in. If the link won’t open, copy the link address from the email and paste it below.",
-      "認証済みの場合はログインしてください。リンクが開かない場合は、メールの認証リンクをコピーして下に貼り付けてください。",
-      "验证完成后即可登录。若打不开链接，请复制邮件中验证按钮的链接并粘贴到下方。",
-      "驗證完成後即可登入。若無法開啟連結，請複製信中驗證按鈕的連結並貼到下方。")}</p>
-    <div className="cloud-fields">
-      <label>{tr("이메일","Email","メール","邮箱","電子郵件")}
-        <input ref={emailField} type="email" autoComplete="email" required maxLength={254} disabled={busy}
-          value={email} onChange={e=>{onEmail(e.currentTarget.value);setValue("");}}/>
-      </label>
-      <label>{tr("인증 코드 또는 메일의 인증 링크","Code or confirmation link","認証コードまたは認証リンク","验证码或验证链接","驗證碼或驗證連結")}
-        <input type="password" required maxLength={4096} disabled={busy} autoComplete="one-time-code"
-          autoCapitalize="none" spellCheck={false} value={value} onChange={e=>setValue(e.currentTarget.value)}/>
-      </label>
-    </div>
+    <label>{tr("가입한 이메일","Account email","登録メールアドレス","注册邮箱","註冊信箱")}
+      <input name="email" type="email" required autoComplete="email" maxLength={254}
+        disabled={busy} value={email} onChange={e => onEmail(e.currentTarget.value)} />
+    </label>
     <div className="cloud-lock-actions">
-      <button type="button" className="cloud-change" disabled={busy || wait>0 || !email.trim()} onClick={()=>{
-        if (emailField.current?.reportValidity()) { setValue(""); onResend(email.trim()); }
-      }}>{tr("인증 메일 재전송","Resend email","認証メールを再送","重新发送","重新寄送")}{wait>0 ? " ("+wait+unit+")" : ""}</button>
+      <button className="cloud-change" type="button" disabled={busy} onClick={onLogin}>{login}</button>
       <div className="cloud-actions">
-        <button type="button" disabled={busy} onClick={onLogin}>{tr("로그인하기","Sign in","ログイン","登录","登入")}</button>
-        <button className="primary" disabled={busy || !value.trim() || !email.trim()} type="submit">
-          {tr("인증하기","Verify","認証","验证","驗證")}
+        <button type="button" disabled={busy} onClick={onCancel}>{cancel}</button>
+        <button type="submit" className="primary" disabled={busy || wait>0 || !email.trim()}>
+          <Send size={15} aria-hidden="true"/>{resend}{wait>0 && " (" + wait + "s)"}
         </button>
       </div>
     </div>
   </form>;
+
+  return <div className="cloud-box cloud-email-confirm">
+    <div className="cloud-mail-instruction">
+      <span className="cloud-mail-symbol" aria-hidden="true"><MailOpen size={22}/></span>
+      <div>
+        <strong role="status">{tr("이메일 인증 대기 중","Check your email","メール認証待ち","等待邮箱验证","等待信箱驗證")}</strong>
+        <div className="cloud-mail-address">
+          <bdi dir="ltr">{email}</bdi>
+          <button type="button" className="cloud-change" disabled={busy} onClick={onChangeAddress}>
+            {tr("주소 변경","Change email","アドレス変更","更改邮箱","更改信箱")}
+          </button>
+        </div>
+        <p>{tr("이 PC에서 메일의 인증 링크를 열고 ‘Calix 열기’를 선택하면 자동으로 로그인됩니다.",
+          "Open the email link on this PC and choose Open Calix to sign in automatically.",
+          "このPCでメールの認証リンクを開き、Calixを開くと自動でログインします。",
+          "在此电脑上打开邮件的验证链接，选择打开 Calix 即可自动登录。",
+          "在這台電腦開啟信中的驗證連結，選擇開啟 Calix 即可自動登入。")}</p>
+      </div>
+    </div>
+    <div className="cloud-mail-footer">
+      <button className="cloud-change" type="button" disabled={busy || wait>0}
+        onClick={() => onResend(email)}>
+        {resend}{wait>0 && <span className="cloud-mail-count">{wait}{tr("초","s","秒","秒","秒")}</span>}
+      </button>
+      <div className="cloud-actions">
+        <button type="button" disabled={busy} onClick={onCancel}>{cancel}</button>
+        <button type="button" disabled={busy} onClick={onLogin}>
+          {tr("직접 로그인","Sign in manually","手動でログイン","手动登录","手動登入")}
+        </button>
+      </div>
+    </div>
+  </div>;
 }

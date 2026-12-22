@@ -102,6 +102,13 @@ def request(path, payload, bearer=None):
                 buf.extend(part)
                 if len(buf) > (24_000_000 if path in ('/rest/v1/rpc/calix_mobile_read','/rest/v1/rpc/calix_photo_get') else 3_000_000):
                     raise CloudError("size")
+            if code >= 400 and path.startswith("/auth/v1/"):
+                if b"over_email_send_rate_limit" in buf:
+                    raise CloudError("mailRate")
+                if b"email_address_not_authorized" in buf:
+                    raise CloudError("mailRestricted")
+                if b"email_send_failed" in buf or b"Error sending confirmation email" in buf:
+                    raise CloudError("mail")
             if code == 429:
                 raise CloudError("rate")
             if path.startswith("/rest/") and code in (401, 403, 404):
@@ -110,18 +117,16 @@ def request(path, payload, bearer=None):
                 raise CloudError("stale")
             if code == 413:
                 raise CloudError("quota")
-            if code >= 500 and (b"Error sending confirmation email" in buf or b"email_send_failed" in buf):
-                raise CloudError("mail")
             if code >= 500 or 300 <= code < 400:
                 raise CloudError("network")
             if code >= 400:
                 route = path.partition("?")[0]
                 if b"email_not_confirmed" in buf:
                     raise CloudError("confirm")
-                if b"email_address_not_authorized" in buf:
-                    raise CloudError("mail")
-                if b"over_email_send_rate_limit" in buf or b"over_request_rate_limit" in buf:
+                if b"over_request_rate_limit" in buf:
                     raise CloudError("rate")
+                if path == "/auth/v1/token?grant_type=pkce":
+                    raise CloudError("mailReturn")
                 if route == "/auth/v1/verify":
                     raise CloudError("mailCode")
                 if route == "/auth/v1/resend":
@@ -142,17 +147,21 @@ def _valid_email(value):
     return isinstance(value, str) and len(value) <= 254 and re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", value)
 
 
-def _email_options():
-    # The external browser only confirms the address. No implicit access/refresh
-    # tokens in its redirect. Sign-in always happens separately inside Calix.
-    challenge = base64.urlsafe_b64encode(hashlib.sha256(secrets.token_urlsafe(48).encode()).digest())
+def new_email_verifier():
+    return secrets.token_urlsafe(48)
+
+
+def _email_options(verifier):
+    # Only the challenge leaves the engine before the mail link returns.
+    secret = verifier or new_email_verifier()
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(secret.encode("ascii")).digest())
     return {"code_challenge": challenge.rstrip(b"=").decode("ascii"), "code_challenge_method": "s256"}
 
 
-def resend_signup(email):
+def resend_signup(email, *, verifier=None):
     if not _valid_email(email):
         raise CloudError("email")
-    request("/auth/v1/resend" + _REDIRECT, {"type": "signup", "email": email, **_email_options()})
+    request("/auth/v1/resend" + _REDIRECT, {"type": "signup", "email": email, **_email_options(verifier)})
 
 
 def _confirmation_payload(email, otp):
@@ -192,7 +201,7 @@ def verify_signup(email, otp):
     # Never persist a session obtained from a pasted link or change local identity.
 
 
-def authenticate(email="", password="", *, refresh=None, register=False):
+def authenticate(email="", password="", *, refresh=None, register=False, verifier=None):
     if refresh:
         data = request("/auth/v1/token?grant_type=refresh_token", {"refresh_token": refresh})
     else:
@@ -202,10 +211,30 @@ def authenticate(email="", password="", *, refresh=None, register=False):
         path = "/auth/v1/signup" + _REDIRECT if register else "/auth/v1/token?grant_type=password"
         body = {"email": email, "password": password}
         if register:
-            body.update(_email_options())
+            body.update(_email_options(verifier))
         data = request(path, body)
         if register and isinstance(data, dict) and not data.get("access_token"):
             return None
+    return _session(data)
+
+
+def exchange_signup(email, code, verifier):
+    if (not _valid_email(email) or not isinstance(code, str)
+            or not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", code)
+            or not isinstance(verifier, str) or not re.fullmatch(r"[A-Za-z0-9_-]{64}", verifier)):
+        raise CloudError("mailReturn")
+    # Never send a URL supplied by a browser to the network or trust its identity.
+    response = request("/auth/v1/token?grant_type=pkce", {"auth_code": code, "code_verifier": verifier})
+    try:
+        session = _session(response)
+    except CloudError:
+        raise CloudError("mailReturn") from None
+    if session["email"].casefold() != email.casefold():
+        raise CloudError("mailReturn")
+    return session
+
+
+def _session(data):
     try:
         user = data["user"]
         if not user.get("email_confirmed_at"):

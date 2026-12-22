@@ -195,16 +195,17 @@ function RecoveryDialog({ configure, onClose, onReset }: {
   </Modal>;
 }
 
-export function UnlockView({ scope = "main", onExit }: {
+export function UnlockView({ scope = "main", onExit, setupInterrupted = false }: {
   scope?: "main" | "timetable" | "grades";
   onExit?: () => void;
+  setupInterrupted?: boolean;
 }) {
   useLanguage();
   const { data, mutate } = useCalix();
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
   const unlocking = useRef(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(setupInterrupted ? "학습 기록을 열지 못했습니다. 잠금을 다시 해제하세요." : "");
   const [reset, setReset] = useState(false);
   const [recovery, setRecovery] = useState(false);
   const [mode, setMode] = useState<CredentialMode>("password");

@@ -604,6 +604,7 @@ export function App() {
   const refreshRequest = useRef(0);
   const lockRequest = useRef(false);
   const [locking, setLocking] = useState(false);
+  const [setupInterrupted, setSetupInterrupted] = useState(false);
   const [data, setData] = useState<Snapshot | null>(null),
     [error, setError] = useState(""),
     [page, setPage] = useState<Page>("home"),
@@ -739,18 +740,41 @@ export function App() {
     setData(snapshot);
     setError("");
   }, []);
+  const showMainLock = useCallback(async (security: SecurityState) => {
+    invalidateMenuReads();
+    ++refreshRequest.current;
+    privacyLocked.current = true;
+    setData(previous => previous ? { ...previous, security } : previous);
+    setSearchOpen(false); setSelected(null); setAddDate(null);
+    setExit(false); setExitError(""); setCredits(false); setUpdateOpen(false);
+    setInstall(false); setRestart(false); setToast(null);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    if (isTauri()) await invoke("privacy_lock");
+    await refresh();
+  }, [refresh]);
   const mutate = useCallback(
     async (method: string, params: Record<string, unknown> = {}, options?: { inlineError?: boolean; quiet?: boolean }) => {
       let result;
       try {
         result = await rpc(method, params);
       } catch (e) {
+        // The lock may already be saved even if converting the records failed.
+        // An unconfigured profile has no active lock monitor yet.
+        if (method === "security.setup") {
+          const security = await rpc<SecurityState>("security.state").catch(() => null);
+          if (security?.configured && security.locked) {
+            ++navigationRequest.current;
+            setSetupInterrupted(true);
+            await showMainLock(security).catch(() => {});
+          }
+        }
         if (options?.inlineError) soundError();
         else if (!options?.quiet) notify((e as Error).message, true);
         throw e;
       }
+      if (method === "security.unlock" || method === "security.recover" || method === "data.reset") setSetupInterrupted(false);
       if (method === "data.reset" || method === "backup.restore" || method === "cloud.apply" || method === "security.setup" ||
-          method === "security.configure") invalidateMenuReads();
+          method === "security.configure" || method === "security.unlock" || method === "security.recover") invalidateMenuReads();
       else if (method === "preferences.save" && "anki_sync" in params) invalidateMenuReads("anki.forecast", "anki.read");
       else if (method.startsWith("semester.") || method.startsWith("timetable.term."))
         invalidateMenuReads("grades.read", "semester.roster", "attendance.read");
@@ -768,7 +792,7 @@ export function App() {
       }
       return result;
     },
-    [refresh, notify, soundError],
+    [refresh, notify, soundError, showMainLock],
   );
   useEffect(() => {
     let alive = true;
@@ -850,6 +874,17 @@ export function App() {
     for (const [event, handler] of [
       ["app:exit-request", () => setExit(true)],
       ["app:launch", () => { void rpc("update.startup", { reopened: true }).catch(() => {}); }],
+      ["cloud:mail-return", (message: {payload: unknown}) => {
+        void import("./CalixCloud").then(({acceptMailLink}) => acceptMailLink(message.payload))
+          .then(result => {
+            if (result === "ignored") return;
+            const success = result === "signedIn";
+            const text = success
+              ? {ko:"Calix Account 로그인 완료",en:"Signed in to Calix Account",ja:"Calix Account にログインしました", "zh-Hans":"Calix Account 登录成功","zh-Hant":"Calix Account 登入成功"}
+              : {ko:"Calix Account에서 직접 로그인하세요.",en:"Sign in manually to Calix Account.",ja:"Calix Account に手動でログインしてください。","zh-Hans":"请手动登录 Calix Account。","zh-Hant":"請手動登入 Calix Account。"};
+            notify(text[currentLanguage()], !success);
+          }).catch(() => { /* A locked app must not consume a browser sign-in. */ });
+      }],
       ["auth:error-cue", soundError],
       [
         "app:hidden",
@@ -1092,16 +1127,7 @@ export function App() {
       ++navigationRequest.current;
       const security = await rpc<SecurityState>("security.lock", { scope: "main" });
       if (!security.locked) throw new Error("비밀번호를 먼저 설정하세요.");
-      invalidateMenuReads();
-      ++refreshRequest.current;
-      privacyLocked.current = true;
-      setData(previous => previous ? { ...previous, security } : previous);
-      setSearchOpen(false); setSelected(null); setAddDate(null);
-      setExit(false); setExitError(""); setCredits(false); setUpdateOpen(false);
-      setInstall(false); setRestart(false); setToast(null);
-      if (toastTimer.current) clearTimeout(toastTimer.current);
-      if (isTauri()) await invoke("privacy_lock");
-      await refresh();
+      await showMainLock(security);
     } catch (error) {
       notify((error as Error).message, true);
     } finally {
@@ -1275,7 +1301,7 @@ export function App() {
         <header className="lock-window-drag" onMouseDown={dragWindow}>
           <WindowControls />
         </header>
-        <UnlockView onExit={() => setExit(true)} />
+        <UnlockView onExit={() => setExit(true)} setupInterrupted={setupInterrupted} />
         {exitDialog}
       </div>
     </Context.Provider>;

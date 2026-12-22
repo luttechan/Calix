@@ -253,6 +253,133 @@ def test_explicit_checklist_import_edits_survive_refresh(engine):
     assert not engine.bootstrap()["tasks"]
 
 
+def test_new_profile_lock_open_failure_is_retryable(engine, monkeypatch):
+    from learning_calendar import secure_db
+    from engine_api import Store
+    path = engine.store.path
+    engine.store.set_meta("retained", "yes")
+    def fail_real_store(*args, **kwargs):
+        if kwargs.get("open_existing"):
+            raise PermissionError("fixture file busy")
+        return Store(*args, **kwargs)
+    setup = dict(password="only-a-fixture", mode="password", policy={**engine.security.policy, "main": True})
+    with monkeypatch.context() as patch:
+        patch.setattr("engine_api.Store", fail_real_store)
+        with pytest.raises(ValueError, match="학습 기록"):
+            engine.dispatch("security.setup", setup)
+    assert engine.dispatch("security.state", {})["locked"] and not secure_db.key_for(path)
+    with pytest.raises(ValueError, match="이미 비밀번호"):
+        engine.dispatch("security.setup", setup)
+    engine.dispatch("security.unlock", dict(password=setup["password"]))
+    assert engine.store.path == path
+    assert engine.store.get_meta("retained") == "yes"
+
+
+def test_partial_lock_setup_can_resume_without_restart(engine, monkeypatch):
+    from learning_calendar import secure_db
+
+    path = engine.store.path
+    engine.store.set_meta("before_migration", "retained")
+    original = secure_db.encrypt_database
+    converted = []
+
+    def interrupt_second(database, key):
+        if converted:
+            raise PermissionError("fixture private path")
+        original(database, key)
+        converted.append(database)
+
+    setup = dict(password="only-a-fixture", mode="password", policy={**engine.security.policy, "main": True})
+    with monkeypatch.context() as patch:
+        patch.setattr(secure_db, "encrypt_database", interrupt_second)
+        with pytest.raises(OSError, match="암호화") as error:
+            engine.dispatch("security.setup", setup)
+    assert len(converted) == 1 and "fixture private path" not in str(error.value)
+    assert engine.security.key is None and secure_db.key_for(path) is None
+    state = engine.dispatch("security.state", {})
+    assert state["configured"] and state["locked"]
+    with pytest.raises(ValueError, match="잠금"):
+        engine.dispatch("cloud.status", {})
+    engine.dispatch("security.unlock", dict(password=setup["password"]))
+    assert engine.store.path == path and engine.store.get_meta("before_migration") == "retained"
+
+
+@pytest.fixture
+def protected_profile(tmp_path):
+    # Exercise SQLite URI handling with spaces, a literal # and a non-ASCII path.
+    path = tmp_path / "학습 #1"
+    api = EngineAPI(path)
+    try:
+        api.dispatch("security.setup", dict(password="only-a-fixture", mode="password",
+                                             policy={**api.security.policy, "main": True, "grades": False}))
+        api.dispatch("grades.save", dict(title="Test course", credits=3, grade="A+"))
+        api.store.set_meta("resume_marker", "present")
+    finally:
+        api.close()
+    return path
+
+
+@pytest.mark.parametrize("failure", ["activation", "store", "diary", "holidays", "focus"])
+def test_encrypted_profile_retry_never_publishes_placeholders(protected_profile, monkeypatch, failure):
+    from learning_calendar import secure_db
+    path = protected_profile / "learning.db"
+    before = path.read_bytes()
+    api = EngineAPI(protected_profile)
+    auth = dict(scope="main", password="only-a-fixture")
+    def blocked(*args, **kwargs):
+        raise PermissionError("fixture file busy")
+    try:
+        assert api.dispatch("bootstrap", {})["security"]["locked"]
+        with monkeypatch.context() as patch:
+            if failure == "activation":
+                patch.setattr(secure_db, "encrypt_database", blocked)
+            elif failure == "focus":
+                patch.setattr("learning_calendar.focus.FocusClock", blocked)
+            else:
+                target = {"store":"Store", "diary":"DiaryStore", "holidays":"HolidayCalendar"}[failure]
+                patch.setattr("engine_api." + target, blocked)
+            with pytest.raises(ValueError, match="학습 기록"):
+                api.dispatch("security.unlock", auth)
+        assert api.security.key is None and secure_db.key_for(path) is None
+        assert api.dispatch("security.state", {})["locked"]
+        assert api.dispatch("bootstrap", {})["security"]["locked"]
+        assert api.security.failures == 0
+        for method in ("grades.read", "cloud.status", "cloud.check", "focus.read"):
+            with pytest.raises(ValueError, match="잠금"):
+                api.dispatch(method, {})
+        assert before == path.read_bytes()
+        api.dispatch("security.unlock", auth)
+        assert api.store.path == path and not api.security.state()["locked"]
+        assert api.store.get_meta("resume_marker") == "present"
+        assert api.dispatch("grades.read", {})["summary"]["gpa"] == "4.50"
+        api.dispatch("security.lock", dict(scope="main"))
+        api.dispatch("security.unlock", auth)
+        assert api.store.get_meta("resume_marker") == "present"
+    finally:
+        api.close()
+
+
+@pytest.mark.parametrize("damage", [None, b"", b"not a database"])
+def test_unlock_never_recreates_a_missing_or_unusable_database(protected_profile, damage):
+    path = protected_profile / "learning.db"
+    original = path.read_bytes()
+    path.unlink()
+    if damage is not None:
+        path.write_bytes(damage)
+    api = EngineAPI(protected_profile)
+    try:
+        for _ in range(2):
+            with pytest.raises(ValueError, match="학습 기록"):
+                api.dispatch("security.unlock", dict(password="only-a-fixture"))
+            assert api.dispatch("security.state", {})["locked"]
+            assert (path.read_bytes() if path.exists() else None) == damage
+        path.write_bytes(original)
+        api.dispatch("security.unlock", dict(password="only-a-fixture"))
+        assert api.store.get_meta("resume_marker") == "present"
+    finally:
+        api.close()
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="Recovery uses Windows account protection")
 def test_recovery_changes_credentials_without_replacing_encrypted_data(tmp_path):
     folder = tmp_path / "recover"

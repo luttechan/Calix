@@ -173,9 +173,22 @@ class AppSecurity:
             self.close()
             self.material, self.mode, self.policy = None, "legacy", DEFAULT_POLICY.copy()
             raise
-        self.activate()
+        self.activate(initializing=True)
 
-    def activate(self):
+    def activate(self, *, initializing=False):
+        try:
+            self._activate_profile()
+        except Exception as error:
+            # A failed first open must not make a second unlock look like a warm resume.
+            self.lock("main")
+            self.close()
+            # The lock header is already durable. Keep the migration I/O error
+            # distinct from a credential error without exposing a local path.
+            if initializing and isinstance(error, OSError):
+                raise OSError("학습 기록 암호화가 중단됐습니다. 잠금을 다시 해제하세요.") from None
+            raise ValueError("학습 기록을 열지 못했습니다. 잠금을 다시 해제하세요.") from None
+
+    def _activate_profile(self):
         secure_db.register(self.folder, self.key)
         for path in self.folder.rglob("*.db"):
             if path.is_symlink() or not path.resolve().is_relative_to(self.folder.resolve()):

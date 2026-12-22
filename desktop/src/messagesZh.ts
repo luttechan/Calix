@@ -1,5 +1,7 @@
 // Chinese Simplified and Traditional strings, keyed by the Korean source message.
 export const messagesZh: Readonly<Record<string, readonly [string, string]>> = {
+  "학습 기록을 열지 못했습니다. 잠금을 다시 해제하세요.": ["无法打开学习记录。请重新解锁。","無法開啟學習紀錄。請重新解鎖。"],
+  "학습 기록을 열지 못했습니다. 저장 파일을 확인한 뒤 다시 시도하세요.": ["无法打开学习记录。请检查数据文件后重试。","無法開啟學習紀錄。請檢查資料檔後再試。"],
   "남은 과제": ["待交作业","待交作業"],
   "남은 영상": ["待看视频","待看影片"],
   "전체 완료": ["已完成","已完成"],

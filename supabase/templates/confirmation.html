@@ -1,17 +1,93 @@
 <!doctype html>
 <html lang="ko">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
-<body style="margin:0;background:#f3f5fa;color:#16223b;font-family:-apple-system,BlinkMacSystemFont,'Malgun Gothic',sans-serif">
-  <div style="padding:32px 14px">
-    <div style="max-width:446px;margin:0 auto;border-radius:20px;background:#fff;padding:32px">
-      <div style="font-size:17px;font-weight:800;letter-spacing:-0.5px">Calix <span style="color:#667390;font-weight:500">Account</span></div>
-      <h1 style="font-size:26px;letter-spacing:-1px;margin:29px 0 12px">이메일 인증</h1>
-      <p style="font-size:15px;line-height:1.7;margin:0 0 22px">가입을 마치려면 아래 버튼을 누르세요.</p>
-      <a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#25375a;color:#fff;padding:14px 24px;border-radius:11px;font-weight:bold;text-decoration:none">이메일 인증하기</a>
-      <p style="border-top:1px solid #e7ebf4;margin:28px 0 10px;padding-top:22px;font-size:14px;line-height:1.7">Calix 앱에서도 아래 코드로 인증할 수 있어요.</p>
-      <div style="background:#f2f5fb;border-radius:12px;text-align:center;padding:18px 6px;font-size:24px;letter-spacing:3px;font-weight:700;color:#213a6f">{{ .Token }}</div>
-      <p style="color:#64728b;font-size:12px;margin:24px 0 0;line-height:1.6">가입을 요청하지 않으셨다면 이 메일을 무시하세요.<br>인증 코드와 링크를 다른 사람에게 보내지 마세요.</p>
-    </div>
-  </div>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="supported-color-schemes" content="light dark">
+  <meta name="x-apple-disable-message-reformatting">
+  <title>Calix 가입을 위한 이메일 인증</title>
+  <style>
+    :root { color-scheme: light dark; supported-color-schemes: light dark; }
+    table,td { mso-table-lspace:0; mso-table-rspace:0; }
+    a[x-apple-data-detectors] { color:inherit !important; text-decoration:none !important; }
+    @media only screen and (min-width:521px) {
+      h1 { font-size:28px !important; line-height:39px !important; }
+    }
+    @media only screen and (max-width:520px) {
+      .outer { padding:26px 14px !important; }
+      .brand { padding-bottom:17px !important; }
+      .content { padding:27px 23px 24px !important; }
+      h1 { font-size:24px !important; line-height:33px !important; }
+      .summary { font-size:15px !important; line-height:24px !important; }
+    }
+    @media (prefers-color-scheme:dark) {
+      .page { background-color:#101625 !important; }
+      .paper { background-color:#1c2539 !important; border-color:#323e55 !important; }
+      .ink { color:#f4f6ff !important; }
+      .body-text { color:#d1daef !important; }
+      .muted { color:#b6c2dc !important; }
+      .verify { background-color:#455fd1 !important; }
+      .rule { border-color:#35435f !important; }
+    }
+  </style>
+</head>
+<body class="page" style="margin:0;padding:0;background-color:#f3f5fc;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%">
+  <div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all">이메일 인증을 마치고 Calix에 로그인하세요.</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f3f5fc" class="page">
+    <tr>
+      <td align="center" class="outer" style="padding:42px 20px;font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',Arial,sans-serif;word-break:keep-all">
+        <!--[if mso]><table role="presentation" width="512" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:512px">
+          <tr>
+            <td align="center" class="brand" style="padding:0 0 22px">
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td valign="middle" style="padding-right:8px"><img src="https://luttechan.github.io/calix/account/calix-mark.png" alt="" width="34" style="display:block;width:auto;max-width:34px;height:auto;border:0;font-size:0"></td>
+                  <td valign="middle" class="ink" style="color:#17213a;font-family:Arial,sans-serif;font-size:24px;font-weight:700;letter-spacing:-1px;line-height:32px">Calix <span class="muted" style="color:#5f6c87;font-weight:400;letter-spacing:-.7px">Account</span></td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td bgcolor="#ffffff" class="paper" style="background-color:#ffffff;border:1px solid #e2e7f5;border-radius:22px">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td style="font-size:0;line-height:0"><img src="https://luttechan.github.io/calix/account/letter-flight.png" alt="" width="510" style="display:block;width:100%;max-width:510px;height:auto;border:0;border-radius:21px 21px 0 0;image-rendering:pixelated"></td>
+                </tr>
+                <tr>
+                  <td align="left" class="content" style="padding:33px 38px 30px;font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',Arial,sans-serif">
+                    <h1 class="ink" style="margin:0 0 12px;color:#17213a;font-size:23px;line-height:32px;letter-spacing:-1.15px;font-weight:750">이메일을 인증해 주세요</h1>
+                    <p class="summary body-text" style="margin:0;color:#45516c;font-size:16px;line-height:26px;letter-spacing:-.45px">가입한 PC에서 Calix를 켜 두세요.<br>인증 후 <strong style="white-space:nowrap">Calix 열기</strong>를 누르면 로그인됩니다.</p>
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                      <tr>
+                        <td style="padding:24px 0">
+                          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                            <tr>
+                              <td align="center" bgcolor="#304cc1" class="verify" style="background-color:#304cc1;border-radius:12px;mso-padding-alt:15px 18px">
+                                <a href="{{ .ConfirmationURL }}" target="_blank" rel="noopener noreferrer" style="display:block;padding:15px 18px;font-size:16px;line-height:24px;font-weight:700;letter-spacing:-.4px;color:#ffffff;text-align:center;text-decoration:none;mso-padding-alt:0">이메일 인증하기</a>
+                              </td>
+                            </tr>
+                          </table>
+                        </td>
+                      </tr>
+                    </table>
+                    <p class="muted rule" style="margin:0;padding-top:18px;border-top:1px solid #e9edf6;color:#596781;font-size:14px;line-height:23px;text-wrap:pretty;letter-spacing:-.35px">다른 기기에서 인증했다면 Calix에서 <strong style="white-space:nowrap">직접 로그인</strong>을 선택하세요.</p>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td align="center" class="muted" style="padding:20px 8px 0;color:#64728c;font-size:13px;line-height:21px;letter-spacing:-.32px">
+              가입을 요청하지 않았다면 이 메일을 삭제하세요.
+              <div style="padding-top:9px;font-family:Arial,sans-serif;font-size:12px;letter-spacing:0">Lutein Studio</div>
+            </td>
+          </tr>
+        </table>
+        <!--[if mso]></td></tr></table><![endif]-->
+      </td>
+    </tr>
+  </table>
 </body>
 </html>

@@ -1,5 +1,7 @@
 // The Korean source string is the fallback. Translations are English and Japanese.
 export const messages: Readonly<Record<string, readonly [string, string]>> = {
+  "학습 기록을 열지 못했습니다. 잠금을 다시 해제하세요.": ["Could not open your study records. Unlock Calix again.","学習記録を開けませんでした。もう一度ロックを解除してください。"],
+  "학습 기록을 열지 못했습니다. 저장 파일을 확인한 뒤 다시 시도하세요.": ["Could not open your study records. Check the data file and try again.","学習記録を開けませんでした。保存ファイルを確認してから、もう一度お試しください。"],
   "남은 과제": ["Open tasks","残りの課題"],
   "남은 영상": ["Videos due","未視聴の動画"],
   "전체 완료": ["Total done","完了数"],

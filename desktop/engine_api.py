@@ -1,6 +1,7 @@
 """Narrow data API for the desktop UI. No web server or Qt Widgets dependency."""
 
 from pathlib import Path
+from contextlib import ExitStack
 from dataclasses import asdict
 from datetime import datetime
 import json
@@ -41,30 +42,50 @@ class EngineAPI:
             existing = bool(home["owned"] or home["rooms"] or home["boxes"] or home["space_background"])
         self.orchard_pack = OrchardPack(self.folder, existing)
 
-    def _open_stores(self):
+    def _open_stores(self, *, replace_placeholder=False):
+        from learning_calendar.grades import initialize
+        from learning_calendar.focus import FocusClock
+
         locked = self.security.state()["locked"]
         destination = lambda name: ":memory:" if locked else self.folder / name
         self.settings_path = self.folder / "settings.json"
-        self.settings = read_settings(self.settings_path)
-        name = self.settings.get("active_db", "learning.db")
-        if (
-            not isinstance(name, str)
-            or Path(name).name != name
-            or not name.endswith(".db")
-        ):
+        settings = read_settings(self.settings_path)
+        name = settings.get("active_db", "learning.db")
+        if not isinstance(name, str) or Path(name).name != name or not name.endswith(".db"):
             name = "learning.db"
-        self.store = Store(destination(name))
-        from learning_calendar.grades import initialize
-        initialize(self.store)
-        self.checklist = ChecklistStore(self.store)
-        self.checklist.freeze_imports(self.store.events())
-        self.diary = DiaryStore(destination("journals.db"))
-        self.vault = None
-        from learning_calendar.focus import FocusClock
 
-        self.focus = FocusClock(lambda: self.store, session_locked=self.session_locked, sleep_clock=self.sleep_clock)
-        self.security.keep_open = lambda: self.focus.active or practice.counting(self.store)
-        self.holidays = HolidayCalendar(destination("holidays.db"))
+        # Keep the locked placeholders until every real store is ready. A late
+        # failure (e.g. a locked diary) must not publish a half-loaded profile.
+        with ExitStack() as opening:
+            store = Store(destination(name), open_existing=not locked and self.security.material is not None)
+            opening.callback(store.close)
+            initialize(store)
+            checklist = ChecklistStore(store)
+            checklist.freeze_imports(store.events())
+            diary = DiaryStore(destination("journals.db"))
+            opening.callback(diary.close)
+            holidays = HolidayCalendar(destination("holidays.db"))
+            opening.callback(holidays.close)
+            focus = FocusClock(lambda: store, session_locked=self.session_locked, sleep_clock=self.sleep_clock)
+            if replace_placeholder:
+                self._close_stores()
+            self.settings, self.store, self.checklist = settings, store, checklist
+            self.diary, self.holidays, self.vault = diary, holidays, None
+            self.focus = focus
+            self.focus.store = lambda: self.store
+            self.security.keep_open = lambda: self.focus.active or practice.counting(self.store)
+            self._placeholder = locked
+            opening.pop_all()
+
+    def _resume_stores(self):
+        if not self._placeholder:
+            return
+        try:
+            self._open_stores(replace_placeholder=True)
+        except Exception:
+            self.security.lock("main")
+            self.security.close()
+            raise ValueError("학습 기록을 열지 못했습니다. 저장 파일을 확인한 뒤 다시 시도하세요.") from None
 
     def close(self):
         self.orchard_pack.close()
@@ -423,6 +444,8 @@ class EngineAPI:
             if method == "security.state":
                 state = self.security.state()
                 if state["locked"]:
+                    if getattr(self, "cloud", None):
+                        self.cloud.clear_preview()
                     self._lock_vault()
                     self._stop_vesper()
                 return state
@@ -439,26 +462,32 @@ class EngineAPI:
                 wipe(self.security.authenticate(p.get("password")))
                 return True
             if method == "security.setup":
+                if self.security.material:
+                    raise ValueError("이미 비밀번호가 설정되어 있습니다.")
                 policy = self.security.validate(p.get("policy"))
                 self._close_stores()
                 try:
                     self.security.initialize(p.get("password"), policy, p.get("mode", "legacy"))
                 finally:
-                    self._open_stores()
+                    try:
+                        self._open_stores()
+                    except Exception:
+                        if self.security.material is None:
+                            raise
+                        # A new lock can already be on disk. Fail closed, then let
+                        # the normal unlock path retry with a fresh set of stores.
+                        self.security.lock("main")
+                        self.security.close()
+                        self._open_stores()
+                        raise ValueError("학습 기록을 열지 못했습니다. 잠금을 다시 해제하세요.") from None
             elif method == "security.unlock":
-                was_cold = self.security.key is None
                 self.security.unlock(p.get("password"), p.get("scope", "main"), p.get("replacement"), p.get("mode"))
-                if was_cold:
-                    self._close_stores()
-                    self._open_stores()
+                self._resume_stores()
             elif method == "security.recovery.save":
                 self.security.set_recovery(p.get("password"), p["question"], p.get("answer"))
             elif method == "security.recover":
-                was_cold = self.security.key is None
                 self.security.recover(p.get("answer"), p.get("replacement"), p.get("mode"))
-                if was_cold:
-                    self._close_stores()
-                    self._open_stores()
+                self._resume_stores()
             elif method == "security.configure":
                 self.security.configure(p.get("password"), p.get("policy"), p.get("replacement"), p.get("mode"))
                 if getattr(self, "cloud", None):

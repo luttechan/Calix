@@ -18,6 +18,7 @@ class Cloud:
         self.path = api.folder / "calix-cloud.dpapi"
         self.account = {}
         self.pending = self.job = self.latest = None
+        self.signup_pending = None  # (address, PKCE verifier, monotonic start), never persisted
         self.key = ""
         self.recovery = ""
         self.mobile = None
@@ -55,14 +56,23 @@ class Cloud:
         def run():
             nonlocal account
             try:
-                if action in ("signup", "login"):
-                    result["session"] = client.authenticate(*args, register=action == "signup")
+                if action in ("signup", "resendEmail"):
+                    verifier = client.new_email_verifier()
+                    if action == "signup":
+                        result["session"] = client.authenticate(*args, register=True, verifier=verifier)
+                    else:
+                        client.resend_signup(*args, verifier=verifier)
+                    if not result.get("session"):
+                        result["signup_pending"] = (args[0], verifier, time.monotonic())
+                    return
+                if action == "login":
+                    result["session"] = client.authenticate(*args)
+                    return
+                if action == "emailReturn":
+                    result["session"] = client.exchange_signup(*args)
                     return
                 if action == "confirmEmail":
                     client.verify_signup(*args)
-                    return
-                if action == "resendEmail":
-                    client.resend_signup(*args)
                     return
                 if account.get("expires", 0) < time.time() + 60:
                     updated = client.authenticate(refresh=account["refresh"])
@@ -89,7 +99,7 @@ class Cloud:
                         result["deleted"].append(parcel)
                     if args and args[0] is True:
                         result["anki"] = mobile.mobile_decks()
-                    result["mail"] = client.request("/rest/v1/rpc/calix_mobile_read", {}, account["access"])
+                    result["mobile_packet"] = client.request("/rest/v1/rpc/calix_mobile_read", {}, account["access"])
                 elif action == "mobileWrite":
                     revision, body = args
                     written = client.request("/rest/v1/rpc/calix_mobile_write",
@@ -120,9 +130,16 @@ class Cloud:
         self.job = None
         if action == "logout":
             return self.status("ready", error="offlineLogout" if result.get("error") else "")
+        if result.get("signup_pending"):
+            self.signup_pending = result["signup_pending"]
         if result.get("session"):
-            self.account = result["session"]
-            self.save()
+            previous, self.account = self.account, result["session"]
+            try:
+                self.save()
+            except Exception:
+                self.account = previous
+                raise
+            self.signup_pending = None
         if result.get("error"):
             delivery,self.photos=self.photos,None
             if (action=="photo" and result.get("task")=="put" and delivery and delivery.get("sent")
@@ -153,11 +170,12 @@ class Cloud:
                 self.path.unlink(missing_ok=True)
             raise CloudError(result["error"])
         if action == "confirmEmail":
+            self.signup_pending = None
             return self.status("emailVerified")
-        if action == "resendEmail":
-            return self.status("verify")
-        if action in ("signup", "login"):
-            return self.status("ready" if self.account else "verify")
+        if action == "emailReturn":
+            return self.status("signedIn")
+        if action in ("signup", "login", "resendEmail"):
+            return self.mail_status()
         if action=="photo":return self.photo_finish(api,result["task"],result["parcel"])
         if action in ("mobileRead", "mobileWrite"):
             self.guard(api)
@@ -170,7 +188,7 @@ class Cloud:
                     mobileStyle=context.get("closet",{}), mobileQR=mobile.qr(key), mobileConflicts=context["conflicts"], mobileBytes=context["bytes"])
             for parcel in result.get("deleted",[]):
                 transit.forget(api.store,parcel["p_channel"],parcel["p_id"],parcel["p_digest"])
-            packet = result["mail"]
+            packet = result["mobile_packet"]
             revision = packet["revision"]
             if type(revision) is not int or revision < 0:
                 raise CloudError("invalid")
@@ -546,7 +564,22 @@ class Cloud:
             savedAt=self.latest.get("savedAt"),
         )
 
+    def mail_status(self):
+        if not self.signup_pending or self.account:
+            return self.status()
+        email, _, started = self.signup_pending
+        delay = max(0, 60_000 - int(1000 * (time.monotonic() - started)))
+        return self.status("verify", pendingEmail=email, resendAfter=delay)
+
+    def cancel_mail(self):
+        self.signup_pending = None
+        # Discard late responses after cancellation or locking, even if the
+        # HTTP worker already returned a session while the UI was unmounted.
+        if self.job and self.job[1] in ("signup", "resendEmail", "emailReturn", "confirmEmail", "login"):
+            self.job = None
+
     def clear_preview(self):
+        self.cancel_mail()
         self.mobile = None
         self.verified_until = 0
         self.stage = None
@@ -632,11 +665,21 @@ class Cloud:
                         raise CloudError("stale")
                     self.clips = snap.cloud_cues.validate(self.stage[2])
                 self.stage = None
+            if self.signup_pending and time.monotonic() - self.signup_pending[2] >= 3600:
+                self.signup_pending = None
+            if action == "cancelEmail":
+                self.cancel_mail()
+                return self.status()
+            if action == "emailReturn":
+                if self.job or self.account or not self.signup_pending:
+                    return self.status("ignored")
+                return self.launch(action, self.signup_pending[0], p.get("code"), self.signup_pending[1])
             if self.job:
                 return self.finish(api) if action in ("status", "poll") else self.status("busy")
             if action in ("status", "poll"):
-                return self.status()
+                return self.mail_status()
             if action in ("signup", "login") and not self.account:
+                self.cancel_mail()
                 return self.launch(action, p["email"].strip(), p["password"])
             if action in ("confirmEmail", "resendEmail") and not self.account:
                 email = p.get("email")

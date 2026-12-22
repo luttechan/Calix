@@ -77,14 +77,21 @@ CREATE TABLE IF NOT EXISTS timetable (
 
 
 class Store:
-    def __init__(self, path: str | Path):
+    def __init__(self, path: str | Path, *, open_existing=False):
         self.path = Path(path)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(str(self.path), timeout=15)
+        if open_existing:
+            # A locked profile already has a database. Never create a replacement
+            # if it is missing, or initialize a different/empty file on unlock.
+            self.db = sqlite3.connect(self.path.resolve().as_uri() + "?mode=rw", uri=True, timeout=15)
+        else:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self.db = sqlite3.connect(str(self.path), timeout=15)
         self.db.row_factory = sqlite3.Row
         self._focus_revision = None
         self._focus_results = {}
         try:
+            if open_existing:
+                self.db.execute("SELECT 1 FROM main.courses LIMIT 1").fetchone()
             # executescript normally commits every table separately. A single
             # transaction also rolls migrations back if any later step fails.
             self.db.execute("PRAGMA foreign_keys=ON")

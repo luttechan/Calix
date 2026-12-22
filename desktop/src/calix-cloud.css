@@ -79,6 +79,14 @@ dialog.modal.cloud-privacy[open] { display:flex; flex-direction:column; overflow
 .cloud-lock-actions > span:not(.danger) { color: var(--muted); }
 .cloud-lock-actions .cloud-actions { margin: 0 0 0 auto; }
 .cloud-lock-actions > .cloud-change { margin: 0; min-height: 40px; }
-.cloud-email-confirm strong { display: flex; align-items: center; gap: 8px; }
-.cloud-email-confirm strong svg { color: var(--accent); }
-.cloud-email-confirm p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; word-break: keep-all; }
+.cloud-email-confirm { gap:16px; }
+.cloud-mail-instruction { display:grid; grid-template-columns:auto minmax(0,1fr); gap:14px; }
+.cloud-mail-symbol { display:grid; place-items:center; align-self:start; width:42px; height:42px; border-radius:13px; color:var(--accent); background:color-mix(in srgb,var(--accent) 12%,transparent); }
+.cloud-mail-instruction strong { font-size:16px; line-height:1.5; }
+.cloud-mail-address, .cloud-mail-footer { display:flex; align-items:center; flex-wrap:wrap; gap:6px 14px; }
+.cloud-mail-address bdi { font-size:14px; font-weight:600; overflow-wrap:anywhere; user-select:text; }
+.cloud-email-confirm .cloud-change { margin:0; min-height:32px; gap:7px; }
+.cloud-mail-instruction p { margin:6px 0 0; color:var(--muted); font-size:13px; line-height:1.65; word-break:keep-all; overflow-wrap:anywhere; }
+.cloud-mail-footer { border-top:1px solid var(--ui-border); padding-top:12px; }
+.cloud-mail-count { min-width:3em; font-variant-numeric:tabular-nums; font-size:12px; }
+.cloud-mail-footer .cloud-change:disabled { color:var(--muted); opacity:1; }
