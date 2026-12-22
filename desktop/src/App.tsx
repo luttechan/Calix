@@ -1278,6 +1278,8 @@ export function App() {
     [data, appVersion, refresh, mutate, notify, openEvent, hideEvent, soundError, autosaves],
   );
   const locked = data?.security?.locked === true;
+  const schoolSyncLabel = "e-Class " + (busy ? t("동기화 중단") : t("동기화"));
+  const schoolAccountLabel = "e-Class " + t(loggedIn ? "로그아웃" : "로그인");
   const exitAction = !locked && restart ? "restart" : !locked && install ? "install" : "quit";
   const closeExit = () => {
     if (exitLock.current) return;
@@ -1426,11 +1428,11 @@ export function App() {
             <FocusSoundTransport />
             {data && !requiresSetup && <CloudShortcut key={stateGeneration} expanded={cloudOpen}
               disabled={!context || !!data.security?.locked} onOpen={()=>setCloudOpen(true)} />}
-            <span className="workspace-action-hint" data-label={busy ? t("동기화 중단") : t("동기화")}>
+            <span className="workspace-action-hint" data-label={schoolSyncLabel}>
               <button
                 className="icon-button"
                 data-sync-action
-                aria-label={busy ? t("동기화 중단") : t("동기화")}
+                aria-label={schoolSyncLabel}
                 onClick={() => {
                   if (!busy && !loggedIn) { notify("학교 로그인 후 동기화하세요.", true); return; }
                   const cancelling = busy;
@@ -1444,10 +1446,10 @@ export function App() {
                 {busy ? <Square size={16} /> : <RefreshCw size={18} />}
               </button>
             </span>
-            <span className="workspace-action-hint" data-label={t(loggedIn ? "로그아웃" : "로그인")}>
+            <span className="workspace-action-hint" data-label={schoolAccountLabel}>
               <button
                 className="icon-button workspace-account"
-                aria-label={t(loggedIn ? "로그아웃" : "로그인")}
+                aria-label={schoolAccountLabel}
                 data-connected={loggedIn} disabled={busy}
                 onClick={() =>
                   void (async () => {
@@ -1664,7 +1666,7 @@ export function App() {
         <footer className="statusbar">
           <span className={`connection-dot ${loggedIn ? "online" : ""}`} />
           <span>
-            {busy
+            e-Class{" "}{busy
               ? t("동기화 중")
               : data?.lastSync
                 ? t("최근 동기화 {0}", [String(dueText(data.lastSync))])

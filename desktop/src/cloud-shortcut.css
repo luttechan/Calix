@@ -19,3 +19,9 @@
 .cloud-shortcut [aria-expanded=true] {background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent)}
 @keyframes cloud-breathe {to{opacity:.45}}
 @media(prefers-reduced-motion: reduce){.cloud-shortcut [data-cloud-state=busy]::after{animation:none}}
+.top-actions .workspace-action-hint.cloud-shortcut::after {
+  white-space: pre-line;
+  max-width: min(18rem, 70vw);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
+}

@@ -814,6 +814,98 @@ def _take(here, decision, direction, ui=None):
     return result
 
 
+def test_sync_time_is_local_to_the_profile_and_no_op_checks_do_not_publish_it(pc, server, monkeypatch):
+    from datetime import datetime, timezone
+
+    class Clock(datetime):
+        hour = 8
+
+        @classmethod
+        def now(cls, tz):
+            assert tz is timezone.utc
+            return cls(2026, 12, 24, cls.hour, 15, 23, 425000, tzinfo=tz)
+
+    monkeypatch.setattr(snap, "datetime", Clock)
+    first, second = pc("office"), pc("library")
+    for dev in (first, second):
+        assert "syncedAt" not in login(dev)
+        assert dev.dispatch("cloud.indicator", {}) == {"signal": "online"}
+
+    add(first, 239)
+    uploaded = sync(first)
+    prior = uploaded["syncedAt"]
+    assert prior == "2026-12-24T08:15:23.425+00:00" and prior != uploaded["savedAt"]
+    assert send(first, "status")["syncedAt"] == prior
+    assert "syncedAt" not in send(second, "status")
+    assert "syncedAt" not in json.dumps(snap.capture(first.store, first, records_only=True))
+
+    Clock.hour = 9
+    fetched = sync(second)
+    assert fetched["state"] == "downloaded" and fetched["savedAt"] == uploaded["savedAt"]
+    assert fetched["syncedAt"] == "2026-12-24T09:15:23.425+00:00"
+    assert send(first, "status")["syncedAt"] == prior
+    restart(first)
+    first = pc("office")
+    assert first.dispatch("cloud.indicator", {}) == {"signal":"online", "syncedAt":prior}
+    assert send(first, "measure")["syncedAt"] == prior
+
+    Clock.hour = 10
+    ancestor = first.store.get_meta(snap.CACHE)
+    again = sync(first)
+    assert again["state"] == "current" and again["savedAt"] == uploaded["savedAt"]
+    assert again["syncedAt"] == "2026-12-24T10:15:23.425+00:00"
+    assert first.store.get_meta(snap.CACHE) == ancestor and len(server.writes) == 1
+    assert send(second, "status")["syncedAt"] == fetched["syncedAt"]
+    assert "syncedAt" not in send(first, "logout")
+    assert first.dispatch("cloud.indicator", {}) == {"signal":"off"}
+    assert "syncedAt" not in login(first, BEE)
+    assert first.dispatch("cloud.indicator", {}) == {"signal":"attention"}
+    send(first, "logout")
+    assert login(first)["syncedAt"] == again["syncedAt"]
+
+
+def test_sync_time_only_advances_after_final_local_apply(pc, server):
+    a, b = pc("left"), pc("right")
+    add(a, 120)
+    login(a)
+    login(b)
+    sync(a)
+    old = sync(b)["syncedAt"]
+    add(a, 135)
+    add(b, 145)
+    sync(a)
+    plan = send(b, "check", reconcile=True)
+    assert plan["state"] == "merge" and plan["syncedAt"] == old
+    remote = send(b, "apply", token=plan["token"], reconcile=True)
+    assert remote["state"] == "download" and remote["syncedAt"] == old
+    done = send(b, "apply", token=remote["token"], reconcile=True)
+    assert done["state"] == "downloaded" and done["merged"] and done["syncedAt"] != old
+    last = done["syncedAt"]
+    sync(a, {"calix-focus-title":"route-2"})
+    choice = sync(b, {"calix-focus-title":"route-3"})
+    assert choice["state"] == "conflict" and choice["syncedAt"] == last
+    assert send(b, "cancelPreview", token=choice["token"])["syncedAt"] == last
+    assert send(b, "resolve", token=choice["token"], direction="download", confirm=True)["syncedAt"] == last
+    assert send(b, "status")["syncedAt"] == last
+
+
+def test_old_profiles_never_guess_last_sync_from_a_cloud_revision(pc, server):
+    a = pc("old")
+    add(a, 350)
+    login(a)
+    sync(a)
+    marker = json.loads(a.store.get_meta(snap.LINK))
+    marker.pop("syncedAt")
+    for invalid in (None, "not-a-date", "2026-12-22", {}):
+        if invalid is not None:
+            marker["syncedAt"] = invalid
+        a.store.set_meta(snap.LINK, json.dumps(marker))
+        assert "syncedAt" not in send(a, "status")
+        assert a.dispatch("cloud.indicator", {}) == {"signal":"online"}
+    assert sync(a)["syncedAt"]
+    assert len(server.writes) == 1
+
+
 def test_one_account_many_independent_clients_edits_arrive_once_in_any_order(pc, server):
     devices = [pc(f"study-{i}") for i in range(7)]
     lead, *others = devices
@@ -855,6 +947,7 @@ def test_direction_preserves_both_before_adopting_one_copy(pc, server, direction
     answer = _take(here, decision, direction)
     expected = "downloaded" if direction == "download" else "uploaded"
     assert answer["state"] == expected and not answer.get("merged"), answer
+    assert not decision.get("syncedAt") and answer["syncedAt"] == send(here, "status")["syncedAt"]
     before = Path(answer["backup"])
     assert before.is_file() and before.stat().st_size > 0
     local = json.loads(secure_session.load_session(before.with_suffix(".profile.dpapi")))
@@ -984,6 +1077,7 @@ def test_failure_writing_backup_blocks_replacement(pc, server, monkeypatch):
         result = _take(here, choice, direction)
         assert result["error"] == "local"
         assert times(here) == [5400] and server.saved[ADA] == original
+        assert "syncedAt" not in result and "syncedAt" not in send(here, "status")
         choice = sync(here)
 
 

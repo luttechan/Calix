@@ -4,6 +4,7 @@ import { readDisplay, restoreDisplay } from "./cloudDisplay";
 import { CloudAppLock, type LockChallenge } from "./CloudAppLock";
 import { CloudEmailVerification } from "./CloudEmailVerification";
 import { CloudConflict, type SyncChoice } from "./CloudConflict";
+import { CloudSyncTimes, type SyncTimes } from "./CloudSyncTimes";
 import { CloudConsent } from "./CloudConsent";
 import { Modal, useCalix } from "./App";
 import { CloudEmblem, cloudSignal } from "./CloudShortcut";
@@ -13,7 +14,7 @@ import { AccountActions, type AccountPreview, type AccountTool } from "./Account
 import { useLanguage } from "./i18n";
 import "./calix-cloud.css";
 
-type View = LockChallenge & {
+type View = LockChallenge & SyncTimes & {
   switchProfile?:boolean; conflict?:SyncChoice; review?:AccountPreview; imported?:boolean;
   photoCount?:number; photoWaiting?:number;
   mobileKey?:string; mobileQR?:string[]; mobileBytes?:number; mobileConflicts?:number;
@@ -22,7 +23,7 @@ type View = LockChallenge & {
   mobileStyle?:Partial<Record<"frame"|"title"|"nameplate"|"profile"|"orchard",{before:string;after:string}>>;
   display?:Record<string,string>;
   pendingEmail?:string; resendAfter?:number;
-  email?: string; state: string; error?: string; revision?: number; savedAt?: string;
+  email?: string; state: string; error?: string; revision?: number;
   token?: string; sessions?: number; backup?: string;
 };
 
@@ -148,8 +149,9 @@ export function CalixCloud({back,quick}:{back?:()=>void; quick?:QuickView} = {})
   const compact = !!quick;
   useEffect(()=>{
     if (view.state==="busy") return;
-    cloudSignal(busy ? "busy" : view.error || switching || choosing ? "attention" : logged ? "online" : "off");
-  }, [view.state, view.error, switching, busy, choosing, logged]);
+    const signal = busy ? "busy" : view.error || switching || choosing ? "attention" : logged ? "online" : "off";
+    cloudSignal(signal, logged && !switching ? view.syncedAt : undefined);
+  }, [view.state, view.error, view.syncedAt, switching, busy, choosing, logged]);
   useEffect(()=>{
     if (compact && (form==="login" || form==="signup")) emailField.current?.focus({preventScroll:true});
   },[compact,form]);
@@ -297,7 +299,7 @@ export function CalixCloud({back,quick}:{back?:()=>void; quick?:QuickView} = {})
   }, [view.state]);
 
   function resetToReady(next: View) {
-    setView({state:"ready",email:next.email,switchProfile:next.switchProfile});
+    setView({state:"ready",email:next.email,switchProfile:next.switchProfile,syncedAt:next.syncedAt});
   }
 
   async function restart() {
@@ -429,7 +431,7 @@ export function CalixCloud({back,quick}:{back?:()=>void; quick?:QuickView} = {})
       await activeOperation;
     } catch (err) {
       setLockJob(null);
-      setView({email:view.email,state:"ready",switchProfile:view.switchProfile,error:err instanceof Error?err.message:"local"});
+      setView({email:view.email,state:"ready",syncedAt:view.syncedAt,switchProfile:view.switchProfile,error:err instanceof Error?err.message:"local"});
     } finally {
       activeOperation=undefined;
       setPending(false);
@@ -472,6 +474,7 @@ export function CalixCloud({back,quick}:{back?:()=>void; quick?:QuickView} = {})
         </>}
       </div>
     </div>
+    {logged && available && <CloudSyncTimes syncedAt={view.syncedAt} savedAt={view.savedAt}/>}
     {!compact && !switching && !tool && !choosing && !view.review && form!=="email" && <p className="cloud-scope"><ShieldCheck size={16}/>
       {tr("학업과 연구 기록, 일기, 과수원, 소꿉집, 화면 설정을 동기화합니다. 건강 기록은 별도 동의가 필요합니다. 사진, 음원, 문서 원본은 제외합니다.",
         "Sync study and research records, journals, orchard, rooms and preferences. Health data requires consent. Photos, audio and source files stay on this device.",
@@ -559,11 +562,10 @@ export function CalixCloud({back,quick}:{back?:()=>void; quick?:QuickView} = {})
       onCancel={reset}
       onVerify={secret=>void send(lockJob.method,lockJob.params,secret)} />}
     {choosing && <CloudConflict key={view.token ?? "unlinked"} choice={view.conflict}
-      savedAt={view.savedAt} busy={busy} cancel={reset} retry={()=>void send("check")}
+      syncedAt={view.syncedAt} savedAt={view.savedAt} busy={busy} cancel={reset} retry={()=>void send("check")}
       apply={direction=>void send("resolve",{token:view.token!,direction,confirm:true})}/>}
     <div role="status" aria-live="polite" className="cloud-state">
       {mailBusy ? notes.mailBusy : busy ? (notes[phase] || notes.busy) : view.error ? <span className="danger">{errors[view.error]||errors.local}</span> : view.review ? null : notes[view.imported ? "imported" : view.merged ? "merged" : view.state]}
-      {!busy && !view.error && !choosing && !view.review && view.savedAt && <small>{tr("서버 저장 시각","Cloud save","クラウド保存","云端保存","雲端儲存")} {new Date(view.savedAt).toLocaleString(language)}</small>}
       {view.backup && <details className="cloud-backup-path"><summary>{tr("백업 위치","Backup location","バックアップ先","备份位置","備份位置")}</summary><small>{view.backup}</small></details>}
     </div>
     {quick && logged && available && <button type="button" className="cloud-change cloud-more" disabled={busy} onClick={quick.devices}>

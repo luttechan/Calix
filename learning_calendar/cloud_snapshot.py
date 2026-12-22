@@ -5,6 +5,7 @@ import io
 import json
 import tempfile
 import zipfile
+from datetime import datetime, timezone
 from pathlib import Path
 
 from . import cloud_cues, local_backup, cloud_portable, cloud_records
@@ -265,13 +266,19 @@ def blank(snapshot):
             db.close()
 
 
-def link(store, uid, rev, digest, remote, body=None):
+def mark_synced(store, marker, *, _commit=True):
+    """A successful check belongs to this profile, never to the shared snapshot."""
+    stamp = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+    store.set_meta(LINK, json.dumps({**marker, "syncedAt": stamp}), _commit=_commit)
+
+
+def link(store, uid, rev, digest, remote, body=None, *, import_receipt=""):
     # Keep only the authenticated ciphertext, in the same profile as the marker.
     # Reuse the user's key. Never put plaintext diaries or audio in sync metadata.
     with store.db:
-        store.set_meta(
-            LINK, json.dumps(dict(uid=uid, revision=rev, local=digest, remote=remote)), _commit=False
-        )
+        mark_synced(store, dict(uid=uid, revision=rev, local=digest, remote=remote), _commit=False)
+        if import_receipt:
+            store.set_meta("calix_import_" + import_receipt, "1", _commit=False)
         if body is not None:
             store.set_meta(CACHE, body, _commit=False)
         else:

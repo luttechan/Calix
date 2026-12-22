@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ArrowDownToLine, ArrowUpFromLine, Cloud, Monitor, RefreshCw } from "lucide-react";
 import { useLanguage } from "./i18n";
+import { CloudSyncTimes, type SyncTimes } from "./CloudSyncTimes";
 
 type Counts = {
   seconds: number;
@@ -13,16 +14,15 @@ type Counts = {
 export type SyncChoice = { reason: string; pc: Counts; cloud: Counts | null };
 type Direction = "download" | "upload";
 
-type Props = {
+type Props = SyncTimes & {
   choice?: SyncChoice;
   busy: boolean;
-  savedAt?: string;
   cancel: () => void;
   retry: () => void;
   apply: (direction: Direction) => void;
 };
 
-export function CloudConflict({ choice, busy, savedAt, cancel, retry, apply }: Props) {
+export function CloudConflict({ choice, busy, syncedAt, savedAt, cancel, retry, apply }: Props) {
   const [direction, select] = useState<Direction | null>(null);
   const language = useLanguage();
   const t = (ko: string, en: string, ja: string, cn: string, tw: string) =>
@@ -46,7 +46,6 @@ export function CloudConflict({ choice, busy, savedAt, cancel, retry, apply }: P
     relinked: t("다른 기기에서 클라우드 기록을 교체했습니다.", "The cloud copy was replaced on another device.",
       "別の端末でクラウドの記録が置き換えられました。", "其他设备替换了云端记录。", "其他裝置已取代雲端紀錄。"),
   };
-  const when = savedAt ? new Date(savedAt) : null;
   const comparable = choice?.cloud != null;
   const time = (v: Counts) => [Math.floor(v.seconds / 3600), Math.floor(v.seconds / 60) % 60, v.seconds % 60]
     .map(n => String(n).padStart(2, "0")).join(":");
@@ -92,9 +91,7 @@ export function CloudConflict({ choice, busy, savedAt, cancel, retry, apply }: P
       <tbody>{rows.map(([name, value]) =>
         <tr key={name}><th scope="row">{name}</th><td>{value(choice.pc)}</td><td>{value(choice.cloud!)}</td></tr>)}</tbody>
     </table>}
-    {when && Number.isFinite(when.getTime()) && <small>
-      {t("클라우드 저장", "Cloud save", "クラウド保存", "云端保存", "雲端儲存")}　{when.toLocaleString(language, {dateStyle:"medium",timeStyle:"short"})}
-    </small>}
+    <CloudSyncTimes syncedAt={syncedAt} savedAt={savedAt}/>
     {direction ? <div className="sync-replace">
       <strong role="alert">{confirm}</strong>
       <p>{t("교체 전 기록은 이 PC에 자동 백업됩니다.", "Both copies are backed up on this PC first.",

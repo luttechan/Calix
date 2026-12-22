@@ -2,6 +2,7 @@
 
 import json
 import secrets
+import sqlite3
 import threading
 from learning_calendar import vesper_cloud as mobile, photo_transit as transit
 import time
@@ -96,9 +97,24 @@ class Cloud:
         secure_session.save_session(self.path, client.canonical(record))
         self.remember_key()
 
+    def sync_time(self):
+        if not self.account or self.switch_needed:
+            return {}
+        try:
+            marker = json.loads(self.store.get_meta(snap.LINK) or "{}")
+            if isinstance(marker, dict) and marker.get("uid") == self.account["uid"] and marker.get("syncedAt"):
+                stamp = datetime.fromisoformat(marker["syncedAt"])
+                if stamp.tzinfo is not None:
+                    return {"syncedAt": stamp.isoformat(timespec="milliseconds")}
+        except (ValueError, TypeError, sqlite3.Error):
+            pass  # Optional metadata must not block sign-in or recovery.
+        return {}
+
     def status(self, state="ready", **extra):
         if self.account and self.switch_needed:
             extra["switchProfile"] = True
+        elif state not in ("busy", "disabled", "restart"):
+            extra.update(self.sync_time())
         return dict(state=state, email=self.account.get("email", ""), **extra)
 
     def launch(self, action, *args):
@@ -679,6 +695,7 @@ class Cloud:
             target, review = imports.combine(api, local, importing, local)
             mode = "merge"
         if mode == "current":
+            sizes = client.measure(local)
             profiles.claim(api, uid)
             if (
                 not marker
@@ -688,9 +705,12 @@ class Cloud:
                 or api.store.get_meta(snap.RETRY)
             ):
                 snap.link(api.store, uid, rev, fingerprint(local), fingerprint(remote), self.latest["body"])
+            else:
+                # Successful no-op sync. Leave the (potentially large) cached copy alone.
+                snap.mark_synced(api.store, marker)
             self.clips = {}
             return self.status(
-                mode, revision=rev, savedAt=self.latest["savedAt"], sizes=client.measure(local)
+                mode, revision=rev, savedAt=self.latest["savedAt"], sizes=sizes
             )
         sizes = client.measure(target)
         if not sizes["fits"]:
@@ -871,10 +891,9 @@ class Cloud:
             fingerprint(applied),
             pending.get("source_digest") or fingerprint(pending["remote"]),
             self.latest["body"],
+            import_receipt=pending.get("import_receipt", ""),
         )
         self.clips = {}
-        if pending.get("import_receipt"):
-            api.store.set_meta("calix_import_" + pending["import_receipt"], "1")
         return self.status(
             "downloaded",
             imported=bool(pending.get("import_receipt")),
@@ -936,7 +955,7 @@ class Cloud:
                 # A toolbar probe may never consume a pending worker result.
                 signal = ("busy" if self.job else "attention" if self.switch_needed
                           else "online" if self.account and consent.get("allowed") else "off")
-                return {"signal": signal}
+                return {"signal": signal, **(self.sync_time() if signal == "online" else {})}
             if action == "status" and api.profile_restart:
                 return self.status("restart")
             if action == "privacy":

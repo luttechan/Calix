@@ -1,13 +1,16 @@
 import { useEffect, useState } from "react";
 import { rpc } from "./bridge";
-import { useLanguage } from "./i18n";
+import { t, useLanguage } from "./i18n";
+import { localCloudTime } from "./CloudSyncTimes";
 import "./cloud-shortcut.css";
 
 export type Signal = "off" | "online" | "busy" | "attention";
 const bell = "calix:cloud-signal";
 
-export function cloudSignal(value: Signal) {
-  window.dispatchEvent(new CustomEvent<Signal>(bell, {detail:value}));
+type Indicator = { signal: Signal; syncedAt?: string };
+
+export function cloudSignal(signal: Signal, syncedAt?: string) {
+  window.dispatchEvent(new CustomEvent<Indicator>(bell, {detail:{signal, syncedAt}}));
 }
 
 export function CloudEmblem({size=22}:{size?:number}) {
@@ -23,26 +26,28 @@ export function CloudShortcut({onOpen, expanded, disabled}:{
   onOpen:()=>void; expanded:boolean; disabled:boolean;
 }) {
   const language = useLanguage();
-  const [state,setState] = useState<Signal>("off");
+  const [{signal:state, syncedAt},setIndicator] = useState<Indicator>({signal:"off"});
   useEffect(() => {
     let fresh = true;
     function receive(evt:Event) {
       fresh = false;
-      setState((evt as CustomEvent<Signal>).detail);
+      setIndicator((evt as CustomEvent<Indicator>).detail);
     }
     window.addEventListener(bell,receive);
-    void rpc<{signal:Signal}>("cloud.indicator").then(value=>{
-      if (fresh && value?.signal) setState(value.signal);
+    void rpc<Indicator>("cloud.indicator").then(value=>{
+      if (fresh && value?.signal) setIndicator(value);
     }).catch(()=>{});
     return ()=>{fresh=false;window.removeEventListener(bell,receive);};
   },[]);
-  const description = ({
+  const label = ({
     ko: {off:"로그인",online:"계정 연결됨",busy:"처리 중",attention:"확인 필요"},
     en: {off:"Sign in",online:"Signed in",busy:"Working",attention:"Check account"},
     ja: {off:"ログイン",online:"ログイン済み",busy:"処理中",attention:"要確認"},
     "zh-Hans": {off:"登录",online:"已登录",busy:"处理中",attention:"待确认"},
     "zh-Hant": {off:"登入",online:"已登入",busy:"處理中",attention:"待確認"},
   })[language][state];
+  const last = localCloudTime(syncedAt, language);
+  const description = last ? label + "\n" + t("마지막 동기화") + "  " + last : label;
   return <span className="workspace-action-hint cloud-shortcut" data-label={"CalixCloud  " + description}>
     <button type="button" className="icon-button" aria-label="CalixCloud" aria-description={description}
       aria-haspopup="dialog" aria-expanded={expanded} data-cloud-state={state}

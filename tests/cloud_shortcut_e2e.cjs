@@ -51,7 +51,7 @@ const shot = async (name, el = page) => {
     }));
 
     assert(bounds.overflow <= 2, name + " has horizontal overflow");
-    if (["aurora-dialog", "login-dialog", "preview", "merge-form", "completed", "conflict", "replace", "conflict-light"].includes(name))
+    if (["aurora-dialog", "login-dialog", "preview", "merge-form", "completed", "reopened", "dated-conflict", "conflict", "replace", "conflict-light"].includes(name))
       assert(bounds.hidden <= 2, name + " actions below fold");
   }
   if (process.env.CALIX_QA_OUTPUT) {
@@ -163,17 +163,35 @@ async function syncDone() {
     await shot("login-dialog", pop());
     await login("alpha");
     assert.deepEqual(await call("@stats"), { writes: 0, rows: 1 });
+    const times = () => pop().locator(".cloud-sync-times time");
+    assert.equal(await times().count(), 0);
+    assert.match(await pop().locator(".cloud-sync-times").innerText(), /기록 없음/);
     await shot("account", pop());
     await press("동기화");
     await syncDone();
+    assert.equal(await times().count(), 2);
+    const firstTime = await times().first().getAttribute("datetime");
+    assert(Number.isFinite(Date.parse(firstTime)));
+    assert.notEqual(firstTime, await times().last().getAttribute("datetime"));
     await close();
     await btn().hover();
     await page.waitForTimeout(450);
     await shot("top", page.locator("header.topbar"));
+    assert.match(await btn().getAttribute("aria-description"), /마지막 동기화.*\d\d:\d\d:\d\d/);
+    if (process.env.CALIX_QA_OUTPUT) {
+      const box = await btn().boundingBox();
+      await page.screenshot({path:path.join(process.env.CALIX_QA_OUTPUT, "clock-hint.png"),
+        clip:{x:Math.max(0,box.x-300),y:0,width:400,height:134}});
+    }
     assert.equal(await btn().getAttribute("data-cloud-state"), "online");
+    assert.equal(await page.locator("[data-sync-action]").getAttribute("aria-label"), "e-Class 동기화");
+    assert.match(await page.locator("footer.statusbar").innerText(), /e-Class 동기화 기록 없음/);
     assert.deepEqual(await call("@stats"), { writes: 1, rows: 1 });
     await show();
     assert((await pop().locator("input[name=email]").count()) === 0);
+    assert.equal(await times().count(), 1);
+    assert.equal(await times().first().getAttribute("datetime"), firstTime);
+    await shot("reopened",pop());
     await close();
     await init("beta", 1024, 700, { theme: "aurora" });
     await btn().blur();
@@ -207,6 +225,8 @@ async function syncDone() {
     await close();
     await show();
     await login("beta", "bee@example.invalid", "fixture-only-winter", true);
+    assert.equal(await times().count(), 0);
+    assert.doesNotMatch(await btn().getAttribute("aria-description"), /마지막 동기화/);
     await shot("switch", pop());
     await press("로그아웃");
     await pop().locator("input[name=email]").waitFor();
@@ -267,6 +287,19 @@ async function syncDone() {
       assert.equal(await pop().locator(".sync-route").count(), 2);
       assert.doesNotMatch(await pop().innerText(), /복구 ?키|연결 키|Recovery key/);
     };
+    // Reopen a previously synced desktop after a second one changed the timetable.
+    await init("alpha", 820, 640, {theme: "aurora"});
+    await call("@lesson", { name: "음악사" });
+    await show();
+    assert.equal(await times().first().getAttribute("datetime"), firstTime);
+    await conflict();
+    assert.equal(await times().count(), 2);
+    assert.equal(await times().first().getAttribute("datetime"), firstTime);
+    await shot("dated-conflict",pop());
+    await press("취소");
+    assert.equal(await times().first().getAttribute("datetime"), firstTime);
+    await close();
+    console.log("PASS: sync time persists on reopen, tooltip, restart and conflict cancellation");
     await init("traveller", 820, 640, { seconds: 3661, theme: "dark" });
     await call("@lesson", { name: "대수학" });
     await show();
