@@ -452,7 +452,6 @@ export function OrchardShortcut({ onOpen }: { onOpen: () => void }) {
 export function ProfileOrchardFruit() {
   useLanguage();
   const reward = useRewards();
-  const pet = equippedPet(reward);
   const { ratio, remaining } = stageProgress(reward);
   const needed = new Intl.NumberFormat(locale(), { maximumFractionDigits: 2 }).format(remaining);
   const caption = reward?.next === null ? t("최종 단계")
@@ -460,7 +459,7 @@ export function ProfileOrchardFruit() {
   return <div className="my-page-fruit" role="group" aria-label={t("성장 단계")}>
     <div className="my-page-fruit-art" aria-hidden="true">
       <span className="focus-pixel-idle">
-        <PixelFruit {...pet} name={t(pet.name)} fire={false} perched />
+        <PixelFruit tier={reward?.tier ?? 0} grape={reward?.tier === 0 && !!reward.grape} name={t(petName(reward))} fire={false} perched />
       </span>
     </div>
     {reward && <div className="my-page-fruit-caption">
@@ -929,7 +928,7 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
         </div>
         <span className="orchard-profile-perch" aria-hidden="true">
           <span className="orchard-profile-legs" />
-          <PixelFruit {...pet} name={t(pet.name)} fire={false} perched />
+          <PixelFruit tier={tier ?? 0} grape={tier === 0 && !!reward?.grape} name={t(name)} fire={false} perched />
         </span>
       </div>
       <div className="hud-switch" role="group" aria-label={realmLabel("별빛 과수원")}>
@@ -1808,7 +1807,9 @@ export function OrchardPage({ onOpenMap }: { onOpenMap: () => void }) {
         const gain = new Intl.NumberFormat(locale(), { maximumFractionDigits: 2 }).format(count * (updated.foodGrowth ?? 2));
         notify(t("성장 점수") + " +" + gain);
       }
-      if (updated.tier === CALIX_TIER) window.dispatchEvent(new Event("calix:focus-rewards-changed"));
+      if (updated.tier !== rewards?.tier || updated.grape !== rewards?.grape) {
+        window.dispatchEvent(new Event("calix:focus-rewards-changed"));
+      }
       return true;
     } catch (error) {
       notify(error instanceof Error ? error.message : String(error), true);

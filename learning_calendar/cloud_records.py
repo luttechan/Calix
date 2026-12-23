@@ -3,7 +3,7 @@ import json
 import re
 from datetime import date, datetime
 
-from . import clock_style, research, semester_archive
+from . import clock_style, research, semester_archive, cloud_deletions
 from .calix_cloud_client import CloudError, fingerprint
 
 CATALOG = "cloud_paper_catalog_v1"
@@ -77,7 +77,7 @@ def capture(api, records):
     reads = [dict(row) for row in store.db.execute(
         "SELECT digest,day,opened,hits FROM research_reads ORDER BY digest,day"
     )]
-    return {
+    value = {
         "version": 1,
         "semester": semester_archive.export_local(store),
         "terms": {key: store.get_meta(key) for key in TERMS if store.get_meta(key)},
@@ -88,20 +88,23 @@ def capture(api, records):
         "moves": stored(store, MOVES, []),
         "workspace": cloud_workspace.capture(api),
     }
+    cloud_deletions.capture(store, records, value)
+    return value
 
 
 def has_content(records):
     value = records.get("transfer")
-    return bool(value and (any(value["semester"].values()) or value["terms"] or value["research"]
+    return bool(value and (value.get("removed") or any(value["semester"].values()) or value["terms"] or value["research"]
                            or value["catalog"] or value["reads"] or any(value["workspace"].values())))
 
 
 def validate(data, records):
     from . import cloud_workspace
     value = data.pop("transfer")
-    require(isinstance(value, dict) and set(value) == {
+    require(isinstance(value, dict) and set(value) - {"removed"} == {
         "version", "semester", "terms", "research", "catalog", "reads", "imports", "moves", "workspace"
     })
+    cloud_deletions.validate(value.get("removed", []), "day" in records["planner"])
     require(type(value["version"]) is int and value["version"] == 1)
     require(records["avatar"] == "" and records["photos"] == [] and records["cues"] == {})
     for name in SCENES:
@@ -197,9 +200,8 @@ def merge(a, b, prior, sessions):
     if a is None or b is None:
         return a or b
     old = prior or {}
-    history = old.get("semester", {})
     first, second = a["semester"], b["semester"]
-    links = _rows(first["links"], second["links"], history.get("links"), key="session_id", conflict=_both)
+    links = _rows(first["links"], second["links"], key="session_id", conflict=_both)
     available = {r["id"] for r in sessions}
 
     def archive_key(row):
@@ -214,7 +216,7 @@ def merge(a, b, prior, sessions):
         "version": 1,
         "semester": {
             "links": sorted([r for r in links if r["session_id"] in available], key=lambda r: r["session_id"]),
-            "archives": sorted(_rows(first["archives"], second["archives"], history.get("archives"),
+            "archives": sorted(_rows(first["archives"], second["archives"],
                                      key=archive_key, conflict=immutable), key=lambda r: r["savedAt"]),
         },
         "terms": _fields(a["terms"], b["terms"], old.get("terms")),

@@ -170,11 +170,14 @@ def reset(store, semester, params):
             # "All" is scoped to the degree displayed in the grades menu.
             targets = [(term["name"],) for term in store.timetable_config()["terms"]
                        if program(term["name"]) == program(semester)]
-            db.executemany("DELETE FROM grade_items WHERE semester=?", targets)
-            db.executemany("DELETE FROM grade_scales WHERE semester=?", targets)
         else:
-            db.execute("DELETE FROM grade_items WHERE semester=?", (semester,))
-            db.execute("DELETE FROM grade_scales WHERE semester=?", (semester,))
+            targets = [(semester,)]
+        from .cloud_deletions import record
+        for (term,) in targets:
+            for row in db.execute("SELECT id FROM grade_items WHERE semester=?", (term,)):
+                record(db, "grades", (term, row[0]))
+        db.executemany("DELETE FROM grade_items WHERE semester=?", targets)
+        db.executemany("DELETE FROM grade_scales WHERE semester=?", targets)
         result = read(store, semester)
         db.commit()
         return result
@@ -264,6 +267,9 @@ def save_all(store, semester, params):
         # A scale change must not strand a previously saved grade in an invalid scale.
         if any(item["id"] not in seen and item["id"] not in deleted and item["grade"] not in ("", "P", "NP", *SCALES[scale]) for item in current["items"]):
             raise ValueError("현재 기준에 맞는 성적을 선택하세요.")
+        from .cloud_deletions import record
+        for identifier in deleted:
+            record(db, "grades", (semester, identifier))
         db.executemany("DELETE FROM grade_items WHERE semester=? AND id=?", [(semester, identifier) for identifier in deleted])
         db.executemany("INSERT OR REPLACE INTO grade_items VALUES(?,?,?,?,?,?,?)", normalized)
         db.execute("INSERT OR REPLACE INTO grade_scales VALUES(?,?)", (semester, scale))
@@ -300,6 +306,8 @@ def dispatch(store, method, params):
         if existing is None or existing["linked"]:
             raise ValueError("자동 연결 과목은 계산 제외를 사용하세요.")
         with store.db:
+            from .cloud_deletions import record
+            record(store.db, "grades", (semester, identifier))
             store.db.execute("DELETE FROM grade_items WHERE semester=? AND id=?", (semester, identifier))
         return True
     if method != "grades.save":

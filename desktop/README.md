@@ -1,4 +1,4 @@
-# Calix Aurora 1.10.5-beta.2
+# Calix Aurora 1.10.5-beta.3
 
 React + TypeScript / Tauri. Python 엔진은 표준 입출력으로 연결합니다.
 

@@ -7,6 +7,28 @@
   gap: 9px;
   justify-content: space-between;
 }
+.wardrobe-caption {
+  min-height: 24px;
+}
+.wardrobe-caption button.wardrobe-follow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  min-width: 0;
+  min-height: 24px;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: end;
+}
+.wardrobe-caption button.wardrobe-follow:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .wardrobe-caption > span + span {
   font-variant-numeric: tabular-nums;
   font-weight: 600;

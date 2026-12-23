@@ -46,6 +46,18 @@ def main():
                         write_settings(api.settings_path, api.settings)
                         api.settings = read_settings(api.settings_path)
                         api.dispatch("cloud.consent", dict(version=snap.NOTICE, allowed=True, transfer=True, age=True))
+                        if "feedTarget" in p:
+                            # Start one meal before promotion. Everything from
+                            # choosing the current form to feeding uses app code.
+                            from learning_calendar import focus
+                            target = p["feedTarget"]
+                            assert 1 <= target < len(focus.FRUIT_TIERS)
+                            start = focus.FRUIT_TIERS[target] * 100 - focus.FEED_GROWTH
+                            focus.randbelow = lambda _: 1
+                            api.store.set_meta("focus_stage", str(target - 1))
+                            api.store.set_meta("focus_growth_baseline", json.dumps([0, 0, start]))
+                            api.store.set_meta(focus.CARRY_KEY, "0")
+                            api.focus.set_pet_appearance(str(target - 1))
                         if p.get("seconds"):
                             add(api, p["seconds"])
                         if p.get("pin"):

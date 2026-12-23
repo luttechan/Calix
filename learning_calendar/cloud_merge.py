@@ -183,7 +183,7 @@ def _rosters(pc, server, previous):
     return result
 
 
-def _schedule(a, b, old):
+def _schedule(a, b, old, *, direction=None, removed=None):
     _bind_ids(
         a["types"],
         b["types"],
@@ -211,16 +211,15 @@ def _schedule(a, b, old):
     conf["terms"] = _rows(ac["terms"], bc["terms"], prev.get("terms"), "name")
     if ac["confirmed"] and not bc["confirmed"] and not prev:
         conf["confirmed"], conf["main"] = True, ac["main"]
+    if direction and prev and len({ac["main"], bc["main"], prev["main"]}) == 3:
+        conf["main"] = (ac if direction == "upload" else bc)["main"]
     result["timetable_config"] = conf
 
     # A timetable row ID is a local SQLite sequence, not a cross-device identity.
     def lessons(data):
         return [dict((k, v) for k, v in r.items() if k != "id") for r in data.get("timetable", [])]
 
-    def slot(r):
-        if r["is_online"]:
-            return (r["semester"], "online", r["course_id"], r["title"])
-        return (r["semester"], r["day"], r["start_time"])
+    from .cloud_deletions import lesson_id, slot, token
 
     def merge_slot(x, y, prior):
         if x["course_id"] and y["course_id"]:
@@ -228,6 +227,8 @@ def _schedule(a, b, old):
         else:
             same = x["title"].strip().casefold() == y["title"].strip().casefold()
         if not same:
+            if direction:
+                return x if direction == "upload" else y
             raise CloudError("overlap")
         return _both(x, y, prior)
 
@@ -235,15 +236,26 @@ def _schedule(a, b, old):
 
     rows = _rows(lessons(a), lessons(b), lessons(old), slot, merge_slot)
     occupied = {}
+    if direction:
+        # Assign contested times to the selected side. Only a losing class
+        # that physically collides is excluded, never an entire timetable.
+        preferred = {slot(r) for r in (a if direction == "upload" else b)["timetable"]}
+        rows.sort(key=lambda r: slot(r) not in preferred)
+    accepted = []
     for row in rows:
         if row["is_online"]:
+            accepted.append(row)
             continue
         day = occupied.setdefault((row["semester"], row["day"]), [])
         start, end = minutes(row["start_time"]), minutes(row["end_time"])
         if any(start < finish and end > begin for begin, finish in day):
-            raise CloudError("overlap")
+            if not direction or slot(row) in preferred:
+                raise CloudError("overlap")
+            removed.add(token("schedule.timetable", lesson_id(row)))
+            continue
         day.append((start, end))
-    result["timetable"] = [dict(row, id=i) for i, row in enumerate(rows, 1)]
+        accepted.append(row)
+    result["timetable"] = [dict(row, id=i) for i, row in enumerate(accepted, 1)]
     return result
 
 
@@ -412,7 +424,7 @@ def _memos(left, right, previous):
     return rows + [row for key, row in copies.items() if key not in existing]
 
 
-def _planner(a, b, old, health):
+def _planner(a, b, old, health, *, parents):
     result = {}
     for k in _keys(a, b):
         if not health and k in ("medicine", "habit", "day"):
@@ -434,8 +446,8 @@ def _planner(a, b, old, health):
     if health:
         # A quote or a daily check created offline keeps its parent alive.
         refs = {item for r in result["day"] for item in r["checks"]}
-        _parents(result["habit"], refs, b.get("habit", []) + a.get("habit", []))
-    _parents(result["book"], {q["book"] for q in result["quote"]}, b["book"] + a["book"])
+        _parents(result["habit"], refs, parents["habit"])
+    _parents(result["book"], {q["book"] for q in result["quote"]}, parents["book"])
     return result
 
 
@@ -497,8 +509,8 @@ def _portable(a, b, old, *, first_connection=False):
     )
     browser = _fields(a["browser"], b["browser"], old.get("browser"))
     seals = "calix-focus-claimed-seals"
-    if seals in a["browser"] and seals in b["browser"]:
-        values = [s for r in (b, a) for s in r["browser"][seals].split(",") if s]
+    if seals in a["browser"] or seals in b["browser"]:
+        values = [s for r in (b, a) for s in r["browser"].get(seals, "").split(",") if s]
         browser[seals] = ",".join(dict.fromkeys(values))
 
     def graduation(x, y):
@@ -620,15 +632,17 @@ def _bonds(a, b, old):
     return dict(
         study_day=max(a["study_day"], b["study_day"]),
         companions=_fields(
-            a["companions"], b["companions"], old.get("companions"), dict(clone=companion, gana=companion)
+            a["companions"], b["companions"], overrides=dict(clone=companion, gana=companion)
         ),
     )
 
 
 def _memories(a, b, old):
-    out = _fields(a, b, old)
+    out = _fields(a, b)
     for key in a.keys() & b.keys():
-        entry = _fields(a[key], b[key], old.get(key), dict(earned=_union, seen=_union))
+        entry = _fields(a[key], b[key], old.get(key))
+        for name in ("earned", "seen"):
+            entry[name] = _union(a[key][name], b[key][name])
         entry["presets"] = _fields(a[key]["presets"], b[key]["presets"], old.get(key, {}).get("presets"))
         out[key] = entry
     return out
@@ -692,7 +706,7 @@ def _growth_origin(a, b, result):
         result[CARRY_KEY] = str(max(int(r.get(CARRY_KEY) or 0) for r in (a, b)))
 
 
-def _balance(left, right, previous, limit, *, independent=False):
+def _balance(left, right, previous, limit, *, independent=False, direction=None):
     """Combine only *changes* since an acknowledged balance.
 
     No common ancestor means two snapshots can be copies of the same save.
@@ -706,11 +720,43 @@ def _balance(left, right, previous, limit, *, independent=False):
     else:
         value = left + right - previous
     if not 0 <= value <= limit:
+        if direction:
+            return left if direction == "upload" else right
         raise CloudError("inventoryConflict")
     return value
 
 
-def _orchard(a, b, old, result):
+def _recover_inventory(row, old):
+    """A missing collection is not a purchase. Rebase only the damaged side."""
+    if "transfer" not in old or "transfer" not in row:
+        return
+    if set(row["transfer"]["moves"]) - set(old["transfer"]["moves"]):
+        return
+    # A craft or chest opening increments the revision, even on a failed
+    # roll. A missing ledger falls back to one pattern per discovered item.
+    missing = old["assistant_homes"]["owned"] and not row["assistant_homes"]["owned"]
+    if missing or row["orchard_fusion"]["revision"] < old["orchard_fusion"]["revision"]:
+        row["orchard_fusion"] = deepcopy(old["orchard_fusion"])
+    if not missing:
+        return
+    # Discoveries are permanent. With none of them left and no new moves,
+    # do not interpret the zeroes from a fresh home as spending all balances.
+    # The opposite PC may have spent items; normal delta merging still applies.
+    home = row["assistant_homes"]
+    prior = old["assistant_homes"]
+    home["owned"] = prior["owned"][:]
+    home["boxes"] = max(home["boxes"], prior["boxes"])
+    if not home["rooms"]:
+        home["rooms"] = deepcopy(prior["rooms"])
+    for key in ("assistant_home_chest_seconds", "assistant_home_chest_points"):
+        if (row[key] or 0) < (old[key] or 0):
+            row[key] = old[key]
+    names = row["assistant_home_names"]
+    if not names["names"] and not names["tickets"]:
+        row["assistant_home_names"] = deepcopy(old["assistant_home_names"])
+
+
+def _orchard(a, b, old, result, *, direction=None):
     from . import anki_rewards, home_fusion, home_stars
     from .assistant_home import BY_ID, ROLL_SECONDS, MAX_BOXES, update_roll_counters
 
@@ -718,6 +764,16 @@ def _orchard(a, b, old, result):
     for key in ("focus_stage", "focus_care_growth", "focus_room_growth_bonus"):
         result[key] = max((b[key], a[key]), key=lambda raw: int(raw or -1))
     result["focus_grape"] = max(a["focus_grape"], b["focus_grape"])
+    # A device still wearing its current form must not pin that form on a
+    # more advanced PC. Keep a genuinely selected, already unlocked skin.
+    def appearance(row):
+        value = row.get("focus_pet_appearance", "")
+        stage = int(row.get("focus_stage") or 0)
+        if stage < int(result["focus_stage"] or 0) and value == str(stage):
+            return ""
+        return value
+
+    result["focus_pet_appearance"] = _pick(appearance(a), appearance(b), appearance(old) if old else "")
     result["focus_watered_day"] = max(a["focus_watered_day"], b["focus_watered_day"])
     result["focus_cheek_stress"] = max(a["focus_cheek_stress"], b["focus_cheek_stress"])
     result["assistant_bonds"] = _bonds(
@@ -726,6 +782,8 @@ def _orchard(a, b, old, result):
     result["orchard_memory_drawer"] = _memories(
         a["orchard_memory_drawer"], b["orchard_memory_drawer"], old.get("orchard_memory_drawer", {})
     )
+    for row in (a, b):
+        _recover_inventory(row, old)
     x, y, prior = a["assistant_homes"], b["assistant_homes"], old.get("assistant_homes", {})
     house = dict(max((y, x), key=lambda r: (r["roll_day"], r["credited_seconds"])))
     route = max((y, x), key=lambda r: r["route_done"])
@@ -789,7 +847,9 @@ def _orchard(a, b, old, result):
         )
     result[sec] = paid if a[sec] is not None or b[sec] is not None else None
     if boxes < 0 or boxes > MAX_BOXES:
-        raise CloudError("inventoryConflict")
+        if not direction:
+            raise CloudError("inventoryConflict")
+        boxes = (x if direction == "upload" else y)["boxes"]
     house["boxes"] = boxes
     if result[sec] is not None:
         today = sum(r["seconds"] for r in result["focus_sessions"] if r["day"] == day)
@@ -809,11 +869,11 @@ def _orchard(a, b, old, result):
     result[key] = dict(
         names=_fields(a[key]["names"], b[key]["names"], old.get(key, {}).get("names")),
         tickets=_balance(a[key]["tickets"], b[key]["tickets"], old.get(key, {}).get("tickets"),
-                         2**31 - 1, independent=independent),
+                         2**31 - 1, independent=independent, direction=direction),
     )
     points = "assistant_home_chest_points"
     result[points] = _balance(a[points], b[points], old.get(points),
-                              2**63 - 1, independent=independent)
+                              2**63 - 1, independent=independent, direction=direction)
     key = "orchard_fusion"
     x, y = home_fusion.current(a[key]), home_fusion.current(b[key])
     prior = home_fusion.current(old[key]) if old.get(key) else {}
@@ -844,7 +904,7 @@ def _orchard(a, b, old, result):
     for k in _keys(x["stock"], y["stock"]):
         n = _balance(x["stock"].get(k, 0), y["stock"].get(k, 0),
                      prior["stock"].get(k, 0) if prior else None, home_fusion.LIMIT,
-                     independent=independent)
+                     independent=independent, direction=direction)
         if n:
             stock[k] = n
     craft["stock"] = stock
@@ -855,7 +915,7 @@ def _orchard(a, b, old, result):
     result[key] = craft
 
 
-def merge(local, remote, common=None):
+def merge(local, remote, common=None, *, direction=None):
     """Merge concurrent, validated snapshots, preserving the latest schema and consent."""
     from .clock_style import DEFAULT
 
@@ -867,6 +927,17 @@ def merge(local, remote, common=None):
     old = {k: prior[k] for k in prior.keys() & a.keys() & b.keys()}
     if a["schedule"]["owner"] and b["schedule"]["owner"] and a["schedule"]["owner"] != b["schedule"]["owner"]:
         raise CloudError("owner")
+    # A deletion may remove a parent while a new quote or habit check is
+    # still being written offline. Retain enough to resolve live references.
+    parents = {kind: b["planner"].get(kind, []) + a["planner"].get(kind, [])
+               for kind in ("book", "habit")}
+    removed = set()
+    records_only = "transfer" in a
+    if records_only:
+        from . import cloud_deletions, cloud_decision
+        old = deepcopy(old)
+        removed = cloud_deletions.prepare(a, b, old)
+        cloud_decision.reconcile_edits(a, b, old, direction)
     result = _fields(a, b, old)
     # An independently initialized device supplies defaults for these fields.
     # Treat only deviations from those defaults as first-sync edits.
@@ -886,9 +957,11 @@ def merge(local, remote, common=None):
         )
     if "focus_count_sleep" not in old:
         result["focus_count_sleep"] = a["focus_count_sleep"] or b["focus_count_sleep"]
-    result["schedule"] = _schedule(a["schedule"], b["schedule"], old.get("schedule", {}))
+    result["schedule"] = _schedule(a["schedule"], b["schedule"], old.get("schedule", {}),
+                                   direction=direction, removed=removed)
     result["checklist"] = _checklist(a["checklist"], b["checklist"], old.get("checklist", {}))
-    result["planner"] = _planner(a["planner"], b["planner"], old.get("planner", {}), local["health"])
+    result["planner"] = _planner(a["planner"], b["planner"], old.get("planner", {}),
+                                 local["health"], parents=parents)
 
     # A plan stamp is its edit time. A result stamp is the examination date.
     def newer_plan(x, y, prior):
@@ -920,7 +993,10 @@ def merge(local, remote, common=None):
         ("holiday_overrides", "day", None),
     ):
         if key in b:
-            result[key] = _rows(a[key], b[key], old.get(key), ident, rule)
+            # A shorter session (or a partial profile) cannot erase verified
+            # study time, meals or care. Replays still share the same row ID.
+            previous = None if records_only and key.startswith("focus_") else old.get(key)
+            result[key] = _rows(a[key], b[key], previous, ident, rule)
     sessions = {r["id"] for r in result["focus_sessions"]}
     result["focus_activities"] = [r for r in result["focus_activities"] if r["id"] in sessions]
     # These menus belong to the selected semester. Merging a past term's
@@ -933,7 +1009,8 @@ def merge(local, remote, common=None):
         if left["confirmed"] and right["confirmed"] and left["main"] != right["main"]:
             result[k] = a[k] if left["main"] == term else b[k]
         else:
-            result[k] = _union(a[k], b[k], old.get(k) if term == prior_term else None)
+            baseline = old.get(k) if not records_only and term == prior_term else None
+            result[k] = _union(a[k], b[k], baseline)
     if a.get("enrollment") and b.get("enrollment"):
         from . import enrollment
         plans = {}
@@ -983,12 +1060,19 @@ def merge(local, remote, common=None):
                                         first_connection=first_connection)
     if "journals" in b:
         result["journals"] = _journals(a["journals"], b["journals"], old.get("journals"))
-        result["vault"] = _vault(a["vault"], b["vault"], old.get("vault"))
+        # Do not replace an entire diary collection when only one vault
+        # is available, or when the two vaults cannot safely be combined.
+        prior_vault = old.get("vault")
+        if records_only and (not a["vault"] or not b["vault"]):
+            prior_vault = None
+        result["vault"] = _vault(a["vault"], b["vault"], prior_vault)
         result["photos"] = _photos(a["photos"], b["photos"], old.get("photos"))
-    _orchard(a, b, old, result)
+    _orchard(a, b, old, result, direction=direction)
     if "transfer" in a or "transfer" in b:
         from . import cloud_records
         result["transfer"] = cloud_records.merge(a.get("transfer"), b.get("transfer"),
                                                  old.get("transfer"), result["focus_sessions"])
+        if records_only:
+            cloud_deletions.finish(result, removed)
         cloud_records.no_media(result)
     return dict(schema=3, health=local["health"], records=result)

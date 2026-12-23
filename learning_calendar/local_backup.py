@@ -857,6 +857,8 @@ def restore_backup(value, store, folder, *, cloud=False):
                     if cloud and "transfer" in value:
                         from . import cloud_records
                         cloud_records.restore_db(store, value["transfer"])
+                        from . import cloud_deletions
+                        cloud_deletions.restore(store, value["transfer"], value.get("include_health", False))
                     if "research" in value and (not cloud or "transfer" in value):
                         from . import research
                         research.restore_local(store, value["research"])

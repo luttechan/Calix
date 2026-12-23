@@ -589,9 +589,11 @@ class Store:
             )
 
     def remove_manual_event(self, key, whole_series=False):
+        from .cloud_deletions import record
         keys = self.manual_keys(key, whole_series)
         with self.db:
             for value in keys:
+                record(self.db, "schedule.events", value)
                 self.db.execute("DELETE FROM event_local_state WHERE event_key=?", (value,))
                 self.db.execute(
                     "UPDATE events SET active=0,updated_at=? WHERE key=? AND manual=1",
@@ -697,6 +699,12 @@ class Store:
         )
         with self.db if _commit else nullcontext():
             if item_id:
+                from .cloud_deletions import record, lesson_id
+                previous = self.db.execute("SELECT * FROM timetable WHERE id=?", (item_id,)).fetchone()
+                new = dict(semester=semester, day=day, start_time=start, title=title.strip(),
+                           is_online=is_online, course_id=course_id)
+                if previous and lesson_id(previous) != lesson_id(new):
+                    record(self.db, "schedule.timetable", lesson_id(previous))
                 self.db.execute(
                     "UPDATE timetable SET course_id=?,day=?,start_time=?,end_time=?,professor=?,room=?,color=?,title=?,is_online=?,semester=? WHERE id=?",
                     values + (item_id,),
@@ -766,8 +774,12 @@ class Store:
             )
 
     def remove_timetable(self, item_id: int):
+        from .cloud_deletions import record, lesson_id
         with self.db:
-            self.db.execute("DELETE FROM timetable WHERE id=?", (item_id,))
+            previous = self.db.execute("SELECT * FROM timetable WHERE id=?", (item_id,)).fetchone()
+            if previous:
+                record(self.db, "schedule.timetable", lesson_id(previous))
+                self.db.execute("DELETE FROM timetable WHERE id=?", (item_id,))
 
     def get_meta(self, key: str, default="") -> str:
         r = self.db.execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone()

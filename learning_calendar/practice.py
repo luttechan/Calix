@@ -388,7 +388,10 @@ def dispatch(store, method, p, *, study_site=None):
             return result
         if method == "practice.delete":
             kind = _choice(p.get("kind"), ("plan", "record"))
-            _remove(db, kind, _current(db, kind, p)["id"])
+            from .cloud_deletions import record as record_delete
+            ident = _current(db, kind, p)["id"]
+            _remove(db, kind, ident)
+            record_delete(db, "practice." + kind, ident)
             return True
         if method == "practice.save":
             kind = _choice(p.get("kind"), ("plan", "record"))

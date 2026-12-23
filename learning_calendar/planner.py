@@ -532,6 +532,9 @@ def _save(db, kind, raw, today):
             if habit["archived"] or ident < habit["start"] or date.fromisoformat(ident).weekday() not in habit["weekdays"]:
                 raise ValueError("이 날짜에는 예정된 습관이 아닙니다.")
         if item == dict(id=ident, **_daily({})):
+            if before:
+                from .cloud_deletions import record
+                record(db, "planner.day", ident)
             db.execute("DELETE FROM planner_items WHERE kind='day' AND id=?", (ident,))
             return ident
     elif kind == "block":
@@ -759,7 +762,12 @@ def dispatch(store, method, p):
             ident = _save(store.db, kind, p.get("item"), today)
         elif method == "planner.delete":
             ident = p.get("id")
+            from .cloud_deletions import record
+            if kind == "book":
+                for row in store.db.execute("SELECT id FROM planner_items WHERE kind='quote' AND parent=?", (ident,)):
+                    record(store.db, "planner.quote", row[0])
             _delete(store.db, kind, ident)
+            record(store.db, "planner." + kind, ident)
         else:
             raise ValueError(INVALID)
         _bump(store)

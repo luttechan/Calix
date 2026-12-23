@@ -254,6 +254,8 @@ def _attach(store, p):
                     target=item["target"] or details.get("pages", 0),
                     author=item["author"] or details.get("author", ""))
         _write(db, _fields(item))
+        from .cloud_deletions import record
+        record(db, "transfer.research", old)
         db.execute("DELETE FROM research_entries WHERE id=?", (old,))
         for (raw,) in db.execute("SELECT data FROM research_entries WHERE instr(data, ?) > 0", (old,)).fetchall():
             entry = json.loads(raw)
@@ -363,6 +365,8 @@ def dispatch(api, method, p):
             for row in export_local(store):
                 if row["project"] == ident or ident in row["links"] or ident in _related(row):
                     raise ValueError("연결된 연구 기록을 먼저 해제하세요.")
+            from .cloud_deletions import record
+            record(store.db, "transfer.research", ident)
             store.db.execute("DELETE FROM research_entries WHERE id=?", (ident,))
         return True
     return paper_library.dispatch(api, method, p)

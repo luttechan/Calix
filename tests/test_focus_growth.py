@@ -1276,3 +1276,32 @@ def test_wardrobe_preview_never_overwrites_genuine_pet(clock):
     timer.set_pet_appearance("19")
     timer.set_growth_preview("growth", None)
     assert timer.rewards() == real
+
+
+@pytest.mark.parametrize("target", range(1,len(focus.FRUIT_TIERS)))
+def test_feed_switches_equipped_current_form_at_every_boundary(clock,target,monkeypatch):
+    timer,_,store=clock
+    monkeypatch.setattr(focus,"randbelow",lambda _: 1)
+    start=focus.FRUIT_TIERS[target]*100-focus.FEED_GROWTH
+    store.set_meta("focus_stage",str(target-1))
+    store.set_meta("focus_growth_baseline",json.dumps([0,0,start]))
+    store.set_meta(focus.CARRY_KEY,"0")
+    timer.set_pet_appearance(str(target-1))
+    after=timer.feed()
+    assert after["tier"]==after["earnedTier"]==target
+    assert after["appearance"] is None
+    assert after["current"]==focus.FRUIT_TIERS[target]
+    assert focus.FocusClock(lambda:store).rewards()["appearance"] is None
+
+
+def test_selected_previous_skin_survives_but_current_skin_follows_batch_feed(clock, monkeypatch):
+    timer, _, store = clock
+    monkeypatch.setattr(focus, "randbelow", lambda _: 1)
+    timer.adjust_test_points("set", 90)
+    timer.set_pet_appearance("0")
+    assert timer.feed(36)["appearance"] is None
+    assert timer.rewards()["earnedTier"] == 2
+    timer.set_pet_appearance("0")
+    assert timer.feed(40)["earnedTier"] == 3
+    assert timer.rewards()["appearance"] == "0"
+    assert timer.set_pet_appearance(None)["tier"] == 3

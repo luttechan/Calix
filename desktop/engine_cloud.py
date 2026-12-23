@@ -621,10 +621,10 @@ class Cloud:
                 or not self.latest or self.latest.get("body") != choice["cloud"]):
             raise CloudError("stale")
         self.latest = head
-        # The confirmed direction is one operation. Never hand the WebView a
-        # reusable apply token between this fresh head check and local restore.
+        # Resolve just the contested fields against the freshly checked head.
+        # A merged upload still needs the normal second local digest check.
         proposal = self.preview(api, direction=result["direction"], choice=choice)
-        if proposal["state"] != result["direction"] or proposal.get("error"):
+        if proposal["state"] not in ("upload", "download", "merge") or proposal.get("error"):
             return proposal
         return self.apply(api, {"token": proposal["token"]})
 
@@ -667,11 +667,13 @@ class Cloud:
         if direction:
             if not choice or direction not in ("download", "upload"):
                 raise CloudError("stale")
-            mode = direction
-            target = local if mode == "upload" else snap.cloud_records.project(remote)
-            if mode == "download" and "transfer" not in target["records"]:
-                target = snap.with_local_extensions(target, local)
-                snap.validated(target, api.store, api)
+            if replacement:  # A confirmed, unreadable legacy vault has no mergeable copy.
+                mode, target = "upload", local
+            else:
+                mode, target = snap.reconcile(api.store, uid, key, local, remote, rev,
+                                              direction=direction, relinked=choice["reason"] == "relinked")
+                if mode == "merge":
+                    snap.validated(target, api.store, api)
         elif self.automatic:
             from learning_calendar.cloud_decision import CHOICES
             try:
@@ -732,7 +734,7 @@ class Cloud:
             uid=uid,
             marker=api.store.get_meta(snap.LINK),
             managed=managed, direction=direction, replacement=replacement,
-            source_digest=fingerprint(remote) if direction == "download" else None,
+            source_digest=fingerprint(remote) if mode == "download" else None,
             import_receipt=importing["receipt"] if importing else "",
             expires=time.monotonic() + (300 if importing else 600),
         )

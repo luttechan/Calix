@@ -396,13 +396,23 @@ def view(state, house, level, growth, result=None):
                 plans=plans, bundles=bundles, recent=recent, result=result, bonuses=cat.SLOTS, minutes=cat.BLOCK // 60)
 
 
+def covers(current, previous):
+    """Only a complete ledger can supersede earned stars and material drops."""
+    if not previous:
+        return True
+    if not current:
+        return False
+    return (previous["runs"].keys() <= current["runs"].keys()
+            and all(current["levels"].get(k, 0) >= n for k, n in previous["levels"].items()))
+
+
 def merge(a, b, old, owned):
     if a is None or b is None:
         return validate(next((v for v in (a, b, old) if v is not None), fresh()), owned)
     a, b, old = (fresh() if s is None else validate(s) for s in (a, b, old))
-    if a == b or b == old:
+    if a == b or (b == old and covers(a, b)):
         return validate(a, owned)
-    if a == old:
+    if a == old and covers(b, a):
         return validate(b, owned)
     # A client predating this feature can omit the whole ledger. Even if
     # the other side hasn't changed, its earned stars must survive the sync.

@@ -65,11 +65,23 @@ export function CloudConflict({ choice, busy, syncedAt, savedAt, cancel, retry, 
     ? t("CalixCloud에 있는 데이터가 서로 충돌합니다.", "CalixCloud sync conflict", "CalixCloudのデータが競合しています。",
       "CalixCloud 数据冲突。", "CalixCloud 資料衝突。")
     : t("구버전 저장본", "Earlier cloud copy", "旧バージョンの記録", "旧版存档", "舊版存檔");
-  const confirm = direction==="download"
-    ? t("이 PC의 기록을 CalixCloud 기록으로 교체할까요?", "Replace this PC’s records with the cloud copy?",
-      "このPCの記録をクラウドの記録に置き換えますか？", "将此电脑的记录替换为云端记录？", "將這台電腦的紀錄替換為雲端紀錄？")
-    : t("CalixCloud의 기록을 이 PC의 기록으로 교체할까요?", "Replace the cloud records with this PC’s copy?",
-      "クラウドの記録をこのPCの記録に置き換えますか？", "将云端记录替换为此电脑的记录？", "將雲端紀錄替換為這台電腦的紀錄？");
+  const confirm = !comparable
+    ? t("CalixCloud의 구버전 저장본을 이 PC의 기록으로 교체할까요?", "Replace the earlier cloud copy with this PC’s records?",
+      "旧版のクラウド記録をこのPCの記録に置き換えますか？", "用此电脑的记录替换旧版云端记录？", "用這台電腦的紀錄取代舊版雲端紀錄？")
+    : direction === "download"
+      ? t("충돌한 항목은 CalixCloud 기록을 우선할까요?", "Use the cloud version for conflicting items?",
+        "競合した項目はクラウドの内容を優先しますか？", "有冲突的项目以云端记录为准？", "有衝突的項目以雲端紀錄為準？")
+      : t("충돌한 항목은 이 PC의 기록을 우선할까요?", "Use this PC’s version for conflicting items?",
+        "競合した項目はこのPCの内容を優先しますか？", "有冲突的项目以此电脑的记录为准？", "有衝突的項目以這台電腦的紀錄為準？");
+  const notice = comparable
+    ? t("나머지 기록은 합칩니다. 병합 전 양쪽 기록을 이 PC에 백업합니다.",
+      "Other records will be merged. Both copies are backed up on this PC first.",
+      "他の記録は統合します。統合前に両方の記録をこのPCにバックアップします。",
+      "其他记录将合并。合并前会在此电脑上备份两份记录。", "其他紀錄將合併。合併前會在這台電腦備份雙方紀錄。")
+    : t("구버전 기록은 합칠 수 없습니다. 교체 전 이 PC에 백업합니다.",
+      "This earlier copy cannot be merged. A backup will be saved on this PC first.",
+      "旧版の記録は統合できません。置き換え前にこのPCにバックアップします。",
+      "旧版记录无法合并。替换前将自动在此电脑备份。", "舊版紀錄無法合併。取代前會自動在此電腦備份。");
   const action = (way: Direction) => {
     const down = way==="download";
     const Icon = down ? ArrowDownToLine : ArrowUpFromLine;
@@ -94,8 +106,7 @@ export function CloudConflict({ choice, busy, syncedAt, savedAt, cancel, retry, 
     <CloudSyncTimes syncedAt={syncedAt} savedAt={savedAt}/>
     {direction ? <div className="sync-replace">
       <strong role="alert">{confirm}</strong>
-      <p>{t("교체 전 기록은 이 PC에 자동 백업됩니다.", "Both copies are backed up on this PC first.",
-        "置き換え前にこのPCにバックアップします。", "替换前将自动在此电脑备份。", "取代前會自動在此電腦備份。")}</p>
+      <p>{notice}</p>
       <div className="cloud-actions">
         <button type="button" disabled={busy} onClick={() => select(null)}>{t("뒤로", "Back", "戻る", "返回", "返回")}</button>
         <button type="button" className="primary" disabled={busy} onClick={() => apply(direction)}>

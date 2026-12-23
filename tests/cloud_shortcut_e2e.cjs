@@ -37,6 +37,8 @@ function call(method, params = {}) {
     child.stdin.write(JSON.stringify([method, params]) + "\n");
   });
 }
+// Optional third argument: directory containing the extracted Orchard.zip.
+const orchard = process.argv[3] && path.resolve(process.argv[3]);
 const dist = path.resolve(__dirname, "../desktop/dist"),
   root = "http://localhost:41495";
 const err = [],
@@ -74,6 +76,11 @@ async function init(device, width, height, options = {}) {
   await page.route("**/*", async (route) => {
     const req = route.request(),
       url = new URL(req.url());
+    if (orchard && url.origin === "http://orchard.localhost") {
+      const file = path.resolve(orchard, path.basename(decodeURIComponent(url.pathname)));
+      assert.equal(path.dirname(file), orchard);
+      if (fs.existsSync(file) && fs.statSync(file).isFile()) return route.fulfill({ path: file });
+    }
     if (url.origin !== root) {
       rejected.push(url.origin);
       return route.abort();
@@ -81,6 +88,9 @@ async function init(device, width, height, options = {}) {
     if (url.pathname === "/api") {
       const { method, params } = req.postDataJSON();
       if (method.startsWith("@")) return route.abort();
+      if (options.feedTarget && method === "orchard.status") {
+        return route.fulfill({ json: { result: { enabled: true, installed: true, busy: false, failed: false } } });
+      }
       try {
         const result = await call(method, params);
         return route.fulfill({ json: { result } });
@@ -157,6 +167,13 @@ async function syncDone() {
       executablePath: process.env.QA_CHROME,
       args: ["--disable-background-networking"],
     });
+    if (orchard) {
+      await orchardPromotions();
+      assert.deepEqual(failed, []);
+      assert.deepEqual(err, []);
+      assert.deepEqual(rejected, []);
+      return;
+    }
     await init("alpha", 1440, 900, { seconds: 1800, theme: "aurora" });
     await show();
     await shot("login");
@@ -313,10 +330,11 @@ async function syncDone() {
     assert.deepEqual(await call("@titles"), ["대수학"]);
     await conflict();
     await press("CalixCloud에서 내려받기");
+    assert.match(await pop().innerText(), /충돌한 항목은 CalixCloud 기록을 우선/);
     await shot("replace", pop());
     await press("내려받기");
     await syncDone();
-    assert.deepEqual(await call("@stats"), { writes: 4, rows: 2 });
+    assert.deepEqual(await call("@stats"), { writes: 5, rows: 3 });
     assert.deepEqual(await call("@titles"), ["물리학"]);
     await close();
     await init("second-study", 1024, 700, { seconds: 9720, theme: "aurora" });
@@ -326,16 +344,17 @@ async function syncDone() {
     await conflict();
     await shot("conflict-light", pop());
     await press("CalixCloud로 업로드 하기");
+    assert.match(await pop().innerText(), /충돌한 항목은 이 PC의 기록을 우선/);
     await press("업로드");
     await syncDone();
-    assert.deepEqual(await call("@stats"), { writes: 5, rows: 1 });
+    assert.deepEqual(await call("@stats"), { writes: 6, rows: 4 });
     await close();
     await init("new-laptop", 1280, 720, { theme: "dark" });
     await show();
     await login("new-laptop");
     await press("동기화");
     await syncDone();
-    assert.deepEqual(await call("@stats"), { writes: 5, rows: 1 });
+    assert.deepEqual(await call("@stats"), { writes: 6, rows: 4 });
     assert.deepEqual(await call("@titles"), ["지리학"]);
     await close();
     console.log("PASS: cancel, explicit download, explicit upload, new PC retrieval and no recovery prompts");
@@ -367,3 +386,87 @@ async function syncDone() {
     }
   }
 })();
+
+async function orchardPromotions() {
+  const images = new Set();
+  async function inspect(level) {
+    await page.waitForFunction(
+      (v) => document.querySelector(".focus-pet-title span")?.textContent.trim() === "Lv. " + v, level,
+    );
+    await page.locator(".focus-pet-figure canvas").first().waitFor({ state: "attached" });
+    const view = await page.evaluate(() => {
+      const fruit = (host) => {
+        const el = document.querySelector(host + " canvas.focus-pixel-fruit");
+        const pixels = el.getContext("2d").getImageData(0, 0, el.width, el.height).data;
+        return [el.getAttribute("aria-label"), pixels.some((n) => n) ? el.toDataURL() : null];
+      };
+      return {
+        name: document.querySelector(".focus-pet-title strong").textContent,
+        profile: fruit(".orchard-profile-perch"),
+        shortcut: fruit(".orchard-shortcut"),
+        hero: fruit(".focus-pet-figure"),
+      };
+    });
+    for (const [label, art] of [view.hero, view.profile, view.shortcut]) {
+      assert.equal(label, view.name);
+      assert(art, "Empty fruit canvas at Lv. " + level);
+    }
+    assert(view.hero[1] === view.profile[1], "Wrong profile fruit at Lv. " + level);
+    images.add(view.hero[1]);
+    return view;
+  }
+
+  const feed = () => page.locator('.orchard-care-tile[data-action="feed"] button').first().click();
+  for (let n = 1; n < 30; n++) {
+    await init("fruit" + n, 1600, 900, { feedTarget: n });
+    await page.locator("button.orchard-shortcut").click();
+    const before = await inspect(n);
+    if (n === 1) await shot("fruit-level-1");
+    await feed();
+    const after = await inspect(n + 1);
+    if (n >= 7) {
+      const scene = page.locator("dialog.soyosan-arrival, dialog.growth-stage-scene, dialog.focus-ending");
+      await scene.waitFor({ state: "visible" });
+      await page.keyboard.press("Escape");
+      if (n === 19 || n === 29) {
+        await page.locator(".focus-ending-credits").waitFor();
+        await page.keyboard.press("Escape");
+      }
+      await scene.waitFor({ state: "detached" });
+      assert.deepEqual((await inspect(n + 1)).hero, after.hero, "Fruit reverted after scene " + n);
+    }
+    if ([1, 7, 19, 20, 29].includes(n)) await shot("fruit-level-" + (n + 1));
+    assert(before.hero[1] !== after.hero[1], "Scene stuck at Lv. " + n);
+    assert(before.shortcut[1] !== after.shortcut[1], "Menu stuck at Lv. " + n);
+    if (n === 1) assert.deepEqual([before.name, after.name], ["토마토", "바나나"]);
+    assert.equal((await call("focus.rewards")).appearance, null);
+  }
+  assert.equal(images.size, 30);
+  console.log("PASS: 29 promotions, 30 distinct sprites, profile, stage and menu");
+
+  const levels = async () => {
+    await page.locator(".hud-switch button").filter({ hasText: "성장 단계" }).click();
+    await page.locator(".wardrobe-toggle").waitFor();
+  };
+  await init("previous-form", 1300, 770, { feedTarget: 1 });
+  await page.locator("button.orchard-shortcut").click();
+  await feed();
+  await inspect(2);
+  await levels();
+  await page.locator(".wardrobe-toggle").click();
+  await page.locator('.wardrobe-grid button[aria-label="Lv. 1 토마토"]').click();
+  await page.locator(".wardrobe-follow").waitFor();
+  await page.locator('.focus-pet-figure canvas[aria-label="토마토"]').waitFor();
+  await page.locator('.orchard-profile-perch canvas[aria-label="바나나"]').waitFor();
+  assert.equal((await call("focus.rewards")).appearance, "0");
+  await shot("prior-look");
+  await page.reload();
+  await page.locator("button.orchard-shortcut").click();
+  await levels();
+  await page.locator(".wardrobe-follow").click();
+  await page.locator('.focus-pet-figure canvas[aria-label="바나나"]').waitFor();
+  await inspect(2);
+  assert.equal((await call("focus.rewards")).appearance, null);
+  await shot("follow-active");
+  console.log("PASS: previous form, reload and follow current stage");
+}

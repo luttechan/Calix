@@ -74,6 +74,10 @@ def combine(api, base, source, local):
         raise CloudError("sourceUpgrade")
     if "transfer" in base["records"]:
         value = snap.cloud_records.project(value)
+        # A separate account has no authority to delete the current user's records.
+        if "transfer" in value["records"]:
+            value["records"]["transfer"] = dict(value["records"]["transfer"])
+            value["records"]["transfer"].pop("removed", None)
     elif "transfer" in value["records"]:
         raise CloudError("schema")
     if (api.store.get_meta("calix_import_" + source["receipt"])

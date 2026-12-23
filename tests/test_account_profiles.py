@@ -810,6 +810,9 @@ def _resolve(here, decision, direction, ui=None):
 
 def _take(here, decision, direction, ui=None):
     result = _resolve(here, decision, direction, ui)
+    if result["state"] == "download":
+        assert result["token"] != decision["token"]
+        result = send(here, "apply", token=result["token"], display=ui or {}, recordsOnly=True)
     assert not result.get("token"), "a confirmed choice cannot be replayed"
     return result
 
@@ -935,7 +938,7 @@ def test_one_account_many_independent_clients_edits_arrive_once_in_any_order(pc,
 
 
 @pytest.mark.parametrize("direction", ["download", "upload"])
-def test_direction_preserves_both_before_adopting_one_copy(pc, server, direction):
+def test_direction_backs_up_both_and_only_resolves_overlapping_classes(pc, server, direction):
     first, here, decision = _overlap(pc)
     original = server.saved[ADA].copy()
     assert not decision.get("retry") and not decision.get("error")
@@ -945,8 +948,7 @@ def test_direction_preserves_both_before_adopting_one_copy(pc, server, direction
     assert send(here, "resolve", token="x", direction=direction, confirm=True)["error"] == "stale"
     assert server.saved[ADA] == original and times(here) == [5400]
     answer = _take(here, decision, direction)
-    expected = "downloaded" if direction == "download" else "uploaded"
-    assert answer["state"] == expected and not answer.get("merged"), answer
+    assert answer["state"] == "downloaded" and answer.get("merged"), answer
     assert not decision.get("syncedAt") and answer["syncedAt"] == send(here, "status")["syncedAt"]
     before = Path(answer["backup"])
     assert before.is_file() and before.stat().st_size > 0
@@ -956,13 +958,10 @@ def test_direction_preserves_both_before_adopting_one_copy(pc, server, direction
     assert cloud["body"] == original["body"] and cloud["revision"] == original["revision"]
     assert not {"access", "password", "seal", "key", "refresh"} & cloud.keys()
     assert _resolve(here, decision, direction)["error"] == "stale"
-    if direction == "download":
-        assert server.saved[ADA] == original
-        expected_time, title = [1800], "동아시아사"
-    else:
-        assert server.saved[ADA]["revision"] == original["revision"] + 1
-        assert sync(first)["state"] == "downloaded"
-        expected_time, title = [5400], "인문지리"
+    assert server.saved[ADA]["revision"] == original["revision"] + 1
+    assert sync(first)["state"] == "downloaded"
+    expected_time = [1800, 5400]
+    title = "동아시아사" if direction == "download" else "인문지리"
     new = pc("fresh")
     login(new)
     assert sync(new)["state"] == "downloaded"
@@ -970,7 +969,7 @@ def test_direction_preserves_both_before_adopting_one_copy(pc, server, direction
         assert times(dev) == expected_time
         assert [row["title"] for row in dev.store.timetable()] == [title]
         assert sync(dev)["state"] == "current"
-    assert len(server.writes) == (1 if direction=="download" else 2)
+    assert len(server.writes) == 2
 
 
 def test_conflict_cancel_lock_expiry_and_late_click_never_apply(pc, server):
@@ -1041,7 +1040,7 @@ def test_another_device_wrote_while_dialog_open(pc, server, direction, monkeypat
     assert server.saved[ADA] == original
 
 
-def test_choose_whole_copy_if_same_setting_or_inventory_edited_twice(pc, server):
+def test_choose_competing_setting_or_inventory_value(pc, server):
     a, b = pc("source"), pc("any")
     add(a, 601)
     set_goods(a,4,2,5)
@@ -1057,7 +1056,10 @@ def test_choose_whole_copy_if_same_setting_or_inventory_edited_twice(pc, server)
     assert sync(b, left)["state"] == "current"
     set_goods(a,1,2,5)
     set_goods(b,2,2,5)
-    assert sync(a, left)["state"] == "uploaded"
+    # The preceding merge can also have initialized the orchard on PC B.
+    assert sync(a, left)["state"] in {"uploaded", "downloaded"}
+    assert goods(a) == (1,2,5,8)
+    assert _remote(a,server)["records"]["orchard_fusion"]["stock"] == {"seedling":1}
     choice = sync(b, left)
     assert choice["conflict"]["reason"] == "inventoryConflict"
     assert _take(b, choice, "upload", left)["state"] == "uploaded"
@@ -1117,8 +1119,10 @@ def test_unreadable_legacy_requires_real_local_data_and_explicit_upload(pc, serv
     conflict = sync(origin)
     assert conflict["conflict"]["reason"] == "relinked" and times(origin) == [825]
     assert _take(origin, conflict, "download")["state"] == "downloaded"
-    assert times(origin) == [261] and sync(origin)["state"] == "current"
-    assert len(server.writes) == 1
+    assert times(origin) == [261, 825] and sync(origin)["state"] == "current"
+    assert sync(third)["state"] == "downloaded"
+    assert times(third) == [261, 825]
+    assert len(server.writes) == 2
 
 
 def test_legacy_failed_new_upload_does_not_lock_out_original(pc, server):
@@ -1221,3 +1225,470 @@ def test_different_changes_to_one_note_show_choices_and_do_not_expose_text(pc, s
     assert _take(b, choice, "download")["state"] == "downloaded"
     assert [row["text"] for row in planner.export_records(b.store)["memo"]] == ["revised abroad"]
     assert sync(b)["state"] == "current"
+
+
+@pytest.mark.parametrize("direction", ["download", "upload"])
+def test_conflict_keeps_distinct_sessions_and_other_classes(pc, server, direction):
+    first, here = pc("tue"), pc("fri")
+    for dev, start, end, name, day, length in [
+        (first, "09:00", "10:00", "동아시아사", 1, 1800),
+        (here, "09:30", "10:30", "인문지리", 3, 5400),
+    ]:
+        dev.store.add_timetable(0, 2, start, end, title=name)
+        dev.store.add_timetable(0, day, "14:00", "15:00", title=f"과목 {day}")
+        add(dev, length)
+        login(dev)
+    assert sync(first)["state"] == "uploaded"
+    decision = sync(here)
+    assert decision["conflict"]["reason"] == "overlap"
+    reply = _resolve(here, decision, direction)
+    if reply["state"] == "download":
+        reply = send(here, "apply", token=reply["token"], display={})
+    assert not reply.get("error"), reply
+    assert times(here) == [1800, 5400]
+    assert sync(first)["state"] == "downloaded"
+    winner = "동아시아사" if direction=="download" else "인문지리"
+    for dev in first, here:
+        assert {r["title"] for r in dev.store.timetable()} == {winner, "과목 1", "과목 3"}
+        assert times(dev) == [1800, 5400]
+        assert sync(dev)["state"] == "current"
+
+
+def test_missing_study_history_is_not_a_delete_on_either_pc(pc, server):
+    a,b = pc("first"),pc("second")
+    for dev in (a,b):
+        login(dev)
+    add(a, 1500)
+    add(a, 3600)
+    a.store.set_meta("focus_stage","4")
+    assert sync(a)["state"] == "uploaded"
+    assert sync(b)["state"] == "downloaded"
+    # A partial/older client has only some of the old sessions and a new one.
+    with b.store.db as db:
+        db.execute("DELETE FROM focus_sessions WHERE seconds=3600")
+    b.store.set_meta("focus_stage","0")
+    add(b, 1200)
+    done = sync(b)
+    assert not done.get("error"), done
+    assert times(b)==[1200,1500,3600]
+    assert sync(a)["state"] == "downloaded"
+    for dev in a,b:
+        assert times(dev)==[1200,1500,3600]
+        assert dev.focus.rewards()["earnedTier"] == 4
+        assert sync(dev)["state"]=="current"
+
+
+@pytest.mark.parametrize("direction", ["upload","download"])
+def test_choose_only_conflicting_setting_merge_other_fields(pc, server, direction):
+    a,b=pc("room"),pc("lab")
+    login(a)
+    login(b)
+    add(a,600)
+    assert sync(a)["state"]=="uploaded"
+    assert sync(b)["state"]=="downloaded"
+    left = {"calix-focus-title":"route-2","calix-focus-frame":"mint"}
+    right = {"calix-focus-title":"route-3","calix-focus-nameplate":"garden"}
+    add(a,1200)
+    add(b,2400)
+    assert sync(a,left)["state"]=="uploaded"
+    choice=sync(b,right)
+    assert choice["conflict"]["reason"] == "settingsConflict"
+    result=_resolve(b,choice,direction,right)
+    if result["state"]=="download":
+        result=send(b,"apply",token=result["token"],display=right)
+    assert not result.get("error"),result
+    assert times(b) == [600,1200,2400]
+    expected = {**left,**right,"calix-focus-title": (left if direction=="download" else right)["calix-focus-title"]}
+    assert result["display"]==expected
+    assert sync(a,left)["display"]==expected
+    for dev in a,b:
+        assert times(dev)==[600,1200,2400]
+        assert sync(dev,expected)["state"]=="current"
+
+
+def _memo(dev, text, ident=None):
+    from learning_calendar import planner
+    item = dict(text=text, id=ident) if ident else dict(text=text)
+    return dev.dispatch("planner.save", dict(kind="memo", item=item, rev=planner._rev(dev.store)))["changed"]
+
+
+def _memo_texts(dev):
+    from learning_calendar import planner
+    return {r["text"] for r in planner.export_records(dev.store)["memo"]}
+
+
+def _delete_memo(dev, ident):
+    from learning_calendar import planner
+    dev.dispatch("planner.delete", dict(kind="memo", id=ident, rev=planner._rev(dev.store)))
+
+
+@pytest.mark.parametrize("last_writer", ["pc", "cloud"])
+def test_omitted_records_union_but_explicit_deletes_propagate(pc, server, last_writer):
+    a, b = pc("desktop"), pc("laptop")
+    login(a)
+    login(b)
+    ident = _memo(a, "공통 메모")
+    event = a.dispatch("event.add", dict(title="기존 일정", type_id=1))
+    a.store.add_timetable(0, 1, "09:00", "09:50", title="보존할 수업")
+    add(a, 1500)
+    add(a, 2400)
+    assert sync(a)["state"] == "uploaded"
+    assert sync(b)["state"] == "downloaded"
+
+    def check(dev, expected):
+        assert ("공통 메모" in _memo_texts(dev)) == expected
+        assert bool(dev.store.db.execute("SELECT 1 FROM events WHERE key=? AND active=1",(event,)).fetchone()) == expected
+        assert bool(dev.store.timetable()) == expected
+        assert times(dev) == [1500, 2400, 2700]
+
+    # Simulate a partially restored snapshot or an older client with no receipts.
+    with b.store.db as db:
+        db.execute("DELETE FROM planner_items WHERE id=?", (ident,))
+        db.execute("UPDATE events SET active=0 WHERE key=?", (event,))
+        db.execute("DELETE FROM timetable")
+        db.execute("UPDATE focus_sessions SET seconds=5 WHERE seconds=1500")
+        db.execute("DELETE FROM focus_sessions WHERE seconds=2400")
+    add(b, 2700)
+    _memo(b,"오프라인")
+    if last_writer == "cloud":
+        # Simulate a Beta 2 PC that published the incomplete snapshot first.
+        baseline = server.saved[ADA]
+        raw = snap.capture(b.store, b, {}, records_only=True)
+        rev = baseline["revision"]
+        who = b.cloud.account["uid"]
+        client.append(b.cloud.account["access"], rev, client.encrypt(raw,b.cloud.key,who,rev+1))
+        assert sync(a).get("merged")
+        assert sync(b)["state"] == "downloaded"
+    else:
+        assert sync(b).get("merged")
+        assert sync(a)["state"] == "downloaded"
+    for dev in a,b:
+        check(dev,True)
+        assert sync(dev)["state"] == "current"
+
+    _delete_memo(b, ident)
+    b.dispatch("event.delete", {"key":event})
+    b.dispatch("timetable.delete", {"id":b.store.timetable()[0]["id"]})
+    _memo(a,"최근 메모")
+    assert sync(b)["state"]=="uploaded"
+    ack=sync(a)
+    assert ack.get("merged"),ack
+    assert sync(b)["state"]=="downloaded"
+    for dev in a,b:
+        check(dev,False)
+        assert _memo_texts(dev) == {"오프라인","최근 메모"}
+        assert sync(dev)["state"]=="current"
+    marks = _remote(a,server)["records"]["transfer"]["removed"]
+    assert len(marks)==3 and all(ident not in v and event not in v and "공통 메모" not in v for v in marks)
+
+
+@pytest.mark.parametrize("first", ["erase", "update"])
+def test_deletion_never_beats_concurrent_memo_edit(pc,server,first):
+    a,b=pc("desk"),pc("train")
+    for dev in (a,b):
+        login(dev)
+    ident = _memo(a,"초안")
+    add(a,1500)
+    assert sync(a)["state"]=="uploaded"
+    assert sync(b)["state"]=="downloaded"
+    _delete_memo(a, ident)
+    _memo(b,"수정본",ident)
+    left, right=(a,b) if first=="erase" else (b,a)
+    assert sync(left)["state"]=="uploaded"
+    result=sync(right)
+    assert not result.get("error") and result["state"]!="conflict",result
+    sync(left)
+    for dev in (a,b):
+        assert _memo_texts(dev)=={"수정본"}
+        assert sync(dev)["state"]=="current"
+    assert not _remote(a,server)["records"]["transfer"].get("removed")
+
+
+def test_old_device_wearing_its_current_form_cannot_pin_newer_fruit(pc,server,monkeypatch):
+    from learning_calendar import focus
+    monkeypatch.setattr(focus,"randbelow",lambda _:1)
+    a,b=pc("tomato"),pc("banana")
+    login(a)
+    login(b)
+    a.store.set_meta("focus_growth_baseline","[0,0,2200]")
+    assert a.focus.rewards()["tier"]==0
+    assert sync(a)["state"]=="uploaded"
+    assert sync(b)["state"]=="downloaded"
+    a.focus.set_pet_appearance("0")
+    assert b.focus.feed()["tier"]==1
+    assert sync(a)["state"]=="uploaded"
+    assert sync(b)["state"]=="uploaded"
+    assert sync(a)["state"]=="downloaded"
+    for dev in (a,b):
+        assert dev.focus.rewards()["tier"]==1
+        assert dev.focus.rewards()["appearance"] is None
+        assert sync(dev)["state"]=="current"
+    b.focus.set_pet_appearance("0")
+    assert sync(b)["state"]=="uploaded"
+    assert sync(a)["state"]=="downloaded"
+    assert a.focus.rewards()["appearance"]=="0"
+
+
+def test_concurrent_edition_prefers_only_the_selected_field(pc, server):
+    first, second = pc("left"),pc("right")
+    login(first)
+    login(second)
+    event = first.dispatch("event.add",dict(title="기본", type_id=1))
+    assert sync(first)["state"]=="uploaded"
+    assert sync(second)["state"]=="downloaded"
+    first.dispatch("event.save",dict(key=event,title="첫째",note="유지할 메모"))
+    second.dispatch("event.save",dict(key=event,title="둘째"))
+    add(second, 720)
+    assert sync(first)["state"]=="uploaded"
+    decision=sync(second)
+    assert decision["conflict"]["reason"]=="editConflict"
+    assert _take(second,decision,"upload").get("merged")
+    assert sync(first)["state"]=="downloaded"
+    for dev in first,second:
+        assert dev.event(event).title=="둘째"
+        assert dev.event(event).note=="유지할 메모"
+        assert times(dev)==[720]
+        assert sync(dev)["state"]=="current"
+
+def test_delayed_third_pc_cannot_revive_a_deleted_record(pc, server):
+    a, b, c = [pc(name) for name in ("home", "library", "university")]
+    for dev in (a, b, c):
+        login(dev)
+    dead = _memo(a, "삭제할 메모")
+    kept = _memo(a, "남겨둘 메모")
+    key = a.dispatch("event.add", dict(title="중간고사", type_id=1))
+    add(a, 601)
+    assert sync(a)["state"] == "uploaded"
+    for dev in (b, c):
+        assert sync(dev)["state"] == "downloaded"
+
+    _delete_memo(b, dead)
+    b.dispatch("event.delete", {"key": key})
+    _memo(b, "도서관")
+    assert sync(b)["state"] == "uploaded"
+    # A local DB gap is not evidence of a user delete.
+    with a.store.db as db:
+        db.execute("DELETE FROM planner_items WHERE id=?", (kept,))
+    add(a, 602)
+    assert sync(a).get("merged")
+    restart(c)
+    c = pc("university")
+    _memo(c, "교내")
+    add(c, 603)
+    assert sync(c).get("merged")
+    for dev in (a, b, c):
+        assert sync(dev)["state"] in ("current", "downloaded")
+        assert _memo_texts(dev) == {"남겨둘 메모", "도서관", "교내"}
+        assert not any(r["key"] == key for r in snap.capture(dev.store)["records"]["schedule"]["events"])
+        assert times(dev) == [601, 602, 603]
+        assert sync(dev)["state"] == "current"
+    assert len(server.writes) == 4
+
+
+def test_partial_progress_does_not_replace_earned_unlocks(pc, server):
+    from learning_calendar import assistant_bond, home_memories, anki_rewards
+    a, b = pc("earned"), pc("partial")
+    for dev in (a, b):
+        login(dev)
+    add(a, 1800)
+    bond = dict(points=85, day="2026-11-01", used=["gift"])
+    a.store.set_meta(assistant_bond.KEY, json.dumps(dict(study_day="", companions={"clone": bond})))
+    page = dict(home_memories._empty(), earned=["pencil", "cup"], seen=["cup"])
+    a.store.set_meta(home_memories.KEY, json.dumps({"clone": page}))
+    ledger = {"2026-11-01": {"1001": 5}}
+    a.store.set_meta(anki_rewards.KEY, json.dumps(ledger))
+    a.store.set_meta("focus_grape", "1")
+    assert sync(a)["state"] == "uploaded"
+    assert sync(b)["state"] == "downloaded"
+    b.store.set_meta(assistant_bond.KEY, json.dumps(dict(study_day="", companions={})))
+    b.store.set_meta(home_memories.KEY, json.dumps({"clone":home_memories._empty()}))
+    b.store.set_meta(anki_rewards.KEY, "{}")
+    b.store.set_meta("focus_grape", "")
+    _memo(b, "동시에 쓴 메모")
+    result = sync(b)
+    assert result.get("merged"), result
+    assert sync(a)["state"] == "downloaded"
+    for dev in (a, b):
+        assert _memo_texts(dev) == {"동시에 쓴 메모"}
+        assert assistant_bond.read_bonds(dev.store)["companions"]["clone"] == bond
+        assert home_memories.read(dev.store)["clone"]["earned"] == page["earned"]
+        assert home_memories.read(dev.store)["clone"]["seen"] == page["seen"]
+        assert anki_rewards.read(dev.store) == ledger
+        assert dev.focus.rewards()["grape"]
+        assert sync(dev)["state"] == "current"
+
+
+def test_reusing_a_timetable_slot_is_not_a_second_delete(pc,server):
+    a, b = pc("weekday"), pc("weekend")
+    for dev in (a, b):
+        login(dev)
+    a.store.add_timetable(0, 1, "13:00", "13:50", title="언어학")
+    assert sync(a)["state"] == "uploaded"
+    assert sync(b)["state"] == "downloaded"
+    a.dispatch("timetable.delete", {"id": a.store.timetable()[0]["id"]})
+    assert sync(a)["state"] == "uploaded"
+    assert sync(b)["state"] == "downloaded"
+    b.store.add_timetable(0, 1, "13:00", "13:50", title="통사론")
+    add(a, 600)
+    assert sync(b)["state"] in {"uploaded", "downloaded"}
+    assert [r["title"] for r in _remote(b,server)["records"]["schedule"]["timetable"]] == ["통사론"]
+    assert sync(a).get("merged")
+    assert sync(b)["state"] == "downloaded"
+    for dev in (a, b):
+        assert [r["title"] for r in dev.store.timetable()] == ["통사론"]
+        assert sync(dev)["state"] == "current"
+
+def test_different_class_on_new_pc_is_not_deleted_by_slot(pc, server):
+    old, new = pc("past"), pc("fresh")
+    for dev in (old, new):
+        login(dev)
+    old.store.add_timetable(0, 2, "09:00", "10:00", title="수강 취소")
+    assert sync(old)["state"] == "uploaded"
+    old.dispatch("timetable.delete", {"id": old.store.timetable()[0]["id"]})
+    assert sync(old)["state"] == "uploaded"
+    new.store.add_timetable(0, 2, "09:00", "10:00", title="다른 강좌")
+    assert not sync(new).get("error")
+    assert not sync(old).get("error")
+    for dev in (old, new):
+        assert [r["title"] for r in dev.store.timetable()] == ["다른 강좌"]
+        assert sync(dev)["state"] == "current"
+
+@pytest.mark.parametrize("deleted_first", [True, False])
+def test_book_deleted_while_second_pc_saves_new_quote(pc, server, deleted_first):
+    from learning_calendar import planner
+
+    def save(dev, kind, **item):
+        return dev.dispatch("planner.save", dict(kind=kind, item=item, rev=planner._rev(dev.store)))["changed"]
+
+    a, b = pc("writer"), pc("reader")
+    for dev in (a, b):
+        login(dev)
+    book = save(a, "book", state="reading", title="소설")
+    save(a, "quote", book=book, text="기존 구절")
+    assert sync(a)["state"] == "uploaded"
+    assert sync(b)["state"] == "downloaded"
+    a.dispatch("planner.delete", dict(kind="book", id=book, rev=planner._rev(a.store)))
+    save(b, "quote", book=book, text="새 구절")
+    add(a, 120)
+    add(b, 720)
+    first, second = (a, b) if deleted_first else (b, a)
+    assert not sync(first).get("error")
+    reply = sync(second)
+    assert not reply.get("error"), reply
+    for dev in (first, second):
+        assert not sync(dev).get("error")
+        data = planner.export_records(dev.store)
+        assert [r["text"] for r in data["quote"]] == ["새 구절"]
+        assert [r["id"] for r in data["book"]] == [book]
+        assert times(dev) == [120, 720]
+        assert sync(dev)["state"] == "current"
+
+
+@pytest.mark.parametrize("missing", ["courses", "fusion", "home", "home_while_spent"])
+def test_incomplete_store_is_not_a_purchase_or_a_course_reset(pc, server, missing):
+    from learning_calendar import assistant_home, home_fusion
+
+    a, b = pc("stock-a"), pc("stock-b")
+    for device in (a, b):
+        login(device)
+    set_goods(a, 5, 4, 12, 8)
+    add(a, 601)
+    a.focus.add_subject("History")
+    a.focus.add_task("Notes")
+    assert sync(a)["state"] == "uploaded"
+    assert sync(b)["state"] == "downloaded"
+    assert goods(b) == (5, 4, 12, 8)
+    rows = ["focus_subjects", "focus_tasks"] if missing == "courses" else [home_fusion.KEY]
+    if missing.startswith("home"):
+        rows.extend((assistant_home.KEY, assistant_home.NAMES_KEY, assistant_home.CHEST_POINTS_KEY))
+    with b.store.db as db:
+        db.executemany("DELETE FROM meta WHERE key=?", [(k,) for k in rows])
+    expected = (5, 4, 12, 8)
+    if missing == "home_while_spent":
+        expected = (3, 2, 12, 6)
+        set_goods(a, *expected)
+        assert sync(a)["state"] == "uploaded"
+    add(b, 602)
+    assert sync(b)["state"] in ("uploaded", "downloaded")
+    assert sync(a)["state"] in ("downloaded", "current")
+    assert goods(a) == goods(b) == expected
+    assert a.focus.subjects() == b.focus.subjects() == ["History"]
+    assert a.focus.tasks() == b.focus.tasks() == ["Notes"]
+    assert times(b) == times(a) == [601, 602]
+    assert sync(a)["state"] == sync(b)["state"] == "current"
+
+
+@pytest.mark.parametrize("order", [(4, 1, 3, 2, 0), (0, 1, 2, 3, 4), (2, 1, 4, 0, 3)])
+def test_five_devices_converge_after_offline_additions_deletes_and_omissions(pc, server, order):
+    devices = [pc(f"test{n}") for n in range(len(order))]
+    first = devices[0]
+    for device in devices:
+        login(device)
+    ids = [_memo(first, f"base{n}") for n in range(10)]
+    events = [first.dispatch("event.add", dict(title=f"Class-{n}", type_id=1)) for n in range(10)]
+    add(first, 1199)
+    first.focus.rewards()
+    assert sync(first)["state"] == "uploaded"
+    for device in devices[1:]:
+        assert sync(device)["state"] == "downloaded"
+
+    for n, device in enumerate(devices):
+        add(device, 300 + n)
+        _memo(device, f"text{n}")
+        _delete_memo(device, ids[n])
+        device.dispatch("event.delete", {"key": events[n]})
+        # Simulate missing records in addition to the user's actual deletions.
+        with device.store.db as db:
+            db.execute("DELETE FROM planner_items WHERE id=?", (ids[5 + n],))
+            db.execute("UPDATE events SET active=0 WHERE key=?", (events[5 + n],))
+        device.store.add_timetable(0, n, "09:00", "09:50", title=f"course{n}")
+    for n in order:
+        assert sync(devices[n])["state"] in ("uploaded", "downloaded")
+    expected = {f"base{n + 5}" for n in range(5)} | {f"text{n}" for n in range(5)}
+    for n in reversed(order):
+        device = devices[n]
+        assert sync(device)["state"] in ("downloaded", "current")
+        assert _memo_texts(device) == expected
+        assert times(device) == [300, 301, 302, 303, 304, 1199]
+        schedule = snap.capture(device.store)["records"]["schedule"]
+        assert {row["key"] for row in schedule["events"]} == set(events[5:])
+        assert {row["title"] for row in device.store.timetable()} == {f"course{i}" for i in range(5)}
+        assert sync(device)["state"] == "current"
+    assert len(server.writes) == 6
+
+
+def test_account_import_does_not_import_deletions(pc, server):
+    a, b = seeds(pc)
+    for device in (a, b):
+        device.store.add_timetable(0, 0, "12:00", "13:00", title="old")
+    b.dispatch("timetable.delete", {"id": b.store.timetable()[0]["id"]})
+    assert sync(a)["state"] == sync(b)["state"] == "uploaded"
+    preview = import_from(a)
+    assert preview["state"] == "importPreview"
+    applied = send(a, "apply", token=preview["token"], confirmImport=True)
+    assert applied["state"] == "download"
+    assert send(a, "apply", token=applied["token"])["state"] == "downloaded"
+    assert a.store.timetable()
+    assert not _remote(a, server)["records"]["transfer"].get("removed")
+    assert _remote(b, server, BEE)["records"]["transfer"]["removed"]
+
+
+def test_delete_receipts_obey_consent_and_validate_scope(pc, server):
+    from learning_calendar import cloud_deletions as tomb
+
+    a = pc("health", health=False)
+    login(a)
+    with a.store.db as db:
+        tomb.record(db, "planner.day", "2026-12-01")
+        tomb.record(db, "planner.habit", "a" * 32)
+        tomb.record(db, "planner.medicine", "b" * 32)
+    _delete_memo(a, _memo(a, "Text"))
+    assert sync(a)["state"] == "uploaded"
+    remote = _remote(a, server)
+    records = remote["records"]["transfer"]["removed"]
+    assert len(records) == 1 and records[0].startswith("planner.memo:")
+    for bad in [tomb.token("planner.day", "2026-12-01"), "secret", tomb.token("focus_sessions", "x"), records[0]]:
+        records.append(bad)
+        with pytest.raises(client.CloudError):
+            snap.validated(remote, a.store, a)
+        records.pop()

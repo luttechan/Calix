@@ -68,7 +68,16 @@ export function PetWardrobe({
     <div className="focus-assistant-picker focus-appearance-picker">
       <div className="wardrobe-caption">
         <span>{t("펫 외형")}</span>
-        <span>Lv. {cap > 0 ? "1–" + (cap + 1) : "1"}</span>
+        {reward.appearance != null && (
+          current.tier !== reward.tier || current.grape !== (reward.tier === 0 && reward.grape)
+        ) ? (
+          <button type="button" className="wardrobe-follow" disabled={disabled} onClick={() => apply(null)}>
+            <Sparkles size={12} aria-hidden="true" />
+            {auto}
+          </button>
+        ) : (
+          <span>Lv. {cap > 0 ? "1–" + (cap + 1) : "1"}</span>
+        )}
       </div>
       <button
         type="button"

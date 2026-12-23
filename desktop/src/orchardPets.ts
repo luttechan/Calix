@@ -10,7 +10,10 @@ export type PetAppearance = { tier: number; grape: boolean; appearance?: string 
 
 export function equippedPet(reward: PetAppearance | null) {
   const choice = reward?.appearance;
-  const tier = choice === "grape" ? 0 : choice == null ? reward?.tier ?? 0 : Number(choice);
-  const grape = choice === "grape" || (choice == null && tier === 0 && Boolean(reward?.grape));
+  const current = reward?.tier ?? 0;
+  const pinned = typeof choice === "string" && /^(0|[1-9][0-9]?)$/.test(choice)
+    && Number(choice) < produce.length;
+  const grape = Boolean(reward?.grape) && (choice === "grape" || (!pinned && current === 0));
+  const tier = grape ? 0 : pinned ? Number(choice) : current;
   return { tier, grape, name: grape ? "포도" : (produce[tier] ?? produce[0]) };
 }

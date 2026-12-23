@@ -1292,6 +1292,12 @@ class FocusClock:
                 unlocked = min(CALIX_STAGE, unlocked)
             unlocked = max(state["earnedTier"], unlocked)
             store.set_meta("focus_stage", str(unlocked), _commit=False)
+            # Equipping the current fruit is not a request to pin it forever.
+            # An older form deliberately selected after unlocking it stays equipped.
+            if unlocked > state["earnedTier"]:
+                if store.get_meta("focus_pet_appearance") == str(state["earnedTier"]):
+                    store.set_meta("focus_pet_appearance", "", _commit=False)
+                store.set_meta("focus_admin_pet", "", _commit=False)
             override = self.tier_override()
             if override is not None and unlocked > override:
                 store.set_meta("focus_admin_tier", "", _commit=False)

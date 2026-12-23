@@ -1090,7 +1090,11 @@ class EngineAPI:
         if method == "diary.save":
             return self._diary(p.get("secret", False)).save(p["value"], p.get("id"))
         if method == "diary.delete":
-            self._diary(p.get("secret", False)).remove(p["id"])
+            from learning_calendar.cloud_deletions import record as record_delete
+            secret = p.get("secret", False)
+            self._diary(secret).remove(p["id"])
+            with self.store.db:
+                record_delete(self.store.db, "vault.entries" if secret else "journals", p["id"])
             return True
         if method == "vault.state":
             vault = self._diary(True)
@@ -1209,7 +1213,10 @@ class EngineAPI:
             self.holidays.save(p["date"], p["name"], p.get("enabled", True))
             return True
         if method == "holiday.reset":
+            from learning_calendar.cloud_deletions import record as record_delete
             self.holidays.reset(p["date"])
+            with self.store.db:
+                record_delete(self.store.db, "holiday_overrides", p["date"])
             return True
         if method == "calendar.year":
             year = p.get("year")

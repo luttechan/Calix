@@ -300,7 +300,7 @@ def prepare_merge(store, uid, key, revision, local, merged):
     store.set_meta(RETRY, json.dumps(dict(uid=uid, revision=revision, target=target, source=source)))
 
 
-def reconcile(store, uid, key, local, remote, rev):
+def reconcile(store, uid, key, local, remote, rev, *, direction=None, relinked=False):
     from . import cloud_merge, calix_cloud_client as client
 
     marker = json.loads(store.get_meta(LINK) or "{}")
@@ -326,7 +326,7 @@ def reconcile(store, uid, key, local, remote, rev):
         common = client.decrypt(receipt["source"], key, [uid, "merge-source", right], rev)
         if fingerprint(common) == left:
             return "download", remote
-    elif marker:
+    elif marker and not relinked:
         same_pc, same_server = left == marker["local"], right == marker["remote"]
         if same_pc and same_server:
             return "current", remote
@@ -336,10 +336,15 @@ def reconcile(store, uid, key, local, remote, rev):
             not same_server and blank(remote) and not blank(local)
         )
         if not reset:
-            if same_server:
+            # A matching revision means only one side wrote. That is not
+            # proof that its missing rows were deliberately deleted.
+            from .cloud_deletions import needs_merge
+            if same_server and not (transfers and needs_merge(local["records"], remote["records"])):
                 return "upload", local
             loses_owner = local["records"]["schedule"]["owner"] and not remote["records"]["schedule"]["owner"]
-            if same_pc and not upgrading and not loses_owner and remote["schema"] == 3 and local["health"] == remote["health"]:
+            if (same_pc and not upgrading and not loses_owner and remote["schema"] == 3
+                    and local["health"] == remote["health"]
+                    and not (transfers and needs_merge(remote["records"], local["records"]))):
                 return "download", remote
             cipher = store.get_meta(CACHE)
             if cipher:
@@ -352,9 +357,7 @@ def reconcile(store, uid, key, local, remote, rev):
         # Keep the original wire fingerprint for stale/replay checks. Drop old
         # media before the first three-way reconciliation with a legacy PC.
         remote, common = cloud_records.project(remote), cloud_records.project(common)
-        from .cloud_decision import check_edits
-        check_edits(local, remote, common)
-    merged = cloud_merge.merge(local, remote, common)
+    merged = cloud_merge.merge(local, remote, common, direction=direction)
     if merged == remote:
         return "download", remote
     if merged == local:
