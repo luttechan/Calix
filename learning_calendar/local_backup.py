@@ -53,6 +53,14 @@ def _timer_config(value):
     return {k: value[k] for k in ("mode", "work", "short", "long")} | {"preset": preset}
 
 
+def _valid_pet_pin(records, pin):
+    from .focus import pet_pin
+
+    return (pin == records.get("focus_pet_appearance")
+            and (pin != "grape" or records.get("focus_grape"))
+            and pin == pet_pin(pin, int(records.get("focus_stage") or 0)))
+
+
 def _personal_records(store, *, recovery=False, media=True):
     from .grades import course_rosters, initialize
     from .focus import COUNT_SLEEP_KEY, read_activity_names, read_comments, read_subjects, read_rest_alert
@@ -130,6 +138,15 @@ def _personal_records(store, *, recovery=False, media=True):
         holiday_overrides=[],
         holiday_preferences=dict(catholic=False, klone_birthday=False),
     )
+    pin = store.get_meta("focus_pet_pin")
+    if pin and _valid_pet_pin(payload, pin):
+        payload["focus_pet_pin"] = pin
+    elif not recovery:
+        # Do not forward a stale pre-upgrade skin to another device.
+        from .focus import pet_preference
+        payload["focus_pet_appearance"] = pet_preference(
+            payload["focus_pet_appearance"], "", int(payload["focus_stage"] or 0), payload["focus_grape"]
+        )
     config = store.get_meta("focus_config")
     if config:
         try:
@@ -457,6 +474,10 @@ def _read_bytes(raw, owner="", password=None, *, diary_destination_key=None, clo
             raise ValueError("성장 단계를 확인하세요.")
         if value.get("focus_pet_appearance", "") not in ("", "grape", *(str(i) for i in range(len(FRUIT_TIERS)))):
             raise ValueError("펫의 외형 정보를 확인하세요.")
+        if "focus_pet_pin" in value:
+            pin = value["focus_pet_pin"]
+            if not pin or not _valid_pet_pin(value, pin):
+                raise ValueError("펫의 외형 정보를 확인하세요.")
 
         baseline = value.get("focus_growth_baseline", "")
         if not isinstance(baseline, str) or (baseline and (len(baseline) > 80 or growth_baseline(baseline) is None)):
@@ -877,7 +898,7 @@ def restore_backup(value, store, folder, *, cloud=False):
                         db.executemany("INSERT INTO focus_petting VALUES(?,?)",
                                        [(r["day"], r["count"]) for r in value["focus_petting"]])
                     if "focus_sessions" in value:
-                        keys = ("focus_stage", "focus_tier_credit", "focus_pet_appearance", "focus_oath_baseline_seconds", "focus_growth_baseline",
+                        keys = ("focus_stage", "focus_tier_credit", "focus_pet_appearance", "focus_pet_pin", "focus_oath_baseline_seconds", "focus_growth_baseline",
                                 "focus_care_growth", "focus_room_growth_bonus", "focus_practice_anchor",
                                 "focus_watered_day", "focus_cheek_stress")
                         db.executemany("INSERT OR REPLACE INTO meta VALUES(?,?)", [(key, value.get(key, "")) for key in keys])

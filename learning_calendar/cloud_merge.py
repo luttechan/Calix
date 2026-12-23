@@ -764,16 +764,24 @@ def _orchard(a, b, old, result, *, direction=None):
     for key in ("focus_stage", "focus_care_growth", "focus_room_growth_bonus"):
         result[key] = max((b[key], a[key]), key=lambda raw: int(raw or -1))
     result["focus_grape"] = max(a["focus_grape"], b["focus_grape"])
-    # A device still wearing its current form must not pin that form on a
-    # more advanced PC. Keep a genuinely selected, already unlocked skin.
+    from .focus import pet_pin, pet_preference
+
+    # Merge the choice and its intent together. Neither a stale lower form nor
+    # another PC's current fruit may become a pin on a higher-level device.
     def appearance(row):
-        value = row.get("focus_pet_appearance", "")
+        pin = row.get("focus_pet_pin", "")
         stage = int(row.get("focus_stage") or 0)
-        if stage < int(result["focus_stage"] or 0) and value == str(stage):
+        value = pet_preference(row.get("focus_pet_appearance"), pin, stage, row.get("focus_grape"))
+        if stage < int(result["focus_stage"] or 0) and not pin:
             return ""
         return value
 
-    result["focus_pet_appearance"] = _pick(appearance(a), appearance(b), appearance(old) if old else "")
+    selected = _pick(appearance(a), appearance(b), appearance(old))
+    result["focus_pet_appearance"] = selected
+    result.pop("focus_pet_pin", None)
+    pin = pet_pin(selected, int(result["focus_stage"] or 0))
+    if pin:
+        result["focus_pet_pin"] = pin
     result["focus_watered_day"] = max(a["focus_watered_day"], b["focus_watered_day"])
     result["focus_cheek_stress"] = max(a["focus_cheek_stress"], b["focus_cheek_stress"])
     result["assistant_bonds"] = _bonds(
@@ -925,6 +933,10 @@ def merge(local, remote, common=None, *, direction=None):
     prior = common["records"] if common else {}
     # Only fields both clients know can have a common history.
     old = {k: prior[k] for k in prior.keys() & a.keys() & b.keys()}
+    # Returning to automatic mode omits this optional key. Its old value is
+    # still needed to distinguish a reset from a concurrent, unrelated edit.
+    if "focus_pet_pin" in prior:
+        old["focus_pet_pin"] = prior["focus_pet_pin"]
     if a["schedule"]["owner"] and b["schedule"]["owner"] and a["schedule"]["owner"] != b["schedule"]["owner"]:
         raise CloudError("owner")
     # A deletion may remove a parent while a new quote or habit check is

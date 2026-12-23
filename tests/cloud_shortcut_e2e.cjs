@@ -88,7 +88,7 @@ async function init(device, width, height, options = {}) {
     if (url.pathname === "/api") {
       const { method, params } = req.postDataJSON();
       if (method.startsWith("@")) return route.abort();
-      if (options.feedTarget && method === "orchard.status") {
+      if (orchard && method === "orchard.status") {
         return route.fulfill({ json: { result: { enabled: true, installed: true, busy: false, failed: false } } });
       }
       try {
@@ -416,6 +416,26 @@ async function orchardPromotions() {
     return view;
   }
 
+  for (const legacyFruit of [true, false]) {
+    await init("existing-banana", 1440, 900, { legacyFruit, theme: legacyFruit ? "sky" : "aurora" });
+    await page.locator("button.orchard-shortcut").click();
+    await page.locator(".focus-orchard-fruit .focus-pet-figure canvas").first().waitFor();
+    const title = (which) => page.locator(which + " .focus-pet-title").first().allTextContents();
+    await shot(legacyFruit ? "existing" : "restarted");
+    const header = await title(".orchard-profile-card");
+    const body = await title(".focus-orchard-fruit");
+    assert.deepEqual(header, ["Lv. 2바나나"]);
+    assert.deepEqual(body, header, "Previously promoted save shows a stale fruit");
+    await inspect(2);
+    const info = await call("focus.rewards");
+    assert.equal(info.appearance, null);
+    assert.equal(info.growth, 34);
+    assert.equal(info.balance, 0);
+    assert.equal(info.fed, 1);
+    assert.equal(info.pets_left, 0);
+    assert(info.watered_today);
+  }
+  console.log("PASS: existing Lv. 2, 10/46, zero points, no feeding, restart");
   const feed = () => page.locator('.orchard-care-tile[data-action="feed"] button').first().click();
   for (let n = 1; n < 30; n++) {
     await init("fruit" + n, 1600, 900, { feedTarget: n });
@@ -459,6 +479,7 @@ async function orchardPromotions() {
   await page.locator('.focus-pet-figure canvas[aria-label="토마토"]').waitFor();
   await page.locator('.orchard-profile-perch canvas[aria-label="바나나"]').waitFor();
   assert.equal((await call("focus.rewards")).appearance, "0");
+  assert.equal(await page.locator(".focus-orchard-fruit .focus-pet-title span").textContent(), "펫 외형");
   await shot("prior-look");
   await page.reload();
   await page.locator("button.orchard-shortcut").click();

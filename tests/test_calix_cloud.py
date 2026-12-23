@@ -1930,6 +1930,27 @@ def test_mobile_appearance_does_not_unlock_pet_preview(devices):
     assert send(27,"")==["planner/style/pet"]
     assert a.store.get_meta("focus_pet_appearance")=="0"
 
+
+def test_mobile_pet_pin_uses_real_selection_only(devices):
+    from learning_calendar import vesper_cloud as v
+    a, _, _ = devices
+    login(a)
+    a.orchard_pack.enable(True)
+    a.store.set_meta("focus_stage", "1")
+    a.store.set_meta("focus_growth_baseline", "[0,0,3400]")
+    a.store.set_meta("focus_pet_appearance", "0")
+    for revision, old, choice in [(24, "", "0"), (25, "0", "")]:
+        packet = v.capture(a, {}, [])
+        assert "focus_pet_pin" not in packet["extra"]
+        assert packet["extra"]["workshop"]["styles"]["pet"] == old
+        assert packet["extra"]["focus_pet_appearance"] == old
+        edit = dict(kind="style", id="pet", base=packet["versions"]["style/pet"],
+                    value={"id": "pet", "choice": choice})
+        reply = dict(offer=dict(changes={}, schoolRevision=1), edits=[edit])
+        assert v.accept(a, reply, revision, UID) == []
+        assert a.focus.rewards()["appearance"] == (choice or None)
+        assert a.focus.rewards()["tier"] == 1
+
 def _sample_jpeg(color):
     from PySide6.QtCore import QBuffer,QIODevice
     from PySide6.QtGui import QImage

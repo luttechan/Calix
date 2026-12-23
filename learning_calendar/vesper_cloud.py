@@ -166,6 +166,7 @@ def capture(api, ui, conflicts, *, positions=False):
         work = vesper_workshop.info(api, rewards, ui or {})
     data = local_backup._personal_records(store, media=False)
     extra = {k:v for k,v in data.items() if k not in ("format","version","vault","journals","focus_sessions")}
+    extra.pop("focus_pet_pin", None)
     if not health:
         extra["planner"] = {k:extra["planner"][k] for k in snap.STUDY}
     extra["practice"]["active"] = []
@@ -178,7 +179,7 @@ def capture(api, ui, conflicts, *, positions=False):
     if work:
         work["ledger"] = regalia_state(api.focus)
         work["styles"] = styles(ui or {})
-        work["styles"]["pet"]=store.get_meta("focus_pet_appearance")
+        work["styles"]["pet"] = extra["focus_pet_appearance"]
         extra["workshop"] = work
         extra["rewards"] = {k:rewards[k] for k in ("grape","earnedTier","balance","paidBalance","streak","pets_left",
                             "watered_today","free","tierCredit","current","next","stageGrowth","growth")}
@@ -487,13 +488,17 @@ def accept(api, response, rev, uid, *, positions=False):
                 if kind == "style":
                     if ident=="pet":
                         if not installed(api) or not value: raise ValueError()
-                        old=store.get_meta("focus_pet_appearance")
+                        from .focus import pet_preference, save_pet_preference
+                        reward = api.focus.rewards()
+                        old = pet_preference(
+                            store.get_meta("focus_pet_appearance"), store.get_meta("focus_pet_pin"),
+                            reward["earnedTier"], reward["grape"]
+                        )
                         choice=value["choice"]
                         if choice!=old:
                             if base!=fingerprint(old): raise ValueError()
-                            reward=api.focus.rewards()
                             if not isinstance(choice,str) or (choice and choice not in api.focus.pet_appearances(reward["earnedTier"],reward["grape"])): raise ValueError()
-                            store.set_meta("focus_pet_appearance",choice,_commit=False)
+                            save_pet_preference(store, choice, reward["earnedTier"])
                     continue  # Only staged after the mail has been validated.
                 if kind == "room":
                     from . import vesper_workshop

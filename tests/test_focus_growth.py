@@ -1305,3 +1305,73 @@ def test_selected_previous_skin_survives_but_current_skin_follows_batch_feed(clo
     assert timer.feed(40)["earnedTier"] == 3
     assert timer.rewards()["appearance"] == "0"
     assert timer.set_pet_appearance(None)["tier"] == 3
+
+
+@pytest.mark.parametrize("stage", range(1, len(focus.FRUIT_TIERS)))
+def test_reopened_legacy_appearance_uses_earned_stage_without_a_meal(clock, stage):
+    timer, _, store = clock
+    store.set_meta("focus_stage", str(stage))
+    store.set_meta("focus_growth_baseline", json.dumps([0, 0, focus.FRUIT_TIERS[stage] * 100]))
+    store.set_meta(focus.CARRY_KEY, "0")
+    # Old clients stored the form without saying when it was selected.
+    for stale in {str(stage - 1), "0"}:
+        store.set_meta("focus_pet_appearance", stale)
+        state = timer.rewards()
+        assert state["appearance"] is None
+        assert state["earnedTier"] == state["tier"] == stage
+        assert state["growth"] == focus.FRUIT_TIERS[stage]
+        assert state["fed"] == 0
+        assert focus.FocusClock(lambda: store).rewards() == state
+    # Choosing the same sprite deliberately after repair is still supported.
+    assert timer.set_pet_appearance("0")["appearance"] == "0"
+    assert focus.FocusClock(lambda: store).rewards()["appearance"] == "0"
+    assert timer.set_pet_appearance(None)["appearance"] is None
+
+
+def test_grape_is_current_only_at_first_stage_and_can_be_selected_later(clock):
+    timer, _, store = clock
+    store.set_meta("focus_stage", "0")
+    store.set_meta("focus_growth_baseline", "[0,0,2200]")
+    store.set_meta(focus.CARRY_KEY, "0")
+    store.set_meta("focus_grape", "1")
+    assert timer.set_pet_appearance("grape")["appearance"] == "grape"
+    assert timer.feed()["tier"] == 1
+    assert timer.rewards()["appearance"] is None
+    store.set_meta("focus_pet_appearance", "grape")
+    assert timer.rewards()["appearance"] is None
+    timer.set_pet_appearance("grape")
+    assert focus.FocusClock(lambda: store).rewards()["appearance"] == "grape"
+    assert timer.set_pet_appearance(None)["appearance"] is None
+    assert timer.rewards()["grape"]
+
+
+def test_restore_legacy_backup_does_not_reuse_local_pet_pin(clock, tmp_path):
+    from learning_calendar import local_backup
+
+    timer, _, store = clock
+    store.set_meta("focus_stage", "1")
+    store.set_meta("focus_pet_appearance", "0")
+    store.set_meta("focus_growth_baseline", "[0,0,3400]")
+    old = local_backup._personal_records(store)
+    assert "focus_pet_pin" not in old
+    assert old["focus_pet_appearance"] == ""
+    old["focus_pet_appearance"] = "0"  # Raw, pre-patch backup.
+    timer.set_pet_appearance("0")
+    assert store.get_meta("focus_pet_pin") == "0"
+    local_backup.restore_backup(old, store, tmp_path)
+    assert not store.get_meta("focus_pet_pin")
+    assert timer.rewards()["appearance"] is None
+    assert timer.rewards()["growth"] == 34
+
+
+@pytest.mark.parametrize("choice,pin", [("0", "1"), ("0", ""), ("0", 0), ("1", "1"), ("14", "14"), ("grape", "grape")])
+def test_invalid_pet_pins_cannot_override_or_unlock(clock, choice, pin):
+    from learning_calendar import cloud_snapshot as snap
+
+    timer, _, store = clock
+    store.set_meta("focus_stage", "1")
+    snapshot = snap.capture(store)
+    snapshot["records"].update(focus_pet_appearance=choice, focus_pet_pin=pin)
+    with pytest.raises(snap.CloudError):
+        snap.validated(snapshot, store)
+    assert timer.rewards()["appearance"] is None

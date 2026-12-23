@@ -52,7 +52,7 @@ def consent(store):
 def capture(store, api=None, ui=None, cues=None, *, records_only=False):
     data = local_backup._personal_records(store, media=not records_only)
     records = {k: data[k] for k in FIELDS}
-    for key in ("anki_chest_days", "orchard_stars", "focus_tier_credit"):
+    for key in ("anki_chest_days", "orchard_stars", "focus_tier_credit", "focus_pet_pin"):
         if data.get(key):
             records[key] = data[key]
     records["planner"] = {k: data["planner"][k] for k in STUDY}
@@ -104,6 +104,8 @@ def capture(store, api=None, ui=None, cues=None, *, records_only=False):
 def with_local_extensions(remote, local):
     """Keep unsupported fields on this PC when taking a pre-transfer copy."""
     records = {**local["records"], **remote["records"]}
+    if "focus_pet_pin" not in remote["records"]:
+        records.pop("focus_pet_pin", None)
     # Old versions could not write planner notes or transfer the workspace.
     if "memo" not in records["planner"]:
         records["planner"] = dict(records["planner"], memo=local["records"]["planner"].get("memo", []))
@@ -126,7 +128,7 @@ def validated(snapshot, store, api=None):
         records = snapshot["records"]
         kinds = set(STUDY) | ({"day", "habit", "medicine"} if health else set())
         keys = (FIELDS | EXTRA if full else FIELDS) | (EXTENDED if extended else set())
-        optional = {"anki_chest_days", "orchard_stars", "focus_tier_credit"}
+        optional = {"anki_chest_days", "orchard_stars", "focus_tier_credit", "focus_pet_pin"}
         if full:
             optional.add("enrollment")
         if extended:

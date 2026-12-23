@@ -46,6 +46,21 @@ def main():
                         write_settings(api.settings_path, api.settings)
                         api.settings = read_settings(api.settings_path)
                         api.dispatch("cloud.consent", dict(version=snap.NOTICE, allowed=True, transfer=True, age=True))
+                        if p.get("legacyFruit"):
+                            # Already promoted by a pre-fix build. No new food
+                            # and no wardrobe click should be needed on reopen.
+                            from learning_calendar import focus
+                            day = focus.datetime.now(focus.KST).date().isoformat()
+                            with api.store.db as db:
+                                api.store.set_meta("focus_stage", "1", _commit=False)
+                                api.store.set_meta("focus_pet_appearance", "0", _commit=False)
+                                api.store.set_meta("focus_growth_baseline", "[0,0,3200]", _commit=False)
+                                api.store.set_meta(focus.CARRY_KEY, "0", _commit=False)
+                                api.store.set_meta("focus_watered_day", day, _commit=False)
+                                db.execute("INSERT INTO focus_feeding VALUES (?, 1, 0)", (day,))
+                                db.execute("INSERT INTO focus_petting VALUES (?, ?)", (day, focus.PET_DAILY_LIMIT))
+                            api.close()
+                            api = EngineAPI(root / p["device"])
                         if "feedTarget" in p:
                             # Start one meal before promotion. Everything from
                             # choosing the current form to feeding uses app code.

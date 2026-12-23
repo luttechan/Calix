@@ -902,7 +902,7 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
           </div>
           <div className="focus-orchard-fruit">
             {figure()}
-            <div className="focus-pet-title"><span>Lv. {pet.tier + 1}</span><strong>{t(pet.name)}</strong></div>
+            <div className="focus-pet-title"><span>{pet.tier === level - 1 ? "Lv. " + level : t("펫 외형")}</span><strong>{t(pet.name)}</strong></div>
           </div>
         </div>
         <div className="orchard-play-controls" role="group" aria-label={t("함께 놀기")}>

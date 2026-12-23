@@ -1692,3 +1692,35 @@ def test_delete_receipts_obey_consent_and_validate_scope(pc, server):
         with pytest.raises(client.CloudError):
             snap.validated(remote, a.store, a)
         records.pop()
+
+
+@pytest.mark.parametrize("reset_first", [True, False])
+def test_legacy_pet_restore_then_manual_pin_and_concurrent_reset(pc, server, reset_first):
+    a, b, c = pc("legacy"), pc("remote"), pc("offline")
+    for dev in a, b, c:
+        login(dev)
+    a.store.set_meta("focus_stage", "1")
+    a.store.set_meta("focus_pet_appearance", "0")
+    a.store.set_meta("focus_growth_baseline", "[0,0,3400]")
+    _memo(a, "original")
+    assert sync(a)["state"] == "uploaded"
+    assert sync(b)["state"] == "downloaded"
+    for dev in a, b:
+        state = dev.focus.rewards()
+        assert (state["appearance"], state["tier"], state["growth"]) == (None, 1, 34)
+    b.focus.set_pet_appearance("0")
+    assert sync(b)["state"] == "uploaded"
+    for dev in a, c:
+        assert sync(dev)["state"] == "downloaded"
+        assert dev.focus.rewards()["appearance"] == "0"
+    # The other PC adds a memo while still showing a pinned tomato.
+    a.focus.set_pet_appearance(None)
+    _memo(b, "other device")
+    pair = (a, b) if reset_first else (b, a)
+    for dev in (*pair, *reversed(pair), c):
+        assert sync(dev)["state"] in {"uploaded", "downloaded", "current"}
+    for dev in a, b, c:
+        assert _memo_texts(dev) == {"original", "other device"}
+        assert dev.focus.rewards()["tier"] == 1
+        assert dev.focus.rewards()["appearance"] is None
+        assert sync(dev)["state"] == "current"

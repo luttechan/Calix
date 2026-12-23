@@ -56,6 +56,31 @@ MICROSECOND = timedelta(microseconds=1)
 MICROSECONDS_PER_SECOND = 1_000_000
 
 
+PET_STAGES = {str(stage): stage for stage in range(len(FRUIT_TIERS))}
+PET_STAGES["grape"] = 0
+
+
+def pet_pin(choice, stage):
+    """Equipping the current form should never pin it across a promotion."""
+    return choice if PET_STAGES.get(choice, stage) < stage else ""
+
+
+def pet_preference(choice, pin, stage, grape):
+    """Only an explicit wardrobe selection can override the earned fruit."""
+    if choice == "grape" and not grape:
+        return ""
+    # Older clients also saved the then-current fruit. After promotion this
+    # is indistinguishable from a manual selection without a matching pin.
+    if PET_STAGES.get(choice) == stage or (choice == pin and pet_pin(choice, stage)):
+        return choice
+    return ""
+
+
+def save_pet_preference(store, choice, stage):
+    store.set_meta("focus_pet_appearance", choice, _commit=False)
+    store.set_meta("focus_pet_pin", pet_pin(choice, stage), _commit=False)
+
+
 def split_clock_interval(start, end):
     while start < end:
         midnight = datetime.combine(start.date() + timedelta(days=1), day_time(), tzinfo=KST)
@@ -1167,8 +1192,9 @@ class FocusClock:
         # Keep temporary visuals out of regular backups, cloud sync and progression.
         testing = preview is not None or (override is not None and bool(store.get_meta("focus_admin_tier_anchor")))
         appearance_tier = max(earned_tier, tier) if testing else earned_tier
-        chosen = store.get_meta("focus_pet_appearance")
-        appearance = chosen if chosen in self.pet_appearances(earned_tier, grape) else None
+        appearance = pet_preference(
+            store.get_meta("focus_pet_appearance"), store.get_meta("focus_pet_pin"), earned_tier, grape
+        ) or None
         if appearance_tier > earned_tier:
             trial = store.get_meta("focus_admin_pet")
             if trial in self.pet_appearances(appearance_tier, False) and int(trial) > earned_tier:
@@ -1206,7 +1232,7 @@ class FocusClock:
         with store.db:
             store.set_meta("focus_admin_pet", appearance if trial else "", _commit=False)
             if not trial:
-                store.set_meta("focus_pet_appearance", appearance or "", _commit=False)
+                save_pet_preference(store, appearance or "", reward["earnedTier"])
         return {**reward, "appearance": appearance}
 
     def cheek_stress(self, day):
@@ -1295,8 +1321,9 @@ class FocusClock:
             # Equipping the current fruit is not a request to pin it forever.
             # An older form deliberately selected after unlocking it stays equipped.
             if unlocked > state["earnedTier"]:
-                if store.get_meta("focus_pet_appearance") == str(state["earnedTier"]):
-                    store.set_meta("focus_pet_appearance", "", _commit=False)
+                choice = store.get_meta("focus_pet_appearance")
+                if not choice or choice != store.get_meta("focus_pet_pin"):
+                    save_pet_preference(store, "", unlocked)
                 store.set_meta("focus_admin_pet", "", _commit=False)
             override = self.tier_override()
             if override is not None and unlocked > override:
