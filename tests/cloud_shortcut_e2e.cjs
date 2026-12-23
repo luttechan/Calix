@@ -37,8 +37,9 @@ function call(method, params = {}) {
     child.stdin.write(JSON.stringify([method, params]) + "\n");
   });
 }
-// Optional third argument: directory containing the extracted Orchard.zip.
-const orchard = process.argv[3] && path.resolve(process.argv[3]);
+// Third argument: --planner, or the directory containing the extracted Orchard.zip.
+const plannerDay = process.argv[3] === "--planner";
+const orchard = !plannerDay && process.argv[3] && path.resolve(process.argv[3]);
 const dist = path.resolve(__dirname, "../desktop/dist"),
   root = "http://localhost:41495";
 const err = [],
@@ -71,6 +72,7 @@ async function init(device, width, height, options = {}) {
   if (page) await page.close();
   await call("@device", { device, ...options });
   page = await browser.newPage({ viewport: { width, height }, serviceWorkers: "block" });
+  if (options.plannerDay) await page.clock.setFixedTime(new Date(options.plannerDay + "T21:30:00+09:00"));
   page.setDefaultTimeout(30000);
   page.on("pageerror", (e) => err.push(e.message.slice(0, 90)));
   await page.route("**/*", async (route) => {
@@ -167,6 +169,13 @@ async function syncDone() {
       executablePath: process.env.QA_CHROME,
       args: ["--disable-background-networking"],
     });
+    if (plannerDay) {
+      await require("./planner_day_e2e.cjs")({ init, call, shot, current: () => page });
+      assert.deepEqual(failed, []);
+      assert.deepEqual(err, []);
+      assert.deepEqual(rejected, []);
+      return;
+    }
     if (orchard) {
       await orchardPromotions();
       assert.deepEqual(failed, []);
@@ -372,7 +381,7 @@ async function syncDone() {
       "PASS: focus, login, account switch, transfer, locked data, preview, merge, logout and 5 languages",
     );
   } catch (e) {
-    console.error(e.message.slice(0, 850), { failed, err });
+    console.error((plannerDay ? e.stack : e.message).slice(0, 850), { failed, err });
     if (page) await shot("qa-error").catch(() => {});
     process.exitCode = 1;
   } finally {

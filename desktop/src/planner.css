@@ -1179,15 +1179,13 @@ article.glass.goal-card {
   border-color: var(--tone);
 }
 
-/* Week and ten-minute tracker */
+/* Study plans and weekly overview */
 .home-agenda,
 .agenda-entry,
 .agenda-footer,
 .week-totals,
 .week-totals > span,
-.agenda-track,
 .agenda-facts,
-.agenda-note,
 .agenda-subjects > div,
 .agenda-linked > div,
 .block-length small,
@@ -1264,9 +1262,6 @@ article.glass.goal-card {
   gap: 6px;
   font-size: 13px;
   color: var(--plan-accent);
-}
-.agenda-tools .plan-inline > button {
-  font-size: 14px;
 }
 .agenda-week.glass {
   padding: 16px 18px;
@@ -1420,21 +1415,6 @@ article.glass.goal-card {
   margin-inline-start: auto;
 }
 
-.agenda-list .empty-block {
-  width: 100%;
-  border: 1px dashed var(--ui-border);
-  border-radius: 13px;
-  background: var(--plan-soft);
-  min-height: 158px;
-  margin-bottom: 14px;
-}
-.agenda-list .empty-block svg {
-  color: var(--accent);
-}
-.agenda-list .empty-block:hover {
-  color: var(--ink);
-  border-color: var(--accent);
-}
 .agenda-entries {
   max-height: 504px;
   overflow: auto;
@@ -1550,50 +1530,6 @@ button.block-main {
 .entry-actions button:hover {
   color: var(--ink);
 }
-.agenda-track {
-  justify-content: space-between;
-  align-items: baseline;
-  flex-wrap: wrap;
-  color: var(--muted);
-  font-size: 13px;
-}
-.agenda-track strong {
-  font-size: 25px;
-  line-height: 1.25;
-  letter-spacing: -0.045em;
-  color: var(--ink);
-}
-.study-squares {
-  display: grid;
-  margin: 13px 0 8px;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px 9px;
-}
-.study-squares > div {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 3px;
-}
-.study-squares > div > div {
-  position: relative;
-  min-height: 12px;
-  height: 1.1em;
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--ink) 9%, transparent);
-  overflow: hidden;
-}
-.study-squares :is(b, i) {
-  display: block;
-  position: absolute;
-  left: 0;
-  top: 0;
-  height: 100%;
-  background: var(--accent);
-}
-.study-squares i {
-  background: color-mix(in srgb, #9d96ec 65%, transparent);
-}
-.agenda-note,
 .agenda-facts,
 .agenda-subjects > div {
   font-size: 12px;
@@ -3240,12 +3176,10 @@ button.month-cell[aria-pressed="true"] {
   .planner-page .plan-tabs button {
     padding-inline: 10px;
   }
-  .planner-page .agenda-layout,
   .planner-page .daily-layout,
   .planner-page .stats-layout {
     grid-template-columns: minmax(0, 1fr);
   }
-  .agenda-layout > div:last-child,
   .stats-layout > div:last-child:not(.plan-panel) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;
@@ -3330,7 +3264,6 @@ button.month-cell[aria-pressed="true"] {
     border-top: 1px solid var(--plan-rule);
     min-height: 0;
   }
-  .agenda-layout > div:last-child,
   .stats-layout > div:last-child:not(.plan-panel) {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -3348,9 +3281,6 @@ button.month-cell[aria-pressed="true"] {
   }
   .week-strip button > span:last-child {
     font-size: 11px;
-  }
-  .agenda-tools .plan-inline button {
-    font-size: 12px;
   }
   .library-layout,
   .glass.plan-zero.library-empty {
@@ -3411,9 +3341,6 @@ button.month-cell[aria-pressed="true"] {
   .week-strip {
     overflow: auto;
     grid-template-columns: repeat(7, minmax(61px, 1fr));
-  }
-  .agenda-list .agenda-entry {
-    flex-wrap: wrap;
   }
   .entry-actions {
     margin-left: auto;

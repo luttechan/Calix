@@ -11,6 +11,7 @@ from functools import lru_cache
 from secrets import randbelow
 from typing import NamedTuple
 from .models import KST
+from . import focus_timeline
 from .orchard_space import earned_space_title
 from .route_finale import BIG_BANG_STAGE, RETURN_SIGNAL_STAGE, STAGES as FINAL_ROUTE_STAGES
 from .assistant_home import read_home, growth_from_store
@@ -522,6 +523,7 @@ class FocusClock:
                             "INSERT OR IGNORE INTO focus_activities VALUES(?,?,?)",
                             (self.key + day, self.activity, int(self.review)),
                         )
+                        focus_timeline.record(store.db, self.key + day, day, end, whole, self.focus_remainder)
                         if not before:
                             from .semester_archive import tag_session
 

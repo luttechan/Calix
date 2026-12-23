@@ -679,6 +679,28 @@ def test_sync_timer_durations_and_selected_mode(devices, saved_before):
     assert server["revision"] == revision
 
 
+def test_sync_retains_timed_portion_when_old_pc_only_knows_total(devices):
+    a, b, server = devices
+    change(a, 1800)
+    with a.store.db as db:
+        db.execute("INSERT INTO focus_intervals VALUES(?,?,?)", (f"{1800:032x}", 27000, 28800))
+    key = publish(a)
+    login(b)
+    assert sync(b, key)["state"] == "downloaded"
+    assert snap.capture(b.store)["records"]["focus_sessions"][0]["spans"] == [[27000, 28800]]
+    with b.store.db as db:
+        db.execute("DELETE FROM focus_intervals")
+        db.execute("UPDATE focus_sessions SET seconds=2100")
+    change(b, 300)
+    sync(b)
+    sync(a)
+    for dev in (a, b):
+        assert _sessions(dev) == [300, 2100]
+        assert [tuple(r) for r in dev.store.db.execute(
+            "SELECT start_second,end_second FROM focus_intervals")] == [(27000, 28800)]
+        assert sync(dev)["state"] == "current"
+
+
 def test_sync_same_session_and_earned_progress(devices):
     from learning_calendar import assistant_home as house
 

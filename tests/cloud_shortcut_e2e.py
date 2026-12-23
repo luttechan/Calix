@@ -46,6 +46,10 @@ def main():
                         write_settings(api.settings_path, api.settings)
                         api.settings = read_settings(api.settings_path)
                         api.dispatch("cloud.consent", dict(version=snap.NOTICE, allowed=True, transfer=True, age=True))
+                        if p.get("plannerDay"):
+                            from learning_calendar import planner
+                            date = planner._day(p["plannerDay"])
+                            planner.today_key = lambda: date
                         if p.get("legacyFruit"):
                             # Already promoted by a pre-fix build. No new food
                             # and no wardrobe click should be needed on reopen.
@@ -78,6 +82,18 @@ def main():
                         if p.get("pin"):
                             api.dispatch("security.setup", dict(password="0193", mode="pin4",
                                 policy=dict(main=True, grades=True, timetable=True, idle_minutes=5)))
+                    elif method == "@studySpans":
+                        from learning_calendar import focus_timeline
+                        from uuid import uuid4
+                        with api.store.db as db:
+                            for entry in p["entries"]:
+                                key = uuid4().hex + p["day"]
+                                focus_timeline.validate(entry)
+                                db.execute("INSERT INTO focus_sessions VALUES(?,?,?)", (key, p["day"], entry["seconds"]))
+                                db.execute("INSERT INTO focus_activities VALUES(?,?,?)",
+                                           (key, entry["title"], int(entry.get("review", False))))
+                                db.executemany("INSERT INTO focus_intervals VALUES(?,?,?)",
+                                               ((key, a, b) for a, b in entry.get("spans", [])))
                     elif method == "@lesson":
                         api.store.add_timetable(0, 2, "09:00", "10:00", title=p["name"])
                     elif method == "@titles":

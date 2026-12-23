@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import re
 from . import secure_db as sqlite3
+from . import focus_timeline
 import zipfile
 import io
 from pathlib import Path
@@ -104,7 +105,7 @@ def _personal_records(store, *, recovery=False, media=True):
         grades=_rows(store.db, "SELECT * FROM grade_items"),
         grade_scales=_rows(store.db, "SELECT * FROM grade_scales"),
         grade_canvas_rosters=course_rosters(store),
-        focus_sessions=_rows(store.db, "SELECT id,day,seconds FROM focus_sessions"),
+        focus_sessions=focus_timeline.export_sessions(store.db),
         focus_activities=_rows(store.db, "SELECT a.id,a.title,a.review FROM focus_activities a JOIN focus_sessions f ON a.id=f.id"),
         focus_rest=_rows(store.db, "SELECT day,seconds FROM focus_rest"),
         focus_feeding=_rows(store.db, "SELECT day,free_used,paid FROM focus_feeding"),
@@ -425,6 +426,7 @@ def _read_bytes(raw, owner="", password=None, *, diary_destination_key=None, clo
             if date.fromisoformat(day).isoformat() != day:
                 raise ValueError("집중 기록의 날짜를 확인하세요.")
             _integer(row.get("seconds"), 0, 86400)
+            focus_timeline.validate(row)
         if "semester_history" in value:
             from . import semester_archive
 
@@ -871,6 +873,11 @@ def restore_backup(value, store, folder, *, cloud=False):
                                 (r["id"], r["day"], r["seconds"])
                                 for r in value["focus_sessions"]
                             ],
+                        )
+                        db.executemany(
+                            "INSERT INTO focus_intervals VALUES(?,?,?)",
+                            ((r["id"], start, stop) for r in value["focus_sessions"]
+                             for start, stop in r.get("spans", ())),
                         )
                         db.executemany("INSERT INTO focus_activities VALUES(?,?,?)",
                                        [(r["id"], r["title"], r["review"]) for r in value.get("focus_activities", [])])

@@ -27,6 +27,7 @@ import { t, useLanguage } from "./i18n";
 import "./planner.css";
 import "./daily-log.css";
 import "./planner-memos.css";
+import "./planner-agenda.css";
 
 const tabDetails = {
   agenda: ["공부 계획", CalendarRange, "스터디 플래너 주간 계획표 시험 디데이 복습"],
@@ -110,6 +111,8 @@ function Workspace({ today, tab, study, initialDay, open, remember }: WorkspaceP
   // never become the default for logging a meal, sleep or medical record.
   const [start] = useState(() => initialDay && tab !== "agenda" && initialDay > today ? today : initialDay);
   const { plan, actions } = usePlanner(today, true, start);
+  // Keep unfinished quick entries on their original dates, including at midnight.
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
   useLayoutEffect(() => {
     if (plan) remember(plan.day === plan.today ? undefined : plan.day);
   }, [plan, remember]);
@@ -125,7 +128,14 @@ function Workspace({ today, tab, study, initialDay, open, remember }: WorkspaceP
     <>
       <PlanError actions={actions} />
       {tab === "agenda" ? (
-        <Agenda plan={plan} actions={actions} study={study} openMemos={() => open("memos")} />
+        <Agenda
+          plan={plan}
+          actions={actions}
+          study={study}
+          draft={drafts[plan.day] ?? ""}
+          setDraft={(text) => setDrafts((all) => ({ ...all, [plan.day]: text }))}
+          openMemos={() => open("memos")}
+        />
       ) : tab === "memos" ? (
         <PlannerMemos plan={plan} actions={actions} />
       ) : (

@@ -443,14 +443,13 @@ button.med-state:hover,
   }
 }
 
-.agenda-layout .glass.agenda-moments {
+.agenda-layout .agenda-moments {
   display: flex;
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
   min-height: 49px;
-  padding: 11px 16px;
-  border-radius: 13px;
+  padding-block: 9px;
 }
 .agenda-moments button.plan-text {
   min-width: 0;

@@ -141,6 +141,7 @@ export type DailyTotals = Partial<
   Record<"seconds" | "review" | "rest" | "sessions" | "pages" | "books", number>
 >;
 export type Subject = { title: string; seconds: number };
+export type FocusInterval = { start: number; end: number; title: string };
 export type Planner = {
   today: string;
   day: string;
@@ -160,6 +161,7 @@ export type Planner = {
   days: Record<string, DailyTotals>;
   subjects: Subject[];
   daySubjects: Subject[];
+  focusIntervals?: FocusInterval[];
 };
 export type PlannerMemo = {
   id: string;
@@ -391,17 +393,5 @@ export function blockConflicts(b: Pick<Block, "at" | "duration" | "id">, others:
       x.duration > 0 &&
       minutes(x.at) < start + b.duration &&
       minutes(x.at) + x.duration > start,
-  );
-}
-export function tenMinuteRows(seconds: number, planned: number) {
-  const count = Math.min(24, Math.max(4, Math.ceil(Math.max(seconds, planned * 60) / 3600)));
-  return Array.from({ length: count }, (_, hour) =>
-    Array.from({ length: 6 }, (_, col) => {
-      const slot = hour * 6 + col;
-      return {
-        goal: Math.max(0, Math.min(1, (planned - slot * 10) / 10)),
-        part: Math.max(0, Math.min(1, (seconds - slot * 600) / 600)),
-      };
-    }),
   );
 }

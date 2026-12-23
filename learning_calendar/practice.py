@@ -243,6 +243,7 @@ def _credit(db, run, stop):
     from datetime import datetime, timedelta
     from .models import KST
     from .focus import split_clock_interval
+    from . import focus_timeline
 
     start = run["offset"]
     cursor = 0
@@ -264,6 +265,7 @@ def _credit(db, run, stop):
             db.execute("""INSERT INTO focus_sessions(id,day,seconds) VALUES(?,?,?)
                           ON CONFLICT(id) DO UPDATE SET seconds=focus_sessions.seconds+excluded.seconds""",
                        (ident, day, seconds))
+            focus_timeline.record(db, ident, day, b, seconds, carry * 1000)
             if db.execute("INSERT OR IGNORE INTO focus_activities VALUES(?,?,0)", (ident, title)).rowcount:
                 from .semester_archive import tag_session
 

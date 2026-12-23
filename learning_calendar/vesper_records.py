@@ -337,9 +337,14 @@ def put(api, kind, native, value):
         return key
     if kind == "focus":
         key = native or new
+        day = day_key(value, "day")
+        seconds = number(value, "seconds", 1, 86400)
+        # A manual date change or shorter total no longer describes the old spans.
+        db.execute("""DELETE FROM focus_intervals WHERE session_id=? AND EXISTS
+                   (SELECT 1 FROM focus_sessions WHERE id=? AND (day<>? OR seconds>?))""",
+                   (key, key, day, seconds))
         db.execute("""INSERT INTO focus_sessions VALUES(?,?,?) ON CONFLICT(id)
-                   DO UPDATE SET day=excluded.day,seconds=excluded.seconds""",
-                   (key, day_key(value, "day"), number(value, "seconds", 1, 86400)))
+                   DO UPDATE SET day=excluded.day,seconds=excluded.seconds""", (key, day, seconds))
         if "activity" in value or "review" in value:
             activity=text(value,"activity",160)
             review=int(flag(value,"review",False))

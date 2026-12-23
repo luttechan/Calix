@@ -1,19 +1,15 @@
-/* The date strip owns the daily line. Sticky notes follow the planner across dates. */
-.planner-page .agenda-week:has(> .agenda-line) {
-  padding-block-end: 0;
-}
-.agenda-week button.agenda-line {
+.agenda-reflection button.agenda-line {
   display: grid;
   grid-template-columns: 16px max-content minmax(0, 1fr) 16px;
   align-items: center;
   width: 100%;
   min-height: 48px;
-  margin: 10px 0 0;
+  margin: 0;
   padding: 0;
   gap: 10px;
   border: 0;
   border-radius: 0;
-  box-shadow: inset 0 1px var(--plan-rule);
+  box-shadow: inset 0 -1px var(--plan-rule);
   background: transparent;
   color: var(--ink);
   font-size: 14px;
@@ -32,7 +28,7 @@
   overflow: hidden;
   white-space: nowrap;
 }
-.agenda-week button.agenda-line > svg,
+.agenda-reflection button.agenda-line > svg,
 .plan-life .moment-notes button.plan-note > svg {
   place-self: center;
   margin: 0;

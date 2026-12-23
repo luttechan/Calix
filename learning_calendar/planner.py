@@ -13,6 +13,7 @@ import uuid
 from datetime import date, datetime, timedelta
 
 from .models import KST
+from . import focus_timeline
 
 LIMITS = {"goal": 500, "habit": 100, "day": 36525, "book": 2000, "quote": 20000, "block": 100000, "medicine": 100, "memo": 2000}
 METRICS = ("focus", "studyDays", "review", "pages", "books", "count", "steps")
@@ -712,6 +713,7 @@ def _read(store, day):
         day=day, today=today, rev=_rev(store), goals=goals, habits=list(_items(db, "habit")),
         books=books, favorite=favorite, journal=journal, medicines=list(_items(db, "medicine")),
         days={key: row for key, row in totals.items() if since <= key <= year_end},
+        focusIntervals=focus_timeline.for_day(db, day),
         subjects=by_month, daySubjects=selected_subjects, **_schedule(db, selected, today),
     )
 

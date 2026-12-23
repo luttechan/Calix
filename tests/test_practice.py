@@ -197,6 +197,10 @@ def test_study_credit_across_midnight(desk):
     now[0] += 600000
     done = call("control", action="finish", **rid(paused))["finished"]
     assert done["spent"] == 63000
+    assert planner.dispatch(store, "planner.read", {"day": "2026-12-14"})["focusIntervals"] == [
+        {"title": "실전 모의고사 / 연습 시험", "start": 86370, "end": 86400}]
+    assert planner.dispatch(store, "planner.read", {"day": "2026-12-15"})["focusIntervals"] == [
+        {"title": "실전 모의고사 / 연습 시험", "start": 0, "end": 33}]
     assert [tuple(row) for row in store.db.execute("SELECT day,seconds FROM focus_sessions ORDER BY day")] == [
         ("2026-12-14",30),("2026-12-15",33)]
     assert store.db.execute("SELECT title FROM focus_activities LIMIT 1").fetchone()[0]=="실전 모의고사 / 연습 시험"

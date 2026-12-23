@@ -1322,6 +1322,37 @@ def _delete_memo(dev, ident):
     dev.dispatch("planner.delete", dict(kind="memo", id=ident, rev=planner._rev(dev.store)))
 
 
+@pytest.mark.parametrize("older_published", [False, True])
+def test_timeline_survives_sync_with_an_aggregate_only_client(pc, server, older_published):
+    a, b = pc("planner"), pc("laptop")
+    login(a)
+    login(b)
+    add(a, 1800)
+    with a.store.db as db:
+        db.execute("INSERT INTO focus_intervals SELECT id,27000,28800 FROM focus_sessions")
+    assert sync(a)["state"] == "uploaded"
+    assert sync(b)["state"] == "downloaded"
+    with b.store.db as db:
+        db.execute("DELETE FROM focus_intervals")
+        db.execute("UPDATE focus_sessions SET seconds=2100")
+    add(b, 300)
+    if older_published:
+        rev = server.saved[ADA]["revision"]
+        raw = snap.capture(b.store, b, {}, records_only=True)
+        body = client.encrypt(raw, b.cloud.key, b.cloud.account["uid"], rev + 1)
+        client.append(b.cloud.account["access"], rev, body)
+        assert sync(a).get("merged")
+        assert sync(b)["state"] == "downloaded"
+    else:
+        assert sync(b).get("merged")
+        assert sync(a)["state"] == "downloaded"
+    for dev in (a, b):
+        assert times(dev) == [300, 2100]
+        assert dev.dispatch("planner.read", {"day": "2026-11-01"})["focusIntervals"] == [
+            {"start": 27000, "end": 28800, "title": ""}]
+        assert sync(dev)["state"] == "current"
+
+
 @pytest.mark.parametrize("last_writer", ["pc", "cloud"])
 def test_omitted_records_union_but_explicit_deletes_propagate(pc, server, last_writer):
     a, b = pc("desktop"), pc("laptop")

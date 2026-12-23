@@ -6,6 +6,7 @@ The receipt carries a scoped ID digest, not the record's title or contents.
 """
 import re
 from .calix_cloud_client import CloudError, fingerprint
+from . import focus_timeline
 
 PREFIX = "calix_deleted_v1_"
 HEALTH = {"planner.day", "planner.medicine", "planner.habit"}
@@ -148,6 +149,9 @@ def needs_merge(target, other):
         for row in other[name]:
             match = current.get(row[key])
             if match is None or any(row[k] > match[k] for k in fields):
+                return True
+            if (name == "focus_sessions" and row.get("spans") and match["day"] == row["day"]
+                    and focus_timeline.coverage(row) > focus_timeline.coverage(match)):
                 return True
     for key in ("focus_stage", "focus_care_growth", "focus_room_growth_bonus",
                 "focus_grape", "focus_tier_credit"):

@@ -1,5 +1,5 @@
 import { t, useLanguage } from "./i18n";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { Modal } from "./App";
@@ -70,6 +70,8 @@ export function DateField({
   label,
   name,
   value,
+  displayValue,
+  maxDate,
   defaultValue = "",
   withTime = false,
   allowClear = false,
@@ -79,6 +81,8 @@ export function DateField({
   label: string;
   name?: string;
   value?: string;
+  displayValue?: ReactNode;
+  maxDate?: string;
   defaultValue?: string;
   withTime?: boolean;
   allowClear?: boolean;
@@ -108,13 +112,14 @@ export function DateField({
         disabled={disabled}
         onClick={() => setOpen(true)}
       >
-        <CalendarDays size={16} aria-hidden="true" />
-        <span>{displayed}</span>
+        {!displayValue && <CalendarDays size={16} aria-hidden="true" />}
+        <span aria-live={displayValue ? "polite" : undefined}>{displayValue ?? displayed}</span>
       </button>
       {open && (
         <DateEditor
           title={label}
           value={selected}
+          maxDate={maxDate}
           withTime={withTime}
           allowClear={allowClear}
           onClose={close}
@@ -132,6 +137,7 @@ export function DateField({
 function DateEditor({
   title,
   value,
+  maxDate = "9999-12-31",
   withTime,
   allowClear,
   onClose,
@@ -139,6 +145,7 @@ function DateEditor({
 }: {
   title: string;
   value: string;
+  maxDate?: string;
   withTime: boolean;
   allowClear: boolean;
   onClose: () => void;
@@ -155,7 +162,7 @@ function DateEditor({
     setDate(next);
     setMonth(next.slice(0, 7));
   };
-  const valid = validDate(date);
+  const valid = validDate(date) && date <= maxDate;
   // Move the editor form outside the containing event form.
   return createPortal(
     <Modal title={title} onClose={onClose} className="deadline-editor">
@@ -182,7 +189,7 @@ function DateEditor({
             type="button"
             className="icon-button"
             aria-label={t("다음 달")}
-            disabled={month >= "9999-12"}
+            disabled={month >= maxDate.slice(0, 7)}
             onClick={() => setMonth(shiftMonth(month, 1))}
           >
             <ChevronRight size={18} />
@@ -200,7 +207,7 @@ function DateEditor({
               aria-pressed={date === day}
               data-today={today === day}
               data-outside={!day.startsWith(month)}
-              disabled={day < "1900-01-01" || day.length !== 10}
+              disabled={day < "1900-01-01" || day > maxDate || day.length !== 10}
               onClick={() => pick(day)}
             >
               {Number(day.slice(8))}
@@ -220,7 +227,7 @@ function DateEditor({
               onChange={(event) => {
                 const next = event.target.value;
                 setDate(next);
-                if (validDate(next)) setMonth(next.slice(0, 7));
+                if (validDate(next) && next <= maxDate) setMonth(next.slice(0, 7));
               }}
             />
           </label>

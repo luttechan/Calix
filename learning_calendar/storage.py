@@ -51,6 +51,12 @@ CREATE TABLE IF NOT EXISTS focus_semesters (
 CREATE TABLE IF NOT EXISTS focus_sessions (id TEXT PRIMARY KEY, day TEXT NOT NULL, seconds INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS focus_sessions_day_seconds ON focus_sessions(day, seconds);
 CREATE TABLE IF NOT EXISTS focus_activities (id TEXT PRIMARY KEY, title TEXT NOT NULL, review INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS focus_intervals (
+  session_id TEXT NOT NULL REFERENCES focus_sessions(id) ON DELETE CASCADE,
+  start_second INTEGER NOT NULL CHECK(start_second >= 0),
+  end_second INTEGER NOT NULL CHECK(start_second < end_second AND end_second <= 86400),
+  PRIMARY KEY(session_id, start_second)
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS focus_rest (day TEXT PRIMARY KEY, seconds INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS focus_feeding (day TEXT PRIMARY KEY, free_used INTEGER NOT NULL, paid INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS focus_petting (day TEXT PRIMARY KEY, count INTEGER NOT NULL);

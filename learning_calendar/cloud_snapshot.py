@@ -341,12 +341,15 @@ def reconcile(store, uid, key, local, remote, rev, *, direction=None, relinked=F
             # A matching revision means only one side wrote. That is not
             # proof that its missing rows were deliberately deleted.
             from .cloud_deletions import needs_merge
-            if same_server and not (transfers and needs_merge(local["records"], remote["records"])):
+            from .focus_timeline import missing_positions
+
+            protect = needs_merge if transfers else missing_positions
+            if same_server and not protect(local["records"], remote["records"]):
                 return "upload", local
             loses_owner = local["records"]["schedule"]["owner"] and not remote["records"]["schedule"]["owner"]
             if (same_pc and not upgrading and not loses_owner and remote["schema"] == 3
                     and local["health"] == remote["health"]
-                    and not (transfers and needs_merge(remote["records"], local["records"]))):
+                    and not protect(remote["records"], local["records"])):
                 return "download", remote
             cipher = store.get_meta(CACHE)
             if cipher:

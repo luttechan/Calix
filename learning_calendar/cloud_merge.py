@@ -9,6 +9,7 @@ from collections import Counter
 from copy import deepcopy
 from datetime import datetime
 from .calix_cloud_client import CloudError, fingerprint
+from . import focus_timeline
 
 ABSENT = object()
 
@@ -989,7 +990,7 @@ def merge(local, remote, common=None, *, direction=None):
         for k in a["practice"]
     }
     for key, ident, rule in (
-        ("focus_sessions", "id", lambda x, y, z: max((y, x), key=lambda row: row["seconds"])),
+        ("focus_sessions", "id", focus_timeline.merge_session),
         ("focus_activities", "id", _both),
         ("focus_rest", "day", lambda x, y, z: dict(day=x["day"], seconds=max(x["seconds"], y["seconds"]))),
         (
@@ -1008,6 +1009,9 @@ def merge(local, remote, common=None, *, direction=None):
             # A shorter session (or a partial profile) cannot erase verified
             # study time, meals or care. Replays still share the same row ID.
             previous = None if records_only and key.startswith("focus_") else old.get(key)
+            if key == "focus_sessions" and previous:
+                # A client that only understands totals cannot delete clock positions.
+                previous = [r for r in previous if not r.get("spans")]
             result[key] = _rows(a[key], b[key], previous, ident, rule)
     sessions = {r["id"] for r in result["focus_sessions"]}
     result["focus_activities"] = [r for r in result["focus_activities"] if r["id"] in sessions]

@@ -18,8 +18,8 @@ import {
   type Mode,
 } from "./plannerData";
 
-type EditView = PlanView & { initial?: Partial<Block>; close: () => void };
-export function BlockEditor({ initial, plan, actions, close }: EditView) {
+type EditView = PlanView & { initial?: Partial<Block>; close: () => void; onSaved?: () => void };
+export function BlockEditor({ initial, plan, actions, close, onSaved }: EditView) {
   const { data, notify } = useCalix();
   const [item, setItem] = useState<Block>({
     id: "",
@@ -75,6 +75,7 @@ export function BlockEditor({ initial, plan, actions, close }: EditView) {
         ])
       : await actions.save("block", row);
     if (result) {
+      onSaved?.();
       if (review.length) notify(t("계획 {0}개 추가 완료", [result.created?.length ?? 0]));
       close();
       if (plan.day !== day) actions.read(day);
@@ -135,7 +136,7 @@ export function BlockEditor({ initial, plan, actions, close }: EditView) {
         <div className="block-time">
           <div className="plan-input">
             <span>{t("날짜")}</span>
-            <DateField value={day} label={t("날짜 선택")} onChange={(date) => change({ day: date })} />
+            <DateField value={day} maxDate="2199-12-31" label={t("날짜 선택")} onChange={(date) => change({ day: date })} />
           </div>
           <label>
             {t("시작 시각")}

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   ArrowRight,
   BookOpen,
@@ -6,13 +6,14 @@ import {
   CalendarDays,
   Check,
   CheckCheck,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Circle,
   CircleCheckBig,
   ClipboardList,
   Copy,
   CopyPlus,
+  CornerDownLeft,
   CornerDownRight,
   GraduationCap,
   ListChecks,
@@ -23,7 +24,7 @@ import {
   Plus,
   RotateCcw,
   Star,
-  Timer,
+  SlidersHorizontal,
 } from "lucide-react";
 import { useCalix } from "./App";
 import { dateKey, dueText } from "./dates";
@@ -42,13 +43,12 @@ import {
   formatDate,
   minutes,
   sortedBlocks,
-  tenMinuteRows,
   weekDays,
   type Block,
   type PlanView,
-  type Planner,
   type StudyLaunch,
 } from "./plannerData";
+import { PlannerTimeline } from "./PlannerTimeline";
 import { PlannerMemos } from "./PlannerMemos";
 import { BlockEditor, CopyWeek } from "./PlannerBlock";
 import { LogEditor, WeatherBadge, MoodBadge, type Moment } from "./PlannerJournal";
@@ -135,8 +135,7 @@ export function HomeAgenda({ plan, actions, open, study }: Show & { open: (day?:
   );
 }
 
-function WeekStrip({ plan, actions, onLine }: PlanView & { onLine: () => void }) {
-  const line = plan.journal[plan.day]?.oneLine;
+function WeekStrip({ plan, actions, close, copy }: PlanView & { close: () => void; copy?: () => void }) {
   const dates = weekDays(plan.day);
   const week = dates.map((day) => {
     const blocks = sortedBlocks(plan, day);
@@ -163,8 +162,25 @@ function WeekStrip({ plan, actions, onLine }: PlanView & { onLine: () => void })
     <section className="glass plan-panel agenda-week">
       <header>
         <h2>
-          <CalendarDays size={17} />
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={t("이전 주")}
+            disabled={actions.busy || addDays(plan.day, -7) < "1900-01-01"}
+            onClick={() => actions.read(addDays(plan.day, -7))}
+          >
+            <ChevronLeft size={16} />
+          </button>
           {formatDate(dates[0])} – {formatDate(dates[6])}
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={t("다음 주")}
+            disabled={actions.busy || addDays(plan.day, 7) > "2199-12-31"}
+            onClick={() => actions.read(addDays(plan.day, 7))}
+          >
+            <ChevronRight size={16} />
+          </button>
         </h2>
         <div className="week-totals">
           <span>
@@ -183,6 +199,12 @@ function WeekStrip({ plan, actions, onLine }: PlanView & { onLine: () => void })
             </b>
           </span>
         </div>
+        {copy && (
+          <button type="button" className="plan-text" disabled={actions.busy} onClick={copy}>
+            <CopyPlus size={15} />
+            {t("지난주에서 가져오기")}
+          </button>
+        )}
       </header>
       <div className="week-strip">
         {week.map(({ day, planned, real, blocks, done }) => (
@@ -203,7 +225,10 @@ function WeekStrip({ plan, actions, onLine }: PlanView & { onLine: () => void })
               duration(real)
             }
             disabled={actions.busy || day > "2199-12-31" || day < "1900-01-01"}
-            onClick={() => actions.read(day)}
+            onClick={() => {
+              actions.read(day);
+              close();
+            }}
           >
             <span>
               <time dateTime={day}>
@@ -227,96 +252,14 @@ function WeekStrip({ plan, actions, onLine }: PlanView & { onLine: () => void })
           </button>
         ))}
       </div>
-      {plan.day <= plan.today && (
-        <button type="button" className="agenda-line" onClick={onLine} disabled={actions.busy}>
-          <PenLine size={16} />
-          <b>{plan.day === plan.today ? t("오늘의 한 줄") : t("{0}의 한 줄", [formatDate(plan.day)])}</b>
-          <span title={line}>{line || t("한 줄 작성")}</span>
-          {line ? <Pencil size={14} /> : <Plus size={16} />}
-        </button>
-      )}
     </section>
   );
 }
 
-function FocusTiles({ plan, items, study }: { plan: Planner; items: Block[]; study: StudyLaunch }) {
-  const planned = blockMinutes(items);
-  const { seconds = 0, sessions = 0, review = 0 } = plan.days[plan.day] ?? {};
-  const slots = tenMinuteRows(seconds, planned);
-  const future = plan.day > plan.today;
-  return (
-    <section className="glass plan-panel agenda-actual">
-      <header>
-        <h2>
-          <Timer size={17} />
-          {t(future ? "계획 시간" : "공부 시간")}
-        </h2>
-        {plan.day === plan.today && (
-          <button type="button" onClick={() => study()} className="plan-text">
-            {t("타이머")}
-            <ArrowRight size={14} />
-          </button>
-        )}
-      </header>
-      <div className="agenda-track">
-        <strong>{future ? duration(planned * 60) : duration(seconds)}</strong>
-        {!future && (
-          <span>
-            {t("계획")} {duration(planned * 60)}
-          </span>
-        )}
-      </div>
-      <div className="study-squares" aria-hidden>
-        {slots.map((hour, i) => (
-          <div key={i}>
-            {hour.map(({ goal, part }, j) => (
-              <div key={j}>
-                <i style={{ width: goal * 100 + "%" }} />
-                <b style={{ width: part * 100 + "%" }} />
-              </div>
-            ))}
-          </div>
-        ))}
-      </div>
-      <div className="agenda-note">
-        <span>{t("한 칸에 10분")}</span>
-        <span>
-          {planned > 0 && !future
-            ? seconds >= planned * 60
-              ? t("계획 시간 달성")
-              : t("{0} 남음", [duration(planned * 60 - seconds)])
-            : future
-              ? null
-              : t("누적 시간")}
-        </span>
-      </div>
-      {!future && seconds > 0 && (
-        <div className="agenda-facts">
-          <span>
-            {t("학습 횟수")} <b>{t("{0}회", [sessions])}</b>
-          </span>
-          <span>
-            {t("복습")} <b>{duration(review)}</b>
-          </span>
-        </div>
-      )}
-      {!future && plan.daySubjects.length > 0 && (
-        <div className="agenda-subjects">
-          {plan.daySubjects.map((s) => (
-            <div key={s.title}>
-              <span>{s.title || t("개인 학습")}</span>
-              <b>{duration(s.seconds)}</b>
-            </div>
-          ))}
-        </div>
-      )}
-    </section>
-  );
-}
 function LinkPanel({ plan, actions, edit }: PlanView & { edit: Edit }) {
   const { data, openEvent } = useCalix();
   const date = plan.day;
-  const [filter, setFilter] = useState<"upcoming" | "backlog" | "exam">("upcoming");
+  const [filter, setFilter] = useState<"upcoming" | "backlog" | "exam">();
   const dates = weekDays(date);
   const lo = dates[0],
     hi = dates[6];
@@ -336,7 +279,12 @@ function LinkPanel({ plan, actions, edit }: PlanView & { edit: Edit }) {
     <section className="glass plan-panel agenda-links">
       <div className="plan-filters" role="group" aria-label={t("일정")}>
         {options.map(([id, label, count]) => (
-          <button type="button" key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>
+          <button
+            type="button"
+            key={id}
+            aria-expanded={filter === id}
+            onClick={() => setFilter(filter === id ? undefined : id)}
+          >
             {t(label)}
             {count > 0 && (
               <span>
@@ -344,118 +292,201 @@ function LinkPanel({ plan, actions, edit }: PlanView & { edit: Edit }) {
                 {(id === "backlog" && count === 20) || (id === "exam" && count === 12) ? "+" : ""}
               </span>
             )}
+            <ChevronDown size={14} />
           </button>
         ))}
       </div>
-      <div className="agenda-linked">
-        {filter === "upcoming" ? (
-          upcoming.length ? (
-            upcoming.map((e) => (
-              <div key={e.key}>
-                <button className="plan-link-name" type="button" onClick={() => openEvent(e.key)}>
-                  <small>
-                    <CalendarClock size={13} />
-                    {dueText(e.due_at)} {e.course_name}
-                  </small>
-                  <b>{e.title}</b>
-                </button>
-                <button
-                  className="icon-button"
-                  type="button"
-                  aria-label={t("계획에 추가")}
-                  title={t("계획에 추가")}
-                  onClick={() =>
-                    edit({
-                      subject: (e.course_name ?? "").slice(0, 48),
-                      title: e.title.slice(0, 96),
-                      category: e.kind === "assignment" ? "assignment" : "study",
-                      color: "sky",
-                    })
-                  }
-                >
-                  <Plus size={16} />
-                </button>
-              </div>
-            ))
-          ) : (
-            <p className="plan-hint">{t("이번 주 마감 없음")}</p>
-          )
-        ) : filter === "exam" ? (
-          <>
-            {plan.upcomingExams.map((b) => (
+      {filter && (
+        <div className="agenda-linked">
+          {filter === "upcoming" ? (
+            upcoming.length ? (
+              upcoming.map((e) => (
+                <div key={e.key}>
+                  <button className="plan-link-name" type="button" onClick={() => openEvent(e.key)}>
+                    <small>
+                      <CalendarClock size={13} />
+                      {dueText(e.due_at)} {e.course_name}
+                    </small>
+                    <b>{e.title}</b>
+                  </button>
+                  <button
+                    className="icon-button"
+                    type="button"
+                    aria-label={t("계획에 추가")}
+                    title={t("계획에 추가")}
+                    onClick={() =>
+                      edit({
+                        subject: (e.course_name ?? "").slice(0, 48),
+                        title: e.title.slice(0, 96),
+                        category: e.kind === "assignment" ? "assignment" : "study",
+                        color: "sky",
+                      })
+                    }
+                  >
+                    <Plus size={16} />
+                  </button>
+                </div>
+              ))
+            ) : (
+              <p className="plan-hint">{t("이번 주 마감 없음")}</p>
+            )
+          ) : filter === "exam" ? (
+            <>
+              {plan.upcomingExams.map((b) => (
+                <div key={b.id}>
+                  <button className="plan-link-name" type="button" onClick={() => actions.read(b.day)}>
+                    <small>
+                      <strong>{examText(plan.today, b.day)}</strong>
+                      {formatDate(b.day)} {b.at}
+                    </small>
+                    <b>{titleOf(b)}</b>
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    title={t("수정")}
+                    aria-label={t("수정")}
+                    onClick={() => edit(b)}
+                  >
+                    <Pencil size={15} />
+                  </button>
+                </div>
+              ))}
+              <button
+                type="button"
+                className="plan-text"
+                onClick={() => edit({ category: "exam", color: "rose", priority: true })}
+              >
+                <Plus size={15} />
+                {t("시험 추가")}
+              </button>
+            </>
+          ) : plan.backlog.length ? (
+            plan.backlog.map((b) => (
               <div key={b.id}>
-                <button className="plan-link-name" type="button" onClick={() => actions.read(b.day)}>
+                <button className="plan-link-name" type="button" onClick={() => edit(b)}>
                   <small>
-                    <strong>{examText(plan.today, b.day)}</strong>
                     {formatDate(b.day)} {b.at}
                   </small>
                   <b>{titleOf(b)}</b>
                 </button>
                 <button
                   type="button"
-                  className="icon-button"
-                  title={t("수정")}
-                  aria-label={t("수정")}
-                  onClick={() => edit(b)}
+                  className="plan-text"
+                  disabled={actions.busy}
+                  onClick={() => void actions.save("block", { id: b.id, day: date, at: "" })}
                 >
-                  <Pencil size={15} />
+                  <CornerDownRight size={13} />
+                  {t("가져오기")}
                 </button>
               </div>
-            ))}
-            <button
-              type="button"
-              className="plan-text"
-              onClick={() => edit({ category: "exam", color: "rose", priority: true })}
-            >
-              <Plus size={15} />
-              {t("시험 추가")}
-            </button>
-          </>
-        ) : plan.backlog.length ? (
-          plan.backlog.map((b) => (
-            <div key={b.id}>
-              <button className="plan-link-name" type="button" onClick={() => edit(b)}>
-                <small>
-                  {formatDate(b.day)} {b.at}
-                </small>
-                <b>{titleOf(b)}</b>
-              </button>
-              <button
-                type="button"
-                className="plan-text"
-                disabled={actions.busy}
-                onClick={() => void actions.save("block", { id: b.id, day: date, at: "" })}
-              >
-                <CornerDownRight size={13} />
-                {t("가져오기")}
-              </button>
-            </div>
-          ))
-        ) : (
-          <p className="plan-hint">{t("미룬 계획 없음")}</p>
-        )}
-      </div>
+            ))
+          ) : (
+            <p className="plan-hint">{t("미룬 계획 없음")}</p>
+          )}
+        </div>
+      )}
     </section>
   );
 }
 
-function StudyList({ plan, actions, edit, study, items }: Show & { edit: Edit; items: Block[] }) {
+type QuickEntry = {
+  draft: string;
+  setDraft: (value: string) => void;
+  details: () => void;
+};
+
+function QuickPlan({ plan, actions, draft, setDraft, details }: PlanView & QuickEntry) {
+  const field = useRef<HTMLInputElement>(null);
+  const submit = async () => {
+    const title = draft.trim();
+    if (!title || actions.busy) return;
+    // An untimed entry is a task, not a scheduled half-hour of study.
+    if (await actions.save("block", { day: plan.day, title, duration: 0 })) {
+      setDraft("");
+      field.current?.focus({ preventScroll: true });
+    }
+  };
+  return (
+    <div className="plan-quick" role="group" aria-label={t("계획 추가")}>
+      <Plus size={17} aria-hidden />
+      <input
+        ref={field}
+        maxLength={96}
+        autoComplete="off"
+        aria-label={t("할 일")}
+        placeholder={t("할 일 입력")}
+        readOnly={actions.busy}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" || e.nativeEvent.isComposing || e.keyCode === 229) return;
+          e.preventDefault();
+          if (!e.repeat) void submit();
+        }}
+      />
+      <button
+        className="plan-quick-detail"
+        type="button"
+        disabled={actions.busy}
+        onClick={details}
+        aria-label={t("세부 설정")}
+        title={t("세부 설정")}
+      >
+        <SlidersHorizontal size={15} />
+        <span>{t("세부 설정")}</span>
+      </button>
+      <button
+        type="button"
+        className="primary"
+        disabled={actions.busy || !draft.trim()}
+        onClick={() => void submit()}
+        aria-label={t("할 일 추가")}
+      >
+        {t("추가")}
+        <CornerDownLeft size={13} />
+      </button>
+    </div>
+  );
+}
+
+function StudyList({
+  plan,
+  actions,
+  edit,
+  study,
+  items,
+  ...quick
+}: Show & QuickEntry & { edit: Edit; items: Block[] }) {
   const [limit, setLimit] = useState(15);
   const [onlyActive, setOnlyActive] = useState(false);
   const future = plan.day > plan.today;
   const yesterday = checkIn(plan, addDays(plan.day, -1));
+  const done = countDone(items);
   const displayed = items.filter((item) => !onlyActive || !item.done);
   return (
     <section className="glass plan-panel agenda-list">
       <header>
         <h2>
-          <ListChecks size={18} />
-          {plan.day === plan.today ? t("오늘의 계획") : formatDate(plan.day, "long")}
+          <ListChecks size={20} />
+          {t(plan.day === plan.today ? "오늘의 계획" : "공부 계획")}
         </h2>
-        <span>
-          {t("완료")} {countDone(items)} / {items.length}
-        </span>
         {items.length > 0 && (
+          <span className="plan-tally" aria-live="polite">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden>
+              <circle cx="12" cy="12" r="9" pathLength="100" />
+              <circle
+                cx="12"
+                cy="12"
+                r="9"
+                pathLength="100"
+                strokeDasharray={`${(done / items.length) * 100} 100`}
+              />
+            </svg>
+            <b>{done}</b> / {items.length} {t("완료")}
+          </span>
+        )}
+        {done > 0 && (
           <button
             className="plan-pin"
             type="button"
@@ -466,6 +497,7 @@ function StudyList({ plan, actions, edit, study, items }: Show & { edit: Edit; i
           </button>
         )}
       </header>
+      <QuickPlan plan={plan} actions={actions} {...quick} />
       {yesterday.tomorrow && (
         <button
           type="button"
@@ -482,114 +514,113 @@ function StudyList({ plan, actions, edit, study, items }: Show & { edit: Edit; i
           <Plus size={15} />
         </button>
       )}
-      {items.length === 0 ? (
-        <button type="button" className="plan-empty empty-block" onClick={() => edit({})}>
-          <ListChecks size={28} />
-          {t("첫 공부 계획 추가")}
-        </button>
-      ) : displayed.length === 0 ? (
-        <div className="plan-empty">
-          <CircleCheckBig size={28} />
-          {t("모든 계획 완료")}
-        </div>
-      ) : (
-        <div className="agenda-entries">
-          {displayed.slice(0, limit).map((item) => {
-            const Icon = modeIcons[item.category];
-            const conflict = blockConflicts(item, items);
-            return (
-              <div className="agenda-entry" key={item.id} data-tone={item.color} data-done={item.done}>
-                <div
-                  className="entry-time"
-                  data-conflict={!!conflict.length}
-                  title={
-                    conflict.length
-                      ? t("시간이 겹치는 계획") + "  " + conflict.map((b) => b.title).join(", ")
-                      : undefined
-                  }
-                >
-                  <time>{item.at || t("자율")}</time>
-                  {item.at && item.duration > 0 ? (
-                    <small>{clockTime(minutes(item.at) + item.duration)}</small>
-                  ) : null}
-                </div>
-                <button
-                  className="block-toggle"
-                  type="button"
-                  aria-pressed={item.done}
-                  aria-label={item.title + " " + t("완료")}
-                  disabled={actions.busy || future}
-                  onClick={() => void actions.save("block", { id: item.id, done: !item.done })}
-                >
-                  {item.done ? <Check size={14} /> : <Circle size={15} />}
-                </button>
-                <button
-                  className="block-main"
-                  type="button"
-                  onClick={() => edit(item)}
-                  title={t("공부 계획 수정")}
-                >
-                  <span className="entry-caption">
-                    <span>
-                      <Icon size={13} />
-                      {t(blockModes[item.category])}
-                    </span>
-                    {item.subject && <b>{item.subject}</b>}
-                    {item.duration > 0 && <span>{duration(item.duration * 60)}</span>}
-                  </span>
-                  <strong>{item.title}</strong>
-                  {item.note && <small>{item.note}</small>}
-                </button>
-                <div className="entry-actions">
-                  {!future && (
-                    <button
-                      type="button"
-                      className="icon-button entry-start"
-                      title={t("학습 타이머로 열기")}
-                      aria-label={t("학습 타이머로 열기")}
-                      onClick={() => study(item)}
+      {items.length > 0 &&
+        (displayed.length === 0 ? (
+          <div className="plan-clear">
+            <CircleCheckBig size={16} />
+            {t("모든 계획 완료")}
+          </div>
+        ) : (
+          <div className="agenda-entries">
+            {displayed.slice(0, limit).map((item) => {
+              const Icon = modeIcons[item.category];
+              const conflict = blockConflicts(item, items);
+              return (
+                <div className="agenda-entry" key={item.id} data-tone={item.color} data-done={item.done}>
+                  {item.at && (
+                    <div
+                      className="entry-time"
+                      data-conflict={!!conflict.length}
+                      title={
+                        conflict.length
+                          ? t("시간이 겹치는 계획") + "  " + conflict.map((b) => b.title).join(", ")
+                          : undefined
+                      }
                     >
-                      <Play size={15} />
-                    </button>
+                      <time>{item.at}</time>
+                      {item.duration > 0 ? (
+                        <small>
+                          <span className="time-dash">–</span>
+                          {clockTime(minutes(item.at) + item.duration)}
+                        </small>
+                      ) : null}
+                    </div>
                   )}
                   <button
+                    className="block-toggle"
                     type="button"
-                    className="icon-button"
-                    title={t("복사")}
-                    aria-label={t("복사")}
-                    onClick={() => edit({ ...item, id: undefined, done: false, at: "" })}
+                    aria-pressed={item.done}
+                    aria-label={item.title + " " + t("완료")}
+                    disabled={actions.busy || future}
+                    onClick={() => void actions.save("block", { id: item.id, done: !item.done })}
                   >
-                    <Copy size={15} />
+                    {item.done && <Check size={14} />}
                   </button>
                   <button
+                    className="block-main"
                     type="button"
-                    className="icon-button plan-priority"
-                    title={t("먼저 할 일")}
-                    aria-label={t("먼저 할 일")}
-                    aria-pressed={!!item.priority}
-                    disabled={actions.busy}
-                    onClick={() => void actions.save("block", { id: item.id, priority: !item.priority })}
+                    onClick={() => edit(item)}
+                    title={t("공부 계획 수정")}
                   >
-                    <Star size={15} fill={item.priority ? "currentColor" : "none"} />
+                    <strong>{item.title}</strong>
+                    {(item.category !== "study" || item.subject || (item.duration > 0 && !item.at)) && (
+                      <span className="entry-caption">
+                        {item.category !== "study" && (
+                          <span>
+                            <Icon size={13} />
+                            {t(blockModes[item.category])}
+                          </span>
+                        )}
+                        {item.subject && <b>{item.subject}</b>}
+                        {item.duration > 0 && !item.at && <span>{duration(item.duration * 60)}</span>}
+                      </span>
+                    )}
+                    {item.note && <small>{item.note}</small>}
                   </button>
+                  <div className="entry-actions">
+                    {!future && (
+                      <button
+                        type="button"
+                        className="icon-button entry-start"
+                        title={t("학습 타이머로 열기")}
+                        aria-label={t("학습 타이머로 열기")}
+                        onClick={() => study(item)}
+                      >
+                        <Play size={15} />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="icon-button"
+                      title={t("복사")}
+                      aria-label={t("복사")}
+                      onClick={() => edit({ ...item, id: undefined, done: false, at: "" })}
+                    >
+                      <Copy size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-button plan-priority"
+                      title={t("먼저 할 일")}
+                      aria-label={t("먼저 할 일")}
+                      aria-pressed={!!item.priority}
+                      disabled={actions.busy}
+                      onClick={() => void actions.save("block", { id: item.id, priority: !item.priority })}
+                    >
+                      <Star size={15} fill={item.priority ? "currentColor" : "none"} />
+                    </button>
+                  </div>
                 </div>
-              </div>
-            );
-          })}
-          {limit < displayed.length && (
-            <button type="button" className="plan-text" onClick={() => setLimit((n) => n + 15)}>
-              {t("더 보기")}
-            </button>
-          )}
-        </div>
-      )}
+              );
+            })}
+            {limit < displayed.length && (
+              <button type="button" className="plan-text" onClick={() => setLimit((n) => n + 15)}>
+                {t("더 보기")}
+              </button>
+            )}
+          </div>
+        ))}
       <footer className="agenda-footer">
-        {items.length > 0 && (
-          <button type="button" className="plan-text" onClick={() => edit({})}>
-            <Plus size={15} />
-            {t("계획 추가")}
-          </button>
-        )}
         <button
           type="button"
           className="plan-text"
@@ -610,96 +641,155 @@ function StudyList({ plan, actions, edit, study, items }: Show & { edit: Edit; i
     </section>
   );
 }
-export function Agenda(view: Show & { openMemos: () => void }) {
-  const { plan, actions } = view;
-  const [editing, edit] = useState<Partial<Block>>();
+
+type DayDrafts = {
+  draft: string;
+  setDraft: (value: string) => void;
+};
+
+export function Agenda(view: Show & DayDrafts & { openMemos: () => void }) {
+  const { plan, actions, draft, setDraft } = view;
+  const [editing, setEditing] = useState<{ item: Partial<Block>; quick?: boolean }>();
+  const edit: Edit = (item) => setEditing({ item });
   const [copy, chooseCopy] = useState(false);
+  const [weekly, showWeek] = useState(false);
   const [daily, writeDaily] = useState<Moment>();
   const { day, today } = plan;
   const week = weekDays(day);
   const last = plan.blocks.filter((b) => b.day < week[0]);
   const items = sortedBlocks(plan);
   const entry = checkIn(plan);
+  const line = entry.oneLine;
   const maxDate = "2199-12-31",
     minDate = "1900-01-01";
+  const date = dateFrom(day);
+  const month = new Intl.DateTimeFormat(locale(), {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(date);
+  const weekday = new Intl.DateTimeFormat(locale(), {
+    day: "numeric",
+    weekday: "long",
+    timeZone: "UTC",
+  }).format(date);
   return (
     <>
-      <div className="plan-tools agenda-tools">
-        <div className="plan-day">
-          <button
-            className="icon-button"
-            type="button"
-            disabled={actions.busy || addDays(day, -7) < minDate}
-            title={t("이전 주")}
-            aria-label={t("이전 주")}
-            onClick={() => actions.read(addDays(day, -7))}
-          >
-            <ChevronLeft size={17} />
-          </button>
-          <DateField
-            label={t("날짜 선택")}
-            disabled={actions.busy}
-            value={day}
-            onChange={(value) => actions.read(value)}
-          />
-          <button
-            className="icon-button"
-            type="button"
-            disabled={actions.busy || addDays(day, 7) > maxDate}
-            title={t("다음 주")}
-            aria-label={t("다음 주")}
-            onClick={() => actions.read(addDays(day, 7))}
-          >
-            <ChevronRight size={17} />
-          </button>
-          <button type="button" disabled={actions.busy || day === today} onClick={() => actions.read(today)}>
-            {t("오늘")}
-          </button>
-        </div>
-        <div className="plan-inline">
-          {last.length > 0 && (
-            <button type="button" disabled={actions.busy} onClick={() => chooseCopy(true)}>
-              <CopyPlus size={15} />
-              {t("지난주에서 가져오기")}
-            </button>
-          )}
-          <button type="button" className="primary" disabled={actions.busy} onClick={() => edit({})}>
-            <Plus size={16} />
-            {t("계획 추가")}
-          </button>
-        </div>
-      </div>
-      <WeekStrip {...view} onLine={() => writeDaily({ part: "oneLine" })} />
       <div className="agenda-layout">
-        <div>
-          <StudyList {...view} key={day} items={items} edit={edit} />
-          {day <= today && (
-            <div className="glass agenda-moments">
-              <button type="button" className="plan-text" onClick={() => writeDaily({ part: "weather" })}>
-                <WeatherBadge entry={entry} />
+        <div className="agenda-notebook">
+          <div className="agenda-tools">
+            <div className="agenda-cover" aria-hidden="true" />
+            <DateField
+              label={t("날짜 선택")}
+              displayValue={
+                <>
+                  <small>
+                    <CalendarDays size={14} aria-hidden />
+                    {month}
+                    <ChevronDown size={14} aria-hidden />
+                  </small>
+                  <time dateTime={day}>{weekday}</time>
+                </>
+              }
+              maxDate={maxDate}
+              disabled={actions.busy}
+              value={day}
+              onChange={(value) => actions.read(value)}
+            />
+            <div className="agenda-nav">
+              <button
+                className="icon-button"
+                type="button"
+                disabled={actions.busy || day <= minDate}
+                title={t("이전 날")}
+                aria-label={t("이전 날")}
+                onClick={() => actions.read(addDays(day, -1))}
+              >
+                <ChevronLeft size={16} />
               </button>
-              <button type="button" className="plan-text" onClick={() => writeDaily({ part: "mood" })}>
-                <MoodBadge entry={entry} />
+              <button
+                className="plan-pin"
+                type="button"
+                disabled={actions.busy || day === today}
+                onClick={() => actions.read(today)}
+              >
+                {t("오늘")}
               </button>
-              <button type="button" className="plan-text" onClick={() => writeDaily({ part: "note" })}>
-                <span>{entry.note || t("하루 메모")}</span>
-                <Pencil size={14} />
+              <button
+                className="icon-button"
+                type="button"
+                disabled={actions.busy || day >= maxDate}
+                title={t("다음 날")}
+                aria-label={t("다음 날")}
+                onClick={() => actions.read(addDays(day, 1))}
+              >
+                <ChevronRight size={16} />
+              </button>
+              <button
+                type="button"
+                className="plan-pin agenda-week-button"
+                aria-expanded={weekly}
+                onClick={() => showWeek(!weekly)}
+              >
+                {t("주간 보기")}
+                <ChevronDown size={14} />
               </button>
             </div>
+          </div>
+          {weekly && (
+            <WeekStrip
+              plan={plan}
+              actions={actions}
+              close={() => showWeek(false)}
+              copy={last.length ? () => chooseCopy(true) : undefined}
+            />
           )}
+          <StudyList
+            {...view}
+            key={day}
+            items={items}
+            edit={edit}
+            details={() => setEditing({ item: { title: draft }, quick: true })}
+          />
+          {day <= today && (
+            <section className="glass agenda-reflection">
+              <button
+                type="button"
+                className="agenda-line"
+                onClick={() => writeDaily({ part: "oneLine" })}
+                disabled={actions.busy}
+              >
+                <PenLine size={16} />
+                <b>{day === today ? t("오늘의 한 줄") : t("한 줄 기록")}</b>
+                <span title={line}>{line || t("한 줄 작성")}</span>
+                {line ? <Pencil size={14} /> : <Plus size={16} />}
+              </button>
+              <div className="agenda-moments">
+                <button type="button" className="plan-text" onClick={() => writeDaily({ part: "weather" })}>
+                  <WeatherBadge entry={entry} />
+                </button>
+                <button type="button" className="plan-text" onClick={() => writeDaily({ part: "mood" })}>
+                  <MoodBadge entry={entry} />
+                </button>
+                <button type="button" className="plan-text" onClick={() => writeDaily({ part: "note" })}>
+                  <span>{entry.note || t("하루 메모")}</span>
+                  <Pencil size={14} />
+                </button>
+              </div>
+            </section>
+          )}
+          <LinkPanel key={"links-" + day} plan={plan} actions={actions} edit={edit} />
+          <PlannerMemos plan={plan} actions={actions} openMemos={view.openMemos} />
         </div>
-        <div>
-          <FocusTiles plan={plan} items={items} study={view.study} />
-          <LinkPanel {...view} edit={edit} />
-        </div>
+        <PlannerTimeline key={day} plan={plan} items={items} study={view.study} />
       </div>
-      <PlannerMemos plan={plan} actions={actions} openMemos={view.openMemos} />
       {editing && (
         <BlockEditor
           {...view}
-          initial={editing}
+          initial={editing.item}
+          onSaved={editing.quick ? () => setDraft("") : undefined}
           close={() => {
-            edit(undefined);
+            setEditing(undefined);
             actions.clear();
           }}
         />
