@@ -1,11 +1,11 @@
-import { sheets } from "./companion/celBounds";
+import { ACTOR_HEIGHT as SPRITE_HEIGHT, ACTOR_WIDTH as SPRITE_WIDTH, actorFrame, sheets } from "./companion/celBounds";
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { rpc } from "./bridge";
 import { decodeSheetImage, sheetWidth, sheetHeight, type SheetImage } from "./artworkBudget";
 import { onPerformanceChange, performanceMode, usePerformanceMode } from "./performanceMode";
 import { t } from "./i18n";
 import {
-  RETURN_STEP, cheekFrame, choreography, idleSequence, spriteCell,
+  RETURN_STEP, cheekFrame, choreography, idleSequence, quietPose, spriteCell,
   type Beat, type CareReaction, type CheekPose, type CheekSide,
 } from "./assistantMotion";
 
@@ -169,10 +169,6 @@ function paint(ctx: CanvasRenderingContext2D, skin: AssistantSkin, pose: Pose) {
   ctx.restore();
 }
 
-// Game coordinates stay constant while the canvas draws at illustration resolution.
-const SPRITE_WIDTH = 76;
-const SPRITE_HEIGHT = 96;
-const FOOT_MARGIN = 3;
 const PRESS_HOLD_MS = 180;
 
 export async function assistantArtwork(size: number, asset: "orchard" | "arrival", active: () => boolean) {
@@ -251,23 +247,18 @@ export function releaseCast() {
   releaseTimer = setTimeout(forgetCast, performanceMode() === "low" ? 4_000 : 30_000);
 }
 
-function drawCel(ctx: CanvasRenderingContext2D, role: Role, image: SheetImage, sheet: number, cell: number) {
-  const [w,h,boxes] = sheets[role][sheet];
-  const [x,y,width,height,footX,footY] = boxes[cell];
-  const rx = sheetWidth(image) / w, ry = sheetHeight(image) / h;
-  const group = cell < 4 ? boxes.slice(0,4) : boxes.slice(4);
-  // Scale the four frames together so a bow doesn't enlarge the face.
-  const uniform = Math.min(
-    ...group.map(b => (SPRITE_HEIGHT - 2 * FOOT_MARGIN) / b[3]),
-    ...group.map(b => (SPRITE_WIDTH - 1) / b[2]),
-  );
-  const left = Math.max(0, Math.min(SPRITE_WIDTH - width * uniform,SPRITE_WIDTH / 2 - footX * uniform));
-  const lift = sheet === 8 && cell === 6 ? 10 : 0;
-  const top = SPRITE_HEIGHT - FOOT_MARGIN - lift - footY * uniform;
-  ctx.drawImage(image,x*rx,y*ry,width*rx,height*ry,left,top,width*uniform,height*uniform);
+type DisplayCel = { role: Role; image: SheetImage; sheet: number; cell: number };
+
+function drawCel(ctx: CanvasRenderingContext2D, {role, image, sheet, cell}: DisplayCel) {
+  const frame = actorFrame(role, sheet, cell);
+  const [x, y, width, height] = frame.source;
+  const rx = sheetWidth(image) / frame.sheetWidth, ry = sheetHeight(image) / frame.sheetHeight;
+  ctx.clearRect(0, 0, SPRITE_WIDTH, SPRITE_HEIGHT);
+  ctx.drawImage(image, x*rx, y*ry, width*rx, height*ry, frame.left, frame.top, frame.width, frame.height);
 }
 
-const still: Beat = { cell: 0, ms: 0 };
+type DisplayBeat = Beat & { image?: SheetImage };
+const still: DisplayBeat = { cell: 0, ms: 0 };
 
 type CheekGrip = {
   id: number;
@@ -289,11 +280,12 @@ function reducedMotion() {
     document.documentElement.hasAttribute("data-reduce-motion");
 }
 
-export function OrchardAssistant({ skin, artwork, reaction, onContact }: {
+export function OrchardAssistant({ skin, artwork, reaction, onContact, onPlayback }: {
   skin: AssistantSkin;
   artwork?: AssistantFrames;
   reaction?: CareReaction;
   onContact?: (reaction: CareReaction) => void;
+  onPlayback?: (playing: boolean) => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const name = t(skin.name);
@@ -320,7 +312,8 @@ export function OrchardAssistant({ skin, artwork, reaction, onContact }: {
       window.removeEventListener("resize", fit);
     };
   }, [maxWidth]);
-  const [beat, setBeat] = useState<Beat>(still);
+  const [beat, setBeat] = useState<DisplayBeat>(still);
+  const lastDrawn = useRef<DisplayCel | undefined>(undefined);
   const [cheekPose, setCheekPose] = useState<CheekPose>();
   const cheekTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const playedReaction = useRef<CareReaction | undefined>(undefined);
@@ -334,16 +327,41 @@ export function OrchardAssistant({ skin, artwork, reaction, onContact }: {
   const celIndex = returnStep ? visibleIndex - RETURN_STEP + 4 : visibleIndex;
   const cheekCel = cheekFrame(cheekPose);
 
-  useEffect(() => () => clearTimeout(cheekTimer.current), []);
+  // A lost pointer (window switch or OS gesture) must not leave a held
+  // expression looping in the background or prevent the next press.
   useEffect(() => {
-    // Keep a care action received during the first paint until its actual frame is available.
+    function cancelGrip() {
+      if (!grip.current) return;
+      grip.current = undefined;
+      clearTimeout(cheekTimer.current);
+      setCheekPose(undefined);
+    }
+    window.addEventListener("blur", cancelGrip);
+    document.addEventListener("visibilitychange", cancelGrip);
+    return () => {
+      clearTimeout(cheekTimer.current);
+      window.removeEventListener("blur", cancelGrip);
+      document.removeEventListener("visibilitychange", cancelGrip);
+    };
+  }, []);
+  useEffect(() => {
     if (playingCheek) return;
     const { loop, delays } = idleSequence(clone);
-    let alive = true;
-    let timer: ReturnType<typeof setTimeout>;
     const media = matchMedia("(prefers-reduced-motion: reduce)");
+    let alive = true, cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const fresh = reaction && reaction !== playedReaction.current && !document.hidden;
+    const scene = fresh ? choreography(reaction, clone) : undefined;
+    let track = reaction?.action === "walk" || reaction?.action === "greet";
+    function stopTrack() {
+      if (track) onPlayback?.(false);
+      track = false;
+    }
     function reset() {
+      cancelled = true;
+      playedReaction.current = reaction;
       clearTimeout(timer);
+      stopTrack();
       setBeat(still);
       if (!document.hidden && !reducedMotion()) timer = setTimeout(() => rest(1), delays[0]);
     }
@@ -351,29 +369,34 @@ export function OrchardAssistant({ skin, artwork, reaction, onContact }: {
       setBeat({ cell: loop[i], ms: delays[i] });
       timer = setTimeout(() => rest((i + 1) % loop.length), delays[i]);
     }
-    const fresh = reaction && reaction !== playedReaction.current && !document.hidden;
-    playedReaction.current = reaction;
-    const scene = fresh ? choreography(reaction, clone) : undefined;
-    // Fire once on the drawn contact frame, even when a pat uses that frame twice.
     let contact = reaction && (reaction.action === "feed" || reaction.action === "water" || reaction.action === "pet")
       ? reaction : undefined;
-    function play(beats: Beat[], i = 0) {
+    function play(beats: DisplayBeat[], i = 0) {
+      if (!alive || cancelled || document.hidden) return;
       if (i === beats.length) return reset();
+      if (!i) {
+        playedReaction.current = reaction;
+        if (track) onPlayback?.(true);
+      }
       setBeat(beats[i]);
-      if (contact && (!scene || beats[i].cell === scene.keyCell)) {
+      if (contact && beats[i].cell === scene?.keyCell) {
         onContact?.(contact);
         contact = undefined;
       }
       timer = setTimeout(() => play(beats, i + 1), beats[i].ms);
     }
-    if (scene) {
-      const beats = reducedMotion() ? [{ cell: scene.keyCell, ms: 650 }] : scene.beats;
-      const pages = Array.from(new Set(beats.map(b => spriteCell(b.cell).sheet)));
-      if (!artwork || pages.every(p => artwork.cache.has(p))) play(beats);
+    if (scene && reaction) {
+      const beats = reducedMotion() ? [quietPose(reaction.action, scene.keyCell)] : scene.beats;
+      if (!artwork) play(beats);
       else {
-        setBeat(still);
-        void Promise.allSettled(pages.map(artwork.request)).then(() => {
-          if (alive && !document.hidden) play(beats);
+        // Hold each decoded sheet until the last step finishes. Cheek preloads
+        // and other gestures can otherwise evict a frame from the low-memory cache.
+        const pages = Array.from(new Set(beats.map(b => spriteCell(b.cell).sheet)));
+        void Promise.all(pages.map(artwork.request)).then(images => {
+          const loaded = new Map(pages.map((page, i) => [page, images[i]]));
+          play(beats.map(b => ({ ...b, image: loaded.get(spriteCell(b.cell).sheet) })));
+        }).catch(() => {
+          if (alive && !cancelled) reset();
         });
       }
     } else reset();
@@ -384,11 +407,12 @@ export function OrchardAssistant({ skin, artwork, reaction, onContact }: {
     return () => {
       alive = false;
       clearTimeout(timer);
+      stopTrack();
       observer.disconnect();
       media.removeEventListener("change",reset);
       document.removeEventListener("visibilitychange",reset);
     };
-  }, [reaction, playingCheek, artwork, clone, onContact]);
+  }, [reaction, playingCheek, artwork, clone, onContact, onPlayback]);
   const pose: Pose = celIndex >= 64 ? "cheer" : celIndex < 4 ? "idle" : celIndex < 8 ? "step" :
     celIndex < 12 ? "cheer" : celIndex < 16 ? "pour" : celIndex < 20 ? "pat" :
     celIndex < 32 ? "cheer" : celIndex < 48 ? "offer" : "pull";
@@ -396,7 +420,8 @@ export function OrchardAssistant({ skin, artwork, reaction, onContact }: {
   useEffect(() => {
     if (!artwork) return;
     const handle = setTimeout(() => {
-      void Promise.allSettled([artwork.request(6),artwork.request(7)]);
+      const warm = performanceMode() === "standard" ? [6, 7, 1, 8] : [6, 7];
+      void Promise.allSettled(warm.map(artwork.request));
     }, 140);
     return () => clearTimeout(handle);
   }, [artwork]);
@@ -405,31 +430,36 @@ export function OrchardAssistant({ skin, artwork, reaction, onContact }: {
     const ctx = canvas.current?.getContext("2d");
     if (!ctx) return;
     ctx.setTransform(artWidth / SPRITE_WIDTH, 0, 0, artHeight / SPRITE_HEIGHT, 0, 0);
-    ctx.clearRect(0, 0, SPRITE_WIDTH, SPRITE_HEIGHT);
     ctx.imageSmoothingQuality = "high";
     if (artwork) {
       const {sheet,cell} = spriteCell(visibleIndex,cheekCel);
-      const image = artwork.cache.get(sheet);
-      if (image) drawCel(ctx,artwork.role,image,sheet,cell);
+      const image = (!playingCheek && beat.image) || artwork.cache.get(sheet);
+      const show = (image: SheetImage) => {
+        lastDrawn.current = { role: artwork.role, image, sheet, cell };
+        drawCel(ctx, lastDrawn.current);
+      };
+      if (image) show(image);
       else {
+        // A delayed cheek sheet must not flash idle in the middle of a pull.
+        // Repaint the last valid frame even if a resize cleared the buffer.
+        const last = lastDrawn.current;
         const idle = artwork.cache.get(0);
-        if (idle) drawCel(ctx,artwork.role,idle,0,0);
+        if (last && last.role === artwork.role) drawCel(ctx, last);
+        else if (idle) drawCel(ctx, { role: artwork.role, image: idle, sheet: 0, cell: 0 });
         let active = true;
-        void artwork.request(sheet).then(next => {
-          if (!active) return;
-          ctx.clearRect(0,0,SPRITE_WIDTH,SPRITE_HEIGHT);
-          drawCel(ctx,artwork.role,next,sheet,cell);
-        }).catch(()=>{});
+        void artwork.request(sheet).then(next => { if (active) show(next); }).catch(() => {});
         return () => { active=false; };
       }
     } else {
+      lastDrawn.current = undefined;
+      ctx.clearRect(0, 0, SPRITE_WIDTH, SPRITE_HEIGHT);
       ctx.save();
       ctx.translate(3, 16);
       ctx.scale(1.61, 1.8);
       paint(ctx, skin, pose);
       ctx.restore();
     }
-  }, [visibleIndex, artwork, pose, skin, cheekCel, artWidth, artHeight]);
+  }, [visibleIndex, artwork, pose, skin, cheekCel, artWidth, artHeight, playingCheek, beat.image]);
 
   function reactToPull(side: CheekSide) {
     function showExpression() {
@@ -476,12 +506,20 @@ export function OrchardAssistant({ skin, artwork, reaction, onContact }: {
     pulse(true);
   }
 
+  function interruptForCheek() {
+    // Even if the walk is still decoding, a new gesture supersedes it.
+    // Releasing the cheek must not replay the prior track or its contact.
+    playedReaction.current = reaction;
+    setBeat(still);
+    clearTimeout(cheekTimer.current);
+  }
+
   function beginCheek(event: PointerEvent<HTMLButtonElement>, side: CheekSide) {
     if (event.button !== 0 || grip.current) return;
     const width = canvas.current?.getBoundingClientRect().width;
     if (!width) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    clearTimeout(cheekTimer.current);
+    interruptForCheek();
     const held: CheekGrip = {
       id: event.pointerId, side, startX: event.clientX, startY: event.clientY,
       scale: SPRITE_WIDTH / width, pixels: 0, mode: "pending",
@@ -547,11 +585,14 @@ export function OrchardAssistant({ skin, artwork, reaction, onContact }: {
           onKeyDown={event => {
             if (event.key !== " ") return;
             event.preventDefault();
-            if (!event.repeat && !grip.current) playPress(side);
+            if (!event.repeat && !grip.current) {
+              interruptForCheek();
+              playPress(side);
+            }
           }}
           onClick={event => {
             if (event.detail !== 0 || grip.current) return;
-            clearTimeout(cheekTimer.current);
+            interruptForCheek();
             if (reducedMotion()) {
               reactToPull(side);
             } else {

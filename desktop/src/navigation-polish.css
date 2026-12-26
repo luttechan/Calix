@@ -24,6 +24,7 @@
 .orchard-page .orchard-stage{--scene-height:min(var(--scene-available,calc(100dvh - 200px)),780px)}
 .focus-game-grid .focus-game-field{container-type:size;min-width:0}
 .focus-game-grid .focus-game-field .focus-orchard-cast{--orchard-pixel:round(down,clamp(2px,min(1.1cqw,1.3cqh),6px),1px)}
+.focus-game-grid .focus-game-field .focus-orchard-cast[data-illustrated-motion]{--orchard-pixel:clamp(2px,min(1.1cqw,1.3cqh),6px)}
 @container (max-width:520px){
  .focus-game-field .focus-orchard-cast{margin-bottom:max(0px,66px - 5cqh)}
 }

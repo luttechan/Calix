@@ -19,6 +19,8 @@ function besideFruit(beats: Beat[]) {
   return [
     ...stride.map((approach, i) => ({ cell: 4 + i, ms: 80, approach })),
     ...beats.map(beat => ({ ...beat, approach: 1 })),
+    // Set the reaching hand down and face forward before turning home.
+    { cell: 0, ms: 105, approach: 1 },
     ...stride.map((step, i) => ({ cell: RETURN_STEP + i, ms: 80, approach: 1 - step })),
   ];
 }
@@ -49,11 +51,17 @@ export function choreography({ action, variant = 0 }: Omit<CareReaction, "revisi
     }
     case "cheek": return { beats: gesture(48, 190, 245, 435, 345), keyCell: 50 };
     case "greet": return { beats: gesture(8, 120, 205, 355, 220), keyCell: 10 };
-    case "walk": return {
-      beats: Array.from({ length: 20 }, (_, i) => ({ cell: (i < 10 ? 4 : RETURN_STEP) + (i % 10) % 4, ms: 120 })),
-      keyCell: 4,
-    };
+    case "walk": {
+      const steps = (first: number) => Array.from({ length: 9 }, (_, i) => ({ cell: first + i % 4, ms: 120 }));
+      // Finish each leg on a planted stride. Turn at rest, while the track is stationary.
+      return { beats: [...steps(4), { cell: 0, ms: 240 }, ...steps(RETURN_STEP)], keyCell: 4 };
+    }
   }
+}
+
+export function quietPose(action: CareAction, keyCell: number): Beat {
+  // A suspended running stride is especially conspicuous with motion disabled.
+  return { cell: action === "walk" ? 19 : keyCell, ms: 650 };
 }
 
 const blink = [0,1,2,1,0,1,2,1,0,3];

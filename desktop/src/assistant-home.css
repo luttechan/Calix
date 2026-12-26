@@ -147,7 +147,7 @@
 .home-actor .focus-orchard-assistant::before { clip-path: none; width: 43%; height: 7%; border-radius: 50%; background: #391e366e; filter: blur(1px); }
 .home-fruit { position: absolute; inset: auto 30% 12.5% auto; width: 13%; display: grid; place-items: center; }
 .home-fruit :is(svg, canvas) { max-width: 100%; height: auto; }
-.home-orchard-actor { position: relative; min-width: 0; flex: 0 1 calc(38 * var(--orchard-pixel)); }
+
 .fruit-equipped-sprite { position: relative; display: block; width: calc(40 * var(--orchard-pixel)); max-width: 100%; }
 .home-fruit > .fruit-equipped-sprite, .fruit-equipped-sprite > .focus-pixel-fruit { width: 100%; }
 .fruit-gear-anchor {

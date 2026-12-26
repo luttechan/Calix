@@ -112,11 +112,30 @@ fn verify(directory: &Path, manifest: &Index) -> Probe {
             _ => failed(),
         };
     };
-    if manifest.is_empty()
-        || !manifest.contains_key("companion.json")
-        || manifest
-            .keys()
-            .any(|k| file(directory, k, manifest).is_none())
+    const RECEIPT: &str = "companion.json";
+    if !manifest.contains_key(RECEIPT) {
+        return failed();
+    }
+    if file(directory, RECEIPT, manifest).is_none() {
+        // A known older receipt is only a hint for the update button. Never
+        // serve its scripts or clear this profile's saved assistant selection.
+        const PREVIOUS: &str = "e0aaf83cc650f151779df3aba2ae844d02e3ce42b7eee09e999a2582c26d7e8d";
+        let previous = Index::from([(RECEIPT.to_owned(), (125, PREVIOUS.to_owned()))]);
+        if file(directory, RECEIPT, &previous).is_some()
+            && read_id().as_deref() == Some(&generation)
+            && !directory.join("updating").exists()
+            && !directory.join("removed").exists()
+        {
+            return Probe {
+                state: "outdated",
+                generation: String::new(),
+            };
+        }
+        return failed();
+    }
+    if manifest
+        .keys()
+        .any(|k| k != RECEIPT && file(directory, k, manifest).is_none())
         || read_id().as_deref() != Some(&generation)
         || directory.join("updating").exists()
         || directory.join("removed").exists()
@@ -238,6 +257,15 @@ mod tests {
             assert_eq!(verify(&folder, &manifest).state, state);
             fs::remove_file(folder.join(marker)).unwrap();
         }
+        let legacy = br#"{"manifest":"20a0fef05b18c7ac30701933e43c00311a1076b21adc7deec86a5c0ef57cd543","product":"Calix Companion","version":"1.0.0"}"#;
+        fs::write(folder.join("companion.json"), legacy).unwrap();
+        let old = verify(&folder, &manifest);
+        assert_eq!(old.state, "outdated");
+        assert!(old.generation.is_empty());
+        assert!(file(&folder, "companion.json", &manifest).is_none());
+        fs::write(folder.join("updating"), b"").unwrap();
+        assert_eq!(verify(&folder, &manifest).state, "unavailable");
+        fs::remove_file(folder.join("updating")).unwrap();
         fs::write(folder.join("companion.json"), b"[]").unwrap();
         assert_eq!(verify(&folder, &manifest).state, "unavailable");
         fs::remove_file(folder.join("companion.json")).unwrap();

@@ -241,7 +241,7 @@ function Preferences(){
         <button type="button" onClick={()=>change({disconnected:true})}>{t("연동 해제")}</button></div>
       </div>
       {error&&<p role="alert">{t("이 기기의 어시스턴트 설정을 확인하세요.")}<button type="button" onClick={retry}>{t("다시 확인")}</button></p>}
-      <small>Calix Companion　1.0.0</small>
+      <small>Calix Companion　1.0.1</small>
     </div>
   </section>;
 }

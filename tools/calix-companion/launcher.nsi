@@ -5,10 +5,10 @@ AutoCloseWindow true
 Name "Calix Companion"
 OutFile "${OUTPUT}"
 Icon "${MARK}"
-VIProductVersion "1.0.0.0"
+VIProductVersion "1.0.1.0"
 VIAddVersionKey "ProductName" "Calix Companion"
 VIAddVersionKey "FileDescription" "Calix Companion"
-VIAddVersionKey "FileVersion" "1.0.0"
+VIAddVersionKey "FileVersion" "1.0.1"
 VIAddVersionKey "LegalCopyright" "© Lutein Studio"
 !include FileFunc.nsh
 !include LogicLib.nsh
@@ -53,12 +53,21 @@ Section
   ${EndIf}
   IfFileExists "$2\calix-desktop.exe" ready missing
 ready:
+  ; The previous Aurora build pins the 1.0.0 modules. Do not launch a
+  ; mismatched host that would present this install as damaged.
+  ClearErrors
+  GetDLLVersion "$2\calix-desktop.exe" $4 $5
+  IfErrors missing
+  IntCmpU $4 0x0001000A sameSeries missing compatible
+sameSeries:
+  IntCmpU $5 0x00060000 compatible missing compatible
+compatible:
   ClearErrors
   Exec '"$2\calix-desktop.exe" --companion=$1'
   IfErrors missing
   Goto finish
 missing:
-  MessageBox MB_OK|MB_ICONINFORMATION "Calix Aurora 1.10.5 이상이 필요합니다."
+  MessageBox MB_OK|MB_ICONINFORMATION "Calix Aurora를 1.10.6 이상으로 업데이트한 뒤 Companion을 열어 주세요."
   SetErrorLevel 2
 finish:
 SectionEnd

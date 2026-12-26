@@ -7,7 +7,7 @@ import { defaults, effective, inHours, installLink, migrate, reconcile, routeOf,
   type Assistant, type Link, type Patch, type Preferences, type Probe, type Destination } from "./policy";
 
 export const supportUrl=import.meta.env.VITE_COMPANION_URL || "https://luttechan.github.io/calix/companion/";
-export const installer="https://github.com/luttechan/Calix/releases/download/companion-v1.0.0/Calix-Companion-1.0.0-Setup-x64.exe";
+export const installer="https://github.com/luttechan/Calix/releases/download/companion-v1.0.1/Calix-Companion-1.0.1-Setup-x64.exe";
 const blankProbe:Probe={state:"unknown",generation:""};
 export type Host = {
   prefs:Preferences; ready:boolean; link:Link; actor:Assistant; hidden:boolean; automatic:boolean;
@@ -89,7 +89,7 @@ export function useCompanionHost(scope?:string):Host {
     let check:Probe;
     try{
       check=isTauri()?await invoke<Probe>("companion_probe"):{state:"unknown",generation:""};
-      if(!check||!["missing","verified","unknown","unavailable"].includes(check.state))throw Error("unknown");
+      if(!check||!["missing","verified","unknown","unavailable","outdated"].includes(check.state))throw Error("unknown");
     }catch{check={state:"unavailable",generation:""}}
     if(ws.disposed||ws.attempt!==attempt)return;
     const resume=connect&&check.state==="verified"?{disconnected:false}:{};

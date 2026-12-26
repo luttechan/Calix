@@ -26,3 +26,40 @@ export const sheets: Record<"clone" | "gana", readonly Atlas[]> = {
     [1671,941,[[97,15,271,438,135,434],[515,15,271,438,135,434],[933,15,271,437,135,433],[1351,15,271,438,135,434],[82,489,269,435,142,431],[501,496,272,428,143,424],[911,485,287,393,138,389],[1335,490,273,434,139,430]]],
   ],
 };
+
+// The drawing area is fixed in game units. A change of expression must never
+// resize the stage. Source rectangles include three pixels of transparent bleed.
+export const ACTOR_WIDTH = 76;
+export const ACTOR_HEIGHT = 96;
+export const SOLE = 93;
+export const STANDING = 88;
+
+type Actor = keyof typeof sheets;
+
+// Per-pose changes describe the drawing, not a zoom. Keep the soles planted
+// while the knees bend. The centre of a walking silhouette includes trailing
+// hair; align the weight-bearing hip instead of centring that silhouette.
+function registration(role: Actor, index: number) {
+  const clone = role === "clone";
+  if (index >= 4 && index < 8) return { x: clone ? -4.25 : -5.75, height: STANDING, lift: 0 };
+  if (index >= 64 && index < 68) return { x: clone ? 3.75 : 5.75, height: STANDING, lift: 0 };
+  if (index === 18) return { x: 0, height: clone ? 82 : 81, lift: 0 };
+  if (index === 43 || index === 47) return { x: 0, height: 86, lift: 0 };
+  if (index === 69) return { x: 0, height: clone ? 84.5 : 86, lift: 0 };
+  if (index === 70) return { x: clone ? -3 : -1.5, height: clone ? 78.5 : 79.5, lift: 10 };
+  return { x: 0, height: STANDING, lift: 0 };
+}
+
+export function actorFrame(role: Actor, sheet: number, cell: number) {
+  const [w, h, cells] = sheets[role][sheet];
+  const [x, y, width, height, pivotX, lastRow] = cells[cell];
+  const pose = registration(role, sheet * 8 + cell);
+  const floor = lastRow + 1;
+  const scale = pose.height / (floor - 3);
+  return {
+    source: [x, y, width, height] as const, sheetWidth: w, sheetHeight: h,
+    left: ACTOR_WIDTH / 2 + pose.x - pivotX * scale,
+    top: SOLE - pose.lift - floor * scale,
+    width: width * scale, height: height * scale, scale,
+  };
+}

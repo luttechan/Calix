@@ -61,14 +61,14 @@ export function LinkControl(){
   const {prefs,check,change,busy,link,open,failure}=useHost();
   const [problem,setProblem]=useState(false);
   const verified=link==="verified";
-  const label=link==="unlinked"?"연동 해제":link==="missing"?"미설치":verified?"연결됨":link==="unknown"?(busy?"확인 중":"미확인"):"설치 파일 확인 필요";
+  const label=link==="outdated"?"Companion 업데이트 필요":link==="unlinked"?"연동 해제":link==="missing"?"미설치":verified?"연결됨":link==="unknown"?(busy?"확인 중":"미확인"):"설치 파일 확인 필요";
   const download=()=>{setProblem(false);void rpc("app.open",{page:"companion"}).catch(()=>setProblem(true))};
   return <section className="co-link">
     <header><img src={logo} alt=""/><div><strong>Calix Companion</strong><small role="status">{t(label)}</small></div></header>
     <div className="co-tools">
      {verified?<button className="primary" onClick={()=>open(prefs.destination||"home")}><ExternalLink size={15}/>{t("Companion 열기")}</button>:
        link==="unlinked"?<button type="button" className="primary" onClick={()=>check(true)} disabled={busy}><Link2 size={15}/>{t("Companion 연결")}</button>:
-       <button className="primary" type="button" onClick={download}><Download size={15}/>{t("Companion 설치하기")}</button>}
+       <button className="primary" type="button" onClick={download}><Download size={15}/>{link==="outdated"?t("Companion 업데이트"):t("Companion 설치하기")}</button>}
      {verified?<button type="button" onClick={()=>change({disconnected:true})}>{t("연동 해제")}</button>:
        <button type="button" disabled={busy} onClick={()=>check(link==="unlinked")}><RefreshCw size={14}/>{t("다시 확인")}</button>}
      {link==="unlinked"&&<button type="button" onClick={download}>{t("재설치")}</button>}

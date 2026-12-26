@@ -1,6 +1,6 @@
 [package]
 name = "calix-desktop"
-version = "1.10.5"
+version = "1.10.6"
 description = "Calix"
 authors = ["JINYEONG OH"]
 edition = "2021"

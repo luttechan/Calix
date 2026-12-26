@@ -7,10 +7,10 @@ Name "Calix Companion"
 OutFile "${OUTPUT}"
 BrandingText "Lutein Studio"
 InstallDir "$LOCALAPPDATA\Programs\Calix Companion"
-VIProductVersion "1.0.0.0"
+VIProductVersion "1.0.1.0"
 VIAddVersionKey "ProductName" "Calix Companion"
 VIAddVersionKey "FileDescription" "Calix Companion Setup"
-VIAddVersionKey "FileVersion" "1.0.0"
+VIAddVersionKey "FileVersion" "1.0.1"
 VIAddVersionKey "LegalCopyright" "© Lutein Studio"
 !include MUI2.nsh
 !include LogicLib.nsh
@@ -19,7 +19,7 @@ VIAddVersionKey "LegalCopyright" "© Lutein Studio"
 !define MUI_UNICON "${MARK}"
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "Calix Companion"
-!define MUI_WELCOMEPAGE_TEXT "클로네와 가나, 별빛 과수원의 이야기.$\r$\n$\r$\nCalix Aurora 1.10.5 이상에서 실행할 수 있습니다.$\r$\n$\r$\n$INSTDIR"
+!define MUI_WELCOMEPAGE_TEXT "클로네와 가나, 별빛 과수원의 이야기.$\r$\n$\r$\nCalix Aurora 1.10.6을 먼저 설치하세요. 기존 어시스턴트 설정은 유지됩니다.$\r$\n$\r$\n$INSTDIR"
 !define MUI_WELCOMEPAGE_TITLE_3LINES
 !define MUI_FINISHPAGE_TITLE "Calix Companion"
 !define MUI_FINISHPAGE_TEXT "Calix 설정에서 어시스턴트를 선택할 수 있습니다."
@@ -110,7 +110,7 @@ valid:
   ClearErrors
   CreateShortCut "$SMPROGRAMS\Calix Companion.lnk" "$INSTDIR\Calix Companion.exe"
   WriteRegStr HKCU "${KEY}" "DisplayName" "Calix Companion"
-  WriteRegStr HKCU "${KEY}" "DisplayVersion" "1.0.0"
+  WriteRegStr HKCU "${KEY}" "DisplayVersion" "1.0.1"
   WriteRegStr HKCU "${KEY}" "Publisher" "Lutein Studio"
   WriteRegStr HKCU "${KEY}" "DisplayIcon" '"$INSTDIR\Calix Companion.exe"'
   WriteRegStr HKCU "${KEY}" "InstallLocation" "$INSTDIR"

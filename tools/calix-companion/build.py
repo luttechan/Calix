@@ -45,6 +45,9 @@ def build(isolated=False):
     index = json.loads((BUILD / "companion-index.json").read_text(encoding="ascii"))
     if "companion.json" not in index:
         raise ValueError("Build the desktop installer assets first")
+    receipt = json.loads((BUILD / "companion/companion.json").read_text(encoding="ascii"))
+    if receipt.get("version") != VERSION or receipt.get("product") != "Calix Companion":
+        raise ValueError("Companion version mismatch. Rebuild the desktop assets first.")
     target = BUILD / ("companion-qa" if isolated else "packages")
     target.mkdir(parents=True, exist_ok=True)
     listing = target / "companion-content.nsh"

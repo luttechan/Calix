@@ -4,7 +4,7 @@ export type Scene = "orchard"|"cottage";
 export const routes=["home","story","gallery","archive","settings","room","bond","orchard","map","world-end","genesis","return-route","graduation"] as const;
 export type Destination=typeof routes[number];
 export const routeOf=(key?:string)=>routes.find(v=>v===key);
-export type Link = "unknown"|"unavailable"|"verified"|"missing"|"unlinked";
+export type Link = "unknown"|"unavailable"|"outdated"|"verified"|"missing"|"unlinked";
 export type Probe = {state:Exclude<Link,"unlinked">;generation:string};
 export type Preferences={
   revision:number;assistant:Assistant;buddy:string;resident:Resident;

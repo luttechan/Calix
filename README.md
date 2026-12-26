@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/luttechan/Calix/v1.10.5/docs/images/aurora-1105.webp" width="980" alt="Calix Aurora">
+  <img src="https://raw.githubusercontent.com/luttechan/Calix/v1.10.6/docs/images/aurora-1105.webp" width="980" alt="Calix Aurora">
 </p>
 
 <h1 align="center">Calix Aurora</h1>
@@ -7,20 +7,29 @@
 <p align="center"><strong>부산외대 수강 계획부터 논문 집필까지</strong><br>시간표, 학점, 연구 자료를 관리하는 Windows 스터디 플래너</p>
 
 <p align="center">
-  <a href="https://github.com/luttechan/Calix/releases/tag/v1.10.5"><strong>정식판 1.10.5</strong></a>　/
+  <a href="https://github.com/luttechan/Calix/releases/tag/v1.10.6"><strong>정식판 1.10.6</strong></a>　/
   <a href="https://luttechan.github.io/calix/">공식 사이트</a>　/
   <a href="https://luttechan.github.io/calix/guide/">사용 설명서</a>
 </p>
 
 ## Windows 10 / 11 x64
 
-| 패키지 | 1.10.5 정식판 | 구성 |
+| 패키지 | 1.10.6 정식판 | 구성 |
 | :--- | :--- | :--- |
-| **Full Pack** | [174.17 MiB 다운로드](https://github.com/luttechan/Calix/releases/download/v1.10.5/Calix-1.10.5-Setup-x64.exe) | Aurora와 별빛 과수원 |
-| **Light Pack** | [145.47 MiB 다운로드](https://github.com/luttechan/Calix/releases/download/v1.10.5/Calix-1.10.5-Lite-Setup-x64.exe) | Aurora 설치 후 과수원 추가 가능 |
-| **[Companion 1.0.0](https://github.com/luttechan/Calix/releases/tag/companion-v1.0.0)** | [40.72 MiB 다운로드](https://github.com/luttechan/Calix/releases/download/companion-v1.0.0/Calix-Companion-1.0.0-Setup-x64.exe) | Aurora 1.10.5용 동료와 이야기 확장팩 |
+| **Full Pack** | [172.49 MiB 다운로드](https://github.com/luttechan/Calix/releases/download/v1.10.6/Calix-1.10.6-Setup-x64.exe) | Aurora와 별빛 과수원 |
+| **Light Pack** | [143.77 MiB 다운로드](https://github.com/luttechan/Calix/releases/download/v1.10.6/Calix-1.10.6-Lite-Setup-x64.exe) | Aurora 설치 후 과수원 추가 가능 |
+| **[Companion 1.0.1](https://github.com/luttechan/Calix/releases/tag/companion-v1.0.1)** | [40.72 MiB 다운로드](https://github.com/luttechan/Calix/releases/download/companion-v1.0.1/Calix-Companion-1.0.1-Setup-x64.exe) | Aurora 1.10.6용 동료와 이야기 확장팩 |
 
-## 1.10.5
+## 1.10.6
+
+- 별빛 과수원과 소꿉집에서 창 너비나 성능 설정에 따라 어시스턴트 크기가 튀는 현상 수정
+- 산책, 먹이 주기, 볼 당기기 중 어시스턴트가 깜빡이거나 이전 동작을 반복하는 문제 수정
+- Companion 1.0.0을 감지하면 어시스턴트 설정에 업데이트 버튼 표시
+- 계정 병합과 동기화 충돌 화면의 번역 보완
+
+**업데이트 순서**　Aurora 1.10.6 → Companion 1.0.1. 기존 Companion은 삭제하지 않고 같은 Windows 계정에서 업데이트합니다.
+
+## 기능 소개
 
 - **홈**　오늘 시간표, 할 일, 집중 타이머와 짝꿍 과일
 - **체크리스트**　일정과 과제 연동, 플래너에서 진행 상황 확인
@@ -51,8 +60,8 @@ Aurora는 단독으로 사용할 수 있습니다. 클로네와 가나를 표시
 
 <table>
   <tr>
-    <td width="50%"><a href="https://luttechan.github.io/calix/guide/#pdf-edit"><img src="https://raw.githubusercontent.com/luttechan/Calix/v1.10.5/docs/images/aurora-1102/pdf-edit.png" alt="페이지 순서와 쪽별 수정 결과"></a></td>
-    <td width="50%"><a href="https://luttechan.github.io/calix/guide/#nutrition"><img src="https://raw.githubusercontent.com/luttechan/Calix/v1.10.5/docs/images/aurora-1102/diet.png" alt="플래너의 하루 섭취 열량과 영양성분"></a></td>
+    <td width="50%"><a href="https://luttechan.github.io/calix/guide/#pdf-edit"><img src="https://raw.githubusercontent.com/luttechan/Calix/v1.10.6/docs/images/aurora-1102/pdf-edit.png" alt="페이지 순서와 쪽별 수정 결과"></a></td>
+    <td width="50%"><a href="https://luttechan.github.io/calix/guide/#nutrition"><img src="https://raw.githubusercontent.com/luttechan/Calix/v1.10.6/docs/images/aurora-1102/diet.png" alt="플래너의 하루 섭취 열량과 영양성분"></a></td>
   </tr>
   <tr>
     <td valign="top"><b>Interpreter 페이지 편집</b><br>축소판을 끌어 순서 변경, 두 쪽의 위치 교환<br>텍스트와 필기 추가, 자르기, 쪽 교체 후 사본 저장</td>
@@ -62,18 +71,18 @@ Aurora는 단독으로 사용할 수 있습니다. 클로네와 가나를 표시
 
 <table>
   <tr>
-    <td width="50%"><a href="https://github.com/luttechan/Calix/blob/v1.10.5/docs/bufs-academic.md"><img src="https://raw.githubusercontent.com/luttechan/Calix/v1.10.5/docs/images/aurora-1102/plan.png" alt="수강 후보 세 가지와 주간 시간표"></a></td>
-    <td width="50%"><a href="https://raw.githubusercontent.com/luttechan/Calix/v1.10.5/docs/images/aurora-1102/library.png"><img src="https://raw.githubusercontent.com/luttechan/Calix/v1.10.5/docs/images/aurora-1102/library.png" alt="집필 원고별 참고문헌과 검토 중인 문헌"></a></td>
+    <td width="50%"><a href="https://github.com/luttechan/Calix/blob/v1.10.6/docs/bufs-academic.md"><img src="https://raw.githubusercontent.com/luttechan/Calix/v1.10.6/docs/images/aurora-1102/plan.png" alt="수강 후보 세 가지와 주간 시간표"></a></td>
+    <td width="50%"><a href="https://raw.githubusercontent.com/luttechan/Calix/v1.10.6/docs/images/aurora-1102/library.png"><img src="https://raw.githubusercontent.com/luttechan/Calix/v1.10.6/docs/images/aurora-1102/library.png" alt="집필 원고별 참고문헌과 검토 중인 문헌"></a></td>
   </tr>
   <tr>
-    <td valign="top"><b>수강신청 계획표</b><br>A, B, C안 비교와 시간 중복 확인<br>2016~2026학번 <a href="https://github.com/luttechan/Calix/blob/v1.10.5/docs/bufs-academic.md">부산외대 학점사정</a></td>
+    <td valign="top"><b>수강신청 계획표</b><br>A, B, C안 비교와 시간 중복 확인<br>2016~2026학번 <a href="https://github.com/luttechan/Calix/blob/v1.10.6/docs/bufs-academic.md">부산외대 학점사정</a></td>
     <td valign="top"><b>연구실</b><br>논문 한 편부터 폴더 단위까지<br>집필 원고별 문헌 분류, arXiv 검색</td>
   </tr>
 </table>
 
 ### Calix Scholar
 
-<img align="right" src="https://raw.githubusercontent.com/luttechan/Calix/v1.10.5/docs/images/aurora-1102/scholar.png" width="45%" alt="함수 비교와 그래프 분석">
+<img align="right" src="https://raw.githubusercontent.com/luttechan/Calix/v1.10.6/docs/images/aurora-1102/scholar.png" width="45%" alt="함수 비교와 그래프 분석">
 
 **연구실 → Calix Scholar**
 
@@ -83,7 +92,7 @@ Aurora는 단독으로 사용할 수 있습니다. 클로네와 가나를 표시
 - 물리학과 공학　신호, 단위, 불확도, 제어
 - 프로젝트별 입력 자료와 연구 기록
 
-[실습 안내](https://github.com/luttechan/Calix/blob/v1.10.5/docs/scholar/Guide.md)　[계산 검증](https://github.com/luttechan/Calix/blob/v1.10.5/docs/scholar/QA.md)　[1.10.5 소스](https://github.com/luttechan/Calix/tree/v1.10.5)
+[실습 안내](https://github.com/luttechan/Calix/blob/v1.10.6/docs/scholar/Guide.md)　[계산 검증](https://github.com/luttechan/Calix/blob/v1.10.6/docs/scholar/QA.md)　[1.10.6 소스](https://github.com/luttechan/Calix/tree/v1.10.6)
 
 <br clear="all">
 
@@ -119,7 +128,7 @@ Aurora는 단독으로 사용할 수 있습니다. 클로네와 가나를 표시
 <summary>학기 보관과 기기 변경</summary>
 
 - 홈에서 학기를 선택한 뒤 **저장하고 전환**을 누릅니다. 지난 학기는 **과목별 현황 → 학기 기록**에서 조회합니다.
-- **Aurora 1.10.5**에서 PC 대수와 관계없이 같은 계정으로 우측 상단 **CalixCloud → 동기화**를 선택합니다. 학기 기록, 화면 설정, 아이템 보유량을 동기화합니다. 사진, 음원, 문서 원본은 제외합니다.
+- **Aurora 1.10.6**에서 PC 대수와 관계없이 같은 계정으로 우측 상단 **CalixCloud → 동기화**를 선택합니다. 학기 기록, 화면 설정, 아이템 보유량을 동기화합니다. 사진, 음원, 문서 원본은 제외합니다.
 - 두 PC에서 따로 작성한 기록은 합칩니다. 일정과 메모는 직접 삭제한 경우에만 다른 PC에서도 삭제됩니다. 충돌한 항목에 한해 PC 또는 클라우드 기록을 선택합니다. [동기화 기준과 구버전 전환](docs/CALIX_CLOUD.md)
 
 </details>
@@ -127,7 +136,7 @@ Aurora는 단독으로 사용할 수 있습니다. 클로네와 가나를 표시
 <details>
 <summary>소스 실행</summary>
 
-[1.10.5 소스](https://github.com/luttechan/Calix/tree/v1.10.5)　[데스크톱 빌드](https://github.com/luttechan/Calix/blob/v1.10.5/desktop/README.md)
+[1.10.6 소스](https://github.com/luttechan/Calix/tree/v1.10.6)　[데스크톱 빌드](https://github.com/luttechan/Calix/blob/v1.10.6/desktop/README.md)
 
 Python 3.14.10, Node.js 24, pnpm 11, Rust, Windows C++ 빌드 도구가 필요합니다.
 
@@ -145,12 +154,12 @@ React 미리보기는 `.venv\Scripts\python main.py --preview`로 실행합니�
 
 Lutté Laurent, Lutein Studio
 
-Pretendard 기반 Calix Sans. © 2021 Kil Hyung-jin. [SIL OFL 1.1](https://github.com/luttechan/Calix/blob/v1.10.5/asset/style/Pretendard-OFL.txt)
+Pretendard 기반 Calix Sans. © 2021 Kil Hyung-jin. [SIL OFL 1.1](https://github.com/luttechan/Calix/blob/v1.10.6/asset/style/Pretendard-OFL.txt)
 
-Wanted Sans. [SIL OFL 1.1](https://github.com/luttechan/Calix/blob/v1.10.5/asset/style/OFL-WantedSans.txt)
+Wanted Sans. [SIL OFL 1.1](https://github.com/luttechan/Calix/blob/v1.10.6/asset/style/OFL-WantedSans.txt)
 
-Noto Sans SC / TC. © 2014–2021 Adobe. [SIL OFL 1.1](https://github.com/luttechan/Calix/blob/v1.10.5/asset/style/NotoSansCJK-OFL.txt)
+Noto Sans SC / TC. © 2014–2021 Adobe. [SIL OFL 1.1](https://github.com/luttechan/Calix/blob/v1.10.6/asset/style/NotoSansCJK-OFL.txt)
 
-Cinzel. © 2020 The Cinzel Project Authors. [SIL OFL 1.1](https://github.com/luttechan/Calix/blob/v1.10.5/desktop/public/fonts/cinzel/OFL.txt)
+Cinzel. © 2020 The Cinzel Project Authors. [SIL OFL 1.1](https://github.com/luttechan/Calix/blob/v1.10.6/desktop/public/fonts/cinzel/OFL.txt)
 
-[Scholar 고지문](https://github.com/luttechan/Calix/blob/v1.10.5/docs/scholar/notices/README.md)　[전체 릴리즈](https://github.com/luttechan/Calix/releases)
+[Scholar 고지문](https://github.com/luttechan/Calix/blob/v1.10.6/docs/scholar/notices/README.md)　[전체 릴리즈](https://github.com/luttechan/Calix/releases)

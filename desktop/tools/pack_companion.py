@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 from shutil import copyfile
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 ASSET = re.compile(r"[a-zA-Z0-9_-]{1,180}\.(?:js|css|bin|png|webp|svg|mp3)")
 
 

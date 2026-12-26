@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { cheekFrame, choreography, idleSequence, RETURN_STEP, spriteCell } from "./assistantMotion";
+import { cheekFrame, choreography, idleSequence, quietPose, RETURN_STEP, spriteCell } from "./assistantMotion";
 
 test.each(["clone", "gana"])("%s reaches every illustrated cel once all gestures have played", name => {
   const clone = name === "clone";
@@ -40,9 +40,18 @@ test("each snack reaches the fruit on its own handoff cel at 900 ms", () => {
       expect(keyCell).toBe(35 + 4 * variant);
       expect(beats[i].approach).toBe(1);
       expect(beats.slice(0, i).reduce((sum, beat) => sum + beat.ms, 0)).toBe(900);
-      expect(beats.slice(i + 1).map(beat => beat.cell)).toEqual([60, 61, 62, 63]);
+      expect(beats[i + 1]).toMatchObject({ cell: 0, approach: 1 });
+      expect(beats.slice(i + 2).map(beat => beat.cell)).toEqual([60, 61, 62, 63]);
     }
   }
+});
+
+test("the walk plants both feet when turning or reducing motion", () => {
+  const { beats, keyCell } = choreography({ action: "walk" }, true);
+  expect(beats.slice(8, 11).map(b => b.cell)).toEqual([4, 0, RETURN_STEP]);
+  expect(beats.reduce((total, b) => total + b.ms, 0)).toBe(2400);
+  expect(quietPose("walk", keyCell).cell).toBe(19);
+  expect(quietPose("feed", 39).cell).toBe(39);
 });
 
 test("the return walk and happy hop use independent, hand-drawn cels", () => {

@@ -4,7 +4,7 @@ import {defaults, effective, reconcile, inHours, installLink, availableBuddy, mi
 const gen="abcde123".repeat(4);
 const probe={state:"verified",generation:gen} as const;
 const saved: Preferences = {...defaults, buddy:"1",theme:"cottage", migrated:true};
-function transition(data:Preferences, state:"verified"|"unavailable"|"missing", generation=gen){
+function transition(data:Preferences, state:"verified"|"unavailable"|"outdated"|"missing", generation=gen){
   return {...data,...reconcile(data,{state,generation})};
 }
 
@@ -17,12 +17,22 @@ describe("Companion installation",()=>{
   });
   it("requires a native proof for the local device",()=>{
     const p:Preferences={...saved,assistant:"gana"};
-    for(const state of ["unknown","missing","unavailable","unlinked"] as const){
+    for(const state of ["unknown","missing","unavailable","outdated","unlinked"] as const){
       expect(effective(p,state,false)).toBe("fruit");
     }
     expect(effective(p,"verified",true)).toBe("off");
     expect(effective(p,"verified",false)).toBe("gana");
     expect(installLink({...p,disconnected:true},probe)).toBe("unlinked");
+  });
+  it("keeps the local cast and room while waiting for a matching Companion",()=>{
+    for (const assistant of ["clone", "gana", "fruit", "off"] as const) {
+      const p:Preferences={...saved,assistant,generation:gen,companionTheme:"cottage"};
+      const waiting=transition(p,"outdated","");
+      expect(waiting).toEqual(p);
+      expect(installLink(p,{state:"outdated",generation:""})).toBe("outdated");
+      expect(transition(waiting,"verified")).toEqual(p);
+      expect(effective(p,"verified",false)).toBe(assistant);
+    }
   });
   it("preserves a desired character across outages but accepts a new selection",()=>{
     const p:Preferences={...saved,assistant:"clone",generation:gen};

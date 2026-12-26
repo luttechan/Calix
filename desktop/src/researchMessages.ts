@@ -122,6 +122,7 @@ export const researchMessages: Readonly<Record<string,readonly [string,string,st
   "빠른 열람": ["Quick access","クイックアクセス","快速访问","快速存取"],
   "최근 30일 우선": ["Last 30 days first","直近30日を優先","优先最近 30 天","優先顯示最近 30 天"],
   "30일 {0}회 / 전체 {1}회": ["30 days {0} / All {1}","30日間 {0}回 / 累計 {1}回","近 30 天 {0} 次 / 共 {1} 次","近 30 天 {0} 次 / 共 {1} 次"],
+  "문서 열기": ["Open document","文書を開く","打开文档","開啟文件"],
   "PDF 열기": ["Open PDF","PDF を開く","打开 PDF","開啟 PDF"],
   "이 페이지부터 열기": ["Open at this page","このページから開く","从此页打开","從此頁開啟"],
   "Calix Interpreter를 열 수 없습니다. 설치 파일을 확인하세요.": ["Calix Interpreter is unavailable. Check the installation.","Calix Interpreter を開けません。インストールを確認してください。","无法打开 Calix Interpreter，请检查安装。","無法開啟 Calix Interpreter，請檢查安裝。"],

@@ -32,7 +32,7 @@ import { NumberField } from "./NumberField";
 import { AnkiReview } from "./AnkiReview";
 import { AnvStatus } from "./AnvStatus";
 import { deferredPage } from "./deferredPage";
-import { Suspense, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { Backpack, BookOpen, CalendarDays, Check, ClipboardList, ChevronLeft, ChevronRight, Coffee, Frame, Heart, Map as MapIcon, Minus, Moon, Orbit, Pin, Pause, Play, Plus, Square, Search, Settings, SkipForward, Star, Target, Timer, Trophy, X } from "lucide-react";
 import { rpc, subscribe } from "./bridge";
 import { Modal, useCalix } from "./App";
@@ -627,11 +627,11 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
   const [play, setPlay] = useState<"walk" | "greet">();
   const { notify } = useCalix();
   const focus = useFocus();
-  useEffect(() => {
-    if (!play) return;
-    const timer = setTimeout(() => setPlay(undefined), play === "walk" ? 2400 : 900);
-    return () => clearTimeout(timer);
-  }, [play]);
+  const [moving, setMoving] = useState(false);
+  const playback = useCallback((started: boolean) => {
+    setMoving(started);
+    if (!started) setPlay(undefined);
+  }, []);
   const { chosenAssistant, assistantId, assistantLoading, frames } = useOrchardCast(assistant);
   const [care, setCare] = useState<CareReaction>();
   const [contact, setContact] = useState<CareReaction>();
@@ -639,7 +639,7 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
   const illustrated = !!frames;
   const effect = care?.action === "cheek" || care === contact ? care : undefined;
   function resetCast() {
-    setPlay(undefined);
+    playback(false);
     setCare(undefined);
     setContact(undefined);
   }
@@ -850,10 +850,10 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
           data-tooltip={realmLabel("별빛 과수원 최대화")} onClick={() => { resetCast(); setExpanded(true); }}><OrchardIcon name="expand" size={26} /></button>}
       </div>
       {assistantLoading ? <OrchardLoading /> : <>
-        <div className="focus-orchard-cast" data-solo={!theatre||undefined} {...styleFor(wardrobe.plate)} data-play={play} data-illustrated-motion={illustrated || undefined}>
+        <div className="focus-orchard-cast" data-solo={!theatre||undefined} {...styleFor(wardrobe.plate)} data-play={moving ? play : undefined} data-illustrated-motion={illustrated || undefined}>
           {theatre&&<div className="home-orchard-actor">
             <OrchardAssistant key={assistantId} skin={chosenAssistant}
-              artwork={frames ?? undefined} reaction={care} onContact={setContact} />
+              artwork={frames ?? undefined} reaction={care} onContact={setContact} onPlayback={playback} />
           </div>}
           <div className="focus-orchard-fruit">
             {figure()}
