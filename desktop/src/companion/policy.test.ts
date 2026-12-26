@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {defaults, effective, reconcile, inHours, installLink, availableBuddy, migrate, routeOf, type Preferences} from "./policy";
+import {defaults, effective, residents, visiblePreferences, reconcile, inHours, installLink, availableBuddy, migrate, routeOf, type Preferences} from "./policy";
 
 const gen="abcde123".repeat(4);
 const probe={state:"verified",generation:gen} as const;
@@ -21,7 +21,8 @@ describe("Companion installation",()=>{
       expect(effective(p,state,false)).toBe("fruit");
     }
     expect(effective(p,"verified",true)).toBe("off");
-    expect(effective(p,"verified",false)).toBe("gana");
+    expect(effective(p,"verified",false)).toBe("clone");
+    expect(effective(p,"verified",false,true)).toBe("gana");
     expect(installLink({...p,disconnected:true},probe)).toBe("unlinked");
   });
   it("keeps the local cast and room while waiting for a matching Companion",()=>{
@@ -31,7 +32,7 @@ describe("Companion installation",()=>{
       expect(waiting).toEqual(p);
       expect(installLink(p,{state:"outdated",generation:""})).toBe("outdated");
       expect(transition(waiting,"verified")).toEqual(p);
-      expect(effective(p,"verified",false)).toBe(assistant);
+      expect(effective(p,"verified",false,true)).toBe(assistant);
     }
   });
   it("preserves a desired character across outages but accepts a new selection",()=>{
@@ -50,8 +51,19 @@ describe("Companion installation",()=>{
     expect(availableBuddy({...saved,buddy:"grape"},2,false)).toBe("0");
     expect(availableBuddy({...saved,buddy:"grape"},2,true)).toBe("grape");
   });
+  it("keeps a private resident out of unpatched profiles and legacy imports",()=>{
+    const p:Preferences={...saved,resident:"gana",assistant:"gana"};
+    expect(residents(false)).toEqual(["clone"]);
+    expect(residents(true)).toEqual(["clone","gana"]);
+    expect(visiblePreferences(p,false)).toMatchObject({resident:"clone",assistant:"clone"});
+    expect(visiblePreferences(p,true)).toBe(p);
+    expect(p.resident).toBe("gana");
+    for(const actor of ["custom","gana"]){
+      expect(migrate(defaults,{hidden:false,actor,buddy:null},1,false)).toMatchObject({resident:"clone",assistant:"clone"});
+    }
+  });
   it("honours explicit legacy choices and re-imports idempotently",()=>{
-    const data={...defaults,...migrate(defaults,{hidden:true,actor:"custom",buddy:"1"},1,false)};
+    const data={...defaults,...migrate(defaults,{hidden:true,actor:"custom",buddy:"1"},1,false,true)};
     expect(data).toMatchObject({assistant:"off",resident:"gana",buddy:"1"});
     expect(migrate(data,{hidden:false,actor:"clone",buddy:"0"},1,false)).toEqual({});
     expect(migrate(defaults,{hidden:false,actor:null,buddy:null},1,false).assistant).toBe("fruit");

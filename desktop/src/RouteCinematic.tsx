@@ -1,7 +1,7 @@
 import type { Destination } from "./AssistantSpaceMap";
 import type { Relic } from "./GenesisRelics";
 import type { Souvenir } from "./PocketArt";
-import { sections, chapterNames, translations } from "./genesis/chapters";
+import { sections, chapterTitle, chapterSubtitle } from "./genesis/chapters";
 import { cover } from "./genesis/library";
 import redshift from "./assets/orchard-route-redshift.webp";
 import horizon from "./assets/orchard-route-fading-horizon.webp";
@@ -30,9 +30,12 @@ export type FinalRoute = {
   totalHours?: number;
 };
 export type RouteFinish = (stage: number, stops?: string[]) => Promise<void>;
-export const stages=sections.map(([chapter],i)=>[
-  chapterNames[chapter],translations[chapter],cover(chapter)||landscapes[i],
+const stageList=(unlocked:boolean)=>sections.map(([chapter],i)=>[
+  chapterTitle(chapter,unlocked),chapterSubtitle(chapter,unlocked),cover(chapter,unlocked)||landscapes[i],
 ] as const);
+const soloStages=stageList(false);
+const allStages=stageList(true);
+export const stagesFor=(unlocked:boolean)=>unlocked?allStages:soloStages;
 export const worlds = [
   { id:"world-end", name:"적색종말", color:"danger", title:"RED SHIFT", first:0, count:4 },
   { id:"genesis", name:"창세", color:"genesis", title:"GENESIS", first:4, count:2 },

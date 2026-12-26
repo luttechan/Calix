@@ -13,7 +13,9 @@ import { Dialogue } from "./Dialogue";
 import { Choice, Cut, Ports, type Passport } from "./Cards";
 import { book, gateScripts, speakerName, type Line } from "./script";
 import { Backdrop } from "./Backdrop";
-import { chapterCode, chapterNames, sections } from "./chapters";
+import { chapterCode, chapterTitle, sections } from "./chapters";
+import { scriptForCast, resumeIndex } from "./cast";
+import { useHost } from "../companion/host";
 import { Bookmark, useProjectionAudio, useClock, useControls, useVisible } from "./controller";
 import { relay, type SceneVisit } from "./arrival";
 import "./projection.css";
@@ -59,9 +61,11 @@ function Log({lines,range,player,seek}:{lines:Line[];range:number;player:string;
 function Reader({visit,data,outside}:{visit:Visit;data:Passport;outside:boolean}){
   const {stage,after,close,audio}=visit;
   const replay=useRef(!after&&stage<visit.route.done).current;
-  const script=after ? book.chapters[after.scene==="home"?12:13] : gateScripts[stage];
+  const {ganaUnlocked}=useHost();
+  const source=after ? book.chapters[after.scene==="home"?12:13] : gateScripts[stage];
+  const script=useMemo(()=>scriptForCast(source,ganaUnlocked),[source,ganaUnlocked]);
   const jump=!after&&replay&&visit.startChapter;
-  const resumeAt=after ? -1 : script.findIndex(l=>l.chapter===data.position?.chapter&&l.ordinal===data.position?.line);
+  const resumeAt=after ? -1 : resumeIndex(script,data.position);
   const from=jump?Math.max(0,script.findIndex(l=>l.chapter===jump)):0;
   const ask=resumeAt>from&&(!jump||script[resumeAt].chapter===jump);
   const choosePorts=!after&&!replay&&stage===6;
@@ -233,7 +237,7 @@ function Reader({visit,data,outside}:{visit:Visit;data:Passport;outside:boolean}
     </div>
     <nav className="gn-bar" aria-label={t("연출 설정")} data-subtle={!!after||dark||line.art==="thanks"||line.card==="hold"||line.card==="opening"||line.card==="credits"||line.card==="roll"||undefined}
       inert={intermission||busy||clean}>
-      {!after&&<span className="gn-chapter" lang="ko"><b>{chapterCode(line.chapter)}</b> {chapterNames[line.chapter]}</span>}
+      {!after&&<span className="gn-chapter" lang="ko"><b>{chapterCode(line.chapter)}</b> {chapterTitle(line.chapter,ganaUnlocked)}</span>}
       {silent&&!controls.muted&&<span title={t("일부 소리를 재생할 수 없습니다.")}><AudioLines size={16}/></span>}
       {storeError&&<span className="gn-save-error" role="status">{t("위치 저장 실패")}</span>}
       <div>
@@ -265,7 +269,7 @@ function Reader({visit,data,outside}:{visit:Visit;data:Passport;outside:boolean}
           <button onClick={()=>void leave("exit")}><X/>{t(after?.scene==="goodnight"?"종료 취소":label)}</button>
         </>}
         {panel==="resume"&&<>
-          <small>{chapterCode(script[resumeAt].chapter)}　 {chapterNames[script[resumeAt].chapter]}</small>
+          <small>{chapterCode(script[resumeAt].chapter)}　 {chapterTitle(script[resumeAt].chapter,ganaUnlocked)}</small>
           <h2>{t("이어서 볼까요?")}</h2>
           <button data-primary onClick={()=>seek(resumeAt)}><Play/>{t("이어 보기")}</button>
           <button onClick={()=>seek(from)}><RotateCcw/>{t("처음부터")}</button>

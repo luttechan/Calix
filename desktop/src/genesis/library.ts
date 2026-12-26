@@ -27,6 +27,6 @@ export function picture(plate:Plate, form?:PlayerForm) {
 export const covers: Plate[] = [
   "orbit","orbit","winter","crown","orbit","confession","call","headlight","train","dive","daybreak","morning",
 ];
-export function cover(chapter:number) {
-  return picture(covers[chapter]);
+export function cover(chapter:number, unlocked=false) {
+  return picture(chapter===5 && !unlocked ? "engine" : covers[chapter]);
 }

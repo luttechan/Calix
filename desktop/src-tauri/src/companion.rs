@@ -119,9 +119,15 @@ fn verify(directory: &Path, manifest: &Index) -> Probe {
     if file(directory, RECEIPT, manifest).is_none() {
         // A known older receipt is only a hint for the update button. Never
         // serve its scripts or clear this profile's saved assistant selection.
-        const PREVIOUS: &str = "e0aaf83cc650f151779df3aba2ae844d02e3ce42b7eee09e999a2582c26d7e8d";
-        let previous = Index::from([(RECEIPT.to_owned(), (125, PREVIOUS.to_owned()))]);
-        if file(directory, RECEIPT, &previous).is_some()
+        const PREVIOUS: [&str; 2] = [
+            "e0aaf83cc650f151779df3aba2ae844d02e3ce42b7eee09e999a2582c26d7e8d",
+            "fc5d95a4c8945ff69b737f3cdaaafb38a56b8da2380b9468ce50d6f8b502ca62",
+        ];
+        let outdated = PREVIOUS.iter().any(|digest| {
+            let prior = Index::from([(RECEIPT.to_owned(), (125, (*digest).to_owned()))]);
+            file(directory, RECEIPT, &prior).is_some()
+        });
+        if outdated
             && read_id().as_deref() == Some(&generation)
             && !directory.join("updating").exists()
             && !directory.join("removed").exists()
@@ -262,6 +268,10 @@ mod tests {
         let old = verify(&folder, &manifest);
         assert_eq!(old.state, "outdated");
         assert!(old.generation.is_empty());
+        assert!(file(&folder, "companion.json", &manifest).is_none());
+        let prior = br#"{"manifest":"43d1f10528b3652db1b21deaa7f07a8ef3bc6c7a6315be0b5a21ff58311e5ae0","product":"Calix Companion","version":"1.0.1"}"#;
+        fs::write(folder.join("companion.json"), prior).unwrap();
+        assert_eq!(verify(&folder, &manifest).state, "outdated");
         assert!(file(&folder, "companion.json", &manifest).is_none());
         fs::write(folder.join("updating"), b"").unwrap();
         assert_eq!(verify(&folder, &manifest).state, "unavailable");

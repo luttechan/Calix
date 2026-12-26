@@ -70,7 +70,9 @@ export function GraduationExperience() {
   const [graduationDate, setGraduationDate] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [portrait, setPortrait] = useState<{ name: string; src: string; width: number; height: number }>();
+  const [loadedPortrait, setPortrait] = useState<{ name: string; src: string; width: number; height: number }>();
+  const currentSrc = prefs.resident === "gana" ? ganaGraduation : cloneGraduation;
+  const portrait = loadedPortrait?.src === currentSrc ? loadedPortrait : undefined;
   const audio = useRef<AudioContext | null>(null);
   const curtain = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -84,13 +86,13 @@ export function GraduationExperience() {
     setPortrait(undefined);
     const image = new Image();
     const gana = prefs.resident === "gana";
-    const src = gana ? ganaGraduation : cloneGraduation;
+    const src = currentSrc;
     image.src = src;
     void image.decode().then(() => {
       if (active) setPortrait({ name: gana ? "가나" : "클로네", src, width: image.naturalWidth, height: image.naturalHeight });
     }).catch(() => { /* The graduation timeline continues if the image is unavailable. */ });
     return () => { active = false; };
-  }, [prefs.resident]);
+  }, [prefs.resident, currentSrc]);
   useEffect(() => {
     if (playing) heading.current?.focus();
   }, [playing, scene]);
@@ -207,7 +209,7 @@ export function GraduationExperience() {
               width: `min(100cqw, calc(100cqh * ${artWidth} / ${artHeight}))`,
               aspectRatio: `${artWidth} / ${artHeight}`,
             }}>
-              <img className="graduation-portrait" src={portrait?.src ?? (prefs.resident==="gana"?ganaGraduation:cloneGraduation)} width={artWidth} height={artHeight}
+              <img className="graduation-portrait" src={currentSrc} width={artWidth} height={artHeight}
                 alt={t("{0}의 졸업 일러스트", [t(portrait?.name ?? (prefs.resident==="gana"?"가나":"클로네"))])} />
               <main className="graduation-copy">
                 <h1 ref={heading} tabIndex={-1} lang="en" aria-label={scene === 4 ? title : undefined}

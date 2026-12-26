@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 from tempfile import NamedTemporaryFile
 
-from . import planner
+from . import focus_assistant, planner
 
 
 DEFAULTS = {
@@ -71,11 +71,14 @@ def read(folder, store):
         raise ValueError(ERROR) from None
 
 
-def update(folder, store, revision, fields):
+def update(folder, store, revision, fields, *, device_folder=None):
     current = read(folder, store)
     if type(revision) is not int or current["revision"] != revision:
         raise ValueError(planner.STALE)
     _check(fields, store)
+    if fields.get("assistant") == "gana" or fields.get("resident") == "gana":
+        if not focus_assistant.has_gana_patch(device_folder or folder):
+            raise ValueError("설치된 어시스턴트를 확인하세요.")
     if all(current[key] == value for key, value in fields.items()):
         return current
     result = {**current, **fields, "revision": revision + 1}
@@ -97,21 +100,27 @@ def update(folder, store, revision, fields):
     return result
 
 
-def dispatch(folder, store, method, request):
+def dispatch(folder, store, method, request, *, device_folder=None):
     if request.get("context") != planner.context(store):
         raise ValueError(planner.STALE)
     if method == "companion.read":
-        return read(folder, store)
-    if method == "companion.save":
-        return update(folder, store, request.get("revision"), request.get("patch"))
-    raise ValueError(ERROR)
+        saved = read(folder, store)
+    elif method == "companion.save":
+        saved = update(folder, store, request.get("revision"), request.get("patch"), device_folder=device_folder)
+    else:
+        raise ValueError(ERROR)
+    # A different device may still have this resident selected. Keep that choice on disk.
+    unlocked = focus_assistant.has_gana_patch(device_folder or folder)
+    visible = {**saved, "ganaUnlocked": unlocked}
+    if not unlocked:
+        for key in ("assistant", "resident"):
+            if saved[key] == "gana":
+                visible[key] = "clone"
+    return visible
+
 
 def installed():
-    """Companion access for the ordinary Gana home and bond only.
-
-    Protected legacy artwork still goes through focus_assistant. The native shell
-    verifies each resource before use. Here we only accept its pinned descriptor.
-    """
+    """Check Companion installation only. This never grants a private assistant."""
     import sys
     base = os.environ.get("LOCALAPPDATA")
     if not base or os.name != "nt":

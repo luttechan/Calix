@@ -14,11 +14,12 @@ import { AssistantBond, useAssistantBond, rankNames } from "../AssistantBond";
 import { useFocus, OrchardHomePage, OrchardPage } from "../Study";
 import { OrchardContentGate } from "../OrchardContent";
 import { FinalRouteMap, worlds, type RouteFinish } from "../FinalRoute";
-import { chapterNames, chapterCode, sections, gateFor } from "../genesis/chapters";
+import { chapterTitle, chapterNames, chapterCode, sections, gateFor } from "../genesis/chapters";
 import { picture, type PlayerForm } from "../genesis/library";
 import { StoryEntry, storyClosed } from "../genesis/storyEntry";
 import type { Plate } from "../genesis/stageDirections";
-import type { Destination, Resident } from "./policy";
+import { residents, type Destination, type Resident } from "./policy";
+import { includesGana } from "../genesis/cast";
 import { useHost } from "./host";
 import { Face, nick, SceneChoice, PublicButton } from "./Buddy";
 import cloneStars from "../assets/orchard-companion-clone-stars.png";
@@ -46,18 +47,19 @@ const albums:readonly Plate[][]=[
   ["tunnel","headlight","window"],["train","snow","pair","offer"],["dive","field","wind","water","valley"],
   ["hug","daybreak","city","together"],["ticket","running","meet","departed","morning","thanks"],
 ];
-function portraitsFor(form:PlayerForm|null,done:number){
-  return albums.flatMap((keys,i)=>gateFor(i+1)>=done ? [] : keys.map(plate=>({
-    url:picture(plate,form??undefined),title:chapterCode(i+1)+"   "+t(chapterNames[i+1])
+function portraitsFor(form:PlayerForm|null,done:number,unlocked:boolean){
+  return albums.flatMap((keys,i)=>gateFor(i+1)>=done ? [] : keys.filter(plate=>unlocked||!includesGana(plate)).map(plate=>({
+    url:picture(plate,form??undefined),title:chapterCode(i+1)+"   "+t(chapterTitle(i+1,unlocked))
   })).filter(img=>img.url));
 }
 function Title({label,children}:{label:string;children?:React.ReactNode}){
   return <header className="co-title"><h1>{t(label)}</h1>{children}</header>;
 }
 function Switch(){
-  const {prefs,change}=useHost();
+  const {prefs,change,ganaUnlocked}=useHost();
+  if(!ganaUnlocked)return null;
   return <div className="co-choice" role="group" aria-label={t("동료")}>
-    {(["clone","gana"] as const).map(id=><button key={id} type="button" aria-pressed={prefs.resident===id}
+    {residents(ganaUnlocked).map(id=><button key={id} type="button" aria-pressed={prefs.resident===id}
       onClick={()=>change({resident:id})}><Face actor={id}/>{nick(id)}</button>)}
   </div>;
 }
@@ -67,7 +69,7 @@ function Portrait({id}:{id:Resident}){
   return <img className="co-portrait" src={portraits[id][scene]} key={id+scene} alt="" onError={fault} draggable="false"/>;
 }
 function ChapterLink({record,data}:View){
-  const {open}=useHost();
+  const {open,ganaUnlocked}=useHost();
   const route=data.space.finalRoute;
   const next=route?.done??0;
   const mark=record.marks.find(m=>m.stage===next)||record.marks.at(-1);
@@ -76,9 +78,9 @@ function ChapterLink({record,data}:View){
   const chapter=after?(after==="home"?12:13):mark?.chapter??sections[Math.min(next,sections.length-1)][0];
   const label=after||mark?"이어 보기":next===sections.length?"다시 보기":"스토리";
   return <><button type="button" className="co-ticket" onClick={()=>after?setTail(after):open("story")}>
-    <img src={cockpit} alt=""/>
+    <img src={ganaUnlocked?cockpit:picture("lip")} alt=""/>
     <div><small><BookOpen size={15}/>{t(label)}</small>
-      <strong>{route?chapterCode(chapter)+"  "+t(chapterNames[chapter]):t("첫 출항")}</strong>
+      <strong>{route?chapterCode(chapter)+"  "+t(chapterTitle(chapter,ganaUnlocked)):t("첫 출항")}</strong>
     </div><ArrowRight size={22}/>
   </button>
   {tail&&<StoryEntry stage={sections.length-1} after={{scene:tail,context:record.context}}
@@ -122,12 +124,12 @@ function Lounge({state,bondOnly}:{state:View;bondOnly:boolean}){
 }
 function Gallery({data,record}:View){
   const [index,set]=useState<number>();
+  const {ganaUnlocked}=useHost();
+  const cast=residents(ganaUnlocked);
   const photos=[
-    {title:nick("clone")+" / "+t("별빛 과수원"),url:cloneStars},
-    {title:nick("gana")+" / "+t("별빛 과수원"),url:ganaStars},
-    {title:nick("clone")+" / "+t("소꿉집"),url:cloneLamp},
-    {title:nick("gana")+" / "+t("소꿉집"),url:ganaLamp},
-    ...portraitsFor(record.form,data.space.finalRoute?.done??0),
+    ...cast.map(id=>({title:nick(id)+" / "+t("별빛 과수원"),url:portraits[id].orchard})),
+    ...cast.map(id=>({title:nick(id)+" / "+t("소꿉집"),url:portraits[id].cottage})),
+    ...portraitsFor(record.form,data.space.finalRoute?.done??0,ganaUnlocked),
   ];
   const current=index!==undefined&&photos[index];
   const shift=(step:number)=>set(i=>((i??0)+step+photos.length)%photos.length);
@@ -161,7 +163,7 @@ function TheatreSchedule({data,record,write}:Session){
   const [ended,passed]=useState(false);
   const access=worlds.filter(w=>!!route&&route.done>=w.first);
   const mark=record.marks.find(m=>m.stage===route?.done)||record.marks.at(-1);
-  const {surface}=useHost();
+  const {surface,ganaUnlocked}=useHost();
   const target=access.find(w=>w.id===surface);
   const [active,show]=useState(target?Math.min(route?.done??0,target.first+target.count-1):mark?.stage??Math.min(route?.done??0,7));
   const world=access.find(w=>w.first<=active&&active<w.first+w.count)??access.at(-1);
@@ -196,7 +198,7 @@ function TheatreSchedule({data,record,write}:Session){
     {route&&world?<FinalRouteMap key={world.id} world={world} route={route} initialStage={active}
       companion={{id:prefs.resident}} finish={finish} destinations={destinations} onOpenOrchard={()=>open("orchard")}/>:
       <div className="co-prologue">
-        <img src={cockpit} alt=""/>
+        <img src={ganaUnlocked?cockpit:picture("lip")} alt=""/>
         <div><Telescope size={30}/><h2>{t("별의 항로")}</h2>
           <span><LockKeyhole size={14}/>{t("적색종말")}　Lv. 30</span>
           <button type="button" onClick={()=>open("archive")}>{t("추억 서랍")}<ArrowRight size={16}/></button>
@@ -228,11 +230,11 @@ function ArchiveView({data,write}:Session){
   </section>;
 }
 function Preferences(){
-  const {link,change,error,retry,back}=useHost();
+  const {link,change,error,retry,back,ganaUnlocked}=useHost();
   return <section className="co-section co-settings">
     <Title label="설정"/>
     <div className="glass">
-      <div><h2>{t("동료")}</h2><Switch/></div>
+      {ganaUnlocked&&<div><h2>{t("동료")}</h2><Switch/></div>}
       <div><h2>{t("배경 테마")}</h2><SceneChoice companion/></div>
       <div><h2>{t("공공장소 모드")}</h2><PublicButton long/></div>
       <div><h2>Calix</h2><div className="co-tools">
@@ -241,7 +243,7 @@ function Preferences(){
         <button type="button" onClick={()=>change({disconnected:true})}>{t("연동 해제")}</button></div>
       </div>
       {error&&<p role="alert">{t("이 기기의 어시스턴트 설정을 확인하세요.")}<button type="button" onClick={retry}>{t("다시 확인")}</button></p>}
-      <small>Calix Companion　1.0.1</small>
+      <small>Calix Companion　1.0.2</small>
     </div>
   </section>;
 }

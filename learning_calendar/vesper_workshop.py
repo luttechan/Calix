@@ -32,8 +32,8 @@ def next_turn(seed):
 
 def actor(api, browser):
     if browser.get("calix-orchard-assistant") in ("custom", '"custom"', "gana", '"gana"'):
-        from .focus_assistant import load_assistant
-        if load_assistant(getattr(api, "device_folder", api.folder), _include_arrival=False) is not None:
+        from .focus_assistant import has_gana_patch
+        if has_gana_patch(getattr(api, "device_folder", api.folder)):
             return "gana"
     return "clone"
 
@@ -104,8 +104,8 @@ def apply(api, ident, value):
     if action not in ACTIONS or who not in bond.ASSISTANTS or value.get("version") != 1:
         raise ValueError("소꿉집 요청을 확인하세요.")
     if who == "gana" and not admits(value):
-        from .focus_assistant import load_assistant
-        if load_assistant(getattr(api, "device_folder", api.folder), _include_arrival=False) is None:
+        from .focus_assistant import has_gana_patch
+        if not has_gana_patch(getattr(api, "device_folder", api.folder)):
             raise ValueError("설치된 어시스턴트를 확인하세요.")
     seed = turn(store)
     if seed != value["turn"]:

@@ -1,7 +1,8 @@
 import {characterSheet,type PlayerForm} from "./library";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { closingCaption, speakerName, type Line } from "./script";
-import { chapterCode, chapterNames, translations } from "./chapters";
+import { chapterCode, chapterTitle, chapterSubtitle } from "./chapters";
+import { useHost } from "../companion/host";
 
 import type { ProjectionAudio } from "./score";
 import cloneA from "../assets/orchard-genesis-clone-a.png";
@@ -107,5 +108,6 @@ export function Dialogue({form,line,name,complete,instant,paused,volume,speed,on
 }
 
 export function ChapterCard({chapter}:{chapter:number}) {
-  return <div className="gn-chapter-card" lang="ko"><small>{chapterCode(chapter)}　 {translations[chapter]}</small><b>{chapterNames[chapter]}</b></div>;
+  const {ganaUnlocked}=useHost();
+  return <div className="gn-chapter-card" lang="ko"><small>{chapterCode(chapter)}　 {chapterSubtitle(chapter,ganaUnlocked)}</small><b>{chapterTitle(chapter,ganaUnlocked)}</b></div>;
 }

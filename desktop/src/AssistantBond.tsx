@@ -4,6 +4,7 @@ import { BookHeart, Heart, LockKeyhole } from "lucide-react";
 import { Modal } from "./App";
 import { OrchardProgress } from "./OrchardProgress";
 import { rpc } from "./bridge";
+import { useHost } from "./companion/host";
 import { dateKey } from "./dates";
 import { t, useLanguage } from "./i18n";
 import "./assistant-bond.css";
@@ -48,6 +49,9 @@ const memories = {
 } as const;
 
 export function useAssistantBond(assistant: AssistantId, studyMinute: number, notify: (message: string, error?: boolean) => void,enabled=true) {
+  const {ganaUnlocked,grantCheck}=useHost();
+  const allowed=enabled && (assistant!=="gana"||ganaUnlocked);
+  const verifiedAt=assistant==="gana"?grantCheck:0;
   const [record, setRecord] = useState<Bond>();
   const [loadFailed, setLoadFailed] = useState<AssistantId>();
   const [reload, setReload] = useState(0);
@@ -66,7 +70,7 @@ export function useAssistantBond(assistant: AssistantId, studyMinute: number, no
     return () => { active.current = null; };
   }, [assistant]);
   useEffect(() => {
-    if(!enabled)return;
+    if(!allowed)return;
     let mounted = true;
     let midnight: ReturnType<typeof setTimeout> | undefined;
     const refresh = () => {
@@ -83,17 +87,18 @@ export function useAssistantBond(assistant: AssistantId, studyMinute: number, no
       midnight = setTimeout(refresh, Math.max(1000, tomorrow - Date.now() + 1000));
     };
     refresh();
-    window.addEventListener("focus", refresh);
+    // A private resident refreshes only after the host rechecks the device.
+    if(assistant!=="gana")window.addEventListener("focus", refresh);
     return () => {
       mounted = false;
       clearTimeout(midnight);
       window.removeEventListener("focus", refresh);
     };
-  }, [assistant, studyMinute, reload,enabled]);
+  }, [assistant, studyMinute, reload,allowed,verifiedAt]);
 
-  const state = record?.assistant === assistant ? record : undefined;
+  const state = allowed && record?.assistant === assistant ? record : undefined;
   async function act(action: BondAction, gift?: GiftId) {
-    if (inFlight.current || state?.next === null) return false;
+    if (!allowed || inFlight.current || state?.next === null) return false;
     inFlight.current = true;
     setPending(assistant);
     // Invalidate a read that began before this action was saved.

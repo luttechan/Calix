@@ -500,13 +500,15 @@ function OrchardLoading() {
 
 const ganaAssistant:AssistantSkin={name:"가나",style:"longhair",hair:"#322934",shade:"#201b2d",highlight:"#824557",eyes:"#c74154",jacket:"#2b2334",accent:"#cb3045"};
 function useInstalledAssistant() {
-  return useTheatre() ? ganaAssistant : null;
+  const {prefs,ganaUnlocked}=useHost();
+  const theatre=useTheatre();
+  if(!theatre)return null;
+  return ganaUnlocked && prefs.resident==="gana" ? ganaAssistant : cloneAssistant;
 }
 
 function useOrchardCast(assistant: AssistantSkin | null) {
   const mode = usePerformanceMode();
-  const {prefs} = useHost();
-  const assistantId: AssistantId = assistant && prefs.resident === "gana" ? "gana" : "clone";
+  const assistantId: AssistantId = assistant === ganaAssistant ? "gana" : "clone";
   const active = assistant !== null;
   const [result, setResult] = useState<{ id: AssistantId; mode: typeof mode; frames?: AssistantFrames | null }>(
     () => ({ id:assistantId, mode, frames: active ? peekCast(assistantId) : undefined }),

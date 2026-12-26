@@ -1,7 +1,8 @@
 import { Check, LockKeyhole } from "lucide-react";
 import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { t } from "./i18n";
-import { stages, type FinalRoute } from "./RouteCinematic";
+import { useHost } from "./companion/host";
+import { stagesFor, type FinalRoute } from "./RouteCinematic";
 
 const coordinates = {
   danger: [[14, 68], [37, 46], [60, 58], [83, 26]],
@@ -14,6 +15,7 @@ export function FinalRouteChart({ color, art, first, route, stage, onSelect }: {
   onSelect: (stage: number) => void;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const stages = stagesFor(useHost().ganaUnlocked);
   const nodes = coordinates[color];
   useEffect(() => {
     const canvas = ref.current;

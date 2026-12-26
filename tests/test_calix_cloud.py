@@ -1675,6 +1675,10 @@ def test_vesper_gana_isolated_from_unlicensed_aurora(devices,monkeypatch):
         a.dispatch("focus.home.interact",{"assistant":"clone","departure_assistant":"gana"})
     assert bond.bond_state(a.store,"gana")["points"]==0
     monkeypatch.setattr(focus_assistant,"load_assistant",lambda *args,**kwargs: {"name":"가나"})
+    assert workshop.actor(a,browser)=="clone"
+    with pytest.raises(ValueError,match="설치된 어시스턴트"):
+        a.dispatch("focus.bond.read",{"assistant":"gana"})
+    monkeypatch.setattr(focus_assistant,"has_gana_patch",lambda folder: folder==a.device_folder)
     assert workshop.actor(a,browser)=="gana"
     assert workshop.actor(a,{"calix-orchard-assistant":'"custom"'})=="gana"
     assert workshop.actor(a,{"calix-orchard-assistant":"clone"})=="clone"

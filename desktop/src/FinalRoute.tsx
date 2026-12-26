@@ -1,13 +1,14 @@
 import { Check, LockKeyhole, Play, Ticket } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { t, useLanguage } from "./i18n";
-import { labels, stages, type FinalRoute, type RouteFinish, type RouteWorld } from "./RouteCinematic";
+import { useHost } from "./companion/host";
+import { labels, landscapes, type FinalRoute, type RouteFinish, type RouteWorld } from "./RouteCinematic";
 import type { RouteCompanion } from "./RouteReunion";
 import { RelicPair } from "./GenesisRelics";
 import { startRouteAudio } from "./routeScore";
 import type { Destination } from "./AssistantSpaceMap";
 import { StoryEntry } from "./genesis/storyEntry";
-import { chapterCode, chapterNames, gateFor, sections, translations } from "./genesis/chapters";
+import { chapterCode, chapterTitle, gateFor, sections, chapterSubtitle } from "./genesis/chapters";
 import { cover } from "./genesis/library";
 import "./genesis/platform.css";
 
@@ -27,6 +28,7 @@ export function clearance(route:FinalRoute,stage:number) {
 
 export function FinalRouteMap(props:Props) {
   const {world,route}=props;
+  const {ganaUnlocked}=useHost();
   const lang=useLanguage();
   const {first,count}=world;
   const initial=Math.min(first+count-1,Math.max(first,Math.min(props.initialStage??route.done,route.done)));
@@ -52,7 +54,7 @@ export function FinalRouteMap(props:Props) {
     audio.current=startRouteAudio();
     setPlayback({audio:audio.current});
   }
-  const title=(n:number)=>lang==="ko" ? chapterNames[n]:t(chapterNames[n]);
+  const title=(n:number)=>lang==="ko" ? chapterTitle(n,ganaUnlocked):t(chapterTitle(n,ganaUnlocked));
   return <section className={"gn-platform "+world.color} data-stage={stage} data-ready={ready||undefined}>
     <div className="gn-schedule">
       <div className="gn-departures">
@@ -72,9 +74,9 @@ export function FinalRouteMap(props:Props) {
         <footer><Ticket size={16} aria-hidden/> CALIX <span aria-hidden/> {t("최종장")}</footer>
       </div>
       <div className="gn-ticket" aria-live="polite" data-locked={!complete&&(!ready||skipFirst)||undefined}>
-        <img key={chapter} className="gn-cover-art" alt="" src={cover(chapter)||stages[stage][2]} draggable={false}/>
+        <img key={chapter} className="gn-cover-art" alt="" src={cover(chapter,ganaUnlocked)||landscapes[stage]} draggable={false}/>
         <div className="gn-ticket-heading">
-          <span>{chapterCode(chapter)}　{translations[chapter]}</span>
+          <span>{chapterCode(chapter)}　{chapterSubtitle(chapter,ganaUnlocked)}</span>
           <h3>{title(chapter)}</h3>
         </div>
         <button type="button" className="route-launch" disabled={skipFirst||(!complete&&!ready)} onClick={start}>

@@ -3,14 +3,14 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { availableMonitors } from "@tauri-apps/api/window";
 import { rpc } from "../bridge";
-import { defaults, effective, inHours, installLink, migrate, reconcile, routeOf,
+import { visiblePreferences, type DevicePreferences, defaults, effective, inHours, installLink, migrate, reconcile, routeOf,
   type Assistant, type Link, type Patch, type Preferences, type Probe, type Destination } from "./policy";
 
-export const supportUrl=import.meta.env.VITE_COMPANION_URL || "https://luttechan.github.io/calix/companion/";
-export const installer="https://github.com/luttechan/Calix/releases/download/companion-v1.0.1/Calix-Companion-1.0.1-Setup-x64.exe";
+export const supportUrl=import.meta.env.VITE_COMPANION_URL || "https://luttechan.github.io/calix-companion/";
+export const installer="https://github.com/luttechan/Calix/releases/download/companion-v1.0.2/Calix-Companion-1.0.2-Setup-x64.exe";
 const blankProbe:Probe={state:"unknown",generation:""};
 export type Host = {
-  prefs:Preferences; ready:boolean; link:Link; actor:Assistant; hidden:boolean; automatic:boolean;
+  prefs:Preferences; ganaUnlocked:boolean; grantCheck:number; ready:boolean; link:Link; actor:Assistant; hidden:boolean; automatic:boolean;
   error:boolean; failure:boolean; busy:boolean; surface?:Destination; staging:boolean;
   change:(patch:Patch)=>void; check:(connect?:boolean)=>void; retry:()=>void;
   open:(destination:Destination)=>void; back:()=>void; toggle:()=>void; fault:()=>void;
@@ -22,8 +22,8 @@ export function useHost(){
   return env;
 }
 
-type Frame = {scope:string; prefs:Preferences;probe:Probe;busy:boolean;error:boolean;failure:boolean;surface?:Destination;external:boolean};
-const fresh=(scope:string):Frame=>({scope,prefs:defaults,probe:blankProbe,busy:false,error:false,failure:false,external:false});
+type Frame = {scope:string; prefs:Preferences;ganaUnlocked:boolean;grantCheck:number;probe:Probe;busy:boolean;error:boolean;failure:boolean;surface?:Destination;external:boolean};
+const fresh=(scope:string):Frame=>({scope,prefs:defaults,ganaUnlocked:false,grantCheck:0,probe:blankProbe,busy:false,error:false,failure:false,external:false});
 type Workspace={scope:string;current:Frame;queue:Promise<void>;attempt:number;disposed:boolean};
 const hour=()=>new Date().getHours()*60+new Date().getMinutes();
 
@@ -50,11 +50,12 @@ export function useCompanionHost(scope?:string):Host {
   const resource=useRef<Workspace|null>(null);
   const ready=!!scope&&scope===view.scope;
   const data=ready?view:fresh("");
-  const settings=data.prefs;
-  const link=installLink(settings,data.probe);
+  const link=installLink(data.prefs,data.probe);
+  const ganaUnlocked=ready && link==="verified" && data.ganaUnlocked;
+  const settings=useMemo(()=>visiblePreferences(data.prefs,ganaUnlocked),[data.prefs,ganaUnlocked]);
   const automatic=(settings.autoTime&&inHours(settings.start,settings.end,minute))||(settings.external&&data.external);
   const hidden=!ready||settings.publicMode||automatic;
-  const actor=effective(settings,link,hidden);
+  const actor=effective(settings,link,hidden,ganaUnlocked);
   const patch=useCallback((ws:Workspace,f:Partial<Frame>)=>{
     if(ws.disposed||ws!==resource.current)return;
     ws.current={...ws.current,...f};
@@ -62,15 +63,17 @@ export function useCompanionHost(scope?:string):Host {
   },[]);
   const save=useCallback((ws:Workspace,fields:Patch)=>{
     if(ws.disposed||!ws.current.scope||!Object.keys(fields).length)return;
+    if(!ws.current.ganaUnlocked && (fields.resident==="gana"||fields.assistant==="gana"))return;
     const prefs=ws.current.prefs;
     if(Object.entries(fields).every(([key,value])=>prefs[key as keyof Preferences]===value))return;
     const next={...prefs,...fields,revision:prefs.revision+1};
     patch(ws,{prefs:next});
     ws.queue=ws.queue.then(async()=>{
       // The engine validates the originating profile context even on a late flush.
-      const written=await rpc<Preferences>("companion.save",{context:ws.scope,revision:prefs.revision,patch:fields});
+      const written=await rpc<DevicePreferences>("companion.save",{context:ws.scope,revision:prefs.revision,patch:fields});
       if(written.revision!==next.revision)throw Error("stale");
-    }).catch(()=>{patch(ws,{error:true})});
+      if(written.ganaUnlocked!==true && ws.current.ganaUnlocked)patch(ws,{ganaUnlocked:false});
+    }).catch(()=>{patch(ws,{error:true,ganaUnlocked:false})});
   },[patch]);
   const change=useCallback((fields:Patch)=>{
     const ws=resource.current;
@@ -83,19 +86,32 @@ export function useCompanionHost(scope?:string):Host {
     }
     save(ws,fields);
   },[scope,save,patch]);
-  const verify=useCallback(async(ws:Workspace,connect=false)=>{
+  const verify=useCallback(async(ws:Workspace,connect=false,initial?:DevicePreferences)=>{
     const attempt=++ws.attempt;
     patch(ws,{busy:true});
     let check:Probe;
+    let current:DevicePreferences|undefined;
     try{
-      check=isTauri()?await invoke<Probe>("companion_probe"):{state:"unknown",generation:""};
+      [check,current]=await Promise.all([
+        isTauri()?invoke<Probe>("companion_probe"):Promise.resolve(blankProbe),
+        initial??rpc<DevicePreferences>("companion.read",{context:ws.scope}),
+      ]);
       if(!check||!["missing","verified","unknown","unavailable","outdated"].includes(check.state))throw Error("unknown");
     }catch{check={state:"unavailable",generation:""}}
     if(ws.disposed||ws.attempt!==attempt)return;
+    const allowed=current?.ganaUnlocked===true;
+    // Only restore a previously masked choice when the device grant changes.
+    // Never replace a more recent choice queued while the probe was running.
+    const restore=allowed && !ws.current.ganaUnlocked && current && current.revision===ws.current.prefs.revision
+      ? {resident:current.resident,assistant:current.assistant} : undefined;
     const resume=connect&&check.state==="verified"?{disconnected:false}:{};
     const p={...ws.current.prefs,...resume};
     save(ws,{...resume,...reconcile(p,check)});
-    patch(ws,{probe:check,busy:false,failure:false});
+    patch(ws,{
+      probe:check,ganaUnlocked:allowed,busy:false,failure:false,
+      grantCheck:allowed?attempt:0,
+      ...(restore?{prefs:{...ws.current.prefs,...restore}}:{}),
+    });
   },[patch,save]);
   const check=useCallback((connect=false)=>{
     const ws=resource.current;
@@ -135,18 +151,19 @@ export function useCompanionHost(scope?:string):Host {
     };
     const boot=async()=>{
       try{
-        const prefs=await rpc<Preferences>("companion.read",{context:scope});
+        const initial=await rpc<DevicePreferences>("companion.read",{context:scope});
+        const {ganaUnlocked:flag,...prefs}=initial;
         const legacy=prefs.migrated?null:prior();
         const reward=legacy?.buddy?await rpc<{earnedTier:number;grape:boolean}>("focus.rewards"):null;
         if(ws.disposed)return;
-        ws.current={...ws.current,prefs,external:prefs.external};
+        ws.current={...ws.current,prefs,ganaUnlocked:flag===true,external:prefs.external};
         await screens();
         if(ws.disposed)return;
         ws.current.scope=scope;
-        const logical=migrate(prefs,legacy??{actor:null,buddy:null,hidden:false},reward?.earnedTier??0,!!reward?.grape);
+        const logical=migrate(prefs,legacy??{actor:null,buddy:null,hidden:false},reward?.earnedTier??0,!!reward?.grape,flag===true);
         save(ws,logical);
         if(legacy)void ws.queue.then(()=>{if(!ws.disposed&&!ws.current.error)try{localStorage.setItem("calix:buddy-imported","1")}catch{/* storage disabled */}});
-        void verify(ws);
+        void verify(ws,false,initial);
         if(isTauri()){
           initialLaunch??=invoke<string|null>("companion_launch").catch(()=>null);
           const target=routeOf((await initialLaunch)??undefined);
@@ -170,7 +187,7 @@ export function useCompanionHost(scope?:string):Host {
       }
     };
     const tick=setInterval(()=>{time(hour());void screens()},4000);
-    const periodic=setInterval(()=>{if(!document.hidden&&ws.current.surface)active()},60000);
+    const periodic=setInterval(()=>{if(!document.hidden&&(ws.current.surface||ws.current.ganaUnlocked))active()},60000);
     window.addEventListener("focus",active);
     return ()=>{
       ws.disposed=true;
@@ -220,8 +237,8 @@ export function useCompanionHost(scope?:string):Host {
   },[ready,hidden,data.surface]);
   const show=useCallback((target:Destination)=>{setHeld(false);open(target)},[open]);
   return useMemo(()=>({
-    prefs:settings, ready, link, hidden, automatic, actor, error:view.error, failure:data.failure,
+    prefs:settings, ganaUnlocked, grantCheck:data.grantCheck, ready, link, hidden, automatic, actor, error:view.error, failure:data.failure,
     busy:data.busy, surface:data.surface,staging:held,
     change,check,open:show,back,toggle,retry:()=>reboot(n=>n+1),fault,
-  }),[settings,ready,link,hidden,automatic,actor,view.error,data.failure,data.busy,data.surface,held,change,check,show,back,toggle,fault]);
+  }),[settings,ganaUnlocked,data.grantCheck,ready,link,hidden,automatic,actor,view.error,data.failure,data.busy,data.surface,held,change,check,show,back,toggle,fault]);
 }

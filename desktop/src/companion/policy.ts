@@ -19,9 +19,15 @@ export const defaults:Preferences={
   migrated:false,destination:"",
 };
 export type Patch=Partial<Omit<Preferences,"revision">>;
-export function effective(p:Preferences, state:Link, hidden:boolean):Assistant{
+export type DevicePreferences = Preferences & {ganaUnlocked?:boolean};
+export const residents = (unlocked:boolean):readonly Resident[] => unlocked ? ["clone","gana"] : ["clone"];
+export function visiblePreferences(p:Preferences, unlocked:boolean):Preferences {
+  if(unlocked || (p.resident!=="gana" && p.assistant!=="gana"))return p;
+  return {...p,resident:"clone",assistant:p.assistant==="gana"?"clone":p.assistant};
+}
+export function effective(p:Preferences, state:Link, hidden:boolean, unlocked=false):Assistant{
   if(hidden||p.assistant==="off")return "off";
-  return state==="verified"?p.assistant:"fruit";
+  return state==="verified"?visiblePreferences(p,unlocked).assistant:"fruit";
 }
 export function availableBuddy({buddy}:Pick<Preferences,"buddy">,stage:number,grape:boolean){
   if(buddy==="grape"&&grape)return buddy;
@@ -48,10 +54,10 @@ export function reconcile(p:Preferences,check:Probe):Patch {
     ...(!p.companionTheme?{companionTheme:p.theme}:{}),
   };
 }
-export function migrate(p:Preferences,old:{hidden:boolean;actor:string|null;buddy:string|null},stage:number,grape:boolean):Patch{
+export function migrate(p:Preferences,old:{hidden:boolean;actor:string|null;buddy:string|null},stage:number,grape:boolean,unlocked=false):Patch{
   if(p.migrated)return {};
-  const role=old.actor==="custom"||old.actor==="gana"?"gana":old.actor==="clone"?"clone":undefined;
-  return {migrated:true,assistant:old.hidden?"off":role||"fruit",resident:role||p.resident,
+  const role=old.actor==="custom"||old.actor==="gana"?(unlocked?"gana":"clone"):old.actor==="clone"?"clone":undefined;
+  return {migrated:true,assistant:old.hidden?"off":role||"fruit",resident:role||visiblePreferences(p,unlocked).resident,
     buddy:availableBuddy({buddy:old.buddy||p.buddy},stage,grape)};
 }
 export function inHours(start:string,end:string,minute:number){

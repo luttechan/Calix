@@ -33,7 +33,7 @@ export type SettingJump = {
 };
 
 const entries: SettingJump[] = [
-  { category:"assistant",label:"짝꿍 과일",target:"[data-setting=assistant]",keywords:"Companion 동료 클로네 가나 짝꿍 공공장소 모드 companion partner" },
+  { category:"assistant",label:"짝꿍 과일",target:"[data-setting=assistant]",keywords:"Companion 동료 클로네 짝꿍 공공장소 모드 companion partner" },
   { category: "profile", label: "프로필 사진 변경", target: ".profile-photo-editor", keywords: "프사 프로필사진 아바타 avatar" },
   { category: "profile", label: "닉네임", target: "[data-setting=nickname]", keywords: "이름 사용자명 nickname" },
   { category: "profile", label: "학과", target: ".academic-profile-fields > label", keywords: "학업 정보" },

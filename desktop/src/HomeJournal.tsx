@@ -2,7 +2,8 @@ import { BookOpen, ChevronLeft, ChevronRight, Film, MapPin, Stamp } from "lucide
 import { homeRegions, RegionPicture, type HomeRegion } from "./AssistantHomeMap";
 import { destinationName, SpacePicture, type SpaceChart } from "./AssistantSpaceMap";
 import { RelicPair } from "./GenesisRelics";
-import { stages, worlds } from "./RouteCinematic";
+import { useHost } from "./companion/host";
+import { stagesFor, worlds } from "./RouteCinematic";
 import { t, useLanguage } from "./i18n";
 
 type Props = {
@@ -13,6 +14,7 @@ type Props = {
 };
 
 export function HomeJournal({region, regions, level, days, space, counts, index, setIndex, onFinds, onLocate}: Props) {
+  const stages = stagesFor(useHost().ganaUnlocked);
   const language = useLanguage();
   const current = space.current || region;
   const places = [

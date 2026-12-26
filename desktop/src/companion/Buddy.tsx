@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Sparkles, EyeOff, Eye, Link2, Download, RefreshCw, ExternalLink, Trees, LampDesk, Check } from "lucide-react";
 import { useHost } from "./host";
-import { availableBuddy, type Resident, type Assistant } from "./policy";
+import { residents, availableBuddy, type Resident, type Assistant } from "./policy";
 import { rpc } from "../bridge";
 import { t, useLanguage, locale } from "../i18n";
 import { useRewards } from "../Study";
@@ -23,8 +23,8 @@ export function useBuddy(){
   return {actor,tier,grape,label:actor==="off"?"":actor==="fruit"?t(grape?"포도":produce[tier]):nick(actor)};
 }
 export function Face({actor,sleeping=false}:{actor:Resident;sleeping?:boolean}){
-  const {fault,link,hidden}=useHost();
-  if(hidden||link!=="verified")return null;
+  const {fault,link,hidden,ganaUnlocked}=useHost();
+  if(hidden||link!=="verified"||(actor==="gana"&&!ganaUnlocked))return null;
   return <span className="co-face" role="img" aria-label={nick(actor)} data-owner={actor} data-resting={sleeping||undefined}>
     <img src={actor==="clone"?clone:gana} draggable="false" alt="" onError={fault}/>
   </span>;
@@ -81,7 +81,7 @@ function Setting({text,value,set}:{text:string;value:boolean;set:(next:boolean)=
 }
 export function AssistantSettings(){
   useLanguage();
-  const {prefs:p,change,hidden,ready,error,retry,link,actor,automatic}=useHost();
+  const {prefs:p,change,hidden,ready,error,retry,link,actor,automatic,ganaUnlocked}=useHost();
   const {tier,grape}=useBuddy();
   const reward=useRewards();
   const [preview,setPreview]=useState(false);
@@ -89,7 +89,7 @@ export function AssistantSettings(){
   if(error)return <div className="glass settings-panel" role="alert">{t("이 기기의 어시스턴트 설정을 확인하세요.")}<button onClick={retry}>{t("다시 확인")}</button></div>;
   if(!ready)return <span role="status">{t("불러오는 중")}</span>;
   const catalog=[...produce.slice(0,(reward?.earnedTier??0)+1).map((_,n)=>String(n)),...(reward?.grape?["grape"]:[])];
-  const choices:Assistant[]=link==="verified"?["fruit","clone","gana","off"]:["fruit","off"];
+  const choices:Assistant[]=link==="verified"?["fruit",...residents(ganaUnlocked),"off"]:["fruit","off"];
   const fruitName=t(grape?"포도":produce[tier]);
 
   return <section className="glass settings-panel co-config" data-setting="assistant">

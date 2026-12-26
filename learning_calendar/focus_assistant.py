@@ -1,6 +1,7 @@
 """Data-only optional assistant appearance, scoped to the current Windows user."""
 
 from base64 import b64encode
+from hashlib import sha256
 import json
 import re
 from pathlib import Path
@@ -17,17 +18,62 @@ _COLOR = re.compile(r"#[0-9A-Fa-f]{6}")
 _COLORS = ("hair", "shade", "highlight", "eyes", "jacket", "accent")
 
 
-def load_assistant(folder: Path, *, _include_data=False, _include_arrival=True):
+# Master Developer Kit 1.0.4 writes all three files for the current Windows user.
+# Check the raw marker before the legacy display-name mapping in load_assistant.
+_KIT_PACK = dict(schema=1, artwork=True, arrival=True, name="가나", style="longhair",
+                 hair="#42343D", shade="#231D29", highlight="#A85565", eyes="#ED4D63",
+                 jacket="#493B45", accent="#D94755")
+_KIT_FILES = {
+    ARTWORK_NAME: (ARTWORK_MAX_BYTES, "1766cc5f7bdba7128bd055148cab815e9c7787c77e6a7a24f24534d4a9b8d3eb"),
+    ARRIVAL_NAME: (5 * 1024 * 1024, "036f5af1c1819eaba2238c71e49c2ddf292eb60bbc3a07f4dbb8444a153a9111"),
+}
+
+
+def _marker(folder: Path):
     file = folder / "orchard-assistant.dpapi"
     try:
-        if not file.is_file() or not 0 < file.stat().st_size <= 4096:
+        if file.is_symlink() or not file.is_file() or not 0 < file.stat().st_size <= 4096:
             return None
         raw = load_session(file)
         if not raw or len(raw) > 2048:
             return None
         pack = json.loads(raw)
-        if not isinstance(pack, dict) or pack.get("schema") != 1:
-            return None
+        if isinstance(pack, dict) and type(pack.get("schema")) is int and pack["schema"] == 1:
+            return pack
+    except (OSError, RuntimeError, ValueError):
+        pass
+    return None
+
+
+def has_gana_patch(folder: Path) -> bool:
+    pack = _marker(folder)
+    if pack != _KIT_PACK or pack["artwork"] is not True or pack["arrival"] is not True:
+        return False
+    try:
+        for name, (limit, digest) in _KIT_FILES.items():
+            path = folder / name
+            if path.is_symlink() or not path.is_file() or not 24 <= path.stat().st_size <= limit:
+                return False
+            with path.open("rb") as stream:
+                if sha256(stream.read(limit + 1)).hexdigest() != digest:
+                    return False
+    except OSError:
+        return False
+    return True
+
+
+def available_assistant(folder: Path, *, include_arrival=True):
+    pack = load_assistant(folder, _include_arrival=include_arrival)
+    if pack and pack.get("name") == "가나" and not has_gana_patch(folder):
+        return None
+    return pack
+
+
+def load_assistant(folder: Path, *, _include_data=False, _include_arrival=True):
+    pack = _marker(folder)
+    if not pack:
+        return None
+    try:
         name = pack.get("name")
         if not isinstance(name, str) or not 1 <= len(name) <= 26 or any(not char.isprintable() for char in name):
             return None
@@ -59,7 +105,6 @@ def load_assistant(folder: Path, *, _include_data=False, _include_arrival=True):
         if is_gana and result.get("atlasBytes") and not result.get("arrivalBytes"):
             sealed = Path(__file__).with_name("arrival.enc")
             if sealed.is_file() and 28 < sealed.stat().st_size <= 5 * 1024 * 1024:
-                from hashlib import sha256
                 from cryptography.exceptions import InvalidTag
                 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
                 data = sealed.read_bytes()

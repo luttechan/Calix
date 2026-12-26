@@ -533,7 +533,7 @@ class EngineAPI:
             if self.security.state()["locked"]:
                 raise ValueError("먼저 잠금을 해제하세요.")
             from learning_calendar import companion
-            return companion.dispatch(self.folder, self.store, method, p)
+            return companion.dispatch(self.folder, self.store, method, p, device_folder=self.device_folder)
         if method.startswith("graduation."):
             if self.security.state()["locked"]:
                 raise ValueError("먼저 잠금을 해제하세요.")
@@ -679,9 +679,8 @@ class EngineAPI:
                     raise ValueError(planner.STALE)
             departure_assistant = p.get("departure_assistant")
             if assistant == "gana" or departure_assistant == "gana":
-                from learning_calendar.focus_assistant import load_assistant
-                from learning_calendar.companion import installed
-                if not installed() and load_assistant(self.device_folder, _include_arrival=False) is None:
+                from learning_calendar.focus_assistant import has_gana_patch
+                if not has_gana_patch(self.device_folder):
                     raise ValueError("설치된 어시스턴트를 확인하세요.")
             if method == "focus.home.memories":
                 from learning_calendar import home_memories
@@ -723,21 +722,22 @@ class EngineAPI:
 
             assistant = p.get("assistant")
             if assistant == "gana":
-                from learning_calendar.focus_assistant import load_assistant
-                from learning_calendar.companion import installed
-                if not installed() and load_assistant(self.device_folder, _include_arrival=False) is None:
+                from learning_calendar.focus_assistant import has_gana_patch
+                if not has_gana_patch(self.device_folder):
                     raise ValueError("설치된 어시스턴트를 확인하세요.")
             self.focus.tick()
             if method == "focus.bond.interact":
                 return assistant_bond.interact(self.store, assistant, p.get("action"), p.get("gift"))
             return assistant_bond.bond_state(self.store, assistant)
         if method == "focus.assistant":
-            from learning_calendar.focus_assistant import load_assistant
+            from learning_calendar.focus_assistant import available_assistant
 
-            return load_assistant(self.device_folder, _include_arrival=p.get("includeArrival") is not False)
+            return available_assistant(self.device_folder, include_arrival=p.get("includeArrival") is not False)
         if method == "focus.assistant.art":
-            from learning_calendar.focus_assistant import read_assistant_art
+            from learning_calendar.focus_assistant import available_assistant, read_assistant_art
 
+            if not available_assistant(self.device_folder, include_arrival=False):
+                return None
             return read_assistant_art(self.device_folder, p.get("offset"), p.get("asset", "orchard"))
         if method == "focus.rewards":
             return self.focus.rewards()

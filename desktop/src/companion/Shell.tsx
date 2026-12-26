@@ -86,7 +86,7 @@ export function CompanionShell({message}:{message?:string}){
     <main className="co-viewport" ref={main} data-screen={surface}>
       {live?<Theatre.Provider value={true}><Boundary dismiss={back}>
         <Suspense fallback={<span className="co-busy" role="status"><PanelsTopLeft size={24}/>{t("불러오는 중")}</span>}>
-          <Stage key={surface+prefs.resident} route={surface}/>
+          <Stage key={surface+prefs.resident+host.ganaUnlocked} route={surface}/>
         </Suspense></Boundary></Theatre.Provider>
         :<Gate route={surface}/>}
     </main>

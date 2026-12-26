@@ -17,23 +17,24 @@ const acting: Record<number, Partial<Record<"클로네"|"가나", string>>> = {
   13: { 클로네: "4717 6464" },
 };
 
-const beats=new Map<Line,number>();
+const key=(line:Line)=>line.chapter+":"+line.ordinal;
+const beats=new Map<string,number>();
 for(const [n,row] of Object.entries(acting)){
   for(const [speaker,pattern] of Object.entries(row)){
     const lines=book.chapters[Number(n)].filter(line=>line.speaker===speaker);
     const moods=pattern.replaceAll(" ","");
     // A new line in a draft must never shift the remaining expressions.
-    if(moods.length===lines.length) lines.forEach((line,i)=>beats.set(line,Number(moods[i])));
+    if(moods.length===lines.length) lines.forEach((line,i)=>beats.set(key(line),Number(moods[i])));
   }
 }
 
 export function expression(line:Line) {
-  if(line.speaker==="가나"||line.speaker==="클로네") return beats.get(line)??0;
+  if(line.speaker==="가나"||line.speaker==="클로네") return beats.get(key(line))??0;
   if(line.art==="snow" || line.text.includes("울어")) return 5;
   if(line.text.includes("하하")||line.text.includes("……응!")) return 6;
   return 0;
 }
 
 export function unscoredLines() {
-  return book.chapters.flat().filter(line=>(line.speaker==="가나"||line.speaker==="클로네")&&!beats.has(line));
+  return book.chapters.flat().filter(line=>(line.speaker==="가나"||line.speaker==="클로네")&&!beats.has(key(line)));
 }

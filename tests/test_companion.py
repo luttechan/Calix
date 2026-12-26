@@ -41,6 +41,7 @@ def test_default_is_not_the_equipped_pet(profile):
     {"buddy": "grape"}, {"buddy": "-1"}, {"buddy": "2"}, {"buddy": "01"},
     {"buddy": 0}, {"assistant": "admin"}, {"publicMode": 1}, {"start": "24:00"},
     {"start": "11:60"}, {"theme": "light"}, {"linked": True}, {"installed": True},
+    {"assistant": "gana"}, {"resident": "gana"}, {"ganaUnlocked": True},
     {"verified": True}, {"generation": "../fake"}, {"unknown": True}, {"mode": "studio"},
 ])
 def test_invalid_or_locked_choice(profile, bad):
@@ -61,7 +62,8 @@ def test_generation_and_account_separation(profile):
     assert cp.read(profile.folder / "different", profile.store)["revision"] == 0
 
 
-def test_grape_and_themes(profile):
+def test_grape_and_themes(profile, monkeypatch):
+    monkeypatch.setattr(cp.focus_assistant, "has_gana_patch", lambda _: True)
     profile.store.values["focus_grape"] = "1"
     change(profile, buddy="grape", theme="cottage", companionTheme="orchard")
     row = change(profile, assistant="clone", resident="gana")
@@ -69,6 +71,65 @@ def test_grape_and_themes(profile):
     assert row["theme"] != row["companionTheme"]
     assert row["resident"] == "gana"
     assert load(profile) == row
+
+
+def test_grant_is_local_and_revocation_is_non_destructive(profile, monkeypatch):
+    device = profile.folder / "machine"
+    context = {"context": "local"}
+    monkeypatch.setattr(cp.planner, "context", lambda _: "local")
+    monkeypatch.setattr(cp, "installed", lambda: True)
+    monkeypatch.setattr(cp.focus_assistant, "has_gana_patch", lambda path: path == device)
+
+    def dispatch(method, folder, **request):
+        return cp.dispatch(profile.folder, profile.store, "companion." + method,
+                           {**context, **request}, device_folder=folder)
+
+    wrong = profile.folder / "other"
+    choose = dict(assistant="gana", resident="gana")
+    assert dispatch("read", wrong, ganaUnlocked=True)["ganaUnlocked"] is False
+    with pytest.raises(ValueError):
+        dispatch("save", wrong, revision=0, patch=choose, ganaUnlocked=True)
+    assert dispatch("save", device, revision=0, patch=choose)["ganaUnlocked"]
+    assert "ganaUnlocked" not in load(profile)
+    locked = dispatch("read", wrong)
+    assert locked["resident"] == locked["assistant"] == "clone"
+    assert locked["revision"] == 1
+    result = dispatch("save", wrong, revision=1, patch={"theme": "cottage"})
+    assert not result["ganaUnlocked"] and result["resident"] == "clone"
+    restored = dispatch("read", device)
+    assert restored["resident"] == restored["assistant"] == "gana"
+    assert restored["theme"] == "cottage" and restored["revision"] == 2
+
+
+def test_kit_requires_exact_marker_and_both_assets(tmp_path, monkeypatch):
+    from hashlib import sha256
+    import json
+    fa = cp.focus_assistant
+    marker = tmp_path / "orchard-assistant.dpapi"
+    marker.write_bytes(b"protected")
+    monkeypatch.setattr(fa, "load_session", lambda _: json.dumps(pack))
+    pack = dict(fa._KIT_PACK)
+    assert not fa.has_gana_patch(tmp_path)
+    for name in (fa.ARTWORK_NAME, fa.ARRIVAL_NAME):
+        data = name.encode() * 2
+        (tmp_path / name).write_bytes(data)
+        assert not fa.has_gana_patch(tmp_path)
+        monkeypatch.setitem(fa._KIT_FILES, name, (128, sha256(data).hexdigest()))
+    assert fa.has_gana_patch(tmp_path)
+    for field, value in (("name", "예린"), ("name", "other"), ("arrival", False),
+                         ("style", "twintails"), ("schema", True), ("artwork", 1)):
+        pack = {**fa._KIT_PACK, field: value}
+        assert not fa.has_gana_patch(tmp_path)
+    pack = dict(fa._KIT_PACK)
+    for name in (fa.ARTWORK_NAME, fa.ARRIVAL_NAME):
+        path = tmp_path / name
+        data = path.read_bytes()
+        path.write_bytes(data[::-1])
+        assert not fa.has_gana_patch(tmp_path)
+        path.write_bytes(data)
+        assert fa.has_gana_patch(tmp_path)
+    marker.unlink()
+    assert not fa.has_gana_patch(tmp_path)
 
 
 def test_older_unlock_and_malformed_file_do_not_erase_preferences(profile):

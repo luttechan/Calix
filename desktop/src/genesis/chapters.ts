@@ -13,6 +13,11 @@ export const translations = [
   "EPILOGUE", "TOMORROW",
 ] as const;
 
+export const chapterTitle = (chapter:number, unlocked=false) =>
+  chapter===5 && !unlocked ? "재점화" : chapterNames[chapter];
+export const chapterSubtitle = (chapter:number, unlocked=false) =>
+  chapter===5 && !unlocked ? "REIGNITION" : translations[chapter];
+
 export const gateFor = (chapter: number) =>
   sections.findIndex(list => list.some(n => n === chapter));
 export const chapterCode = (n: number) => String(n).padStart(2, "0");
