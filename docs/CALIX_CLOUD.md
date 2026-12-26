@@ -1,6 +1,6 @@
 # CalixCloud
 
-Aurora 1.10.5 Beta 4
+Aurora 1.10.5
 
 ## 로그인과 동기화
 

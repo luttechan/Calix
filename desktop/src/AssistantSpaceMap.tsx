@@ -1,5 +1,7 @@
+import { useHost } from "./companion/host";
+import { useTheatre } from "./companion/StageContext";
 import { FinalRouteMap, type FinalRoute, type RouteFinish, worlds } from "./FinalRoute";
-import { stages } from "./RouteCinematic";
+import { landscapes } from "./RouteCinematic";
 import type { RouteCompanion } from "./RouteReunion";
 import { FirstSky } from "./WorldEnd";
 import type { CSSProperties, ReactNode } from "react";
@@ -35,7 +37,7 @@ const routeIds = ["final-redshift", "final-horizon", "final-nothingness", "final
   "final-stars", "final-garden", "final-signal", "returned-orchard"];
 export function spacePictureUrl(id: string) {
   const stage = routeIds.indexOf(id);
-  return stage < 0 ? artworks[`./assets/space-scenes/${id}.webp`] : stages[stage][2];
+  return stage < 0 ? artworks[`./assets/space-scenes/${id}.webp`] : landscapes[stage];
 }
 
 export function SpacePicture({ item }: { item: Pick<Destination, "id"> }) {
@@ -83,12 +85,14 @@ export function AssistantSpaceMap({ memory, chart, selection, inactive, details,
   onMove: (id: string) => void; onReplay: () => void;
 }) {
   const language = useLanguage();
+  const theatre=useTheatre();
+  const host=useHost();
   const unlockedWorlds = worlds.filter(world=>chart.finalRoute && chart.finalRoute.done>=world.first);
-  const finalMap = unlockedWorlds.find(world=>world.id===selection);
+  const finalMap = theatre?unlockedWorlds.find(world=>world.id===selection):undefined;
   const all = chart.chapters.flatMap(chapter => chapter.destinations);
   const item = all.find(entry => entry.id === selection) ?? all.find(entry => entry.id === chart.current) ?? all.at(-1);
-  const replay = chart.departureWatched && <button type="button" className="home-space-replay" onClick={onReplay} disabled={inactive}>
-    <Play size={15} aria-hidden="true" />{t("첫 출항 다시 보기")}
+  const replay = (chart.departureWatched||chart.departurePending) && <button type="button" className="home-space-replay" onClick={onReplay} disabled={inactive}>
+    <Play size={15} aria-hidden="true" />{t(chart.departureWatched?"첫 출항 다시 보기":"첫 출항")}
   </button>;
   if (!item && !chart.worldEndAvailable) return <div className="home-space-gate" role="region" aria-label={t("별의 항로")}>
     <Orbit size={24} aria-hidden="true" />
@@ -108,7 +112,7 @@ export function AssistantSpaceMap({ memory, chart, selection, inactive, details,
         {t(chapter.name)}
       </button>)}
       {unlockedWorlds.map(world=><button key={world.id} className={`route-tab ${world.color}`} type="button"
-        aria-pressed={finalMap===world} onClick={()=>onSelect(world.id)}>{t(world.name)}</button>)}
+        aria-pressed={finalMap===world} onClick={()=>theatre?onSelect(world.id):host.open(world.id)}>{t(world.name)}</button>)}
       </div>
       <span>{t("발견한 지역 {0}곳", [all.length])}</span>
       {replay}

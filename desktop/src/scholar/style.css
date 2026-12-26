@@ -1274,8 +1274,18 @@ dialog > footer {
 .open-project small {
   display: block;
 }
+.dialog-body:has(> .finder) {
+  overflow: hidden;
+  padding: 16px;
+  gap: 12px;
+}
 .finder {
   display: grid;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  align-content: start;
   gap: 3px;
 }
 .finder button {
@@ -1295,8 +1305,12 @@ dialog > footer {
   grid-column: 2;
 }
 .finder button:hover,
-.finder button:focus-visible {
+.finder button:focus-visible,
+.finder button[aria-selected="true"] {
   background: var(--tint);
+}
+.finder button[aria-selected="true"] {
+  box-shadow: inset 3px 0 var(--accent);
 }
 .record {
   border: var(--hair);

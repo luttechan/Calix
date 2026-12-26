@@ -1,4 +1,5 @@
 import { readSelected } from "./files.js";
+import { markdownRows, plainRuns, prefixFor } from "./writer-markdown.js";
 const fail = (message) => {
   throw Error(message);
 };
@@ -6,7 +7,7 @@ const damaged = "문서의 본문을 읽을 수 없습니다. 파일이 손상�
 const blank = "읽을 수 있는 본문이 없습니다.";
 const idle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-function contents(kind, bytes) {
+export function contents(kind, bytes) {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./unpack.js", import.meta.url), { type: "module" });
     const fail = () => {
@@ -50,7 +51,7 @@ function decode(bytes, plain = false) {
   if (/[\u0000-\u0008\u000B\u000E-\u001A\u001C-\u001F]/u.test(value)) fail(damaged);
   return value;
 }
-function xml(bytes) {
+export function xml(bytes) {
   let text = decode(bytes);
   // Do not resolve entities, stylesheets or DTDs. EPUB 2 often uses a public
   // XHTML doctype. Removing that inert header retains the book's text.
@@ -118,7 +119,7 @@ function builder() {
   }
   // Stable chunks bound the number of paragraphs mounted at once. They never
   // depend on the screen width or font size.
-  function add(text, level = 0) {
+  function add(text, level = 0, block) {
     text = text.replace(/\r\n?/g, "\n").trim();
     if (!text) return;
     if (!current) start("");
@@ -141,20 +142,19 @@ function builder() {
       count++;
       if (total > 12500000 || count > 180000 || chapters.length > 9000)
         fail("본문이 너무 깁니다. 문서를 나눠서 여세요.");
-      current.items.push({ str, hasEOL: true, from: current.chars, level });
+      current.items.push({ str, hasEOL: true, from: current.chars, level, block });
       current.chars += str.length;
       from = to;
     }
   }
-  function section(text, level) {
+  function section(text, level, block) {
     const top = level === 1 || (!level && text.length <= 90 && heading.test(text));
     if (top) start(text);
-    add(text, top ? 1 : level);
+    add(text, top ? 1 : level, block);
   }
   return { chapters, start, add, section };
 }
-function plain(doc, bytes) {
-  const text = decode(bytes, true).replace(/\r\n?/g, "\n");
+function plain(doc, text) {
   if (text.length > 14000000) fail("본문이 너무 깁니다. 문서를 나눠서 여세요.");
   for (const line of text.matchAll(/[^\n\f]+|\f/g)) {
     if (line[0] === "\f") {
@@ -163,6 +163,17 @@ function plain(doc, bytes) {
     }
     const s = line[0].trim();
     if (s) doc.section(s, 0);
+  }
+}
+function markdown(doc, text) {
+  let count = 0;
+  for (const row of markdownRows(text)) {
+    count = row.block === "ol" ? count+1 : 0;
+    const value = prefixFor(row,count)+plainRuns(row.runs);
+    const level = /^h[1-6]$/.test(row.block) ? Number(row.block[1]) : 0;
+    if (!value.trim()) continue;
+    if (level) doc.section(value,level,row.block);
+    else doc.add(value,0,row.block);
   }
 }
 function docx(doc, parts) {
@@ -288,16 +299,24 @@ async function epub(doc, parts) {
   }
 }
 export async function openBook(info) {
-  const kind = info.name.split(".").at(-1).toLowerCase();
-  if (!["epub", "docx", "txt"].includes(kind) || info.length > 64 * 1024 * 1024) fail(damaged);
+  const suffix = info.name.split(".").at(-1).toLowerCase();
+  const kind = suffix === "markdown" ? "md" : suffix;
+  if (!["epub", "docx", "txt", "md"].includes(kind) || info.length > 64 * 1024 * 1024) fail(damaged);
   const bytes = await readSelected(info);
   const doc = builder();
-  if (kind === "txt") plain(doc, bytes);
+  let source;
+  if (kind === "txt" || kind === "md") {
+    source = decode(bytes, true).replace(/\r\n?/g,"\n");
+    if (source.length > 14000000) fail("본문이 너무 깁니다. 문서를 나눠서 여세요.");
+    if (kind === "md") markdown(doc, source);
+    else plain(doc, source);
+    if (!doc.chapters.length && source.trim()) plain(doc, source);
+  }
   else {
     const parts = await contents(kind, bytes);
     if (kind === "docx") docx(doc, parts);
     else await epub(doc, parts);
   }
   if (!doc.chapters.length) fail(blank);
-  return { numPages: doc.chapters.length, chapters: doc.chapters, kind };
+  return { numPages: doc.chapters.length, chapters: doc.chapters, kind, source };
 }

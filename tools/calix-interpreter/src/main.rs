@@ -23,7 +23,7 @@ use tauri::{DragDropEvent, Emitter, Manager, State, WebviewWindow, WindowEvent};
 
 const MAX_FILE: u64 = 512 * 1024 * 1024;
 const MAX_CHUNK: u64 = 2 * 1024 * 1024;
-const BAD_PATH: &str = "이 PC에 저장된 PDF, EPUB, TXT, DOCX 파일을 선택하세요.";
+const BAD_PATH: &str = "이 PC에 저장된 PDF, EPUB, TXT, MD, DOCX 파일을 선택하세요.";
 const NO_ACCESS: &str = "파일 위치와 읽기 권한을 확인하세요.";
 const BAD_TYPE: &str = "확장자와 문서 형식을 확인하세요.";
 const INTERNAL: &str = "문서를 다시 여세요.";
@@ -59,7 +59,7 @@ fn arguments(args: &[OsString]) -> Outcome<Option<Request>> {
 
 fn format_of(path: &Path) -> Option<&'static str> {
     let ext = path.extension()?;
-    ["pdf", "epub", "txt", "docx"]
+    ["pdf", "epub", "txt", "docx", "md", "markdown"]
         .into_iter()
         .find(|e| ext.eq_ignore_ascii_case(e))
 }
@@ -150,7 +150,7 @@ fn open_local(path: &Path) -> Outcome<File> {
         return Err("PDF 파일당 최대 512MB입니다.");
     }
     if format != "pdf" && meta.len() > 64 * 1024 * 1024 {
-        return Err("EPUB, TXT, DOCX 파일당 최대 64MB입니다.");
+        return Err("EPUB, TXT, MD, DOCX 파일당 최대 64MB입니다.");
     }
     let mut head = [0u8; 1024];
     let n = file.read(&mut head).map_err(|_| NO_ACCESS)?;
@@ -158,7 +158,7 @@ fn open_local(path: &Path) -> Outcome<File> {
     let supported = match format {
         "pdf" => !bytes.starts_with(b"MZ") && bytes.windows(5).any(|w| w == b"%PDF-"),
         "epub" | "docx" => bytes.starts_with(b"PK\x03\x04"),
-        "txt" => {
+        "txt" | "md" | "markdown" => {
             bytes.starts_with(b"\xff\xfe")
                 || bytes.starts_with(b"\xfe\xff")
                 || (!bytes.contains(&0)
@@ -286,8 +286,8 @@ async fn pick_pdf(window: WebviewWindow, state: State<'_, Library>) -> Outcome<O
         let selected = rfd::FileDialog::new()
             .set_parent(&window)
             .set_title("문서 열기")
-            .add_filter("지원하는 문서", &["pdf", "epub", "txt", "docx"])
-            .add_filter("전자책과 글", &["epub", "txt", "docx"])
+            .add_filter("지원하는 문서", &["pdf", "epub", "txt", "docx", "md", "markdown"])
+            .add_filter("전자책과 글", &["epub", "txt", "docx", "md", "markdown"])
             .add_filter("PDF", &["pdf"])
             .pick_file();
         match selected {
@@ -446,6 +446,16 @@ mod tests {
         for data in [&b"a"[..], &b"\xff\xfeA\x00"[..], "한글".as_bytes()] {
             std::fs::write(&txt, data).unwrap();
             assert!(open_local(&txt).is_ok());
+        }
+        for name in ["회의록.MD", "notes.markdown"] {
+            let path = root.join(name);
+            std::fs::write(&path, "# 계획\n\n- [ ] 자료 정리").unwrap();
+            assert!(open_local(&path).is_ok());
+            for bytes in [&b"%PDF-1.5"[..], b"PK\x03\x04", b"abc\x00def"] {
+                std::fs::write(&path, bytes).unwrap();
+                assert!(open_local(&path).is_err());
+            }
+            std::fs::remove_file(path).unwrap();
         }
         for name in ["sample.epub", "book.docx"] {
             let path = root.join(name);

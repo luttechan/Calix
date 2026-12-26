@@ -2,13 +2,12 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, ArrowRight, Radio } from "lucide-react";
 import type { AssistantId } from "./AssistantBond";
 import { SpacePicture, type Destination } from "./AssistantSpaceMap";
-import { assistantArtwork, unlockAssistantAsset } from "./OrchardAssistant";
 import { t } from "./i18n";
-import cloneDeparture from "./assets/orchard-departure-clone.webp";
-import ganaDeparture from "./assets/orchard-departure-gana.bin?url";
+import cloneDeparture from "./assets/orchard-companion-launch-clone.png";
+import ganaDeparture from "./assets/orchard-companion-launch-gana.png";
 
 const sceneNames = ["탑승", "이륙", "대기권 상승", "궤도 진입"] as const;
-export function AssistantDeparture({ room, atlasBytes, destination, pending, replay = false, onFinish }: {
+export function AssistantDeparture({ room, destination, pending, replay = false, onFinish }: {
   room: AssistantId; atlasBytes?: number; destination: Pick<Destination, "id">; pending: boolean; replay?: boolean;
   onFinish: () => void;
 }) {
@@ -16,25 +15,18 @@ export function AssistantDeparture({ room, atlasBytes, destination, pending, rep
   const [art, setArt] = useState<{ url?: string }>();
   useEffect(() => {
     let alive = true;
-    let privateUrl: string | undefined;
+    setArt(undefined);
+    setCue(0);
     async function load() {
-      let url = cloneDeparture;
-      if (room === "gana") {
-        const atlas = atlasBytes && await assistantArtwork(atlasBytes, "orchard", () => alive);
-        if (!atlas) throw new Error("Assistant launch artwork unavailable");
-        const picture = await unlockAssistantAsset(atlas, ganaDeparture);
-        if (!alive) return;
-        privateUrl = URL.createObjectURL(picture);
-        url = privateUrl;
-      }
+      const url = room==="gana"?ganaDeparture:cloneDeparture;
       const image = new Image();
       image.src = url;
       await image.decode();
       if (alive) setArt({ url });
     }
     void load().catch(() => { if (alive) setArt({}); });
-    return () => { alive = false; if (privateUrl) URL.revokeObjectURL(privateUrl); };
-  }, [atlasBytes, room]);
+    return () => { alive = false; };
+  }, [room]);
 
   const last = cue === sceneNames.length - 1;
   function next() { if (last) onFinish(); else setCue(cue + 1); }

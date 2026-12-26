@@ -236,6 +236,8 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
   }, [popup]);
   const [toast, show] = useState({ text: "", failure: false }),
     [small, fold] = useState(false);
+  const [entry, highlight] = useState(0);
+  const finder = useRef<HTMLDivElement>(null);
   const [query, search] = useState(""),
     [title, changeTitle] = useState(""),
     [selected, select] = useState(""),
@@ -456,6 +458,11 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
       report(e);
     }
   }
+  function findTool() {
+    search("");
+    highlight(0);
+    open("search");
+  }
   function newProject() {
     changeTitle("");
     open("new");
@@ -495,20 +502,25 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
   }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || !e.composedPath().includes(main.current?.getRootNode() as EventTarget) || e.isComposing || !(e.ctrlKey || e.metaKey) || e.altKey || e.repeat)
+      if (e.defaultPrevented || e.isComposing || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.repeat)
         return;
+      const root = main.current?.getRootNode();
+      if (!(root instanceof ShadowRoot)) return;
+      // Chromium returns focus to the host dialog or body on non-focusable text.
+      const frame = root.host.closest("dialog:modal");
+      const blank = frame && (e.target === frame || (e.target === document.body &&
+        document.querySelectorAll("dialog:modal").length === 1));
+      if (!blank && !e.composedPath().includes(root)) return;
       if (e.key.toLowerCase() === "s") {
         e.preventDefault();
         if (recover.current) open("shelf");
         else clickSave();
         return;
       }
-      const root = main.current?.getRootNode();
-      if (!(root instanceof ShadowRoot) || root.querySelector("dialog[open]")) return;
+      if (root.querySelector("dialog[open]")) return;
       if (e.key.toLowerCase() === "k") {
         e.preventDefault();
-        search("");
-        open("search");
+        findTool();
       }
       if (e.key.toLowerCase() === "j") {
         e.preventDefault();
@@ -540,6 +552,11 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
   );
+  const cursor = Math.min(entry, filtered.length - 1);
+  useLayoutEffect(() => {
+    if (popup === "search")
+      finder.current?.children[cursor]?.scrollIntoView({ block: "nearest" });
+  }, [popup, cursor, query, commandItems]);
   const changeMemo = (n: Note, memo: string) =>
     patch((p) => ({
       ...p,
@@ -577,10 +594,7 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
           <div className="spacer" />
           <IconBtn
             label="도구 찾기  Ctrl K"
-            onClick={() => {
-              search("");
-              open("search");
-            }}
+            onClick={findTool}
           >
             <Search />
           </IconBtn>
@@ -946,22 +960,34 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
         <Dialog title="도구 찾기" close={closePop}>
           <input
             autoFocus
+            role="combobox"
             aria-label="도구 찾기"
+            aria-controls="tool-matches"
+            aria-expanded
+            aria-autocomplete="list"
+            aria-activedescendant={cursor >= 0 ? "tool-option-" + cursor : undefined}
             placeholder="회귀, FFT, 미분, 연어…"
             value={query}
-            onChange={(e) => search(e.target.value)}
+            onChange={(e) => {
+              search(e.target.value);
+              highlight(0);
+            }}
             onKeyDown={(e) => {
-              if (
-                e.key === "Enter" &&
-                !e.nativeEvent.isComposing &&
-                filtered.length
-              )
-                route(filtered[0].tool, filtered[0].tab.id);
+              if (e.nativeEvent.isComposing || cursor < 0) return;
+              const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+              if (step) {
+                e.preventDefault();
+                highlight((cursor + step + filtered.length) % filtered.length);
+              } else if (e.key === "Enter") {
+                e.preventDefault();
+                route(filtered[cursor].tool, filtered[cursor].tab.id);
+              }
             }}
           />
-          <div className="finder">
-            {filtered.map(({ tool: id, tab }) => (
-              <button key={id + tab.id} onClick={() => route(id, tab.id)}>
+          <div className="finder" id="tool-matches" ref={finder} role="listbox" aria-label="검색 결과">
+            {filtered.map(({ tool: id, tab }, i) => (
+              <button key={id + tab.id} role="option" tabIndex={-1} id={"tool-option-" + i}
+                aria-selected={i === cursor} onClick={() => route(id, tab.id)}>
                 <span>{tool(id).title}</span>
                 <b>{tab.title}</b>
                 <small>{tab.detail}</small>

@@ -32,6 +32,11 @@ const allowed = new Set([
   "book.docx",
   "novel.epub",
   "memo.txt",
+  "writer.markdown",
+  "writer.md",
+  "writer.txt",
+  "writer.docx",
+  "writer.epub",
 ]);
 const errors = [];
 let current = null,

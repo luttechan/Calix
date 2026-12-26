@@ -1,5 +1,6 @@
+import { OrchardIcon } from "./OrchardIcon";
 import { useEffect, useRef, useState } from "react";
-import { BookHeart, Check, Gift, Heart, LockKeyhole, Timer } from "lucide-react";
+import { BookHeart, Heart, LockKeyhole } from "lucide-react";
 import { Modal } from "./App";
 import { OrchardProgress } from "./OrchardProgress";
 import { rpc } from "./bridge";
@@ -25,12 +26,12 @@ type Bond = {
 type BondResult = Bond & { earned: number; favorite?: boolean };
 
 const gifts = [
-  { id: "ribbon", label: "분홍 리본", icon: "🎀" },
-  { id: "chocolate", label: "초콜릿", icon: "🍫" },
-  { id: "bookmark", label: "별 책갈피", icon: "🔖" },
+  { id: "ribbon", label: "분홍 리본" },
+  { id: "chocolate", label: "초콜릿" },
+  { id: "bookmark", label: "별 책갈피" },
 ] as const;
 
-const rankNames = ["첫 만남", "낯익은 사이", "과수원 친구", "든든한 동료", "오랜 단짝"] as const;
+export const rankNames = ["첫 만남", "낯익은 사이", "과수원 친구", "든든한 동료", "오랜 단짝"] as const;
 const memories = {
   clone: [
     ["리본의 주인", "이 리본, 내 거야. 잘 어울리는 건… 알고 있었거든?"],
@@ -46,7 +47,7 @@ const memories = {
   ],
 } as const;
 
-export function useAssistantBond(assistant: AssistantId, studyMinute: number, notify: (message: string, error?: boolean) => void) {
+export function useAssistantBond(assistant: AssistantId, studyMinute: number, notify: (message: string, error?: boolean) => void,enabled=true) {
   const [record, setRecord] = useState<Bond>();
   const [loadFailed, setLoadFailed] = useState<AssistantId>();
   const [reload, setReload] = useState(0);
@@ -65,6 +66,7 @@ export function useAssistantBond(assistant: AssistantId, studyMinute: number, no
     return () => { active.current = null; };
   }, [assistant]);
   useEffect(() => {
+    if(!enabled)return;
     let mounted = true;
     let midnight: ReturnType<typeof setTimeout> | undefined;
     const refresh = () => {
@@ -87,7 +89,7 @@ export function useAssistantBond(assistant: AssistantId, studyMinute: number, no
       clearTimeout(midnight);
       window.removeEventListener("focus", refresh);
     };
-  }, [assistant, studyMinute, reload]);
+  }, [assistant, studyMinute, reload,enabled]);
 
   const state = record?.assistant === assistant ? record : undefined;
   async function act(action: BondAction, gift?: GiftId) {
@@ -143,7 +145,7 @@ export function AssistantBond({ assistant, name, bond, onGift }: {
   const rankSpan = state?.next == null ? 1 : state.next - state.start;
   return <section className="assistant-bond" aria-label={t("어시스턴트 호감도")} aria-busy={!state && !failed || undefined}>
     <header className="assistant-bond-header">
-      <span><Heart size={15} aria-hidden="true" />{t("호감도")}</span>
+      <span><OrchardIcon name="bond" size={23} />{t("호감도")}</span>
       <strong>{name}</strong>
     </header>
       <div className="assistant-bond-rank">
@@ -162,15 +164,15 @@ export function AssistantBond({ assistant, name, bond, onGift }: {
             aria-label={t(giftDone ? "오늘 선물 완료" : "선물하기")} data-tooltip={t(giftDone ? "오늘 선물 완료" : "선물하기")}
             aria-disabled={giftUnavailable} tabIndex={giftUnavailable ? -1 : undefined}
             onClick={() => { if (!giftUnavailable) setDialog("gift"); }}>
-            {giftDone ? <Check size={16} aria-hidden="true" /> : <Gift size={16} aria-hidden="true" />}
+            <OrchardIcon name={giftDone ? "check" : "gift"} size={30} />
           </button>
           <button type="button" className="icon-button focus-tooltip" data-tooltip-above
             aria-label={state?.study_claimed ? studyTitle : t("집중 보상 받기")} data-tooltip={studyTitle}
             disabled={pending || !canGrow || !studyReady || state?.study_claimed} onClick={() => void act("study")}>
-            {state?.study_claimed ? <Check size={16} aria-hidden="true" /> : <Timer size={16} aria-hidden="true" />}
+            <OrchardIcon name={state?.study_claimed ? "check" : "stopwatch"} size={30} />
           </button>
           <button type="button" className="icon-button focus-tooltip" data-tooltip-above aria-label={t("함께한 추억")}
-            data-tooltip={t("함께한 추억")} disabled={!state} onClick={() => setDialog("memories")}><BookHeart size={16} aria-hidden="true" /></button>
+            data-tooltip={t("함께한 추억")} disabled={!state} onClick={() => setDialog("memories")}><OrchardIcon name="book" size={30} /></button>
         </div>
       </div>
     <div className="assistant-bond-notice">
@@ -186,7 +188,7 @@ export function AssistantBond({ assistant, name, bond, onGift }: {
             setDialog(undefined);
             onGift?.(variant);
           });
-        }}><span className="orchard-emoji" aria-hidden="true">{gift.icon}</span>{t(gift.label)}</button>)}
+        }}><OrchardIcon name={gift.id} size={40} />{t(gift.label)}</button>)}
       </div>
     </Modal>}
     {dialog === "memories" && <Modal title={t("{0}와 함께한 추억", [name])} onClose={() => setDialog(undefined)}>
@@ -194,7 +196,7 @@ export function AssistantBond({ assistant, name, bond, onGift }: {
         {memories[assistant].map(([title, text], index) => {
           const unlocked = rank >= index + 2;
           return <li key={title} data-locked={!unlocked}>
-            <header>{unlocked ? <BookHeart size={16} aria-hidden="true" /> : <LockKeyhole size={15} aria-hidden="true" />}
+            <header>{unlocked ? <OrchardIcon name="book" size={30} /> : <LockKeyhole size={15} aria-hidden="true" />}
               <strong>{t(title)}</strong><small>{t("{0}단계", [index + 2])}</small></header>
             {unlocked && <p>{t(text)}</p>}
           </li>;

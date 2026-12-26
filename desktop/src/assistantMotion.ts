@@ -43,7 +43,9 @@ export function choreography({ action, variant = 0 }: Omit<CareReaction, "revisi
       const gift = variant >= 0 && variant < 3 && Number.isInteger(variant) ? variant : 0;
       const first = 20 + 4 * gift;
       const favorite = gift === (clone ? 0 : 1);
-      return { beats: gesture(first, 225, 320, favorite ? 540 : 370, 440), keyCell: first + 2 };
+      const beats = gesture(first, 225, 320, favorite ? 540 : 370, 440);
+      if (favorite) beats.push(...gesture(64, 95, 95, 220, 170));
+      return { beats, keyCell: first + 2 };
     }
     case "cheek": return { beats: gesture(48, 190, 245, 435, 345), keyCell: 50 };
     case "greet": return { beats: gesture(8, 120, 205, 355, 220), keyCell: 10 };
@@ -75,13 +77,10 @@ export function cheekFrame(pose: CheekPose | undefined): number | undefined {
   if (pose.pixels >= 2) return rowStart;
 }
 
-// The return cycle occupies the fifth row of the motion sheet in new packs.
-// Older four-row sheets use the original mirrored walk, never an empty crop.
-export function spriteCell(index: number, cheek: number | undefined, hasReturn: boolean) {
-  if (cheek !== undefined) return { sheet: 3, cell: cheek, flip: false };
-  if (index >= RETURN_STEP) {
-    return { sheet: 0, cell: (hasReturn ? 16 : 4) + index - RETURN_STEP, flip: !hasReturn };
-  }
-  if (index >= 48) return { sheet: 3, cell: 12 + index - 48, flip: false };
-  return { sheet: Math.floor(index / 16), cell: index % 16, flip: false };
+// Pack layout: 6 action sheets, 2 cheek sheets and a left walk with a celebration.
+export function spriteCell(index: number, cheek?: number) {
+  const source = cheek !== undefined ? 48 + cheek
+    : index >= RETURN_STEP ? 64 + index - RETURN_STEP
+    : index >= 48 ? 60 + index - 48 : index;
+  return { sheet: Math.floor(source / 8), cell: source % 8 };
 }

@@ -52,7 +52,7 @@ def consent(store):
 def capture(store, api=None, ui=None, cues=None, *, records_only=False):
     data = local_backup._personal_records(store, media=not records_only)
     records = {k: data[k] for k in FIELDS}
-    for key in ("anki_chest_days", "orchard_stars", "focus_tier_credit", "focus_pet_pin"):
+    for key in ("anki_chest_days", "orchard_stars", "focus_tier_credit", "focus_pet_pin", "genesis_reader_v1", "genesis_departed"):
         if data.get(key):
             records[key] = data[key]
     records["planner"] = {k: data["planner"][k] for k in STUDY}
@@ -128,7 +128,7 @@ def validated(snapshot, store, api=None):
         records = snapshot["records"]
         kinds = set(STUDY) | ({"day", "habit", "medicine"} if health else set())
         keys = (FIELDS | EXTRA if full else FIELDS) | (EXTENDED if extended else set())
-        optional = {"anki_chest_days", "orchard_stars", "focus_tier_credit", "focus_pet_pin"}
+        optional = {"anki_chest_days", "orchard_stars", "focus_tier_credit", "focus_pet_pin", "genesis_reader_v1", "genesis_departed"}
         if full:
             optional.add("enrollment")
         if extended:
@@ -215,6 +215,7 @@ def blank(snapshot):
         or records["focus_sessions"]
         or records.get("anki_chest_days")
         or records.get("orchard_stars")
+        or records.get("genesis_reader_v1") or records.get("genesis_departed")
         or records.get("enrollment")
         or records["schedule"]["events"]
         or records["schedule"]["timetable"]
@@ -343,7 +344,12 @@ def reconcile(store, uid, key, local, remote, rev, *, direction=None, relinked=F
             from .cloud_deletions import needs_merge
             from .focus_timeline import missing_positions
 
-            protect = needs_merge if transfers else missing_positions
+            from .genesis import KEY, DEPARTURE
+
+            def protect(target, other):
+                if any(target.get(key) != other.get(key) for key in (KEY, DEPARTURE)):
+                    return True
+                return (needs_merge if transfers else missing_positions)(target, other)
             if same_server and not protect(local["records"], remote["records"]):
                 return "upload", local
             loses_owner = local["records"]["schedule"]["owner"] and not remote["records"]["schedule"]["owner"]

@@ -3,76 +3,12 @@ import { sprite } from "./RoomSheets";
 import type { Ink, Shape } from "./RoomInk";
 import type { Geometry, Plan } from "./roomBlueprint";
 
-function arc(x: number, y: number, rx: number, ry: number, from: number, to: number): Shape {
-  const count = Math.ceil(Math.abs(to - from) / 12);
-  return Array.from({ length: count + 1 }, (_, i) => {
-    const a = ((from + ((to - from) * i) / count) * Math.PI) / 180;
-    return [x + rx * Math.cos(a), y + ry * Math.sin(a)] as const;
-  });
-}
+import glazing from "./glazing.json";
 
-// Trace the *middle* of the rim. This keeps both the transparent outside of
-// the sprite and the transparent panes usable over any location or wallpaper.
-const glass: Record<string, Shape> = {
-  arch: [[10, 88], ...arc(50, 42, 40, 34, 180, 360), [90, 88]],
-  french: [
-    [8, 13],
-    [92, 13],
-    [92, 88],
-    [8, 88],
-  ],
-  moon: arc(50, 47, 46, 43.5, 0, 360),
-  dormer: [
-    [20, 88],
-    [20, 39],
-    [80, 39],
-    [80, 88],
-  ],
-  fan: [...arc(50, 81, 42, 66, 180, 360)],
-  porthole: arc(50, 44, 40, 38, 0, 360),
-  clover: [
-    ...arc(25, 49, 20, 20, 90, 282),
-    ...arc(50, 29, 20, 21, 175, 366),
-    ...arc(75, 49, 20, 20, 258, 450),
-    ...arc(50, 69, 20, 18, -2, 182),
-  ],
-  lancet: [
-    [15, 87],
-    [15, 45],
-    [21, 33],
-    [35, 25],
-    [50, 31],
-    [65, 25],
-    [79, 33],
-    [85, 45],
-    [85, 87],
-  ],
-  shoji: [
-    [8, 15],
-    [92, 15],
-    [92, 87],
-    [8, 87],
-  ],
-  rose: arc(50, 47, 45, 42, 0, 360),
-  triptych: [
-    [8, 87],
-    [8, 41],
-    ...arc(18, 40, 11, 15, 180, 348),
-    ...arc(50, 33, 20, 21, 191, 348),
-    ...arc(82, 40, 11, 15, 191, 360),
-    [92, 87],
-  ],
-  panorama: [
-    [6, 86],
-    [6, 21],
-    [26, 15],
-    [74, 15],
-    [94, 21],
-    [94, 86],
-    [76, 88],
-    [24, 88],
-  ],
-};
+// The pixel print and the exterior are generated from the very same contour.
+export const glass: Record<string, Shape> = Object.fromEntries(
+  Object.entries(glazing).map(([id, corners]) => [id, corners.map(([u, v]) => [u, v] as const)]),
+);
 export function panes(id: string | undefined, g: Geometry): Shape {
   return (glass[id?.slice(7) ?? ""] ?? glass.arch).map(
     ([x, y]) => [g.x + (g.windowWidth * (x - 50)) / 100, g.cy + (g.windowHeight * (y - 50)) / 100] as const,

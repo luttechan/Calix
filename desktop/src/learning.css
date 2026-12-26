@@ -172,15 +172,6 @@
 .focus-settings { margin-left: auto; flex-shrink: 0; }
 .focus-comment-form label { margin-bottom: 16px; }
 .focus-card h2 { max-width: 100%; text-align: center; overflow-wrap: anywhere; }
-.tomato {
-  width: 120px;
-  height: 112px;
-  filter: drop-shadow(0 10px 20px #ee526527);
-}
-.focus-card > .tomato {
-  width: 150px;
-  height: 140px;
-}
 .focus-card h2 {
   margin: 0;
 }
@@ -261,9 +252,9 @@
   gap: 10px;
   margin: 12px 0 14px;
 }
-.dock-clock .tomato {
-  width: 58px;
-  height: 54px;
+.dock-clock .focus-study-sprite {
+  width: 65px;
+  height: 52px;
 }
 .dock-clock strong {
   font-size: 36px;
@@ -436,7 +427,6 @@
 }
 .focus-pet-card .focus-pet-figure { grid-row: span 2; }
 .focus-pet-figure { display: grid; place-items: center; position: relative; min-width: 0; }
-.focus-pet-card .focus-pet-figure .tomato { width: 76px; height: 72px; }
 .focus-mascot .mascot-cheek { cursor: grab; touch-action: none; }
 .focus-mascot[data-grabbed] { cursor: grabbing; user-select: none; }
 .focus-mascot :is(.mascot-tomato-body, .mascot-blush) {
@@ -446,8 +436,6 @@
 :root:not([data-reduce-motion]) .focus-mascot:not([data-grabbed]) :is(.mascot-tomato-body, .mascot-blush) {
   transition: transform 240ms cubic-bezier(.2, 1.5, .55, 1);
 }
-.focus-review-fire { font-family: "Segoe UI Emoji", "Apple Color Emoji", sans-serif; pointer-events: none; }
-.focus-review-fire { position: absolute; inset: 4px 0 auto auto; font-size: 27px; }
 .focus-pet-heart { position: absolute; inset: 5px 6px auto auto; pointer-events: none; color: var(--accent); opacity: 0; }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-reduce-motion]) .focus-pet-heart { animation: focus-pet-heart 740ms ease-out; }
@@ -475,7 +463,6 @@
 .focus-records span { overflow-wrap: anywhere; }
 
 .dock-avatar { display: grid; place-items: center; position: relative; min-width: 54px; }
-.dock-avatar .focus-review-fire { inset: -6px -7px auto auto; font-size: 15px; }
 
 .focus-pet-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
 .focus-pet-title > span { font-size: 11px; font-weight: 680; color: var(--accent); white-space: nowrap; }

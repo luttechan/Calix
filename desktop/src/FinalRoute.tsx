@@ -1,110 +1,101 @@
-import { Check, LockKeyhole, Play } from "lucide-react";
+import { Check, LockKeyhole, Play, Ticket } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { t } from "./i18n";
-import { RouteChapterMark, RouteCinematic, labels, stages, type FinalRoute, type RouteFinish, type RouteWorld } from "./RouteCinematic";
+import { t, useLanguage } from "./i18n";
+import { labels, stages, type FinalRoute, type RouteFinish, type RouteWorld } from "./RouteCinematic";
 import type { RouteCompanion } from "./RouteReunion";
 import { RelicPair } from "./GenesisRelics";
-import { FinalRouteChart } from "./FinalRouteChart";
-import redChart from "./assets/orchard-route-red-chart.webp";
-import sovereign from "./assets/orchard-route-sovereign.png";
 import { startRouteAudio } from "./routeScore";
 import type { Destination } from "./AssistantSpaceMap";
-import "./final-route.css";
-import "./route-gate.css";
-import "./genesis-gate.css";
-import "./return-flight.css";
+import { StoryEntry } from "./genesis/storyEntry";
+import { chapterCode, chapterNames, gateFor, sections, translations } from "./genesis/chapters";
+import { cover } from "./genesis/library";
+import "./genesis/platform.css";
 
-export { landingArt, worlds } from "./RouteCinematic";
+export { worlds } from "./RouteCinematic";
 export type { FinalRoute, RouteFinish } from "./RouteCinematic";
 type Props = {initialStage?:number;world:RouteWorld;route:FinalRoute;destinations:Destination[];companion:RouteCompanion;cast?:ReactNode;cryingFruit?:ReactNode;finish:RouteFinish;onOpenOrchard:()=>void};
-// A broken halo, a falling seed and a pair of leaves share the same radial dial.
-function Sigil({world}: {world: RouteWorld}) {
-  return <svg className="gate-sigil" viewBox="-56 -56 112 112" fill="none" stroke="currentColor" aria-hidden="true">
-    <g className="gate-orbit">
-      <circle r="45" strokeDasharray="54 7 3 6.68" /><circle r="40" strokeDasharray="1 4.236"/>
-      {[0,90,180,270].map(degree => <path key={degree} transform={`rotate(${degree})`} d="M0 -55L4 -45L0 -35L-4 -45Z" fill="currentColor"/>)}
-    </g>
-    <circle r="31" opacity=".5"/>
-    {world.color==="danger" ? <>
-      <path d="M-14 -24A27 27 0 1 0 14 -24A21 21 0 1 1 -14 -24" fill="currentColor" stroke="none"/>
-      <path d="M0 -29L4 -8L20 -3L4 0L0 13L-4 0L-20 -3L-4 -8Z" fill="currentColor"/>
-    </> : world.color==="genesis" ? <>
-      <ellipse rx="12" ry="28" transform="rotate(52)"/><ellipse rx="12" ry="28" transform="rotate(-52)"/>
-      <path d="M0 -22Q1 0 20 0Q1 0 0 22Q-1 0 -20 0Q-1 0 0 -22" fill="currentColor"/>
-    </> : <path d="M0 22Q-4 -4 21 -19Q21 4 0 4Q-13 6 -20 -12Q-1 -11 0 4M-12 21H12" strokeWidth="3"/>}
-  </svg>;
+
+export function clearance(route:FinalRoute,stage:number) {
+  const leg=route.legs[stage], complete=stage<route.done;
+  const achieved = leg.goals.filter(goal => goal.value >= goal.target).length;
+  const needsPair = stage===6;
+  const waitingForPair = needsPair && !complete && (!route.relics.some(r=>r.id==="key"&&r.owned) || !route.relics.some(r=>r.id==="lock"&&r.owned));
+  const required = leg.goals.length;
+  const ready = stage===route.done && leg.ready && !waitingForPair && required>0 && achieved===required;
+  return {leg,complete,achieved,needsPair,waitingForPair,required,ready};
 }
 
 export function FinalRouteMap(props:Props) {
   const {world,route}=props;
+  const lang=useLanguage();
   const {first,count}=world;
-  const [stage,setStage]=useState(Math.min(first+count-1,Math.max(first,Math.min(props.initialStage ?? route.done,route.done))));
-  const [playback, setPlayback] = useState<{audio?: AudioContext}>();
-  const audio = useRef<AudioContext | undefined>(undefined);
-  function close() {
-    if (audio.current && audio.current.state !== "closed") void audio.current.close().catch(()=>{});
-    audio.current = undefined;
-    setPlayback(undefined);
+  const initial=Math.min(first+count-1,Math.max(first,Math.min(props.initialStage??route.done,route.done)));
+  const [chapter,setChapter]=useState<number>(sections[initial][0]);
+  const stage=gateFor(chapter);
+  const list=sections.slice(first,first+count).flat();
+  const [playback,setPlayback] = useState<{audio?: AudioContext}>();
+  const audio = useRef<AudioContext|undefined>(undefined);
+  function release(){
+    const sound=audio.current;
+    audio.current=undefined;
+    if(sound && sound.state!=="closed") window.setTimeout(()=>{
+      if(sound.state!=="closed")void sound.close().catch(()=>{});
+    },140);
   }
-  useEffect(() => () => {
-    if (audio.current && audio.current.state !== "closed") void audio.current.close().catch(()=>{});
-  }, []);
-  function start() {
-    if (playback || (!complete && !ready)) return;
-    audio.current = startRouteAudio();
-    setPlayback({audio: audio.current});
-  }
-  const leg=route.legs[stage], complete=stage<route.done;
-  const achieved = leg.goals.filter(goal => goal.value >= goal.target).length;
-  const needsPair = world.color==="homebound" && stage===first;
-  const waitingForPair = needsPair && !complete && route.relics.some(item=>!item.owned);
-  const required = leg.goals.length;
-  const ready = stage === route.done && leg.ready && !waitingForPair && required > 0 && achieved === required;
+  useEffect(()=>release,[]);
+  const {leg,complete,achieved,needsPair,waitingForPair,required,ready}=clearance(route,stage);
+  const skipFirst=!complete&&chapter!==sections[stage][0];
   const status = complete ? "완료" : ready ? "진입 가능" : "잠김";
-  return <section className={`route-final gate ${world.color}`} data-stage={stage} data-ready={ready || undefined}>
-    <header className="gate-crown">
-      <Sigil world={world}/>
-      <div><span>{world.title}</span><h2>{t(world.name)}</h2></div>
-      <div className="gate-rule" aria-hidden="true"/>
-      <RouteChapterMark stage={stage} world={world}/>
-    </header>
-    <div className="route-world-layout" data-chart={world.color!=="homebound" || undefined}>
-      {world.color!=="homebound" && <FinalRouteChart color={world.color} art={world.color==="danger" ? redChart : sovereign}
-        first={first} route={route} stage={stage} onSelect={setStage}/>}
-    <div className="route-plate">
-      <div key={stage} className="gate-art" style={{backgroundImage:`url("${stages[stage][2]}")`}}/>
-      <div className="route-stage-heading" key={"stage"+stage} aria-live="polite">
-        <span className="gate-number">{["I","II","III","IV"][stage-first]}</span>
-        <h3 className="route-stage-name">{t(stages[stage][0])}</h3>
-        {stages[stage][0]!==stages[stage][1] && <span className="route-stage-latin">{stages[stage][1]}</span>}
+  const launchText=complete?"연출 다시 보기":stage>route.done||skipFirst?"이전 스테이지 완료 필요":ready?"진입":waitingForPair?"자물쇠와 열쇠 필요":"진입 조건 미달";
+  function start(){
+    if(playback || skipFirst || (!complete&&!ready))return;
+    audio.current=startRouteAudio();
+    setPlayback({audio:audio.current});
+  }
+  const title=(n:number)=>lang==="ko" ? chapterNames[n]:t(chapterNames[n]);
+  return <section className={"gn-platform "+world.color} data-stage={stage} data-ready={ready||undefined}>
+    <div className="gn-schedule">
+      <div className="gn-departures">
+        <header><span>{world.title}</span><b>{chapterCode(list[0])} — {chapterCode(list.at(-1)!)}</b></header>
+        <nav className="gn-stations" aria-label={t("항로 선택")}>
+          {list.map(n=>{
+            const id=gateFor(n);
+            const access=clearance(route,id);
+            const ok=access.complete || access.ready && n===sections[id][0];
+            return <button type="button" key={n} onClick={()=>setChapter(n)} data-terminal={n}
+              aria-pressed={chapter===n} data-finished={access.complete||undefined} data-pending={!ok||undefined}>
+              <span>{chapterCode(n)}</span><i aria-hidden/><strong>{title(n)}</strong>
+              {access.complete?<Check size={15} aria-label={t("완료")}/>:ok?<Play aria-label={t("진입 가능")} size={14}/>:<LockKeyhole aria-label={t("잠김")} size={14}/>}
+            </button>;
+          })}
+        </nav>
+        <footer><Ticket size={16} aria-hidden/> CALIX <span aria-hidden/> {t("최종장")}</footer>
       </div>
-      <div className="route-plate-controls">
-        {world.color==="homebound" && <nav aria-label={t("항로 선택")}>{Array.from({length:count},(_, index)=>first+index).map(n => <button type="button" aria-pressed={n===stage}
-          key={n} onClick={()=>setStage(n)}>
-          {route.done>n ? <Check size={14} aria-hidden/> : route.done<n || !route.legs[n].ready
-            ? <LockKeyhole size={14} aria-hidden/> : <span className="route-available-dot" aria-hidden/>}
-          {t(stages[n][0])}
-        </button>)}</nav>}
-        <button type="button" className="route-launch" disabled={!complete&&!ready} onClick={start}>
-          {ready||complete ? <Play size={16} aria-hidden/> : <LockKeyhole size={16} aria-hidden/>}
-          {t(complete?"연출 다시 보기":stage>route.done?"이전 스테이지 완료 필요":ready?"진입":waitingForPair?"자물쇠와 열쇠 필요":"진입 조건 미달")}
+      <div className="gn-ticket" aria-live="polite" data-locked={!complete&&(!ready||skipFirst)||undefined}>
+        <img key={chapter} className="gn-cover-art" alt="" src={cover(chapter)||stages[stage][2]} draggable={false}/>
+        <div className="gn-ticket-heading">
+          <span>{chapterCode(chapter)}　{translations[chapter]}</span>
+          <h3>{title(chapter)}</h3>
+        </div>
+        <button type="button" className="route-launch" disabled={skipFirst||(!complete&&!ready)} onClick={start}>
+          {complete||ready&&!skipFirst ? <Play size={16} aria-hidden/> : <LockKeyhole size={16} aria-hidden/>}
+          {t(launchText)}
         </button>
       </div>
     </div>
-    </div>
-    {needsPair && <RelicPair items={route.relics}/>}
-    <details className="route-manifest" open>
-      <summary><span>{t("진입 조건")}<small>{t("전 항목 필수")}</small></span><strong>{t(status)}{!complete && <small>{achieved} / {required}</small>}</strong>
-        <span className="gate-gems" aria-hidden="true">
-          {Array.from({length:required},(_, n) => <i key={n} data-lit={leg.goals[n].value >= leg.goals[n].target || undefined}/>)}
-        </span>
+    {needsPair&&<RelicPair items={route.relics}/>}
+    <details className="gn-require" open={!complete} key={stage+"-"+complete}>
+      <summary><span>{t("진입 조건")}<small>{t("전 항목 필수")}</small></span>
+        <strong>{t(skipFirst?"잠김":status)}{!complete && <small>{achieved} / {required}</small>}</strong>
       </summary>
-      <div className="route-goals">{leg.goals.map(g=><div key={g.key} data-met={g.value>=g.target || undefined}>
+      <div className="gn-goals">{leg.goals.map(g=><div key={g.key} data-met={g.value>=g.target||undefined}>
         <span>{g.value>=g.target && <Check size={14} aria-hidden/>}{t(labels[g.key])}</span>
         <b>{g.value.toLocaleString()} / {g.target}</b>
         <progress aria-label={t(labels[g.key])} max={g.target} value={Math.min(g.value,g.target)}/>
       </div>)}</div>
     </details>
-    {playback && <RouteCinematic {...props} destinations={route.destinations ?? props.destinations} stage={stage} audio={playback.audio} close={close}/>}
+    {playback&&<StoryEntry audio={playback.audio} stage={stage} startChapter={chapter}
+      route={route} destinations={route.destinations??props.destinations}
+      close={()=>{release();setPlayback(undefined)}} finish={props.finish}/>}
   </section>;
 }

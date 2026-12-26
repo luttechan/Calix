@@ -82,6 +82,7 @@ export type ReminderSettings = {
   volume: number;
 };
 export type ReminderPayload = {
+  buddy?:string;
   language?: import("./i18n").Language;
   reduce_motion?: boolean;
   due_today?: boolean;
@@ -198,6 +199,7 @@ export type Snapshot = {
   lastSync: string;
   syncSummary: string;
   holidays: Record<string, string>;
+  personalHolidays?: string[];
   specialDates: Record<string, string>;
   journals: Summary[];
   privateDiaryMigration?: boolean;

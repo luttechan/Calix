@@ -1,5 +1,35 @@
 const $ = (id) => document.getElementById(id);
-const clean = (value) => value.replace(/\s+/g, "").toLowerCase();
+// Folding may expand a glyph (ﬁ), combine Hangul jamo or remove a line break.
+// The PDF text layer and its range API still address the original UTF-16 units.
+const skip = /[\s\u00ad\u200b\ufeff]/gu;
+const clean = (value) => value.normalize("NFKC").toLowerCase().replace(skip, "");
+const clusters = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+function indexText(raw) {
+  const normalized = raw.normalize("NFKC");
+  const folded = normalized.toLowerCase();
+  const starts = [], ends = [];
+  if (folded.length === raw.length && raw === normalized) {
+    const text = folded.replace(skip, "");
+    if (text.length === raw.length) return { text };
+    for (let i = 0; i < raw.length; i++) {
+      if (/[\s\u00ad\u200b\ufeff]/u.test(folded[i])) continue;
+      starts.push(i);
+      ends.push(i + 1);
+    }
+    return { text, starts, ends };
+  }
+  const parts = [];
+  for (const { segment, index } of clusters.segment(raw)) {
+    const text = clean(segment);
+    parts.push(text);
+    for (let j = 0; j < text.length; j++) {
+      starts.push(index);
+      ends.push(index + segment.length);
+    }
+  }
+  return { text: parts.join(""), starts, ends };
+}
 const empty = (node, text) => {
   const p = document.createElement("p");
   p.textContent = text;
@@ -21,21 +51,13 @@ function occurrences(items, key, page, max) {
       v += (breaks.has(i) ? " " : "") + raw[i];
     return v.replace(/\s+/g, " ");
   }
-  const offsets = [],
-    letters = [];
-  for (let i = 0; i < raw.length; i++) {
-    if (/\s/.test(raw[i])) continue;
-    for (const c of raw[i].toLowerCase()) {
-      letters.push(c);
-      offsets.push(i);
-    }
-  }
-  const haystack = letters.join("");
+  const { text: haystack, starts, ends } = indexText(raw);
   const hits = [];
   let start = -key.length;
   while (hits.length < max && (start = haystack.indexOf(key, start + key.length)) >= 0) {
-    const from = offsets[start],
-      to = offsets[start + key.length - 1] + 1;
+    const from = starts ? starts[start] : start,
+      to = ends ? ends[start + key.length - 1] : start + key.length;
+    if (hits.at(-1)?.from === from && hits.at(-1)?.to === to) continue;
     const before = (from > 58 ? "…" : "") + excerpt(from - 58, from);
     const after = excerpt(to, to + 78) + (raw.length > to + 78 ? "…" : "");
     hits.push({ page, from, to, before, match: raw.slice(from, to), after });
@@ -50,8 +72,10 @@ export class Finder {
     this.generation = 0;
     this.message();
   }
-  queue(now = false) {
-    clearTimeout(this.timer);
+  queue(now = false, resume = false) {
+    this.restoreList = resume && this.resume?.text === $("query").value;
+    this.preferred = this.restoreList ? this.resume.index : 0;
+    this.resume = null;
     this.reset();
     const key = clean($("query").value);
     if (!key) {
@@ -64,8 +88,9 @@ export class Finder {
     this.timer = setTimeout(() => this.run(key, generation), now ? 0 : 205);
   }
   reset() {
+    clearTimeout(this.timer);
     this.generation++;
-    this.count = this.nextRow = 0;
+    this.count = this.firstRow = this.nextRow = 0;
     this.index = -1;
     this.hits = [];
     this.running = false;
@@ -94,7 +119,7 @@ export class Finder {
       if (hits.length) {
         v.hits.set(n, hits);
         this.hits.push(...hits);
-        if (this.index < 0) this.go(0);
+        if (this.index < 0 && this.hits.length > this.preferred) this.go(this.preferred, !this.restoreList);
         else v.decorate(n);
       }
       this.count = n;
@@ -110,26 +135,33 @@ export class Finder {
     }
     if (generation !== this.generation) return;
     this.running = false;
+    if (this.hits.length && this.index < 0) this.go(this.hits.length - 1, !this.restoreList);
     this.rows();
     this.message();
   }
   rows(force = 0) {
-    if (!this.hits.length) return;
+    const length = this.hits.length;
+    if (!length) return;
     const list = $("results");
-    const boundary = Math.min(
-      this.hits.length,
-      Math.max(
-        40,
-        force,
-        list.scrollTop + list.clientHeight >= list.scrollHeight - 300
-          ? this.nextRow + 40
-          : this.nextRow,
-      ),
-    );
-    const fragment = document.createDocumentFragment();
-    while (this.nextRow < boundary) {
-      const index = this.nextRow++,
-        hit = this.hits[index];
+    const batch = 40, capacity = 3 * batch;
+    let lo = this.firstRow, hi = this.nextRow;
+    if (force) {
+      // Jump directly when wrapping from the first hit to the last.
+      const target = force - 1;
+      if (lo <= target && target < hi) return;
+      lo = Math.max(0, target - batch);
+      hi = Math.min(length, target + batch + 1);
+    } else if (lo && list.scrollTop < 160) {
+      lo = Math.max(0, lo - batch);
+      hi = Math.min(hi, lo + capacity);
+    } else if (hi < length && list.scrollTop + list.clientHeight >= list.scrollHeight - 300) {
+      hi = Math.min(length, hi + batch);
+      lo = Math.max(lo, hi - capacity);
+    } else return;
+    const anchor = !force && list.children[Math.max(0, lo - this.firstRow)];
+    const oldTop = anchor && anchor.getBoundingClientRect().top;
+    const row = (index) => {
+      const hit = this.hits[index];
       const button = document.createElement("button");
       const title = document.createElement("b");
       title.textContent = this.view.label?.(hit.page, hit.from) || hit.page + "쪽";
@@ -139,9 +171,36 @@ export class Finder {
       span.append(hit.before, mark, hit.after);
       button.append(title, span);
       button.onclick = () => this.go(index);
-      fragment.append(button);
+      if (index === this.index) {
+        button.className = "active";
+        button.setAttribute("aria-current", "true");
+      }
+      return button;
+    };
+    if (hi <= this.firstRow || lo >= this.nextRow) {
+      list.replaceChildren();
+      this.firstRow = this.nextRow = lo;
     }
-    list.append(fragment);
+    while (this.firstRow < lo) {
+      list.firstElementChild.remove();
+      this.firstRow++;
+    }
+    while (this.nextRow > hi) {
+      list.lastElementChild.remove();
+      this.nextRow--;
+    }
+    const before = document.createDocumentFragment();
+    for (let i = lo; i < this.firstRow; ++i) before.append(row(i));
+    list.prepend(before);
+    this.firstRow = lo;
+    const after = document.createDocumentFragment();
+    while (this.nextRow < hi) after.append(row(this.nextRow++));
+    list.append(after);
+    if (anchor?.isConnected) list.scrollTop += anchor.getBoundingClientRect().top - oldTop;
+  }
+  dismiss() {
+    this.resume = this.index >= 0 ? { text: $("query").value, index: this.index } : null;
+    this.reset();
   }
   message() {
     const count = this.hits.length;
@@ -149,7 +208,7 @@ export class Finder {
     $("clear").hidden = !asked;
     $("before").disabled = $("after").disabled = !count;
     $("matches").textContent = count
-      ? (this.index + 1).toLocaleString() +
+      ? (this.index < 0 ? "…" : (this.index + 1).toLocaleString()) +
         " / " +
         count.toLocaleString() +
         (this.capped ? "+" : "") +
@@ -173,22 +232,27 @@ export class Finder {
       );
     }
   }
-  go(index) {
+  go(index, navigate = true) {
     const count = this.hits.length;
     if (!count) return;
     const list = $("results");
     this.index = (index + count) % count;
     this.rows(this.index + 1);
-    list.querySelector(".active")?.classList.remove("active");
-    const row = list.children[this.index];
+    const previous = list.querySelector(".active");
+    previous?.classList.remove("active");
+    previous?.removeAttribute("aria-current");
+    const row = list.children[this.index - this.firstRow];
+    row.setAttribute("aria-current", "true");
     row.classList.add("active");
     row.scrollIntoView({ block: "nearest" });
     this.message();
     this.view.selectedHit = this.hits[this.index];
-    this.view.locate(this.view.selectedHit);
+    // Reopen the results panel without pulling the reader away from a new page.
+    if (navigate) this.view.locate(this.view.selectedHit);
+    else this.view.decorate(this.view.selectedHit.page);
   }
   step(d) {
-    this.go(this.index + d);
+    this.go(this.index < 0 ? 0 : this.index + d);
   }
 }
 

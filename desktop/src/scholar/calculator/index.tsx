@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useLayoutEffect } from "react";
 import { ArrowLeftRight, Delete, X } from "lucide-react";
 import {
   Panel,
@@ -131,6 +131,16 @@ function Standard() {
   const [moreOpen, toggle] = useCell("extra", false);
   const [last, confirm] = useState("");
   const field = useRef<HTMLInputElement>(null);
+  // Restore the selection with this edit, before a fast second key can arrive.
+  const pending = useRef<[number, number] | null>(null);
+  useLayoutEffect(() => {
+    const selection = pending.current;
+    pending.current = null;
+    if (selection && field.current) {
+      field.current.focus({ preventScroll: true });
+      field.current.setSelectionRange(...selection);
+    }
+  });
   const complex = domain === "complex",
     degrees = angle === "deg";
   const n = Number(precision) || 12;
@@ -147,9 +157,10 @@ function Standard() {
     );
     const v = { re, im };
     change(v);
-    set(literal(v));
+    const result = literal(v);
+    pending.current = [0, result.length];
+    set(result);
     confirm(raw);
-    requestAnimationFrame(() => field.current?.select());
   }
   function key(k: string) {
     if (k === "=") {
@@ -158,21 +169,12 @@ function Standard() {
     }
     const el = field.current;
     if (!el) return;
-    let i = el.selectionStart ?? raw.length,
-      j = el.selectionEnd ?? i;
+    let i = el.selectionStart ?? raw.length;
+    const j = el.selectionEnd ?? i;
     const operator = ["×", "÷", "−", "+", "^", "!", "%", "1/x", "x²"].includes(
       k,
     );
-    if (last) {
-      if (operator) {
-        i = 0;
-        j = raw.length;
-      } else {
-        if (k === "⌫") k = "AC";
-        i = 0;
-        j = raw.length;
-      }
-    }
+    if (last && i === 0 && j === raw.length && k === "⌫") k = "AC";
     const sel = raw.slice(i, j);
     let next = k,
       caret = 0;
@@ -198,13 +200,10 @@ function Standard() {
       next = (k === "√" ? "sqrt" : k) + "(" + sel + (multi ? "," : "") + ")";
       caret = sel && !multi ? 0 : multi && !sel ? 2 : 1;
     }
+    const at = i + next.length - caret;
+    pending.current = [at, at];
     set(raw.slice(0, i) + next + raw.slice(j));
     confirm("");
-    requestAnimationFrame(() => {
-      el.focus();
-      const at = i + next.length - caret;
-      el.setSelectionRange(at, at);
-    });
   }
   const dval = r.ok ? show(r.value) : "";
   return (
@@ -251,14 +250,19 @@ function Standard() {
                 confirm("");
               }}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                if (e.nativeEvent.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+                const input = e.currentTarget;
+                if (e.key === "Enter" || e.key === "=") {
                   e.preventDefault();
-                  submit();
-                }
-                if (e.key === "Escape") {
+                  if (!e.repeat) submit();
+                } else if (e.key === "Escape") {
+                  e.preventDefault();
                   e.stopPropagation();
-                  set("");
-                  confirm("");
+                  key("AC");
+                } else if (last && input.selectionStart === 0 && input.selectionEnd === raw.length &&
+                  ["+", "-", "*", "/", "×", "÷", "−", "^", "!", "%"].includes(e.key)) {
+                  e.preventDefault();
+                  key(e.key === "*" ? "×" : e.key === "/" ? "÷" : e.key === "-" ? "−" : e.key);
                 }
               }}
               placeholder={complex ? "(3+4i) / polar(2,π/3)" : "sin(π/6)"}

@@ -124,6 +124,7 @@ export type StudyLaunch = (item?: StudyLink) => void;
 export const shelves = { reading: "읽는 중", later: "읽을 책", finished: "읽은 책" } as const;
 export type Shelf = keyof typeof shelves;
 export type Book = {
+  cover?: string;
   id: string;
   title: string;
   author: string;
@@ -178,7 +179,7 @@ export type PlannerEntities = {
   habit: Habit;
   medicine: Medicine;
   day: CheckIn;
-  book: Book;
+  book: Book & { coverPhoto?: string | null };
   quote: Quote;
 };
 export type Kind = keyof PlannerEntities;

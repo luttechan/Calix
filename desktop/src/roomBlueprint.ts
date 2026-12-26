@@ -463,6 +463,9 @@ export function canReverse(id?: string) {
 }
 
 export function setPart(plan: Plan, slot: BuildingSlot, key?: string): Plan {
+  // New screens start off the central cast. A saved or explicitly centred screen keeps its position.
+  if (key && slot === "screen" && !plan.screen && plan.sx === undefined)
+    return { ...plan, screen: key, sx: -69 };
   if (key && slot === "curtain" && !plan.window) return { ...plan, window: "window-arch", curtain: key };
   if (key) {
     const revised = { ...plan, [slot]: key };

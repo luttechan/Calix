@@ -97,7 +97,7 @@ export class Ink {
   ) {
     this.c = Object.fromEntries(names.map((k, i) => [k, stains[tone][i]])) as Paint;
     this.scale = ctx.canvas.width / width;
-    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingEnabled = this.scale < 1;
     ctx.imageSmoothingQuality = "high";
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   }

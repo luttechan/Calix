@@ -197,6 +197,7 @@ export function Dialog({
   useEffect(() => {
     const d = ref.current!;
     d.showModal();
+    d.querySelector<HTMLInputElement>('input[role="combobox"]')?.focus({ preventScroll: true });
     return () => d.close();
   }, []);
   const [message, notify] = useState({ failure: false, text: "" });

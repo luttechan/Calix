@@ -20,7 +20,7 @@ import { useDesk, message } from "./researchController";
 import {
   type Entry,
   type Manuscript,
-  type Paper,
+  type Paper, canInterpret,
   type RefGroup,
   statusName,
   clip,
@@ -45,16 +45,14 @@ type Edit =
 function OpenPaper({ item }: { item: Paper }) {
   const { open, interpreter } = useDesk();
   if (!item.file) return null;
-  const pdf = item.file.locations.some((l) =>
-    l.name.toLowerCase().endsWith(".pdf"),
-  );
+  const internal = canInterpret(item);
   return (
     <button
       type="button"
       className="icon-button"
       aria-label={t("원문 열기")}
-      title={pdf ? "Calix Interpreter" : t("원문 열기")}
-      onClick={() => void (pdf ? interpreter(item) : open(item))}
+      title={internal ? "Calix Interpreter" : t("원문 열기")}
+      onClick={() => void (internal ? interpreter(item) : open(item))}
     >
       <FileText size={15} />
     </button>

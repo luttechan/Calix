@@ -9,7 +9,9 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 
 def package(desktop):
+    from pack_companion import split
     dist = desktop / "dist"
+    split(desktop)
     source = dist / "orchard-content"
     art = sorted(source.iterdir())
     if not art or any(not path.is_file() for path in art):

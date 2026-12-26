@@ -1,5 +1,5 @@
 // Only portable preferences. Device authorizations, web sessions and local paths stay here.
-const keys = ["calix:compact-nav","calix.checklist.columns","calix:focus-sound","calix-orchard-assistant",
+const keys = ["calix:compact-nav","calix.checklist.columns","calix:focus-sound",
   "calix:daily-focus-goal", "calix:exam-sound", ...["profile","orchard","card","stars","claimed-seals","frame",
   "title","nameplate","alarms","game","scenery"].map(name=>"calix-focus-"+name)];
 

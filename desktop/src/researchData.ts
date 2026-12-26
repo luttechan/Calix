@@ -386,3 +386,6 @@ export const cite = (item: Entry) =>
   ]
     .filter(Boolean)
     .join(". ");
+
+export const canInterpret = (paper: Paper) =>
+  !!paper.file?.locations.some(f => /\.(?:pdf|md|markdown|docx|epub|txt)$/i.test(f.name));

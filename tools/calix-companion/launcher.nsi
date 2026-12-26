@@ -1,0 +1,64 @@
+Unicode true
+RequestExecutionLevel user
+SilentInstall silent
+AutoCloseWindow true
+Name "Calix Companion"
+OutFile "${OUTPUT}"
+Icon "${MARK}"
+VIProductVersion "1.0.0.0"
+VIAddVersionKey "ProductName" "Calix Companion"
+VIAddVersionKey "FileDescription" "Calix Companion"
+VIAddVersionKey "FileVersion" "1.0.0"
+VIAddVersionKey "LegalCopyright" "© Lutein Studio"
+!include FileFunc.nsh
+!include LogicLib.nsh
+!include x64.nsh
+!macro Intent id
+  ${If} $0 == "calix-companion://open/${id}"
+  ${OrIf} $0 == '"calix-companion://open/${id}"'
+    StrCpy $1 "${id}"
+  ${EndIf}
+!macroend
+Section
+  SetShellVarContext current
+  ${GetParameters} $0
+  StrCpy $1 "home"
+  !insertmacro Intent home
+  !insertmacro Intent story
+  !insertmacro Intent gallery
+  !insertmacro Intent archive
+  !insertmacro Intent settings
+  !insertmacro Intent room
+  !insertmacro Intent bond
+  !insertmacro Intent map
+  !insertmacro Intent orchard
+  !insertmacro Intent world-end
+  !insertmacro Intent genesis
+  !insertmacro Intent return-route
+  !insertmacro Intent graduation
+  ${If} ${RunningX64}
+    SetRegView 64
+  ${EndIf}
+  ReadRegStr $2 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Calix" "InstallLocation"
+  ${If} $2 == ""
+    SetRegView 32
+    ReadRegStr $2 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Calix" "InstallLocation"
+  ${EndIf}
+  StrCpy $3 $2 1
+  ${If} $3 == '"'
+    StrCpy $2 $2 -1 1
+  ${EndIf}
+  ${If} $2 == ""
+    StrCpy $2 "$LOCALAPPDATA\Calix"
+  ${EndIf}
+  IfFileExists "$2\calix-desktop.exe" ready missing
+ready:
+  ClearErrors
+  Exec '"$2\calix-desktop.exe" --companion=$1'
+  IfErrors missing
+  Goto finish
+missing:
+  MessageBox MB_OK|MB_ICONINFORMATION "Calix Aurora 1.10.5 이상이 필요합니다."
+  SetErrorLevel 2
+finish:
+SectionEnd

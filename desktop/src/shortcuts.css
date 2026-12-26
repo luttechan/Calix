@@ -109,27 +109,13 @@
 .home-inventory > header { min-height: 28px; }
 .home-inventory > header > div { display: flex; gap: 8px; align-items: center; }
 .home-layout .home-inventory .home-clear-filters { min-height: 26px; padding: 3px 7px; font-size: 12px; gap: 5px; }
-@container dollhouse (min-width: 614px) {
-  .home-layout[data-view=room] .home-grid[data-panel=book] {
-    /* Keep room and inventory together, with headroom for the selected item and its action. */
-    --gallery-limit: max(296px, (100dvh - 392px) * 4 / 3 + 18px);
-    grid-template-columns: minmax(0, min(56%, var(--gallery-limit))) minmax(min(52cqi, 374px), 1fr);
-  }
-  .home-layout .home-grid[data-panel=book] .home-gallery { position: sticky; top: 10px; }
-}
 @container dollhouse (max-width: 820px) {
-  .home-grid[data-panel=book] .studio-light { gap: 3px; padding: 6px 0; }
-  .home-grid[data-panel=book] .studio-light button { padding-inline: 6px; }
-  .home-grid[data-panel=book] .studio-light strong { font-size: 12px; }
+  .home-grid .studio-light { gap: 3px; padding: 6px 0; }
+  .home-grid .studio-light button { padding-inline: 6px; }
+  .home-grid .studio-light strong { font-size: 12px; }
   .home-grid[data-panel=book] .home-gallery .home-item-preview { gap: 5px; padding: 5px; }
   .home-grid[data-panel=book] .home-gallery .home-item-preview button.primary { padding-inline: 9px; }
   .home-grid[data-panel=book] .home-page-row .calix-pager { gap: 1px; }
-}
-@container dollhouse (max-width: 613px) {
-  .home-layout .home-grid[data-panel=book] .home-gallery .home-scene {
-    max-width: max(220px, (100dvh - 312px) * 4 / 3);
-    justify-self: center;
-  }
 }
 .home-layout .home-gallery .home-item-preview {
   grid-template-columns: 46px minmax(0, 1fr) auto auto;

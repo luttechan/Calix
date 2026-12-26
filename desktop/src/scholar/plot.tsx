@@ -170,6 +170,11 @@ export function Plot({
     y0 + ((bot - p[1]) / H) * (y1 - y0),
   ];
   const localPoint = (e: { clientX: number; clientY: number }): Pt => {
+    const matrix = vector.current!.getScreenCTM();
+    if (matrix && matrix.a && matrix.d) {
+      const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse());
+      return [p.x, p.y];
+    }
     const rect = vector.current!.getBoundingClientRect();
     return [e.clientX - rect.left, e.clientY - rect.top];
   };
@@ -184,7 +189,7 @@ export function Plot({
   }
   const wheel = useRef<(e: WheelEvent) => void>(() => {});
   wheel.current = (e) => {
-    if (!onBounds && !e.ctrlKey) return;
+    if (!e.deltaY || drag.current || (!e.ctrlKey && !vector.current?.matches(":focus"))) return;
     e.preventDefault();
     zoom(e.deltaY > 0 ? 1.22 : 1 / 1.22, un(localPoint(e)));
   };
@@ -198,6 +203,7 @@ export function Plot({
     const a = localPoint(e),
       d = drag.current;
     if (d) {
+      if (e.pointerId !== d.id) return;
       const [dx, dy] = [
         ((d.p[0] - a[0]) * (d.base.x[1] - d.base.x[0])) / W,
         ((a[1] - d.p[1]) * (d.base.y[1] - d.base.y[0])) / H,
@@ -211,6 +217,9 @@ export function Plot({
       return;
     }
     point(a[0] < l || a[0] > r || a[1] < t || a[1] > bot ? null : a);
+  }
+  function dropDrag(e: PointerEvent<SVGSVGElement>) {
+    if (drag.current?.id === e.pointerId) drag.current = null;
   }
   const curvePaths = useMemo(
     () =>
@@ -477,13 +486,27 @@ export function Plot({
           role="img"
           aria-label={title + " " + series.map((s) => s.name).join(", ")}
           tabIndex={0}
+          aria-keyshortcuts="ArrowUp ArrowRight ArrowDown ArrowLeft Home + -"
           onKeyDown={(e) => {
-            if (e.key === "+") zoom(0.8);
-            if (e.key === "-") zoom(1.25);
-            if (e.key === "Home") apply(null);
+            if (e.altKey || e.ctrlKey || e.metaKey || e.nativeEvent.isComposing) return;
+            const dx = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
+            const dy = e.key === "ArrowDown" ? -1 : e.key === "ArrowUp" ? 1 : 0;
+            if (e.key === "+" || e.key === "=") zoom(0.8);
+            else if (e.key === "-") zoom(1.25);
+            else if (e.key === "Home") apply(null);
+            else if (dx || dy) {
+              const scale = e.shiftKey ? 0.5 : 0.1;
+              const sx = dx * (x1 - x0) * scale;
+              const sy = dy * (y1 - y0) * scale;
+              apply({ x: [x0 + sx, x1 + sx], y: [y0 + sy, y1 + sy] });
+            } else return;
+            point(null);
+            e.preventDefault();
           }}
           onPointerDown={(e) => {
-            if (e.button !== 0) return;
+            if (e.button !== 0 || drag.current || !e.isPrimary) return;
+            e.preventDefault();
+            e.currentTarget.focus({ preventScroll: true });
             e.currentTarget.setPointerCapture(e.pointerId);
             drag.current = {
               p: localPoint(e),
@@ -495,17 +518,19 @@ export function Plot({
           }}
           onDoubleClick={() => apply(null)}
           onPointerMove={pointerMove}
-          onPointerUp={() => {
+          onPointerUp={(e) => {
             const d = drag.current;
+            if (!d || d.id !== e.pointerId) return;
             drag.current = null;
-            if (d && d.d <= 3 && onPick) {
+            if (d.d <= 3 && onPick) {
               const pos = un(d.p);
               if (pos[0] >= x0 && pos[0] <= x1 && pos[1] >= y0 && pos[1] <= y1)
                 onPick(pos);
             }
           }}
           onPointerLeave={() => point(null)}
-          onPointerCancel={() => (drag.current = null)}
+          onLostPointerCapture={dropDrag}
+          onPointerCancel={dropDrag}
         >
           <defs>
             <clipPath id={id}>

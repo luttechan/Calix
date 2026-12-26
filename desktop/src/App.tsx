@@ -1,3 +1,9 @@
+import { CompanionShell } from "./companion/Shell";
+import { CompanionContext, useCompanionHost } from "./companion/host";
+import { PublicButton } from "./companion/Buddy";
+import { dueDay, FocusFrom } from "./TodayDesk";
+import { useEpilogue } from "./genesis/arrival";
+import { StoryEntry } from "./genesis/storyEntry";
 import { CloudConsent } from "./CloudConsent";
 import { CloudShortcut } from "./CloudShortcut";
 import "./navigation-polish.css";
@@ -52,7 +58,6 @@ import {
   Check,
   LogIn,
   LogOut,
-  Sun,
   Power,
   LockKeyhole,
   UserRound,
@@ -91,6 +96,7 @@ import { UpdateDialog, UpdateStatus } from "./UpdateDialog";
 import { WindowControls } from "./WindowControls";
 import { dragWindow } from "./windowDrag";
 import { currentLanguage, setLanguage, t, useLanguage } from "./i18n";
+import { dayHeading, holidayLabels, welcomeText } from "./dateLabels";
 import { rpc, settleCloud, subscribe, stopEngine } from "./bridge";
 import { DateField } from "./ChecklistDeadline";
 import {
@@ -602,6 +608,8 @@ export function App() {
   const lockScreenShown = useRef(false);
   const navigationRequest = useRef(0);
   const reminderOpen = useRef<(key: string) => void>(() => {});
+  const [calendarDate,setCalendarDate]=useState<string>();
+  const [checklistVisit,visitTask]=useState<{id:string}>();
   const [plannerVisit, setPlannerVisit] = useState<{day: string; id: number}>();
   const refreshRequest = useRef(0);
   const lockRequest = useRef(false);
@@ -818,7 +826,7 @@ export function App() {
     const unsubscribe = subscribe((message) => {
       if (message.event === "reminder" && isTauri() && !privacyLocked.current) {
         void invoke("reminder_show", { payload: { ...message.payload as object,
-          language: currentLanguage(), reduce_motion: document.documentElement.hasAttribute("data-reduce-motion") } }).catch(
+          buddy: document.documentElement.dataset.sender||"", language: currentLanguage(), reduce_motion: document.documentElement.hasAttribute("data-reduce-motion") } }).catch(
           (error) => notify(String(error), true),
         );
       }
@@ -963,6 +971,9 @@ export function App() {
     workspace.scrollTo({ top: 0, left: 0, behavior: "instant" });
   }, [page, pageReady]);
   const attendanceVisible = data?.preferences.attendance_visible === true;
+  const sidebarGroups = useMemo(() => navigation.map(group => ({
+    ...group, links: group.links.filter(([id]) => id !== "attendance" || attendanceVisible),
+  })), [attendanceVisible]);
   useLayoutEffect(() => {
     const menu = sidebarNav.current;
     if (!menu) return;
@@ -1093,7 +1104,9 @@ export function App() {
       if (!cancelled()) {
         setSelected(null);
         setAddDate(null);
-        if (logDay) setPlannerVisit({day: logDay, id: request});
+        if (next==="calendar") setCalendarDate(logDay);
+        if (next==="checklist") visitTask(researchId?{id:researchId}:undefined);
+        if (logDay && next==="planner") setPlannerVisit({day: logDay, id: request});
         else if (next !== "planner" || page !== "planner") setPlannerVisit(undefined);
         if (next === "planner" && typeof target === "string") {
           const tab = plannerTabs.find(id => id === target);
@@ -1166,8 +1179,8 @@ export function App() {
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
       if (!data || data.security?.locked || event.repeat || event.isComposing) return;
-      if (document.querySelector('dialog[open]')) {
-        if (scholarOpen && event.altKey && !event.ctrlKey && !event.metaKey && event.key.toLowerCase() === "l") {
+      if (document.querySelector('dialog[open], .co-frame')) {
+        if ((scholarOpen || document.querySelector(".co-frame")) && event.altKey && !event.ctrlKey && !event.metaKey && event.key.toLowerCase() === "l") {
           event.preventDefault();
           void lockScreen();
         }
@@ -1222,10 +1235,12 @@ export function App() {
   ), [pending, today]);
   const pack = useOrchardContent();
   const atOmnium = useOmniumTier();
-  const inRealm = Boolean(atOmnium && data && pack?.enabled && pack.installed && (page === "orchard" || page === "orchard-home"));
+  // The unlocked names belong to the player. Only the palette follows navigation.
+  const realmUnlocked = Boolean(atOmnium && data && pack?.enabled && pack.installed);
+  const inRealm = realmUnlocked && (page === "orchard" || page === "orchard-home");
   const pageLabel = (id: Page, title: string) =>
-    id === "grades" && (currentLanguage() === "en" || currentLanguage() === "ja") ? "GPA" : realmLabel(title, inRealm);
-  const groupLabel = (label: string) => t(inRealm && label === "별빛 과수원" ? "창세" : label);
+    id === "grades" && (currentLanguage() === "en" || currentLanguage() === "ja") ? "GPA" : realmLabel(title, realmUnlocked);
+  const groupLabel = (label: string) => t(realmUnlocked && label === "별빛 과수원" ? "창세" : label);
   const pendingAssignments = pending.filter(event => event.kind === "assignment").length;
   const pendingVideos = pending.filter(event => event.kind === "movie").length;
   const profileName = data?.preferences.nickname || t("사용자");
@@ -1288,7 +1303,13 @@ export function App() {
     setInstall(false);
     setRestart(false);
   };
-  const confirmExit = async () => {
+  const companion=useCompanionHost(data&&!requiresSetup&&!locked?data.plannerContext:undefined);
+  const showCompanion=companion.ready&&!companion.hidden&&!companion.staging&&companion.link==="verified"&&!!companion.surface;
+  const ending = useEpilogue(
+    data && showCompanion ? data.plannerContext : undefined,
+    companion.surface==="home" && !exit, ()=>companion.open("home"),
+  );
+  const confirmExit = async (afterGoodnight=false) => {
     if (exitLock.current) return;
     exitLock.current = true;
     setExiting(true);
@@ -1296,6 +1317,10 @@ export function App() {
     let closeDialog = false;
     try {
       if (!locked) await finishEditing();
+      if (!locked && exitAction==="quit" && !afterGoodnight && await ending.goodnight()) {
+        setExit(false);
+        return;
+      }
       await stopEngine(exitAction === "install");
       if (isTauri()) await invoke(exitAction === "restart" ? "restart_app" : "quit_app");
       else closeDialog = true;
@@ -1336,7 +1361,16 @@ export function App() {
     </Context.Provider>;
   }
   return (
-    <OmniumRealm.Provider value={inRealm}>
+    <CompanionContext.Provider value={companion}>
+    <OmniumRealm.Provider value={realmUnlocked}>
+    {showCompanion && ending.scene && <StoryEntry stage={7} after={ending.scene} close={ending.leave} pass={()=>{
+      const quit=ending.scene?.scene==="goodnight";
+      ending.leave();
+      if(quit){
+        setExit(true);
+        void confirmExit(true);
+      }
+    }}/>}
     <div data-compact-nav={compactNav||undefined} data-omnium={inRealm || undefined} className={`app-shell${lockScreenShown.current ? " app-shell--unlocked" : ""}`}>
       <SecurityMonitor state={data?.security} beforeLock={finishEditing} refresh={refresh} />
       <DeveloperConsole
@@ -1373,11 +1407,12 @@ export function App() {
             </small>
           </span>
         </a>
-        <nav ref={sidebarNav} aria-label={t("워크스페이스")}>
+        <nav ref={sidebarNav} aria-label={t("워크스페이스")}
+          style={{ "--nav-items": sidebarGroups.reduce((n, group) => n + group.links.length, 0) } as CSSProperties}>
           <span className="nav-motion-marker" aria-hidden="true" />
-          {navigation.map(({ label, links }) => <div key={label} className="navigation-group" role="group" aria-label={groupLabel(label)}>
+          {sidebarGroups.map(({ label, links }) => <div key={label} className="navigation-group" role="group" aria-label={groupLabel(label)}>
             <div className="nav-label" aria-hidden="true">{groupLabel(label)}</div>
-            {links.filter(([id]) => id !== "attendance" || attendanceVisible).map(([id, title, Icon]) => (
+            {links.map(([id, title, Icon]) => (
               <button type="button" key={id} className={page === id ? "active" : ""}
                 onPointerEnter={resourceMode === "standard" && menuCode[id] ? () => prepareMenu(id) : undefined}
                 onFocus={resourceMode !== "low" && menuCode[id] ? () => prepareMenu(id) : undefined}
@@ -1426,6 +1461,7 @@ export function App() {
           </button></div>
           <div className="top-actions">
             <FocusSoundTransport />
+            {data&&!requiresSetup&&<span className="workspace-action-hint" data-label={t("공공장소 모드")}><PublicButton/></span>}
             {data && !requiresSetup && <CloudShortcut key={stateGeneration} expanded={cloudOpen}
               disabled={!context || !!data.security?.locked} onOpen={()=>setCloudOpen(true)} />}
             <span className="workspace-action-hint" data-label={schoolSyncLabel}>
@@ -1512,22 +1548,23 @@ export function App() {
                 needsAcademics && <Onboarding key="academic-setup" academicOnly />}
               {data.privateDiaryMigration && !requiresSetup && !diaryMigrationDismissed &&
                 <PrivateDiaryMigration onClose={() => setDiaryMigrationDismissed(true)} />}
-              {data.graduation && !requiresSetup &&
+              {data.graduation && showCompanion && companion.surface==="graduation" && !requiresSetup &&
                 (!data.privateDiaryMigration || diaryMigrationDismissed) && (
                   <Suspense fallback={null}><GraduationExperience /></Suspense>
                 )}
               {page === "home" && (
                 <section className="home-page">
-                  <PageHeading title={(data.preferences.greeting === "{닉네임}님, 오셨군요!"
-                    ? t(data.preferences.greeting) : data.preferences.greeting).replaceAll("{닉네임}", data.preferences.nickname || t("나"))}>
+                  <PageHeading title={welcomeText(data.preferences.greeting, data.preferences.nickname)}>
                     <ProgramControl key={data.mainTerm} />
                     <MainSemesterControl key={JSON.stringify([data.plannerContext, data.mainTerm])} />
                     <HomeProfilePhoto />
                   </PageHeading>
-                  <HomeBoard key={data.plannerContext} today={today} open={(tab, day) => void navigate("planner", tab, undefined, day)} study={block => void navigate("study", block ? { block } : "room")}>
+                  <HomeBoard key={data.plannerContext} today={today} add={end=>setAddDate({end})}
+                    timetable={()=>void navigate("timetable")} calendar={day=>void navigate("calendar","room",undefined,day)}
+                    checklist={task=>void navigate("checklist","room",undefined,undefined,task?.id)} open={(tab, day) => void navigate("planner", tab, undefined, day)} study={block => void navigate("study", block ? { block } : "room")}>
                     <section className="glass home-summary" aria-label={t("남은 일정")}>
                     {([
-                      ["오늘 할 일", todayEvents.length, CalendarDays, "calendar"],
+                      ["오늘 마감", todayEvents.length, CalendarDays, "calendar"],
                       ["남은 과제", pendingAssignments, FileText, "assignments"],
                       ["남은 영상", pendingVideos, Video, "videos"],
                     ] as const).map(([label, value, Icon, target]) => (
@@ -1543,7 +1580,7 @@ export function App() {
                     <ResearchHome key={data.mainTerm+data.plannerContext} context={data.plannerContext} today={today}
                       open={(tab,id) => void navigate("research", tab, undefined, undefined, id)} />
                   </Suspense>}
-                  <div className="home-content">
+                  <div className="home-content" style={{gridTemplateColumns:"minmax(0,1fr)"}}>
                     <section className="glass upcoming-panel">
                       <div className="section-heading">
                         <h2>{t("남은 일정")}</h2>
@@ -1555,44 +1592,11 @@ export function App() {
                       </div>
                       <EventRows events={pending.filter(event => !event.due_at || dateKey(event.due_at) !== today)} limit={7} />
                     </section>
-                    <section className="glass today-panel" data-empty={todayEvents.length === 0}>
-                      <div className="section-heading">
-                        <h2>{t("오늘 할 일")}</h2>
-                      </div>
-                      {todayEvents.length ? (
-                        todayEvents.slice(0, 5).map((e) => (
-                          <button
-                            key={e.key}
-                            className="today-event"
-                            onClick={() => openEvent(e.key)}
-                          >
-                            <span className={`event-symbol ${e.kind}`}>
-                              {e.kind === "movie" ? (
-                                <Video size={18} />
-                              ) : (
-                                <FileText size={18} />
-                              )}
-                            </span>
-                            <span>
-                              <strong>{e.title}</strong>
-                              <small>{e.course_name}</small>
-                              <em>{status(e)}</em>
-                            </span>
-                            <ArrowUpRight size={16} />
-                          </button>
-                        ))
-                      ) : (
-                        <div className="empty">
-                          <Sun size={30} />
-                          <p>{t("오늘 마감 없음")}</p>
-                        </div>
-                      )}
-                    </section>
                   </div>
                 </section>
               )}
               {page === "calendar" && (
-                <CalendarPage events={sorted} onStudyCalendar={day=>void navigate("planner","insights",undefined,day>today?today:day)} onAdd={(end, start) => setAddDate({ end, start })} />
+                <CalendarPage events={sorted} firstDay={calendarDate} checklist={id=>void navigate("checklist","room",undefined,undefined,id)} onStudyCalendar={day=>void navigate("planner","insights",undefined,day>today?today:day)} onAdd={(end, start) => setAddDate({ end, start })} />
               )}
               {(page === "assignments" || page === "videos") && (
                 <EventListPage
@@ -1602,7 +1606,7 @@ export function App() {
                 />
               )}
               {openedChecklist && <div hidden={page !== "checklist"}>
-                <CachedChecklist />
+                <CachedChecklist jump={checklistVisit} onStudy={()=>void navigate("study")} onCalendar={day=>void navigate("calendar","room",undefined,day)}/>
               </div>}
               {page === "timetable" && <ProtectedSection scope="timetable">
                 <TimetablePage key={data.mainTerm} viewState={timetableView} onOpenHome={() => void navigate("home")} />
@@ -1624,10 +1628,10 @@ export function App() {
               {page === "planner" && <PlannerPage key={(data.plannerContext ?? "") + ":" + (plannerVisit?.id ?? "")} today={today} initialDay={plannerVisit?.day}
                 tab={plannerTab} open={tab => void navigate("planner", tab)}
                 study={block => void navigate("study", block ? { block } : "room")} />}
-              {page === "orchard" && <OrchardContentGate title={t("별빛 과수원")}>
+              {page === "orchard" && <OrchardContentGate title={realmLabel("별빛 과수원", realmUnlocked)}>
                 <OrchardPage onOpenMap={() => void navigate("orchard-home", "map")} />
               </OrchardContentGate>}
-              {page === "orchard-home" && <OrchardContentGate title={t("소꿉집")}>
+              {page === "orchard-home" && <OrchardContentGate title={realmLabel("소꿉집", realmUnlocked)}>
                 <OrchardHomePage key={orchardHomeView+homeVisit} initialView={orchardHomeView} onOpenOrchard={() => void navigate("orchard")} />
               </OrchardContentGate>}
               {page === "deadlines" && <DeadlinePage />}
@@ -1659,7 +1663,8 @@ export function App() {
                 onInstall={() => { setUpdateOpen(false); context.requestInstall(); }} />}
               {scholarOpen && page === "research" && !requiresSetup && data.plannerContext && scholarAvailable() &&
                 <ScholarHost closeDesk={() => setScholarOpen(false)} />}
-              <FocusDock hidden={page === "study" || scholarOpen} />
+              <CompanionShell message={toast?.message} />
+              <FocusDock hidden={page === "study" || page==="home" || !!companion.surface || scholarOpen} />
             </Context.Provider>
           )}
         </main>
@@ -1689,7 +1694,7 @@ export function App() {
         </Suspense>
       </Context.Provider>}
       {searchOpen && <WorkspaceSearch settingsOnly={searchOpen === "settings"} menu={[
-        ...navigation.flatMap(group=>group.links.filter(([id])=>id!=="attendance"||attendanceVisible).map(([id,title,icon])=>({
+        ...sidebarGroups.flatMap(group=>group.links.map(([id,title,icon])=>({
           id, title: pageLabel(id,title), icon,
           alias: id === "research" ? "arXiv 논문 서재 자료실 즐겨찾기 자주 보는 논문 PDF DOI 문헌 research papers library " + t("논문 서재")
             : id === "practice" ? "모의 시험 가채점 수능 어학 자격증 TOEIC TOEFL IELTS HSK JLPT "+t("시험 시간표")
@@ -1805,6 +1810,7 @@ export function App() {
       {exitDialog}
     </div>
     </OmniumRealm.Provider>
+    </CompanionContext.Provider>
   );
 }
 function EventListPage({
@@ -1993,10 +1999,11 @@ function calendarPreview(grid: HTMLDivElement, range: CalendarRange, grabbed: Ca
       .filter(item => item.left < last.right - 7 && item.right > first.left + 7);
     const fits = (offset: number) => offset + 23 <= first.height - 3 &&
       occupied.every(item => first.top + offset + 23 <= item.top || first.top + offset >= item.bottom);
-    const preferred = Math.min(grabbed?.offset ?? 45, first.height - 26);
-    let y = preferred;
+    const start = overlap[0].querySelector(".day-events")!.getBoundingClientRect().top - first.top;
+    const preferred = Math.min(grabbed?.offset ?? start, first.height - 26);
+    let y = Math.max(start, preferred);
     if (!fits(y)) {
-      y = 45;
+      y = start;
       while (y + 23 <= first.height - 3 && !fits(y)) y += 27;
       if (y + 23 > first.height - 3) y = first.height - 26;
     }
@@ -2084,18 +2091,30 @@ function CalendarContextMenu({ menu, onClose, actions }: {
 function CalendarPage({
   events,
   onAdd,
-  onStudyCalendar,
+  onStudyCalendar,firstDay,checklist,
 }: {
+  firstDay?:string;
+  checklist:(id:string)=>void;
   events: EventItem[];
   onStudyCalendar:(day:string)=>void;
   onAdd: (end: string, start?: string) => void;
 }) {
   useLanguage();
   const { data, openEvent, hideEvent, mutate, notify } = useCalix(),
-    [month, setMonth] = useState(dateKey().slice(0, 7)),
-    [day, setDay] = useState(dateKey()),
+    [month, setMonth] = useState((firstDay||dateKey()).slice(0, 7)),
+    [day, setDay] = useState(firstDay||dateKey()),
     [kind, setKind] = useState("all");
   const [year, monthNumber] = month.split("-");
+  const due=useMemo(()=>{
+    const index=new Map<string,Snapshot["tasks"]>();
+    for(const task of data.tasks){
+      const d=dueDay(task);
+      if(!d||task.status_kind==="cancel")continue;
+      if(!index.has(d))index.set(d,[]);
+      index.get(d)!.push(task);
+    }
+    return index;
+  },[data.tasks]);
   const calendarGrid = useRef<HTMLDivElement>(null);
   const drag = useRef<CalendarDrag | null>(null);
   const ignoreClick = useRef(false);
@@ -2162,6 +2181,7 @@ function CalendarPage({
   const onSnapshot = visibleYear === currentYear || visibleYear === currentYear + 1;
   const bootDates = {
     holidays: data.holidays,
+    personalHolidays: data.personalHolidays,
     specialDates: data.specialDates,
   };
   const [historical, setHistorical] = useState<{
@@ -2184,6 +2204,9 @@ function CalendarPage({
   const dates = onSnapshot ? bootDates :
     peekMenuRead<typeof bootDates>("calendar.year", { year: visibleYear }) ??
     (historical?.year === visibleYear ? historical.dates : bootDates);
+  const calendarLanguage = currentLanguage();
+  const labels = useMemo(() => holidayLabels(dates),
+    [dates.holidays, dates.specialDates, dates.personalHolidays, calendarLanguage]);
   const { buckets, periods } = useMemo(() => {
     const buckets = new Map<string, EventItem[]>();
     const periods: CalendarPeriod[] = [];
@@ -2415,9 +2438,10 @@ function CalendarPage({
                 >
                   {Number(key.slice(8))}
                 </button>
-                <span className="holiday-name">
-                  {dates.holidays[key] || dates.specialDates[key] || ""}
-                </span>
+                <span className="holiday-name" title={labels[key]}>{labels[key]}</span>
+                {due.has(key)&&<button type="button" className="calendar-tasks" title={t("체크리스트")+" "+key} aria-label={t("체크리스트")+" "+key}
+                  onClick={e=>{e.stopPropagation();setDay(key);requestAnimationFrame(()=>dayDetail.current?.scrollIntoView({block:"nearest"}))}}>
+                  <ListChecks size={13}/>{due.get(key)?.length}</button>}
               </div>
               <div className="day-events">
                 {(buckets.get(key) || []).slice(0, 3).map((e) => (
@@ -2488,8 +2512,7 @@ function CalendarPage({
       </section>
       <section className="glass day-detail" ref={dayDetail} tabIndex={-1} aria-label={t("{0} 일정", [day])}>
         <div className="section-heading">
-          <h2>
-            {Number(day.slice(5, 7))}{t("월")}{" "}{Number(day.slice(8))}{t("일")}{" "}</h2>
+          <h2>{dayHeading(day)}</h2>
           <div className="toolbar">
             <button type="button" className="text-button" onClick={() => {
               const anchor = calendarGrid.current?.querySelector<HTMLButtonElement>(`[data-calendar-date="${day}"] [data-calendar-add]`);
@@ -2500,7 +2523,16 @@ function CalendarPage({
               <Plus size={16} />{t("일정 추가")}{" "}</button>
           </div>
         </div>
-        <EventRows key={`${day}:${kind}`} events={shownEvents} />
+        {labels[day] && <p className="day-observance">{labels[day]}</p>}
+        {due.has(day)&&<section className="calendar-check"><h3>{t("체크리스트")}</h3>
+          {due.get(day)?.map(task=><div key={task.id}>
+            <input type="checkbox" aria-label={t("{0} 완료",[task.title])} checked={task.status_kind==="done"}
+              onChange={e=>void mutate("checklist.toggle",{id:task.id,checked:e.target.checked},{quiet:true}).catch(()=>{})}/>
+            <button type="button" className="text-button" onClick={()=>checklist(task.id)}>{task.title}</button>
+            {task.status_kind==="open"&&<FocusFrom title={task.title} small/>}
+          </div>)}
+        </section>}
+        {(!due.has(day)||shownEvents.length>0)&&<EventRows key={`${day}:${kind}`} events={shownEvents} />}
       </section>
       {menu && <CalendarContextMenu menu={menu} onClose={() => setMenu(null)} actions={(() => {
         const item = menu.event;

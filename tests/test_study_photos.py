@@ -153,3 +153,34 @@ def test_archive_round_trip_and_older_backup_preservation(tmp_path, monkeypatch)
                 read_backup(path)
     finally:
         api.close()
+
+
+def test_book_cover_local_lazy_replacement_and_removal(store):
+    def save(**values):
+        return planner.dispatch(store, "planner.save", dict(rev=planner._rev(store), kind="book", item=values))["books"][0]
+
+    def get(book, context=None):
+        return planner.dispatch(store, "planner.cover", dict(context=context or planner.context(store),
+                                book=book["id"], stamp=book["cover"]))
+
+    art = image(500, 721, 2)
+    first = save(title="강의", state="reading", coverPhoto=art)
+    ident = first["id"]
+    assert "coverPhoto" not in first and get(first) == art
+    assert "cover" not in planner._get(store.db, "book", ident)
+    with pytest.raises(ValueError):
+        get(first, "stale-account")
+    assert get(save(id=ident, page=42)) == art
+    for value in ("file:///book.jpg", image(1700, 511, 1), "", False):
+        with pytest.raises(ValueError):
+            save(id=ident, page=43, coverPhoto=value)
+        assert get(first) == art and planner._get(store.db, "book", ident)["page"] == 42
+    second = save(id=ident, coverPhoto=image(500, 720, 9))
+    assert get(second) == image(500, 720, 9)
+    with pytest.raises(ValueError):
+        get(first)
+    assert "cover" not in save(id=ident, coverPhoto=None)
+    assert not store.db.execute("SELECT book FROM planner_book_covers").fetchone()
+    save(id=ident, coverPhoto=art)
+    planner.dispatch(store, "planner.delete", dict(rev=planner._rev(store), kind="book", id=ident))
+    assert not store.db.execute("SELECT book FROM planner_book_covers").fetchone()

@@ -1,3 +1,4 @@
+import { OrchardIcon } from "./OrchardIcon";
 import { lazy, Suspense, useState } from "react";
 import { createPortal } from "react-dom";
 import { Share2 } from "lucide-react";
@@ -27,7 +28,7 @@ export function StoryButton({ card, disabled = false }: { card: StoryCard; disab
           if (context) setSource({ card, context });
         }}
       >
-        <Share2 size={icon ? 18 : 15} aria-hidden="true" />
+        {icon ? <OrchardIcon name="share" size={26} /> : <Share2 size={15} aria-hidden="true" />}
         {!icon && label}
       </button>
       {source &&

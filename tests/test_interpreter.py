@@ -16,7 +16,7 @@ def test_optional_registration_and_cleanup():
     setup = (DESKTOP / "installer" / "installer.nsi").read_text(encoding="utf-8")
     assert 'WriteRegStr SHCTX "Software\\Classes\\.pdf\\OpenWithProgids" "Calix.Interpreter.PDF" ""' in setup
     assert 'DeleteRegValue SHCTX "Software\\Classes\\.pdf\\OpenWithProgids" "Calix.Interpreter.PDF"' in setup
-    for extension in ("epub", "txt", "docx"):
+    for extension in ("epub", "txt", "docx", "md", "markdown"):
         assert f'!insertmacro CalixTextReader "{extension}" "{extension.upper()}"' in setup
         assert f'!insertmacro CalixRemoveTextReader "{extension}" "{extension.upper()}"' in setup
         assert f'"Software\\Classes\\.{extension}" ""' not in setup

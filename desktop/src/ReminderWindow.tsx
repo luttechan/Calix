@@ -93,7 +93,7 @@ export function ReminderCard({
       <header className="reminder-brand" onMouseDown={dragWindow}>
         <span className="calix-wordmark">
           <img src="/assets/icons/calix.svg" alt="" />
-          Calix
+          {payload.buddy||"Calix"}
         </span>
         <button
           className="icon-button"

@@ -405,6 +405,24 @@ def world_end_available(level, growth):
     return level >= 30 and can_travel(SPACE_DESTINATIONS["atrium-omnium"], level, growth)
 
 
+def eligible_chapter(store, focus, record, slot):
+    """Recheck an unplayed story at launch. Replays keep earned access."""
+    if slot < record["route_verified"]:
+        return True
+    if slot != record["route_done"] or slot != record["route_verified"]:
+        return False
+    preview = focus.tier_override() is not None or focus.growth_preview() is not None
+    progress = focus.rewards()
+    level = progress["tier" if preview else "earnedTier"] + 1
+    growth = progress["stageGrowth" if preview else "growth"]
+    if not world_end_available(level, growth):
+        return False
+    days = sum(row["seconds"] >= 600 for row in focus.focus_days())
+    # read_route may reconcile legacy unlocks. Never persist a launch check.
+    route = route_finale.read_route(store, record.copy(), _conditions(store, level, days), DECOR_SLOTS)
+    return route["legs"][slot]["ready"]
+
+
 def _route_pictures(record):
     unlocked = {key: ROUTE_PICTURES[key] for key, *_ in ROUTE_ART[:record["route_verified"]]}
     if record["world_end"]:
@@ -840,6 +858,8 @@ def visit(store, assistant, level, study_days, action="read", item_id=None, *, g
         if action == "space_departure" and space and not departure.get("space_departed"):
             departure = record["rooms"].setdefault(departure_assistant, {})
             departure["space_departed"] = True
+            if not store.get_meta("genesis_departed"):
+                store.set_meta("genesis_departed", day, _commit=False)
             changed = True
         drop_destination = destination if space else None
         if action == "fuse":

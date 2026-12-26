@@ -479,6 +479,7 @@ def main():
                     import webbrowser
 
                     links = {
+                        "companion": "https://github.com/luttechan/Calix/releases/download/companion-v1.0.0/Calix-Companion-1.0.0-Setup-x64.exe",
                         "ankiConnect": "https://ankiweb.net/shared/info/2055492159",
                         "ankiDesktop": "https://apps.ankiweb.net/",
                         "github": "https://github.com/luttechan/Calix",

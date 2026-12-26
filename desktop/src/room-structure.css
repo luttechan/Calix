@@ -198,3 +198,16 @@
     opacity: 0.42;
   }
 }
+
+.printed-frame {
+  position: absolute; inset: 0; pointer-events: none; background-repeat: no-repeat;
+  width: 100%; height: 100%; image-rendering: pixelated;
+}
+.printed-frame.sample {
+  height: 123%; image-rendering: auto;
+}
+.home-scene { --print-size: clamp(45px, 12cqi, 100px); }
+.home-scene :is(.home-wallpaper, .rb-tiles > div, .home-floor-skin > div, .rb-desk-art) {
+  image-rendering: pixelated;
+}
+.finish-loot i { overflow: hidden; }

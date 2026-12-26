@@ -68,6 +68,7 @@ export class Flow extends View {
     for (const [i, item] of ch.items.entries()) {
       const p = el(item.level ? "h" + item.level : "p");
       p.dataset.paragraph = String(i);
+      if (item.block) p.dataset.block = item.block;
       const run = el("span", "", item.str);
       textDivs.push(run);
       p.append(run);

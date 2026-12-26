@@ -24,3 +24,4 @@ asset/startup.bmp
 asset/startup.png
 asset/icons/github*.png
 asset/icons/paypal*.png
+/desktop/src-tauri/gen/schemas/

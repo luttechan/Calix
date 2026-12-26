@@ -1,0 +1,29 @@
+{
+  "cols": 6,
+  "rows": 4,
+  "icons": {
+    "pencil": 0,
+    "cup": 1,
+    "umbrella": 2,
+    "jar": 3,
+    "ticket": 4,
+    "tape": 5,
+    "lamp": 6,
+    "parcel": 7,
+    "blossom": 8,
+    "fish": 9,
+    "watch": 10,
+    "letter": 11,
+    "camera": 12,
+    "telescope": 13,
+    "radio": 14,
+    "journal": 15,
+    "seed": 16,
+    "chalice": 17,
+    "stamp": 18,
+    "negative": 19,
+    "frame": 20,
+    "casket": 21,
+    "lid": 22
+  }
+}

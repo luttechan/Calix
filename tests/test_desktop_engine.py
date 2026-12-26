@@ -626,6 +626,27 @@ def test_backend_rejects_unknown_methods_and_store_path_escape(engine):
         engine.switch_store(engine.folder.parent / "outside.db")
 
 
+def test_calendar_distinguishes_custom_names_at_year_boundaries(engine):
+    from datetime import datetime
+    from engine_api import KST
+
+    year = datetime.now(KST).year
+    keys = [f"{year - 1}-12-31", f"{year}-01-01", f"{year + 2}-01-02"]
+    for key in keys:
+        engine.dispatch("holiday.save", {"date": key, "name": "신정"})
+    boot = engine.bootstrap()
+    for key in keys:
+        assert boot["holidays"][key] == "신정"
+        assert key in boot["personalHolidays"]
+    for target, keys_in_view in [(year, keys[:2]), (year + 1, keys[-1:])]:
+        data = engine.dispatch("calendar.year", {"year": target})
+        for key in keys_in_view:
+            assert data["holidays"][key] == "신정"
+            assert key in data["personalHolidays"]
+    engine.dispatch("holiday.reset", {"date": keys[1]})
+    assert keys[1] not in engine.bootstrap()["personalHolidays"]
+
+
 def test_special_preferences_survive_bootstrap_and_year_navigation(engine):
     engine.dispatch("special.save", {"catholic": False, "birthday": True})
     assert engine.bootstrap()["preferences"]["birthday"] is True

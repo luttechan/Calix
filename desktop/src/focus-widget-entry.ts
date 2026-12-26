@@ -1,3 +1,5 @@
+import cloneMark from "./assets/orchard-genesis-clone-a.png";
+import ganaMark from "./assets/orchard-genesis-gana-a.png";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { setLanguage, t } from "./i18n";
@@ -14,6 +16,7 @@ type Snapshot = {
   running: boolean;
   phase: "focus" | "break";
   language: string;
+  actor?:"fruit"|"off"|"clone"|"gana";
   tier: number;
   grape: boolean;
   notice: boolean;
@@ -68,7 +71,28 @@ function paintClock() {
   tick = setTimeout(paintClock, untilTick > 0 ? untilTick : 1000 + untilTick % 1000);
 }
 
+const sprite=document.querySelector<HTMLElement>(".focus-study-sprite")!;
+const portrait=document.createElement("img");
+portrait.alt="";
+portrait.className="mini-face";
+portrait.hidden=true;
+sprite.append(portrait);
+let serial=0;
 function render(value: Snapshot) {
+  const who=value.actor||"fruit";
+  sprite.dataset.owner=who;
+  if(who!==snapshot?.actor||snapshot?.tier!==value.tier){
+    const shot=++serial;
+    portrait.hidden=true;
+    if(who==="clone"||who==="gana"){
+      const mark=who==="clone"?cloneMark:ganaMark;
+      const loader=new Image();
+      loader.src=mark;
+      void loader.decode().then(()=>{
+        if(shot===serial && sprite.dataset.owner===who){portrait.src=mark;portrait.hidden=false}
+      }).catch(()=>{});
+    }else portrait.removeAttribute("src");
+  }
   if (!snapshot || value.tier !== snapshot.tier || value.grape !== snapshot.grape || value.napping !== snapshot.napping) {
     frames.forEach((frame, index) => {
       const context = frame.getContext("2d");

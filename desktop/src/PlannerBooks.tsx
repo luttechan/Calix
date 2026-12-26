@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   Bird,
   BookMarked,
@@ -7,6 +7,8 @@ import {
   Check,
   ChevronRight,
   LibraryBig,
+  ImagePlus,
+  ImageMinus,
   MoonStar,
   Mountain,
   Orbit,
@@ -20,7 +22,9 @@ import {
   Sprout,
   Star,
 } from "lucide-react";
-import { Modal } from "./App";
+import { FocusFrom } from "./TodayDesk";
+import "./reading-shelf.css";
+import { Modal, useCalix } from "./App";
 import { rpc } from "./bridge";
 import { t } from "./i18n";
 import { ColorPicker, ConfirmRemove, Meter, RequiredField, SaveRow, usePlannerDraft } from "./PlannerControls";
@@ -36,16 +40,75 @@ import {
 } from "./plannerData";
 
 const emblems = { mint: Sprout, sky: Sailboat, rose: Bird, iris: Orbit, amber: Mountain, lemon: MoonStar };
-function Cover({ color, title }: { color: Color; title: string }) {
+type CoverProps = { color: Color; title: string; book?: Book; preview?: string | null };
+function Cover({ color, title, book, preview }: CoverProps) {
+  const { data } = useCalix();
+  const context = data.plannerContext;
+  const id = book?.id;
+  const stamp = preview === undefined ? book?.cover : undefined;
+  const [image, setImage] = useState<{ stamp: string; context?: string; url: string }>();
+  const el = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!context || !el.current || !stamp || !id) return;
+    let active = true;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry?.isIntersecting || !active) return;
+      observer.disconnect();
+      void rpc<string>("planner.cover", { context, book: id, stamp }).then(url => {
+        if (active) setImage({ context, stamp, url });
+      }).catch(() => { if (active) setImage(undefined); });
+    }, { rootMargin: "80px" });
+    observer.observe(el.current);
+    return () => {
+      active = false;
+      observer.disconnect();
+    };
+  }, [stamp, id, context]);
+  const cover = preview === undefined
+    ? image && image.stamp === stamp && image.context === context && image.url
+    : preview;
   const Emblem = emblems[color];
   return (
-    <div className="plan-cover" data-tone={color} aria-hidden>
-      <div className="plan-cover-frame">
-        <Emblem size={22} strokeWidth={1.35} />
-        <b>{title}</b>
-      </div>
+    <div ref={el} className="plan-cover" data-tone={color} aria-hidden>
+      {cover ? <img alt="" className="book-jacket" decoding="async" src={cover} /> :
+        <div className="plan-cover-frame">
+          <Emblem size={22} strokeWidth={1.35} />
+          <b>{title}</b>
+        </div>}
     </div>
   );
+}
+
+async function readCover(file: File) {
+  if (file.size > 12 * 1024 * 1024) throw new Error("표지 파일은 12MB 이하만 가능합니다.");
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) throw new Error();
+  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+  try {
+    if (bitmap.width * bitmap.height > 50_000_000) throw new Error();
+    const scale = Math.min(1, 640 / bitmap.width, 960 / bitmap.height);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(scale * bitmap.width));
+    canvas.height = Math.max(1, Math.round(scale * bitmap.height));
+    const ctx = canvas.getContext("2d", { alpha: false });
+    if (!ctx) throw new Error();
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    for (const quality of [0.91, 0.8, 0.65, 0.5, 0.36]) {
+      const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/webp", quality));
+      if (blob?.type !== "image/webp" || blob.size > 230400) continue;
+      return await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(new Error());
+        reader.readAsDataURL(blob);
+      });
+    }
+    throw new Error();
+  } finally {
+    bitmap.close();
+  }
 }
 const bookPage = (page: number) => t("{0}쪽", [numberOf(page)]);
 const progressLabel = (book: Book) =>
@@ -81,11 +144,29 @@ function BookEditor({ dialog, plan, actions, close, after }: DialogProps) {
     dialog.type === "new" ? (dialog.state ?? "reading") : dialog.book.state,
   );
   const [pin, setPin] = useState(book?.pinned ?? !plan.books.some((b) => b.pinned));
+  const upload = useRef<HTMLInputElement>(null);
+  const [coverPhoto, setPhoto] = useState<string | null>();
+  const [preparing, setPreparing] = useState(false);
+  const [photoError, setPhotoError] = useState("");
+  const hasPhoto = coverPhoto === undefined ? !!book?.cover : !!coverPhoto;
+  async function choose(file?: File) {
+    if (!file || preparing) return;
+    setPhotoError("");
+    setPreparing(true);
+    try {
+      setPhoto(await readCover(file));
+    } catch {
+      setPhotoError(file.size > 12 * 1024 * 1024
+        ? "표지 파일은 12MB 이하만 가능합니다." : "JPG, PNG, WebP 이미지를 선택하세요.");
+    } finally {
+      setPreparing(false);
+    }
+  }
   const newPage = shelf === "later" ? 0 : shelf === "finished" && +total ? +total : +page;
   const beyond = !!+total && newPage > +total;
   const complete = shelf === "finished" || (shelf === "reading" && +total > 0 && +total === newPage);
   const state = complete ? "finished" : shelf;
-  const valid = !!title.trim() && !beyond && newPage >= 0;
+  const valid = !preparing && !!title.trim() && !beyond && newPage >= 0;
   const save = async (e: FormEvent) => {
     e.preventDefault();
     if (!valid) return;
@@ -98,13 +179,14 @@ function BookEditor({ dialog, plan, actions, close, after }: DialogProps) {
       state,
       color,
       pinned: pin && state === "reading",
+      coverPhoto,
     });
     if (result) {
       after?.(result.changed!, state);
       close();
     }
   };
-  const exit = usePlannerDraft(close, actions.busy, [title, author, page, total, color, shelf, pin]);
+  const exit = usePlannerDraft(close, actions.busy, [title, author, page, total, color, shelf, pin, coverPhoto]);
   return (
     <Modal
       title={t(quick ? "책갈피 이동" : book ? "책 정보 수정" : "책 추가")}
@@ -114,7 +196,7 @@ function BookEditor({ dialog, plan, actions, close, after }: DialogProps) {
       <form inert={actions.busy} className="plan-form book-editor" onSubmit={save}>
         {quick ? (
           <div className="editing-book">
-            <Cover color={color} title={title} />
+            <Cover book={book} preview={coverPhoto} color={color} title={title} />
             <div>
               <strong>{title}</strong>
               <small>{progressLabel(book!)}</small>
@@ -123,7 +205,7 @@ function BookEditor({ dialog, plan, actions, close, after }: DialogProps) {
         ) : (
           <>
             <div className="book-identity">
-              <Cover color={color} title={title} />
+              <Cover book={book} preview={coverPhoto} color={color} title={title} />
               <div>
                 <label>
                   <RequiredField label="책 제목" />
@@ -142,6 +224,25 @@ function BookEditor({ dialog, plan, actions, close, after }: DialogProps) {
                 </label>
               </div>
             </div>
+            <div className="jacket-tools">
+              <input type="file" ref={upload} hidden accept="image/jpeg,image/png,image/webp" aria-label={t("표지 파일")}
+                onChange={event => {
+                  void choose(event.currentTarget.files?.[0]);
+                  event.currentTarget.value = "";
+                }} />
+              <button type="button" onClick={() => upload.current?.click()} disabled={preparing}>
+                <ImagePlus size={16} />
+                {t(preparing ? "불러오는 중" : hasPhoto ? "표지 교체" : "표지 등록")}
+              </button>
+              {hasPhoto && <button type="button" onClick={() => {
+                setPhotoError("");
+                setPhoto(book?.cover ? null : undefined);
+              }} disabled={preparing}>
+                <ImageMinus size={15} />{t("표지 삭제")}
+              </button>}
+              <small>JPG / PNG / WebP</small>
+            </div>
+            {photoError && <small role="alert">{t(photoError)}</small>}
             <div className="plan-inline">
               <ColorPicker choose={setColor} color={color} />
               {state === "reading" && (
@@ -354,7 +455,7 @@ export function HomeBook({ plan, actions, open }: PlanView & { open: () => void 
             aria-label={t("책갈피 이동")}
             onClick={() => setDialog({ type: "page", book })}
           >
-            <Cover color={book.color} title={book.title} />
+            <Cover book={book} color={book.color} title={book.title} />
             <div>
               <strong>{book.title}</strong>
               <BookProgress book={book} />
@@ -434,7 +535,7 @@ function BookDetails({
   return (
     <section className="glass plan-panel book-detail" data-tone={book.color}>
       <div className="book-detail-hero">
-        <Cover color={book.color} title={book.title} />
+        <Cover book={book} color={book.color} title={book.title} />
         <div>
           <div className="book-detail-title">
             <small>
@@ -473,6 +574,7 @@ function BookDetails({
           <Quotation size={15} />
           {t("구절 추가")}
         </button>
+        {book.state==="reading"&&<FocusFrom title={t("독서")+" / "+book.title}/>}
         {book.state === "reading" ? (
           <button type="button" className="primary" onClick={() => open({ type: "page", book })}>
             <BookMarked size={15} />
@@ -615,7 +717,7 @@ export function Library({ plan, actions }: PlanView) {
                   aria-pressed={b.id === book?.id}
                   title={b.title}
                 >
-                  <Cover color={b.color} title={b.title} />
+                  <Cover book={b} color={b.color} title={b.title} />
                   <div>
                     <strong>{b.title}</strong>
                     {b.author && <small>{b.author}</small>}

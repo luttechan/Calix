@@ -19,7 +19,8 @@ from .research import _id, _need, STALE
 # document grant must not implicitly grant access to its containing folder.
 MANUAL = "file:"
 BAD_FILE = "지원하는 논문 파일을 선택하세요. 파일당 최대 512MB입니다."
-FORMATS = {".pdf", ".docx", ".hwpx", ".hwp", ".doc", ".epub", ".djvu"}
+READER_FORMATS = {".pdf", ".docx", ".epub", ".md", ".markdown", ".txt"}
+FORMATS = READER_FORMATS | {".hwpx", ".hwp", ".doc", ".djvu"}
 MAX_FILES = 20000
 MAX_FILE = 512 * 1024 * 1024
 MISSING = "파일 위치가 바뀌었습니다. 폴더를 다시 읽으세요."
@@ -89,6 +90,11 @@ def _header(path):
         return b"%PDF-" in data and not data.startswith(b"MZ")
     if ext in (".docx", ".hwpx", ".epub"):
         return data.startswith(b"PK\x03\x04")
+    if ext in (".txt", ".md", ".markdown"):
+        return bool(data) and (
+            data.startswith((b"\xff\xfe", b"\xfe\xff"))
+            or b"\x00" not in data and not data.startswith((b"%PDF-", b"PK\x03\x04", b"MZ\x90"))
+        )
     if ext == ".djvu":
         return data.startswith(b"AT&TFORM")
     return data.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1")
@@ -518,8 +524,8 @@ def dispatch(api, method, p):
         _need(set(p) <= {"id", "page", "context"})
         path = _resolve(store, p) if "id" in p else None
         page = p.get("page")
-        _need(path is None or path.suffix.lower() == ".pdf")
-        _need(page is None or (path and type(page) is int and 1 <= page <= 20000))
+        _need(path is None or path.suffix.lower() in READER_FORMATS)
+        _need(page is None or (path and path.suffix.lower() == ".pdf" and type(page) is int and 1 <= page <= 20000))
         try:
             _interpreter(path, page)
         except OSError:

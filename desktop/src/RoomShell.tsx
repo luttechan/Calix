@@ -100,6 +100,15 @@ export function lowerRoom(pen: Ink, p: Plan, g: Geometry, paper: boolean, surfac
   else pen.timber(left, floor - 9, span, 10);
   wings(pen, p, g);
   houseForm(pen, p.plan, g);
+  // One cutwork bracket on each side. A wide room adds space between
+  // brackets rather than stretching either the carved leaf or the inlay.
+  const topY = Math.min(24, Math.max(0, g.top - 5));
+  pen.stamp(p.plan, g.left + 1, topY, 46, 49);
+  pen.ctx.save();
+  pen.ctx.translate(pen.snap(g.right - 1), 0);
+  pen.ctx.scale(-1, 1);
+  pen.stamp(p.plan, 0, topY, 46, 49);
+  pen.ctx.restore();
 }
 
 function starDome(pen: Ink, g: Geometry, nights: boolean) {

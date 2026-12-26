@@ -1,0 +1,15 @@
+.orchard-glyph {
+  display: inline-block;
+  flex: none;
+  image-rendering: pixelated;
+  background-repeat: no-repeat;
+  pointer-events: none;
+  vertical-align: middle;
+  user-select: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion]) button:enabled .orchard-glyph { transition: translate .17s ease-out; }
+  :root:not([data-reduce-motion]) button:enabled:is(:hover,:focus-visible) .orchard-glyph { translate: 0 -2px; }
+  :root:not([data-reduce-motion]) button:enabled:active .orchard-glyph { translate: 0 0; }
+}

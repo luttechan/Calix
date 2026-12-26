@@ -53,13 +53,16 @@ def devices(tmp_path, monkeypatch):
 
 def call(device, op, **kw):
     answer = device.dispatch("cloud." + op, kw)
-    for _ in range(150):
+    # A cold Windows process can spend most of a second on its first durable write.
+    deadline = time.monotonic() + 5
+    while True:
         assert "test-access" not in str(answer) and "test-refresh" not in str(answer)
         if answer.get("state") != "busy":
             return answer
+        if time.monotonic() >= deadline:
+            pytest.fail(f"cloud.{op} still busy after 5 seconds")
         time.sleep(0.005)
         answer = device.dispatch("cloud.poll", {})
-    pytest.fail("timeout")
 
 
 def accept(a, health=False):

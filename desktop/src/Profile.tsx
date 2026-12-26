@@ -1,7 +1,9 @@
+import { useRealmLabel } from "./OmniumRealm";
 import { HonorTag, styleFor, useRegalia } from "./Regalia";
 import { FocusScenery, canEquipScene, inventoryScenes, readFocusInventory, type FocusScene } from "./FocusScenery";
 import { rpc } from "./bridge";
 import { locale, t, useLanguage } from "./i18n";
+import { greetingEditor, greetingStorage, nicknameField, welcomeText } from "./dateLabels";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
@@ -18,6 +20,7 @@ import {
 } from "lucide-react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Modal, useCalix } from "./App";
+import { enterCompanion } from "./companion/host";
 import { readAvatar } from "./avatar";
 import { ThemePicker } from "./ThemePicker";
 import { PageHeading } from "./PageHeading";
@@ -277,6 +280,7 @@ export function MyPage({ qaTester, onProfile, onStudy, onOrchard }: {
 }) {
   useLanguage();
   const { data } = useCalix();
+  const realmLabel = useRealmLabel();
   const scene = useProfileScenery();
   const {title,plate} = useRegalia();
   const [developer, setDeveloper] = useState(false);
@@ -327,7 +331,7 @@ export function MyPage({ qaTester, onProfile, onStudy, onOrchard }: {
     </section>
     <div className="my-page-links">
       <button type="button" onClick={onStudy}><span><BookOpen size={19} aria-hidden="true" /></span>{t("나의 학습")}<ArrowRight size={15} aria-hidden="true" /></button>
-      <button type="button" onClick={onOrchard}><span><Sprout size={19} aria-hidden="true" /></span>{t("별빛 과수원")}<ArrowRight size={15} aria-hidden="true" /></button>
+      <button type="button" onClick={onOrchard}><span><Sprout size={19} aria-hidden="true" /></span>{realmLabel("별빛 과수원")}<ArrowRight size={15} aria-hidden="true" /></button>
     </div>
   </section>;
 }
@@ -379,7 +383,7 @@ export function ProfileSettings() {
     setSaving(true);
     try {
       await mutate("profile.save", {
-        nickname, greeting, avatar, department, graduation_year: Number(year), graduation_month: Number(month),
+        nickname, greeting: greetingStorage(greeting), avatar, department, graduation_year: Number(year), graduation_month: Number(month),
       });
       notify("저장됨");
     } catch {
@@ -387,14 +391,14 @@ export function ProfileSettings() {
       setSaving(false);
     }
   };
-  const greetingDisplay = greeting === "{닉네임}님, 오셨군요!" ? t(greeting) : greeting;
+  const greetingDisplay = greetingEditor(greeting);
   return (
     <>
       <section className="glass settings-panel profile-settings">
         <div className="settings-heading"><UserRound aria-hidden="true" /><h2>{t("내 프로필")}</h2></div>
         {data.graduation && <div className="profile-graduation">
           {data.graduation.state === "completed" && <span><GraduationCap size={17} aria-hidden="true" /> Ad Astra</span>}
-          <button type="button" onClick={() => document.dispatchEvent(new Event("calix:graduation-open"))}>
+          <button type="button" onClick={() => enterCompanion("graduation")}>
             {t(data.graduation.state === "completed" ? "졸업 엔딩 다시 보기" : "졸업 기록")}
           </button>
         </div>}
@@ -461,9 +465,9 @@ export function ProfileSettings() {
             />
           </label>
           <p className="muted profile-placeholder">
-            {t("{닉네임}")}{" "}{t("→ 내 닉네임 자동 입력")}{" "}</p>
+            {nicknameField()}{" "}{t("→ 내 닉네임 자동 입력")}{" "}</p>
           <div className="greeting-preview">
-            {greetingDisplay.replaceAll("{닉네임}", nickname || t("나"))}
+            {welcomeText(greeting, nickname)}
           </div>
           <div className="dialog-actions">
             <span />

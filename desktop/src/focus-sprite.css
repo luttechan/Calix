@@ -13,9 +13,16 @@
 }
 .focus-study-sprite canvas + canvas { opacity: 0; }
 @media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion]) .focus-study-sprite canvas:first-child {
+    animation: focus-book-rest 1.8s steps(1, end) infinite;
+  }
   :root:not([data-reduce-motion]) .focus-study-sprite canvas + canvas {
     animation: focus-book-page 1.8s steps(1, end) infinite;
   }
+}
+@keyframes focus-book-rest {
+  0%, 58%, 100% { opacity: 1; }
+  59%, 79% { opacity: 0; }
 }
 @keyframes focus-book-page {
   0%, 58%, 100% { opacity: 0; }

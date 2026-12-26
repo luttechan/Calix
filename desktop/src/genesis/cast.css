@@ -1,0 +1,109 @@
+/* A pair of photographs in a ticket wallet. */
+.gn .gn-cover[data-mode="cast"] {background:#070c18;backdrop-filter:none;padding:0}
+.gn .gn-cast {
+  display:grid;
+  place-items:center;
+  overflow:auto;
+  margin:auto;
+  width:100%;
+  height:100%;
+  padding:calc(var(--outer) + 8px) 12px;
+}
+.gn .gn-cast>img {
+  position:absolute;
+  width:100%;height:100%;inset:0;
+  image-rendering:pixelated;
+  object-fit:cover;
+  opacity:.4;
+  pointer-events:none;
+}
+.gn .gn-cast form {
+  display:grid;position:relative;
+  gap:clamp(12px,3vh,30px);
+  width:min(570px,calc(100vw - 120px));
+  margin:auto;
+  color:var(--ivory);
+  background:#090e1cf5;
+  border:1px solid #92a4ba;
+  outline:1px solid #40506b;outline-offset:5px;
+  padding:clamp(18px,3vmin,32px);
+  border-radius:1px;
+  box-shadow:0 16px 48px #02040cab;
+}
+.gn .gn-cast header {
+  position:static;display:flex;align-items:center;gap:16px;
+  height:auto;padding:0;margin:0;border:0;
+  font:600 11px/1.2 var(--book);
+  letter-spacing:.21em;color:var(--amber);
+  background:none;
+}
+.gn .gn-cast header i {flex:1;border-top:1px dashed #82795d}
+.gn .gn-cast fieldset {display:block;min-width:0;padding:0;margin:0;background:transparent;border:none}
+.gn .gn-cast legend {
+  width:100%;text-align:center;float:none;
+  margin:0 0 clamp(15px,3.6vmin,29px);
+  padding:0;
+  color:var(--ivory);font:700 clamp(19px,3.3vmin,29px)/1.32 var(--book)
+}
+.gn .gn-cast fieldset>div {display:grid;grid-template-columns:1fr 1fr;gap:clamp(10px,2.1vw,24px)}
+.gn .gn-cast label {
+  display:grid;
+  position:relative;
+  cursor:pointer;margin:0;
+  padding:0;gap:0;
+  width:100%;
+  justify-items:center;
+  border:1px solid #46546b;
+  background:linear-gradient(180deg,#1d2a44,#0d172b);
+  color:var(--porcelain);
+  transition:border-color .15s,color .15s;
+}
+.gn .gn-cast label:hover {border-color:#b3c2dd;color:white}
+.gn .gn-cast label:has(input:focus-visible) {outline:2px solid #d8dfeb;outline-offset:3px}
+.gn .gn-cast label[data-picked]{color:var(--amber);border-color:currentColor;background:linear-gradient(180deg,#3b4759,#131e37)}
+.gn .gn-cast input {
+  position:absolute;clip-path:inset(50%);width:1px;height:1px;
+  min-width:0;min-height:0;padding:0;border:none;
+}
+.gn .gn-cast .gn-traveller {
+  display:block;
+  background-position:top left;
+  background-repeat:no-repeat;
+  width:min(95%,31vh,206px);
+  aspect-ratio:1;
+  margin-top:1.8vh;
+}
+.gn .gn-cast [data-model=male]{background-size:203% 206%}
+.gn .gn-cast [data-model=female]{background-size:222% 222%;background-position:3.6% 6.5%}
+.gn .gn-cast label strong {
+  display:grid;place-items:center;position:relative;
+  width:100%;
+  border-top:1px solid #485570;
+  padding:11px 0;
+  background:#121a2a;
+  font:400 clamp(15px,2.3vmin,20px)/1.2 var(--book);
+  color:inherit;
+}
+.gn .gn-cast label strong svg {position:absolute;right:13%;opacity:0}
+.gn .gn-cast label[data-picked] strong svg {opacity:1}
+.gn .gn-cast button[data-start] {
+  justify-content:center;
+  font-weight:700;
+  background:var(--amber);
+  color:#0a111d;
+  border-color:transparent;
+  gap:15px;
+}
+.gn .gn-cast button[data-start]:enabled:hover{background:#ffe9b4;color:#0a111d}
+.gn .gn-cast button:disabled{color:#d7dbe7;background:#273651}
+.gn .gn-cast small {color:#febbae;text-align:center}
+@media(max-height:480px) {
+  .gn .gn-cast form {padding:12px;gap:10px;width:min(65vw,380px)}
+  .gn .gn-cast label strong{padding:6px 0}
+  .gn .gn-cast header {display:none}
+}
+@media(max-width:520px) {
+  .gn .gn-cast form {width:calc(100vw - 52px)}
+  .gn .gn-cast {padding:65px 16px}
+  .gn .gn-cast label strong svg {right:6%}
+}

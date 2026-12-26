@@ -1,11 +1,14 @@
+import { useHost } from "./companion/host";
+import { useTheatre } from "./companion/StageContext";
+import { basePaper } from "./RoomMaterials";
 import { FinishPicker, FinishLoot, RoomFinish, finishNames, sameFinish, type Interior } from "./Interiors";
 import { RoomEditor, RenovateButton } from "./RoomEditor";
-import { cottageSprite, deskSheet, sheetsFor, useSheets } from "./RoomSheets";
+import { deskSheet, sheetsFor, useSheets } from "./RoomSheets";
 import { ComponentArt, CottageSprite } from "./RoomConstruction";
 import { samePlan, partName, type Remodel } from "./roomBlueprint";
 import { useRealmLabel } from "./OmniumRealm";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { LampDesk, Wallpaper, RectangleHorizontal, WandSparkles, Mail, Save, Trash2, FolderOpen, Album, MapPin, Sun, Sunset, Moon, Plus, Gift, Crosshair, Armchair, BookOpen, Check, ChevronLeft, ChevronRight, Coins, Gem, History, House, Layers2, Map as MapIcon, Orbit, Pencil, RotateCcw, Search, Sparkles, Swords, Ticket, X } from "lucide-react";
+import { Eye, EyeOff, WandSparkles, Mail, Save, Trash2, FolderOpen, MapPin, Plus, Gift, Crosshair, Armchair, BookOpen, Check, ChevronLeft, ChevronRight, Coins, Gem, History, House, Layers2, Pencil, RotateCcw, Search, Sparkles, Swords, Ticket, X } from "lucide-react";
 import { Modal } from "./App";
 import { PagePicker } from "./PagePicker";
 import { quickFind } from "./quickFind";
@@ -16,24 +19,12 @@ import { HomeMap, homeRegions, RegionPicture, type HomeRegion } from "./Assistan
 import { AssistantSpaceMap, destinationName, SpacePicture, spacePictureUrl, type SpaceChart } from "./AssistantSpaceMap";
 import { AssistantDeparture } from "./AssistantDeparture";
 import type { FruitGear } from "./PixelFruit";
-import { FruitItemArt, hasFruitItemArt } from "./FruitItemArt";
-import { SpaceFindArt, type SpaceFindShape } from "./SpaceFindArt";
-import { HomeFurnitureArt, type FurnishingDesign } from "./HomeFurnitureArt";
+import { PixelItem } from "./PixelItem";
+import type { SpaceFindShape } from "./SpaceFindArt";
+import type { FurnishingDesign } from "./HomeFurnitureArt";
 import { rpc } from "./bridge";
 import { invalidateMenuReads } from "./menuReads";
 import { t, useLanguage } from "./i18n";
-import sprites from "./assets/orchard-home-items.png";
-import furniture from "./assets/orchard-room-furniture.webp";
-import regionalFurniture from "./assets/orchard-region-furniture.webp";
-import collectionDecor from "./assets/orchard-collection-decor.webp";
-import collectionCharms from "./assets/orchard-collection-charms.webp";
-import collectionStars from "./assets/orchard-collection-stars.webp";
-import atelierWall from "./assets/orchard-atelier-wall.png";
-import atelierDesk from "./assets/orchard-atelier-desk.png";
-import atelierFloor from "./assets/orchard-atelier-floor.png";
-import atelierRug from "./assets/orchard-atelier-rug.png";
-import drawnFurniture from "./assets/orchard-furniture-v2.webp";
-import drawnFurnitureAtlas from "./assets/orchard-furniture-v2.json";
 import berrybowRoom from "./assets/orchard-room-berrybow.webp";
 import cocoaRoom from "./assets/orchard-room-cocoa.webp";
 import "./assistant-home.css";
@@ -46,10 +37,11 @@ import { samePreset, unseenPages, type Drawer, type MemoryAction, type Postcard,
 import { PocketArt } from "./PocketArt";
 import { FusionWorkshop, type Recipe, type Fusion } from "./FusionWorkshop";
 import { sets as craftSets } from "./fusionText";
-import { CraftArt, tile } from "./CraftArt";
 import { motionReduced } from "./motion";
-import { Lens, StarMark, StarWorkshop } from "./StarWorkshop";
+import { StarMark, StarWorkshop } from "./StarWorkshop";
 import type { Stars, StarAction, StarRequest, StarResult } from "./starUpgrades";
+import { OrchardIcon } from "./OrchardIcon";
+import "./cottage.css";
 
 type RoomSlot = "wall" | "desk" | "floor" | "rug";
 type FruitSlot = "weapon" | "trinket";
@@ -81,7 +73,7 @@ export type OrchardEquipment = {
 };
 type ChestAction = "open" | "open_ten" | "open_all";
 type ChestSnapshot = {boxes:number;revision:number};
-type Home = {
+export type Home = {
   interior?: Interior;
   stars?: Stars | null;
   fusion?: Fusion;
@@ -109,28 +101,17 @@ type Home = {
   };
 };
 const panels = [
-  { id: "studio", icon: Armchair, name: "방 꾸미기" },
-  { id: "book", icon: BookOpen, name: "소꿉 도감" },
-  { id: "box", icon: Gift, name: "달빛 상자" },
-  { id: "fusion", icon: WandSparkles, name: "합성 공방" },
-  { id: "journal", icon: Album, name: "여행 수첩" },
-  { id: "drawer", icon: Mail, name: "추억 서랍" },
+  { id: "studio", name: "방 꾸미기", short: "꾸미기" },
+  { id: "book", name: "소꿉 도감", short: "도감" },
+  { id: "box", name: "달빛 상자", short: "상자" },
+  { id: "fusion", name: "합성 공방", short: "합성" },
+  { id: "stars", name: "별빛 강화", short: "강화" },
+  { id: "journal", name: "여행 수첩", short: "여행" },
+  { id: "drawer", name: "추억 서랍", short: "추억" },
 ] as const;
-type Panel = (typeof panels)[number]["id"] | "stars";
+type Panel = (typeof panels)[number]["id"];
+type StudioPage = "furniture" | "finishes" | "layouts";
 const slotNames = { wall: "벽 장식", desk: "책상 위", rug: "러그", floor: "바닥 가구", weapon: "과일 무기", trinket: "과일 소품" };
-const slotIcons = { wall: Wallpaper, desk: LampDesk, rug: RectangleHorizontal, floor: Armchair, weapon: Swords, trinket: Gem };
-const lights = { day: Sun, dusk: Sunset, night: Moon };
-const furnitureIds = [
-  "ribbon-lamp", "cocoa-stove", "postcard", "peach-rug", "seedling", "paper-clock", "cocoa-shelf", "window-mobile",
-  "orchard-map", "tiny-aquarium", "record-player", "pillow-stack", "meteor-rug", "lunar-terrarium", "time-mirror", "constellation-carpet",
-];
-const regionalIds = [
-  "sprout-watering-can", "picnic-quilt", "city-miniature", "midnight-mailbox", "rainy-boot-stand", "cloud-clip",
-  "lotus-lantern", "river-rug", "library-herbarium", "library-cape", "mountain-shadowbox", "summit-bell",
-];
-const spriteIds = ["ribbon-lamp", "cocoa-stove", "berry-saber", "moon-mug", "pink-bow", "cocoa-beret",
-  "seedling", "clockwork-bunny", "tiny-aquarium", "cocoa-shelf", "orchard-basket", "paper-star",
-  "knit-muffler", "moon-hairpin", "banana-boomerang", "kiwi-shield", "grape-scepter", "lotus-staff"];
 const tabs = [
   { id: "furniture", name: "가구", slots: ["wall", "desk", "floor", "rug"], icon: Armchair },
   { id: "weapons", name: "과일 무기", slots: ["weapon"], icon: Swords },
@@ -152,47 +133,10 @@ function bounds(slot: DecorSlot, x: number, y: number): Offset {
 const roomStyle = ([x, y]: Offset) => ({ "--furniture-x": x + "cqw", "--furniture-y": y * .75 + "cqw" } as CSSProperties);
 const leafSize = 4;
 const pageSize = leafSize * 2;
-const collectionSheets = { decor: collectionDecor, charms: collectionCharms, stars: collectionStars };
-const atelierSheets: Partial<Record<HomeItem["slot"], string>> = {
-  wall: atelierWall, desk: atelierDesk, floor: atelierFloor, rug: atelierRug,
-};
-
 function itemName(item: HomeItem, language: string) { return item.condition === "craft" || item.id.startsWith("gear-") ? t(item.name) : language === "ko" ? item.name : item.en; }
 
-function Sprite({ sheet, columns, rows, cell, hue = 0 }: { sheet: string; columns: number; rows: number; cell: number; hue?: number }) {
-  return <span className="home-item-sprite" aria-hidden="true" style={{
-    backgroundImage: "url(" + sheet + ")", backgroundSize: columns * 100 + "% " + rows * 100 + "%",
-    backgroundPosition: ((cell % columns) / (columns - 1)) * 100 + "% " + (Math.floor(cell / columns) / (rows - 1)) * 100 + "%",
-    filter: hue === 0 ? undefined : "hue-rotate(" + hue + "deg)",
-  }} />;
-}
-
 export function HomeItemArt({ item, laidFlat = false }: { item: HomeItem; laidFlat?: boolean }) {
-  if (cottageSprite(item.id)) return <CottageSprite id={item.id} flat={laidFlat}/>;
-  if (tile(item.id)) return <CraftArt id={item.id} flat={laidFlat}/>;
-  const cellInRedraw = (drawnFurnitureAtlas.cells as Partial<Record<string, number>>)[item.id];
-  if (cellInRedraw !== undefined) return <Sprite sheet={drawnFurniture} columns={drawnFurnitureAtlas.columns}
-    rows={drawnFurnitureAtlas.rows} cell={cellInRedraw} />;
-  const sheet = atelierSheets[item.slot];
-  if (item.atelier !== undefined && sheet) return <Sprite sheet={sheet} columns={10} rows={6} cell={item.atelier} />;
-  if (item.furniture !== undefined || item.furnishing) return <HomeFurnitureArt cell={item.furniture}
-    design={item.furnishing} color={item.color} rarity={item.rarity} laidFlat={laidFlat} />;
-  if (item.condition === "space") return <span className="home-item-sprite">
-    <SpaceFindArt origin={item.target} shape={item.relic} color={item.color} advanced={item.rarity === "transcendent"} />
-  </span>;
-  if (item.art) {
-    const { set, cell, hue } = item.art;
-    return <Sprite sheet={collectionSheets[set]} columns={set === "stars" ? 3 : 4} rows={set === "stars" ? 2 : 3}
-      cell={cell} hue={hue} />;
-  }
-  const regionalCell = regionalIds.indexOf(item.id);
-  if (regionalCell >= 0) return <Sprite sheet={regionalFurniture} columns={4} rows={3} cell={regionalCell} />;
-  const furnitureCell = furnitureIds.indexOf(item.id);
-  if (furnitureCell >= 0) return <Sprite sheet={furniture} columns={4} rows={4} cell={furnitureCell} />;
-  const cell = spriteIds.indexOf(item.id);
-  if (hasFruitItemArt(item.id)) return <FruitItemArt id={item.id} color={item.color} />;
-  return cell >= 0 ? <Sprite sheet={sprites} columns={6} rows={3} cell={cell} />
-    : <span className="home-item-icon orchard-emoji" aria-hidden="true">{item.icon}</span>;
+  return <PixelItem id={item.id} flat={laidFlat} />;
 }
 
 export function fruitGear(equipment?: FruitEquipment): FruitGear {
@@ -224,7 +168,7 @@ function HomeScene({ room, data, actor, fruit, editing, pending, preview, onPlac
     ? { ...data?.equipment.fruit, [preview.slot]: preview } : data?.equipment.fruit;
   const scene = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState<{ slot: DecorSlot; offset: Offset }>();
-  const drag = useRef<{ slot: DecorSlot; startX: number; startY: number; origin: Offset; width: number; height: number } | undefined>(undefined);
+  const drag = useRef<{ pointerId: number; slot: DecorSlot; startX: number; startY: number; origin: Offset; width: number; height: number } | undefined>(undefined);
   const offsetFor = (slot: DecorSlot) => bounds(slot, ...(draft?.slot === slot ? draft.offset : data?.layout?.[slot] ?? zero));
   const dragOffset = (slot: DecorSlot, clientX: number, clientY: number) => {
     const move = drag.current;
@@ -234,13 +178,13 @@ function HomeScene({ room, data, actor, fruit, editing, pending, preview, onPlac
   };
   const wallpaper = data?.equipment.wallpapers[room] ?? "original";
   const space = data?.space.chapters.flatMap(chapter => chapter.destinations).find(item => item.id === data.space.current);
-  return <div ref={scene} className="home-scene" data-room={room} data-wallpaper={wallpaper} data-built={!!data?.interior?.building?.selected}
+  return <div ref={scene} className="home-scene" data-room={room} data-wallpaper={wallpaper} style={basePaper(room, wallpaper)} data-built={!!data?.interior?.building?.selected}
     data-lighting={data?.lighting ?? "day"} aria-label={data?.name ?? realmLabel("소꿉집")} role="region">
     {complete && collection && <div className="craft-ensemble" data-set={collection} aria-label={t(craftSets[collection][0])} role="img">
       {Array.from({length:9},(_,i)=><i key={i} style={{"--n":i} as CSSProperties}/>)}
     </div>}
     {wallpaper !== "original" && !data?.interior?.building?.selected && !data?.interior?.selected.paper && <div className="home-wallpaper" aria-hidden="true" />}
-    <RoomFinish wallpaper={wallpaper} place={space?"space":data?.region} data={data?.interior} room={room} view={space?<SpacePicture item={space}/>:<RegionPicture full region={data?.region??"orchard"}/>}/>
+    <RoomFinish wallpaper={wallpaper} place={space?"space":data?.region} data={data?.interior} room={room} view={space?<SpacePicture item={space}/>:<RegionPicture region={data?.region??"orchard"}/>}/>
     {(layout?.desk || preview?.slot === "desk") && <div className="home-table" style={roomStyle(offsetFor("desk"))} aria-hidden="true">
       <CottageSprite id={"desk-"+(data?.interior?.building?.selected?.palette??(room==="gana"?"walnut":"rose"))}/>
     </div>}
@@ -263,15 +207,17 @@ function HomeScene({ room, data, actor, fruit, editing, pending, preview, onPlac
         }}
         onPointerDown={event => {
           const rect = scene.current?.getBoundingClientRect();
-          if (pending || !rect || event.button !== 0) return;
+          if (pending || !rect?.width || !rect.height || event.button !== 0 || !event.isPrimary || drag.current) return;
           event.currentTarget.setPointerCapture(event.pointerId);
-          drag.current = { slot, startX: event.clientX, startY: event.clientY, origin: offsetFor(slot), width: rect.width, height: rect.height };
+          drag.current = { pointerId: event.pointerId, slot, startX: event.clientX, startY: event.clientY, origin: offsetFor(slot), width: rect.width, height: rect.height };
         }}
         onPointerMove={event => {
+          if (drag.current?.pointerId !== event.pointerId) return;
           const offset = dragOffset(slot, event.clientX, event.clientY);
           if (offset) setDraft({ slot, offset });
         }}
         onPointerUp={event => {
+          if (drag.current?.pointerId !== event.pointerId) return;
           const offset = dragOffset(slot, event.clientX, event.clientY);
           if (!offset) return;
           const origin = drag.current?.origin;
@@ -283,17 +229,17 @@ function HomeScene({ room, data, actor, fruit, editing, pending, preview, onPlac
           setDraft({ slot, offset });
           void onPlace(slot, offset).finally(() => setDraft(current => current?.offset === offset ? undefined : current));
         }}
-        onLostPointerCapture={() => { if (drag.current) { drag.current = undefined; setDraft(undefined); } }}>
+        onLostPointerCapture={event => { if (drag.current?.pointerId === event.pointerId) { drag.current = undefined; setDraft(undefined); } }}>
         <HomeItemArt item={item} laidFlat={slot === "rug"} />
       </button>;
     })}
-    {data?.memories?.pin && <Shelf id={data.memories.pin} cast={{id:room,atlasBytes}} open={onShelf}/>}
+    {actor && data?.memories?.pin && <Shelf id={data.memories.pin} cast={{id:room,atlasBytes}} open={onShelf}/>}
     {data?.lighting === "night" && <div className="studio-dust" aria-hidden="true">
       {Array.from({length: 7}, (_, n) => <i key={n}/>)}
     </div>}
-    <div className="home-actor">
+    {actor&&<div className="home-actor">
       {actor}
-    </div>
+    </div>}
     <div className="home-fruit">
       {fruit(fruitGear(gear))}
     </div>
@@ -465,8 +411,8 @@ function RoomPresets({data,actor,busy,execute}:{
   async function submit(action:LayoutAction,slot:string) {
     if(await execute(action,slot))setDecision(undefined);
   }
-  return <details className="studio-presets" onToggle={e=>{if(!e.currentTarget.open)setDecision(undefined);}}>
-    <summary><Save size={15}/><strong>{t("내 배치")}</strong><span>{Object.keys(drawer.presets).length} / 3</span><ChevronRight size={15}/></summary>
+  return <div className="studio-presets" role="group" aria-label={t("내 배치")}>
+    <header><strong>{t("내 배치")}</strong><span>{Object.keys(drawer.presets).length} / 3</span></header>
     {["1","2","3"].map(slot=>{
       const template=drawer.presets[slot];
       const finish = data.interior?.presets[slot];
@@ -497,7 +443,7 @@ function RoomPresets({data,actor,busy,execute}:{
         </>}
       </div>;
     })}
-  </details>;
+  </div>;
 }
 
 function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setView, atlasBytes, loading, onOpenOrchard }: {
@@ -522,6 +468,9 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
   const [finishStart,setFinishStart]=useState<string>();
   const [remodel,setRemodel]=useState<string>();
   const [panel, setPanel] = useState<Panel>(startPanel);
+  const [studioPage, setStudioPage] = useState<StudioPage>("furniture");
+  const [wideRoom, setWideRoom] = useState(false);
+  const [showActors, setShowActors] = useState(true);
   const [starFocus, setStarFocus] = useState<string>();
   const panelTabs = useRef<HTMLElement>(null);
   const revealPanel = useRef(startPanel !== "studio");
@@ -530,12 +479,17 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
   const [albumIndex, setAlbumIndex] = useState(-1);
   const [proposal, setProposal] = useState<Home["suggestion"]>();
   const [undo, setUndo] = useState<Arrangement>();
-  const editing = panel === "studio" && !proposal;
+  const editing = panel === "studio" && studioPage === "furniture" && !proposal && !wideRoom;
   const [groundSelection, setGroundSelection] = useState<HomeRegion>();
   function switchPanel(next: Panel) {
+    if(next==="drawer"&&!theatre){host.open("archive");return}
     setPreview(undefined);
     setProposal(undefined);
     revealPanel.current = true;
+    if (next === "studio" && panel !== next) {
+      setStudioPage("furniture");
+      setFinishStart(undefined);
+    }
     setPanel(next);
   }
   const [mapSection, setMapSection] = useState<"ground" | "space">();
@@ -546,7 +500,8 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
   const [dismissedName, setDismissedName] = useState(false);
   const [nameError, setNameError] = useState("");
   const [nameDraft, setNameDraft] = useState("");
-  const [dismissedDeparture, setDismissedDeparture] = useState(false);
+  const host=useHost();
+  const theatre=useTheatre();
   const [decodedRoom, setDecodedRoom] = useState("");
   const baseRoomArt = room === "gana" ? cocoaRoom : berrybowRoom;
   const building = data?.interior?.building?.selected;
@@ -554,12 +509,9 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
     ? (data.space.current ? spacePictureUrl(data.space.current) : landscapeSource(data.region))
     : undefined;
   const placed = data?.equipment.rooms[room];
-  const needsFurniture = placed?.desk || decorSlots.some(slot => {
-    const item = placed?.[slot];
-    return item && cottageSprite(item.id);
-  });
+  const needsFurniture = !!placed?.desk;
   const inRoom = view === "room" && !!data;
-  const sheetsReady = useSheets(inRoom ? [...sheetsFor(building), ...(needsFurniture ? [deskSheet] : [])] : []);
+  const sheetsReady = useSheets(inRoom ? [...sheetsFor(building), ...(needsFurniture && !building ? [deskSheet] : [])] : []);
   const sceneKey = inRoom ? [room, building ? "" : baseRoomArt, windowArt].join("|") : "";
   useEffect(() => {
     if(!sceneKey)return;
@@ -799,7 +751,7 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
         <h3>{t("벽지")}</h3>
         <div className="home-wallpaper-options">
           {(Object.keys(wallpapers) as Wallpaper[]).map(id => <button className="home-wallpaper-choice" type="button"
-            key={id} data-wallpaper={id} aria-pressed={wallpaper === id} disabled={!data || pending}
+            key={id} data-wallpaper={id} style={basePaper(room, id)} aria-pressed={wallpaper === id} disabled={!data || pending}
             onClick={() => void act("wallpaper", id)}>
             <span className="home-wallpaper-swatch" aria-hidden="true">{wallpaper === id && <Check size={13} />}</span>
             {t(wallpapers[id][room])}
@@ -814,27 +766,31 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
   const destination = data?.space.chapters.flatMap(chapter => chapter.destinations).find(item => item.id === data.space.current);
   const replayDestination = destination ?? data?.space.chapters[0]?.destinations[0] ?? { id: "rima-caeli" };
   const replay = view === "replay" && data?.space.departureWatched;
-  const departureOpen = replay || Boolean(data?.space.departurePending && destination && !dismissedDeparture);
-  const closeDeparture = () => { if (replay) setView("map"); else setDismissedDeparture(true); };
+  const departureOpen = theatre && (replay || Boolean(view==="replay" && data?.space.departurePending));
+  const closeDeparture = () => { setView("map"); };
   const departure = departureOpen && <Modal title={t("첫 출항")} wide className="home-departure-dialog"
     onClose={() => { if (!pending) closeDeparture(); }}>
     <AssistantDeparture room={room} atlasBytes={atlasBytes} destination={replayDestination}
-      pending={pending} replay={Boolean(replay)} onFinish={() => { if (replay) closeDeparture(); else void act("space_departure"); }} />
+      pending={pending} replay={Boolean(replay)} onFinish={() => { if (replay) closeDeparture(); else void act("space_departure").then(ok=>{ if(ok)closeDeparture() }); }} />
   </Modal>;
   const mapOpen = view !== "room";
   const namePrompt = data && !departureOpen && (editingName || (!mapOpen && !data.name && !dismissedName));
   const address = data && (data.space.current || data.region);
   const roomHeader = <div className="home-room-tabs">
-    <div className="home-room-name"><House size={16} aria-hidden="true" /><strong>{data?.name ?? realmLabel("소꿉집")}</strong></div>
+    <div className="home-room-name"><OrchardIcon name="house" size={30}/><strong>{data?.name ?? realmLabel("소꿉집")}</strong></div>
     {data && !mapOpen && <button type="button" className="icon-button focus-tooltip"
-      aria-label={t(data.name ? "소꿉집 이름 변경" : "소꿉집 이름 정하기")}
-      data-tooltip={t(data.name ? "소꿉집 이름 변경" : "소꿉집 이름 정하기")}
+      aria-label={realmLabel(data.name ? "소꿉집 이름 변경" : "소꿉집 이름 정하기")}
+      data-tooltip={realmLabel(data.name ? "소꿉집 이름 변경" : "소꿉집 이름 정하기")}
       onClick={() => { setNameError(""); setNameDraft(data.name ?? ""); setEditingName(true); }}><Pencil size={15} aria-hidden="true" /></button>}
     {address && <span className="studio-address"><MapPin size={14} />{regionName(address)}</span>}
     {mapOpen && data?.memories?.spring && <button type="button" className="memo-shortcut" disabled={pending}
       onClick={()=>{switchPanel("drawer");setView("room");}}><Mail size={16}/>{t("후일담")}</button>}
+    {!mapOpen && <button type="button" className="room-enlarge" aria-label={t("크게 보기")} title={t("크게 보기")}
+      disabled={pending || !data || !sheetsReady || decodedRoom !== sceneKey} onClick={() => setWideRoom(true)}>
+      <OrchardIcon name="expand" size={20}/><span>{t("크게 보기")}</span>
+    </button>}
     <button className="home-map-tab" type="button" disabled={pending} aria-pressed={mapOpen} onClick={() => { setPreview(undefined); setProposal(undefined); setMemory(undefined); setGroundSelection(undefined); setView(mapOpen ? "room" : "map"); }}>
-      {mapOpen ? <House size={16} aria-hidden="true" /> : <MapIcon size={16} aria-hidden="true" />}
+      <OrchardIcon name={mapOpen ? "house" : "map"} size={24}/>
       {realmLabel(mapOpen ? "소꿉집으로" : "지도")}
     </button>
   </div>;
@@ -848,10 +804,10 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
     {errorPanel}
     {canSwitchMap && <div className="home-map-switch" role="group" aria-label={t("지도 종류")}>
       <button type="button" aria-pressed={map === "ground"} onClick={() => setMapSection("ground")}>
-        <MapIcon size={15} aria-hidden="true" />{t("과수원 지도")}
+        <OrchardIcon name="map"/>{t("과수원 지도")}
       </button>
       <button type="button" aria-pressed={map === "space"} onClick={() => setMapSection("space")}>
-        <Orbit size={15} aria-hidden="true" />{t("별의 항로")}
+        <OrchardIcon name="orbit"/>{t("별의 항로")}
       </button>
     </div>}
     </div>
@@ -864,15 +820,32 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
         invalidateMenuReads("focus.achievements");
         if (active.current) setData(next);
         window.dispatchEvent(new Event("calix:focus-rewards-changed"));
-      }} details={regionFinds} onSelect={id => { setMemory(undefined); setSpaceSelection(id); }} onMove={id => void act("space", id)} onReplay={() => setView("replay")} />
+      }} details={regionFinds} onSelect={id => { setMemory(undefined); setSpaceSelection(id); }} onMove={id => void act("space", id)} onReplay={() => {if(theatre){setView("replay")}else host.open("story")}} />
       : <HomeMap initial={groundSelection} current={data.region} resident={!data.space.current} regions={data.regions} level={data.progress.fruit}
         spaceReady={data.space.chapters.length > 0} inactive={pending}
       onMove={region => void act("region", region)} details={regionFinds} /> : <p role="status">{t("불러오는 중")}</p>}
   </>;
-  return <>{roomHeader}{departure}{namePrompt && data && <Modal title={t(data.name ? "소꿉집 이름 변경" : "소꿉집 이름 정하기")}
+  const scene = data && sheetsReady && decodedRoom === sceneKey ? <HomeScene room={room} data={roomData} actor={actor} fruit={fruit} editing={editing} pending={pending}
+        preview={preview} onShelf={() => { setWideRoom(false); switchPanel("drawer"); }} atlasBytes={atlasBytes}
+        onPlace={async(slot, offset) => {await act("layout", { slot, offset });}} />
+        : <div className="home-scene home-scene-loading" aria-busy="true">{loading}</div>;
+  const lighting = <div className="studio-light" role="group" aria-label={t("방 조명")}>
+        <button type="button" className="icon-button toggle-room-cast"
+          aria-pressed={showActors} aria-label={t("캐릭터 표시")}
+          title={t(showActors ? "캐릭터 숨기기" : "캐릭터 표시")}
+          onClick={() => setShowActors(value => !value)}>
+          {showActors ? <Eye size={16}/> : <EyeOff size={16}/>}
+        </button>
+        <strong>{t("방 조명")}</strong>
+        {(Object.keys(lightingModes) as Lighting[]).map(mode => {
+          return <button key={mode} type="button" disabled={!data || pending} aria-pressed={data?.lighting === mode}
+            onClick={() => void act("lighting", mode)}><OrchardIcon name={mode} size={21}/>{t(lightingModes[mode])}</button>;
+        })}
+      </div>;
+  return <>{roomHeader}{departure}{namePrompt && data && <Modal title={realmLabel(data.name ? "소꿉집 이름 변경" : "소꿉집 이름 정하기")}
     onClose={() => { if (!pending) { setEditingName(false); setDismissedName(true); } }}>
     <form className="home-name-form" onSubmit={event => { event.preventDefault(); void act("name", nameDraft); }}>
-      <label>{t("소꿉집 이름")}<input value={nameDraft} maxLength={28} required disabled={pending} onChange={event => { setNameError(""); setNameDraft(event.target.value); }} /></label>
+      <label>{realmLabel("소꿉집 이름")}<input value={nameDraft} maxLength={28} required disabled={pending} onChange={event => { setNameError(""); setNameDraft(event.target.value); }} /></label>
       <p>{t("이름 변경 시 이름 변경권 1장 필요 (달빛 상자에서 획득)")}</p>
       {data.name && <small>{t("이름 변경권 {0}장", [data.rename_tickets])}</small>}
       {nameError && <small role="alert">{t(nameError)}</small>}
@@ -891,19 +864,12 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
       onPlace={async()=>{}}/>}/>}
   {remodel===undefined&&errorPanel}
   <div className="home-grid" data-panel={panel}>
-    <div className="home-gallery">
-      {data && sheetsReady && decodedRoom === sceneKey ? <HomeScene room={room} data={roomData} actor={actor} fruit={fruit} editing={editing} pending={pending}
-        preview={preview} onShelf={()=>switchPanel("drawer")} atlasBytes={atlasBytes}
-        onPlace={async(slot, offset) => {await act("layout", { slot, offset });}} />
-        : <div className="home-scene home-scene-loading" aria-busy="true">{loading}</div>}
-      <div className="studio-light" role="group" aria-label={t("방 조명")}>
-        <strong>{t("방 조명")}</strong>
-        {(Object.keys(lightingModes) as Lighting[]).map(mode => {
-          const Icon = lights[mode];
-          return <button key={mode} type="button" disabled={!data || pending} aria-pressed={data?.lighting === mode}
-            onClick={() => void act("lighting", mode)}><Icon size={16} />{t(lightingModes[mode])}</button>;
-        })}
-      </div>
+    <div className="home-gallery" data-cast={showActors ? "shown" : "hidden"}>
+      {wideRoom ? <Modal title={data?.name ?? realmLabel("소꿉집")} wide className="cottage-theatre"
+        onClose={() => setWideRoom(false)}>
+        {scene}
+        {lighting}
+      </Modal> : <>{scene}{lighting}</>}
       {preview && <div ref={previewPanel} aria-live="polite" className="home-item-preview" data-rarity={preview.rarity} tabIndex={-1}>
         <span className="home-item-thumb" style={{ "--item-color": preview.color } as CSSProperties}><HomeItemArt item={preview} /></span>
         <div><small>{t(slotNames[preview.slot])} / {t(rarity[preview.rarity])}</small><strong>{itemName(preview, language)}</strong>
@@ -918,34 +884,46 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
         </button>
         <button className="icon-button" type="button" aria-label={t("미리보기 닫기")} onClick={() => setPreview(undefined)}><X size={15} aria-hidden="true" /></button>
       </div>}
-      {panel==="studio" && data?.memories && <RoomPresets data={data} actor={room} busy={pending || !!proposal} execute={act}/>}
     </div>
     <div className="home-collection-column" data-panel={panel}>
       <nav ref={panelTabs} className="studio-tabs" aria-label={realmLabel("소꿉집")}>
-        {panels.map(({id, name, icon: Icon}) => <button type="button" key={id} aria-label={t(name)} data-panel={id}
-          disabled={pending} aria-pressed={panel === id} onClick={() => switchPanel(id)}>
-          <span className="studio-tab-icon"><Icon size={20} aria-hidden="true" />
+        {panels.map(({id, name, short}) => id === "stars" && !data?.stars ? null : <button type="button" key={id} title={t(name)}
+          aria-label={t(name)} data-panel={id} disabled={pending} aria-pressed={panel === id}
+          onClick={() => { if (id === panel) return; if (id === "stars") openStars(); else switchPanel(id); }}>
+          <span className="studio-tab-icon"><OrchardIcon name={id} size={32} />
             {id==="drawer" && data?.memories && unseenPages(data.memories) && <i className="memo-unread"/>}
-          </span><span>{t(name)}</span>
-          {id === "box" && !!data?.boxes && <b title={data.boxes.toLocaleString(language)}>{data.boxes > 9999 ? data.boxes.toLocaleString(language, { notation: "compact", maximumFractionDigits: 0 }) : data.boxes.toLocaleString(language)}</b>}
+            {id === "box" && !!data?.boxes && <b title={data.boxes.toLocaleString(language)}>{data.boxes > 999 ? "999+" : data.boxes.toLocaleString(language)}</b>}
+          </span>
+          <span className="studio-long">{t(name)}</span><span className="studio-short">{t(short)}</span>
         </button>)}
       </nav>
-      {data && (data.stars ? panel === "stars" ? <div>
+      {data?.stars && panel === "stars" && <div>
         <StarWorkshop data={data.stars} initial={starFocus} items={discoveries} equipped={slots}
           label={item => itemName(item, language)} category={item => t(slotNames[item.slot]) + " / " + t(rarity[item.rarity])}
           place={site => site.id.startsWith("end-") ? t(site.name) : regionName(site.id)}
           render={item => <HomeItemArt item={item}/>} pending={pending}
           submit={(action, request, onRoll) => act(action, request, undefined, onRoll)} wear={id => void act("equip", id)}
           openBox={() => switchPanel("box")}/>
-      </div> : <button type="button" className="star-link" disabled={pending} onClick={() => openStars()}>
-        <Lens/><strong>{t("별빛 강화")}</strong>
-        <span>{t("장착 효과")} <b>+{roomBonus?.starBonus ?? 0}%</b></span><ChevronRight size={16}/>
-      </button> : data.stars === null && <p role="alert" className="home-error">{t("강화 기록을 불러오지 못했습니다.")}</p>)}
+      </div>}
+      {data?.stars === null && <p role="alert" className="home-error">{t("강화 기록을 불러오지 못했습니다.")}</p>}
       {panel === "studio" && <section className="studio-tools" aria-label={t("방 꾸미기")}>
+        <div className="studio-picker" role="group" aria-label={t("방 꾸미기")}>
+          {([["furniture","가구","desk"],["finishes","실내 장식","finish"],["layouts","내 배치","journal"]] as const)
+            .map(([key,title,glyph]) => key === "layouts" && !data?.memories ? null :
+              <button type="button" key={key} aria-pressed={studioPage === key} disabled={pending}
+                onClick={() => {
+                  setProposal(undefined);
+                  setFinishStart(undefined);
+                  setStudioPage(key);
+                }}><OrchardIcon name={glyph} size={22}/>{t(title)}</button>)}
+        </div>
+        {studioPage === "finishes" && <>
         {data?.interior?.building&&<RenovateButton data={data.interior.building} busy={pending||!!proposal} open={()=>setRemodel("")}/>}
         {data?.interior?<FinishPicker data={data.interior} busy={pending} start={finishStart}
           choose={key=>void act("interior",key)}>{basicPapers}</FinishPicker>:basicPapers}
-        <div className="studio-arrange">
+        </>}
+        {studioPage === "layouts" && data?.memories && <RoomPresets data={data} actor={room} busy={pending} execute={act}/>}
+        {studioPage === "furniture" && <div className="studio-arrange">
           <header><h3>{t("배치한 가구")} <span>{proposal ? Object.keys(proposal.items).length : roomBonus?.slots ?? 0} / 4</span></h3>
             <button type="button" disabled={!data || pending || !!proposal || !canResetLayout}
               onClick={() => void act("layout_reset")}><RotateCcw size={14} />{t("가구 위치 초기화")}</button>
@@ -953,12 +931,11 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
           <div className="studio-slots">
             {(Object.keys(slotNames) as HomeItem["slot"][]).map(key => {
               const item = proposedSlots[key];
-              const SlotIcon = slotIcons[key];
               const open = () => key === "weapon" || key === "trinket" ? browse(key === "weapon" ? "weapons" : "trinkets") : browse("furniture", undefined, key);
               return <div className="studio-slot" key={key} data-suggested={item?.id !== slots[key]?.id || undefined}>
                 <button type="button" disabled={!data || !!proposal} onClick={() => item ? showItem(item) : open()}>
                   {item ? <span className="home-item-thumb" data-rarity={item.rarity} style={{ "--item-color": item.color } as CSSProperties}>
-                    <HomeItemArt item={item} /><StarMark level={data?.stars?.levels[item.id]}/></span> : <span className="studio-plus" aria-hidden="true"><SlotIcon size={20}/><Plus size={12}/></span>}
+                    <HomeItemArt item={item} /><StarMark level={data?.stars?.levels[item.id]}/></span> : <span className="studio-plus" aria-hidden="true"><OrchardIcon name={key} size={30}/><Plus size={12}/></span>}
                   <span>{t(slotNames[key])}{item && <strong>{itemName(item, language)}</strong>}</span>
                 </button>
                 {item && !proposal && <button type="button" onClick={open} aria-label={t("{0} 바꾸기", [t(slotNames[key])])}
@@ -980,10 +957,10 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
               {!!roomBonus?.slots && <small><Crosshair size={14}/>{t("드래그 또는 방향키로 가구 이동")}</small>}
             </>}
           </div>
-        </div>
+        </div>}
       {bonus && roomBonus && <details className="home-growth-bonus glass">
         <summary><Sparkles size={16} aria-hidden="true" />
-          <strong>{t("소꿉집 성장 보너스")}</strong><span>{t("적용 중 +{0}%", [bonus.percent])}</span>
+          <strong>{realmLabel("소꿉집 성장 보너스")}</strong><span>{t("적용 중 +{0}%", [bonus.percent])}</span>
         </summary>
         <dl>
           <div><dt>{t("이 방")}</dt><dd>+{roomBonus.percent}%</dd></div>
@@ -1000,7 +977,7 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
         <small>{t("방별 보너스 중 가장 높은 값만 적용 (최대 {0}%)", [bonus.limit])}</small>
       </details>}
       </section>}
-      {panel==="drawer" && data?.memories && <MemoryDrawer data={data.memories} cast={{id:room,atlasBytes}} busy={pending} write={act}/>}
+      {theatre && panel==="drawer" && data?.memories && <MemoryDrawer data={data.memories} cast={{id:room,atlasBytes}} busy={pending} write={act}/>}
       {panel==="fusion" && !data && !failed && <p className="home-error" role="status">{t("불러오는 중")}</p>}
       {(panel==="fusion" || panel==="box") && data && !data.fusion && <div className="home-error" role="alert">{t("도안 복구가 필요합니다.")}</div>}
       {panel==="fusion" && data?.fusion && <FusionWorkshop onSeries={theme=>void act("suggest",theme)} data={data.fusion} items={discoveries} pending={pending}
@@ -1008,7 +985,7 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
       {panel === "box" && <HomeChest data={data} reward={reward} opening={opening} pending={pending}
         onOpen={action => {if(data?.fusion) void act(action,{revision:data.fusion.revision,boxes:data.boxes})}} onCollection={showItem}
         onPart={key=>setRemodel(key)}
-        onFinish={key=>{setFinishStart(key);switchPanel("studio");
+        onFinish={key=>{switchPanel("studio");setStudioPage("finishes");setFinishStart(key);
           requestAnimationFrame(()=>document.querySelector(".finish-picker")?.scrollIntoView({block:"nearest"}))}}/>}
       {panel==="box" && data?.fusion && <button type="button" className="craft-link" disabled={pending} onClick={()=>switchPanel("fusion")}>
         <WandSparkles size={16}/>{t("합성 공방")}{!!reward?.patterns&&<b>{t("도안 +{0}장",[reward.patterns.toLocaleString()])}</b>}<span>{t("도안 {0}장",[Object.values(data.fusion.stock).reduce((n,k)=>n+k,0).toLocaleString()])}</span><ChevronRight size={14}/></button>}
@@ -1016,6 +993,7 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
         region={data.region} space={data.space} days={data.progress.days} level={data.progress.fruit} regions={data.regions}
         counts={new Map(Array.from(catalogsByRegion, ([key, finds]) => [key, finds.length]))}
         onFinds={id => browse("recent", id)} onLocate={(id, section, stage) => {
+          if(stage!==undefined&&!theatre){host.open("story");return}
           setMapSection(section);
           setMemory(stage);
           setSpaceSelection(section === "space" ? id : undefined);

@@ -77,6 +77,15 @@ describe("room construction", () => {
     expect(swapped.frame).toBe("study");
     expect(base.reverse).toBe(true);
   });
+  it("keeps new screens to the side without moving a screen the player already placed", () => {
+    const empty = setPart(kits[0], "screen");
+    const initial = setPart(empty, "screen", "screen-folding");
+    expect(roomGeometry(initial).screenX).toBeLessThan(120);
+    expect(setPart(initial, "screen", "screen-slats").sx).toEqual(initial.sx);
+    const centered = adjusted(initial, "sx", 0);
+    expect(roomGeometry(setPart(centered, "screen", "screen-fish")).screenX).toBe(200);
+    expect(setPart(centered, "screen")).toEqual(empty);
+  });
   it("only changes the chosen pieces and clears dependent controls", () => {
     const room = { ...kits[0], wx: 33, wy: -36, zoom: 24 };
     const next = setPart(room, "window");

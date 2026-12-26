@@ -924,6 +924,36 @@ def _orchard(a, b, old, result, *, direction=None):
     result[key] = craft
 
 
+def _story(result, a, b, prior):
+    # Never use one PC's absence of Companion as evidence that the other PC
+    # cleared a bookmark. A normal replay can intentionally move backwards.
+    from .genesis import KEY, DEPARTURE, validate
+    dates = [row[DEPARTURE] for row in (a, b) if row.get(DEPARTURE)]
+    if dates:
+        result[DEPARTURE] = min(dates)
+    if KEY not in a or KEY not in b:
+        if KEY in a or KEY in b:
+            result[KEY] = a.get(KEY) or b.get(KEY)
+        return
+    x, y, z = a[KEY], b[KEY], prior.get(KEY, {})
+    merged = {"version": 1}
+    sequence = ("home", "goodnight", "done")
+    for tag in _keys(x, y):
+        if tag == "version":
+            continue
+        if tag == "after":
+            merged[tag] = max([row[tag] for row in (x, y) if tag in row], key=sequence.index)
+        elif tag == "form":
+            merged[tag] = _pick(x.get(tag, ABSENT), y.get(tag, ABSENT), z.get(tag, ABSENT))
+        else:
+            def further(left, right):
+                return max((left, right), key=lambda p: (p["chapter"], p["line"]))
+            mark = _pick(x.get(tag, ABSENT), y.get(tag, ABSENT), z.get(tag, ABSENT), tie=further)
+            if mark is not ABSENT:
+                merged[tag] = mark
+    result[KEY] = validate(merged)
+
+
 def merge(local, remote, common=None, *, direction=None):
     """Merge concurrent, validated snapshots, preserving the latest schema and consent."""
     from .clock_style import DEFAULT
@@ -1084,6 +1114,7 @@ def merge(local, remote, common=None, *, direction=None):
         result["vault"] = _vault(a["vault"], b["vault"], prior_vault)
         result["photos"] = _photos(a["photos"], b["photos"], old.get("photos"))
     _orchard(a, b, old, result, direction=direction)
+    _story(result, a, b, prior)
     if "transfer" in a or "transfer" in b:
         from . import cloud_records
         result["transfer"] = cloud_records.merge(a.get("transfer"), b.get("transfer"),

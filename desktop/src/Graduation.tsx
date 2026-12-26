@@ -3,13 +3,11 @@ import { ArrowLeft, ArrowRight, GraduationCap, Pause, Play, SkipForward, Sparkle
 import { Modal, useCalix } from "./App";
 import { locale, semesterName, t, useLanguage } from "./i18n";
 import { motionReduced } from "./motion";
-import { assistantArtwork, unlockAssistantAsset } from "./OrchardAssistant";
-import type { AssistantSkin } from "./OrchardAssistant";
-import { rpc } from "./bridge";
+import { useHost } from "./companion/host";
+import ganaGraduation from "./assets/orchard-companion-graduation.png";
+import cloneGraduation from "./assets/orchard-companion-graduation-clone.png";
 import campus from "./assets/orchard-launch-campus.png";
 import skyline from "./assets/orchard-starlight.png";
-import cloneGraduation from "./assets/graduation-clone.png";
-import ganaGraduation from "./assets/graduation-yelin.bin?url";
 import "./graduation.css";
 
 const durations = [6500, 11500, 18000, 7500, 9800, 4900, 9000];
@@ -62,7 +60,8 @@ export function GraduationExperience() {
   useLanguage();
   const { data, mutate } = useCalix();
   const ending = data.graduation!;
-  const [open, setOpen] = useState(false);
+  const {prefs,open:go}=useHost();
+  const finish=()=>go("archive");
   const [playing, setPlaying] = useState(false);
   const [scene, setScene] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -76,62 +75,22 @@ export function GraduationExperience() {
   const curtain = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
 
-  useEffect(() => {
-    const show = () => setOpen(true);
-    if (ending.state !== "completed") {
-      if (document.getElementById("calix-startup")) document.addEventListener("calix:startup-ready", show, { once: true });
-      else show();
-    }
-    document.addEventListener("calix:graduation-open", show);
-    return () => {
-      document.removeEventListener("calix:startup-ready", show);
-      document.removeEventListener("calix:graduation-open", show);
-    };
-  // Only prompt once when this account's experience mounts.
-  }, []);
 
   useEffect(() => {
     if (playing) curtain.current?.showModal();
   }, [playing]);
   useEffect(() => {
-    if (!open) return;
     let active = true;
-    let privateUrl: string | undefined;
     setPortrait(undefined);
-    void (async () => {
-      try {
-        if (localStorage.getItem("calix-orchard-assistant") !== "clone") {
-          const skin = await rpc<AssistantSkin | null>("focus.assistant");
-          if (!active) return;
-          if (skin?.atlasBytes) {
-            const art = await assistantArtwork(skin.atlasBytes, "orchard", () => active);
-            if (art) {
-              const image = await unlockAssistantAsset(art, ganaGraduation);
-              if (!active) return;
-              privateUrl = URL.createObjectURL(image);
-              const ready = new Image();
-              ready.src = privateUrl;
-              await ready.decode();
-              if (active) setPortrait({ name: skin.name, src: privateUrl, width: ready.naturalWidth, height: ready.naturalHeight });
-              return;
-            }
-          }
-        }
-      } catch {
-        // The built-in assistant is available even if an extension cannot be read.
-      }
-      if (active) {
-        const ready = new Image();
-        ready.src = cloneGraduation;
-        await ready.decode();
-        if (active) setPortrait({ name: "클로네", src: cloneGraduation, width: ready.naturalWidth, height: ready.naturalHeight });
-      }
-    })().catch(() => {});
-    return () => {
-      active = false;
-      if (privateUrl) URL.revokeObjectURL(privateUrl);
-    };
-  }, [open]);
+    const image = new Image();
+    const gana = prefs.resident === "gana";
+    const src = gana ? ganaGraduation : cloneGraduation;
+    image.src = src;
+    void image.decode().then(() => {
+      if (active) setPortrait({ name: gana ? "가나" : "클로네", src, width: image.naturalWidth, height: image.naturalHeight });
+    }).catch(() => { /* The graduation timeline continues if the image is unavailable. */ });
+    return () => { active = false; };
+  }, [prefs.resident]);
   useEffect(() => {
     if (playing) heading.current?.focus();
   }, [playing, scene]);
@@ -175,7 +134,7 @@ export function GraduationExperience() {
     if (busy) return;
     const last = next >= titles.length;
     if (ending.state !== "completed" && !await request("progress", { scene: last ? scene : next, complete: last })) return;
-    if (last) { setPlaying(false); setOpen(false); }
+    if (last) { setPlaying(false); finish(); }
     else setScene(next);
   };
   const advance = useRef(move);
@@ -186,9 +145,8 @@ export function GraduationExperience() {
     return () => window.clearTimeout(timer);
   }, [playing, paused, busy, error, scene]);
 
-  if (!open) return null;
   if (ending.state === "available") return (
-    <Modal title={t("졸업 여부 확인")} onClose={() => setOpen(false)} className="graduation-prompt">
+    <Modal title={t("졸업 여부 확인")} onClose={() => finish()} className="graduation-prompt">
       <form onSubmit={async event => {
         event.preventDefault();
         if (busy || !confirmed) return;
@@ -205,14 +163,14 @@ export function GraduationExperience() {
           onChange={event => setConfirmed(event.target.checked)} />{t("졸업했습니다.")}</label>
         {error && <p role="alert">{error}</p>}
         <footer>
-          <button type="button" onClick={() => setOpen(false)}>{t("나중에")}</button>
+          <button type="button" onClick={() => finish()}>{t("나중에")}</button>
           <button className="primary" disabled={busy || !confirmed || !graduationDate}>{t("졸업 기록 보기")}</button>
         </footer>
       </form>
     </Modal>
   );
   if (!playing) return (
-    <Modal title={t("Finis et Initium")} onClose={() => setOpen(false)} className="graduation-prompt">
+    <Modal title={t("Finis et Initium")} onClose={() => finish()} className="graduation-prompt">
       <p>{t("졸업을 축하합니다.")}</p>
       <footer><button className="primary" onClick={() => {
         setScene(ending.state === "completed" ? 0 : ending.scene);
@@ -238,7 +196,7 @@ export function GraduationExperience() {
   ];
   return (
     <dialog ref={curtain} className="graduation-film" aria-label="Finis et Initium"
-      data-paused={paused} onCancel={event => { event.preventDefault(); setPlaying(false); setOpen(false); }}>
+      data-paused={paused} onCancel={event => { event.preventDefault(); setPlaying(false); finish(); }}>
       <div className={`graduation-scene graduation-scene-${scene}`} key={scene}>
         {(scene === 0 || scene === 3) && (
           <img className="graduation-backdrop" src={scene === 3 ? skyline : campus} alt="" />
@@ -249,8 +207,8 @@ export function GraduationExperience() {
               width: `min(100cqw, calc(100cqh * ${artWidth} / ${artHeight}))`,
               aspectRatio: `${artWidth} / ${artHeight}`,
             }}>
-              <img className="graduation-portrait" src={portrait?.src ?? cloneGraduation} width={artWidth} height={artHeight}
-                alt={t("{0}의 졸업 일러스트", [t(portrait?.name ?? "클로네")])} />
+              <img className="graduation-portrait" src={portrait?.src ?? (prefs.resident==="gana"?ganaGraduation:cloneGraduation)} width={artWidth} height={artHeight}
+                alt={t("{0}의 졸업 일러스트", [t(portrait?.name ?? (prefs.resident==="gana"?"가나":"클로네"))])} />
               <main className="graduation-copy">
                 <h1 ref={heading} tabIndex={-1} lang="en" aria-label={scene === 4 ? title : undefined}
                   className={scene === 4 ? "graduation-script" : "graduation-end-title"}>
@@ -301,7 +259,7 @@ export function GraduationExperience() {
           <button aria-label={t("크레딧으로 건너뛰기")} title={t("크레딧으로 건너뛰기")} disabled={busy || scene === credits}
             onClick={() => void move(credits)}><SkipForward /></button>
           {scene < credits && <button aria-label={t("나중에")} title={t("나중에")} disabled={busy}
-            onClick={() => { setPlaying(false); setOpen(false); }}><X /></button>}
+            onClick={() => { setPlaying(false); finish(); }}><X /></button>}
         </div>
         <div className="graduation-control-group">
           <button aria-label={t("이전")} title={t("이전")} disabled={busy || scene === 0}

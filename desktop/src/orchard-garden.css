@@ -83,6 +83,7 @@
 .studio-tabs button[data-panel=book] { --tint: #72cfb5; }
 .studio-tabs button[data-panel=box] { --tint: #f7bd62; }
 .studio-tabs button[data-panel=fusion] { --tint: #c09bff; }
+.studio-tabs button[data-panel=stars] { --tint: #ffc477; }
 .studio-tabs button[data-panel=journal] { --tint: #82c1ef; }
 .studio-tabs button[data-panel=drawer] { --tint: #ec9984; }
 .home-layout .studio-tabs button[data-panel] {
@@ -91,22 +92,12 @@
   border-radius: 12px;
   font-weight: 650;
 }
-.home-layout .studio-tabs button[data-panel] svg { color: var(--tab-color); }
 .home-layout .studio-tabs button[data-panel][aria-pressed=true],
 .home-layout .studio-tabs button[data-panel]:enabled:is(:hover,:focus-visible) {
   background: linear-gradient(165deg, color-mix(in srgb, var(--tint) 20%, var(--surface)), color-mix(in srgb, var(--tint) 7%, var(--surface)));
   border-color: color-mix(in srgb, var(--tint) 46%, var(--line));
   color: var(--ink);
   box-shadow: inset 0 1px #ffffff17;
-}
-.home-layout .studio-tabs b {
-  color: #4a2a17;
-  border: 1px solid var(--surface);
-  padding: 1px 4px;
-  max-width: 100%;
-  inset-inline-start: auto;
-  inset-inline-end: 0;
-  top: 1px;
 }
 .home-layout .studio-slot { border-radius: 12px; }
 .home-layout .studio-slot .studio-plus {
@@ -131,65 +122,6 @@
 .home-layout .finish-hint { color: color-mix(in srgb, var(--ink) 35%, var(--muted)); }
 .home-layout .finish-hint svg { color: var(--studio-rose); }
 
-.focus-game-grid .focus-game-hud[data-hud] > .hud-switch button {
-  min-width: 0;
-  font-weight: 650;
-}
-.focus-game-grid .focus-game-hud .hud-switch button[aria-pressed=true] svg { color: var(--accent); }
-.focus-game-grid .focus-pet-wallet {
-  align-items: center;
-  justify-content: space-between;
-  line-height: 1.4;
-}
-.focus-game-grid .focus-pet-wallet > span:first-child {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 16px;
-  font-weight: 750;
-  overflow-wrap: anywhere;
-}
-.focus-pet-wallet > span:first-child svg { flex: none; color: color-mix(in srgb, #f0ab29 74%, var(--ink)); }
-.focus-game-grid .focus-pet-wallet > span + span {
-  border-radius: 7px;
-  padding: 3px 7px;
-  font-weight: 620;
-  background: var(--accent-soft);
-  color: color-mix(in srgb, var(--accent) 50%, var(--ink));
-}
-.focus-game-grid .orchard-food-options button {
-  border-color: var(--line);
-  border-radius: 11px;
-  background: color-mix(in srgb, var(--surface) 85%, var(--glass));
-}
-.focus-game-grid .orchard-food-options button:is([aria-pressed=true],:enabled:hover) {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  box-shadow: inset 0 -2px color-mix(in srgb,var(--accent) 32%,transparent);
-}
-.focus-game-hud .orchard-care-tile[data-action=feed] { --care-color: color-mix(in srgb,#72d6ac 64%,var(--ink)); }
-.focus-game-hud .orchard-care-tile[data-action=batch] { --care-color: color-mix(in srgb,#f7b650 64%,var(--ink)); }
-.focus-game-grid .focus-game-hud .orchard-care-tile {
-  border-radius: 12px;
-  border-color: color-mix(in srgb,var(--care-color) 26%,var(--line));
-  background: linear-gradient(115deg, color-mix(in srgb,var(--care-color) 11%,var(--surface)), var(--surface));
-}
-.focus-game-grid .focus-game-hud .orchard-care-tile:has(button:disabled) {
-  border-color: var(--line);
-  background: var(--surface);
-}
-.focus-game-grid .focus-game-hud .orchard-care-tile button { gap: 7px; font-size: 14px; font-weight: 680; }
-.focus-game-grid .focus-game-hud .orchard-care-tile small {
-  padding-inline-start: 23px;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  color: color-mix(in srgb, var(--ink) 29%,var(--muted));
-}
-.focus-game-grid .focus-game-hud .orchard-care-tile:has(button:enabled:is(:hover,:focus-visible)) {
-  border-color: var(--care-color);
-  background: color-mix(in srgb,var(--care-color) 17%,var(--surface));
-}
-
 .home-treasure-odds li[data-rarity=common] { --rarity-color: #9ad7a8; }
 .home-treasure-odds li[data-rarity=rare] { --rarity-color: #edb4cc; }
 .home-treasure-odds li[data-rarity=legendary] { --rarity-color: #f1cb83; }
@@ -211,9 +143,6 @@
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-reduce-motion]) :is(.studio-tabs button, .orchard-food-options button, .orchard-care-tile, .studio-slot) {
     transition: background-color .16s, border-color .16s, box-shadow .16s;
-  }
-  :root:not([data-reduce-motion]) :is(.studio-tabs button:enabled:hover svg, .orchard-food-options button:enabled:hover span) {
-    transform: translateY(-2px);
   }
 }
 
@@ -291,12 +220,3 @@
 .home-layout .finish-loot progress::-moz-progress-bar { background: #b7e3d7; }
 .orchard-profile-card .orchard-growth-summary[data-hyper] .focus-level-readout small { color: #f6eafa; }
 .orchard-profile-card .orchard-growth-summary[data-hyper] .focus-hyper-badge { color: var(--hyper-trim); }
-.home-layout .studio-tabs button[data-panel=box] b {
-  flex: none;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-@container crafts (max-width: 540px) {
-  .home-layout .studio-tabs button[data-panel=box] b { max-width: none; }
-  .home-layout .studio-tabs button[data-panel=box] > span:nth-child(2) { min-width: 0; }
-}

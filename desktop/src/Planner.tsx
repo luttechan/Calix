@@ -13,7 +13,8 @@ import { useCalix } from "./App";
 import { PageHeading } from "./PageHeading";
 import { HomeClock } from "./HomeClock";
 import { AnkiReview, HomeAnki } from "./AnkiReview";
-import { Agenda, HomeAgenda } from "./PlannerAgenda";
+import { TodayDesk, type DeskProps } from "./TodayDesk";
+import { Agenda } from "./PlannerAgenda";
 import { Daily, HomeDaily, QuickRecord } from "./PlannerDaily";
 import { NutritionPage } from "./NutritionPage";
 import { PlannerMemos } from "./PlannerMemos";
@@ -65,20 +66,28 @@ type WorkspaceProps = {
   open: (tab: PlannerTab, day?: string) => void;
 };
 
-export function HomeBoard({ children, today, open, study }: WorkspaceProps & { children: ReactNode }) {
+function OtherDayDesk({day,...props}:Omit<DeskProps,"plan"|"actions">&{day:string}){
+  const {plan,actions}=usePlanner(props.today,true,day);
+  if(!plan)return <PlanLoading actions={actions}/>;
+  return <><TodayDesk {...props} plan={plan} actions={actions}/><PlanError actions={actions}/></>;
+}
+
+export function HomeBoard({ children, today, open, study,...links }: WorkspaceProps &
+  Pick<DeskProps,"add"|"checklist"|"timetable"|"calendar">&{ children:ReactNode }) {
+  const [other,select]=useState<string>();
+  const desk={...links,today,study:()=>study(),stats:()=>open("insights"),agenda:(day:string)=>open("agenda",day),
+    onDate:(day:string)=>select(day===today?undefined:day)};
   const { data } = useCalix();
   const { plan, actions } = usePlanner(today);
   const anki = data.preferences.anki_sync;
   return (
     <>
+      {other&&other!==today?<OtherDayDesk key={other} day={other} {...desk}/>:
+       <TodayDesk {...desk} plan={plan} actions={actions}/>}
       <div className="home-start">
         <div className="home-lead glass">
           <HomeClock day={today} weather={plan ? checkIn(plan).weather : ""} />
-          {plan ? (
-            <HomeAgenda plan={plan} actions={actions} open={day => open("agenda", day)} study={study} />
-          ) : (
-            <div className="home-agenda" aria-busy={!actions.error} />
-          )}
+
         </div>
         <div className="home-start-stats glass">
           {plan ? (

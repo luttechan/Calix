@@ -62,12 +62,24 @@ export function drawMarks(canvas, marks, angle, selected = -1) {
     ctx.lineWidth = unit * m.size;
     ctx.lineJoin = ctx.lineCap = "round";
     if (m.kind === "text") {
-      ctx.font = font(m.size * unit);
+      if (m.correction) {
+        ctx.save();
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(x1*w,y1*h,(x2-x1)*w,(y2-y1)*h);
+        ctx.restore();
+      }
+      ctx.font = font(m.correction ? Math.min(m.size*unit,(y2-y1)*h/1.25) : m.size * unit);
       ctx.textBaseline = "middle";
       ctx.fillText(m.text, w * x1, (h * (y1 + y2)) / 2, (x2 - x1) * w);
     } else if (m.kind === "highlight") {
       ctx.globalAlpha = 0.32;
       ctx.fillRect(x1 * w, y1 * h, (x2 - x1) * w, (y2 - y1) * h);
+    } else if (m.kind === "correct") {
+      ctx.fillStyle = "#ffffffc9";
+      ctx.fillRect(x1*w,y1*h,(x2-x1)*w,(y2-y1)*h);
+      ctx.setLineDash([4*unit,2*unit]);
+      ctx.strokeStyle = "#365fc1"; ctx.lineWidth=unit;
+      ctx.strokeRect(x1*w,y1*h,(x2-x1)*w,(y2-y1)*h);
     } else if (m.kind === "box") {
       ctx.strokeRect(x1 * w, y1 * h, (x2 - x1) * w, (y2 - y1) * h);
     } else {

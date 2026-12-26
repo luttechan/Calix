@@ -164,7 +164,7 @@ def test_index_dedup_success_counts_relink_or_detach(api, run, tmp_path, monkeyp
     def fail(path):
         raise OSError()
     with pytest.raises(ValueError):
-        run("interpreter", id=ident)
+        run("interpreter", id=ident, page=1)
     monkeypatch.setattr(paper_library, "_open", fail)
     with pytest.raises(ValueError):
         run("open",id=ident)
@@ -506,3 +506,21 @@ def test_arxiv_limits_and_identifier():
             arxiv.parameters(options)
     with pytest.raises(ValueError):
         arxiv.parse_feed(b'<!DOCTYPE x><x/>')
+
+@windows
+@pytest.mark.parametrize("ext,data", [
+    ("md", b"# Alpha\n\n## Section"),
+    ("markdown", b"notes"),
+    ("txt", b"notes"),
+    ("docx", b"PK\x03\x04 word"),
+    ("epub", b"PK\x03\x04 text"),
+])
+def test_interpreter_from_research_document(api, run, tmp_path, monkeypatch, ext, data):
+    path = tmp_path / ("논문." + ext)
+    path.write_bytes(data)
+    item = finish(run, run("scan", single=True, ticket=file_ticket(api, path)))
+    calls = []
+    monkeypatch.setattr(paper_library, "_interpreter", lambda path, page: calls.append((path, page)))
+    assert run("interpreter", id=item["document"])
+    assert calls == [(path, None)]
+    assert path.read_bytes() == data

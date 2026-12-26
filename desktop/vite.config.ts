@@ -18,9 +18,14 @@ const startup = {
           ),
   },
 };
+// Keys are checked by the native Companion asset provider before being served.
+// URL-only shared chunks stay in Aurora, without the artwork they refer to.
+const companionAsset = (path: string) =>
+  /(?:^|[/\\])(?:orchard-(?:companion-|genesis-|film-|memo-|clone-|pack-|departure-|route-reunion-)|graduation-(?:clone|yelin))[^/\\]*\.(?:png|webp|bin|mp3)$/.test(path);
+const companionChunk = /^(?:Reader|CompanionStage|Graduation)$/;
 const orchardAsset = (path: string) =>
   !/orchard-(?:launch-campus|starlight|parade)\.(?:png|webp)$/.test(path) &&
-  /(?:[/\\]orchard-[^/\\]+\.(?:png|webp|bin)$|[/\\]orchard-maps[/\\][^/\\]+\.(?:png|webp)$|[/\\]space-scenes[/\\][^/\\]+\.webp$|[/\\]ending-titles[/\\][^/\\]+\.svg$|[/\\]transcendence[/\\][^/\\]+\.(?:png|webp)$)/.test("/" + path);
+  /(?:[/\\]orchard-[^/\\]+\.(?:png|webp|bin|mp3)$|[/\\]orchard-maps[/\\][^/\\]+\.(?:png|webp)$|[/\\]space-scenes[/\\][^/\\]+\.webp$|[/\\]ending-titles[/\\][^/\\]+\.svg$|[/\\]transcendence[/\\][^/\\]+\.(?:png|webp)$)/.test("/" + path);
 
 export default defineConfig(({ mode }) => ({
   define: {
@@ -53,10 +58,21 @@ export default defineConfig(({ mode }) => ({
   worker: { format: "es" },
   build: {
     target: "es2022",
+    assetsInlineLimit: name => mode === "orchard-slim" && companionAsset(name) ? false : undefined,
     rolldownOptions: {
       output: {
-        assetFileNames: (asset) => mode === "orchard-slim" && asset.originalFileNames.some(orchardAsset)
-          ? "orchard-content/[name]-[hash][extname]" : "assets/[name]-[hash][extname]",
+        chunkFileNames: (chunk) => mode === "orchard-slim" && companionChunk.test(chunk.name)
+          ? "companion/[name]-[hash].js" : "assets/[name]-[hash].js",
+        assetFileNames: (asset) => {
+          if (mode === "orchard-slim") {
+            if (asset.originalFileNames.some(companionAsset) ||
+                asset.names.some(name=>/^(?:Reader|CompanionStage|Graduation)\.css$/.test(name))) {
+              return "companion/[name]-[hash][extname]";
+            }
+            if (asset.originalFileNames.some(orchardAsset)) return "orchard-content/[name]-[hash][extname]";
+          }
+          return "assets/[name]-[hash][extname]";
+        },
       },
       input: {
         main: fileURLToPath(new URL("./index.html", import.meta.url)),

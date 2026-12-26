@@ -2,8 +2,7 @@ import { useState, type CSSProperties, type ReactNode } from "react";
 import { BookOpen, Building2, Compass, House, LockKeyhole, Mountain, Sprout, Umbrella, Waves } from "lucide-react";
 import { t } from "./i18n";
 import { landscapeSource } from "./FocusScenery";
-import regionArt from "./assets/orchard-home-regions.webp";
-export { regionArt };
+import { OrchardIcon } from "./OrchardIcon";
 
 const chartArt = import.meta.glob<string>("./assets/orchard-maps/*.png", { eager: true, query: "?url", import: "default" });
 export function mapArtwork(region: string) {
@@ -22,19 +21,17 @@ export const homeRegions = {
 export type HomeRegion = keyof typeof homeRegions;
 const regionIds = Object.keys(homeRegions) as HomeRegion[];
 
-export function RegionPicture({ region, full = false }: { region: HomeRegion; full?: boolean }) {
-  if(full)return <span className="home-region-art" aria-hidden="true" style={{
-    backgroundImage: "url(" + landscapeSource(region) + ")",
-    backgroundSize: region === "orchard" ? "200% 200%" : "cover",
-    backgroundPosition: region === "orchard" ? "0 0" : "50% 50%",
-  }}/>;
-  const cell = regionIds.indexOf(region);
+const regionEmblems = {
+  orchard: "sprout", city: "city", commute: "rain", river: "river", library: "library", overlook: "hill",
+} as const;
+
+// A region has one illustration from the map preview to the window and the field.
+export function RegionPicture({ region }: { region: HomeRegion }) {
   return <span className="home-region-art" aria-hidden="true" style={{
-    backgroundImage: "url(" + regionArt + ")",
-    // The first atlas cell contains four miniature views. Only its upper left is the orchard.
-    backgroundSize: region === "orchard" ? "600% 402%" : undefined,
-    backgroundPosition: (cell % 3) * 50 + "% " + Math.floor(cell / 3) * 100 + "%",
-  }} />;
+    backgroundImage: "url(" + landscapeSource(region) + ")",
+    backgroundSize: "cover",
+    backgroundPosition: "center",
+  }}/>;
 }
 
 export function MapLocation({ picture, name, subtitle, current, details, disabled, onMove }: {
@@ -80,11 +77,11 @@ export function HomeMap({ initial, current, resident = true, regions, level, spa
         </svg>
         <div className="home-map-pins">
           {regionIds.map(id => {
-            const { icon: Icon, name, x, y } = homeRegions[id];
+            const { name, x, y } = homeRegions[id];
             return <button key={id} type="button" style={{ "--pin-x": x + "%", "--pin-y": y + "%" } as CSSProperties}
               aria-pressed={region === id} data-locked={level < regions[id] || undefined} data-current={(resident && current === id) || undefined}
               onClick={() => setPreview(id)}>
-              <span>{level < regions[id] ? <LockKeyhole size={15} aria-hidden="true" /> : <Icon size={18} aria-hidden="true" />}</span>
+              <span>{level < regions[id] ? <LockKeyhole size={15} aria-hidden="true" /> : <OrchardIcon name={regionEmblems[id]} size={26}/>}</span>
               <strong>{t(name)}</strong>
             </button>;
           })}

@@ -18,6 +18,7 @@ pub fn asset(request: Request<Vec<u8>>) -> Response<Vec<u8>> {
             "webp" => "image/webp",
             "svg" => "image/svg+xml",
             "bin" => "application/octet-stream",
+            "mp3" => "audio/mpeg",
             _ => return None,
         };
         let root = PathBuf::from(std::env::var_os("APPDATA")?).join("LutteLaurent/Calix/orchard-content")

@@ -1,3 +1,7 @@
+import { activeDayTask, dueDay, FocusFrom } from "./TodayDesk";
+import { addDays } from "./plannerData";
+import { useKoreanDay } from "./HomeClock";
+import { AssistantSettings } from "./companion/Buddy";
 import { languageOptions, t, useLanguage, type Language } from "./i18n";
 import { performanceOptions, setPerformanceMode, usePerformanceMode } from "./performanceMode";
 import { PageHeading } from "./PageHeading";
@@ -42,9 +46,14 @@ import { CalixCloud } from "./CalixCloud";
 import { VesperPairing } from "./VesperPairing";
 import { ChangedNumber } from "./ChangedNumber";
 const taskCollator = new Intl.Collator("ko", { numeric: true });
-export function ChecklistPage() {
+export function ChecklistPage({jump,onStudy,onCalendar}:{jump?:{id:string};onStudy:()=>void;onCalendar:(day:string)=>void}) {
+  const today=useKoreanDay();
+  const [scope,filter]=useState<"all"|"today"|"late"|"later"|"blank">("all");
+  const [allSections,showAll]=useState(false);
+  const linked=useRef<string>("");
+  const target=useRef<typeof jump>(undefined);
   useLanguage();
-  const { data, mutate, notify } = useCalix();
+  const { data, mutate, notify, openEvent } = useCalix();
   const columns = useChecklistWidths();
   const [reveal, setReveal] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -64,6 +73,7 @@ export function ChecklistPage() {
     });
   const selectSection = (id: number) => {
     setSection(id);
+    showAll(false);
     setListPage(0);
     setReveal(null);
   };
@@ -72,16 +82,30 @@ export function ChecklistPage() {
       selectSection(data.sections[0].id);
     }
   }, [data.sections, section]);
+  useLayoutEffect(()=>{
+    if(!jump||target.current===jump)return;
+    target.current=jump;
+    const row=data.tasks.find(x=>x.id===jump.id);
+    if(!row)return;
+    selectSection(row.section_id);
+    filter("all");setSearch("");setPending(false);
+    linked.current=row.id;
+    setReveal(row.id);
+  },[jump,data.tasks]);
   const find = useMemo(() => quickFind(search), [search]);
+  const category=useMemo(()=>data.tasks.filter(x=>(allSections||x.section_id===section)&&
+    find(x.title,x.category??"",x.role??"",x.professor??"",x.note??"")),[allSections,data.tasks,section,find]);
+  const groups=useMemo(()=>({
+    all:category,
+    today:category.filter(x=>dueDay(x)===today),
+    late:category.filter(x=>x.status_kind==="open"&&dueDay(x)&&dueDay(x)<today),
+    later:category.filter(x=>dueDay(x)>today),
+    blank:category.filter(x=>!x.due_at),
+  }),[today,category]);
+  const done=category.filter(x=>x.status_kind==="done").length;
   const rows = useMemo(
     () =>
-      data.tasks
-        .filter(
-          (t) =>
-            t.section_id === section &&
-            (!pending || t.status_kind === "open") &&
-            find(t.title, t.category ?? "", t.role ?? "", t.professor ?? "", t.note ?? ""),
-        )
+      groups[scope].filter(row=>!pending||row.status_kind==="open")
         .sort((a, b) => {
           const x = a[sort.key] ?? "",
             y = b[sort.key] ?? "";
@@ -90,7 +114,7 @@ export function ChecklistPage() {
             (sort.descending ? -1 : 1)
           );
         }),
-    [data.tasks, section, find, pending, sort],
+    [groups,scope,pending,sort],
   );
   const pageCount = Math.max(1, Math.ceil(rows.length / 25)),
     currentPage = Math.min(listPage, pageCount - 1),
@@ -114,7 +138,10 @@ export function ChecklistPage() {
       if (row?.getClientRects().length && !document.querySelector("dialog[open]")) {
         const field = row.querySelector<HTMLButtonElement>(".task-title .cell-value");
         field?.scrollIntoView({ block: "center", inline: "nearest" });
-        field?.click();
+        if(linked.current===reveal){
+          field?.focus({preventScroll:true});
+          linked.current="";
+        } else field?.click();
         row.querySelector<HTMLInputElement>(".task-title input:not([type=checkbox])")?.select();
       }
       setReveal(null);
@@ -147,6 +174,7 @@ export function ChecklistPage() {
             try {
               const id = await mutate("checklist.add", { section_id: section });
               setSearch("");
+              linked.current="";filter("all");setPending(false);
               setReveal(String(id));
             } catch { /* mutate reports the failure */ }
             finally { setAdding(false); }
@@ -156,9 +184,10 @@ export function ChecklistPage() {
       </PageHeading>
       <div className="checklist-top">
         <div className="section-tabs">
+          <button type="button" aria-pressed={allSections} className={allSections?"selected":""} onClick={()=>{showAll(true);setListPage(0);setReveal(null)}}>{t("전체")}<small>{data.tasks.length}</small></button>
           {data.sections.map((s) => (
             <button
-              className={s.id === section ? "selected" : ""}
+              aria-pressed={!allSections&&s.id===section} className={!allSections&&s.id === section ? "selected" : ""}
               key={s.id}
               onClick={() => selectSection(s.id)}
             >
@@ -189,6 +218,16 @@ export function ChecklistPage() {
         </div>
       </div>
       <section className="glass checklist-panel">
+        <header className="check-groups">
+          <div role="group" aria-label={t("기한")}>
+            {([["all","전체"],["today","오늘"],["late","기한 지남"],["later","예정"],["blank","기한 없음"]] as const).map(([id,label])=>
+              <button key={id} type="button" aria-pressed={scope===id} onClick={()=>{filter(id);setListPage(0);setReveal(null)}}>
+                {t(label)}<small>{pending?groups[id].filter(x=>x.status_kind==="open").length:groups[id].length}</small>
+              </button>)}
+          </div>
+          <div><span>{t("완료")} <b>{done} / {category.length}</b></span>
+            <progress aria-label={t("완료")} max={category.length||1} value={done}/></div>
+        </header>
         <div className="checklist-tools">
           <input
             type="search" autoComplete="off"
@@ -264,6 +303,18 @@ export function ChecklistPage() {
                           save(task, "title", value || "새 할 일")
                         }
                       />
+                    </div>
+                    <div className="task-links">
+                      {task.status_kind==="open"&&<FocusFrom small title={task.title} onActive={onStudy}/>}
+                      {task.due_at&&<button className="icon-button" type="button" aria-label={t("달력으로")+" "+task.title}
+                        title={t("달력으로")} onClick={()=>onCalendar(dueDay(task))}><CalendarDays size={14}/></button>}
+                      {task.source_key&&data.events.some(x=>x.key===task.source_key)&&<button className="icon-button"
+                        type="button" aria-label={t("일정")+" "+task.title} title={t("일정")} onClick={()=>openEvent(task.source_key!)}>
+                        <ArrowUpRight size={14}/></button>}
+                      {task.status_kind==="open"&&!task.due_at&&<button type="button" title={today}
+                        onClick={()=>save(task,"due_at",today+"T23:59:00+09:00")}>{t("오늘")}</button>}
+                      {task.status_kind==="open"&&activeDayTask(task,today,today)&&<button type="button"
+                        title={addDays(today,1)} onClick={()=>save(task,"due_at",addDays(today,1)+"T23:59:00+09:00")}>{t("내일")}</button>}
                     </div>
                   </td>
                   <td>
@@ -681,6 +732,7 @@ export function SettingsPage({ jump, onSearch }: { jump?: SettingJump; onSearch:
           </button>
         ))}
       </div>
+      {category === "assistant" && <div role="tabpanel" id="settings-pane-assistant" aria-labelledby="settings-tab-assistant"><AssistantSettings/></div>}
       {category === "semester" && (
         <div role="tabpanel" id="settings-pane-semester" aria-labelledby="settings-tab-semester">
           <SemesterSettings />

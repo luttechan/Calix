@@ -1,0 +1,227 @@
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { availableMonitors } from "@tauri-apps/api/window";
+import { rpc } from "../bridge";
+import { defaults, effective, inHours, installLink, migrate, reconcile, routeOf,
+  type Assistant, type Link, type Patch, type Preferences, type Probe, type Destination } from "./policy";
+
+export const supportUrl=import.meta.env.VITE_COMPANION_URL || "https://luttechan.github.io/calix/companion/";
+export const installer="https://github.com/luttechan/Calix/releases/download/companion-v1.0.0/Calix-Companion-1.0.0-Setup-x64.exe";
+const blankProbe:Probe={state:"unknown",generation:""};
+export type Host = {
+  prefs:Preferences; ready:boolean; link:Link; actor:Assistant; hidden:boolean; automatic:boolean;
+  error:boolean; failure:boolean; busy:boolean; surface?:Destination; staging:boolean;
+  change:(patch:Patch)=>void; check:(connect?:boolean)=>void; retry:()=>void;
+  open:(destination:Destination)=>void; back:()=>void; toggle:()=>void; fault:()=>void;
+};
+export const CompanionContext=createContext<Host|null>(null);
+export function useHost(){
+  const env=useContext(CompanionContext);
+  if(!env)throw new Error("Companion context missing");
+  return env;
+}
+
+type Frame = {scope:string; prefs:Preferences;probe:Probe;busy:boolean;error:boolean;failure:boolean;surface?:Destination;external:boolean};
+const fresh=(scope:string):Frame=>({scope,prefs:defaults,probe:blankProbe,busy:false,error:false,failure:false,external:false});
+type Workspace={scope:string;current:Frame;queue:Promise<void>;attempt:number;disposed:boolean};
+const hour=()=>new Date().getHours()*60+new Date().getMinutes();
+
+function prior(){
+  try{
+    // Only the first active profile consumes legacy keys from the shared webview.
+    if(localStorage.getItem("calix:buddy-imported"))return null;
+    const actor=localStorage.getItem("calix-orchard-assistant");
+    const buddy=localStorage.getItem("calix:buddy-fruit");
+    const hidden=actor==="off"||localStorage.getItem("calix:hide-assistant")==="1";
+    return {actor,buddy,hidden};
+  }catch{return null}
+}
+export const assistantEvent="companion:request";
+export function enterCompanion(target:Destination){
+  window.dispatchEvent(new CustomEvent(assistantEvent,{detail:target}));
+}
+let initialLaunch:Promise<string|null>|undefined;
+let pendingTarget:Destination|undefined;
+export function useCompanionHost(scope?:string):Host {
+  const [view,render]=useState<Frame>(()=>fresh(""));
+  const [minute,time]=useState(hour);
+  const [retryToken,reboot]=useState(0);
+  const resource=useRef<Workspace|null>(null);
+  const ready=!!scope&&scope===view.scope;
+  const data=ready?view:fresh("");
+  const settings=data.prefs;
+  const link=installLink(settings,data.probe);
+  const automatic=(settings.autoTime&&inHours(settings.start,settings.end,minute))||(settings.external&&data.external);
+  const hidden=!ready||settings.publicMode||automatic;
+  const actor=effective(settings,link,hidden);
+  const patch=useCallback((ws:Workspace,f:Partial<Frame>)=>{
+    if(ws.disposed||ws!==resource.current)return;
+    ws.current={...ws.current,...f};
+    render(ws.current);
+  },[]);
+  const save=useCallback((ws:Workspace,fields:Patch)=>{
+    if(ws.disposed||!ws.current.scope||!Object.keys(fields).length)return;
+    const prefs=ws.current.prefs;
+    if(Object.entries(fields).every(([key,value])=>prefs[key as keyof Preferences]===value))return;
+    const next={...prefs,...fields,revision:prefs.revision+1};
+    patch(ws,{prefs:next});
+    ws.queue=ws.queue.then(async()=>{
+      // The engine validates the originating profile context even on a late flush.
+      const written=await rpc<Preferences>("companion.save",{context:ws.scope,revision:prefs.revision,patch:fields});
+      if(written.revision!==next.revision)throw Error("stale");
+    }).catch(()=>{patch(ws,{error:true})});
+  },[patch]);
+  const change=useCallback((fields:Patch)=>{
+    const ws=resource.current;
+    if(!ws||ws.scope!==scope)return;
+    if(fields.external===true)patch(ws,{external:true});
+    if(fields.disconnected){
+      ws.attempt++;
+      fields={...fields,generation:"",assistant:ws.current.prefs.assistant==="off"?"off":"fruit",destination:""};
+      patch(ws,{surface:undefined,busy:false});
+    }
+    save(ws,fields);
+  },[scope,save,patch]);
+  const verify=useCallback(async(ws:Workspace,connect=false)=>{
+    const attempt=++ws.attempt;
+    patch(ws,{busy:true});
+    let check:Probe;
+    try{
+      check=isTauri()?await invoke<Probe>("companion_probe"):{state:"unknown",generation:""};
+      if(!check||!["missing","verified","unknown","unavailable"].includes(check.state))throw Error("unknown");
+    }catch{check={state:"unavailable",generation:""}}
+    if(ws.disposed||ws.attempt!==attempt)return;
+    const resume=connect&&check.state==="verified"?{disconnected:false}:{};
+    const p={...ws.current.prefs,...resume};
+    save(ws,{...resume,...reconcile(p,check)});
+    patch(ws,{probe:check,busy:false,failure:false});
+  },[patch,save]);
+  const check=useCallback((connect=false)=>{
+    const ws=resource.current;
+    if(ws&&ws.scope===scope)void verify(ws,connect);
+  },[verify,scope]);
+  const open=useCallback((destination:Destination)=>{
+    const ws=resource.current;
+    if(!ws?.current.scope||ws.scope!==scope)return;
+    patch(ws,{surface:destination});
+    if(installLink(ws.current.prefs,ws.current.probe)!=="verified")save(ws,{destination});
+    else if(ws.current.prefs.destination)save(ws,{destination:""});
+  },[scope,patch,save]);
+  const back=useCallback(()=>{
+    const ws=resource.current;
+    if(ws&&ws.scope===scope)patch(ws,{surface:undefined});
+  },[scope,patch]);
+  const toggle=useCallback(()=>{
+    const ws=resource.current;
+    if(!ws?.current.scope||ws.scope!==scope)return;
+    change({publicMode:!ws.current.prefs.publicMode});
+  },[scope,change]);
+  const fault=useCallback(()=>{
+    const ws=resource.current;
+    if(ws&&ws.scope===scope)patch(ws,{failure:true,probe:{state:"unavailable",generation:""}});
+  },[patch,scope]);
+  useLayoutEffect(()=>{
+    if(!scope){resource.current=null;render(fresh(""));return}
+    const ws:Workspace={scope,current:fresh(""),queue:Promise.resolve(),attempt:0,disposed:false};
+    resource.current=ws;
+    render(ws.current);
+    let monitor=0;
+    const screens=async()=>{
+      if(!isTauri()||!ws.current.prefs.external)return;
+      const key=++monitor;
+      const external=await availableMonitors().then(displays=>displays.length>1).catch(()=>true);
+      if(monitor===key&&external!==ws.current.external)patch(ws,{external});
+    };
+    const boot=async()=>{
+      try{
+        const prefs=await rpc<Preferences>("companion.read",{context:scope});
+        const legacy=prefs.migrated?null:prior();
+        const reward=legacy?.buddy?await rpc<{earnedTier:number;grape:boolean}>("focus.rewards"):null;
+        if(ws.disposed)return;
+        ws.current={...ws.current,prefs,external:prefs.external};
+        await screens();
+        if(ws.disposed)return;
+        ws.current.scope=scope;
+        const logical=migrate(prefs,legacy??{actor:null,buddy:null,hidden:false},reward?.earnedTier??0,!!reward?.grape);
+        save(ws,logical);
+        if(legacy)void ws.queue.then(()=>{if(!ws.disposed&&!ws.current.error)try{localStorage.setItem("calix:buddy-imported","1")}catch{/* storage disabled */}});
+        void verify(ws);
+        if(isTauri()){
+          initialLaunch??=invoke<string|null>("companion_launch").catch(()=>null);
+          const target=routeOf((await initialLaunch)??undefined);
+          if(ws.disposed)return;
+          initialLaunch=Promise.resolve(null);
+          const destination=pendingTarget||target;
+          pendingTarget=undefined;
+          if(destination)open(destination);
+        }
+      }catch{patch(ws,{error:true});}
+    };
+    void boot();
+    let lastCheck=0;
+    const active=()=>{
+      if(ws.disposed||!ws.current.scope)return;
+      time(hour());
+      void screens();
+      if(Date.now()-lastCheck>1200&&!ws.current.busy){
+        lastCheck=Date.now();
+        void verify(ws);
+      }
+    };
+    const tick=setInterval(()=>{time(hour());void screens()},4000);
+    const periodic=setInterval(()=>{if(!document.hidden&&ws.current.surface)active()},60000);
+    window.addEventListener("focus",active);
+    return ()=>{
+      ws.disposed=true;
+      clearInterval(tick);
+      clearInterval(periodic);
+      window.removeEventListener("focus",active);
+    };
+  },[scope,retryToken,patch,save,verify,open]);
+  useEffect(()=>{
+    const receive=(key?:string)=>{
+      const route=routeOf(key);
+      if(!route)return;
+      if(!ready)pendingTarget=route;
+      else{open(route);check()}
+    };
+    const listener=(event:Event)=>receive((event as CustomEvent<string>).detail);
+    window.addEventListener(assistantEvent,listener);
+    const cleanup=isTauri()?listen<string>("companion:open",event=>receive(event.payload)):null;
+    const keys=(e:KeyboardEvent)=>{
+      if(ready&&(e.ctrlKey||e.metaKey)&&e.shiftKey&&!e.altKey&&e.code==="KeyP"){
+        e.preventDefault();e.stopImmediatePropagation();
+        if(!e.repeat)toggle();
+      }
+    };
+    window.addEventListener("keydown",keys,true);
+    return ()=>{
+      window.removeEventListener(assistantEvent,listener);
+      window.removeEventListener("keydown",keys,true);
+      if(cleanup)void cleanup.then(f=>f()).catch(()=>{});
+    };
+  },[toggle,ready,check,open]);
+  useLayoutEffect(()=>{
+    document.documentElement.toggleAttribute("data-public",hidden);
+    document.documentElement.dataset.partner=actor;
+    document.documentElement.dataset.place=settings.theme;
+    if(hidden){
+      window.dispatchEvent(new Event("calix:privacy"));
+      window.speechSynthesis?.cancel();
+    }
+  },[hidden,actor,settings.theme]);
+  // Leave a neutral gate after hiding a story. A scene or sound may restart
+  // only after another explicit press from the player.
+  const [held,setHeld]=useState(false);
+  useLayoutEffect(()=>{
+    if(!ready||!data.surface)setHeld(false);
+    else if(hidden)setHeld(true);
+  },[ready,hidden,data.surface]);
+  const show=useCallback((target:Destination)=>{setHeld(false);open(target)},[open]);
+  return useMemo(()=>({
+    prefs:settings, ready, link, hidden, automatic, actor, error:view.error, failure:data.failure,
+    busy:data.busy, surface:data.surface,staging:held,
+    change,check,open:show,back,toggle,retry:()=>reboot(n=>n+1),fault,
+  }),[settings,ready,link,hidden,automatic,actor,view.error,data.failure,data.busy,data.surface,held,change,check,show,back,toggle,fault]);
+}

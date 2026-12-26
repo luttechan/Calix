@@ -1,26 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
-import { fruitFace, paintPixelFruit } from "./pixelFruitArt";
+import { fruitFace, fruitGrip, paintPixelFruit } from "./pixelFruitArt";
 import { paintStudyPet } from "./transcendencePreview";
 
 const gearSlots = ["weapon", "trinket"] as const;
 export type FruitGear = Partial<Record<typeof gearSlots[number], { art: ReactNode; grip: "diagonal" | "center" | "side" }>>;
 
-function setGrip(layer: HTMLElement, pixels: Uint8ClampedArray, slot: typeof gearSlots[number], eye: number) {
-  const side = slot === "weapon" ? 1 : -1;
-  const end = Math.min(26, eye + (side === 1 ? 4 : 6));
-  const edge = side === 1 ? 34 : 4;
-  for (let y = end; y >= end - 4; y--) {
-    for (let x = edge; side * (x - edge) > -20; x -= side) {
-      const index = (40 * y + x) * 4;
-      if (!pixels[index + 3]) continue;
-      const inside = index - 8 * side;
-      const color = pixels[inside + 3] ? inside : index;
-      layer.style.setProperty("--" + slot + "-x", (x + side * 0.9) / 40 * 100 + "%");
-      layer.style.setProperty("--" + slot + "-y", (y + 0.5) / 32 * 100 + "%");
-      layer.style.setProperty("--" + slot + "-grip", `rgb(${pixels[color]} ${pixels[color + 1]} ${pixels[color + 2]})`);
-      return;
-    }
-  }
+function setGrip(layer: HTMLElement, slot: typeof gearSlots[number], tier: number, grape: boolean) {
+  const { x, y, color } = fruitGrip(tier, grape, slot === "weapon" ? 1 : -1);
+  layer.style.setProperty("--" + slot + "-x", x / 40 * 100 + "%");
+  layer.style.setProperty("--" + slot + "-y", y / 32 * 100 + "%");
+  layer.style.setProperty("--" + slot + "-grip", color);
 }
 
 export function PixelFruit({ tier, grape, name, fire, reaction, onStretch, scene = false, perched = false, gear, crying = false }: {
@@ -59,7 +48,7 @@ export function PixelFruit({ tier, grape, name, fire, reaction, onStretch, scene
   }, [reaction]);
 
   function startPull(event: PointerEvent<HTMLCanvasElement>) {
-    if (!stretchable || event.button !== 0 || drag.current) return;
+    if (!stretchable || event.button !== 0 || drag.current || !event.isPrimary) return;
     const rect = event.currentTarget.getBoundingClientRect();
     const x = (event.clientX - rect.x) / rect.width * 40;
     const y = (event.clientY - rect.y) / rect.height * 32;
@@ -75,7 +64,7 @@ export function PixelFruit({ tier, grape, name, fire, reaction, onStretch, scene
     if (event.pointerId !== active?.pointer) return;
     const distance = (event.clientX - active.start) * active.side / event.currentTarget.clientWidth;
     if (distance > 0.08) active.pulled = true;
-    setPull(Math.max(0, Math.min(distance, 0.12)));
+    setPull(active.side * Math.max(0, Math.min(6, Math.round(distance * 40))));
   }
 
   function releasePull(event: PointerEvent<HTMLCanvasElement>) {
@@ -90,22 +79,16 @@ export function PixelFruit({ tier, grape, name, fire, reaction, onStretch, scene
     const ctx = canvas.current?.getContext("2d");
     if (!ctx) return;
     const layer = equippedSprite.current;
-    paintPixelFruit(ctx, tier, grape, fire, undefined, scene, angry, false, perched, layer ? () => {
-      const pixels = ctx.getImageData(0, 0, 40, 32).data;
-      const [, eye] = fruitFace(tier, grape);
-      if (hasWeapon) setGrip(layer, pixels, "weapon", eye);
-      if (hasTrinket) setGrip(layer, pixels, "trinket", eye);
-    } : undefined, crying);
-  }, [tier, grape, fire, scene, angry, perched, hasWeapon, hasTrinket, crying]);
-  const stretch = pull ? { transform: `scaleX(${1 + pull})` } : undefined;
+    paintPixelFruit(ctx, tier, grape, fire, undefined, scene, angry, false, perched, undefined, crying, pull);
+    if (layer && hasWeapon) setGrip(layer, "weapon", tier, grape);
+    if (layer && hasTrinket) setGrip(layer, "trinket", tier, grape);
+  }, [tier, grape, fire, scene, angry, perched, hasWeapon, hasTrinket, crying, pull]);
   const figure = <canvas ref={canvas} width={40} height={32} className="focus-pixel-fruit" role="img" aria-label={name}
-    data-angry={angry || undefined} data-stretchable={stretchable || undefined} data-pulling={pull > 0 || undefined}
-    style={equipped ? undefined : stretch}
+    data-angry={angry || undefined} data-stretchable={stretchable || undefined} data-pulling={pull !== 0 || undefined}
     onPointerDown={startPull} onPointerMove={movePull} onPointerUp={releasePull}
     onPointerCancel={releasePull} onLostPointerCapture={releasePull} />;
   if (!equipped) return figure;
-  return <span className="fruit-equipped-sprite" ref={equippedSprite}
-    style={stretch}>
+  return <span className="fruit-equipped-sprite" ref={equippedSprite}>
     {figure}
     {gearSlots.map(slot => {
       const item = gear?.[slot];
@@ -117,15 +100,25 @@ export function PixelFruit({ tier, grape, name, fire, reaction, onStretch, scene
   </span>;
 }
 
-export function StudyPixelSprite({ tier, grape, sleeping = false }: { tier: number; grape: boolean; sleeping?: boolean }) {
+/** Static thumbnails use the same drawing as the live companion, without its listeners. */
+export function FruitStamp({ tier, grape = false }: { tier: number; grape?: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useLayoutEffect(() => {
+    const ctx = ref.current?.getContext("2d");
+    if (ctx) paintPixelFruit(ctx, tier, grape, false, undefined, false, false, false, true);
+  }, [tier, grape]);
+  return <canvas className="fruit-stamp" width={40} height={32} ref={ref} aria-hidden="true"/>;
+}
+
+export function StudyPixelSprite({ tier, grape, sleeping = false, fire = false }: { tier: number; grape: boolean; sleeping?: boolean; fire?: boolean }) {
   const still = useRef<HTMLCanvasElement>(null);
   const turn = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => {
     const first = still.current?.getContext("2d");
     const second = turn.current?.getContext("2d");
-    if (first) paintStudyPet(first, tier, grape, 0, sleeping);
-    if (second) paintStudyPet(second, tier, grape, 1, sleeping);
-  }, [tier, grape, sleeping]);
+    if (first) paintStudyPet(first, tier, grape, 0, sleeping, fire);
+    if (second) paintStudyPet(second, tier, grape, 1, sleeping, fire);
+  }, [tier, grape, sleeping, fire]);
   return <span className="focus-study-sprite" aria-hidden="true">
     <canvas ref={still} width={40} height={32} />
     <canvas ref={turn} width={40} height={32} />

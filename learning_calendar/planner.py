@@ -431,6 +431,7 @@ def restore_records(store, records, *, study_only=False):
     for kind, items in checked.items():
         for item in reversed(items):
             _put(store.db, kind, item)
+    store.db.execute("DELETE FROM planner_book_covers WHERE book NOT IN (SELECT id FROM planner_items WHERE kind='book')")
     _bump(store)
 
 
@@ -541,6 +542,15 @@ def _save(db, kind, raw, today):
     elif kind == "block":
         if item["done"] and item["day"] > today:
             raise ValueError("미래 날짜는 입력할 수 없습니다.")
+    if kind == "book" and "coverPhoto" in raw:
+        if raw["coverPhoto"] is None:
+            db.execute("DELETE FROM planner_book_covers WHERE book=?", (ident,))
+        else:
+            from .study_photos import _decode
+            picture = _decode(raw["coverPhoto"])
+            db.execute("""INSERT INTO planner_book_covers(book,stamp,picture) VALUES(?,?,?)
+                          ON CONFLICT(book) DO UPDATE SET stamp=excluded.stamp,picture=excluded.picture""",
+                       (ident, uuid.uuid4().hex, picture))
     if kind in ("book", "goal") and item.get("pinned"):
         for other in list(_items(db, kind)):
             if other["id"] != ident and other.get("pinned"):
@@ -552,6 +562,7 @@ def _save(db, kind, raw, today):
 def _delete(db, kind, ident):
     _get(db, kind, _day(ident) if kind == "day" else _id(ident))
     if kind == "book":
+        db.execute("DELETE FROM planner_book_covers WHERE book=?", (ident,))
         db.execute("DELETE FROM planner_items WHERE kind='quote' AND parent=?", (ident,))
     elif kind == "habit":
         for daily in list(_items(db, "day")):
@@ -611,7 +622,10 @@ def _shelf(db, totals):
     books = []
     counts = {r[0]: r[1] for r in db.execute(
         "SELECT parent, count(*) FROM planner_items WHERE kind='quote' GROUP BY parent")}
+    covers = dict(db.execute("SELECT book, stamp FROM planner_book_covers"))
     for book in _items(db, "book"):
+        if book["id"] in covers:
+            book["cover"] = covers[book["id"]]
         for day, pages in book.pop("log").items():
             totals.setdefault(day, {}).setdefault("pages", 0)
             totals[day]["pages"] += pages
@@ -723,6 +737,17 @@ def dispatch(store, method, p):
     day = _day(p.get("day", today))
     if method == "planner.read":
         return _read(store, day)
+    if method == "planner.cover":
+        from .study_photos import _url
+        if p.get("context") != context(store):
+            raise ValueError(STALE)
+        ident = _id(p.get("book"))
+        _get(store.db, "book", ident)
+        row = store.db.execute("SELECT picture FROM planner_book_covers WHERE book=? AND stamp=?",
+                               (ident, _id(p.get("stamp")))).fetchone()
+        if not row:
+            raise ValueError(STALE)
+        return _url(row[0])
     if p.get("rev") != _rev(store):
         raise ValueError(STALE)
     if method == "planner.memos":

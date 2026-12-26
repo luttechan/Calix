@@ -8,9 +8,9 @@ import { isUnlocked, type Action, type Drawer } from "./memoryTypes";
 import { letters, objectName, pages, story, titles, type Page } from "./memoryStories";
 import { usePlate, type Cast } from "./usePlate";
 import { startRouteAudio } from "./routeScore";
-import postbox from "./assets/orchard-memo-postbox.webp";
-import darkroom from "./assets/orchard-memo-darkroom.webp";
-import failedPhoto from "./assets/orchard-memo-empty-film.webp";
+import postbox from "./assets/orchard-memo-postbox.png";
+import darkroom from "./assets/orchard-memo-darkroom.png";
+import failedPhoto from "./assets/orchard-memo-empty-film.png";
 import "./memory-theatre.css";
 
 type Props = { cast:Cast; data:Drawer; page:Page; busy:boolean; write:Action; close:()=>void };

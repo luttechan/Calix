@@ -79,7 +79,7 @@ fn publish(temp: &Path, dest: &Path) -> Outcome<()> {
 
 impl Output {
     fn begin(dest: PathBuf, ext: &str, length: u64) -> Outcome<Self> {
-        if !matches!(ext, "pdf" | "png" | "txt" | "jpg" | "tsv" | "zip" | "jp2")
+        if !matches!(ext, "pdf" | "png" | "txt" | "jpg" | "tsv" | "zip" | "jp2" | "md" | "docx" | "epub")
             || !dest
                 .extension()
                 .is_some_and(|x| x.eq_ignore_ascii_case(ext))
@@ -161,7 +161,7 @@ pub(super) async fn export_start(
             .any(|c| c.is_control() || "/\\:*?\"<>|".contains(c))
         || !matches!(
             extension.as_str(),
-            "pdf" | "png" | "txt" | "jpg" | "tsv" | "zip" | "jp2"
+            "pdf" | "png" | "txt" | "jpg" | "tsv" | "zip" | "jp2" | "md" | "docx" | "epub"
         )
     {
         return Err(SAVE);

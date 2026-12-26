@@ -178,7 +178,7 @@ class EngineAPI:
                 version=VERSION, events=[], hiddenEvents=[], courses=[], types=[], sessions=[],
                 timetableTerms=[], mainTerm="", timetableConfigured=False, coursesByTerm={}, semesterArchives=[],
                 sections=[], statuses=[], tasks=[], offDays=[], journals=[],
-                holidays={}, specialDates={}, lastSync="", syncSummary="",
+                holidays={}, personalHolidays=[], specialDates={}, lastSync="", syncSummary="",
                 security=state,
                 preferences=dict(theme=theme, theme_palette=palette, glass=True,
                                  reduce_motion=self.settings.get("reduce_motion", False),
@@ -272,18 +272,31 @@ class EngineAPI:
             ),
             lastSync=self.store.get_meta("last_sync"),
             syncSummary=self.store.get_meta("sync_summary"),
-            holidays={
-                day.isoformat(): name
-                for y in (year, year + 1)
-                for day, name in self.holidays.year(y).items()
-            },
-            specialDates={
-                day.isoformat(): name
-                for y in (year, year + 1)
-                for day, name in self.holidays.special_dates(y).items()
-            },
+            **self._calendar_dates(year, year + 1),
             journals=self.diary.summaries(),
             privateDiaryMigration=self._private_diary_migration(),
+        )
+
+    def _calendar_dates(self, first, last, *, adjacent=True):
+        # Each month grid can include days of the adjacent years. The boot
+        # snapshot and later calendar.year requests must agree on those dates.
+        years = range(max(1, first - 1), min(9999, last + 1) + 1)
+
+        def collect(read):
+            return {
+                day.isoformat(): name
+                for year in years
+                for day, name in read(year).items()
+                if not adjacent or first <= day.year <= last
+                or (day.year < first and day.month == 12)
+                or (day.year > last and day.month == 1)
+            }
+
+        holidays = collect(self.holidays.year)
+        return dict(
+            holidays=holidays,
+            personalHolidays=[key for key in holidays if key in self.holidays.overrides],
+            specialDates=collect(self.holidays.special_dates),
         )
 
     def _off_days(self):
@@ -516,6 +529,11 @@ class EngineAPI:
             else:
                 raise ValueError("잠금 요청을 확인하세요.")
             return self.security.state()
+        if method in ("companion.read", "companion.save"):
+            if self.security.state()["locked"]:
+                raise ValueError("먼저 잠금을 해제하세요.")
+            from learning_calendar import companion
+            return companion.dispatch(self.folder, self.store, method, p)
         if method.startswith("graduation."):
             if self.security.state()["locked"]:
                 raise ValueError("먼저 잠금을 해제하세요.")
@@ -555,7 +573,7 @@ class EngineAPI:
                 self.focus.tick()
             return study_photos.dispatch(self.store, method, p)
         if method.startswith("planner."):
-            if method not in ("planner.quotes", "planner.memos"):
+            if method not in ("planner.quotes", "planner.memos", "planner.cover"):
                 self.focus.tick()
             return planner.dispatch(self.store, method, p)
         if method == "attendance.read":
@@ -641,6 +659,11 @@ class EngineAPI:
                     "overrides": read_badge_overrides(self.store)}
         if method == "focus.achievements":
             return self.focus.achievements()
+        if method.startswith("focus.genesis."):
+            from learning_calendar import genesis
+            if self.security.state()["locked"]:
+                raise ValueError("먼저 잠금을 해제하세요.")
+            return genesis.dispatch(self.store, self.settings, self.focus, method.removeprefix("focus.genesis."), p)
         if method == "focus.home.equipment":
             from learning_calendar import assistant_home
 
@@ -651,10 +674,14 @@ class EngineAPI:
             from learning_calendar.orchard_space import SPACE_LEVEL
 
             assistant = p.get("assistant")
+            if "context" in p:
+                if p["context"] != planner.context(self.store):
+                    raise ValueError(planner.STALE)
             departure_assistant = p.get("departure_assistant")
             if assistant == "gana" or departure_assistant == "gana":
                 from learning_calendar.focus_assistant import load_assistant
-                if load_assistant(self.device_folder, _include_arrival=False) is None:
+                from learning_calendar.companion import installed
+                if not installed() and load_assistant(self.device_folder, _include_arrival=False) is None:
                     raise ValueError("설치된 어시스턴트를 확인하세요.")
             if method == "focus.home.memories":
                 from learning_calendar import home_memories
@@ -697,7 +724,8 @@ class EngineAPI:
             assistant = p.get("assistant")
             if assistant == "gana":
                 from learning_calendar.focus_assistant import load_assistant
-                if load_assistant(self.device_folder, _include_arrival=False) is None:
+                from learning_calendar.companion import installed
+                if not installed() and load_assistant(self.device_folder, _include_arrival=False) is None:
                     raise ValueError("설치된 어시스턴트를 확인하세요.")
             self.focus.tick()
             if method == "focus.bond.interact":
@@ -933,7 +961,7 @@ class EngineAPI:
             )
         if method == "checklist.add":
             return self.checklist.add(
-                p.get("section_id", 1), p.get("title", "새 할 일")
+                p.get("section_id", 1), p.get("title", "새 할 일"), p.get("due_at")
             )
         if method == "checklist.save":
             self.checklist.save(self.task(p["id"]), p["field"], p["value"])
@@ -1222,18 +1250,7 @@ class EngineAPI:
             year = p.get("year")
             if type(year) is not int or not 1900 <= year <= 9998:
                 raise ValueError("연도를 확인하세요.")
-            return dict(
-                holidays={
-                    day.isoformat(): name
-                    for y in (year - 1, year, year + 1)
-                    for day, name in self.holidays.year(y).items()
-                },
-                specialDates={
-                    day.isoformat(): name
-                    for y in (year - 1, year, year + 1)
-                    for day, name in self.holidays.special_dates(y).items()
-                },
-            )
+            return self._calendar_dates(year, year, adjacent=False)
         if method == "special.save":
             if (
                 type(p.get("catholic")) is not bool

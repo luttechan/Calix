@@ -81,6 +81,8 @@ export function CreditNotices() {
       <div><dt>{t("그래픽 및 연출")}</dt><dd>Calix Project, Lutein Studio</dd></div>
       <div><dt>{t("과수원, 소꿉집, 별의 항로와 엔딩")}</dt><dd>{t("Calix 제작 및 제공 자료 기반")}</dd></div>
       <div><dt>{t("졸업 엔딩 음악")}</dt><dd>{t("Calix (앱 내 합성)")}</dd></div>
+      <div><dt>Calix Genesis</dt><dd>Chiptune / Calix Project</dd></div>
+      <div><dt>Adagio sostenuto</dt><dd>L. van Beethoven, Op. 27 No. 2<br/>Gio. Cappi 879 (1802)</dd></div>
       <div><dt>Binaural Beats</dt><dd>PureBinaural, RadioOAF</dd></div>
       <div><dt>{t("수능 시험장 방송")}</dt><dd>CSAT Simulator / 알파</dd></div>
       <div><dt>{t("기본 알림음")}</dt><dd>Universfield</dd></div>

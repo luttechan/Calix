@@ -204,7 +204,7 @@ pub async fn research_folder(app: AppHandle, webview: Webview, context: String, 
         let single = single.unwrap_or(false);
         let dialog = app.dialog().file().set_parent(&parent);
         let result = if single {
-            dialog.add_filter("Documents", &["pdf", "docx", "doc", "hwpx", "hwp", "epub", "djvu"])
+            dialog.add_filter("Documents", &["pdf", "docx", "doc", "hwpx", "hwp", "epub", "djvu", "txt", "md", "markdown"])
                 .blocking_pick_file()
         } else {
             dialog.blocking_pick_folder()

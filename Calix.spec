@@ -15,6 +15,9 @@ product = 'calix-engine'
 # when creating SSLContext. Preserve that policy in the frozen runtime too.
 tls_policy = Path(ssl.__file__).with_name('codex-rejected-cas.pem')
 runtime_data = [(str(tls_policy), '.')] if tls_policy.is_file() else []
+companion_index = root/'desktop/.build/companion-index.json'
+if companion_index.is_file():
+    runtime_data.append((str(companion_index), '.'))
 asset_data=[(str(root/path),str(Path(path).parent)) for path in RUNTIME_ASSETS if path.startswith('asset/calendar/')]
 license_data=[(str(root/'desktop/installer/LICENSE-MIT.txt'),'licenses/Tauri-Installer')]
 license_data.extend([

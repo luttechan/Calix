@@ -1,9 +1,7 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { ArrowRight, Trophy } from "lucide-react";
-import { assistantArtwork, unlockAssistantAsset } from "./OrchardAssistant";
+import { usePlate } from "./usePlate";
 import { t } from "./i18n";
-import clonePortrait from "./assets/orchard-memo-hello-clone.webp";
-import ganaPortrait from "./assets/orchard-route-reunion-gana.bin?url";
 import archivePortrait from "./assets/orchard-route-archive.webp";
 import "./route-reunion.css";
 
@@ -11,35 +9,8 @@ export { archivePortrait };
 export type RouteCompanion = { id: "clone" | "gana"; atlasBytes?: number };
 
 export function useReunionPortrait(companion: RouteCompanion, enabled: boolean) {
-  const [image, setImage] = useState<{id:RouteCompanion["id"];url:string}>();
-  const { id, atlasBytes } = companion;
-  useEffect(() => {
-    if (!enabled) return;
-    let active = true;
-    let privateUrl: string | undefined;
-    async function load() {
-      let url = clonePortrait;
-      if (id === "gana") {
-        if (!atlasBytes) return;
-        const atlas = await assistantArtwork(atlasBytes, "orchard", () => active);
-        if (!atlas) return;
-        const data = await unlockAssistantAsset(atlas, ganaPortrait);
-        if (!active) return;
-        privateUrl = URL.createObjectURL(data);
-        url = privateUrl;
-      }
-      const portrait = new Image();
-      portrait.src = url;
-      await portrait.decode();
-      if (active) setImage({id,url});
-    }
-    void load().catch(() => {});
-    return () => {
-      active = false;
-      if (privateUrl) URL.revokeObjectURL(privateUrl);
-    };
-  }, [id, atlasBytes, enabled]);
-  return image?.id===id ? image.url : undefined;
+  const {url}=usePlate(companion,enabled?"hello":undefined);
+  return url;
 }
 
 export function OmniumAchievement({ reveal = false }: {reveal?: boolean}) {

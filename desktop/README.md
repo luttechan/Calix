@@ -1,4 +1,4 @@
-# Calix Aurora 1.10.5-beta.4
+# Calix Aurora 1.10.5
 
 React + TypeScript / Tauri. Python 엔진은 표준 입출력으로 연결합니다.
 
@@ -33,7 +33,9 @@ pnpm install --frozen-lockfile
 pnpm tauri dev
 ```
 
-빌드: `pnpm tauri build`.
+정식 패키지는 저장소 루트에서 `build_desktop.bat`로 빌드합니다. `desktop/.build/packages/`에 Aurora Full Pack과 Light Pack, 과수원 콘텐츠, Companion 설치 파일이 생성됩니다.
+
+Companion만 다시 묶으려면 동일한 소스에서 `pnpm build:installer` 실행 후 `python ../tools/calix-companion/build.py`를 실행합니다. Aurora 엔진과 Tauri는 같은 빌드에서 생성된 `companion-index.json`을 사용합니다. 화면이나 자산을 변경했다면 Aurora도 함께 재빌드합니다.
 
 Pretendard © 2021 Kil Hyung-jin. [SIL OFL 1.1](../asset/style/Pretendard-OFL.txt).
 
@@ -53,7 +55,9 @@ Full Pack과 Light Pack에는 동일한 웹 빌드와 `orchard-pack.json`을 사
 
 ## Calix Interpreter
 
-연구실의 **PDF 열기**, 미리보기의 **Calix Interpreter**, Windows 시작 메뉴에서 실행합니다. 탐색기에서 PDF, EPUB, TXT, DOCX 파일을 우클릭하고 **연결 프로그램 → Calix Interpreter**를 선택해도 됩니다. 설치 시 기본 앱은 바꾸지 않습니다.
+연구실의 **PDF 열기**, 미리보기의 **Calix Interpreter**, Windows 시작 메뉴에서 실행합니다. 탐색기에서 PDF, Markdown, EPUB, TXT, DOCX 파일을 우클릭하고 **연결 프로그램 → Calix Interpreter**를 선택해도 됩니다. 설치 시 기본 앱은 바꾸지 않습니다.
+
+**Ctrl+N** 새 문서, **Ctrl+E** 본문 편집, **Ctrl+S** 사본 저장. PDF는 페이지 수정과 현재 쪽의 텍스트 편집을 구분합니다.
 
 - Ctrl+O 열기, Ctrl+F 검색, F3 다음 결과, Ctrl+G 쪽 또는 장 이동, F11 전체 화면
 - PDF에서 Ctrl+0 폭 맞춤, Ctrl+9 한 쪽 맞춤, Ctrl+R 회전, Ctrl+P 인쇄 범위와 주석 선택

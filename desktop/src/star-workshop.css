@@ -110,7 +110,7 @@
 }
 .star-methods button[aria-pressed=true] svg,.star-methods button svg:last-child { color:var(--accent); }
 .star-methods button:not(:disabled):hover { color:var(--ink); }
-.star-material { width:34px; height:34px; flex:none; display:block; overflow:visible; }
+.star-material { width:36px; height:36px; flex:none; display:block; image-rendering:pixelated; background-repeat:no-repeat; }
 .star-costs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
 .star-costs li {
   border:1px solid var(--line); border-radius:12px; min-width:0; display:grid; align-items:center;

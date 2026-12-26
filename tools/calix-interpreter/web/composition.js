@@ -259,9 +259,12 @@ async function drawEdits(doc, page, item, signal, labels) {
     page.pushOperators(pushGraphicsState(), concatTransformationMatrix(...transform));
     if (mark.kind === "text") {
       const value = mark.text.normalize("NFC");
+      const requested = mark.correction ? Math.min(mark.size * unit, height / 1.25) : mark.size * unit;
+      if (mark.correction)
+        page.drawRectangle({x:left, y:bottom, width, height, color:rgb(1,1,1),borderWidth:0});
       if (Array.from(value).every((c) => labels.chars.has(c.codePointAt(0)))) {
         const font = labels.font;
-        const size = Math.min(mark.size * unit, width / font.widthOfTextAtSize(value, 1));
+        const size = Math.min(requested, width / font.widthOfTextAtSize(value, 1));
         const baseline =
           font.heightAtSize(size, { descender: false }) - font.heightAtSize(size) / 2;
         page.drawText(value, {
@@ -279,7 +282,7 @@ async function drawEdits(doc, page, item, signal, labels) {
         canvas.width = Math.max(1, Math.ceil(width * scale));
         canvas.height = Math.max(1, Math.ceil(height * scale));
         const ctx = canvas.getContext("2d");
-        ctx.font = "500 " + mark.size * unit * scale + "px Calix, 'Malgun Gothic', sans-serif";
+        ctx.font = "500 " + requested * scale + "px Calix, 'Malgun Gothic', sans-serif";
         ctx.textBaseline = "middle";
         ctx.fillStyle = mark.color;
         ctx.fillText(mark.text, 0, canvas.height / 2, canvas.width);

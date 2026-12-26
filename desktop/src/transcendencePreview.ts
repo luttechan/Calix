@@ -38,6 +38,6 @@ export function atlasStyle({ src, columns, rows, cell }: AtlasCell) {
   };
 }
 
-export function paintStudyPet(ctx: CanvasRenderingContext2D, tier: number, grape: boolean, frame: 0 | 1, sleeping: boolean) {
-  paintPixelFruit(ctx, tier, grape, false, frame, false, false, sleeping);
+export function paintStudyPet(ctx: CanvasRenderingContext2D, tier: number, grape: boolean, frame: 0 | 1, sleeping: boolean, fire = false) {
+  paintPixelFruit(ctx, tier, grape, fire, frame, false, false, sleeping);
 }

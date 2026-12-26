@@ -51,7 +51,7 @@ import {
   statusName,
   pageProgress,
   type Folder,
-  type Paper,
+  type Paper, canInterpret,
   type Criteria,
   type Shelf,
   type Sort,
@@ -81,7 +81,7 @@ const order: Record<Sort, string> = {
   year: "최신 발행순",
   modified: "최근 편집순",
 };
-const filesLabel = "PDF / DOCX / DOC / HWP / HWPX / EPUB / DJVU";
+const filesLabel = "PDF / Markdown / TXT / DOCX / EPUB / DOC / HWP / HWPX / DJVU";
 const dateTime = (date: string) =>
   new Date(date).toLocaleString(locale(), {
     year: "numeric",
@@ -472,13 +472,13 @@ function Details({
       )}
       {item.file ? (
         <div className="lab-line lab-open">
-          {isPDF(item) && (
+          {canInterpret(item) && (
             <button type="button" className="primary lab-interpreter" onClick={() => void interpreter(item)}>
               <FileText size={16} />
               Calix Interpreter
             </button>
           )}
-          <button type="button" className={isPDF(item) ? "" : "primary"} onClick={() => void open(item)}>
+          <button type="button" className={canInterpret(item) ? "" : "primary"} onClick={() => void open(item)}>
             <ExternalLink size={15} />
             {t("원문 열기")}
           </button>
@@ -827,7 +827,7 @@ export function Library() {
         </button>
         <button type="button" onClick={() => void interpreter()} title="Calix Interpreter">
           <FileText size={15} />
-          {t("PDF 열기")}
+          {t("문서 열기")}
         </button>
         <button type="button" onClick={() => setFolders(true)}>
           <FolderOpen size={15} />

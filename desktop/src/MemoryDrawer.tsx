@@ -1,3 +1,4 @@
+import { OrchardIcon } from "./OrchardIcon";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BookOpen, Check, ChevronRight, CircleHelp, Camera, LockKeyhole, Mail, Pin, PinOff, RotateCcw, Star } from "lucide-react";
 import { Modal } from "./App";
@@ -170,7 +171,7 @@ export function OrchardMemories({cast,minute,points,care}:{cast:Cast;minute:numb
   return <>
     <button type="button" className="icon-button focus-tooltip memo-launch" onClick={()=>{setOpen(true);refresh();}}
       aria-label={t("추억 서랍")} data-tooltip={t("추억 서랍")}>
-      {data?.pin?<PocketArt id={data.pin}/>:<Mail size={18}/>}
+      {data?.pin?<PocketArt id={data.pin}/>:<OrchardIcon name="mail" size={26} />}
       {data && unseenPages(data) && <i className="memo-unread"/>}
     </button>
     {open && <Modal title={t("추억 서랍")} className="memo-panel" onClose={()=>setOpen(false)}>

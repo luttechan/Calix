@@ -14,7 +14,7 @@ from zipfile import ZipFile
 from learning_calendar.updates import RELEASES, version_key
 
 MAX_BYTES = 200 * 1024 * 1024
-ART_FILE = re.compile(r"[a-zA-Z0-9_-]+\.(?:png|webp|bin|svg)")
+ART_FILE = re.compile(r"[a-zA-Z0-9_-]+\.(?:png|webp|bin|svg|mp3)")
 DIGEST = re.compile(r"[0-9a-f]{64}")
 
 
@@ -220,7 +220,7 @@ def remove_records(api):
             store.db.execute(f"DELETE FROM {table}")
         keys = (home_stars.KEY, home_stars.PENDING_KEY, "focus_tier_credit",
                 assistant_bond.KEY, home_memories.KEY, home_fusion.KEY, assistant_home.KEY, assistant_home.NAMES_KEY, assistant_home.CHEST_POINTS_KEY,
-                assistant_home.CHEST_SLOTS_KEY, PRACTICE_KEY, ROOM_BONUS_KEY, "focus_oath_baseline_seconds", "focus_care_growth",
+                assistant_home.CHEST_SLOTS_KEY, "genesis_reader_v1", "genesis_departed", PRACTICE_KEY, ROOM_BONUS_KEY, "focus_oath_baseline_seconds", "focus_care_growth",
                 "focus_cheek_stress", "focus_watered_day", "focus_grape", "focus_pet_appearance", "focus_pet_pin", "focus_admin_tier",
                 "focus_admin_tier_anchor", "focus_admin_pet", "focus_master_growth", "focus_test_point_adjustment", "focus_test_oath_hours")
         store.db.executemany("DELETE FROM meta WHERE key=?", [(key,) for key in keys])

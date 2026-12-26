@@ -1,0 +1,80 @@
+.co-lounge,.co-section{
+  --ink:var(--co-type);--muted:var(--co-sub);--surface:var(--co-floor);--line:var(--co-edge);--accent:var(--co-spot);
+  --co-inset:clamp(22px,5vw,100px);color:var(--ink);color-scheme:dark;
+}
+.co-lounge{min-height:100%;position:relative;display:grid;grid-template-rows:minmax(310px,1fr) auto;isolation:isolate;overflow:hidden}
+.co-landing{display:flex;align-items:center;padding:clamp(26px,6vh,80px) var(--co-inset)}
+.co-portrait,.co-shade{position:absolute;inset:0;display:block;height:100%;width:100%;z-index:-2;object-fit:cover;object-position:71% 45%;pointer-events:none}
+.co-shade{z-index:-1;background:linear-gradient(90deg,color-mix(in srgb,var(--co-deep) 96%,transparent) 0%,color-mix(in srgb,var(--co-deep) 65%, transparent) 25%,transparent 61%),
+  linear-gradient(0deg,var(--co-deep),transparent 37%)}
+.co-hello{display:grid;gap:clamp(24px,6vh,76px);justify-items:start}
+.co-choice,.co-mode,.co-sectors,.co-bondline,.co-photo footer,.co-title,.co-lounge-foot button,.co-lounge-foot small,.co-thumbs button span,.co-settings small,.co-prologue span{display:flex;align-items:center;gap:9px}
+.co-mode,.co-sectors,.co-title{flex-wrap:wrap}
+.co-choice{gap:4px;padding:4px;border:1px solid var(--line);border-radius:15px;background:#070c1c90}
+.co-choice button,.co-mode button,.co-section .co-sectors button,.co-settings button,.co-photo footer button,.co-prologue button{background:transparent;color:var(--co-sub);height:42px;border:1px solid transparent;border-radius:10px;display:flex;align-items:center;justify-content:center;gap:7px;padding:0 16px;font-size:15px;font-weight:650}
+.co-choice button{padding:4px 14px 4px 5px}
+.co-choice button .co-face{width:32px;height:32px;border-radius:7px}
+.co-choice button[aria-pressed=true],.co-settings button[aria-pressed=true]{background:var(--co-floor);color:var(--ink);border-color:var(--co-edge)}
+.co-choice button[aria-pressed=false] .co-face{opacity:.78}
+.co-titlecard{display:grid;gap:12px;text-shadow:0 2px 12px #0007}
+.co-titlecard h1,.co-title h1{font-size:clamp(42px,5vw,84px);font-weight:800;letter-spacing:-.045em;line-height:1.15;color:var(--co-type);margin:0}
+.co-titlecard small{font-size:clamp(12px,1.1vw,18px);font-weight:750;letter-spacing:.19em;color:var(--co-spot)}
+.co-bondline{font-size:clamp(15px,1.4vw,21px);gap:9px;margin-top:3px}
+.co-bondline svg{color:#ffb9ce}
+.co-mode button,.co-section .co-sectors button,.co-settings button,.co-photo footer button,.co-prologue button{background:#1014259c;color:var(--co-type);border-color:var(--co-edge)}
+.co-mode button{min-width:116px;height:46px}
+.co-sectors button[aria-pressed=true],.co-mode button:first-child,.co-prologue button{background:var(--co-spot);color:#101526;border-color:var(--co-spot)}
+.co-lounge-foot{display:grid;grid-template-columns:1.65fr 1fr 1fr;gap:clamp(10px,1.2vw,20px);padding:0 var(--co-inset) clamp(24px,4.3vh,60px)}
+.co-lounge-foot button{position:relative;isolation:isolate;border:1px solid var(--line);background:color-mix(in srgb,var(--co-floor) 85%,transparent);height:clamp(92px,15vh,176px);overflow:hidden;border-radius:17px;justify-content:flex-start;padding:0 clamp(13px,1.8vw,34px);gap:clamp(11px,1.6vw,28px);color:var(--ink);text-align:left}
+.co-lounge-foot button img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 36%;z-index:-2}
+.co-lounge-foot .co-ticket::before{position:absolute;content:"";inset:0;z-index:-1;background:linear-gradient(90deg,#071331f2,#07133196 47%,#0713311f 78%,#07071b59)}
+.co-lounge-foot button > div{display:grid;gap:6px;min-width:0}
+.co-lounge-foot button > svg:first-child{width:clamp(22px,2.4vw,38px);height:auto;color:var(--co-spot)}
+.co-lounge-foot button > svg:last-child{margin-left:auto;flex:none}
+.co-lounge-foot small{font-size:clamp(12px,1.04vw,16px);color:var(--co-sub);font-weight:580;gap:6px}
+.co-lounge-foot strong{display:block;font-size:clamp(17px,1.55vw,26px);letter-spacing:-.038em;line-height:1.23;font-weight:760;overflow-wrap:anywhere;text-shadow:0 1px 4px #02071588}
+.co-lounge-foot strong em{background:#ffd484;display:inline-block;vertical-align:top;height:7px;width:7px;border-radius:50%;margin:3px 0 0 5px}
+.co-mode button:hover,.co-settings button:hover,.co-sectors button:hover,.co-choice button:hover,.co-lounge-foot button:hover,.co-thumbs button:hover,.co-photo footer button:hover{border-color:var(--co-spot);filter:brightness(1.1)}
+.co-bondcard{padding:0 var(--co-inset) clamp(22px,4vh,50px);width:min(100%,810px)}
+.co-bondcard .assistant-bond{background:color-mix(in srgb,var(--co-deep) 90%,transparent);padding:19px 22px;border:1px solid var(--line);border-radius:16px}
+.co-bondcard .assistant-bond .icon-button{height:38px;width:38px;color:var(--ink)}
+.co-section{padding:clamp(18px,2.6vw,42px) var(--co-inset) 36px;max-width:2000px;width:100%;margin:auto}
+.co-section > .glass{background:color-mix(in srgb,var(--co-floor) 78%,transparent);box-shadow:none;padding:clamp(15px,2.5vw,32px);border:1px solid var(--co-edge)}
+.co-title{justify-content:space-between;margin-bottom:24px}
+.co-title h1{font-size:clamp(22px,2.4vw,36px)}
+.co-title small{font-weight:720;letter-spacing:.04em;color:var(--co-spot);font-size:18px}
+.co-stories{--co-inset:clamp(15px,2.5vw,56px)}
+.co-sectors {margin-bottom:14px}
+.co-section .co-sectors button{font-size:14px;height:38px}
+.co-prologue{position:relative;overflow:hidden;min-height:310px;height:min(67vh,780px);border-radius:17px;border:1px solid var(--co-edge);isolation:isolate;display:flex;align-items:flex-end}
+.co-prologue img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 38%;z-index:-1}
+.co-prologue > div{padding:clamp(20px,4vw,68px);width:100%;background:linear-gradient(transparent,#061028d9 66%);display:grid;gap:12px;justify-items:start}
+.co-prologue h2{font-size:clamp(26px,3.5vw,64px);margin:0}.co-prologue button{margin-top:8px}
+.co-thumbs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:20px}
+.co-thumbs button{height:auto;padding:0;display:grid;gap:0;border-radius:14px;border:1px solid var(--line);background:var(--co-floor);overflow:hidden;color:var(--ink);text-align:left}
+.co-thumbs button img{aspect-ratio:16/9;width:100%;height:auto;object-fit:cover}
+.co-thumbs button span{padding:13px 17px;justify-content:space-between;line-height:1.45;font-size:14px}
+dialog.co-lightbox{background:#0a0e1b;color:#fff;--ink:white;width:min(1420px,94vw);max-width:96vw;border:1px solid #ffffff33}
+.co-photo img{width:100%;max-height:calc(100dvh - 230px);object-fit:contain;display:block}
+.co-photo footer{margin-top:12px;justify-content:center;font-variant-numeric:tabular-nums;font-size:14px;color:#fff}
+.co-photo footer span{min-width:84px;text-align:center}
+.co-photo footer button{border-color:#ffffff44;--co-type:white}
+.co-settings{max-width:1160px}
+.co-settings .glass>div{display:flex;align-items:center;gap:14px;justify-content:space-between;flex-wrap:wrap;padding:19px 0;border-bottom:1px solid var(--co-edge)}
+.co-settings .glass>div:first-child{padding-top:0}.co-settings .glass>small{margin-top:16px}
+.co-settings h2{font-size:16px;margin:0}
+.co-settings small{color:var(--co-sub);gap:5px}
+@media(max-width:1000px){
+  .co-lounge,.co-section{--co-inset:24px}.co-lounge-foot button>svg:first-child{display:none}
+  .co-lounge-foot{grid-template-columns:1.45fr 1fr 1fr}
+}
+@media(max-height:680px){.co-landing{padding-block:22px}.co-hello{gap:22px}.co-lounge-foot button{height:90px}.co-lounge-foot,.co-bondcard{padding-bottom:20px}.co-lounge:has(.co-bondcard){grid-template-rows:minmax(254px,1fr) auto}}
+@media(max-width:690px){
+  .co-lounge{grid-template-rows:minmax(390px,1fr) auto}.co-lounge-foot{grid-template-columns:repeat(2,1fr)}
+  .co-lounge-foot .co-ticket{grid-column:1/-1}.co-lounge-foot button{height:74px}
+  .co-landing{align-items:flex-end}.co-titlecard h1{font-size:34px}.co-hello{gap:14px}
+  .co-shade{background:linear-gradient(0deg,var(--co-deep) 31%,transparent 77%)}
+  .co-portrait{height:70%}.co-choice{align-self:flex-start}
+}
+@media(prefers-reduced-motion:no-preference){.co-portrait{animation:co-reveal .24s ease-out}.co-thumbs button,.co-lounge-foot button{transition:border-color .2s ease,filter .2s ease}}
+@keyframes co-reveal{from{opacity:.45}to{opacity:1}}

@@ -94,3 +94,11 @@ button[hidden] { display: none; }
 }
 #nap { grid-row: 3; color: #c3d7f2; font-variant-numeric: tabular-nums; font-size: 11px; white-space: nowrap; }
 main[data-napping] #nap { color: #e6edf8; }
+
+main>.focus-study-sprite[data-owner=off] {visibility:hidden}
+main>.focus-study-sprite:has(.mini-face:not([hidden])) {animation:none!important;transform:none!important}
+main>.focus-study-sprite:has(.mini-face:not([hidden])) canvas {visibility:hidden}
+main>.focus-study-sprite .mini-face:not([hidden]) {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:left top;clip-path:inset(0 round 14px);image-rendering:pixelated}
+main>.focus-study-sprite:has(.mini-face:not([hidden])) {width:54px!important;height:54px!important;overflow:hidden;border-radius:15px}
+main>.focus-study-sprite .mini-face:not([hidden]) {width:200%;height:200%;max-width:none;max-height:none;clip-path:none}
+main[data-napping]>.focus-study-sprite .mini-face {left:-100%;top:-100%}

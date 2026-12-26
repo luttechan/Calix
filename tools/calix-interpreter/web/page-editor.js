@@ -67,7 +67,7 @@ export function editPage(item, ordinal, apply) {
     "edit-zoom",
   );
   zoom.ariaLabel = "수정 화면 배율";
-  let draft = "";
+  let draft = "", draftTool = "text";
   function hasChanges() {
     const mark = marks[active];
     return (
@@ -106,13 +106,14 @@ export function editPage(item, ordinal, apply) {
   const modes = [
     ["select", "선택", "표시를 끌어 옮기거나 Delete로 지웁니다."],
     ["text", "텍스트", "문구를 입력하고 넣을 위치를 클릭하세요."],
+    ["correct", "문구 교정", "새 문구 입력 후 흰색으로 덮을 영역을 드래그하세요. 원문은 검색 가능합니다."],
     ["pen", "펜", "자유롭게 필기하세요."],
     ["highlight", "형광펜", "드래그한 영역을 강조합니다."],
     ["box", "사각형", "드래그해 테두리를 그립니다."],
     ["crop", "자르기", "남길 영역을 드래그하세요. 바깥 내용은 파일에서 삭제되지 않습니다."],
   ];
-  const colors = { text: "#24345f", pen: "#e2494c", highlight: "#ffcb13", box: "#2561d9" };
-  const sizes = { text: 16, pen: 2, box: 2, highlight: 1 };
+  const colors = { correct: "#192236", text: "#24345f", pen: "#e2494c", highlight: "#ffcb13", box: "#2561d9" };
+  const sizes = { correct: 13, text: 16, pen: 2, box: 2, highlight: 1 };
   const buttons = modes.map(([key, name]) =>
     define(
       button(
@@ -172,28 +173,31 @@ export function editPage(item, ordinal, apply) {
     ink.dataset.tool = key;
     const mark = marks[index];
     const kind = mark?.kind || key;
+    const typing = kind === "text" || kind === "correct";
     for (const [i, b] of buttons.entries())
       b.setAttribute("aria-pressed", String(key === modes[i][0]));
     if (kind !== "select" && kind !== "crop") {
       color.value = mark?.color || colors[kind];
       size.replaceChildren();
-      const list = kind === "text" ? [9, 11, 13, 16, 20, 24, 28, 36, 48] : [1, 2, 3, 4, 6, 9, 12];
+      const list = typing ? [9, 11, 13, 16, 20, 24, 28, 36, 48] : [1, 2, 3, 4, 6, 9, 12];
       for (const n of list) size.add(new Option(String(n), String(n)));
       size.value = String(mark?.size ?? sizes[kind]);
     }
     sizeLabel.hidden = ["select", "highlight", "crop"].includes(kind);
     colorLabel.hidden = kind === "select" || kind === "crop";
     textTools.classList.toggle("inactive", kind === "select" || kind === "crop");
-    text.hidden = kind !== "text";
-    text.value = mark?.text ?? (kind === "text" ? draft : "");
+    text.hidden = !typing;
+    text.value = mark?.text ?? (typing ? draft : "");
     status.textContent =
       kind === "crop" && index >= 0
         ? "테두리를 끌어 이동하고 Delete로 자르기를 해제합니다."
         : modes.find(([k]) => k === key)[2];
-    if (kind === "text" && index < 0) text.focus();
+    if (typing && index < 0) text.focus();
+    if (mark?.correction) status.textContent = "교정 영역 아래 원본 텍스트는 검색 가능합니다.";
     draw();
   }
   function fit(m) {
+    if (m.correction) return m;
     const flipped = (item.angle - m.angle) % 180 !== 0;
     return fitTextMark(m, flipped ? ink.height : ink.width, flipped ? ink.width : ink.height);
   }
@@ -231,14 +235,14 @@ export function editPage(item, ordinal, apply) {
   function finishText() {
     if (active >= 0 && !updateMark()) return false;
     if (draft.trim()) {
-      changeTool("text");
+      changeTool(draftTool);
       status.textContent = "문구를 넣을 위치를 클릭하거나 입력란을 비우세요.";
       return false;
     }
     return true;
   }
   text.oninput = () => {
-    if (mode === "text") draft = text.value;
+    if (mode === "text" || mode === "correct") { draft = text.value; draftTool = mode; }
   };
   color.onchange = size.onchange = text.onchange = updateMark;
   text.onkeydown = (e) => {
@@ -284,6 +288,11 @@ export function editPage(item, ordinal, apply) {
       }
       return;
     }
+    if (mode === "correct" && !text.value.trim()) {
+      text.focus();
+      status.textContent = "교정할 문구를 입력하세요.";
+      return;
+    }
     if (mode === "select") {
       const found = hitTest(marks, start, item.angle);
       changeTool("select", found);
@@ -315,7 +324,21 @@ export function editPage(item, ordinal, apply) {
     if (gesture?.id !== e.pointerId) return;
     const { next, mark } = gesture;
     gesture = null;
-    if (next && mark.kind === "crop") {
+    if (mark.kind === "correct") {
+      const [left, top, right, bottom] = bounds(mark);
+      if (!next || right-left < .008 || bottom-top < .005) {
+        status.textContent = "교정 영역을 더 크게 지정하세요.";
+        draw();
+        return;
+      }
+      const correction = {
+        ...mark, points: [[left, top]], width:right-left, height:bottom-top,
+        text:text.value, kind:"text", correction:true,
+      };
+      draft="";
+      add([...marks, correction]);
+      changeTool("select", marks.length-1);
+    } else if (next && mark.kind === "crop") {
       const [l, t, r, b] = bounds(mark);
       if (r - l < 0.04 || b - t < 0.04) {
         status.textContent = "남길 영역이 너무 작습니다.";

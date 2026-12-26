@@ -37,7 +37,7 @@
 .moon-ornament i:last-child { top:calc(50% - 3px); right:-4px; }
 .moon-halo { position:absolute; inset:0; pointer-events:none; background:radial-gradient(closest-side,color-mix(in srgb,var(--glow) 26%,transparent),transparent 96%); }
 .moon-box { position:relative; aspect-ratio:1; width:144px; filter:drop-shadow(0 8px 3px #140d29b3); }
-.moon-box canvas { position:absolute; inset:0; }
+.moon-box .pocket-art { position:absolute; inset:0; }
 .moon-box i { position:absolute; top:42%; left:10%; width:80%; height:8%; opacity:0; background:#fff8cd; box-shadow:0 0 25px 10px #ffe699; }
 .home-treasure[data-phase=revealed] .moon-box i { opacity:.87; }
 .home-treasure[data-phase=revealed] [data-sprite=lid] { translate:0 -14%; rotate:-6deg; }

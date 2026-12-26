@@ -224,6 +224,9 @@ button.exam-danger:hover {
   padding: 10px 34px;
   font-size: 13px;
 }
+.practice-page .exam-search input:placeholder-shown {
+  padding-right: 8px;
+}
 .exam-lib-switch {
   display: flex;
   justify-content: space-between;
@@ -319,9 +322,10 @@ button.exam-danger:hover {
   overflow-wrap: anywhere;
 }
 .exam-families button small {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+  text-wrap: pretty;
   font-size: 11.5px;
 }
 .exam-families button > svg {

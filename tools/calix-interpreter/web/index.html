@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="./studio.css" />
     <link rel="stylesheet" href="./flow.css" />
     <link rel="stylesheet" href="./progress.css" />
+    <link rel="stylesheet" href="./writer.css" />
     <script type="module" src="./reader.js"></script>
   </head>
   <body data-phase="launch">
@@ -32,10 +33,13 @@
         <span data-icon="book"></span>
       </div>
       <h1>Calix Interpreter</h1>
-      <p>PDF, EPUB, TXT, DOCX 파일을 끌어다 놓으세요.</p>
+      <p>PDF, Markdown, DOCX, EPUB, TXT</p>
+      <div id="welcome-commands">
       <button class="primary" data-open>
         <span data-icon="folder"></span>문서 열기 <kbd>Ctrl O</kbd>
       </button>
+      <button id="new-draft"><span data-icon="edit"></span>새 문서 <kbd>Ctrl N</kbd></button>
+      </div>
       <p id="last-error" role="alert"></p>
       <details id="reader-inbox" hidden></details>
       <section id="recent" hidden>
@@ -100,8 +104,9 @@
             disabled
           ></button>
           <span class="divider regular"></span>
+          <button id="writer" title="본문 편집  Ctrl E" aria-label="본문 편집"><span data-icon="edit"></span><b class="wide">본문 편집</b></button>
           <button id="pages-edit" class="regular" title="페이지 편집  Ctrl Shift E" aria-label="페이지 편집">
-            <span data-icon="edit"></span><b class="wide">편집</b>
+            <span data-icon="grid"></span><b class="wide">페이지</b>
           </button>
           <button id="print" data-icon="print" class="regular" title="인쇄  Ctrl P"></button>
           <button id="full" data-icon="expand" class="regular" title="전체 화면  F11"></button>
@@ -210,6 +215,8 @@
       <button data-target="rotate">회전<kbd>Ctrl R</kbd></button>
       <button data-target="full">전체 화면<kbd>F11</kbd></button>
       <hr />
+      <button data-target="writer">본문 편집<kbd>Ctrl E</kbd></button>
+      <button data-target="new-draft">새 문서<kbd>Ctrl N</kbd></button>
       <button id="studio-open">페이지 편집<kbd>Ctrl Shift E</kbd></button>
       <button id="extract">텍스트와 이미지 내보내기</button>
       <button id="analyze-open">문서 분석<kbd>수형도</kbd></button>

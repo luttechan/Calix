@@ -14,6 +14,8 @@ pub struct FocusSnapshot {
     pub running: bool,
     pub phase: Phase,
     pub language: String,
+    #[serde(default)]
+    pub actor: Option<String>,
     pub tier: u8,
     pub grape: bool,
     pub notice: bool,
@@ -52,7 +54,8 @@ fn sample(app: &AppHandle) -> Result<Option<FocusSnapshot>, String> {
 
 fn update(app: &AppHandle, value: Option<FocusSnapshot>) -> Result<(), String> {
     if let Some(ref value) = value {
-        if (!value.count_up && value.seconds > 10800) || value.tier > 29 || value.running != value.next_tick_at.is_some()
+        if value.actor.as_deref().is_some_and(|a| !matches!(a,"off"|"fruit"|"clone"|"gana"))
+            || (!value.count_up && value.seconds > 10800) || value.tier > 29 || value.running != value.next_tick_at.is_some()
             || value.napping != value.nap_tick_at.is_some() || (value.napping && value.running)
             || !crate::LANGUAGES.contains(&value.language.as_str()) {
             return Err("Invalid focus widget state.".into());
@@ -148,7 +151,7 @@ pub async fn focus_widget_action(app: AppHandle, webview: Webview, action: Strin
 pub async fn self_check(app: AppHandle) -> Result<(), String> {
     use std::time::{Duration, Instant};
     update_safely(app.clone(), Some(FocusSnapshot {
-        seconds: 17, next_tick_at: None, running: false, phase: Phase::Focus, language: "ko".into(), tier: 19, grape: false, notice: false, alert_only: false, count_up: false, speech: "계속 집중".into(), study_label: Some(StudyLabel::Pomodoro), napping: false, nap_seconds: 0, nap_tick_at: None,
+        seconds: 17, next_tick_at: None, running: false, phase: Phase::Focus, language: "ko".into(), actor: Some("fruit".into()), tier: 19, grape: false, notice: false, alert_only: false, count_up: false, speech: "계속 집중".into(), study_label: Some(StudyLabel::Pomodoro), napping: false, nap_seconds: 0, nap_tick_at: None,
     })).await?;
     let window = app.get_webview_window(WINDOW).ok_or("FOCUS_WIDGET_WINDOW_MISSING")?;
     let result = async {

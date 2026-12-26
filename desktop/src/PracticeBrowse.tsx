@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useRef, useEffect, useMemo, useState } from "react";
 import {
   Bookmark,
   BookOpen,
@@ -57,7 +57,7 @@ const normalize = (s: string) =>
     .replace(/[^\p{L}\p{N}]/gu, "");
 const index = papers.map((p) => ({
   p,
-  terms: [p.family, p.option, p.keywords, ...p.stages.map((x) => x.name)].map(normalize).join(""),
+  terms: [p.family, p.option, categories[p.category], p.keywords, ...p.stages.map((x) => x.name)].map(normalize).join(""),
 }));
 export const matches = (text: string, category: string) => {
   const terms = text.split(/\s+/).filter(Boolean).map(normalize);
@@ -65,7 +65,7 @@ export const matches = (text: string, category: string) => {
   for (const { p, terms: value } of index) {
     if (category && p.category !== category) continue;
     if (terms.length) {
-      const names = [t(p.family), t(p.option), ...p.stages.map((row) => t(row.name))].map(normalize).join("");
+      const names = [t(p.family), t(p.option), t(categories[p.category]), ...p.stages.map((row) => t(row.name))].map(normalize).join("");
       if (terms.some((s) => !value.includes(s) && !names.includes(s))) continue;
     }
     const group = items.get(p.family) ?? [];
@@ -86,6 +86,7 @@ export function Browse({
   myPlans: () => void;
 }) {
   const [category, pick] = useState("");
+  const searchBox = useRef<HTMLInputElement>(null);
   const [q, search] = useState("");
   const language = useLanguage();
   const options = useMemo(() => matches(q, category), [q, category, language]);
@@ -105,7 +106,7 @@ export function Browse({
       <div className="exam-search">
         <Search size={16} />
         <input
-          data-list-search autoComplete="off"
+          ref={searchBox} data-list-search autoComplete="off"
           onKeyDown={event => {
             if (!event.nativeEvent.isComposing && event.key === "Escape" && q) {
               event.stopPropagation();
@@ -114,7 +115,7 @@ export function Browse({
             }
           }}
           aria-label={t("시험 검색")}
-          placeholder={t("시험명 또는 자격증 검색")}
+          placeholder={t("시험 검색")}
           value={q}
           onChange={(e) => search(e.target.value)}
         />
@@ -123,7 +124,10 @@ export function Browse({
             type="button"
             className="icon-button"
             aria-label={t("검색어 지우기")}
-            onClick={() => search("")}
+            onClick={() => {
+              search("");
+              searchBox.current?.focus();
+            }}
           >
             <X size={15} />
           </button>
@@ -171,12 +175,13 @@ export function Browse({
         })}
         {!options.size && (
           <div className="exam-empty">
-            <p>{t("일치하는 메모 없음")}</p>
+            <p role="status">{t("검색 결과 없음")}</p>
             <button
               type="button"
               onClick={() => {
                 pick("");
                 search("");
+                searchBox.current?.focus();
               }}
             >
               {t("전체 보기")}

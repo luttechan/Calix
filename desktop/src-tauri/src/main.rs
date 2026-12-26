@@ -12,6 +12,7 @@ use tauri::tray::{TrayIconBuilder, TrayIconEvent, MouseButton, MouseButtonState}
 mod auth;
 mod campus;
 mod orchard;
+mod companion;
 #[cfg(windows)]
 mod taskbar;
 
@@ -368,6 +369,7 @@ fn main() {
     let reminder_check=args.iter().any(|arg|arg=="--reminder-check");
     let check = args.iter().position(|arg| arg == "--campus-check" || arg == "--reminder-check").and_then(|index|args.get(index+1)).cloned();
     let mut context = tauri::generate_context!();
+    companion::attach(&mut context, &args);
     #[cfg(windows)]
     if check.is_none() {
         register_taskbar_identity(&context.config().identifier);
@@ -408,7 +410,7 @@ fn main() {
         .manage(auth::AuthGate(std::sync::Mutex::new(())))
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![campus::resource_policy, scholar::read_scholar, scholar::save_scholar, scholar::export_scholar, privacy_lock, practice_broadcast, focus_sound_asset, external_media::external_media_session, focus_widget::focus_widget_update, focus_widget::focus_widget_ready, focus_widget::focus_widget_payload, focus_widget::focus_widget_action, reminder::reminder_show, reminder::reminder_payload, reminder::reminder_ready, reminder::reminder_close, reminder::reminder_snooze_today, reminder::reminder_open_event, developer_console, developer_console_publish, developer_console_action, developer_disable, developer_devtools, developer_export, study_image::save_study_image, study_image::save_references, campus::campus_identity, campus::campus_collect, campus::campus_cancel, campus::campus_debug, quit_app, restart_app, app_ready, auth::auth_open, auth::auth_mount, auth::auth_complete, auth::auth_status, auth::auth_reload, auth::auth_logout, auth::backup_file, auth::research_folder])
+        .invoke_handler(tauri::generate_handler![companion::companion_probe, companion::companion_launch, campus::resource_policy, scholar::read_scholar, scholar::save_scholar, scholar::export_scholar, privacy_lock, practice_broadcast, focus_sound_asset, external_media::external_media_session, focus_widget::focus_widget_update, focus_widget::focus_widget_ready, focus_widget::focus_widget_payload, focus_widget::focus_widget_action, reminder::reminder_show, reminder::reminder_payload, reminder::reminder_ready, reminder::reminder_close, reminder::reminder_snooze_today, reminder::reminder_open_event, developer_console, developer_console_publish, developer_console_action, developer_disable, developer_devtools, developer_export, study_image::save_study_image, study_image::save_references, campus::campus_identity, campus::campus_collect, campus::campus_cancel, campus::campus_debug, quit_app, restart_app, app_ready, auth::auth_open, auth::auth_mount, auth::auth_complete, auth::auth_status, auth::auth_reload, auth::auth_logout, auth::backup_file, auth::research_folder])
         .setup(move |app| {
             if let Some(path) = check.clone() {
                 #[cfg(windows)]
@@ -486,7 +488,9 @@ fn main() {
         ;
     let builder = if check_mode { builder } else { builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
         show(app);
-        if let Some(code) = mail_return::confirmation(&args) {
+        if let Some(target) = companion::destination(&args) {
+            let _ = app.emit_to("main", "companion:open", target);
+        } else if let Some(code) = mail_return::confirmation(&args) {
             // Only the main window can complete an existing, in-memory signup.
             let _ = app.emit_to("main", "cloud:mail-return", code);
         } else if !args.iter().skip(1).any(|arg| arg.starts_with("calix-aurora:")) {

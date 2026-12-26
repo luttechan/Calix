@@ -1,0 +1,336 @@
+import { $, el, input, select, button, glyph, define, reason } from "./ui.js";
+import { saveNew, stem, size } from "./files.js";
+import { askDiscard } from "./page-editor.js";
+import { Editor } from "./writer-engine.js";
+import { extensions, actions, findMatches } from "./writer-kit.js";
+import { mdDoc, MAX_EDIT, readForWriting } from "./writer-model.js";
+import { makeFile, markdown } from "./writer-output.js";
+
+const formats=[["docx","Word (.docx)"],["md","Markdown (.md)"],["txt","텍스트 (.txt)"],["epub","전자책 (.epub)"]];
+const fontOptions=[["","기본 글꼴"],["Malgun Gothic","맑은 고딕"],["Batang","바탕"],["Georgia","Georgia"],["Consolas","Consolas"]];
+const sizes=[["","크기"],...[8,9,10,11,12,13,14,16,18,20,22,24,28,32,36,40,48].map(v=>[v+"pt",v+" pt"])];
+const hOptions=[["0","본문"],...[1,2,3,4,5,6].map(v=>[String(v),"제목 "+v])];
+const statusFor=kind=>({
+  pdf:"현재 쪽의 텍스트  /  원래 배치는 페이지 수정에서 편집",
+  epub:"본문 편집  /  이미지와 원본 레이아웃 제외",
+  docx:"본문과 표  /  이미지와 복잡한 서식 제외",
+  md:"원문 모드에서 Markdown 문법 보존",
+  txt:"텍스트에는 글자 서식이 저장되지 않습니다.",
+})[kind]||"새 문서";
+const name=(node,title)=>{node.ariaLabel=title;node.title=title;return node};
+function option(id,caption,items,value,fn){
+  const opt=define(name(select(items,value),caption),"w-"+id);
+  opt.onchange=()=>fn(opt.value,opt);
+  return opt;
+}
+function separator(){return el("i","w-break")}
+const group=(...kids)=>{const node=el("div","w-block");node.append(...kids);return node};
+function setChoice(node,value){if([...node.options].some(o=>o.value===value))node.value=value;else node.selectedIndex=0;}
+export async function openWriter(ctx,state) {
+  const kind=ctx?(ctx.view.flow?ctx.view.pdf.kind:"pdf"):"";
+  const original=ctx?.info.name;
+  const firstName=original?stem(original)+(kind==="pdf"?"-"+ctx.view.current+"쪽":"-편집"):"새 문서";
+  const dialog=define(el("dialog"),"writer-pane");
+  dialog.ariaLabel="본문 편집";
+  const header=el("section","w-top"), bar=el("section","w-tools"),status=el("footer","w-status");
+  const body=el("section","w-scroll"), paper=define(el("div","w-page"),"w-page");
+  const draft=define(name(el("textarea","w-raw"),"Markdown 원문"),"w-raw");
+  draft.spellcheck=false;
+  draft.hidden=true;
+  const note=el("span","w-note"), count=el("output","w-count"), dirty=el("span","w-dirty");
+  note.role="status";
+  const title=define(name(input("문서 이름",firstName),"파일 이름"),"w-title");
+  title.maxLength=86;
+  const format=define(name(select(formats,kind&&kind!=="pdf"?kind:"docx"),"저장 형식"),"w-format");
+  const write=define(button("사본 저장",save,"primary"),"w-save");
+  write.title="사본 저장  Ctrl S";
+  const source=define(button("원문",toggleSource),"w-source");
+  source.title="Markdown 원문";
+  const back=define(glyph("x","편집 닫기",leave),"w-exit");
+  const print=define(glyph("print","인쇄 또는 PDF로 저장  Ctrl P",printDoc),"w-print");
+  const magnifier=define(glyph("search","찾기 및 바꾸기  Ctrl F",openSearch),"w-find");
+  const search=el("section","w-find-bar");
+  search.hidden=true;
+  const query=define(name(input("찾기"),"찾을 내용"),"w-query"), replace=define(name(input("바꿀 내용"),"바꿀 내용"),"w-replace");
+  const total=el("output","w-matches");
+  const undo=define(name(button("↶",()=>editor.chain().focus().undo().run()),"실행 취소  Ctrl Z"),"w-undo");
+  const redo=define(name(button("↷",()=>editor.chain().focus().redo().run()),"다시 실행  Ctrl Y"),"w-redo");
+  let editor, changed=false, saving=false, editingSource=false, loading=true, countTimer=0;
+  let verbatim=kind==="md"?ctx.view.pdf.source:undefined;
+  let sourceBefore, switched=false;
+  const toggles=[];
+  const indicator=(text,problem=false)=>{
+    note.textContent=text;note.title=text;note.classList.toggle("issue",problem);
+  };
+  function changedState(val){
+    changed=val;
+    dirty.textContent=changed?"편집 중":"";
+    if(changed&&note.dataset.saved){delete note.dataset.saved;indicator(statusFor(kind))}
+  }
+  function edit(){
+    changedState(true);
+    verbatim=undefined;
+    clearTimeout(countTimer);
+    countTimer=setTimeout(refreshCount,180);
+  }
+  function refreshCount(){
+    if(loading)return;
+    const data=editingSource?draft.value:editor.state.doc.textContent;
+    count.textContent=(data.length.toLocaleString("ko-KR"))+"자";
+    if(data.length>MAX_EDIT)indicator("160만 자 이하로 줄여서 저장하세요.",true);
+  }
+  function updateBar(){
+    if(!editor||loading||editingSource||editor.isDestroyed)return;
+    if(editor.view.composing)return;
+    for(const [node,mark] of toggles){
+      node.setAttribute("aria-pressed",String(editor.isActive(mark)));
+    }
+    setChoice(heading,String(editor.getAttributes("heading").level||0));
+    const active=editor.getAttributes("textStyle");
+    setChoice(font,active.fontFamily||"");
+    setChoice(sizeInput,active.fontSize||"");
+    color.value=/^#[0-9a-f]{6}$/i.test(active.color)?active.color:"#243252";
+    const block=editor.getAttributes(editor.isActive("heading")?"heading":"paragraph");
+    setChoice(align,block.textAlign||"left");
+    setChoice(line,String(block.lineHeight||""));
+    undo.disabled=!editor.can().undo();redo.disabled=!editor.can().redo();
+    const inTable=editor.isActive("table");
+    for(const item of table.options)if(item.value)item.disabled=item.value==="insert"?inTable:!inTable;
+  }
+  function mark(id,label,caption,action,icon){
+    const buttonNode=define(name(button(label,()=>editor.chain().focus()[action]().run(),"w-mark",icon),caption),"w-"+id);
+    buttonNode.onmousedown=e=>e.preventDefault();
+    toggles.push([buttonNode,id]);
+    return buttonNode;
+  }
+  function paragraphStyle(attrs){
+    editor.chain().focus().updateAttributes("paragraph",attrs).updateAttributes("heading",attrs).run();
+  }
+  const heading=option("heading","문단 스타일",hOptions,"0",v=>{
+    const chain=editor.chain().focus();
+    if(Number(v))chain.setHeading({level:Number(v)}).run();else chain.setParagraph().run();
+  });
+  const font=option("font","글꼴",fontOptions,"",v=>{
+    const chain=editor.chain().focus();(v?chain.setFontFamily(v):chain.unsetFontFamily()).run();
+  });
+  const sizeInput=option("size","글자 크기",sizes,"",v=>{
+    const chain=editor.chain().focus();(v?chain.setFontSize(v):chain.unsetFontSize()).run();
+  });
+  const align=option("align","정렬",[["left","왼쪽 정렬"],["center","가운데 정렬"],["right","오른쪽 정렬"],["justify","양쪽 정렬"]],"left",textAlign=>paragraphStyle({textAlign}));
+  const line=option("leading","줄 간격",[["","줄 간격"],...[1,1.35,1.5,1.8,2].map(v=>[v+"",v+"배"])],"",v=>paragraphStyle({lineHeight:Number(v)||null}));
+  const table=option("table","표",[["","표"],["insert","3 × 3 삽입"],["row","아래에 행 추가"],["col","오른쪽에 열 추가"],["dropRow","행 삭제"],["dropCol","열 삭제"],["remove","표 삭제"]],"",(v,s)=>{
+    s.value="";
+    if(!v)return;
+    if(v==="insert")actions.insert(editor);
+    else { editor.commands.focus();actions[v](editor.state,editor.view.dispatch) }
+    updateBar();
+  });
+  const color=define(name(input("","#243252","color"),"글자 색"),"w-color");
+  color.onchange=()=>editor.chain().focus().setColor(color.value).run();
+  const clear=define(name(button("서식 지우기",()=>editor.chain().focus().unsetAllMarks().clearNodes().run()),"서식 지우기"),"w-clear");
+  const findBtn=button("바꾸기",()=>sub(false)), allBtn=button("모두 바꾸기",()=>sub(true));
+  search.append(query,total,glyph("up","이전 일치",()=>moveMatch(-1)),glyph("down","다음 일치",()=>moveMatch(1)),replace,findBtn,allBtn,glyph("x","찾기 닫기",closeSearch));
+  query.maxLength=500;replace.maxLength=5000;
+  query.oninput=()=>moveMatch(0);
+  bar.append(group(undo,redo),separator(),group(heading,font,sizeInput),separator(),
+    group(mark("bold","B","굵게  Ctrl B","toggleBold"),mark("italic","I","기울임  Ctrl I","toggleItalic"),
+      mark("underline","U","밑줄  Ctrl U","toggleUnderline"),mark("strike","S","취소선","toggleStrike"),color,
+      mark("code","<>","인라인 코드","toggleCode")),
+    separator(),group(align,line),separator(),
+    group(mark("bulletList","","글머리 기호","toggleBulletList","list"),mark("orderedList","1.","번호 매기기","toggleOrderedList"),
+      mark("blockquote","","인용","toggleBlockquote","quote"),table,clear));
+  const ident=el("strong","w-label",ctx?"본문 편집":"문서 작성");
+  header.append(ident,title,dirty,source,magnifier,print,format,write,back);
+  status.append(note,count);body.append(paper,draft);
+  dialog.append(header,bar,search,body,status);
+  function currentDoc(){
+    return editingSource&&draft.value!==sourceBefore?mdDoc(draft.value):editor.getJSON();
+  }
+  function closeSearch(){
+    search.hidden=true;
+    if(!editor)return;
+    if(editingSource)draft.focus();else editor.commands.focus();
+  }
+  function toggleSource() {
+    if(saving||loading)return;
+    try{
+      if(!editingSource) {
+        sourceBefore=verbatim??markdown(editor.getJSON());
+        draft.value=sourceBefore;
+        draft.setSelectionRange(0,0);
+      } else if(sourceBefore!==draft.value) {
+        const doc=mdDoc(draft.value);
+        editor.commands.setContent(doc,{errorOnInvalidContent:true});
+        verbatim=draft.value;
+      }
+      editingSource=!editingSource;
+      draft.hidden=!editingSource;paper.hidden=editingSource;
+      bar.hidden=editingSource;
+      source.textContent=editingSource?"서식":"원문";
+      source.ariaPressed=String(editingSource);
+      source.title=editingSource?"서식 편집":"Markdown 원문";
+      if(editingSource)format.value="md";
+      closeSearch();refreshCount();updateBar();
+      indicator(editingSource?"Markdown 원문":statusFor(kind));
+    }catch(e){indicator(reason(e,"원문을 변환할 수 없습니다."),true)}
+  }
+  draft.oninput=()=>{changedState(true);clearTimeout(countTimer);countTimer=setTimeout(refreshCount,180)};
+  function openSearch(){
+    if(loading||saving)return;
+    const {from,to}=editor.state.selection;
+    const selected=editingSource?draft.value.slice(draft.selectionStart,draft.selectionEnd):editor.state.doc.textBetween(from,to,"\n");
+    if(selected&&selected.length<300&&!selected.includes("\n"))query.value=selected;
+    search.hidden=false;query.focus();query.select();
+    if(query.value)moveMatch(0);
+  }
+  function matches(){
+    if(!editingSource)return findMatches(editor.state.doc,query.value);
+    const result=[],text=draft.value,s=query.value;
+    if(s)for(let i=text.indexOf(s);i>=0&&result.length<=10000;i=text.indexOf(s,i+s.length))result.push({from:i,to:i+s.length});
+    return result;
+  }
+  function moveMatch(dir) {
+    const all=matches(),n=all.length;
+    if(!n){total.textContent=query.value?"0건":"";return}
+    const pos=editingSource?draft.selectionStart:editor.state.selection.from;
+    let i=dir<0?all.findLastIndex(v=>v.from<pos):all.findIndex(v=>dir===0?v.from>=pos:v.from>pos);
+    if(i<0)i=dir<0?n-1:0;
+    const row=all[i];
+    if(editingSource){
+      const focus=document.activeElement;
+      draft.focus();draft.setSelectionRange(row.from,row.to);draft.blur();draft.focus();
+      if(search.contains(focus))focus.focus();
+    }else editor.chain().setTextSelection(row).scrollIntoView().run();
+    total.textContent=(i+1)+" / "+(n>10000?"10000+":n);
+  }
+  function sub(all) {
+    if(loading||saving||!query.value)return;
+    const rows=matches();
+    if(!rows.length){total.textContent="0건";return}
+    const {from,to}=editingSource?{from:draft.selectionStart,to:draft.selectionEnd}:editor.state.selection;
+    const targets=all?rows:rows.filter(v=>v.from===from&&v.to===to);
+    if(!targets.length){moveMatch(0);return}
+    if(targets.length>10000||targets.length*(replace.value.length-query.value.length)+(editingSource?draft.value.length:editor.state.doc.content.size)>MAX_EDIT){
+      indicator("치환 범위를 줄이세요.",true);return;
+    }
+    if(editingSource){
+      if(all)draft.value=draft.value.replaceAll(query.value,()=>replace.value);
+      else draft.setRangeText(replace.value,from,to,"end");
+      changedState(true);refreshCount();
+    }else{
+      const {tr}=editor.state;
+      for(const row of targets.reverse())tr.insertText(replace.value,row.from,row.to);
+      editor.view.dispatch(tr);
+    }
+    moveMatch(0);indicator(targets.length.toLocaleString("ko-KR")+"건 변경");
+  }
+  function blocked(v){
+    saving=v;
+    for(const item of [body,bar,header,search])item.inert=v;
+    write.disabled=v;
+  }
+  async function save(){
+    if(saving||loading)return;
+    blocked(true);
+    indicator("저장 중");
+    try{
+      const type=format.value;
+      const filename=title.value.replace(/[/\\:*?"<>|\u0000-\u001f]+/g,"-").trim().replace(/[. ]+$/,"")||"새 문서";
+      const literal=editingSource?draft.value:verbatim;
+      if((literal?.length||editor.state.doc.textContent.length)>MAX_EDIT)throw Error("문서 길이가 160만 자를 넘습니다.");
+      if(!editor.state.doc.textContent.trim()&&!literal?.trim())throw Error("내용을 입력하세요.");
+      const doc=editingSource&&type==="md"?null:currentDoc();
+      const bytes=makeFile(doc,type,filename,literal);
+      if(!bytes.length)throw Error("저장할 본문이 없습니다.");
+      const saved=await saveNew(filename+"."+type,bytes);
+      if(!saved){indicator("저장 취소");return}
+      changedState(false);
+      indicator("저장 완료  /  "+type.toUpperCase()+"  /  "+size(bytes.length));
+      note.dataset.saved="yes";
+    }catch(e){indicator(reason(e,"저장하지 못했습니다. 다른 이름으로 다시 시도하세요."),true)}
+    finally{blocked(false)}
+  }
+  function printDoc() {
+    if(saving||loading)return;
+    if(editingSource)toggleSource();
+    if(editingSource)return;
+    const output=$("print-pages");
+    const bodyCopy=editor.view.dom.cloneNode(true);
+    bodyCopy.removeAttribute("contenteditable");bodyCopy.removeAttribute("tabindex");
+    bodyCopy.className="w-text w-print";
+    bodyCopy.querySelectorAll(".selectedCell").forEach(c=>c.classList.remove("selectedCell"));
+    output.replaceChildren(bodyCopy);
+    const done=()=>{if(bodyCopy.parentNode===output)output.replaceChildren()};
+    window.addEventListener("afterprint",done,{once:true});
+    try{window.print()}catch{done();indicator("인쇄 창을 열 수 없습니다.",true)}
+  }
+  async function leave(){
+    if(saving)return false;
+    if(changed&&!(await askDiscard("저장하지 않은 편집 내용을 버릴까요?")))return false;
+    if(dialog.open)dialog.close();
+    return true;
+  }
+  dialog.oncancel=e=>{e.preventDefault();if(!search.hidden)closeSearch();else leave()};
+  dialog.onkeydown=e=>{
+    if(e.isComposing)return;
+    const key=e.key.toLowerCase();
+    if(e.key==="Enter"&&search.contains(e.target)&&(e.target===query||e.target===replace)){
+      e.preventDefault();
+      if(e.target===query)moveMatch(e.shiftKey?-1:1);else sub(false);
+      return;
+    }
+    if(!(e.ctrlKey||e.metaKey))return;
+    const fn={s:save,p:printDoc,h:openSearch,f:openSearch}[key];
+    if(fn){e.preventDefault();fn()}
+  };
+  dialog.ondrop=e=>e.preventDefault();
+  document.body.append(dialog);
+  const end=new Promise(r=>dialog.onclose=()=>{
+    clearTimeout(countTimer);
+    editor?.destroy();dialog.remove();r();
+  });
+  dialog.showModal();
+  state.confirmExit=leave;
+  bar.inert=true;
+  indicator("문서 불러오는 중");
+  try{
+    let doc;
+    try{doc=await readForWriting(ctx)}catch(e){
+      if(!ctx?.view.flow||!ctx.view.pdf.chapters.length||!/범위/.test(e.message))throw e;
+      doc=await readForWriting(ctx,true);
+      verbatim=undefined;switched=true;
+    }
+    if(!dialog.open)return end;
+    editor=new Editor({
+      element:paper,content:doc,extensions:extensions(),injectCSS:false,autofocus:false,
+      enableContentCheck:true,
+      onContentError:()=>{throw Error("문서 구조를 읽지 못했습니다.")},
+      editorProps:{
+        attributes:{class:"w-text",spellcheck:"false","aria-label":"편집 본문",role:"textbox","aria-multiline":"true"},
+        handlePaste:(view,event)=>{
+          event.preventDefault();
+          const text=event.clipboardData?.getData("text/plain");
+          if(!text)return true;
+          if(text.length+view.state.doc.content.size>MAX_EDIT||text.split("\n").length>40000){
+            indicator("붙여넣을 내용을 줄이세요.",true);return true;
+          }
+          // Never parse untrusted clipboard HTML.
+          const lines=text.replace(/\r\n?/g,"\n").split("\n");
+          if(lines.length===1||view.state.selection.$from.parent.type.spec.code)view.dispatch(view.state.tr.insertText(text).scrollIntoView());
+          else editor.commands.insertContent(lines.map(line=>({type:"paragraph",content:line?[{type:"text",text:line}]:[]})));
+          return true;
+        },
+        handleDrop:()=>true,
+      },
+      onUpdate:edit,onSelectionUpdate:updateBar,onTransaction:({transaction})=>{if(transaction.docChanged||transaction.storedMarksSet)queueMicrotask(updateBar)},
+    });
+    loading=false;bar.inert=false;
+    indicator(switched?"장 단위 편집  /  현재 장만 불러왔습니다.":statusFor(kind));
+    if(switched)title.value=stem(original)+"-"+ctx.view.current+"장";
+    updateBar();refreshCount();editor.commands.focus("start");
+  }catch(e){
+    dialog.close();
+    throw e;
+  }
+  return end;
+}

@@ -1,5 +1,7 @@
+import { useRealmLabel } from "./OmniumRealm";
+import { OrchardIcon } from "./OrchardIcon";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Armchair, BookOpen, ChevronLeft, ChevronRight, CircleHelp, Droplets, Heart, Image, Medal, Orbit, Package, Sparkles, Sprout, Star, Target } from "lucide-react";
+import { Armchair, BookOpen, ChevronLeft, ChevronRight, Droplets, Heart, Image, Medal, Orbit, Package, Sparkles, Sprout, Star, Target } from "lucide-react";
 import { Modal } from "./App";
 import { rpc } from "./bridge";
 import { focusScenes, hyperRewards, oathScenes } from "./FocusScenery";
@@ -77,6 +79,7 @@ const topics = [
 ] as const;
 
 function OrchardHelp({ earnedTier, onClose }: { earnedTier: number; onClose: () => void }) {
+  const realmLabel = useRealmLabel();
   const language = useLanguage();
   const [rules, setRules] = useState<Rules>();
   const [failed, setFailed] = useState(false);
@@ -144,7 +147,7 @@ function OrchardHelp({ earnedTier, onClose }: { earnedTier: number; onClose: () 
           { name: t("하루 횟수"), value: t("행동별 1회, 함께 공부하기는 하루 1회") },
           { name: t("호감도 등급"), value: rules.bondRanks.map(format).join(" / ") },
         ]} />
-        <RulesTable title={t("소꿉집 성장 보너스")} icon={<Armchair size={17} />} rows={[
+        <RulesTable title={realmLabel("소꿉집 성장 보너스")} icon={<Armchair size={17} />} rows={[
           { name: t("가구 등급"), value: rarity.map(({ id, name }) => t(name) + " +" + rules.room.rarity[id] + "%p").join(" / ") },
           { name: t("배치 완성"), value: t("4칸 배치 +{0}%p", [rules.room.complete]) },
           { name: t("지역 테마"), value: t("같은 지역 또는 항로 구간 2~3개 +{0}%p, 4개 +{1}%p", [rules.room.pair, rules.room.set]) },
@@ -264,12 +267,12 @@ function OrchardHelp({ earnedTier, onClose }: { earnedTier: number; onClose: () 
       default: return null;
     }
   }
-  return <Modal title={t("과수원 도움말")} className="orchard-help-dialog" onClose={onClose}>
+  return <Modal title={realmLabel("과수원 도움말")} className="orchard-help-dialog" onClose={onClose}>
     <nav className="orchard-help-topics" aria-label={t("도움말 목차")}>
       {topics.map(({ name, icon: Icon }, index) => <button type="button" key={name} aria-current={page === index ? "page" : undefined}
-        onClick={() => goTo(index)}><Icon size={15} aria-hidden="true" />{name==="꾸미기" ? wardrobeName() : t(name)}</button>)}
+        onClick={() => goTo(index)}><Icon size={15} aria-hidden="true" />{name==="꾸미기" ? wardrobeName() : realmLabel(name)}</button>)}
     </nav>
-    <div className="orchard-help-viewport" ref={viewport} tabIndex={0} role="region" aria-label={page===7 ? wardrobeName() : t(topics[page].name)}>
+    <div className="orchard-help-viewport" ref={viewport} tabIndex={0} role="region" aria-label={page===7 ? wardrobeName() : realmLabel(topics[page].name)}>
       {renderPage()}
     </div>
     <nav className="orchard-help-pagination" aria-label={t("도움말 페이지")}>
@@ -284,10 +287,10 @@ function OrchardHelp({ earnedTier, onClose }: { earnedTier: number; onClose: () 
 
 export function OrchardHelpButton({ earnedTier = 0 }: { earnedTier?: number }) {
   const [open, setOpen] = useState(false);
-  const label = t("과수원 도움말");
+  const label = useRealmLabel()("과수원 도움말");
   return <>
     <button className="icon-button focus-tooltip" type="button" aria-label={label} data-tooltip={label}
-      onClick={() => setOpen(true)}><CircleHelp size={18} aria-hidden="true" /></button>
+      onClick={() => setOpen(true)}><OrchardIcon name="help" size={26} /></button>
     {open && <OrchardHelp earnedTier={earnedTier} onClose={() => setOpen(false)} />}
   </>;
 }

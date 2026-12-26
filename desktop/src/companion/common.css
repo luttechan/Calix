@@ -1,0 +1,42 @@
+/* Shared place tokens. OS high contrast keeps the native outline. */
+:root { --co-sky: #7586ef; --co-paper: #efaf81; --co-hint: var(--co-sky); }
+:root[data-place=cottage], [data-place=cottage]{--co-hint:var(--co-paper)}
+.co-face,.co-sprout {display:inline-grid;place-items:center;flex:none;width:44px;height:44px;overflow:hidden;position:relative;line-height:1}
+.co-face {background:#28263a;border-radius:13px;isolation:isolate}
+.co-face img {position:absolute;display:block;top:0;left:0;width:200%;height:200%;max-width:none;max-height:none;object-fit:cover;image-rendering:pixelated}
+.co-face[data-resting] img {left:-100%;top:-100%}
+.co-sprout .focus-study-sprite,.co-sprout .fruit-stamp {width:100%;height:auto;max-width:100%;max-height:100%}
+.co-tools,.co-scenes,.co-row,.co-link,.co-link header,.co-line,.co-config h2,.co-example {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.co-link,.co-row {justify-content:space-between}
+.co-link {border-block:1px solid var(--line);padding-block:17px}
+.co-link header {flex-wrap:nowrap}
+.co-link header>div {display:grid;gap:1px}
+.co-link small, .co-config small {color:var(--muted)}
+.co-link header img {width:43px;height:43px}
+.co-config.settings-panel{display:grid;gap:18px;max-width:1030px}
+.co-config .co-tools button,.co-link .co-tools button {font-size:14px;padding-inline:12px;min-height:36px}
+.co-config h2 {margin:0;font-size:18px}
+.co-people {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(132px,100%),1fr));gap:10px}
+.co-people button {display:flex;position:relative;flex-direction:column;justify-content:center;gap:7px;min-height:118px;padding:12px 8px;border-radius:17px;color:var(--ink);background:color-mix(in srgb,var(--surface) 40%,transparent);border:1px solid var(--line)}
+.co-people button[aria-pressed=true],.co-scenes button[aria-pressed=true],.top-actions .co-public[aria-pressed=true] {background:var(--accent-soft);border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.co-people button[aria-pressed=true]::after {content:"";position:absolute;top:12px;right:12px;width:7px;height:7px;border-radius:100%;background:var(--accent)}
+.co-people .co-face,.co-people .fruit-stamp {width:54px;height:54px}
+.co-people button small {position:absolute;top:5px;left:8px;max-width:65%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:11px}
+.co-row select {min-width:170px}
+.co-example {background:color-mix(in srgb,var(--accent) 7%,transparent);padding:10px 15px;border-radius:14px}
+.co-scenes button {justify-content:flex-start;border-radius:12px;min-width:130px;flex:1;padding:12px 14px}
+.co-scenes button>svg:last-child:not(:first-child){margin-left:auto}
+.co-options {display:grid;gap:13px}
+.co-line {width:fit-content;cursor:pointer;flex-wrap:nowrap;text-align:start}
+.co-line input[type=checkbox] {margin:0;width:17px;height:17px;accent-color:var(--accent)}
+.co-public {white-space:nowrap}
+.co-config :is(input[type=time]){max-width:160px}
+:root[data-public] :is(.orchard-parade,.focus-study-sprite,.focus-orchard-cast,.orchard-profile-perch,.orchard-shortcut,.my-orchard-fruit,.focus-assistant-sprite,.orchard-game-art,.co-face,.co-sprout,.gn,.home-orchard-actor) {display:none!important}
+@media (forced-colors:active) { .co-people button[aria-pressed=true],.co-scenes button[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-4px} }
+
+.focus-timer-heading h2{display:flex;align-items:center;gap:10px}
+.focus-timer-heading :is(.co-face,.co-sprout){width:36px;height:36px}
+.dock-avatar:has(.co-face){height:48px}
+.dock-avatar .co-sprout {width:58px;height:58px}
+:root[data-public] :is(.co-sprout,.home-actor,.home-fruit,.my-page-fruit-art,.focus-pixel-idle,.orchard-profile-perch,.orchard-play-controls,.parcel-portrait,.orchard-game-art,.home-point-sprite,.calix-clock-buddy,.fruit-stamp,.home-shelf-art,.focus-pet-avatar,.orchard-guide-mascot,.focus-study-sprite) {display:none!important}
+.focus-orchard-cast[data-solo] .focus-orchard-fruit {left:50%!important;right:auto!important}

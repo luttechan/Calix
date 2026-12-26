@@ -1,0 +1,26 @@
+.agenda-checks {padding:8px 12px;border:1px solid var(--line);border-radius:12px}
+.agenda-checks summary {font-weight:650;font-size:14px;cursor:pointer;line-height:2}
+.agenda-checks summary small {color:var(--muted);margin-left:10px;font-variant-numeric:tabular-nums}
+.agenda-checks label {display:flex;align-items:center;gap:10px;flex:1;min-width:0;overflow-wrap:anywhere}
+.agenda-checks label input {width:16px;flex:none;margin:0;accent-color:var(--accent);height:16px}
+.agenda-checks input:checked+span {text-decoration:line-through;color:var(--muted)}
+.agenda-checks .calendar-check {max-height:16rem;overflow:auto}
+
+.plan-cover:has(> .book-jacket) {
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+}
+.plan-cover:has(> .book-jacket)::before { display: none }
+.plan-cover .book-jacket {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 3px #07162b32);
+}
+.jacket-tools { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+.jacket-tools input[hidden] { display:none }
+.jacket-tools button { gap:7px; min-height:36px; padding:0 12px }
+.jacket-tools small { font-size:11px; color:var(--muted); margin-left:auto }

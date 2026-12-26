@@ -20,10 +20,11 @@ def _rows(db, query):
 
 
 def _orchard_snapshot(store, recovery):
-    from . import anki_rewards, assistant_bond, assistant_home as home, home_memories, home_fusion, home_stars
+    from . import anki_rewards, assistant_bond, assistant_home as home, home_memories, home_fusion, home_stars, genesis
     try:
         house = home.read_home(store, strict=True)
         return dict(
+            **genesis.portable(store),
             **({home_stars.KEY: home_stars.read(store, house["owned"])} if store.get_meta(home_stars.KEY) else {}),
             assistant_bonds=assistant_bond.read_bonds(store, strict=True),
             orchard_memory_drawer=home_memories.validate(json.loads(store.get_meta(home_memories.KEY, "{}"))),
@@ -42,7 +43,7 @@ def _orchard_snapshot(store, recovery):
         # They are never automatically imported into another profile.
         keys = (home.KEY, home.NAMES_KEY, home.CHEST_TIME_KEY, home.CHEST_SLOTS_KEY,
                 home.CHEST_POINTS_KEY, assistant_bond.KEY, home_memories.KEY, home_fusion.KEY, anki_rewards.KEY,
-                home_stars.KEY, home_stars.PENDING_KEY)
+                home_stars.KEY, home_stars.PENDING_KEY, genesis.KEY, genesis.DEPARTURE)
         return {"quarantined_orchard": {key: store.get_meta(key, None) for key in keys}}
 
 
@@ -370,6 +371,12 @@ def _read_bytes(raw, owner="", password=None, *, diary_destination_key=None, clo
         if "focus_rest_alert" in value:
             from .focus import validate_rest_alert
             validate_rest_alert(value["focus_rest_alert"])
+        if "genesis_reader_v1" in value or "genesis_departed" in value:
+            from . import genesis
+            if genesis.KEY in value:
+                genesis.validate(value[genesis.KEY])
+            if genesis.DEPARTURE in value and not genesis._date(value[genesis.DEPARTURE]):
+                raise ValueError("출항일을 확인하세요.")
         if "assistant_bonds" in value:
             from .assistant_bond import validate_bonds
             value["assistant_bonds"] = validate_bonds(value["assistant_bonds"])
@@ -932,7 +939,9 @@ def restore_backup(value, store, folder, *, cloud=False):
                     if "assistant_homes" in value:
                         store.set_meta("anki_chest_days", json.dumps(value.get("anki_chest_days", {})), _commit=False)
                         db.execute("DELETE FROM meta WHERE key IN ('orchard_stars', 'orchard_session_drop')")
-                    for key in ("assistant_homes", "assistant_home_names", "orchard_memory_drawer", "orchard_fusion", "orchard_stars"):
+                    if "genesis_departed" in value:
+                        store.set_meta("genesis_departed", value["genesis_departed"], _commit=False)
+                    for key in ("genesis_reader_v1", "assistant_homes", "assistant_home_names", "orchard_memory_drawer", "orchard_fusion", "orchard_stars"):
                         if key in value:
                             db.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", (key, json.dumps(value[key])))
                     for key in ("assistant_home_chest_slots", "assistant_home_chest_seconds", "assistant_home_chest_points"):

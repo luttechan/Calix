@@ -20,6 +20,9 @@ CREATE TABLE IF NOT EXISTS practice_items (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_practice_active ON practice_items(kind) WHERE kind='active';
 CREATE INDEX IF NOT EXISTS idx_practice_time ON practice_items(kind,stamp DESC,id);
 CREATE INDEX IF NOT EXISTS idx_practice_code ON practice_items(kind,code,stamp DESC,id);
+CREATE TABLE IF NOT EXISTS planner_book_covers (
+  book TEXT PRIMARY KEY, stamp TEXT NOT NULL, picture BLOB NOT NULL
+);
 CREATE TABLE IF NOT EXISTS planner_items (
   kind TEXT NOT NULL, id TEXT NOT NULL, parent TEXT NOT NULL DEFAULT '', data TEXT NOT NULL,
   PRIMARY KEY(kind, id)

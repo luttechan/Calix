@@ -934,6 +934,8 @@ Section Install
   !insertmacro CalixTextReader "epub" "EPUB"
   !insertmacro CalixTextReader "txt" "TXT"
   !insertmacro CalixTextReader "docx" "DOCX"
+  !insertmacro CalixTextReader "md" "MD"
+  !insertmacro CalixTextReader "markdown" "MARKDOWN"
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 
   ; Create file associations
@@ -1160,6 +1162,8 @@ Section Uninstall
   !insertmacro CalixRemoveTextReader "epub" "EPUB"
   !insertmacro CalixRemoveTextReader "txt" "TXT"
   !insertmacro CalixRemoveTextReader "docx" "DOCX"
+  !insertmacro CalixRemoveTextReader "md" "MD"
+  !insertmacro CalixRemoveTextReader "markdown" "MARKDOWN"
   ReadRegStr $R7 SHCTX "Software\Classes\Calix.Interpreter.PDF\shell\open\command" ""
   ${If} $R7 == "$\"$INSTDIR\Calix-Interpreter.exe$\" $\"%1$\""
     DeleteRegValue SHCTX "Software\Classes\.pdf\OpenWithProgids" "Calix.Interpreter.PDF"

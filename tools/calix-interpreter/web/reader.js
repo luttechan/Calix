@@ -84,6 +84,9 @@ let ctx, noteTools, translatePanel;
 let motion = 0;
 async function quit() {
   if (closing || $("dialog").open) return;
+  if (writerOpen) {
+    if (!writerOpen.confirmExit || !(await writerOpen.confirmExit())) return;
+  }
   closing = true;
   let exit = false;
   try {
@@ -194,7 +197,23 @@ on("retry", async () => {
   status();
 });
 
+let writerOpen;
+async function writeDocument(empty = false) {
+  if (loading || closing || writerOpen || document.querySelector("dialog[open]")) return;
+  hidePopup();
+  const state = {};
+  writerOpen = state;
+  try {
+    const { openWriter } = await import("./writer.js");
+    await openWriter(empty ? null : ctx, state);
+  } catch (error) {
+    hint(reason(error, "본문 편집기를 열 수 없습니다."));
+  } finally {
+    if (writerOpen === state) writerOpen = null;
+  }
+}
 async function open(command, args = {}, expected = "") {
+  if (writerOpen) return;
   if (loading || closing || $("dialog").open) return;
   loading = true;
   let claimed = false,
@@ -210,7 +229,7 @@ async function open(command, args = {}, expected = "") {
     $("loading-name").textContent = doc.name;
     phase("loading");
     const identity = doc.id ? null : invoke("identify_document").catch(() => null);
-    const flowing = /\.(?:docx|epub|txt)$/i.test(doc.name);
+    const flowing = /\.(?:docx|epub|txt|md|markdown)$/i.test(doc.name);
     pdf = flowing ? await openBook(doc) : await openPDF(doc, askPassword, hint);
     if (!pdf) {
       await identity;
@@ -230,6 +249,7 @@ async function open(command, args = {}, expected = "") {
     if (!identity) shelf.initialized = true;
     document.body.toggleAttribute("data-flow", flowing);
     $("pages-edit").hidden = flowing;
+    $("writer").title = (flowing ? "본문 편집" : "현재 쪽 본문으로 문서 작성") + "   Ctrl E";
     if (flowing) {
       $("page").ariaLabel = "장 이동";
       $("page").title = "장 이동   Ctrl G";
@@ -354,9 +374,7 @@ function panel(key) {
   if (v.flow && key === "outline") key = "pages";
   if (key) lastPanel = key;
   if (key !== "search" && v.panel === "search") {
-    finder.generation++;
-    clearTimeout(finder.timer);
-    finder.reset();
+    finder.dismiss();
   }
   v.panel = key;
   document.querySelector("aside").hidden = !key;
@@ -376,7 +394,7 @@ function panel(key) {
   if (key === "search") {
     $("query").focus();
     $("query").select();
-    if ($("query").value && !finder.hits.length) finder.queue(true);
+    if ($("query").value && !finder.hits.length && !finder.running) finder.queue(true, true);
   } else $("scroll").focus({ preventScroll: true });
   schedule();
 }
@@ -488,6 +506,8 @@ function shortcuts() {
   const list = document.createElement("div");
   for (const [title, key] of [
     ["열기", "Ctrl O"],
+    ["새 문서", "Ctrl N"],
+    ["본문 편집", "Ctrl E"],
     ["본문 검색", "Ctrl F"],
     ["다음 / 이전 검색 결과", "F3 / Shift F3"],
     [view?.flow ? "장 이동" : "쪽 이동", "Ctrl G"],
@@ -519,6 +539,7 @@ async function licenses() {
   const names = [
     "PDFJS-LICENSE.txt",
     "THIRD-PARTY.txt",
+    "writer-LICENSE.txt",
     "pdf-lib-LICENSE.txt",
     "fflate-LICENSE.txt",
     "ocr/core-LICENSE.txt",
@@ -582,7 +603,7 @@ function stepHit(step) {
     return;
   }
   if (finder.hits.length) finder.step(step);
-  else finder.queue(true);
+  else if (!finder.running) finder.queue(true);
 }
 function keys(e) {
   if (e.isComposing || document.querySelector("dialog[open]")) return;
@@ -608,8 +629,11 @@ function keys(e) {
   const input = e.target instanceof HTMLInputElement,
     ctrl = e.ctrlKey || e.metaKey;
   const key = e.key.toLowerCase();
+  if (input && (key === "home" || key === "end" || (key === "escape" && e.target === $("page")))) return;
   let act;
   if (key === "e" && ctrl && e.shiftKey && view && !view.flow) act = () => $("pages-edit").click();
+  else if (key === "n" && ctrl) act = () => writeDocument(true);
+  else if (key === "e" && ctrl && view) act = () => writeDocument();
   else if (key === "o" && ctrl) act = () => open("pick_pdf");
   else if (key === "escape")
     act = async () => {
@@ -732,6 +756,8 @@ function bind() {
   on("min", () => win.minimize());
   on("max", () => win.toggleMaximize());
   on("close", quit);
+  on("new-draft", () => writeDocument(true));
+  on("writer", () => writeDocument());
   sizeIcon();
   win.onCloseRequested((event) => {
     event.preventDefault();
@@ -809,7 +835,13 @@ function bind() {
     finder.queue();
     $("query").focus();
   });
-  $("query").oninput = () => finder.queue();
+  $("query").oncompositionstart = () => finder.reset();
+  $("query").oncompositionend = () => {
+    if (view?.panel === "search") finder.queue();
+  };
+  $("query").oninput = (e) => {
+    if (!e.isComposing && view?.panel === "search") finder.queue();
+  };
   $("query").onkeydown = (e) => {
     if (e.key === "Enter" && !e.isComposing) {
       e.preventDefault();

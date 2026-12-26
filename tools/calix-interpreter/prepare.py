@@ -138,6 +138,12 @@ def assets():
         if not (WEB / name).is_file():
             raise FileNotFoundError(name)
     tools()
+    for module in sorted((Path(__file__).parent / "web").glob("*.js")):
+        try:
+            subprocess.run(["node", "--input-type=module", "--check"], input=module.read_bytes(), check=True)
+        except subprocess.CalledProcessError as exc:
+            raise ValueError(f"Invalid browser module: {module.name}") from exc
+    subprocess.run(["node", "tools/prepare_writer.mjs"], cwd=DESKTOP, check=True)
     print(f"Prepared offline PDF.js {PDFJS}")
 
 

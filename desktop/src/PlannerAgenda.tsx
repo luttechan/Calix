@@ -26,6 +26,7 @@ import {
   Star,
   SlidersHorizontal,
 } from "lucide-react";
+import { FocusFrom, activeDayTask, dueDay } from "./TodayDesk";
 import { useCalix } from "./App";
 import { dateKey, dueText } from "./dates";
 import { DateField } from "./ChecklistDeadline";
@@ -458,6 +459,8 @@ function StudyList({
   items,
   ...quick
 }: Show & QuickEntry & { edit: Edit; items: Block[] }) {
+  const {data,mutate}=useCalix();
+  const tasks=data.tasks.filter(x=>activeDayTask(x,plan.day,plan.today));
   const [limit, setLimit] = useState(15);
   const [onlyActive, setOnlyActive] = useState(false);
   const future = plan.day > plan.today;
@@ -498,6 +501,19 @@ function StudyList({
         )}
       </header>
       <QuickPlan plan={plan} actions={actions} {...quick} />
+      {tasks.length>0&&<details className="agenda-checks" open={tasks.length<=3}>
+        <summary>{t("체크리스트")}<small>{tasks.filter(x=>x.status_kind==="done").length} / {tasks.length}</small></summary>
+        <div className="calendar-check">
+          {tasks.filter(x=>!onlyActive||x.status_kind==="open").map(task=>
+            <div key={task.id}>
+              <label><input type="checkbox" checked={task.status_kind==="done"}
+                onChange={e=>void mutate("checklist.toggle",{id:task.id,checked:e.target.checked},{quiet:true}).catch(()=>{})}/>
+                <span>{task.title}</span></label>
+              {!!task.due_at&&dueDay(task)<plan.day&&task.status_kind==="open"&&<small>{t("기한 지남")}</small>}
+              {task.status_kind==="open"&&<FocusFrom small title={task.title} onActive={()=>study()}/>}
+            </div>)}
+        </div>
+      </details>}
       {yesterday.tomorrow && (
         <button
           type="button"

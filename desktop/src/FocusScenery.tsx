@@ -1,9 +1,9 @@
 import { usePerformanceMode } from "./performanceMode";
-import { paintPixelTile } from "./PixelScene";
-import { useEffect, useRef, type CSSProperties } from "react";
+import { paintPixelTile, PixelScene } from "./PixelScene";
+import type { CSSProperties } from "react";
 import launchCampus from "./assets/orchard-launch-campus.png";
-import starlight from "./assets/orchard-starlight.png";
-import outdoors from "./assets/orchard-scenery-outdoors.png";
+import starlight from "./assets/orchard-terrace.png";
+import harvest from "./assets/orchard-first-harvest.png";
 import rainyCommute from "./assets/orchard-rainy-commute.png";
 import moonlitRiver from "./assets/orchard-moonlit-river.png";
 import finalsClassroom from "./assets/orchard-finals-classroom.png";
@@ -12,7 +12,8 @@ import duskLibrary from "./assets/orchard-dusk-library.png";
 import afterLastClass from "./assets/orchard-after-last-class.png";
 import oath from "./assets/orchard-scenery-oath.png";
 import chaliceTemple from "./assets/orchard-chalice-temple.png";
-import { paintSanctuary, type Sanctuary } from "./SanctuaryArt";
+import archive from "./assets/orchard-oath-sealed.png";
+import eternity from "./assets/orchard-oath-eternity.png";
 
 export const focusScenes = [
   { id: "orchard", days: 1, name: "과수원", tint: "#498677" },
@@ -38,8 +39,8 @@ export function canEquipScene(scene: Scene, days: number, oathRank: number) {
   return "rank" in scene ? oathRank >= scene.rank : days >= scene.days;
 }
 
-const art: Record<Exclude<FocusScene, Sanctuary>, readonly [string, number?]> = {
-  orchard: [outdoors, 0],
+const art: Record<FocusScene, readonly [string, number?]> = {
+  orchard: [harvest],
   city: [starlight],
   commute: [rainyCommute],
   river: [moonlitRiver],
@@ -48,42 +49,15 @@ const art: Record<Exclude<FocusScene, Sanctuary>, readonly [string, number?]> = 
   library: [duskLibrary],
   lastclass: [afterLastClass],
   temple: [chaliceTemple],
+  sealedArchive: [archive],
   starHall: [oath, 2],
+  eternalTemple: [eternity],
 };
-
-// Stable sky coordinates keep the same constellations across inventory and game views.
-function drawCityStars(canvas: HTMLCanvasElement) {
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
-  let seed = 1953;
-  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-  ctx.save();
-  for (let i = 0; i < 300; i++) {
-    const x = Math.floor(random() * canvas.width);
-    const y = Math.floor((0.012 + random() * 0.36) * canvas.height);
-    ctx.globalAlpha = (0.45 + random() * 0.55) * (1 - y / canvas.height);
-    ctx.fillStyle = i % 3 ? "#d6ebff" : "#fff5df";
-    const size = i % 6 === 0 ? 3 : 2;
-    ctx.fillRect(x, y, size, size);
-  }
-  for (const [u,v] of [[.12,.21],[.265,.098],[.35,.26],[.413,.153],[.453,.18],
-    [.51,.085],[.57,.303],[.62,.195],[.68,.128],[.71,.26],[.86,.174]]) {
-    const x = Math.round(u*canvas.width), y = Math.round(v*canvas.height);
-    ctx.fillStyle = "#c2daff";
-    ctx.globalAlpha = .42;
-    ctx.fillRect(x-5,y-1,12,3);
-    ctx.fillRect(x-1,y-5,3,12);
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(x-1,y-1,4,4);
-  }
-  ctx.restore();
-}
 
 const sceneMotion = {
   orchard: "pollen", city: "stars", commute: "rain", river: "ripples",
   exam: "dust", overlook: "wind", library: "dust", lastclass: "dust",
-  temple: "embers", sealedArchive: "embers", starHall: "stars", eternalTemple: "embers",
+  temple: "embers", sealedArchive: "embers", starHall: "stars", eternalTemple: "ripples",
 } as const;
 
 // Use the original scene for wide dollhouse openings as well as the orchard.
@@ -109,39 +83,24 @@ function SceneAmbience({ scene }: { scene?: FocusScene }) {
 
 export async function storyLandscape(load: (url: string) => Promise<HTMLImageElement>, scene?: FocusScene) {
   const frame = document.createElement("canvas");
-  if (scene === "sealedArchive" || scene === "eternalTemple") {
-    paintSanctuary(frame, scene);
-  } else {
-    const [source, tile] = scene ? art[scene] : [launchCampus] as const;
-    paintPixelTile(frame, await load(source), tile);
-    if (scene === "city") drawCityStars(frame);
-  }
+  const [source, tile] = scene ? art[scene] : [launchCampus] as const;
+  paintPixelTile(frame, await load(source), tile);
   return frame;
 }
 
 export function FocusScenery({ scene }: { scene?: FocusScene }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const frame = canvas.current;
-    if (!frame) return;
-    if (scene === "sealedArchive" || scene === "eternalTemple") {
-      paintSanctuary(frame, scene);
-      return;
-    }
-    const [source, tile] = scene ? art[scene] : [launchCampus] as const;
-    const image = new Image();
-    image.onload = () => {
-      paintPixelTile(frame, image, tile);
-      if (scene === "city") drawCityStars(frame);
-    };
-    image.src = source;
-    return () => { image.onload = null; };
-  }, [scene]);
-  return <><canvas key={scene} ref={canvas} width={256} height={144} className="focus-scene-canvas" aria-hidden="true" />
+  const [source, tile] = scene ? art[scene] : [launchCampus] as const;
+  // Share decoded backgrounds between the field, profile and gallery. Only
+  // the existing four-up Star Hall sheet needs an isolated canvas.
+  return <>
+    {tile === undefined
+      ? <img src={source} alt="" draggable={false} className="focus-scene-canvas"
+          onError={e => { if (e.currentTarget.getAttribute("src") !== launchCampus) e.currentTarget.src = launchCampus; }}/>
+      : <PixelScene src={source} tile={tile} className="focus-scene-canvas"/>}
     <SceneAmbience scene={scene} />
     {scene === "city" && <svg className="city-evening" viewBox="0 0 1672 941" preserveAspectRatio="xMidYMid slice" aria-hidden="true" shapeRendering="crispEdges">
-      {[[438,505],[463,546],[633,498],[673,534],[762,423],[788,446],[806,496],[771,541],[920,466],[954,489],[971,532],[1124,516],[1278,475],[1380,554],[541,571],[1019,563],[867,589],[598,578]].map(([x,y],i) =>
-        <rect key={x} x={x} y={y} width={i%3 ? 7 : 12} height="5" fill={i%4 ? "#ffe3a0" : "#d6fbff"}
+      {[[560,508],[584,538],[689,503],[711,463],[715,516],[802,442],[817,406],[818,534],[847,427],[942,496],[960,475],[972,535],[1080,462],[1098,440],[1154,538],[1355,515],[1495,552]].map(([x,y],i) =>
+        <rect key={x} x={x} y={y} width={i%3 ? 4 : 6} height="3" fill={i%4 ? "#ffe3a0" : "#d6fbff"}
           style={{animationDelay: '-' + (i*7.31) + 's', animationDuration: (13+i%7*3)+'s'}} />)}
       <g className="city-flight">
         <path fill="#bed9ff" d="M0 0h13v2H0zM4-3h3v8H4z" />

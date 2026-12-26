@@ -109,6 +109,10 @@ try {
   await key("ArrowRight");
   await id("ink-text").fill("다음 주 복습   /   도표 확인");
   await id("ink-text").press("Enter");
+  await click("ink-correct-tool");
+  await id("ink-text").fill("교정 시안");
+  await drag(canvas, canvas, 0.12, 0.48, 0.30, 0.53);
+  assert.match(await id("edit-status").textContent(), /원본/);
   await click("ink-highlight-tool");
   await drag(canvas, canvas, 0.1, 0.087, 0.54, 0.118);
   await click("ink-pen-tool");
@@ -127,7 +131,7 @@ try {
     await page
       .locator(".page-tile")
       .evaluateAll((nodes) => nodes.map((x) => x.item.ink?.length || 0).join(",")),
-    "0,4,0,0,0,0",
+    "0,5,0,0,0,0",
   );
   await click("turn-pages");
   await shot("PE-result");

@@ -1,4 +1,9 @@
+import { Buddy, useBuddy, readNotice } from "./companion/Buddy";
+import { useHost } from "./companion/host";
+import { useTheatre } from "./companion/StageContext";
+import { OrchardIcon } from "./OrchardIcon";
 import "./orchard-garden.css";
+import "./orchard-dashboard.css";
 import { useOrchardBackdrop, type OrchardBackdrop } from "./OrchardSpaceBackground";
 import { useRealmLabel } from "./OmniumRealm";
 import { OrchardJournal } from "./OrchardJournal";
@@ -28,7 +33,7 @@ import { AnkiReview } from "./AnkiReview";
 import { AnvStatus } from "./AnvStatus";
 import { deferredPage } from "./deferredPage";
 import { Suspense, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
-import { Apple, Coins, Backpack, BookOpen, CalendarDays, Check, ClipboardList, ChevronLeft, ChevronRight, Coffee, Droplet, Footprints, Frame, Hand, Heart, Layers, Map as MapIcon, Maximize2, Minus, Moon, Orbit, Pin, Pause, Play, Plus, Square, Search, Settings, SkipForward, Star, Target, Timer, Trophy, X } from "lucide-react";
+import { Backpack, BookOpen, CalendarDays, Check, ClipboardList, ChevronLeft, ChevronRight, Coffee, Frame, Heart, Map as MapIcon, Minus, Moon, Orbit, Pin, Pause, Play, Plus, Square, Search, Settings, SkipForward, Star, Target, Timer, Trophy, X } from "lucide-react";
 import { rpc, subscribe } from "./bridge";
 import { Modal, useCalix } from "./App";
 import { dateKey, weeklyMetrics } from "./dates";
@@ -40,14 +45,13 @@ import type { OrchardEquipment } from "./AssistantHome";
 import { OrchardMemories } from "./MemoryDrawer";
 import { AssistantBond, useAssistantBond, type AssistantId } from "./AssistantBond";
 import { performanceMode, usePerformanceMode } from "./performanceMode";
-import { OrchardAssistant, assistantArtwork, cloneAssistant, peekCloneFrames, preloadClone, releaseClone, preloadPack, type AssistantFrames, type AssistantSkin, type CareAction, type CareReaction } from "./OrchardAssistant";
-import { PixelFruit, StudyPixelSprite, type FruitGear } from "./PixelFruit";
+import { OrchardAssistant, assistantArtwork, cloneAssistant, peekCast, preloadCast, releaseCast, type AssistantFrames, type AssistantSkin, type CareAction, type CareReaction } from "./OrchardAssistant";
+import { FruitStamp, PixelFruit, type FruitGear } from "./PixelFruit";
 import { OathBackdrop } from "./OathBackdrop";
 import { ChaliceLandscape } from "./ChaliceLandscape";
 import "./focus-sprite.css";
 import "./orchard-loading.css";
 import "./omnium-realm.css";
-import { FocusMascot } from "./FocusMascot";
 import { syncCuePath } from "./syncCue";
 import { ChangedNumber } from "./ChangedNumber";
 import { PageHeading } from "./PageHeading";
@@ -106,7 +110,7 @@ async function command(action: string, extra: Record<string, unknown> = {}) {
     commandPending = false;
   }
 }
-function useFocus() {
+export function useFocus() {
   return useSyncExternalStore(watch, () => current);
 }
 export function usePendingFocus() {
@@ -115,7 +119,7 @@ export function usePendingFocus() {
 export function isFocusRunning() {
   return Boolean(current?.running || current?.napping);
 }
-function useFocusClock() {
+export function useFocusClock() {
   const [, render] = useState(0);
   const sample = clockSample;
   const anchor = readAt;
@@ -141,6 +145,7 @@ const LOTUS_TIER = SOYO_TIER + 1;
 const OMNIUM_TIER = produce.length - 1;
 
 function SoyosanArrival({ onClose }: { onClose: () => void }) {
+  const theatre=useTheatre();
   const dialog = useRef<HTMLDialogElement>(null);
   const art = useRef<HTMLCanvasElement>(null);
   const [loaded, setLoaded] = useState(false);
@@ -158,6 +163,7 @@ function SoyosanArrival({ onClose }: { onClose: () => void }) {
     let url: string | undefined;
     void (async () => {
       try {
+        if(!theatre)return;
         const pack = await rpc<AssistantSkin | null>("focus.assistant");
         if (!pack?.arrivalBytes || !active) return;
         const imageData = await assistantArtwork(pack.arrivalBytes, "arrival", () => active);
@@ -223,13 +229,11 @@ const lateStageDescriptions = [
   "영원의 성배",
 ] as const;
 const orchardFoods = [
-  { emoji: "🍓", label: "딸기" },
-  { emoji: "🍫", label: "초콜릿" },
-  { emoji: "🥕", label: "당근" },
-  { emoji: "🍎", label: "사과" },
+  { icon: "berry", label: "딸기" },
+  { icon: "chocolate", label: "초콜릿" },
+  { icon: "carrot", label: "당근" },
+  { icon: "apple", label: "사과" },
 ] as const;
-const stageEmoji = ["🍅", "🍌", "🥭", "🥝", "🍍", "🍲", "🍡", "⛰️", "🪷", "🍏",
-  "🌟", "🍯", "🧪", "🌳", "💧", "🔮", "🌌", "☀️", "♾️", "🏆"] as const;
 const CALIX_TIER = 19;
 const earlyStageDescriptions = [
   "별빛 과수원의 첫 열매",
@@ -254,8 +258,8 @@ function GrowthStageRow({ tier, current, reached, onReplay }: {
   return <li tabIndex={0} aria-current={current ? "step" : undefined} data-reached={reached}
     aria-describedby={descriptionId}
     {...trigger}>
-    <span className="focus-stage-emoji" aria-hidden="true">{stageEmoji[tier]}</span>
-    <span>{tier + 1}</span><span className="focus-stage-name">{name}</span>
+    <FruitStamp tier={tier} />
+    <span className="stage-number">{tier + 1}</span><span className="focus-stage-name">{name}</span>
     {onReplay && <button className="icon-button focus-stage-replay" type="button"
       aria-label={`${name} ${t("다시 보기")}`} onClick={() => { close(); onReplay(); }}>
       <Play size={14} aria-hidden="true" />
@@ -432,7 +436,6 @@ export function OrchardShortcut({ onOpen }: { onOpen: () => void }) {
       void refreshRewards(() => live).catch(() => {});
       if (performanceMode() === "standard") {
         void readMenu<Achievements>("focus.achievements").catch(() => {});
-        void readMenu<AssistantSkin | null>("focus.assistant", { includeArrival: false }).catch(() => {});
       }
     }, 0);
     return () => { live = false; clearTimeout(ticket); };
@@ -470,20 +473,6 @@ export function ProfileOrchardFruit() {
   </div>;
 }
 
-function FocusAvatar({ reward, interactive, onStretch }: { reward: Rewards | null; interactive?: boolean; onStretch?: () => void }) {
-  const { name, tier, grape: grapes } = equippedPet(reward);
-  return <>{tier >= 8 ? <PixelFruit tier={tier} grape={false} name={t(name)} fire={false} /> : grapes ? <svg role="img" aria-label={t("포도")} className="tomato" viewBox="0 0 120 112">
-        <path d="M59 30Q57 15 76 9M62 28Q40 11 34 25Q42 36 62 28" fill="#76bd89" stroke="#51966a" strokeWidth="4" strokeLinecap="round" />
-        {[[37, 42], [60, 39], [83, 42], [45, 63], [75, 63], [60, 82]].map(([x,y]) =>
-          <g key={x + ":" + y}><circle cx={x} cy={y} r="17" fill="#a07be3" stroke="#7959b9" strokeWidth="2" />
-            <ellipse cx={x-4} cy={y-5} rx="5" ry="3" fill="#d4baff" /></g>)}
-        <circle cx="46" cy="62" r="3" fill="#33234c" /><circle cx="74" cy="62" r="3" fill="#33234c" />
-        <path d="M55 71q5 5 10 0" fill="none" stroke="#33234c" strokeWidth="2.5" strokeLinecap="round" />
-      </svg> : <FocusMascot tier={tier} name={t(name)} interactive={interactive} onStretch={onStretch} />}
-    {reward?.fire && <span className="focus-review-fire" role="img" aria-label={t("복습 누적")}>🔥</span>}
-  </>;
-}
-
 function StarSeal({ rank }: { rank: number }) {
   const stars = [[7,26],[25,10],[44,29],[65,8],[83,24],[58,47],[30,46],[44,60]].slice(0,[0,4,6,8][rank]);
   return <svg className="star-seal" viewBox="0 0 90 68" aria-hidden="true" style={{color:oathScenes[rank-1].tint}}>
@@ -509,72 +498,32 @@ function OrchardLoading() {
   </div>;
 }
 
+const ganaAssistant:AssistantSkin={name:"가나",style:"longhair",hair:"#322934",shade:"#201b2d",highlight:"#824557",eyes:"#c74154",jacket:"#2b2334",accent:"#cb3045"};
 function useInstalledAssistant() {
-  const [assistant, setAssistant] = useState<AssistantSkin | null | undefined>(() => peekMenuRead("focus.assistant", { includeArrival: false }));
-  useEffect(() => {
-    let active = true;
-    void readMenu<AssistantSkin | null>("focus.assistant", { includeArrival: false })
-      .then(result => {
-        if (active) setAssistant(previous => JSON.stringify(previous) === JSON.stringify(result) ? previous : result);
-      })
-      .catch(() => { if (active) setAssistant(previous => previous ?? null); });
-    return () => { active = false; };
-  }, []);
-  return assistant;
+  return useTheatre() ? ganaAssistant : null;
 }
 
-function useOrchardCast(assistant: AssistantSkin | null | undefined) {
+function useOrchardCast(assistant: AssistantSkin | null) {
   const mode = usePerformanceMode();
-  const [customArtwork, setCustomArtwork] = useState<{ skin: AssistantSkin; frames: AssistantFrames | null }>();
-  const [cloneFrames, setCloneFrames] = useState<AssistantFrames | null | undefined>(peekCloneFrames);
-  const [selectedAssistant, setSelectedAssistant] = useState(() => {
-    try { return localStorage.getItem("calix-orchard-assistant") === "clone" ? "clone" : "custom"; }
-    catch { return "custom"; }
-  });
-  const customFrames = customArtwork && customArtwork.skin === assistant ? customArtwork.frames : undefined;
-  const chosenAssistant = selectedAssistant === "custom" && assistant && customFrames !== null ? assistant : cloneAssistant;
-  const needsClone = chosenAssistant === cloneAssistant && (assistant !== undefined || selectedAssistant === "clone");
+  const {prefs} = useHost();
+  const assistantId: AssistantId = assistant && prefs.resident === "gana" ? "gana" : "clone";
+  const active = assistant !== null;
+  const [result, setResult] = useState<{ id: AssistantId; mode: typeof mode; frames?: AssistantFrames | null }>(
+    () => ({ id:assistantId, mode, frames: active ? peekCast(assistantId) : undefined }),
+  );
+  const frames = active && result.id === assistantId && mode === result.mode ? result.frames : undefined;
   useEffect(() => {
-    if (!needsClone) {
-      if (mode !== "standard") setCloneFrames(undefined);
+    if (!active) {
+      setResult({id:assistantId,mode});
       return;
     }
-    let active = true;
-    setCloneFrames(peekCloneFrames());
-    const show = (frames: AssistantFrames) => { if (active) setCloneFrames(frames); };
-    void preloadClone(show).then(show).catch(() => { if (active) setCloneFrames(null); });
-    return () => { active = false; releaseClone(); };
-  }, [needsClone, mode]);
-  useEffect(() => {
-    const atlas = assistant?.atlasBytes;
-    if (!atlas || !assistant || selectedAssistant !== "custom") {
-      setCustomArtwork(undefined);
-      return;
-    }
-    let active = true;
-    const complete = (frames: AssistantFrames | null) => {
-      if (!active) return;
-      active = false;
-      clearTimeout(timeout);
-      setCustomArtwork({ skin: assistant, frames });
-    };
-    const timeout = setTimeout(() => complete(null), 12_000);
-    void (async () => {
-      const blob = await assistantArtwork(atlas, "orchard", () => active);
-      if (active) complete(blob ? await preloadPack(blob, frames => {
-        if (active) setCustomArtwork({ skin: assistant, frames });
-      }) : null);
-    })().catch(() => complete(null));
-    return () => {
-      active = false;
-      clearTimeout(timeout);
-    };
-  }, [assistant, selectedAssistant, mode]);
-  const assistantLoading = chosenAssistant === cloneAssistant
-    ? cloneFrames === undefined
-    : Boolean(assistant?.atlasBytes) && customFrames === undefined;
-  const assistantId: AssistantId = chosenAssistant === cloneAssistant ? "clone" : "gana";
-  return { chosenAssistant, assistantId, assistantLoading, cloneFrames, customFrames, selectedAssistant, setSelectedAssistant };
+    let alive = true;
+    const show = (frames: AssistantFrames | null) => { if (alive) setResult({id:assistantId,mode,frames}); };
+    void preloadCast(assistantId).then(show).catch(() => show(null));
+    return () => { alive = false; releaseCast(); };
+  }, [active,assistantId,mode]);
+  return { chosenAssistant: assistantId === "clone" ? cloneAssistant : ganaAssistant, assistantId,
+    assistantLoading: active && frames === undefined, frames };
 }
 
 function FeedQuantity({ reward, food, onClose, onConfirm }: {
@@ -591,7 +540,7 @@ function FeedQuantity({ reward, food, onClose, onConfirm }: {
   return <Modal title={t("한 번에 주기")} className="feed-quantity" onClose={onClose}>
     <form onSubmit={event => { event.preventDefault(); if (valid) onConfirm(quantity); }}>
       <div className="meal-heading">
-        <strong><span aria-hidden="true" className="orchard-emoji">{food.emoji}</span>{t(food.label)}</strong>
+        <strong><OrchardIcon name={food.icon} size={30} />{t(food.label)}</strong>
         <span>{t("최대 {0}개", [format(max)])}</span>
       </div>
       <div className="meal-stepper">
@@ -644,18 +593,20 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
   onAppearance: (choice: string | null) => Promise<void>;
 }) {
   const realmLabel = useRealmLabel();
+  const theatre=useTheatre();
+  const host=useHost();
   const [choosingQuantity, setChoosingQuantity] = useState(false);
   const [food, setFood] = useState<typeof orchardFoods[number]>(orchardFoods[0]);
   const [busy, setBusy] = useState(false);
   const carePending = useRef(false);
-  const [section,setSection]=useState<"care"|"bond"|"levels">("care");
+  const [section, setSection] = useState<"care" | "bond" | "levels">("care");
   const growthPanel = useRef<HTMLElement>(null);
   const [reveal, setReveal] = useState<number | null>(null);
   const previousTier = useRef<number | undefined>(undefined);
   const tier = reward?.tier;
   useEffect(() => {
     if (tier === undefined) return;
-    if (previousTier.current !== undefined && tier >= SOYO_TIER && tier > previousTier.current) setReveal(tier);
+    if (!host.hidden && previousTier.current !== undefined && tier >= SOYO_TIER && tier > previousTier.current) setReveal(tier);
     previousTier.current = tier;
   }, [tier]);
   const stretching = useRef(false);
@@ -681,11 +632,11 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
     const timer = setTimeout(() => setPlay(undefined), play === "walk" ? 2400 : 900);
     return () => clearTimeout(timer);
   }, [play]);
-  const { chosenAssistant, assistantId, assistantLoading, cloneFrames, customFrames, selectedAssistant, setSelectedAssistant } = useOrchardCast(assistant);
+  const { chosenAssistant, assistantId, assistantLoading, frames } = useOrchardCast(assistant);
   const [care, setCare] = useState<CareReaction>();
   const [contact, setContact] = useState<CareReaction>();
   const revision = useRef(0);
-  const illustrated = assistantId === "clone" ? !!cloneFrames : customFrames && !customFrames.legacy;
+  const illustrated = !!frames;
   const effect = care?.action === "cheek" || care === contact ? care : undefined;
   function resetCast() {
     setPlay(undefined);
@@ -697,7 +648,8 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
     setCare({ action, variant, revision: ++revision.current });
   }
   const studyMinute = focus?.phase === "focus" ? Math.floor(focus.elapsed / 60) : -1;
-  const bond = useAssistantBond(assistantId, studyMinute, notify);
+  const bond = useAssistantBond(assistantId, studyMinute, notify,theatre);
+  useEffect(()=>{if(host.hidden)setReveal(null)},[host.hidden]);
   function playTogether(action: "walk" | "greet") {
     setPlay(action);
     careEffect(action);
@@ -735,8 +687,8 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
     </div>
     {effect && <span key={effect.revision} className="focus-caretaking-effect" data-care={effect.action} aria-hidden="true" />}
     {effect?.action === "pet" && <Heart key={"heart-" + effect.revision} className="focus-pet-heart" size={26} fill="currentColor" aria-hidden="true" />}
-    {effect?.action === "feed" && !illustrated && <span key={"bite-" + effect.revision} className="focus-pet-bite orchard-emoji" aria-hidden="true">
-      {orchardFoods[effect.variant ?? 0].emoji}
+    {effect?.action === "feed" && !illustrated && <span key={"bite-" + effect.revision} className="focus-pet-bite" aria-hidden="true">
+      <OrchardIcon name={orchardFoods[effect.variant ?? 0].icon} size={36} />
     </span>}
   </div>;
 
@@ -753,11 +705,12 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
         [t("누적 성장 점수"), growthFormat.format(reward.growth)],
         ...(reward.tierCredit ? [[t("기존 등급 보정"), "+" + growthFormat.format(reward.tierCredit)] as [string, string]] : []),
         ...(reward.roomStarPercent ? [[t("별빛 강화"), "+" + growthFormat.format(reward.roomStarPercent) + "%p"] as [string, string]] : [])]} />
-    <div className="focus-level-readout">
+    <div className="focus-level-readout growth-numbers">
+      {nextName && <strong>{growthPercent.format(levelProgress)}</strong>}
       <span>{required === null ? t("성장 점수") + " " + growthFormat.format(reward.growth) : t("성장 점수 {0} / {1}", [growthFormat.format(earned), growthFormat.format(required)])}</span>
     </div>
-    {Boolean(reward.roomGrowthPercent || reward.practice?.today) && <div className="focus-level-readout">
-      {Boolean(reward.roomGrowthPercent) && <small>{t("소꿉집 보너스 +{0}%", [reward.roomGrowthPercent ?? 0])}</small>}
+    {Boolean(reward.roomGrowthPercent || reward.practice?.today) && <div className="focus-level-readout growth-bonus">
+      {Boolean(reward.roomGrowthPercent) && <small>{realmLabel("소꿉집 보너스 +{0}%", [reward.roomGrowthPercent ?? 0])}</small>}
       {Boolean(reward.practice?.today) && <small>{t("오늘 학습 보너스 +{0}", [reward.practice?.today ?? 0])}</small>}
     </div>}
   </div>;
@@ -778,7 +731,8 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
         <ol start={21}>{transcendenceStages.map(stage =>
           <li key={stage.level} className="focus-transcendence-row" aria-current={stage.level === level ? "step" : undefined}
             data-reached={stage.level <= level} data-current={stage.level === level || undefined}>
-            <span>{stage.level}</span>
+            {stage.level <= level ? <FruitStamp tier={stage.level - 1} /> : <OrchardIcon name="lock" size={22} />}
+            <span className="stage-number">{stage.level}</span>
             <strong>{stage.level <= level ? t(stage.name) : "???"}</strong>
             {stage.level <= level && <button type="button" className="icon-button" aria-label={t(stage.name) + " " + t("다시 보기")}
               onClick={() => setReveal(stage.level - 1)}><Play size={14} aria-hidden="true" /></button>}
@@ -797,9 +751,9 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
     }).finally(() => { carePending.current = false; setBusy(false); });
   };
 
-  const actions = reward && <div className="focus-pet-care">
+  const actions = reward && <div className="focus-pet-care" data-food={canFeed ? food.icon : "empty"}>
     <div className="focus-pet-wallet">
-      <span><Coins size={17} aria-hidden="true" />{t("{0} P", [growthFormat.format(reward.balance - reward.free)])}</span>
+      <span><OrchardIcon name="coin" size={24} />{t("{0} P", [growthFormat.format(reward.balance - reward.free)])}</span>
       {reward.free > 0 && <span>{t("오늘 무료 먹이 {0}P", [reward.free])}</span>}
     </div>
     <div className="orchard-food-picker" role="group" aria-label={t("먹이")}>
@@ -807,7 +761,7 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
       {canFeed ? <div className="orchard-food-options">
         {orchardFoods.map(option => <button type="button" key={option.label} title={t(option.label)} aria-label={t(option.label)}
           aria-pressed={food === option} disabled={busy} onClick={() => setFood(option)}>
-          <span className="orchard-emoji" aria-hidden="true">{option.emoji}</span>
+          <OrchardIcon name={option.icon} size={32} />
         </button>)}
       </div> : <p className="orchard-food-empty" role="status">{t("먹이 구매 포인트 부족")}</p>}
     </div>
@@ -815,21 +769,21 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
       <div className="orchard-care-tile" data-action="feed" data-empty={!canFeed}>
         <button type="button" disabled={busy || !canFeed}
           onClick={() => interact("feed", () => onFeed(1))}>
-          <Apple size={16} aria-hidden="true" /><span>{t("먹이 주기")}</span>
+          <OrchardIcon name="feed" size={32} /><span>{t("먹이 주기")}</span>
         </button>
         {canFeed && <small>{reward.free > 0 ? t("무료 먹이") : t("{0} P", [1])}</small>}
       </div>
       <div className="orchard-care-tile" data-action="batch" data-empty={!canFeedAll}>
         <button type="button" disabled={busy || !canFeedAll}
           aria-haspopup="dialog" onClick={() => setChoosingQuantity(true)}>
-          <Layers size={16} aria-hidden="true" /><span>{t("한 번에 주기")}</span>
+          <OrchardIcon name="batch" size={32} /><span>{t("한 번에 주기")}</span>
         </button>
         {canFeedAll && <small>{t("최대 {0}개", [growthFormat.format(foodBalance)])}</small>}
       </div>
       <div className="orchard-care-tile" data-action="pet" data-empty={petsLeft === 0}>
         <button type="button" disabled={busy || petsLeft < 1}
           onClick={() => interact("pet", onPet)}>
-          <Heart size={16} aria-hidden="true" /><span>{t("쓰다듬기")}</span>
+          <OrchardIcon name="pet" size={32} /><span>{t("쓰다듬기")}</span>
         </button>
         <small>{t("오늘 {0}회 남음", [petsLeft])}</small>
         <progress max={petsLimit} value={petsLeft} aria-label={t("오늘 {0}회 남음", [petsLeft])} />
@@ -837,7 +791,7 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
       <div className="orchard-care-tile" data-action="water" data-complete={Boolean(reward.watered_today)}>
         <button type="button" disabled={busy || reward.watered_today}
           onClick={() => interact("water", onWater)}>
-          <Droplet size={16} aria-hidden="true" /><span>{t("물 주기")}</span>
+          <OrchardIcon name="water" size={32} /><span>{t("물 주기")}</span>
         </button>
         <small>{reward.watered_today ? t("완료") : t("오늘 {0}회 남음", [1])}</small>
         <progress max={1} value={reward.watered_today ? 0 : 1} aria-label={t("오늘 {0}회 남음", [reward.watered_today ? 0 : 1])} />
@@ -862,7 +816,8 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
       <small data-chapter={spaceTitle.chapter} lang="ko"><Orbit size={12} aria-hidden="true" />{spaceTitle.name}</small>
     </div>}
   </div>;
-  const game = <div className="focus-game-grid">
+  const landscape = level < 9 ? "grove" : level < 20 ? "summit" : level < 30 ? "celestial" : "horizon";
+  const game = <div className="focus-game-grid" data-landscape={landscape}>
     <div className="focus-game-field" onWheel={expanded ? event => {
       const panel = growthPanel.current;
       if (!panel || event.ctrlKey || Math.abs(event.deltaX) > Math.abs(event.deltaY) ||
@@ -876,15 +831,15 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
       </div> : !scene && transcendenceStages[level - 21] ? <div className="focus-transcendence-world" aria-hidden="true">
         <span style={atlasStyle(transcendenceStages[level - 21].background)} />
       </div> : <FocusScenery scene={scene} />}
-      <div className="orchard-field-toolbar">
-        <OrchardMemories key={assistantId} cast={{id:assistantId,atlasBytes:assistant?.atlasBytes}}
-          minute={studyMinute} points={bond.state?.points} care={foodBalance+":"+petsLeft}/>
+      <div className="orchard-field-toolbar" role="group" aria-label={realmLabel("별빛 과수원")}>
+        {theatre?<OrchardMemories key={assistantId} cast={{id:assistantId,atlasBytes:assistant?.atlasBytes}}
+          minute={studyMinute} points={bond.state?.points} care={foodBalance+":"+petsLeft}/>:<button type="button" className="icon-button focus-tooltip" data-tooltip={t("추억 서랍")} aria-label={t("추억 서랍")} onClick={()=>host.open("archive")}><OrchardIcon name="drawer" size={26}/></button>}
         <button className="icon-button focus-tooltip" type="button" aria-label={t("과수원 일지")}
-          data-tooltip={t("과수원 일지")} onClick={() => setJournal(true)}><BookOpen size={18} aria-hidden="true" /></button>
+          data-tooltip={t("과수원 일지")} onClick={() => setJournal(true)}><OrchardIcon name="log" size={26} /></button>
         <button className="icon-button focus-tooltip" type="button" aria-label={t("인벤토리")}
-          data-tooltip={t("인벤토리")} onClick={() => setInventory(true)}><Backpack size={18} aria-hidden="true" /></button>
+          data-tooltip={t("인벤토리")} onClick={() => setInventory(true)}><OrchardIcon name="bag" size={26} /></button>
         <button className="icon-button focus-tooltip" type="button" aria-label={t("지도")}
-          data-tooltip={t("지도")} onClick={onOpenMap}><MapIcon size={18} aria-hidden="true" /></button>
+          data-tooltip={t("지도")} onClick={onOpenMap}><OrchardIcon name="map" size={26} /></button>
         {reward && <StoryButton card={{
           kind: "orchard", tier: reward.tier, grape: reward.tier === 0 && !!reward.grape,
           hyper: highestHyper, scene, sceneryDays, oathRank: oathRank ?? 0,
@@ -892,38 +847,41 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
         }} />}
         <OrchardHelpButton earnedTier={reward?.earnedTier} />
         {!expanded && <button className="icon-button focus-tooltip" type="button" aria-label={realmLabel("별빛 과수원 최대화")}
-          data-tooltip={realmLabel("별빛 과수원 최대화")} onClick={() => { resetCast(); setExpanded(true); }}><Maximize2 size={18} aria-hidden="true" /></button>}
+          data-tooltip={realmLabel("별빛 과수원 최대화")} onClick={() => { resetCast(); setExpanded(true); }}><OrchardIcon name="expand" size={26} /></button>}
       </div>
       {assistantLoading ? <OrchardLoading /> : <>
-        <div className="focus-orchard-cast" {...styleFor(wardrobe.plate)} data-play={play} data-illustrated-motion={illustrated || undefined}>
-          <div className="home-orchard-actor">
+        <div className="focus-orchard-cast" data-solo={!theatre||undefined} {...styleFor(wardrobe.plate)} data-play={play} data-illustrated-motion={illustrated || undefined}>
+          {theatre&&<div className="home-orchard-actor">
             <OrchardAssistant key={assistantId} skin={chosenAssistant}
-              artwork={(assistantId === "clone" ? cloneFrames : customFrames) ?? undefined} reaction={care} onContact={setContact} />
-          </div>
+              artwork={frames ?? undefined} reaction={care} onContact={setContact} />
+          </div>}
           <div className="focus-orchard-fruit">
             {figure()}
             <div className="focus-pet-title"><span>{pet.tier === level - 1 ? "Lv. " + level : t("펫 외형")}</span><strong>{t(pet.name)}</strong></div>
           </div>
         </div>
-        <div className="orchard-play-controls" role="group" aria-label={t("함께 놀기")}>
+        {theatre&&<div className="orchard-play-controls" role="group" aria-label={t("함께 놀기")}>
           <button type="button" className="icon-button focus-tooltip" disabled={Boolean(play)} aria-label={t("산책하기")}
             data-tooltip={t("산책하기") + (bond.state?.next && !bond.state.used.includes("walk") ? " / " + t("호감도 +{0}", [3]) : "")}
-            onClick={() => playTogether("walk")}><Footprints size={17} aria-hidden="true" /></button>
+            onClick={() => playTogether("walk")}><OrchardIcon name="walk" size={26} /></button>
           <button type="button" className="icon-button focus-tooltip" disabled={Boolean(play)} aria-label={t("인사하기")}
             data-tooltip={t("인사하기") + (bond.state?.next && !bond.state.used.includes("greet") ? " / " + t("호감도 +{0}", [2]) : "")}
-            onClick={() => playTogether("greet")}><Hand size={17} aria-hidden="true" /></button>
+            onClick={() => playTogether("greet")}><OrchardIcon name="greet" size={26} /></button>
           {play && <span className="orchard-play-notice" role="status">{t(play === "walk" ? "산책 중" : "안녕!")}</span>}
-        </div>
+        </div>}
       </>}
     </div>
     <section ref={growthPanel} data-hud={section} className="focus-game-hud" aria-label={t("성장 단계")}
       tabIndex={0}>
       <div className="orchard-profile-card">
         <div className="focus-pet-card orchard-growth-summary" {...styleFor(wardrobe.border)} data-growth-frame={frame || undefined} data-hyper={hyper || undefined}>
+          <span className="growth-landscape" aria-hidden="true" />
           {wardrobe.border ? <Filigree item={wardrobe.border}/> : frame && <FrameCorners />}
           {stars > 0 && <StarSeal rank={stars} />}
-          <div className="focus-pet-title"><span>Lv. {level}</span><strong>{t(name)}</strong></div>
-          {badges}
+          <div className="growth-banner">
+            <div className="focus-pet-title"><span>Lv. {level}</span><strong>{t(name)}</strong></div>
+            {badges}
+          </div>
           {progress}
         </div>
         <span className="orchard-profile-perch" aria-hidden="true">
@@ -932,26 +890,16 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
         </span>
       </div>
       <div className="hud-switch" role="group" aria-label={realmLabel("별빛 과수원")}>
-        {([["care","돌보기",Apple],["bond","호감도",Heart],["levels","성장 단계",Frame]] as const).map(([key,title,Icon])=>
+        {([["care","돌보기"],["bond","호감도"],["levels","성장 단계"]] as const).map(([key,title])=>
           <button key={key} type="button" aria-pressed={key===section}
             onClick={() => {
+              if(key==="bond"&&!theatre){host.open("bond");return}
               setSection(key);
               growthPanel.current?.scrollTo({ top: 0, behavior: "instant" });
-            }}><Icon size={15}/>{t(title)}</button>)}
+            }}><OrchardIcon name={key} size={21} /><span>{t(title)}</span></button>)}
       </div>
-      {assistant && <label className="focus-assistant-picker">
-        <span>{t("학습 어시스턴트")}</span>
-        <select aria-label={t("학습 어시스턴트")} value={selectedAssistant} onChange={event => {
-          const choice = event.target.value;
-          resetCast();
-          setSelectedAssistant(choice);
-          try { localStorage.setItem("calix-orchard-assistant", choice); } catch { /* Keep the current selection. */ }
-        }}>
-          <option value="clone">{t(cloneAssistant.name)}</option><option value="custom">{t(assistant.name)}</option>
-        </select>
-      </label>}
-      <AssistantBond key={assistantId} assistant={assistantId} name={t(chosenAssistant.name)} bond={bond}
-        onGift={variant => careEffect("gift", variant)} />
+      {theatre&&<AssistantBond key={assistantId} assistant={assistantId} name={t(chosenAssistant.name)} bond={bond}
+        onGift={variant => careEffect("gift", variant)} />}
       {actions}
       <details open className="focus-levels focus-game-levels">
         <summary><Frame size={15} aria-hidden="true" />{t("성장 단계")}</summary>
@@ -984,7 +932,7 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
       seal={stars} claimed={claimed} onSeal={onSeal} onClose={() => setInventory(false)} />}
   </div>;
 }
-function Controls({ state, compact = false }: { state: FocusState; compact?: boolean }) {
+export function Controls({ state, compact = false }: { state: FocusState; compact?: boolean }) {
   useLanguage();
   const { notify } = useCalix();
   const run = (a: string) => void command(a).catch((e) => notify(String(e), true));
@@ -1046,14 +994,14 @@ function NapButton({ state, iconOnly = false }: { state: FocusState; iconOnly?: 
 }
 
 function NapReadout({ compact = false }: { compact?: boolean }) {
-  const reward = useRewards();
+  const {actor}=useHost();
   useFocusClock();
   const sample = clockSample;
   if (!sample?.napping && !sample?.nap_elapsed_ms) return null;
   const seconds = napSeconds(sample, performance.now() - readAt);
   const label = t(compact ? "휴식 시간" : "수면 시간");
   return <div className="focus-nap-readout" role="timer" aria-label={label}>
-    {!compact && sample.napping ? <StudyPixelSprite {...equippedPet(reward)} sleeping /> : <Moon size={compact ? 13 : 15} aria-hidden="true" />}
+    {!compact && sample.napping && actor!=="off" ? <Buddy sleeping/> : <Moon size={compact ? 13 : 15} aria-hidden="true" />}
     <span>{label}</span><strong>{timerText(seconds, true)}</strong>
   </div>;
 }
@@ -1211,7 +1159,13 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
   const restCue = useRef<HTMLAudioElement>(null);
   const reminderAudio = useRef(data.preferences.reminders);
   reminderAudio.current = data.preferences.reminders;
-  const reward = useRewards();
+  const {tier:currentTier,grape:currentGrape,actor,label}=useBuddy();
+  const {prefs}=useHost();
+  useEffect(()=>{
+    const el=document.documentElement;
+    el.dataset.sender=actor!=="off"&&!prefs.plain?label:"";
+    return ()=>{delete el.dataset.sender};
+  },[actor,label,prefs.plain]);
   const session = state?.session_id;
   const rewardInterval = Math.floor((state?.elapsed ?? 0) / 60);
   useEffect(() => {
@@ -1325,10 +1279,9 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
   const widgetVisible = focusWidgetVisible(state, floating, minimized, dismissed);
   const alarm = useFocusAlarms(state, seconds);
   const showAlarm = alarm !== undefined && state?.running && state.mode === "pomodoro" && state.phase === "focus" && !state.finished;
-  const { tier: currentTier, grape: currentGrape } = equippedPet(reward);
   const alertNotice = showAlarm && !isTauri() ? <aside className="focus-countdown-notice"
     aria-live="polite" aria-label={t("집중 종료까지 {0} 남음", [alarmLabel(alarm)])}>
-    <StudyPixelSprite tier={currentTier} grape={currentGrape} />
+    <Buddy still/>
     <output>{timerText(seconds, true)}</output>
   </aside> : null;
   useEffect(() => {
@@ -1364,7 +1317,7 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
       phase: sample.phase,
       language,
       tier: currentTier,
-      grape: currentGrape,
+      grape: currentGrape,actor,
       notice: showAlarm,
       alertOnly: !widgetVisible,
       countUp: sample.mode === "free",
@@ -1372,7 +1325,7 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
       napping: Boolean(sample.napping),
       napSeconds: napSeconds(sample, since),
       napTickAt: sample.napping ? Date.now() + Math.ceil(1000 - ((sample.nap_elapsed_ms ?? 0) + since) % 1000) : null,
-      speech: restAlert ?? (widgetVisible ? focusComment("widget", state?.comments?.widget) : ""),
+      speech: restAlert ?? (actor!=="off"&&!prefs.plain&&widgetVisible&&state?.comments?.widget!==DEFAULT_FOCUS_COMMENTS.widget ? focusComment("widget", state?.comments?.widget) : ""),
     } : null;
     if (!snapshot && !widgetRequested.current) return;
     widgetRequested.current = Boolean(snapshot);
@@ -1382,7 +1335,7 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
       setFloatTimer(false);
       notify(String(error), true);
     });
-  }, [widgetVisible, showAlarm, restAlert, sample, sampledAt, language, currentTier, currentGrape, state?.comments?.widget]);
+  }, [widgetVisible, showAlarm, restAlert, sample, sampledAt, language, currentTier, currentGrape,actor,prefs.plain, state?.comments?.widget]);
   useEffect(() => {
     if (state?.running && state.mode !== "free" && seconds === 0) {
       void read()
@@ -1396,8 +1349,11 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
     notifiedSession = session;
     const comments = state.comments ?? DEFAULT_FOCUS_COMMENTS;
     const message = state.phase === "focus" ? comments.focus_end : comments.break_end;
-    if (message) notify(message);
-  }, [state?.finished, state?.session_id, state?.phase, state?.round, state?.comments]);
+    if (!message || !reminderAudio.current.enabled) return;
+    const text=actor==="off"||prefs.plain?t(state.phase==="focus"?"집중 종료":"휴식 종료"):message;
+    notify(label&&!prefs.plain?label+"  "+text:text);
+    if (actor!=="off" && prefs.voice && reminderAudio.current.sound && reminderAudio.current.volume>0)readNotice(text,reminderAudio.current.volume);
+  }, [state?.finished, state?.session_id, state?.phase, state?.round, state?.comments, actor,label,prefs.voice,prefs.plain]);
   if (hidden || !state || (isTauri() && state.anki && widgetVisible) || (!state.running && !state.napping && !state.session_id && !state.elapsed && !state.round)) return alertNotice;
   return (<>{alertNotice}
     <aside
@@ -1424,7 +1380,7 @@ export function FocusDock({ hidden = false }: { hidden?: boolean }) {
             </span>
           </div>
           <div className="dock-clock">
-            <span className="dock-avatar"><FocusAvatar reward={reward} /></span>
+            {actor!=="off"&&<span className="dock-avatar"><Buddy sleeping={Boolean(state.napping || state.phase === "break")}/></span>}
             <strong data-hours={state.mode === "free" && seconds >= 3600 || undefined}>
               {timerText(seconds, state.mode === "free")}
             </strong>
@@ -1696,7 +1652,8 @@ export function OrchardHomePage({ initialView, onOpenOrchard }: { initialView: "
   const reward = useRewards();
   const {plate} = useRegalia();
   const assistant = useInstalledAssistant();
-  const { assistantId, assistantLoading, cloneFrames, customFrames } = useOrchardCast(assistant);
+  const theatre=useTheatre();
+  const { assistantId, assistantLoading, frames,chosenAssistant } = useOrchardCast(assistant);
 
   useEffect(() => {
     let active = true;
@@ -1709,11 +1666,11 @@ export function OrchardHomePage({ initialView, onOpenOrchard }: { initialView: "
   const loading = <div className="home-page-loading"><OrchardLoading /></div>;
   return <section className="learning-page orchard-home-page" {...styleFor(plate)} data-omnium={omniumRealm(reward) || undefined}>
     <RealmHeading title={realmLabel("소꿉집")} reward={reward} help />
-    {assistant === undefined || assistantLoading ? loading
+    {assistantLoading ? loading
       : <Suspense fallback={loading}><AssistantHome room={assistantId} initialView={initialView} onOpenOrchard={onOpenOrchard} loading={<OrchardLoading />}
         studyMinute={studyMinute} atlasBytes={assistant?.atlasBytes}
-        renderAssistant={room => <OrchardAssistant skin={room === "gana" && assistant ? assistant : cloneAssistant}
-          artwork={(room === "gana" ? customFrames : cloneFrames) ?? undefined} />}
+        renderAssistant={() => theatre?<OrchardAssistant key={assistantId} skin={chosenAssistant}
+          artwork={frames ?? undefined} />:null}
         fruit={(gear, crying) => <PixelFruit {...pet} name={t(pet.name)} fire={false} perched gear={gear} crying={crying} />} /></Suspense>}
   </section>;
 }
@@ -1819,7 +1776,7 @@ export function OrchardPage({ onOpenMap }: { onOpenMap: () => void }) {
     }
   }
 
-  const loading = (!rewards && !rewardUnavailable) || achievements === undefined || assistant === undefined;
+  const loading = (!rewards && !rewardUnavailable) || achievements === undefined;
   async function chooseAppearance(appearance: string | null) {
     if (careInFlight) return;
     careInFlight = true;
@@ -1948,6 +1905,13 @@ function editableSession(state: FocusState | null) {
 
 export function canChooseFocusActivity() {
   return !!current && !commandPending && editableSession(current);
+}
+
+export async function beginActivity(title:string) {
+  if (!current || !canChooseFocusActivity()) throw new Error(t("진행 중인 세션이 있습니다."));
+  const activity = [...title.replace(/\p{Cc}/gu," ").trim()].slice(0,160).join("") || t("개인 학습");
+  const {work,short,long}=current;
+  await command("begin", { mode:"pomodoro", preset:"pomodoro", work, short, long, activity, course_id:0, review:false });
 }
 
 const studyTooltipSelector = "button.focus-tooltip[data-tooltip]:not(:disabled)";
@@ -2318,7 +2282,7 @@ export function StudyPage({ view, entry, onInsights }: {
       <div className="study-columns" hidden={recordsOpen}>
         <section className="glass focus-card">
           <header className="focus-timer-heading">
-            <h2>{focusComment("heading", comments.heading) || t("집중 타이머")}</h2>
+            <h2><Buddy sleeping={!!state?.napping||state?.phase==="break"} still/>{focusComment("heading", comments.heading) || t("집중 타이머")}</h2>
             <div className="focus-timer-actions">
               <FocusSoundButton />
               {isTauri() && <button className="icon-button focus-tooltip" type="button" data-tooltip={t("타이머 항상 위에 표시")}

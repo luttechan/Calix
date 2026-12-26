@@ -6,10 +6,9 @@ test.each(["clone", "gana"])("%s reaches every illustrated cel once all gestures
   const { loop, delays } = idleSequence(clone);
   expect(loop.length).toBe(delays.length);
   expect(delays.every(ms => ms > 0)).toBe(true);
-  const sheets = [new Set<number>(), new Set<number>(), new Set<number>(), new Set<number>()];
+  const sheets = Array.from({length:9},()=>new Set<number>());
   function see(index: number, cheek?: number) {
-    const { sheet, cell, flip } = spriteCell(index, cheek, true);
-    expect(flip).toBe(false);
+    const { sheet, cell } = spriteCell(index, cheek);
     sheets[sheet].add(cell);
   }
   loop.forEach(index => see(index));
@@ -27,8 +26,8 @@ test.each(["clone", "gana"])("%s reaches every illustrated cel once all gestures
     for (const deep of [true, false]) see(0, cheekFrame({ side, phase: "press", deep }));
     see(0, cheekFrame({ side, phase: "upset", pixels: 0 }));
   }
-  sheets.forEach((cells, i) => {
-    const expected = Array.from({ length: i === 0 ? 20 : 16 }, (_, n) => n);
+  sheets.forEach(cells => {
+    const expected = Array.from({ length: 8 }, (_, n) => n);
     expect([...cells].sort((a, b) => a - b)).toEqual(expected);
   });
 });
@@ -46,10 +45,9 @@ test("each snack reaches the fruit on its own handoff cel at 900 ms", () => {
   }
 });
 
-test("the return walk uses the fifth row, or a mirrored step on older packs", () => {
-  for (let i = 0; i < 4; i++) {
-    expect(spriteCell(RETURN_STEP + i, undefined, true)).toEqual({ sheet: 0, cell: 16 + i, flip: false });
-    expect(spriteCell(RETURN_STEP + i, undefined, false)).toEqual({ sheet: 0, cell: 4 + i, flip: true });
+test("the return walk and happy hop use independent, hand-drawn cels", () => {
+  for (let i = 0; i < 8; i++) {
+    expect(spriteCell(RETURN_STEP + i)).toEqual({ sheet: 8, cell: i });
   }
 });
 

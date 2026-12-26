@@ -115,10 +115,14 @@ class ChecklistStore:
         with self.db:
             self.db.execute('INSERT OR IGNORE INTO checklist_tasks(id,section_id,source_key,note) VALUES(?,?,?,?)',(row['id'],row['section_id'],row.get('source_key'),row.get('note','')))
             self.db.execute(f'UPDATE checklist_tasks SET {field}=? WHERE id=?',(value,row['id']))
-    def add(self,section_id,title='새 할 일'):
+    def add(self,section_id,title='새 할 일',due_at=None):
         if type(section_id) is not int or not any(s['id']==section_id for s in self.sections()):raise ValueError('섹션을 선택하세요.')
-        key=uuid4().hex
-        with self.db:self.db.execute('INSERT INTO checklist_tasks(id,section_id,title,category,professor,status_id) VALUES(?,?,?,?,?,1)',(key,section_id,checked_text(title,200,True),'',''))
+        if due_at is not None and (not isinstance(due_at, str) or len(due_at) > 50 or parse_datetime(due_at) is None):
+            raise ValueError("기한을 확인하세요.")
+        key = uuid4().hex
+        with self.db:
+            self.db.execute("INSERT INTO checklist_tasks(id,section_id,title,category,professor,status_id,due_at) VALUES(?,?,?,?,?,1,?)",
+                            (key, section_id, checked_text(title, 200, True), "", "", due_at))
         return key
     def toggle(self,row,checked):
         if checked==(row['status_kind']=='done'):return

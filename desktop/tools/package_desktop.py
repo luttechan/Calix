@@ -24,6 +24,7 @@ def main():
             environment["PATH"] = str(Path(sys.executable).parent) + os.pathsep + os.environ["PATH"]
             subprocess.run([pnpm, "exec", "tauri", "build", "--ci", *options], cwd=desktop, env=environment, check=True)
             subprocess.run([sys.executable, __file__, *(["--lite"] if lite else [])], check=True)
+        subprocess.run([sys.executable, "-B", str(ROOT / "tools/calix-companion/build.py")], check=True)
         return
     release = Path(os.environ.get("CARGO_TARGET_DIR", desktop / "src-tauri/target")) / "release"
     output = desktop / ".build/packages"
