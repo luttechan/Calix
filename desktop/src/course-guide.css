@@ -33,6 +33,9 @@
 }
 .course-wizard > header .reg-term {
   margin-right: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .course-wizard b,
@@ -623,9 +626,6 @@
     padding: 17px;
   }
   .reg-source:has(.reg-paste) .reg-paper {
-    display: none;
-  }
-  .reg-term {
     display: none;
   }
 }

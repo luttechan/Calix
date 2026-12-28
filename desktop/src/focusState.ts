@@ -17,6 +17,8 @@ export type FocusState = {
   source?: FocusSource | "";
   source_id?: string;
   activity?: string;
+  study_subject?: string;
+  study_kind?: "" | "review" | "exam" | "reading" | "research" | "lecture" | "assignment" | "anki";
   anki?: boolean;
   comments?: FocusComments;
   session_id?: string;
@@ -38,6 +40,14 @@ export type FocusState = {
   long: number;
   finished: boolean;
 };
+// Anchor Discord's running clock at the engine sample, not at app launch,
+// panel mount, a status change, or the most recent Discord connection.
+export function focusOrigin(timer: Pick<FocusState,"running" | "finished" | "phase" | "napping" | "elapsed" | "elapsed_ms">, now: number) {
+  const ms = timer.elapsed_ms ?? timer.elapsed * 1000;
+  if (!timer.running || timer.finished || timer.phase !== "focus" || timer.napping || !Number.isFinite(ms) || ms < 0) return undefined;
+  return Math.floor((now - ms) / 1000);
+}
+
 function elapsedMilliseconds(state: FocusState, elapsedSinceRead: number) {
   return (state.elapsed_ms ?? state.elapsed * 1000) + (state.running ? Math.max(0, elapsedSinceRead) : 0);
 }

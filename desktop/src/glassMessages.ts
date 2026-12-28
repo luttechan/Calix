@@ -1,6 +1,22 @@
 export const glassMessages: Readonly<
   Record<string, readonly [string, string, string, string]>
 > = {
+  "Discord 활동 상태 표시": ["Show activity on Discord","Discord にアクティビティを表示","在 Discord 上显示活动状态","在 Discord 上顯示活動狀態"],
+  "공개 안 함": ["Private","非公開","不公开","不公開"],
+  "Master Kit 우선 표시": ["Master Kit has priority","Master Kit を優先表示","优先显示 Master Kit","優先顯示 Master Kit"],
+  "Master Kit를 끄면 이 설정으로 돌아옵니다.": ["These settings resume when Master Kit stops sharing.","Master Kit での表示を止めると、この設定に戻ります。","停止显示 Master Kit 活动后恢复此设置。","停止顯示 Master Kit 活動後恢復此設定。"],
+  "Discord 연결 중": ["Connecting to Discord","Discord に接続中","正在连接 Discord","正在連接 Discord"],
+  "Discord 실행 대기": ["Waiting for Discord","Discord の起動待ち","等待 Discord 启动","等待 Discord 啟動"],
+  "Discord 연결됨": ["Connected to Discord","Discord に接続済み","已连接 Discord","已連接 Discord"],
+  "Discord 연결 불가": ["Discord unavailable","Discord に接続できません","无法连接 Discord","無法連接 Discord"],
+  "활동 이미지": ["Activity image","アクティビティ画像","活动图片","活動圖片"],
+  "활동 문구": ["Activity text","表示メッセージ","活动文字","活動文字"],
+  "과수원 등급": ["Orchard level","果樹園レベル","果园等级","果園等級"],
+  "공개 항목": ["Shared details","表示項目","公开内容","公開項目"],
+  "학습 종류와 시간, 과목명은 집중 중에만 표시됩니다.": ["Study type, time and subject only appear during focus.","学習の種類、時間、科目名は集中中のみ表示します。","仅在专注时显示学习类型、时长和科目。","僅在專注時顯示學習類型、時長和科目。"],
+  "공공장소 모드에서는 과목명을 숨깁니다.": ["Public mode hides your subject.","公共の場モードでは科目名を非表示にします。","公共场所模式下隐藏科目名称。","公共場所模式下隱藏科目名稱。"],
+  "과제명, 메모, 책 제목, Anki 덱 이름은 공개하지 않습니다.": ["Assignment titles, notes, book titles and Anki deck names stay private.","課題名、メモ、書名、Ankiのデッキ名は非公開です。","不公开作业标题、笔记、书名或 Anki 牌组名。","不公開作業標題、筆記、書名或 Anki 牌組名稱。"],
+  "이 PC에 공개 설정을 저장하지 못했습니다.": ["Couldn’t save sharing settings on this PC.","この PC に公開設定を保存できませんでした。","无法在此电脑上保存公开设置。","無法在這台電腦儲存公開設定。"],
   "Calix 계획표에만 저장됩니다.": ["Saved to your Calix plan only.","Calixの履修計画にのみ保存されます。","只保存到 Calix 选课计划。","僅儲存至 Calix 選課計畫。"],
   "{0}안에 등록했습니다.": ["Added to plan {0}.","プラン{0}に登録しました。","已加入方案 {0}。","已加入方案 {0}。"],
   "{0}안에서 철회했습니다. 수강 후보에 보관됩니다.": ["Removed from plan {0}. Still in your shortlist.","プラン{0}から外しました。候補から選び直せます。","已从方案 {0} 移除，仍在备选列表中。","已從方案 {0} 移除，仍在候選清單中。"],
@@ -283,12 +299,7 @@ export const glassMessages: Readonly<
     "无法读取文件。",
     "無法讀取檔案。",
   ],
-  "빈 파일이거나 8MB를 초과합니다.": [
-    "The file is empty or larger than 8 MB.",
-    "ファイルが空か、8 MBを超えています。",
-    "文件为空或超过 8 MB。",
-    "檔案為空或超過 8 MB。",
-  ],
+  "빈 파일입니다.": ["The file is empty.", "空のファイルです。", "文件为空。", "檔案為空。"],
   "시간표를 다시 선택하세요.": [
     "Select the timetable again.",
     "時間割を選び直してください。",
@@ -321,6 +332,8 @@ export const glassMessages: Readonly<
   "진행 단계": ["Steps", "ステップ", "步骤", "步驟"],
   "시간표 분석 중": ["Reading timetable", "時間割を解析中", "正在分析课表", "正在分析課表"],
   "시간표 분석 완료": ["Timetable ready", "時間割の解析完了", "课表分析完成", "課表分析完成"],
+  "시간표 분석 실패": ["Couldn’t read this timetable", "時間割を読み込めません", "课表读取失败", "課表讀取失敗"],
+  "이전 시간표 사용": ["Use previous timetable", "前の時間割を使う", "使用之前的课表", "使用上一份課表"],
   "수업시간표를 넣으세요": [
     "Choose a timetable",
     "時間割ファイルを選択",

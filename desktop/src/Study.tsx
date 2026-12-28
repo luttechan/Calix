@@ -63,7 +63,7 @@ import { ChangedNumber } from "./ChangedNumber";
 import { PageHeading } from "./PageHeading";
 import { AuroraLine } from "./AuroraLine";
 import { invalidateMenuReads, liveRead, peekMenuRead, readMenu, rememberMenuRead } from "./menuReads";
-import { DEFAULT_FOCUS_COMMENTS, crossedFocusAlarm, focusAlarmThresholds, focusSeconds, focusWidgetVisible, widgetOrigin, hasFocusSession, type FocusSource, type WidgetDismissal, napSeconds, nextFocusTick, sameRunningFocus, timerText, type FocusComments, type FocusState } from "./focusState";
+import { DEFAULT_FOCUS_COMMENTS, crossedFocusAlarm, focusOrigin, focusAlarmThresholds, focusSeconds, focusWidgetVisible, widgetOrigin, hasFocusSession, type FocusSource, type WidgetDismissal, napSeconds, nextFocusTick, sameRunningFocus, timerText, type FocusComments, type FocusState } from "./focusState";
 import { plannedActivity } from "./focusState";
 import { studyTitle, cleanActivity, activityKind, activityIcons, activityLabel, activeTitle as currentTitle, historyActivity, type ActivityKind } from "./focusActivity";
 import { FocusSoundButton } from "./FocusSound";
@@ -72,6 +72,7 @@ import { tooltipVerticalBounds, useOrchardTooltip } from "./orchardTooltip";
 import { OrchardParade } from "./OrchardParade";
 export { weeklyMetrics };
 
+let activeSince: number | undefined;
 let current: FocusState | null = null,
   clockSample: FocusState | null = null,
   readAt = 0;
@@ -88,6 +89,10 @@ const publish = (s: FocusState, resync = false) => {
     (current?.napping && !s.napping);
   if (settled) {
     invalidateMenuReads("focus.totals", "focus.achievements");
+  }
+  const anchor = focusOrigin(s, Date.now());
+  if (!sameRunningFocus(current, s) || !activeSince || !anchor || Math.abs(activeSince - anchor) > 1) {
+    activeSince = anchor;
   }
   if (resync || !sameRunningFocus(clockSample, s)) {
     clockSample = s;
@@ -118,6 +123,9 @@ async function command(action: string, extra: Record<string, unknown> = {}) {
   } finally {
     commandPending = false;
   }
+}
+export function useFocusOrigin() {
+  return useSyncExternalStore(watch, () => activeSince);
 }
 export function useFocus() {
   return useSyncExternalStore(watch, () => current);
@@ -1992,11 +2000,20 @@ export function canChooseFocusActivity() {
 }
 
 export type QuickStudy = {subject?:string;category?:string;courseId?:number};
+function studyFields(subject?: string, category?: string, source?: FocusSource) {
+  // Use only a dedicated course field. Never infer it from an activity, book or assignment title.
+  const kind = category === "review" || category === "exam" ? category
+    : source === "library" || category === "reading" ? "reading"
+    : source === "research" ? "research" : source === "timetable" ? "lecture"
+    : source === "assignment" || category === "assignment" ? "assignment" : "";
+  return {study_subject:cleanActivity(subject || ""), study_kind:kind};
+}
 export async function beginActivity(title:string, source: FocusSource, id:string, details:QuickStudy={}) {
   if (!current || !canChooseFocusActivity()) throw new Error(t("진행 중인 세션이 있습니다."));
-  const activity = cleanActivity(studyTitle(title,details.subject,details.category)) || t("개인 학습");
+  const activity = cleanActivity(studyTitle(title,title===details.subject ? undefined : details.subject,details.category)) || t("개인 학습");
   const {work,short,long}=current;
   await command("begin", { mode:"free", preset:source==="assignment"?"task":"personal", work, short, long, activity,
+    ...studyFields(details.subject,details.category,source),
     course_id:details.courseId??0, review:details.category==="review",
     source,source_id:[...id].slice(0,512).join("") });
 }
@@ -2290,7 +2307,7 @@ export function StudyPage({ view, entry, onInsights }: {
     if (!state || !editingActivity || !canStart || starting) return;
     setStarting(true);
     try {
-      const link = mode!=="free" || !prepared ? {} :
+      const link: Partial<ReturnType<typeof plannedActivity>> = mode!=="free" || !prepared ? {} :
         "assignment" in prepared && preset==="task" && target==="event:"+prepared.assignment
           ? {source:"assignment", source_id:prepared.assignment.slice(0,512)}
           : "block" in prepared && preset==="personal" && category!=="subject"
@@ -2298,7 +2315,10 @@ export function StudyPage({ view, entry, onInsights }: {
             ? plannedActivity(prepared.block, prepared.source) : {};
       const title = "source" in link && prepared && "block" in prepared
         ? studyTitle(activityName,prepared.block.subject,category) : activeTitle;
-      await command("begin", { ...link, mode, preset, work, short, long, activity: cleanActivity(title),
+      const study = preset === "task" ? studyFields(canvasTask?.course_name,"assignment")
+        : studyFields(subject.startsWith("plan:") ? prepared && "block" in prepared ? prepared.block.subject : "" : subjectName,
+          category, link.source);
+      await command("begin", { ...link, ...study, mode, preset, work, short, long, activity: cleanActivity(title),
         course_id: (preset === "task" ? canvasTask?.course_id : canvasCourse?.id) ?? 0,
         review: preset !== "task" && category === "review" });
     } catch (error) {

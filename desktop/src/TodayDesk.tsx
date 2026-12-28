@@ -106,13 +106,13 @@ export function timeRows(data:Snapshot,day:string,showEvent:(key:string)=>void,t
     const time=from===day?ev.start_at:end===day?ev.due_at:undefined;
     if(time&&!Number.isFinite(Date.parse(time)))continue;
     rows.push({key:"event"+ev.key,source:ev.kind==="assignment"?"assignment":"calendar",id:ev.key,title:ev.title,stamp:time?cleanTime(time):"",done:ev.completed,
-      details:ev.kind==="assignment"?{subject:ev.course_name||"",courseId:data.courses.find(c=>c.id===ev.course_id)?.id}:undefined,
+      details:ev.course_name||ev.kind==="assignment"?{subject:ev.course_name||"",courseId:data.courses.find(c=>c.id===ev.course_id)?.id}:undefined,
       tag:ev.course_name||ev.type_name||t("일정"),visit:()=>showEvent(ev.key)});
   }
   if(!data.security?.policy.timetable&&!data.offDays.includes(weekday(day))&&!data.holidays[day]){
     for(const s of data.sessions){
       if(s.day!==weekday(day)||s.semester!==data.mainTerm||!s.start_time)continue;
-      rows.push({key:"class"+s.id,source:"timetable",id:String(s.id),stamp:s.start_time,end:s.end_time,title:s.title,tag:s.room||t("수업"),visit:timetable});
+      rows.push({key:"class"+s.id,source:"timetable",id:String(s.id),stamp:s.start_time,end:s.end_time,title:s.title,details:{subject:s.title},tag:s.room||t("수업"),visit:timetable});
     }
   }
   return rows.sort((a,b)=>a.stamp.localeCompare(b.stamp));

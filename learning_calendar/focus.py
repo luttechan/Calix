@@ -291,6 +291,8 @@ class FocusClock:
         self.rest_alert_minutes = read_rest_alert(store())
         self.reset_rest_alert()
         self.activity = ""
+        # Keep separate, in-memory labels. Activity may also contain a private task or note.
+        self.study_subject = self.study_kind = ""
         self.course_id = 0
         self.review = False
         self.source = self.source_id = ""
@@ -327,6 +329,7 @@ class FocusClock:
 
     def clear_completed_activity(self):
         """Called only after a successful term switch or course transfer."""
+        self.study_subject = self.study_kind = ""
         if self.anki_deck is not None:
             # A transfer of the previous manual subject must not stop the reviewer.
             mode, preset, _, _ = self._before_anki
@@ -598,6 +601,8 @@ class FocusClock:
             finished=self.mode != "free" and self.elapsed >= limit,
             comments=read_comments(self.store()),
             activity=self.activity,
+            study_subject=self.study_subject if self.anki_deck is None and self.phase == "focus" else "",
+            study_kind="anki" if self.anki_deck is not None else self.study_kind if self.phase == "focus" else "",
             anki=self.anki_deck is not None,
             source=self.source,
             source_id=self.source_id,
@@ -728,6 +733,11 @@ class FocusClock:
             review = p.get("review", False)
             if not isinstance(activity, str) or len(activity) > 160 or (activity and not activity.isprintable()) or type(review) is not bool:
                 raise ValueError("학습 항목을 확인하세요.")
+            subject = p.get("study_subject", "")
+            kind = p.get("study_kind", "")
+            if (not isinstance(subject, str) or len(subject) > 160 or not subject.isprintable()
+                    or kind not in ("", "review", "exam", "reading", "research", "lecture", "assignment")):
+                raise ValueError("과목과 학습 종류를 확인하세요.")
             course_id = p.get("course_id", 0)
             if type(course_id) is not int or course_id < 0:
                 raise ValueError("과목을 확인하세요.")
@@ -751,6 +761,7 @@ class FocusClock:
             self.source, self.source_id = source, source_id
             self.course_id = course_id
             self.activity, self.review = activity.strip(), review
+            self.study_subject, self.study_kind = subject.strip(), kind
             self.mode = p["mode"]
             self.preset = "pomodoro" if self.mode == "pomodoro" else "task" if p.get("preset") == "task" else "personal"
             self.work, self.short, self.long = (
@@ -781,6 +792,7 @@ class FocusClock:
             else:
                 self.phase = "focus"
                 self.round = 0
+                self.study_subject = self.study_kind = ""
             self.elapsed = self.nap_elapsed = 0
             self.key = ""
             self.credited = {}

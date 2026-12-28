@@ -5,6 +5,7 @@ import { WeekBeginning, useWeekStart } from "./WeekBeginning";
 import { weekOrders } from "./weekOrder";
 import { HolidayDates, dayInk, weekdayInk } from "./calendarInk";
 import { CompanionShell } from "./companion/Shell";
+import { DiscordBridge } from "./DiscordBridge";
 import { CompanionContext, useCompanionHost } from "./companion/host";
 import { PublicButton } from "./companion/Buddy";
 import { dueDay, FocusFrom } from "./TodayDesk";
@@ -1952,6 +1953,7 @@ export function App() {
               {scholarOpen && page === "research" && !requiresSetup && data.plannerContext && scholarAvailable() &&
                 <ScholarHost closeDesk={() => setScholarOpen(false)} />}
               <CompanionShell message={toast?.message} />
+              {!requiresSetup && <DiscordBridge scope={data.guideScope ?? "main"} />}
               <FocusDock hidden={page === "study" || page==="home" || !!companion.surface || scholarOpen}
                 slot={beta ? timerMount : null} onOpen={()=>void navigate("study")}/>
               </AuroraView.Provider>

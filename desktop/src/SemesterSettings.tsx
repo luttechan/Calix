@@ -229,7 +229,8 @@ export function TermEditor({ setup, onClose, onSaved, onDraft, initial, program 
   const { data, mutate } = useCalix();
   const today = new Date();
   const programId = program ?? programOf(data.mainTerm);
-  const suggested = setup || program ? null : nextRegularTerm(data.mainTerm);
+  const firstTerm = program && !data.timetableTerms.some(entry => programOf(entry.name) === program);
+  const suggested = setup || firstTerm ? null : nextRegularTerm(data.mainTerm);
   const [year, setYear] = useState(initial?.year ?? suggested?.year ?? today.getFullYear());
   const [term, setTerm] = useState(String(initial?.term ?? suggested?.term ?? (today.getMonth() < 7 ? "1" : "2")));
   const name = (programId === "graduate" ? "대학원 " : "") + String(year) + "학년도 " + term + (term === "1" || term === "2" ? "학기" : " 계절학기");
@@ -237,7 +238,7 @@ export function TermEditor({ setup, onClose, onSaved, onDraft, initial, program 
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   return (
-    <Modal title={program ? t(program === "graduate" ? "대학원 첫 학기" : "학부 첫 학기") : setup ? t("메인 학기 설정") : t("학기 추가")} onClose={() => { if (!saving) onClose(); }}>
+    <Modal title={firstTerm ? t(program === "graduate" ? "대학원 첫 학기" : "학부 첫 학기") : setup ? t("메인 학기 설정") : t("학기 추가")} onClose={() => { if (!saving) onClose(); }}>
       <form onSubmit={(event) => {
         event.preventDefault();
         if (saving || exists) return;

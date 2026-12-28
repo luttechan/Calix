@@ -23,6 +23,7 @@ import {
   FileCheck2,
   FileUp,
   GraduationCap,
+  Undo2,
   Layers3,
   ListChecks,
   Pin,
@@ -105,29 +106,41 @@ async function readCatalog(
   active: () => boolean,
   progress: (n: number) => void,
 ) {
-  if (!file.size || file.size > 8 * 1024 * 1024)
-    throw new Error(t("빈 파일이거나 8MB를 초과합니다."));
+  if (!file.size) throw new Error(t("빈 파일입니다."));
   const upload = uid();
-  let offset = 0;
+  const windowSize = 512 * 1024;
+  let offset = 0, complete = false, sequential = true;
   try {
     while (offset < file.size) {
-      const part = file.slice(offset, offset + 512 * 1024);
+      const part = file.slice(offset, offset + windowSize);
       const document = await asData(part);
       if (!active()) break;
-      const reply = await rpc<Catalog | null>("timetable.plan.catalog", {
+      const reply = await rpc<Catalog | { nextOffset: number } | null>("timetable.plan.catalog", {
         context,
         upload,
+        seekable: true,
         offset,
         size: file.size,
         document,
       });
-      offset += part.size;
-      progress(Math.floor((offset / file.size) * 100));
-      if (reply) return reply;
+      if (reply && !("nextOffset" in reply)) {
+        complete = true;
+        if (active()) progress(100);
+        return reply;
+      }
+      if (!active()) break;
+      // Seek directly to OLE / ZIP entries. The last byte may be requested
+      // before the body, so switch to an indeterminate progress bar on seek.
+      const next: number = reply?.nextOffset ?? offset + part.size;
+      if (!Number.isSafeInteger(next) || next <= 0 || next >= file.size ||
+          next % windowSize || next === offset) break;
+      sequential = sequential && next === offset + part.size;
+      offset = next;
+      progress(sequential ? Math.floor((offset / file.size) * 100) : -1);
     }
     throw new Error(t("시간표를 다시 선택하세요."));
   } finally {
-    if (offset < file.size)
+    if (!complete)
       void rpc("timetable.plan.catalog", { context, upload, cancel: true }).catch(() => {});
   }
 }
@@ -326,6 +339,8 @@ export function CourseGuide({
   }, [dept, year, part, section, day, needle]);
   const sourceTerm = (c: Catalog) =>
     c.term ? (programOf(term) === "graduate" ? "대학원 " : "") + c.term : term;
+  const failedImport = page === 0 && !!message;
+  const canRestore = failedImport && !!imported?.candidates.length;
   const mismatched = imported && sourceTerm(imported) !== term;
   const unspecified = !!imported?.candidates.length && !imported.term;
   useEffect(() => {
@@ -555,7 +570,7 @@ export function CourseGuide({
       onClose={close}
       className={onDesk ? "course-wizard cd-wizard" : "course-wizard"}
       beforeClose={closeGuard}
-      headerActions={<small className="reg-term">{semesterName(term)}</small>}
+      headerActions={<small className="reg-term" title={semesterName(term)}>{semesterName(term)}</small>}
     >
       {page === 1 && <div className="cd-switch">
         <button type="button" disabled={busy} onClick={()=>{setManual(false);go(0);}}>
@@ -606,29 +621,31 @@ export function CourseGuide({
               <div className="reg-paper" aria-hidden>
                 <i />
                 <span>
-                  {working ? <Layers3 /> : imported?.candidates.length ? <FileCheck2 /> : <CalendarDays />}
+                  {working ? <Layers3 /> : failedImport ? <AlertCircle /> : imported?.candidates.length ? <FileCheck2 /> : <CalendarDays />}
                 </span>
               </div>
               <h3>
                 {t(
                   working
                     ? "시간표 분석 중"
-                    : imported?.candidates.length
-                      ? "시간표 분석 완료"
-                      : "수업시간표를 넣으세요",
+                    : failedImport
+                      ? "시간표 분석 실패"
+                      : imported?.candidates.length
+                        ? "시간표 분석 완료"
+                        : "수업시간표를 넣으세요",
                 )}
               </h3>
               {working ? (
-                <progress aria-label={t("시간표 분석 중")} value={percent} max={100} />
+                <progress aria-label={t("시간표 분석 중")} value={percent < 0 ? undefined : percent} max={100} />
               ) : (
                 <>
-                  {source && imported?.candidates.length ? (
+                  {!failedImport && source && imported?.candidates.length ? (
                     <p>
                       {source.format} / {unspecified ? t("학기 미표기") : semesterName(sourceTerm(source))} /{" "}
                       {t("{0}개 분반", [source.sections])}
                     </p>
                   ) : (
-                    <p>HWP / HWPX / CSV / TSV</p>
+                    <p>HWP / HWPX / CSV / TSV / TXT</p>
                   )}
                   <button
                     type="button"
@@ -636,13 +653,13 @@ export function CourseGuide({
                     onClick={() => file.current?.click()}
                   >
                     <FileUp size={17} />
-                    {t(imported?.candidates.length ? "다른 파일 선택" : "파일 선택")}
+                    {t(!failedImport && imported?.candidates.length ? "다른 파일 선택" : "파일 선택")}
                   </button>
                   <div className="cd-import">
                     <button type="button" className="quiet" onClick={() => showPaste(!paste)}>
                       {t("표 붙여넣기")}
                     </button>
-                    <button type="button" className="quiet" disabled={busy || !!mismatched || unspecified}
+                    <button type="button" className="quiet" disabled={busy || canRestore || !!mismatched || unspecified}
                       onClick={()=>{
                         if (!source) setSource({term:"",format:"TEXT",matched:0,sections:0,skipped:0,candidates:[]});
                         setManual(true); showDirect(true); go(1);
@@ -671,7 +688,7 @@ export function CourseGuide({
                 </button>
               </div>
             )}
-            {source && unspecified && (
+            {!working && !failedImport && source && unspecified && (
               <div className="reg-mismatch">
                 <label>{t("계획 학기")}
                   <select value={destination} onChange={e=>setDestination(e.target.value)}>
@@ -683,7 +700,7 @@ export function CourseGuide({
                 </button>
               </div>
             )}
-            {source && mismatched && (
+            {!working && !failedImport && source && mismatched && (
               <div className="reg-mismatch">
                 <div>
                   <b>{semesterName(sourceTerm(source))}</b>
@@ -1164,7 +1181,7 @@ export function CourseGuide({
               {t("이전")}
             </button>
           ) : (
-            <button type="button" onClick={close}>
+            <button type="button" onClick={() => { if (closeGuard()) close(); }}>
               {t("취소")}
             </button>
           )}
@@ -1173,11 +1190,15 @@ export function CourseGuide({
               [t("총계"), t("{0}과목", [page===3 && plan ? current.rows.length+plan.additional.length : basket.length]),
                 credit(page===3 && plan ? plan.points : activeBasket)].join(" / ")}
           </span>
-          {page === 0 ? (
+          {canRestore ? (
+            <button type="button" onClick={() => { fail(""); showPaste(false); }}>
+              <Undo2 size={16} />{t("이전 시간표 사용")}
+            </button>
+          ) : page === 0 ? (
             <button
               className="primary"
               type="button"
-              disabled={working || !source}
+              disabled={working || failedImport || !source}
               onClick={() => {
                 if (source && unspecified && destination !== term) openTerm(destination,source);
                 else {setManual(false);go(1);}

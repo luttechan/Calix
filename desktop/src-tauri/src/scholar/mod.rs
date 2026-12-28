@@ -19,7 +19,7 @@ const RECOVER: &str =
 const CONFLICT: &str = "다른 창에서 연구 자료를 수정했습니다. 먼저 현재 작업을 파일로 내보내세요.";
 
 #[cfg(windows)]
-fn protect(bytes: &[u8], wrap: bool) -> Answer<Vec<u8>> {
+pub(crate) fn protect(bytes: &[u8], wrap: bool) -> Answer<Vec<u8>> {
     use windows::{
         core::PCWSTR,
         Win32::{

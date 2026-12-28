@@ -3,6 +3,7 @@ mod reminder;
 mod study_image;
 mod scholar;
 mod focus_widget;
+mod discord;
 mod external_media;
 mod mail_return;
 mod account_profile;
@@ -244,6 +245,7 @@ fn restart_app(app: tauri::AppHandle, webview: tauri::Webview) -> Result<(), Str
     auth::trusted(&webview, &["main"])?;
     #[cfg(windows)]
     clear_taskbar_identity(&app);
+    app.state::<discord::Service>().shutdown();
     app.restart();
 }
 // Focusing the Tauri window alone does not route keyboard input to WebView2.
@@ -437,10 +439,11 @@ fn main() {
         .manage(DeveloperState::default())
         .manage(reminder::ReminderState::default())
         .manage(focus_widget::FocusWidget::default())
+        .manage(discord::Service::new(!check_mode))
         .manage(auth::AuthGate(std::sync::Mutex::new(())))
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![window_theme::set_window_theme, window_theme::window_theme, companion::companion_probe, companion::companion_launch, campus::resource_policy, scholar::read_scholar, scholar::save_scholar, scholar::export_scholar, privacy_lock, practice_broadcast, focus_sound_asset, external_media::external_media_session, focus_widget::focus_widget_update, focus_widget::focus_widget_ready, focus_widget::focus_widget_payload, focus_widget::focus_widget_action, reminder::reminder_show, reminder::reminder_payload, reminder::reminder_ready, reminder::reminder_close, reminder::reminder_snooze_today, reminder::reminder_open_event, developer_console, developer_console_publish, developer_console_action, developer_disable, developer_devtools, developer_export, study_image::save_study_image, study_image::save_references, campus::campus_identity, campus::campus_collect, campus::campus_cancel, campus::campus_debug, quit_app, restart_app, app_ready, auth::auth_open, auth::auth_mount, auth::auth_complete, auth::auth_status, auth::auth_reload, auth::auth_logout, auth::backup_file, auth::research_folder])
+        .invoke_handler(tauri::generate_handler![discord::discord_presence, window_theme::set_window_theme, window_theme::window_theme, companion::companion_probe, companion::companion_launch, campus::resource_policy, scholar::read_scholar, scholar::save_scholar, scholar::export_scholar, privacy_lock, practice_broadcast, focus_sound_asset, external_media::external_media_session, focus_widget::focus_widget_update, focus_widget::focus_widget_ready, focus_widget::focus_widget_payload, focus_widget::focus_widget_action, reminder::reminder_show, reminder::reminder_payload, reminder::reminder_ready, reminder::reminder_close, reminder::reminder_snooze_today, reminder::reminder_open_event, developer_console, developer_console_publish, developer_console_action, developer_disable, developer_devtools, developer_export, study_image::save_study_image, study_image::save_references, campus::campus_identity, campus::campus_collect, campus::campus_cancel, campus::campus_debug, quit_app, restart_app, app_ready, auth::auth_open, auth::auth_mount, auth::auth_complete, auth::auth_status, auth::auth_reload, auth::auth_logout, auth::backup_file, auth::research_folder])
         .setup(move |app| {
             if let Some(path) = check.clone() {
                 #[cfg(windows)]
@@ -536,7 +539,11 @@ fn main() {
             }
         });
     } else {
-        builder.run(context).expect("Calix failed to start");
+        builder.build(context).expect("Calix failed to start").run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                app.state::<discord::Service>().shutdown();
+            }
+        });
     }
 }
 

@@ -7,6 +7,7 @@
 | 구성 요소 | 사용권 및 고지 |
 | --- | --- |
 | [Tauri](https://github.com/tauri-apps/tauri) 2.12.7, API 2.12.4, plugin-shell 2.6.0 | Tauri Programme. MIT 또는 Apache-2.0. 크레딧 및 `_internal/licenses/Tauri-Installer/` |
+| [discord-rich-presence](https://crates.io/crates/discord-rich-presence/1.2.0) 1.2.0, uuid 0.8.2, getrandom 0.2.17 | MIT. 원문은 이 문서 하단에 수록 |
 | [React 및 React DOM](https://github.com/facebook/react) 19.3.1 | Meta Platforms, Inc. and affiliates. MIT |
 | [Lucide](https://github.com/lucide-icons/lucide) 1.64.0 | Lucide 및 Feather 기여자. ISC, MIT |
 | [Tiptap](https://github.com/ueberdosis/tiptap) 3.32.1 | Tiptap GmbH. MIT. Interpreter의 writer-LICENSE.txt 포함 |
@@ -29,3 +30,93 @@
 
 - Pretendard, Pretendard JP, Noto Sans CJK, Noto Serif KR, Allura, Galmuri11, Jua, Gowun Batang, Instrument Serif, Wanted Sans, Cinzel, Charis. 각 서체의 SIL OFL 고지는 앱 크레딧과 [서체 폴더](asset/style/), [공개 고지](desktop/public/licenses/)에 있습니다.
 - [CSAT Simulator](asset/sound/korean_sat/LICENSE.txt) © 2023 알파. MIT. 기본 알림음과 부팅음은 Universfield, 바이노럴 비트는 PureBinaural 및 RadioOAF의 자료입니다. 개별 음원에 적용되는 이용 조건을 따릅니다.
+
+## Discord 활동 표시 구성 요소의 저작권과 사용권
+
+### discord-rich-presence 1.2.0
+
+```text
+MIT License
+
+Copyright (c) 2025 vionya
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### uuid 0.8.2
+
+```text
+Copyright (c) 2014 The Rust Project Developers
+Copyright (c) 2018 Ashley Mannix, Christopher Armstrong, Dylan DPC, Hunar Roop Kahlon
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+```
+
+### getrandom 0.2.17
+
+```text
+Copyright (c) 2018-2024 The rust-random Project Developers
+Copyright (c) 2014 The Rust Project Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+```

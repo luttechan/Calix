@@ -136,6 +136,9 @@ def ole_fixture(monkeypatch, flags):
         def listdir(self):
             return [["Scripts", "DefaultJScript"], ["BodyText", "Section0"]]
 
+        def get_size(self, name):
+            return 40 if name == "FileHeader" else len(section)
+
         def openstream(self, name):
             if name == "FileHeader":
                 return BytesIO(b"HWP Document File".ljust(35, b"\0")+pack("<BI", 5, flags))
@@ -187,7 +190,7 @@ def test_hwpx_merged_cells():
 def test_incomplete_documents_and_sizing():
     for payload in (b"", b"PK", doc.olefile.MAGIC, hwpx("<!DOCTYPE s><s/>"),
                     hwpx('<s><p><tbl rowCnt="20000" colCnt="50"/></p></s>'),
-                    b"X"*(doc.MAX_INPUT+1), b"Not a timetable"):
+                    b"Not a timetable"):
         with pytest.raises(doc.CatalogError):
             doc.extract(payload)
 
@@ -211,3 +214,120 @@ def test_chunks_bound_to_open_context_and_cleared():
     with pytest.raises(doc.CatalogError):
         read.read("A", {**part(0, b""), "document": "**"})
     assert read.token is None
+
+def large_hwp(n=9):
+    """Valid CFB v4 with a large unrelated stream before the course table."""
+    from desktop.tools.check_catalog import timetable
+    from struct import pack_into
+    small = timetable()
+    end, free, fat = 0xfffffffe, 0xffffffff, 0xfffffffd
+    sector = 4096
+    pages = n * 256
+    fats = (pages + 3 + 1022) // 1023
+    header = bytearray(sector)
+    header[:8] = small[:8]
+    pack_into("<5H", header, 24, 0x3e, 4, 0xfffe, 12, 6)
+    pack_into("<9I", header, 40, 1, fats, fats, 0, sector, end, 0, end, 0)
+    pack_into("<109I", header, 76, *range(fats), *([free]*(109-fats)))
+    ids = [fat]*fats + [end, end] + list(range(fats+3, fats+2+pages)) + [end, end]
+    allocation = pack("<%dI" % len(ids), *ids).ljust(fats*sector, b"\xff")
+
+    def entry(name, kind, start=end, length=0, left=free, right=free, child=free):
+        b = bytearray(128)
+        label = (name+"\0").encode("utf-16-le")
+        b[:len(label)] = label
+        pack_into("<HBBIII", b, 64, len(label), kind, 1, left, right, child)
+        pack_into("<IQ", b, 116, start, length)
+        return b
+
+    directory = (entry("Root Entry", 5, child=1) +
+                 entry("BodyText", 1, child=4, left=2, right=3) +
+                 entry("BinData", 1, child=5) +
+                 entry("FileHeader", 2, fats+1, sector) +
+                 entry("Section0", 2, fats+2+pages, sector) +
+                 entry("BIN0001.bin", 2, fats+2, pages*sector))
+    return b"".join([header, allocation, directory.ljust(sector,b"\0"), small[-8192:-4096],
+                     bytes(pages*sector), small[-4096:]])
+
+
+def large_hwpx(n=9):
+    cells = []
+    for r, row in enumerate([COLUMNS, ROW]):
+        cells.append("<tr>"+''.join(
+            f'<tc><cellAddr rowAddr="{r}" colAddr="{c}"/><p><t>{v}</t></p></tc>'
+            for c, v in enumerate(row))+"</tr>")
+    body = f'<s><p><t>{TITLE}</t></p><p><tbl rowCnt="2" colCnt="7">'+"".join(cells)+'</tbl></p></s>'
+    stream = BytesIO()
+    with ZipFile(stream, "w") as archive:
+        archive.writestr("BinData/asset.bin", bytes(n*1024*1024))
+        archive.writestr("Contents/section0.xml", body)
+    return stream.getvalue()
+
+
+def _fragment(raw, offset=0, **changes):
+    req = dict(upload="local_timetable", seekable=True, offset=offset, size=len(raw),
+               document=b64encode(raw[offset:offset+doc.WINDOW]).decode("ascii"))
+    return {**req, **changes}
+
+
+def _drive(raw):
+    lookup = doc.CatalogRead()
+    pos = 0
+    calls = []
+    for i in range(80):
+        calls.append(pos)
+        reply = lookup.read("test", _fragment(raw, pos))
+        if "nextOffset" not in reply:
+            assert lookup.stream is lookup.token is None and not lookup.buffer
+            return calls, reply
+        pos = reply["nextOffset"]
+        assert pos and pos % doc.WINDOW == 0 and pos < len(raw)
+    pytest.fail("Timetable parser requested too many windows")
+
+
+@pytest.mark.parametrize(("make", "kind"), [(large_hwp, "HWP"), (large_hwpx, "HWPX")])
+def test_heavy_documents_skip_embedded_files(make, kind):
+    raw = make()
+    assert len(raw) > 8*1024*1024
+    calls, result = _drive(raw)
+    assert len(calls) <= 3
+    assert result == doc.extract(raw)
+    assert result["format"] == kind and result["term"] == TITLE.split(" 수")[0]
+    assert result["sections"] == 1 and result["candidates"][0]["credits"] == 3
+    assert len(result["candidates"][0]["slots"]) == 2
+
+
+def test_streamed_text_passes_old_limit_and_respects_character_boundaries():
+    # Ignored preamble crosses many windows, including split UTF-8 characters.
+    raw = ("수업 안내"*500+"\n").encode()*1550 + pasted(ROW)
+    assert len(raw) > 8*1024*1024
+    calls, result = _drive(raw)
+    assert calls == list(range(0, len(raw), doc.WINDOW))
+    assert result == doc.extract(pasted(ROW))
+
+
+def test_ranged_read_rejects_wrong_offset_size_context_and_cancels():
+    doc1 = large_hwpx(2)
+    reader = doc.CatalogRead()
+    offset = reader.read("A", _fragment(doc1))["nextOffset"]
+    with pytest.raises(doc.CatalogError):
+        reader.read("B", _fragment(doc1, offset))
+    with pytest.raises(doc.CatalogError):
+        reader.read("A", _fragment(doc1, offset, size=len(doc1)+1))
+    assert reader.token is reader.stream is None
+    reader.read("A", _fragment(doc1))
+    with pytest.raises(doc.CatalogError):
+        reader.read("A", _fragment(doc1, 123))
+    assert reader.token is reader.stream is None
+    reader.read("A", _fragment(doc1))
+    worker = reader.stream.worker
+    reader.read("A", {"upload": "local_timetable", "cancel": True})
+    worker.join(2)
+    assert not worker.is_alive() and reader.token is reader.stream is None
+    assert reader.read("A", _fragment(pasted(ROW)))["sections"] == 1
+
+
+def test_hwpx_declared_entities_split_at_block_boundary_are_rejected():
+    boundary = " " * (65536 - len("<!DOC"))
+    with pytest.raises(doc.CatalogError, match="형식"):
+        doc.extract(hwpx(boundary+'<!DOCTYPE s [<!ENTITY example "hello">]><s>&example;</s>'))

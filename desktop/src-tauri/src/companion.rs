@@ -71,7 +71,7 @@ fn root() -> Option<PathBuf> {
     let current = PathBuf::from(std::env::var_os("LOCALAPPDATA")?);
     Some(installed_folder(&current, PROGRAM_HOME.get().map(PathBuf::as_path)))
 }
-fn hex(data: &[u8]) -> String {
+pub(crate) fn hex(data: &[u8]) -> String {
     Sha256::digest(data)
         .iter()
         .map(|byte| format!("{byte:02x}"))

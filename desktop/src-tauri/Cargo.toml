@@ -25,8 +25,9 @@ tokio = { version = "1", features = ["sync", "time"] }
 url = "2"
 
 [target.'cfg(windows)'.dependencies]
+discord-rich-presence = "=1.2.0"
 webview2-com = "0.39"
-windows = { version = "0.62", features = ["Media_Control", "Win32_Foundation", "Win32_Security_Cryptography", "Win32_System_Com_StructuredStorage", "Win32_System_Registry", "Win32_System_Variant", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.62", features = ["Media_Control", "Win32_Foundation", "Win32_Security_Cryptography", "Win32_System_Com_StructuredStorage", "Win32_System_Registry", "Win32_System_Pipes", "Win32_System_Threading", "Win32_Storage_FileSystem", "Win32_System_Variant", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging"] }
 
 [profile.release]
 strip = true

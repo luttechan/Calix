@@ -50,6 +50,7 @@ import { ClockSetting } from "./HomeClock";
 import { AnkiSetup } from "./AnkiReview";
 import { CalixCloud } from "./CalixCloud";
 import { VesperPairing } from "./VesperPairing";
+import { DiscordSettings } from "./DiscordSettings";
 import { ChangedNumber } from "./ChangedNumber";
 const taskCollator = new Intl.Collator("ko", { numeric: true });
 function NewChecklistRow({ section, finish }: {
@@ -826,6 +827,7 @@ export function SettingsPage({ jump, onSearch }: { jump?: SettingJump; onSearch:
       {category === "devices" && (
         <div role="tabpanel" id="settings-pane-devices" aria-labelledby="settings-tab-devices">
           <CalixCloud key={data.plannerContext} />
+          <DiscordSettings />
           <VesperPairing />
         </div>
       )}
