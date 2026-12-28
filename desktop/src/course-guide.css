@@ -353,12 +353,12 @@
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
-.reg-summary > button:first-child svg {
+.reg-summary > button:first-child > svg {
   position: absolute;
   right: 0;
   top: 9px;
 }
-.reg-summary [aria-expanded="true"] svg {
+.reg-summary [aria-expanded="true"] > svg {
   rotate: 180deg;
 }
 .course-wizard .reg-summary b,

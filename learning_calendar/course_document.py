@@ -218,15 +218,15 @@ _ALIASES = {
     "area": "이수구분 이수영역 영역 이수종별",
     "grade": "학년 대상학년 권장학년",
     "code": "과목번호 학수번호 교과목코드 과목코드 교과목번호 강좌번호 학정번호",
-    "section": "분반 분반번호 반 강좌분반",
-    "title": "과목명 교과목명 강좌명 교과목명칭 전공과목명",
+    "section": "분반 분반번호 반 강좌분반 분반명 분반코드 강좌반",
+    "title": "과목명 교과목명 강좌명 강의명 수업명 교과목명칭 전공과목명",
     "credit": "학점 학점수 신청학점",
     "time": "시간 수업시간 강의시간 요일교시 요일시간 강의요일교시 수업시간표 교시",
-    "room": "강의실 수업장소 강의장소 강의실명",
-    "professor": "교수명 교수 담당교수 담당교수명 교강사 담당교원 강사명",
+    "room": "강의실 수업장소 강의장소 강의실명 수업강의실 강의실호수 강의실번호",
+    "professor": "교수명 교수 담당교수 담당교수명 교강사 담당교원 강사명 교원명 교수성명 담당교원명 담당강사",
     "note": "비고 수업정보 수강제한 유의사항 수업비고",
     "method": "교수법 수업형태 수업방식 강의유형",
-    "department": "개설학과 학과 개설학부 전공 개설전공 개설부서 학부",
+    "department": "개설학과 개설학과명 개설학부 개설학부명 개설학부과 개설학과부 학과 학과명 학부 학부명 학부과 학과부 주관학과 개설전공 개설부서 전공",
     "weekday": "요일 수업요일 강의요일"
 }
 _COLUMNS = {item:key for key, options in _ALIASES.items() for item in options.split()}
@@ -285,6 +285,25 @@ def class_slots(time, room):
     return output if len(output) <= 14 else []
 
 
+# Read terms from timetable headings only. "2027-12-01" and course codes
+# like "M2027-1A" are dates and identifiers, not semester selections.
+_TERM = re.compile(
+    r"(?<![0-9A-Za-z])(?P<year>(?:19|20|21)\d\d|2200)\s*"
+    r"(?:(?:학년도?|년도?)?\s*제?\s*(?P<regular>[12])\s*학기"
+    r"|(?:학년도?|년도?)?\s*(?P<season>여름|하계|겨울|동계)\s*(?:계절\s*학기|계절\s*수업|학기)"
+    r"|[-/]\s*(?P<short>[12])(?=\s|학기|수업|강의|시간표|[)\]_]|\Z)(?!\s*[-/.]\s*\d))"
+)
+
+
+def _term_name(match):
+    season = match["season"]
+    if season:
+        part = ("여름" if season in ("여름", "하계") else "겨울") + " 계절학기"
+    else:
+        part = (match["regular"] or match["short"]) + "학기"
+    return match["year"] + "학년도 " + part
+
+
 def _catalog(tables, fmt):
     term = heading = ""
     options, by_id = {}, {}
@@ -294,17 +313,25 @@ def _catalog(tables, fmt):
         for row in table:
             if not any(row):
                 continue
-            if not names or len(row) == 1 or "학점" in row:
+            if not names or len(row) == 1 or any(cell in ("학점", "학점수", "신청학점") for cell in row):
                 if len(row) == 1 or sum(bool(x) for x in row) == 1:
                     value = next(s for s in row if s)
-                    match = re.search(r"((?:19|20|21)\d\d)\s*학년도\s*([12])\s*학기", value)
-                    if match:
-                        term = match[1]+"학년도 "+match[2]+"학기"
+                    semesters = {_term_name(m) for m in _TERM.finditer(value)}
+                    if semesters:
+                        _check(len(semesters) == 1 and (not term or term in semesters),
+                               "학기가 여러 개입니다. 한 학기의 표만 선택하세요.")
+                        term = next(iter(semesters))
                     elif len(value) <= 90:
                         heading = value
                     continue
-                cols = {_COLUMNS.get(re.sub(r"[\s/()ㆍ·]", "", s)):i for i,s in enumerate(row)}
+                headers = [re.sub(r"[\s/()ㆍ·]", "", s) for s in row]
+                cols = {_COLUMNS.get(label): i for i, label in enumerate(headers)}
                 if {"title", "time", "credit"} <= set(cols):
+                    # A broad '전공' column may follow the actual offering department.
+                    for key in _ALIASES["department"].split():
+                        if key in headers:
+                            cols["department"] = headers.index(key)
+                            break
                     names = cols
                     continue
                 if not names:

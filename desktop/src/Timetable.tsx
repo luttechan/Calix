@@ -2,6 +2,11 @@ import { useGuideSection } from "./MenuGuide";
 import { weekdayInk } from "./calendarInk";
 import { sortedTerms } from "./academicProgram";
 import { EnrollmentPage } from "./EnrollmentPage";
+import { AreaStamp, Classroom } from "./CourseLabels";
+import { courseArea, linkedCourse } from "./catalogDesk";
+import { courseText } from "./catalogPlan";
+import type { PlanRead, Sheet } from "./enrollment";
+import { rpc } from "./bridge";
 import { semesterName, t, useLanguage } from "./i18n";
 import { PageHeading } from "./PageHeading";
 import { SetMainSemester } from "./SemesterSettings";
@@ -159,6 +164,26 @@ function TimetableBoard({ onOpenHome, viewState, plan }: TimetableProps & {plan:
     { name: data.mainTerm, offDays: [] };
   const offDays = term.offDays;
   const sessions = useMemo(() => data.sessions.filter(s => s.semester === term.name), [data.sessions, term.name]);
+  const [planData, setPlan] = useState<{ key:string; sheet:Sheet }>();
+  const planKey = JSON.stringify([data.plannerContext, term.name]);
+  const hasLocal = sessions.some(s=>!s.course_id && s.title);
+  useEffect(()=>{
+    if (!hasLocal) return;
+    let alive = true;
+    void rpc<PlanRead>("timetable.plan.read", {context:data.plannerContext, semester:term.name})
+      .then(({sheet})=>{ if(alive) setPlan(sheet ? {key:planKey,sheet} : undefined); })
+      .catch(()=>{ if(alive) setPlan(undefined); });
+    return ()=>{alive=false;};
+  }, [planKey, hasLocal, term.name, data.plannerContext]);
+  const linked = useMemo(()=>{
+    const map = new Map<number, {area:ReturnType<typeof courseArea>; section:string; memo:string; department:string}>();
+    if (planData?.key === planKey) for (const s of sessions) {
+      if (s.course_id) continue;
+      const row = linkedCourse(planData.sheet,s);
+      if (row) map.set(s.id, {area:courseArea(row,planData.sheet,term.name),section:row.section,memo:courseText(row).note,department:courseText(row).department});
+    }
+    return map;
+  }, [sessions,planData,planKey,term.name]);
   const colors = data.preferences.timetable_colors ?? defaultTimetableColors;
   const recommendation = matchingTimetableTheme[data.preferences.theme] ?? 0;
   const appearance = colors.terms[term.name] ?? colors.base;
@@ -440,14 +465,15 @@ function TimetableBoard({ onOpenHome, viewState, plan }: TimetableProps & {plan:
                             onClick={() => choose(s)}
                           >
                             <strong>{name(s)}</strong>
+                            {size>=68 && linked.get(s.id)?.department && <small className="cd-department">{linked.get(s.id)?.department}</small>}
                             <small className="session-time">
-                              {s.start_time} – {s.end_time}
+                              <span>{s.start_time}–{s.end_time}</span>
+                              {s.room && <Classroom room={s.room} />}
                             </small>
-                            {(s.professor || s.room) && (
+                            {(s.professor || (size >= 120 && linked.has(s.id))) && (
                               <small className="session-detail">
-                                {[s.professor, s.room]
-                                  .filter(Boolean)
-                                  .join(" / ")}
+                                {size >= 120 && linked.has(s.id) && <AreaStamp {...linked.get(s.id)!.area} />}
+                                {s.professor}
                               </small>
                             )}
                             {work(s)}
@@ -485,6 +511,7 @@ function TimetableBoard({ onOpenHome, viewState, plan }: TimetableProps & {plan:
                       <strong>{name(s)}</strong>
                       <ArrowUpRight size={15} />
                     </span>
+                    {linked.get(s.id)?.department && <small className="cd-department">{linked.get(s.id)?.department}</small>}
                     {s.professor && (
                       <small title={s.professor}>{s.professor}</small>
                     )}
@@ -502,6 +529,7 @@ function TimetableBoard({ onOpenHome, viewState, plan }: TimetableProps & {plan:
         <SessionViewer
           session={viewing}
           name={name(viewing)}
+          info={linked.get(viewing.id)}
           onClose={() => setViewing(null)}
         />
       )}
@@ -580,10 +608,12 @@ function TimetableBoard({ onOpenHome, viewState, plan }: TimetableProps & {plan:
 }
 
 function SessionViewer({
+  info,
   session,
   name,
   onClose,
 }: {
+  info?: {area:ReturnType<typeof courseArea>; section:string; memo:string; department:string};
   session: Session;
   name: string;
   onClose: () => void;
@@ -605,10 +635,14 @@ function SessionViewer({
     : t("{0}요일 {1}–{2}", [t(weekdays[session.day]), session.start_time, session.end_time]);
   return (
     <Modal title={name} onClose={onClose} wide={courseEvents.length > 0} className="session-viewer">
+      {info?.department && <p className="cd-department">{info.department}</p>}
       <dl className="session-facts">
+        {info && <div><dt>{t("이수 구분")}</dt><dd><AreaStamp {...info.area}/> {info.area.name}</dd></div>}
+        {info?.section && <div><dt>{t("분반")}</dt><dd>{info.section}</dd></div>}
         <div><dt>{t("교수명")}</dt><dd>{session.professor?.trim() || t("미등록")}</dd></div>
         <div><dt>{t("시간")}</dt><dd>{schedule}</dd></div>
-        <div><dt>{t("강의실")}</dt><dd>{session.room?.trim() || (session.is_online ? t("온라인") : t("미등록"))}</dd></div>
+        <div><dt>{t("강의실")}</dt><dd>{session.room?.trim() ? <Classroom room={session.room}/> : session.is_online ? t("온라인") : t("미등록")}</dd></div>
+        {info?.memo && <div className="cd-memo"><dt>{t("비고")}</dt><dd>{info.memo}</dd></div>}
       </dl>
       {courseEvents.length > 0 && <div className="segmented session-event-filters" aria-label={t("수업 일정 상태")}>
         {(
@@ -669,7 +703,7 @@ function SessionViewer({
             </section>
           );
         })}
-      </div> : <p className="session-events-empty" role="status">
+      </div> : info && session.course_id <= 0 ? null : <p className="session-events-empty" role="status">
         {session.course_id <= 0 ? t("연결된 강의 없음") :
           session.semester !== data.mainTerm && data.semesterArchives?.some(row => row.name === session.semester)
             ? t("지난 과제와 영상은 ‘학기 기록’에서 확인하세요.") : courseEvents.length === 0 ? t("과제, 영상 없음") : filter === "pending" ? t("미완료 일정 없음") : t("완료 일정 없음")}

@@ -305,61 +305,6 @@
   height: 17px;
   accent-color: var(--accent);
 }
-.ep-scrollweek {
-  overflow: auto;
-  scrollbar-width: thin;
-  border: 1px solid var(--ui-border);
-  border-radius: 13px;
-}
-.ep-week {
-  padding: 0 8px 6px 32px;
-}
-.ep-weekdays {
-  display: flex;
-  height: 36px;
-  align-items: center;
-}
-.ep-weekdays span {
-  flex: 1;
-  text-align: center;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 700;
-}
-.ep-cells {
-  position: relative;
-}
-.ep-hour {
-  position: absolute;
-  inset-inline: 0;
-  border-top: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-}
-.ep-hour span {
-  position: absolute;
-  inset-inline-end: calc(100% + 8px);
-  top: 3px;
-}
-.ep-block {
-  position: absolute;
-  display: flex;
-  flex-direction: column;
-  border-inline-start: 3px solid;
-  border-radius: 6px;
-  line-height: 1.35;
-  font-size: 11px;
-  padding: 3px 4px;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-.ep-block span {
-  opacity: 0.75;
-}
-.ep-block[data-existing] {
-  color: var(--muted);
-}
 .ep-review {
   padding: 0;
   list-style: none;

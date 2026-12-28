@@ -7,7 +7,7 @@ import tempfile
 from threading import Timer
 
 
-def timetable():
+def timetable(heading="2026학년도 2학기 수업시간표"):
     # Compound File Binary v3: one FAT, one directory, two regular streams.
     # Both streams are exactly 4 KiB, so neither needs a mini-sector chain.
     end, free, allocation = 0xfffffffe, 0xffffffff, 0xfffffffd
@@ -36,7 +36,7 @@ def timetable():
 
     rows = [["과목번호", "분반", "과목명", "학점", "강의 시간", "강의실"],
             ["T001", "01", "민담 연구", "3", "화2,3 목5", "A1, B2"]]
-    section = record(67, 1, "2026학년도 2학기 수업시간표".encode("utf-16-le"))
+    section = record(67, 1, heading.encode("utf-16-le"))
     section += record(77, 2, pack("<IHH", 0, 2, 6))
     for r, row in enumerate(rows):
         for c, value in enumerate(row):

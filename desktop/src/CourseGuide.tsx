@@ -26,6 +26,7 @@ import {
   Layers3,
   ListChecks,
   Pin,
+  PencilLine,
   Plus,
   Search,
   Sparkles,
@@ -40,7 +41,7 @@ import { weekdays } from "./dates";
 import { fields, fieldName, type AreaKey } from "./bufsModel";
 import {
   evaluatePlan,
-  norm,
+  rounded,
   options,
   uid,
   type Candidate,
@@ -53,6 +54,7 @@ import {
   applyCandidates,
   areaFor,
   catalogIndex,
+  courseText,
   courseKey,
   recommend,
   suggestArea,
@@ -62,6 +64,10 @@ import {
   type SourceCourse,
 } from "./catalogPlan";
 import "./course-guide.css";
+import { courseArea, courseSearchText, courseTokens, matchingView, offeringTopic, savedCatalog, topicLabel } from "./catalogDesk";
+import { CatalogDesk } from "./CourseDesk";
+import { AreaStamp, CourseTimes } from "./CourseLabels";
+import { SuggestField } from "./SuggestField";
 
 type Props = {
   context?: string;
@@ -73,20 +79,10 @@ type Props = {
   initial?: Catalog;
   close: () => void;
   busy: boolean;
-  save: (sheet: Sheet, unit: Choice) => Promise<boolean>;
+  save: (sheet: Sheet, unit: Choice, stay?: boolean) => Promise<boolean>;
   week: (rows: Candidate[], kept: Set<string>) => ReactNode;
 };
 const kinds = ["시간표 가져오기", "희망 과목", "희망 조건", "추천 시간표"] as const;
-const hours = (slots: Slot[]) =>
-  slots
-    .map((s) => t(weekdays[s.day]) + " " + s.start + "–" + s.end + (s.room ? " " + s.room : ""))
-    .join(", ");
-const shown = (row: SourceCourse) =>
-  row.mode === "online"
-    ? t("온라인 비동기")
-    : row.mode === "pending"
-      ? (row.time ? row.time + "  /  " : "") + t("시간 확인 필요")
-      : hours(row.slots);
 const courseLabel = (row: Pick<SourceCourse, "code" | "section">) =>
   [row.code, row.section].filter(Boolean).join("-");
 const credit = (n: number) => t("{0}학점", [n]);
@@ -273,7 +269,11 @@ export function CourseGuide({
   week,
 }: Props) {
   const { data } = useCalix();
-  const [source, setSource] = useState(initial);
+  const [imported, setSource] = useState(initial);
+  const [destination, setDestination] = useState(term);
+  const source = useMemo(() => imported?.candidates.length === 0
+    ? savedCatalog(doc,term) : imported, [imported,doc,term]);
+  const searchField = useRef<HTMLInputElement>(null);
   const [page, go] = useState(initial ? 1 : 0);
   const [message, fail] = useState("");
   const [working, wait] = useState(false);
@@ -281,11 +281,16 @@ export function CourseGuide({
   const [paste, showPaste] = useState(false);
   const [raw, pasteText] = useState("");
   const [drag, hover] = useState(false);
+  const [direct, showDirect] = useState(true);
+  const [manualStart, setManual] = useState(false);
+  const [section, setSection] = useState("");
+  const [day, setDay] = useState("");
   const [query, find] = useState("");
   const needle = useDeferredValue(query);
   const [dept, department] = useState("");
   const [year, grade] = useState("");
   const [part, subject] = useState("");
+  const resetSearch = () => { find(""); department(""); grade(""); subject(""); setSection(""); setDay(""); };
   const [open, expand] = useState("");
   const [fix, correct] = useState<number>();
   const [basket, setBasket] = useState<Picked[]>([]);
@@ -318,10 +323,21 @@ export function CourseGuide({
   useEffect(() => {
     more(40);
     body.current?.querySelector(".reg-list")?.scrollTo(0, 0);
-  }, [dept, year, part, needle]);
+  }, [dept, year, part, section, day, needle]);
   const sourceTerm = (c: Catalog) =>
     c.term ? (programOf(term) === "graduate" ? "대학원 " : "") + c.term : term;
-  const mismatched = source && sourceTerm(source) !== term;
+  const mismatched = imported && sourceTerm(imported) !== term;
+  const unspecified = !!imported?.candidates.length && !imported.term;
+  useEffect(() => {
+    if (page !== 1) return;
+    const key = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "f" || e.isComposing) return;
+      if (Array.from(document.querySelectorAll("dialog[open]")).at(-1) !== body.current?.closest("dialog")) return;
+      e.preventDefault();searchField.current?.focus();searchField.current?.select();
+    };
+    document.addEventListener("keydown",key);
+    return () => document.removeEventListener("keydown",key);
+  },[page]);
   const take = async (blob?: Blob) => {
     if (!blob || busy || working) return;
     const serial = ++token.current;
@@ -340,14 +356,14 @@ export function CourseGuide({
       if (serial !== token.current) return;
       setSource(doc);
       setBasket([]);
-      find("");
-      subject("");
-      grade("");
-      department("");
+      resetSearch();
+      showDirect(true);
+      setManual(false);
       expand("");
       pasteText("");
       showPaste(false);
-      if (sourceTerm(doc) === term) go(1);
+      setDestination(term);
+      if (doc.term && sourceTerm(doc) === term) go(1);
     } catch (e) {
       if (serial === token.current) fail((e as Error).message);
     } finally {
@@ -361,44 +377,40 @@ export function CourseGuide({
   const catalog = useMemo(() => {
     if (!source) return;
     const all = source.candidates;
+    const labels = weekdays.map(d=>t(d));
     return {
       index: catalogIndex(source),
-      text: all.map((r) =>
-        norm(
-          [
-            r.title,
-            r.code,
-            r.section,
-            r.room,
-            r.professor,
-            r.time,
-            ...r.notes,
-            ...r.areas,
-            ...r.departments,
-          ].join(" "),
-        ),
-      ),
+      text: all.map((r) => courseSearchText(r, labels)),
+      sections: uniq(all.map(r => r.section)),
+      topics: [...new Set(all.flatMap(r => r.views.map(offeringTopic)))],
       depts: uniq(all.flatMap((r) => r.departments)),
       years: uniq(all.map((r) => r.grade)),
       parts: uniq(all.flatMap((r) => r.areas)),
     };
   }, [source]);
+  const partialDept = !!dept && !catalog?.depts.includes(dept);
   const shownGroups = useMemo(() => {
     if (!catalog || !source) return [];
-    const tokens = needle.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    const tokens = courseTokens(needle);
     return [...catalog.index].flatMap(([key, indices]) => {
       const visible = indices.filter((i) => {
         const r = source.candidates[i];
         return (
-          (!dept || r.departments.includes(dept)) &&
-          (!part || r.areas.includes(part)) &&
+          (!section || r.section === section) &&
+          (!day || (day === "online" ? r.mode === "online" : r.slots.some(s=>s.day===Number(day)))) &&
+          matchingView(r, dept, part, partialDept) >= 0 &&
           (!year || year === r.grade) &&
           tokens.every((k) => catalog.text[i].includes(k))
         );
       });
       return visible.length ? [{ key, indices: visible }] : [];
     });
-  }, [catalog, source, needle, dept, year, part]);
+  }, [catalog, source, needle, dept, year, part, section, day, partialDept]);
+  const matches = useMemo(() => shownGroups.flatMap(g => g.indices), [shownGroups]);
+  const sectionsFound = useMemo(() => new Set(matches.map(i => {
+    const c=source!.candidates[i];
+    return JSON.stringify([courseKey(c), c.section]);
+  })).size,[matches,source]);
   const picker = (
     key: string,
     pin: number | null,
@@ -408,9 +420,7 @@ export function CourseGuide({
     if (!source || !catalog) return;
     const indices = subset ?? catalog.index.get(key) ?? [];
     const first = source.candidates[pin ?? indices[0]];
-    const group =
-      first.views.find((v) => (!dept || v.department === dept) && (!part || v.area === part)) ??
-      first.views[0];
+    const group = first.views[matchingView(first,dept,part,partialDept)] ?? first.views[0];
     const pick: Picked = {
       key,
       pin,
@@ -456,16 +466,110 @@ export function CourseGuide({
     }
     return true;
   }, [busy, basket.length, raw]);
-  const activeBasket = basket.reduce((v, p) => v + row(p).credits, 0);
+  const activeBasket = rounded(basket.reduce((v, p) => v + row(p).credits, 0));
+  const onDesk = direct && page === 1;
+  const lookup = catalog && source && <>
+              <div className="cd-top-filters">
+                <div className="cd-dept">
+                  <span><GraduationCap size={15}/>{t("개설 학과")}</span>
+                  <SuggestField label={t("개설 학과")} maxLength={120}
+                    items={[t("전체 학과"),...catalog.depts]}
+                    placeholder={t("학과명 검색")} value={dept}
+                    setValue={v=>department(v===t("전체 학과")?"":v)}/>
+                  {!!dept && <button type="button" aria-label={t("학과 선택 해제")}
+                    onClick={()=>department("")}><X size={14}/></button>}
+                </div>
+                <label>
+                  <span>{t("분반")}</span>
+                  <select aria-label={t("분반")} value={section} onChange={e=>setSection(e.target.value)}>
+                    <option value="">{t("전체 분반")}</option>
+                    {catalog.sections.map(n=><option key={n} value={n}>{t("{0}분반",[n])}</option>)}
+                  </select>
+                </label>
+              </div>
+              <label className="cd-query">
+                <Search size={18} />
+                <input
+                  aria-label={t("과목 검색")} ref={searchField}
+                  placeholder={t("강의명, 교수, 학수번호, 시간, 비고")} maxLength={160}
+                  value={query}
+                  onKeyDown={e=>{
+                    if (e.key==="Enter" && needle===query && !e.nativeEvent.isComposing && e.nativeEvent.keyCode!==229) {
+                      e.preventDefault();
+                      body.current?.querySelector<HTMLButtonElement>(".cd-offering, .reg-summary>button")?.click();
+                    }
+                  }}
+                  onChange={(e) => find(e.target.value)}
+                />
+                {query && (
+                  <button type="button" onClick={() => find("")} aria-label={t("검색 지우기")}>
+                    <X size={16} />
+                  </button>
+                )}
+              </label>
+              <div className="reg-filters cd-filters">
+                <select
+                  aria-label={t("이수 구분")}
+                  value={part}
+                  onChange={(e) => subject(e.target.value)}
+                >
+                  <option value="">{t("이수 구분")}</option>
+                  {catalog.topics.map(topic => <option key={topic} value={"topic:"+topic}>{t(topicLabel[topic])}</option>)}
+                  <optgroup label={t("세부 구분")}>
+                  {catalog.parts.map((n) => (
+                    <option key={n}>{n}</option>
+                  ))}</optgroup>
+                </select>
+                <select
+                  aria-label={t("학년")}
+                  value={year}
+                  onChange={(e) => grade(e.target.value)}
+                >
+                  <option value="">{t("전체 학년")}</option>
+                  {catalog.years.map((n) => (
+                    <option key={n} value={n}>
+                      {t("{0}학년", [n])}
+                    </option>
+                  ))}
+                </select>
+                <select aria-label={t("요일")} value={day} onChange={e=>setDay(e.target.value)}>
+                  <option value="">{t("전체 요일")}</option>
+                  {weekdays.map((d,i)=><option key={d} value={String(i)} data-calendar-ink={weekdayInk(i)}>{t(d)}</option>)}
+                  <option value="online">{t("온라인 비동기")}</option>
+                </select>
+                <button type="button" className="cd-reset" disabled={!query && !dept && !year && !part && !section && !day}
+                  onClick={resetSearch}>{t("초기화")}</button>
+              </div>
+              <div className="reg-count">
+                <b>{t("{0}과목", [shownGroups.length])}</b>
+                <span>
+                  {t("{0}개 분반", [sectionsFound])} {imported?.candidates.length ? "/ "+source.format : ""}
+                </span>
+                {!!source.skipped && <strong>{t("{0}행 인식 불가", [source.skipped])}</strong>}
+              </div>
+
+  </>;
   return (
     <Modal
       title={t("수강신청 도우미")}
       onClose={close}
-      className="course-wizard"
+      className={onDesk ? "course-wizard cd-wizard" : "course-wizard"}
       beforeClose={closeGuard}
       headerActions={<small className="reg-term">{semesterName(term)}</small>}
     >
-      <ol className="reg-steps" aria-label={t("진행 단계")}>
+      {page === 1 && <div className="cd-switch">
+        <button type="button" disabled={busy} onClick={()=>{setManual(false);go(0);}}>
+          <ArrowLeft size={15}/>{t("파일 선택")}
+        </button>
+        <div className="cd-units" role="group" aria-label={t("편성 방식")}>
+          <button type="button" aria-pressed={direct} disabled={busy} onClick={()=>{showDirect(true);setManual(false);}}>{t("직접 편성")}</button>
+          <button type="button" aria-pressed={!direct} disabled={busy || !imported?.candidates.length}
+            onClick={()=>{showDirect(false);setManual(false);}}>{t("자동 추천")}</button>
+        </div>
+        <button type="button" className="primary" disabled={busy}
+          onClick={()=>{ if(closeGuard()) close(); }}><Check size={15}/>{t("완료")}</button>
+      </div>}
+      {page !== 1 && <ol className="reg-steps" aria-label={t("진행 단계")}>
         {kinds.map((k, i) => (
           <li key={k} aria-current={page === i ? "step" : undefined}>
             <button type="button" disabled={i >= page || busy} onClick={() => go(i)}>
@@ -474,7 +578,7 @@ export function CourseGuide({
             </button>
           </li>
         ))}
-      </ol>
+      </ol>}
       <div className="reg-body" data-step={page} ref={body}>
         {page === 0 && (
           <div className="reg-source">
@@ -502,14 +606,14 @@ export function CourseGuide({
               <div className="reg-paper" aria-hidden>
                 <i />
                 <span>
-                  {working ? <Layers3 /> : source ? <FileCheck2 /> : <CalendarDays />}
+                  {working ? <Layers3 /> : imported?.candidates.length ? <FileCheck2 /> : <CalendarDays />}
                 </span>
               </div>
               <h3>
                 {t(
                   working
                     ? "시간표 분석 중"
-                    : source
+                    : imported?.candidates.length
                       ? "시간표 분석 완료"
                       : "수업시간표를 넣으세요",
                 )}
@@ -518,9 +622,9 @@ export function CourseGuide({
                 <progress aria-label={t("시간표 분석 중")} value={percent} max={100} />
               ) : (
                 <>
-                  {source ? (
+                  {source && imported?.candidates.length ? (
                     <p>
-                      {source.format} / {semesterName(sourceTerm(source))} /{" "}
+                      {source.format} / {unspecified ? t("학기 미표기") : semesterName(sourceTerm(source))} /{" "}
                       {t("{0}개 분반", [source.sections])}
                     </p>
                   ) : (
@@ -532,11 +636,20 @@ export function CourseGuide({
                     onClick={() => file.current?.click()}
                   >
                     <FileUp size={17} />
-                    {t(source ? "다른 파일 선택" : "파일 선택")}
+                    {t(imported?.candidates.length ? "다른 파일 선택" : "파일 선택")}
                   </button>
-                  <button type="button" className="quiet" onClick={() => showPaste(!paste)}>
-                    {t("표 붙여넣기")}
-                  </button>
+                  <div className="cd-import">
+                    <button type="button" className="quiet" onClick={() => showPaste(!paste)}>
+                      {t("표 붙여넣기")}
+                    </button>
+                    <button type="button" className="quiet" disabled={busy || !!mismatched || unspecified}
+                      onClick={()=>{
+                        if (!source) setSource({term:"",format:"TEXT",matched:0,sections:0,skipped:0,candidates:[]});
+                        setManual(true); showDirect(true); go(1);
+                      }}>
+                      <PencilLine size={15}/>{t("수동 입력")}
+                    </button>
+                  </div>
                 </>
               )}
             </div>
@@ -555,6 +668,18 @@ export function CourseGuide({
                   onClick={() => void take(new Blob([raw]))}
                 >
                   {t("표 분석")}
+                </button>
+              </div>
+            )}
+            {source && unspecified && (
+              <div className="reg-mismatch">
+                <label>{t("계획 학기")}
+                  <select value={destination} onChange={e=>setDestination(e.target.value)}>
+                    {sortedTerms(data).map(s=><option value={s.name} key={s.name}>{semesterName(s.name)}</option>)}
+                  </select>
+                </label>
+                <button type="button" disabled={working} onClick={()=>openTerm("",source)}>
+                  <CalendarPlus size={16}/>{t("학기 추가")}
                 </button>
               </div>
             )}
@@ -581,64 +706,14 @@ export function CourseGuide({
             <small>{t("PC에서 분석합니다. 원본 파일은 저장하지 않습니다.")}</small>
           </div>
         )}{" "}
-        {page === 1 && source && catalog && (
+        {onDesk && source && <CatalogDesk doc={doc} source={source} term={term} live={live}
+          unit={filters.unit} choose={unit=>adjust(f=>({...f,unit}))}
+          lookup={lookup} matches={matches} dept={dept} part={part} partialDept={partialDept} busy={busy} startManual={manualStart}
+          save={sheet=>save(sheet,filters.unit,true)}/>}
+        {page === 1 && !direct && source && catalog && (
           <section className="reg-selection">
             <div className="reg-search">
-              <label>
-                <Search size={18} />
-                <input
-                  aria-label={t("과목 검색")}
-                  placeholder={t("과목명, 학수번호, 교수명")}
-                  value={query}
-                  onChange={(e) => find(e.target.value)}
-                />
-                {query && (
-                  <button type="button" onClick={() => find("")} aria-label={t("검색 지우기")}>
-                    <X size={16} />
-                  </button>
-                )}
-              </label>
-              <div className="reg-filters">
-                <select
-                  aria-label={t("개설 학과")}
-                  value={dept}
-                  onChange={(e) => department(e.target.value)}
-                >
-                  <option value="">{t("전체 학과")}</option>
-                  {catalog.depts.map((n) => (
-                    <option key={n}>{n}</option>
-                  ))}
-                </select>
-                <select
-                  aria-label={t("이수 구분")}
-                  value={part}
-                  onChange={(e) => subject(e.target.value)}
-                >
-                  <option value="">{t("이수 구분")}</option>
-                  {catalog.parts.map((n) => (
-                    <option key={n}>{n}</option>
-                  ))}
-                </select>
-                <select
-                  aria-label={t("학년")}
-                  value={year}
-                  onChange={(e) => grade(e.target.value)}
-                >
-                  <option value="">{t("전체 학년")}</option>
-                  {catalog.years.map((n) => (
-                    <option key={n} value={n}>
-                      {t("{0}학년", [n])}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="reg-count">
-                <b>{t("{0}과목", [shownGroups.length])}</b>
-                <span>
-                  {t("{0}개 분반", [source.sections])} / {source.format}
-                </span>
-                {!!source.skipped && <strong>{t("{0}행 인식 불가", [source.skipped])}</strong>}
-              </div>
+              {lookup}
               <div className="reg-list" role="region" aria-label={t("검색 결과")} tabIndex={0}>
                 {shownGroups.slice(0, size).map(({ key, indices }) => {
                   const main = source.candidates[indices[0]],
@@ -656,6 +731,7 @@ export function CourseGuide({
                           onClick={() => expand(expanded ? "" : key)}
                         >
                           <b>{main.title}</b>
+                          <small className="cd-department">{main.departments.join(" / ")}</small>
                           <small>
                             {[
                               main.code,
@@ -666,7 +742,7 @@ export function CourseGuide({
                               .filter(Boolean)
                               .join(" / ")}
                           </small>
-                          {!many && <small>{shown(main)}</small>}
+                          {!many && <small><CourseTimes course={main}/></small>}
                           <ChevronDown size={14} />
                         </button>
                         {picked ? (
@@ -737,9 +813,10 @@ export function CourseGuide({
                                       .filter(Boolean)
                                       .join("  ")}
                                   </b>
-                                  <span>{shown(entry)}</span>
+                                  <span className="cd-department">{entry.departments.join(" / ")}</span>
+                                  <span><CourseTimes course={entry}/></span>
                                   <small>
-                                    {[...entry.departments, ...entry.notes]
+                                    {entry.notes
                                       .filter(Boolean)
                                       .join(" / ")}
                                   </small>
@@ -787,7 +864,6 @@ export function CourseGuide({
                 <b>
                   {t("희망 과목")} {basket.length}
                 </b>
-                <strong>{credit(activeBasket)}</strong>
               </header>
               <div className="reg-bag">
                 {!basket.length && (
@@ -804,14 +880,13 @@ export function CourseGuide({
                       <button
                         type="button"
                         onClick={() => {
+                          resetSearch();
                           find(c.code || c.title);
-                          department("");
-                          subject("");
-                          grade("");
                           expand(p.key);
                         }}
                       >
                         <b>{c.title}</b>
+                        {p.dept && <small className="cd-department">{p.dept}</small>}
                         <small>
                           {p.pin === null ? t("자동 분반") : courseLabel(c)} /{" "}
                           {credit(c.credits)}
@@ -950,6 +1025,7 @@ export function CourseGuide({
                   <div className="reg-rule" key={p.key}>
                     <div>
                       <strong>{c.title}</strong>
+                      {raw.department && <small className="cd-department">{raw.department}</small>}
                       <small>
                         {[
                           p.pin === null ? t("자동 분반") : courseLabel(c),
@@ -957,7 +1033,7 @@ export function CourseGuide({
                           raw.area,
                         ].join(" / ")}
                       </small>
-                      {p.pin !== null && <small>{shown(c)}</small>}
+                      {p.pin !== null && <small><CourseTimes course={c}/></small>}
                       {raw.note && <p>{raw.note}</p>}
                     </div>
                     <button
@@ -1028,23 +1104,21 @@ export function CourseGuide({
                   {t("수업 {0}일", [plan.days])} / {t("빈 시간 {0}분", [plan.gap])}
                 </small>
               </div>
-              {plan.additional.map((c) => (
-                <div key={courseKey(c)} className="reg-unit">
-                  <b>{c.title}</b>
-                  <span>
-                    {[courseLabel(c), c.professor, credit(c.credits)]
-                      .filter(Boolean)
-                      .join(" / ")}
-                  </span>
-                  <small>{c.mode === "online" ? t("온라인 비동기") : hours(c.slots)}</small>
-                  {c.memo
-                    .split("\n")
-                    .slice(2, -1)
-                    .map((n, i) => (
-                      <small key={i}>{n}</small>
-                    ))}
-                </div>
-              ))}
+              {plan.additional.map((c) => {
+                const { department, note } = courseText(c);
+                return (
+                  <div key={courseKey(c)} className="reg-unit">
+                    <b>{c.title}</b>
+                    {department && <small className="cd-department">{department}</small>}
+                    <span>
+                      <AreaStamp {...courseArea(c, doc, term)} />{" "}
+                      {[courseLabel(c), c.professor, credit(c.credits)].filter(Boolean).join(" / ")}
+                    </span>
+                    <small><CourseTimes course={c} /></small>
+                    {note && <small className="cd-note">{t("비고")}　{note}</small>}
+                  </div>
+                );
+              })}
               {!!plan.missing.length && (
                 <p className="reg-warning">
                   {t("제외한 선택 과목")} / {plan.missing.map((p) => row(p).title).join(", ")}
@@ -1057,7 +1131,6 @@ export function CourseGuide({
                 <b>
                   {semesterName(term)} / {filters.unit}
                 </b>
-                <span>{credit(plan.points)}</span>
               </header>
               {week([...current.rows, ...plan.additional], current.kept)}
               <small>
@@ -1083,7 +1156,7 @@ export function CourseGuide({
             {t("닫기")}
           </button>
         </footer>
-      ) : (
+      ) : !onDesk && (
         <footer className="reg-actions">
           {page ? (
             <button type="button" disabled={busy} onClick={() => go(page - 1)}>
@@ -1096,17 +1169,21 @@ export function CourseGuide({
             </button>
           )}
           <span>
-            {!!basket.length &&
-              [t("{0}과목", [basket.length]), credit(activeBasket)].join(" / ")}
+            {page > 0 &&
+              [t("총계"), t("{0}과목", [page===3 && plan ? current.rows.length+plan.additional.length : basket.length]),
+                credit(page===3 && plan ? plan.points : activeBasket)].join(" / ")}
           </span>
           {page === 0 ? (
             <button
               className="primary"
               type="button"
               disabled={working || !source}
-              onClick={() => go(1)}
+              onClick={() => {
+                if (source && unspecified && destination !== term) openTerm(destination,source);
+                else {setManual(false);go(1);}
+              }}
             >
-              {mismatched ? t("현재 학기로 계속") : t("다음")}
+              {mismatched ? t("현재 학기로 계속") : unspecified ? t("선택한 학기로 계속") : t("다음")}
               <ArrowRight size={16} />
             </button>
           ) : page === 1 ? (

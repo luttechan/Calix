@@ -55,6 +55,44 @@ def test_manual_and_online_review():
     assert [r["mode"] for r in (c, d, e)] == ["online", "pending", "pending"]
 
 
+@pytest.mark.parametrize(("heading", "term"), [
+    ("2016학년도 1학기 수업시간표", "2016학년도 1학기"),
+    ("2025학년도 제 2 학기", "2025학년도 2학기"),
+    ("2027-1 수업시간표", "2027학년도 1학기"),
+    ("2029/2학기", "2029학년도 2학기"),
+    ("2030년 여름 계절학기", "2030학년도 여름 계절학기"),
+    ("2028학년도 동계 계절수업", "2028학년도 겨울 계절학기"),
+    ("2025학년도 하계학기", "2025학년도 여름 계절학기"),
+    ("2200학년도 겨울계절학기", "2200학년도 겨울 계절학기"),
+    ("수정일 2027-12-02", ""),
+    ("최종 2027-1-15", ""),
+    ("M2027-1A", ""),
+    ("시간표", ""),
+])
+def test_document_semester_headings(heading, term):
+    from desktop.tools.check_catalog import timetable
+    data = doc.extract(timetable(heading))
+    assert data["term"] == term
+    assert data["candidates"][0]["slots"][1]["room"] == "B2"
+
+
+@pytest.mark.parametrize("department", ["개설 학부(과)", "학과명", "학과(부)", "개설학과명"])
+def test_lecture_and_department_header_aliases(department):
+    headers = [department, "전공", "강의명", "학점수", "강의시간", "분반코드", "강의실번호", "담당교원명"]
+    body = ["언어학과", "전공 심화", "발음 교육", "1.5", "화3", "04", "R23", "김가람"]
+    data = doc.extract(("\t".join(headers) + "\n" + "\t".join(body)).encode())
+    row, = data["candidates"]
+    assert row["departments"] == ["언어학과"]
+    assert row["title"] == "발음 교육" and row["credits"] == 1.5
+    assert (row["section"], row["room"], row["professor"]) == ("04", "R23", "김가람")
+
+
+def test_reject_mixed_semesters_instead_of_merging_into_last_one():
+    raw = pasted(ROW) + b"\n" + pasted(ROW).replace(b"2026", b"2027")
+    with pytest.raises(doc.CatalogError, match="학기"):
+        doc.extract(raw)
+
+
 def test_day_night_and_nonconsecutive_slots():
     assert doc.class_slots("월1,3 토10~11 일21:15-22:30", "") == [
         dict(day=0, start="09:00", end="09:50", room=""),

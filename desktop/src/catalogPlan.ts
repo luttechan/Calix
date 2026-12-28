@@ -60,6 +60,9 @@ export const courseKey = (course: Pick<SourceCourse, "code" | "title">) =>
 export function areaFor(raw: string): AreaKey {
   const korean = norm(raw);
   const fields: [string, AreaKey][] = [
+    ["전필", "major"],
+    ["교필", "general"],
+    ["교선", "general"],
     ["채플", "chapel"],
     ["psc", "psc"],
     ["세계시민", "civic"],
@@ -79,9 +82,8 @@ export function areaFor(raw: string): AreaKey {
   return fields.find(([k]) => korean.includes(k))?.[1] ?? classify(raw) ?? "free";
 }
 export function suggestArea(doc: Sheet, raw: string, school: AreaKey, term: string) {
-  const matches = doc.areas.find(
-    (a) => classify(a.name) === school || norm(a.name) === norm(raw),
-  );
+  const matches = doc.areas.find((a) => norm(a.name) === norm(raw)) ??
+    doc.areas.find((a) => classify(a.name) === school);
   const major = ["major", "elective", "core", "advanced", "teaching", "job", "design"].includes(
     school,
   );
@@ -89,9 +91,7 @@ export function suggestArea(doc: Sheet, raw: string, school: AreaKey, term: stri
   const bucket = major ? "major" : second ? "second" : school === "free" ? "free" : "general";
   const fallback =
     programOf(term) === "graduate"
-      ? major
-        ? 2
-        : 0
+      ? /필수|전필/.test(raw) ? 1 : /논문/.test(raw) ? 3 : major ? 2 : 0
       : ["general", "major", "second", "free"].indexOf(bucket);
   return (
     matches ??
@@ -100,6 +100,18 @@ export function suggestArea(doc: Sheet, raw: string, school: AreaKey, term: stri
     doc.areas[0]
   ).id;
 }
+// The 1.x plan format only has a free-text note. Keep the department
+// readable in older versions without changing their strict sync schema.
+const prefix = "[개설 학과] ";
+export function courseText(row: Pick<Candidate, "memo">) {
+  const [head, ...tail] = row.memo.split("\n");
+  return head.startsWith(prefix)
+    ? {department:head.slice(prefix.length), note:tail.join("\n")}
+    : {department:"", note:row.memo};
+}
+export const classMemo = (department:string, note:string) =>
+  department.trim() ? prefix+department.trim()+(note ? "\n"+note : "") : note;
+
 export function toCandidate(
   source: SourceCourse,
   pick: Picked,
@@ -112,10 +124,8 @@ export function toCandidate(
   const key = pick.school ?? areaFor(view.area);
   const { code, title, section, professor, credits, slots, mode } = source;
   const area = pick.area || suggestArea(doc, view.area, key, term);
-  const memo = [view.department, view.area, view.note, view.method, source.time]
-    .filter(Boolean)
-    .join("\n")
-    .slice(0, 600);
+  const memo = classMemo(view.department, [view.note, view.method, mode==="pending" && source.time]
+    .filter(Boolean).join("\n")).slice(0, 600);
   return {
     id,
     code,
@@ -168,9 +178,9 @@ function rate(slots: Slot[], priority: Filters["priority"]) {
         : gap * 2 + days * 30;
   return { days, gap, penalty };
 }
-const same = (a: Candidate, b: Candidate) =>
+const same = (a: Candidate, b: Pick<Candidate, "title" | "code">) =>
   norm(a.title) === norm(b.title) || (!!a.code && norm(a.code) === norm(b.code));
-export const exact = (a: Candidate, b: Candidate) =>
+export const exact = (a: Candidate, b: Candidate | SourceCourse) =>
   same(a, b) &&
   norm(a.title) === norm(b.title) &&
   norm(a.code) === norm(b.code) &&

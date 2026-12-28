@@ -15,6 +15,8 @@ import { BufsCourse } from "./BufsCourse";
 import { courseInfo } from "./bufsPlan";
 import { Modal, useCalix, useDraftExit } from "./App";
 import { rpc } from "./bridge";
+import { proposeCourse } from "./catalogDesk";
+import { classMemo, courseText } from "./catalogPlan";
 import { semesterName, t } from "./i18n";
 import { weekdays } from "./dates";
 import {
@@ -81,20 +83,25 @@ export function CourseEditor({
   initial,
   option,
   registered,
+  registration,
 }: Actions & {
+  registration?: { seed: Candidate; term: string };
   initial?: Candidate;
   option: Choice;
   registered: Registered[];
 }) {
   const [first] = useState(
-    () => initial ?? blankCourse(doc.areas[0].id, option),
+    () => initial ?? registration?.seed ?? blankCourse(doc.areas[0].id, option),
   );
   const [row, setRow] = useState(first);
+  const [department, setDepartment] = useState(() => courseText(first).department);
+  const [note, setNote] = useState(() => courseText(first).note);
+  const memo = classMemo(department,note);
   const [error, fail] = useState("");
   const oldSlots = useRef(first.slots);
   const exit = useDraftExit(
     close,
-    () => JSON.stringify(row) !== JSON.stringify(first),
+    () => JSON.stringify(row) !== JSON.stringify(first) || memo !== first.memo,
     busy,
   );
   const change = (next: Partial<Candidate>) => {
@@ -146,14 +153,23 @@ export function CourseEditor({
       if (row.slots.slice(0, i).some((other) => intervalOverlap(slot, other)))
         return fail("한 과목의 수업 시간이 서로 겹칩니다.");
     }
+    if (memo.length > 600) return fail("학과명과 비고를 줄여 주세요.");
     const saved = {
-      ...row,
+      ...row, memo,
       ...(doc.bufs?.enabled ? { school: courseInfo(row, doc.areas) } : {}),
       title: row.title.trim(),
       code: row.code.trim(),
       section: row.section.trim(),
       professor: row.professor.trim(),
     };
+    if (registration) {
+      const proposal = proposeCourse(doc, option, saved, registered, registration.term);
+      if (proposal.existing) return fail("이미 등록한 분반입니다.");
+      if (proposal.problem) return fail([t(proposal.problem), proposal.detail].filter(Boolean).join(" / "));
+      if (await save(proposal.sheet)) close();
+      else fail("계획표 저장 실패");
+      return;
+    }
     if (
       await save({
         ...doc,
@@ -166,7 +182,7 @@ export function CourseEditor({
   };
   return (
     <Modal
-      title={t(initial ? "과목 수정" : "과목 추가")}
+      title={t(registration ? "수동 입력" : initial ? "과목 수정" : "과목 추가")}
       onClose={close}
       beforeClose={exit.beforeClose}
       className="enroll-edit"
@@ -178,7 +194,7 @@ export function CourseEditor({
         }}
       >
         <fieldset disabled={busy} className="ep-grid">
-          {!initial && !!available.length && (
+          {!initial && !registration && !!available.length && (
             <label className="ep-wide">
               {t("시간표에서 선택")}
               <select
@@ -214,6 +230,10 @@ export function CourseEditor({
               onChange={(e) => change({ credits: e.target.valueAsNumber })}
             />
           </label>
+          <label className="ep-span">
+            {t("개설 학과")}
+            <input maxLength={120} value={department} onChange={e=>setDepartment(e.target.value)}/>
+          </label>
           {doc.bufs?.enabled ? (
             <BufsCourse doc={doc} row={row} change={change} />
           ) : (
@@ -221,7 +241,7 @@ export function CourseEditor({
               {t("이수 구분")}
               <select
                 value={row.area}
-                onChange={(e) => change({ area: e.target.value })}
+                onChange={(e) => change({ area: e.target.value, school: undefined })}
               >
                 {doc.areas.map((area) => (
                   <option value={area.id} key={area.id}>
@@ -265,7 +285,7 @@ export function CourseEditor({
           </label>
           <div className="ep-wide ep-row">
             <div className="segmented ep-mode">
-              {(["class", "online", "pending"] as const).map((m, i) => (
+              {(["class", "online", "pending"] as const).filter(m => !registration || m !== "pending").map((m, i) => (
                 <button
                   type="button"
                   key={m}
@@ -347,14 +367,14 @@ export function CourseEditor({
             </div>
           ))}
           <label className="ep-wide">
-            {t("메모")}
-            <input
+            {t("비고")}
+            <textarea rows={2}
               maxLength={600}
-              value={row.memo}
-              onChange={(e) => change({ memo: e.target.value })}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
             />
           </label>
-          <div className="ep-row ep-wide">
+          {!registration && <div className="ep-row ep-wide">
             <strong>{t("포함할 계획")}</strong>
             <div className="ep-pillset">
               {options.map((c) => (
@@ -375,7 +395,7 @@ export function CourseEditor({
                 {t("예비")}
               </button>
             </div>
-          </div>
+          </div>}
         </fieldset>
         {error && <p role="alert">{t(error)}</p>}
         <div className="dialog-actions">
@@ -384,7 +404,7 @@ export function CourseEditor({
           </button>
           <button className="primary" disabled={busy}>
             <Check size={16} />
-            {t("저장")}
+            {t(registration ? "등록" : "저장")}
           </button>
         </div>
       </form>
