@@ -611,6 +611,10 @@ function shortcuts() {
 async function licenses() {
   const pre = document.createElement("pre");
   const names = [
+    "Calix-source.txt",
+    "Calix-AGPL-3.0-only.txt",
+    "Calix-earlier-MIT.txt",
+    "Calix-components.txt",
     "PDFJS-LICENSE.txt",
     "THIRD-PARTY.txt",
     "writer-LICENSE.txt",

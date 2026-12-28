@@ -16,7 +16,7 @@ async function render() {
   const errors = [];
   const reports = {};
   try {
-    for (const mode of ["install", "remove", "failure", "reduced", "finish"]) {
+    for (const mode of ["install", "remove", "failure", "reduced", "finish", "notices"]) {
       const page = await browser.newPage({ viewport: { width: 624, height: 366 },
         deviceScaleFactor: mode === "reduced" ? 1.5 : 1,
         reducedMotion: mode === "reduced" ? "reduce" : "no-preference" });
@@ -64,6 +64,10 @@ async function render() {
         assert.equal(await page.evaluate(() => window.started),0);
         assert.equal(await page.locator("#title").innerText(),appName + "를 제거할까요?");
         assert.equal(await page.evaluate(() => document.activeElement.id),"close");
+        await page.locator("#show-rights").click();
+        await page.keyboard.press("Escape");
+        await page.locator("#rights").waitFor({state:"hidden"});
+        assert.equal(await page.evaluate(() => window.done), 0);
         if (mode === "remove") {
           await page.keyboard.press("Escape");
           assert.equal(await page.evaluate(() => window.done),1);
@@ -100,6 +104,25 @@ async function render() {
         if (mode === "reduced") {
           assert.equal(await page.evaluate(() => document.querySelector(".scene").getAnimations({subtree:true}).length),0);
           await capture("reduced");
+        } else if (mode === "notices") {
+          await page.locator("#show-rights").click();
+          await page.locator("#rights[open]").waitFor();
+          const rights = await page.locator("#rights").textContent();
+          assert(rights.includes("GNU AFFERO GENERAL PUBLIC LICENSE"));
+          assert(rights.includes("Copyright (c) 2026 Lutté Laurent"));
+          assert(rights.includes("GNU AGPLv3"));
+          assert.equal(await page.locator("#source-url").inputValue(), "https://github.com/luttechan/Calix/archive/refs/tags/v2.0.0-beta.1.zip");
+          await capture("notices");
+          await page.locator(".rights-body summary").nth(1).click();
+          await page.evaluate(() => window.finish());
+          await page.locator("[data-result=success]").waitFor();
+          await page.waitForTimeout(1630);
+          assert.equal(await page.evaluate(() => window.done), 0);
+          await page.keyboard.press("Escape");
+          await page.locator("#rights").waitFor({state:"hidden"});
+          assert.equal(await page.evaluate(() => window.done), 0);
+          await page.locator("#close").click();
+          await page.waitForFunction(() => window.done === 1);
         } else if (mode === "install") {
           let previous;
           reports.timeline = [];

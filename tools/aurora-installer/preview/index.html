@@ -29,5 +29,22 @@
       </div>
     </footer>
   </main>
+  <button id="show-rights" type="button" aria-haspopup="dialog" aria-controls="rights">사용권 및 소스 코드</button>
+  <dialog id="rights" aria-labelledby="rights-heading">
+    <div class="rights-bar">
+      <h2 id="rights-heading">Calix Aurora <span>AGPL-3.0-only</span></h2>
+      <form method="dialog"><button autofocus>닫기</button></form>
+    </div>
+    <div class="source-row">
+      <input readonly id="source-url" aria-label="이 버전의 소스 주소" value="{{SOURCE}}">
+      <button type="button" id="copy-url" aria-live="polite">주소 복사</button>
+    </div>
+    <div class="rights-body">
+      <details open><summary>이 버전의 사용권</summary><pre tabindex="0">{{SCOPE}}</pre></details>
+      <details><summary>GNU Affero General Public License v3</summary><pre lang="en" tabindex="0">{{AGPL}}</pre></details>
+      <details><summary>이전 배포분의 MIT 고지</summary><pre lang="en" tabindex="0">{{EARLIER}}</pre></details>
+      <details><summary>외부 구성 요소</summary><pre tabindex="0">{{COMPONENTS}}</pre></details>
+    </div>
+  </dialog>
 </body>
 </html>

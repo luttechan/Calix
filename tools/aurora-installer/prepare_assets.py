@@ -18,6 +18,8 @@ for source in ("icons/calix.svg", "style/CalixWordmark.woff2", "style/OFL-Wanted
 # The same Tauri program is embedded twice (setup and uninstall). Only ship
 # glyphs for its fixed strings. Native OS error text can use the system font.
 texts = [HERE / "frontend/index.html", HERE / "frontend/setup.js", *sorted((HERE / "src").rglob("*.rs"))]
+if (HERE / "preview/index.html").is_file():
+    texts.append(HERE / "preview/index.html")
 letters = "".join(p.read_text(encoding="utf-8") for p in texts)
 font = TTFont(ASSETS / "style/PretendardVariable.ttf", recalcTimestamp=False)
 selector = subset.Subsetter()

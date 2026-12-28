@@ -94,8 +94,13 @@ export default function GuideCard(props: Props) {
       if (done) return;
       // Do not spend the timeout while a user is reading a first-run
       // consent dialog, or while the window is in the background.
-      if (!manual && !index && (document.hidden ||
-          (id !== "cloud" && id !== "scholar" && activeDialog().length))) {
+      // During cloud.status the disabled sign-in button is only a placeholder.
+      // It is replaced by the form or the sync controls once the account loads.
+      // Wait for that change before recording a first visit, even after F1.
+      const loadingAccount = id === "cloud" &&
+        document.querySelector("dialog.cloud-dialog[open] .cloud-panel[aria-busy=true]");
+      if (loadingAccount || (!manual && !index && (document.hidden ||
+          (id !== "cloud" && id !== "scholar" && activeDialog().length)))) {
         clearTimeout(timeout);
         timeout = 0;
         return;
@@ -120,7 +125,8 @@ export default function GuideCard(props: Props) {
     }
     const observer = new MutationObserver(schedule);
     const start = () => {
-      observer.observe(document.body, { childList:true, subtree:true, attributes:true, attributeFilter:["open","hidden"] });
+      const attributes = id === "cloud" ? ["open", "hidden", "aria-busy"] : ["open", "hidden"];
+      observer.observe(document.body, { childList:true, subtree:true, attributes:true, attributeFilter:attributes });
       document.addEventListener("visibilitychange", schedule);
       attempt();
     };

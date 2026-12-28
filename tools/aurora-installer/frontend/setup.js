@@ -6,6 +6,26 @@ const close = document.querySelector("#close");
 const confirm = document.querySelector("#confirm");
 const progress = document.querySelector(".progress");
 const amount = document.querySelector("#amount");
+const rights = document.querySelector("#rights");
+if (rights) {
+  const copy = document.querySelector("#copy-url");
+  const address = document.querySelector("#source-url");
+  document.querySelector("#show-rights").addEventListener("click", () => {
+    copy.textContent = "주소 복사";
+    rights.showModal();
+  });
+  address.addEventListener("focus", () => address.select());
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(address.value);
+      copy.textContent = "복사 완료";
+    } catch {
+      address.focus();
+      address.select();
+      copy.textContent = "Ctrl+C";
+    }
+  });
+}
 let product = "Calix Aurora";
 const phases = {
   runtime: "실행 환경 확인 중",
@@ -62,7 +82,10 @@ async function perform(removing) {
     title.textContent = removing ? "제거 완료" : "설치 완료";
     status.textContent = removing ? "일정, 학습 기록과 설정은 이 PC에 보관했습니다." : "Windows 시작 메뉴에서 " + product + "를 실행하세요.";
     progress.setAttribute("aria-valuenow", "100");
-    setTimeout(() => void core.invoke("close_setup"), 1400);
+    setTimeout(() => {
+      // Don't close a notice being read, even if installation has finished.
+      if (!rights?.open) void core.invoke("close_setup");
+    }, 1400);
   } catch (error) {
     panel.dataset.result = "error";
     title.textContent = removing ? "제거 실패" : "설치 실패";
@@ -99,7 +122,7 @@ async function start() {
 }
 
 document.addEventListener("keydown", event => {
-  if (event.key === "Escape" && !close.hidden) close.click();
+  if (event.key === "Escape" && !rights?.open && !close.hidden) close.click();
 });
 void start().catch(() => {
   panel.setAttribute("aria-busy", "false");

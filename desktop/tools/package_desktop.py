@@ -68,7 +68,8 @@ def main():
                 )
         if not args.lite:
             z.write(orchard_pack, f"Calix {version}/calix-orchard.zip")
-        z.write(ROOT / "LICENSE", f"Calix {version}/LICENSE")
+        for notice in ("LICENSE", "LICENSES/MIT.txt", "docs/licensing.md", "THIRD_PARTY_NOTICES.md"):
+            z.write(ROOT / notice, f"Calix {version}/{notice}")
         z.write(
             ROOT / "asset/style/Pretendard-OFL.txt", f"Calix {version}/Pretendard-OFL.txt"
         )

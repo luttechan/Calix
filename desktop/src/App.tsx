@@ -1403,6 +1403,16 @@ export function App() {
         desk.guard.current.close();
         return;
       }
+      if (event.key.toLowerCase() === "f1" && !event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey && readyForReminders) {
+        // Account help belongs to the visible cloud dialog. Other dialogs
+        // (including nested consent screens) own their own keyboard handling.
+        const dialogs = document.querySelectorAll("dialog:modal");
+        if (document.querySelector(".co-frame") ||
+            (dialogs.length && !dialogs[dialogs.length - 1].matches(".cloud-dialog"))) return;
+        event.preventDefault();
+        if (!document.querySelector("[popover]:popover-open,[role=menu]:focus-within")) replayGuide();
+        return;
+      }
       if (document.querySelector('dialog:modal, .co-frame')) {
         if ((scholarOpen || document.querySelector(".co-frame")) && event.altKey && !event.ctrlKey && !event.metaKey && event.key.toLowerCase() === "l") {
           event.preventDefault();
@@ -1411,11 +1421,6 @@ export function App() {
         return;
       }
       const key = event.key.toLowerCase();
-      if (key==="f1" && !event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey && readyForReminders) {
-        event.preventDefault();
-        if (!event.repeat && !document.querySelector("[popover]:popover-open,[role=menu]:focus-within")) replayGuide();
-        return;
-      }
       const edit = (event.target as HTMLElement | null)?.closest('input,textarea,select,[contenteditable=true],[role=textbox]');
       if (edit) return;
       if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && key === "f") {

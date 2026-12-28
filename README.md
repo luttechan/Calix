@@ -4,6 +4,13 @@
 
 <h1 align="center">Calix Aurora</h1>
 
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/code-AGPL--3.0--only-42549e" alt="Code license AGPL-3.0-only"></a>
+</p>
+
+**2.0.0 Beta 1**의 자체 코드는 [GNU AGPL 버전 3](LICENSE)을 따릅니다.
+[적용 범위와 이전 배포분](docs/licensing.md)　/　[2.0 베타 빌드](tools/aurora-installer/preview/README.md)　/　[해당 버전 소스](https://github.com/luttechan/Calix/archive/refs/tags/v2.0.0-beta.1.zip)　/　[외부 구성 요소](THIRD_PARTY_NOTICES.md)
+
 <p align="center"><strong>부산외대 수강 계획부터 논문 집필까지</strong><br>시간표, 학점, 연구 자료를 관리하는 Windows 스터디 플래너</p>
 
 <p align="center">

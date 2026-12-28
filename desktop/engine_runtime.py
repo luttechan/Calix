@@ -476,12 +476,14 @@ def main():
                     result = True
                 elif method == "app.open":
                     import webbrowser
+                    from learning_calendar import __version__
 
                     links = {
                         "companion": "https://github.com/luttechan/Calix/releases/download/companion-v1.0.2/Calix-Companion-1.0.2-Setup-x64.exe",
                         "ankiConnect": "https://ankiweb.net/shared/info/2055492159",
                         "ankiDesktop": "https://apps.ankiweb.net/",
                         "github": "https://github.com/luttechan/Calix",
+                        "sourceCode": f"https://github.com/luttechan/Calix/archive/refs/tags/v{__version__}.zip",
                         "openMeteo": "https://open-meteo.com/",
                         "geoNames": "https://www.geonames.org/",
                         "ccBy40": "https://creativecommons.org/licenses/by/4.0/",
@@ -494,8 +496,8 @@ def main():
                     }
                     if params.get("page") not in links:
                         raise ValueError("주소를 확인하세요.")
-                    webbrowser.open(links[params["page"]])
-                    result = True
+                    opened = webbrowser.open(links[params["page"]])
+                    result = bool(opened) if params["page"] == "sourceCode" else True
                 elif method == "quit":
                     self.install_on_exit = params.get("install") is True
                     self.shutdown()

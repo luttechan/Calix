@@ -29,6 +29,31 @@ def make_build(tmp_path):
     return app, manifest
 
 
+def test_agpl_text_and_old_copyright_are_both_required(tmp_path):
+    version = "2.0.0-beta.1"
+    build.check_notices(ROOT, version)
+    source = build.source_link(version)
+    document = build.setup_html(version)
+    assert source in document and "{{" not in document
+    assert "GNU AFFERO GENERAL PUBLIC LICENSE" in document
+    assert "Copyright (c) 2026 Lutté Laurent" in document
+    with pytest.raises(ValueError, match="source link"):
+        build.check_notices(ROOT, "2.0.0-beta.2")
+    with pytest.raises(ValueError, match="source version"):
+        build.setup_html("../bad")
+    for rel in build.NOTICES.values():
+        target = tmp_path / rel
+        target.parent.mkdir(exist_ok=True, parents=True)
+        target.write_bytes((ROOT / rel).read_bytes())
+    build.check_notices(tmp_path, version)
+    for rel in build.NOTICES.values():
+        target = tmp_path / rel
+        target.write_bytes((ROOT / "LICENSES/MIT.txt").read_bytes() if rel == "LICENSE" else b"")
+        with pytest.raises(ValueError, match="Incorrect license"):
+            build.check_notices(tmp_path, version)
+        target.write_bytes((ROOT / rel).read_bytes())
+
+
 def test_preview_is_not_the_stable_release():
     valid = {"productName": build.APP, "identifier": build.IDENTIFIER, "version": "2.0.0-beta.1"}
     build.check_configuration(valid)

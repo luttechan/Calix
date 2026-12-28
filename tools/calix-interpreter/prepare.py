@@ -98,6 +98,16 @@ def assets():
         if item.is_file():
             shutil.copyfile(item, WEB / item.name)
     shutil.copyfile(ROOT / "asset/icons/calix.svg", WEB / "calix.svg")
+    version = json.loads((DESKTOP / "package.json").read_text(encoding="utf-8"))["version"]
+    (WEB / "Calix-source.txt").write_text(
+        f"Calix Aurora {version} / AGPL-3.0-only\n"
+        f"https://github.com/luttechan/Calix/archive/refs/tags/v{version}.zip\n\n"
+        + (ROOT / "docs/licensing.md").read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    shutil.copyfile(ROOT / "LICENSE", WEB / "Calix-AGPL-3.0-only.txt")
+    shutil.copyfile(ROOT / "LICENSES/MIT.txt", WEB / "Calix-earlier-MIT.txt")
+    shutil.copyfile(ROOT / "THIRD_PARTY_NOTICES.md", WEB / "Calix-components.txt")
     # Ship the desktop palette in the screen-only stylesheet. The source
     # document remains readable offline even before the bundle is prepared.
     # Preserve source line endings so build.rs can verify both inputs byte-for-byte.

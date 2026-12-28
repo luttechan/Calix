@@ -9,6 +9,25 @@ fn main() {
     if std::env::var("PROFILE").as_deref() == Ok("release") {
         let stage = std::path::Path::new("../../desktop/.build/interpreter-ui");
         assert!(stage.join("calix-light.js").is_file(), "Prepare Interpreter assets before release.");
+        for (original, copy) in [
+            ("../../LICENSE", "Calix-AGPL-3.0-only.txt"),
+            ("../../LICENSES/MIT.txt", "Calix-earlier-MIT.txt"),
+            ("../../THIRD_PARTY_NOTICES.md", "Calix-components.txt"),
+        ] {
+            println!("cargo:rerun-if-changed={original}");
+            assert_eq!(
+                std::fs::read(stage.join(copy)).expect("Prepare Interpreter notices"),
+                std::fs::read(original).expect("Missing license source"),
+                "Refresh Interpreter notices with prepare.py --assets-only"
+            );
+        }
+        println!("cargo:rerun-if-changed=../../docs/licensing.md");
+        let about = std::fs::read_to_string(stage.join("Calix-source.txt")).expect("Source notice").replace("\r\n", "\n");
+        let version = env!("CARGO_PKG_VERSION");
+        assert!(about.contains(&format!("/archive/refs/tags/v{version}.zip"))
+            && about.ends_with(&std::fs::read_to_string("../../docs/licensing.md")
+                .expect("License scope").replace("\r\n", "\n")),
+            "Refresh the source link and license scope with prepare.py --assets-only");
         for entry in std::fs::read_dir("web").expect("Interpreter sources") {
             let source = entry.expect("Interpreter source");
             if !source.path().is_file() {

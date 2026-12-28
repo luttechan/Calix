@@ -1,6 +1,7 @@
 [package]
 name = "calix-desktop"
 version = "2.0.0-beta.1"
+license = "AGPL-3.0-only"
 description = "Calix"
 authors = ["JINYEONG OH"]
 edition = "2021"

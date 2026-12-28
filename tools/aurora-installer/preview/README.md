@@ -1,5 +1,34 @@
 # Calix Aurora 2.0 Beta Windows 설치기
 
+## 이 버전의 소스와 사용권
+
+[2.0.0 Beta 1 소스](https://github.com/luttechan/Calix/archive/refs/tags/v2.0.0-beta.1.zip)에서 빌드합니다. [사용권 적용 범위](../../../docs/licensing.md)와 [외부 구성 요소](../../../THIRD_PARTY_NOTICES.md)를 확인하세요. 설치와 제거 화면 오른쪽 위의 **사용권 및 소스 코드**에서 원문과 소스 주소를 열 수 있습니다.
+
+## 소스에서 설치 폴더 준비
+
+Python 3.14, Node.js 24, pnpm 11, Windows C++ 빌드 도구, 안정판 Rust MSVC와 WebView2를 사용합니다. 종속성 다운로드에는 인터넷 연결이 필요합니다. 별도 작업 폴더에서 아래 명령을 순서대로 실행합니다. 기존 Calix나 Calix 계정은 필요하지 않습니다.
+
+```powershell
+python -m pip install -r requirements-build.txt brotli==1.2.1
+python -B tools/prepare_assets.py
+python -B desktop/tools/prepare_web_assets.py
+$env:CALIX_DESKTOP_PREVIEW = "1"
+$env:CALIX_ORCHARD_FULL = "1"
+$env:CARGO_TARGET_DIR = Join-Path (Get-Location) "build/target"
+Push-Location desktop
+pnpm install --frozen-lockfile
+pnpm run build:installer
+Pop-Location
+python -B desktop/tools/build_engine.py
+python -B tools/aurora-installer/prepare_maintenance.py
+Push-Location desktop
+pnpm tauri build --no-bundle --config preview.local.json
+Pop-Location
+python -B tools/aurora-installer/preview/stage.py --binary build/target/release/calix-desktop.exe --output build/payload
+```
+
+`stage.py`는 새 폴더에 실행 파일, 엔진, Interpreter, 과수원 묶음과 사용권을 복사한 뒤 파일 목록과 SHA-256을 검사합니다. 예시의 입력 폴더는 `build/payload/Aurora`, 목록은 `build/payload/SHA256SUMS.txt`입니다.
+
 ## 빌드
 
 Windows x64, MSVC, Windows SDK, Rust, Python 3.12 이상, fontTools와 Brotli, NSIS가 필요하다. WebView2 런타임이 있는 Windows에서 실행한다.
@@ -9,7 +38,7 @@ Windows x64, MSVC, Windows SDK, Rust, Python 3.12 이상, fontTools와 Brotli, N
 3. 저장소 루트에서 아래 명령을 실행한다. 출력 파일과 작업 폴더는 매번 새 경로를 쓴다.
 
 ```powershell
-python -B tools/aurora-installer/preview/build.py --input .\build\Aurora --manifest .\build\SHA256SUMS.txt --work .\build\shell-01 --output .\build\Calix-2.0.0-beta.1-Setup-x64.exe
+python -B tools/aurora-installer/preview/build.py --input .\build\payload\Aurora --manifest .\build\payload\SHA256SUMS.txt --work .\build\shell-01 --output .\build\Calix-2.0.0-beta.1-Setup-x64.exe
 ```
 
 - Light Pack은 같은 입력과 검증 목록으로 만든다. 위 명령을 실행한 뒤 같은 작업 폴더를 지정하고 `--step package --light`를 추가한다. 출력 파일명은 `Calix-2.0.0-beta.1-Lite-Setup-x64.exe`로 바꾼다. 설치본에서 빠지는 파일은 `calix-orchard.zip` 한 개다.

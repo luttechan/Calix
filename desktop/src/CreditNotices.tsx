@@ -1,6 +1,12 @@
 import { t } from "./i18n";
 import fontkitLicense from "../../tools/calix-interpreter/web/fontkit-LICENSE.txt?raw";
+import { isTauri } from "@tauri-apps/api/core";
+import { useState } from "react";
+import { rpc } from "./bridge";
 import project from "../../LICENSE?raw";
+import earlier from "../../LICENSES/MIT.txt?raw";
+import terms from "../../docs/licensing.md?raw";
+import packages from "../../THIRD_PARTY_NOTICES.md?raw";
 import csat from "../../asset/sound/korean_sat/LICENSE.txt?raw";
 import pretendard from "../../asset/style/Pretendard-OFL.txt?raw";
 import pretendardJP from "../../asset/style/PretendardJP-OFL.txt?raw";
@@ -75,6 +81,8 @@ function LicenseList({ entries }: { entries: string[][] }) {
 }
 
 export function CreditNotices() {
+  const [showSource, setShowSource] = useState(false);
+  const source = `https://github.com/luttechan/Calix/archive/refs/tags/v${__CALIX_VERSION__}.zip`;
   return <section className="credit-thanks credit-notices" aria-labelledby="credit-notices-title">
     <h3 id="credit-notices-title">{t("제작 및 저작권")}</h3>
     <dl>
@@ -88,7 +96,22 @@ export function CreditNotices() {
       <div><dt>{t("기본 알림음")}</dt><dd>Universfield</dd></div>
       <div><dt>{t("부팅음")}</dt><dd>Clear Mobile Notification (Universfield)</dd></div>
     </dl>
-    <LicenseList entries={[["Calix", "© 2026 Lutté Laurent / MIT", project]]} />
+    <LicenseList entries={[
+      ["Calix Aurora", "© 2026 Lutté Laurent / AGPL-3.0-only", project],
+      [t("사용권 적용 범위"), "Lutein Studio", terms],
+      [t("이전 배포분의 고지"), "© 2026 Lutté Laurent / MIT", earlier],
+      [t("외부 구성 요소"), "Third-party notices", packages],
+    ]} />
+    <div className="credit-source">
+      <a href={source} target="_blank" rel="noreferrer" onClick={(event) => {
+        if (!isTauri()) return;
+        event.preventDefault();
+        void rpc<boolean>("app.open", { page: "sourceCode" })
+          .then((opened) => setShowSource(!opened))
+          .catch(() => setShowSource(true));
+      }}>{t("이 버전의 소스 코드")} <span>v{__CALIX_VERSION__} ↗</span></a>
+      {showSource && <code role="status">{source}</code>}
+    </div>
     <h3>{t("사용 서체")}</h3>
     <LicenseList entries={fonts} />
     <h3>{t("오픈 소스 및 데이터")}</h3>

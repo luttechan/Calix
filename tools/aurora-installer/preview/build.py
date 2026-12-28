@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import html
 import json
 import os
 from pathlib import Path
@@ -17,13 +18,55 @@ ROOT = SETUP.parents[1]
 APP = "Calix Aurora 2.0 Beta"
 IDENTIFIER = "io.github.luttechan.calix.aurorapreview"
 REQUIRED = {"Calix.exe", "calix-engine.exe", "Calix-Interpreter.exe", "calix-orchard.zip",
-            "LICENSE", "Pretendard-OFL.txt", "PretendardJP-OFL.txt", "_internal/base_library.zip"}
+            "LICENSE", "LICENSES/MIT.txt", "docs/licensing.md", "THIRD_PARTY_NOTICES.md",
+            "Pretendard-OFL.txt", "PretendardJP-OFL.txt", "_internal/base_library.zip"}
 EXTRA = ("calix-remove-core.exe", "uninstall.exe", "aurora-preview.id")
 
 
 def digest(path: Path) -> str:
     with path.open("rb") as inp:
         return hashlib.file_digest(inp, "sha256").hexdigest()
+
+
+NOTICES = {
+    "AGPL": "LICENSE",
+    "SCOPE": "docs/licensing.md",
+    "EARLIER": "LICENSES/MIT.txt",
+    "COMPONENTS": "THIRD_PARTY_NOTICES.md",
+}
+EXPECTED = {
+    "LICENSE": "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0",
+    "LICENSES/MIT.txt": "45d9fe688076ab1d15964f20fed772b80005b07c157ac4ca038d247d45ce0cb0",
+}
+
+
+def source_link(version: str) -> str:
+    if not re.fullmatch(r"\d+\.\d+\.\d+(?:-[\w.-]+)?", version):
+        raise ValueError("Invalid source version")
+    return f"https://github.com/luttechan/Calix/archive/refs/tags/v{version}.zip"
+
+
+def check_notices(root: Path, version: str) -> None:
+    for name in NOTICES.values():
+        if digest(root / name) != EXPECTED.get(name, digest(ROOT / name)):
+            raise ValueError("Incorrect license or notice: " + name)
+    if source_link(version) not in (root / NOTICES["SCOPE"]).read_text(encoding="utf-8"):
+        raise ValueError("Missing matching source link")
+
+
+def setup_html(version: str) -> str:
+    document = (HERE / "index.html").read_text(encoding="utf-8")
+    values = {key: (ROOT / name).read_text(encoding="utf-8") for key, name in NOTICES.items()}
+    # The setup UI shows plain text. Both complete Markdown files are installed.
+    values["SCOPE"] = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", values["SCOPE"])
+    values["SCOPE"] = re.sub(r"^#+ ", "", values["SCOPE"], flags=re.MULTILINE).replace("`", "")
+    values["SOURCE"] = source_link(version)
+    for key, value in values.items():
+        placeholder = "{{" + key + "}}"
+        if document.count(placeholder) != 1:
+            raise ValueError("Installer notice missing: " + key)
+        document = document.replace(placeholder, html.escape(value))
+    return document
 
 
 def check_configuration(settings: dict) -> None:
@@ -70,7 +113,8 @@ def maintenance(work: Path, group: str, settings: dict, qa: bool) -> Path:
         shutil.copyfile(SETUP / file, shell / file)
     for folder in ["capabilities", "src", "frontend"]:
         shutil.copytree(SETUP / folder, shell / folder)
-    for file in ("index.html", "setup.css", "aurora.svg"):
+    (shell / "frontend/index.html").write_text(setup_html(settings["version"]), encoding="utf-8")
+    for file in ("setup.css", "aurora.svg"):
         shutil.copyfile(HERE / file, shell / "frontend" / file)
     shutil.copyfile(ROOT / "asset/icons/calix.ico", shell / "calix.ico")
     binary = "calix-preview-maintenance" + ("-qa" if qa else "")
@@ -180,6 +224,7 @@ def main() -> None:
     if root == work or root in work.parents or root in output.parents or root == output:
         raise ValueError("Build directories must be outside the payload")
     files = check_files(root, args.manifest)
+    check_notices(root, settings["version"])
     print(f"Verified {len(files)} files", flush=True)
     file_info = json.loads(subprocess.check_output([
         "powershell.exe", "-NoProfile", "-NonInteractive", "-Command",

@@ -20,6 +20,35 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+#show-rights {
+  position: fixed; top: 12px; right: 14px; min-width: 0; padding: 6px 10px;
+  font-size: 12px; font-weight: 550; border-radius: 9px;
+  color: #c7c2ce; border-color: transparent; background: transparent;
+}
+#show-rights:hover { color: #fff; background: #ffffff15; }
+#rights {
+  width: min(574px, 94vw); max-width: 94vw; height: min(520px, 91dvh);
+  max-height: 91dvh; padding: 16px 18px 10px; overflow: hidden;
+  color: #f8f6fc; background: #16141b; border: 1px solid #ffffff30; border-radius: 17px;
+}
+#rights[open] { display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 11px; }
+#rights::backdrop { background: #030208b8; }
+#rights button { padding: 6px 11px; font-size: 13px; min-width: 0; border-radius: 9px; }
+#rights h2 { font-size: 17px; margin: 0; }
+#rights h2 span { margin-left: 6px; color: #ffc1dc; font-size: 12px; font-weight: 600; }
+.rights-bar, .source-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#source-url {
+  flex: 1; min-width: 0; padding: 8px 9px; background: #09090e; color: #e6e4eb;
+  border: 1px solid #ffffff26; border-radius: 8px; user-select: all; font-size: 12px;
+}
+.rights-body { overflow: auto; scrollbar-gutter: stable; font-size: 13px; padding-right: 4px; }
+.rights-body summary { cursor: pointer; padding: 8px 2px; border-top: 1px solid #ffffff16; font-weight: 640; }
+.rights-body summary::marker { color: #f2a9ca; }
+.rights-body pre {
+  margin: 0 5px 13px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
+  font: 13px/1.6 Pretendard, "Malgun Gothic", sans-serif; color: #d4d1db;
+}
+.rights-body pre:lang(en) { font: 12px/1.55 Consolas, monospace; }
 body { margin: 0; user-select: none; overflow: hidden; }
 main {
   position: relative;

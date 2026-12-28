@@ -57,6 +57,21 @@ def service(tmp_path):
     api.close()
 
 
+def test_source_code_link_is_pinned_to_running_version(service, monkeypatch):
+    import webbrowser
+    from learning_calendar import __version__
+
+    instance, output = service
+    urls = []
+    monkeypatch.setattr(webbrowser, "open", lambda url: urls.append(url) or True)
+    instance.handle(dict(id=11, method="app.open", params={"page": "sourceCode"}))
+    assert next(row for row in output if row.get("id") == 11)["result"] is True
+    assert urls == [f"https://github.com/luttechan/Calix/archive/refs/tags/v{__version__}.zip"]
+    instance.handle(dict(id=12, method="app.open", params={"page": "https://example.invalid"}))
+    assert next(row for row in output if row.get("id") == 12).get("error")
+    assert len(urls) == 1
+
+
 def test_diagnostics_http_hook_is_optional_scoped_and_reversible():
     import requests
 

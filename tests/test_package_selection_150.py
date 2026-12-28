@@ -24,6 +24,9 @@ def prepare(tmp_path):
         'tools/aurora-installer/pack_installer.py':(ROOT/'tools/aurora-installer/pack_installer.py').read_text(encoding='utf-8'),
         'desktop/src-tauri/target/release/bundle/nsis/Calix_1.4.21_x64-setup.exe':'old-cached-installer',
         'LICENSE':'license','asset/style/Pretendard-OFL.txt':'font license',
+        'LICENSES/MIT.txt':'retained notice',
+        'docs/licensing.md':'scope',
+        'THIRD_PARTY_NOTICES.md':'components',
         'asset/style/PretendardJP-OFL.txt':'Japanese font license',
     }
     for name,text in files.items():
@@ -44,6 +47,8 @@ def test_cached_installer_from_old_version_is_never_selected(tmp_path,monkeypatc
     assert wrapper[:-56] == b'MZ-current-Tauri-shell' + payload
     with ZipFile(tmp_path/'desktop/.build/packages/Calix-1.5.0-Windows-x64.zip') as archive:
         assert archive.read('Calix 1.5.0/Calix-Interpreter.exe') == b'current-reader'
+        for name in ('LICENSE', 'LICENSES/MIT.txt', 'docs/licensing.md', 'THIRD_PARTY_NOTICES.md'):
+            assert archive.read('Calix 1.5.0/' + name) == (tmp_path / name).read_bytes()
         assert archive.read('Calix 1.5.0/PretendardJP-OFL.txt') == b'Japanese font license'
 
 def test_missing_current_installer_never_falls_back_to_old_version(tmp_path,monkeypatch):
