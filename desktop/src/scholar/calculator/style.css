@@ -34,14 +34,22 @@
 .calc-prev {
   color: var(--sub);
   padding-inline: 3px;
-  min-height: 30px;
+  min-width: 0;
+  min-height: 34px;
   max-height: 115px;
   overflow: auto;
 }
-.calc-prev > .equation {
-  max-width: 100%;
-  font-size: 15px;
-  padding-block: 3px;
+/* Only the outer preview scrolls. A nested scrollbar steals just enough
+   width on Windows to wrap the radical and crop a fraction's denominator. */
+.calc-prev > .equation.inline {
+  display: block;
+  width: max-content;
+  max-width: none;
+  overflow: visible;
+  white-space: nowrap;
+  text-align: start;
+  font-size: 16px;
+  padding: 6px 2px;
 }
 .calc-value,
 .ans-line,

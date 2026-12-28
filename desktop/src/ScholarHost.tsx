@@ -1,15 +1,16 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { t } from "./i18n";
+import { replayGuide } from "./MenuGuide";
 import "./scholar-frame.css";
 
 export function scholarAvailable() {
   return isTauri() && getCurrentWindow().label === "main";
 }
 
-type Mounted = { Screen: ComponentType<{closeDesk: () => void}>; css: string; fonts: string };
+type Mounted = typeof import("./scholar/surface").surface;
 
 // A modal in the existing WebView inherits Calix lock, focus, tray and exit handling.
 // Isolate the two design systems without an iframe or a second app entry point.
@@ -19,6 +20,7 @@ export default function ScholarHost({ closeDesk }: { closeDesk: () => void }) {
   const [mount, setMount] = useState<ShadowRoot>();
   const [loaded, setLoaded] = useState<Mounted>();
   const [failed, setFailed] = useState(false);
+
   useLayoutEffect(() => {
     const modal = frame.current!;
     const element = slot.current!;
@@ -55,16 +57,18 @@ export default function ScholarHost({ closeDesk }: { closeDesk: () => void }) {
     };
   }, [loaded, mount]);
   return createPortal(
-    <dialog className="scholar-frame" aria-label="Calix Scholar" ref={frame}
+    <><dialog className="scholar-frame" aria-label="Calix Scholar" ref={frame}
       onCancel={event => { event.preventDefault(); if (!loaded) closeDesk(); }}>
       <div ref={slot} className="scholar-slot" lang="ko"/>
-      {loaded && mount ? createPortal(<loaded.Screen closeDesk={closeDesk} />, mount) :
+      {loaded && mount ? createPortal(<loaded.Screen closeDesk={closeDesk} onGuide={replayGuide} />, mount) :
         <section aria-busy={!failed} className="scholar-progress">
           <strong>Calix Scholar</strong>
           {failed ? <span role="alert">{t("연구실을 다시 여세요.")}</span> : <progress aria-label="Calix Scholar" />}
           <button type="button" onClick={closeDesk}>{t("연구실")}</button>
         </section>
       }
-    </dialog>, document.body
+    </dialog>
+
+    </>, document.body
   );
 }

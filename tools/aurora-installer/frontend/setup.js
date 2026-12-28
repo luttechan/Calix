@@ -5,6 +5,8 @@ const status = document.querySelector("#status");
 const close = document.querySelector("#close");
 const confirm = document.querySelector("#confirm");
 const progress = document.querySelector(".progress");
+const amount = document.querySelector("#amount");
+let product = "Calix Aurora";
 const phases = {
   runtime: "실행 환경 확인 중",
   checking: "기존 설치 확인 중",
@@ -14,9 +16,30 @@ const phases = {
 };
 
 close.addEventListener("click", () => core.invoke("close_setup"));
-document.querySelector("footer").addEventListener("mousedown", event => {
-  if (event.button === 0) void tauriWindow.getCurrentWindow().startDragging();
+document.querySelector("main").addEventListener("mousedown", event => {
+  if (event.button === 0 && !event.target.closest("button")) {
+    void tauriWindow.getCurrentWindow().startDragging();
+  }
 });
+
+function updateCopy(percent) {
+  if (!amount) return;
+  progress.style.setProperty("--copied", String(percent / 100));
+  progress.setAttribute("aria-valuenow", String(percent));
+  amount.textContent = percent + "%";
+}
+
+function showPhase(payload, removing) {
+  if (/^copy:(?:[0-9]{1,2}|100)$/.test(payload) && !removing) {
+    status.textContent = phases.installing;
+    updateCopy(Number(payload.slice(5)));
+  } else if (payload === "finishing" || payload === "complete") {
+    status.textContent = removing ? "제거 마무리 중" : phases.finishing;
+    if (!removing) updateCopy(100);
+  } else if (phases[payload]) {
+    status.textContent = phases[payload];
+  }
+}
 
 async function perform(removing) {
   let unlisten;
@@ -26,20 +49,18 @@ async function perform(removing) {
   close.hidden = true;
   progress.hidden = false;
   progress.removeAttribute("aria-valuenow");
+  if (amount) amount.textContent = "";
   delete panel.dataset.result;
   panel.setAttribute("aria-busy", "true");
-  title.textContent = removing ? "Calix Aurora 제거" : "Calix Aurora 설치";
+  title.textContent = document.title;
   status.textContent = removing ? "제거 준비 중" : "설치 준비 중";
   try {
-    unlisten = await event.listen("setup-phase", ({ payload }) => {
-      if (payload === "complete") status.textContent = removing ? "제거 마무리 중" : "설치 마무리 중";
-      else if (phases[payload]) status.textContent = phases[payload];
-    });
+    unlisten = await event.listen("setup-phase", ({ payload }) => showPhase(payload, removing));
     await document.fonts.ready;
     await core.invoke("perform_setup");
     panel.dataset.result = "success";
     title.textContent = removing ? "제거 완료" : "설치 완료";
-    status.textContent = removing ? "일정, 학습 기록과 설정은 이 PC에 보관했습니다." : "Windows 시작 메뉴에서 Calix Aurora를 실행하세요.";
+    status.textContent = removing ? "일정, 학습 기록과 설정은 이 PC에 보관했습니다." : "Windows 시작 메뉴에서 " + product + "를 실행하세요.";
     progress.setAttribute("aria-valuenow", "100");
     setTimeout(() => void core.invoke("close_setup"), 1400);
   } catch (error) {
@@ -56,16 +77,18 @@ async function perform(removing) {
     panel.setAttribute("aria-busy", "false");
     close.textContent = "닫기";
     close.hidden = false;
-    close.focus();
+    if (panel.dataset.result !== "success") close.focus();
   }
 }
 
 async function start() {
-  const removing = await core.invoke("setup_mode") === "remove";
-  document.title = removing ? "Calix Aurora 제거" : "Calix Aurora 설치";
+  const [mode, name] = await core.invoke("setup_mode");
+  const removing = mode === "remove";
+  product = name;
+  document.title = product + (removing ? " 제거" : " 설치");
   progress.setAttribute("aria-label", removing ? "제거 진행" : "설치 진행");
   if (!removing) return perform(false);
-  title.textContent = "Calix Aurora를 제거할까요?";
+  title.textContent = product + "를 제거할까요?";
   status.textContent = "일정, 학습 기록과 설정은 이 PC에 보관합니다.";
   panel.setAttribute("aria-busy", "false");
   close.textContent = "취소";

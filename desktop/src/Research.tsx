@@ -1,3 +1,5 @@
+import { useGuideSection } from "./MenuGuide";
+import { lazy, Suspense } from "react";
 import { PageLoading } from "./PageLoading";
 import {
   BookMarked,
@@ -7,6 +9,7 @@ import {
   FolderKanban,
   GraduationCap,
   NotebookPen,
+  Network,
   RefreshCw,
   Trash2,
 } from "lucide-react";
@@ -25,11 +28,14 @@ import { ManuscriptDesk } from "./ManuscriptDesk";
 import "./research.css";
 import "./manuscript.css";
 
+const ConnectedNotes = lazy(() => import("./ConnectedNotes"));
+
 const tabs = [
   ["library-papers", "논문 서재", BookMarked],
   ["manuscripts","집필 논문", FilePenLine],
   ["projects", "연구 과제", FolderKanban],
   ["research-notes", "노트와 미팅", NotebookPen],
+  ["linked-notes", "연결 노트", Network],
   ["graduate", "학위 과정", GraduationCap],
   ["research-calendar", "연구 일정", CalendarDays],
 ] as const;
@@ -57,6 +63,7 @@ export default function ResearchPage(props: DeskProps & { openScholar?: () => vo
     erase,
   } = desk;
   const current = ready && !stack.graduate && page.tab === "graduate" ? "library-papers" : page.tab;
+  useGuideSection("research", current === "library-papers" ? undefined : current);
   return (
     <WorkspaceContext.Provider value={desk}>
       <section className="lab-shell">
@@ -76,6 +83,7 @@ export default function ResearchPage(props: DeskProps & { openScholar?: () => vo
               <button
                 type="button"
                 key={id}
+                data-lab={id}
                 onClick={() => go(id)}
                 aria-current={id === current ? "page" : undefined}
               >
@@ -106,6 +114,8 @@ export default function ResearchPage(props: DeskProps & { openScholar?: () => vo
             <Projects />
           ) : current === "research-notes" ? (
             <Notebooks />
+          ) : current === "linked-notes" ? (
+            <Suspense fallback={<PageLoading />}><ConnectedNotes /></Suspense>
           ) : current === "research-calendar" ? (
             <ResearchCalendar />
           ) : (

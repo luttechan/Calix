@@ -6,6 +6,8 @@ mod focus_widget;
 mod external_media;
 mod mail_return;
 mod account_profile;
+mod glass_settings;
+mod window_theme;
 use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{TrayIconBuilder, TrayIconEvent, MouseButton, MouseButtonState};
@@ -272,8 +274,10 @@ fn app_ready(app: tauri::AppHandle, webview: tauri::Webview) -> Result<(), Strin
 
 fn show(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
+        let restored = !window.is_visible().unwrap_or(true) || window.is_minimized().unwrap_or(false);
         let _ = window.unminimize(); let _ = window.show(); let _ = window.set_focus();
         focus_active_content(app, "main");
+        if restored { let _ = window.emit("app:revealed", ()); }
     }
 }
 
@@ -364,17 +368,37 @@ fn write_check_result(path: &std::path::Path, report: &serde_json::Value) -> std
     output.sync_all()
 }
 
+// The standalone Windows preview must never fall back to an installed profile.
+// Only this process and the children it starts inherit these directories.
+#[cfg(windows)]
+mod preview_profile;
+#[cfg(windows)]
+mod preview_display;
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let reminder_check=args.iter().any(|arg|arg=="--reminder-check");
     let check = args.iter().position(|arg| arg == "--campus-check" || arg == "--reminder-check").and_then(|index|args.get(index+1)).cloned();
     let mut context = tauri::generate_context!();
+    let preview = context.config().identifier == "io.github.luttechan.calix.aurorapreview";
+    #[cfg(windows)]
+    if preview {
+        if args.len() == 2 && args[1] == "--preview-read-display" {
+            if preview_display::read(context).is_err() { std::process::exit(1); }
+            return;
+        }
+        preview_profile::isolate().expect("Cannot isolate the Calix preview");
+    }
     companion::attach(&mut context, &args);
     #[cfg(windows)]
     if check.is_none() {
         register_taskbar_identity(&context.config().identifier);
     }
-    let window_title = format!("Calix ({})", env!("CARGO_PKG_VERSION"));
+    let window_title = if preview {
+        "Calix Aurora 2.0 Beta".to_owned()
+    } else {
+        format!("Calix ({})", env!("CARGO_PKG_VERSION"))
+    };
     for window in &mut context.config_mut().app.windows {
         if window.label == "main" {
             window.title = window_title.clone();
@@ -383,8 +407,14 @@ fn main() {
     }
     if check.is_some() { context.config_mut().app.windows.clear(); }
     let check_mode = check.is_some();
-    let builder = tauri::Builder::default()
-        .on_page_load(move |view, page| {
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = match preview.then(preview_display::restore_script).flatten() {
+        Some(script) => builder.plugin(tauri::plugin::Builder::<tauri::Wry>::new("preview-display")
+            .js_init_script(script).build()),
+        None => builder,
+    };
+    let builder = builder.on_page_load(move |view, page| {
             if check_mode || view.label() == "campus-worker" {
                 let loaded = matches!(page.event(), tauri::webview::PageLoadEvent::Finished)
                     && page.url().scheme() != "about";
@@ -410,7 +440,7 @@ fn main() {
         .manage(auth::AuthGate(std::sync::Mutex::new(())))
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![companion::companion_probe, companion::companion_launch, campus::resource_policy, scholar::read_scholar, scholar::save_scholar, scholar::export_scholar, privacy_lock, practice_broadcast, focus_sound_asset, external_media::external_media_session, focus_widget::focus_widget_update, focus_widget::focus_widget_ready, focus_widget::focus_widget_payload, focus_widget::focus_widget_action, reminder::reminder_show, reminder::reminder_payload, reminder::reminder_ready, reminder::reminder_close, reminder::reminder_snooze_today, reminder::reminder_open_event, developer_console, developer_console_publish, developer_console_action, developer_disable, developer_devtools, developer_export, study_image::save_study_image, study_image::save_references, campus::campus_identity, campus::campus_collect, campus::campus_cancel, campus::campus_debug, quit_app, restart_app, app_ready, auth::auth_open, auth::auth_mount, auth::auth_complete, auth::auth_status, auth::auth_reload, auth::auth_logout, auth::backup_file, auth::research_folder])
+        .invoke_handler(tauri::generate_handler![window_theme::set_window_theme, window_theme::window_theme, companion::companion_probe, companion::companion_launch, campus::resource_policy, scholar::read_scholar, scholar::save_scholar, scholar::export_scholar, privacy_lock, practice_broadcast, focus_sound_asset, external_media::external_media_session, focus_widget::focus_widget_update, focus_widget::focus_widget_ready, focus_widget::focus_widget_payload, focus_widget::focus_widget_action, reminder::reminder_show, reminder::reminder_payload, reminder::reminder_ready, reminder::reminder_close, reminder::reminder_snooze_today, reminder::reminder_open_event, developer_console, developer_console_publish, developer_console_action, developer_disable, developer_devtools, developer_export, study_image::save_study_image, study_image::save_references, campus::campus_identity, campus::campus_collect, campus::campus_cancel, campus::campus_debug, quit_app, restart_app, app_ready, auth::auth_open, auth::auth_mount, auth::auth_complete, auth::auth_status, auth::auth_reload, auth::auth_logout, auth::backup_file, auth::research_folder])
         .setup(move |app| {
             if let Some(path) = check.clone() {
                 #[cfg(windows)]

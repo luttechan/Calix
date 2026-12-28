@@ -1,9 +1,39 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { rpc } from "./bridge";
-import { invalidateMenuReads, peekMenuRead, readMenu, rememberMenuRead } from "./menuReads";
+import { invalidateMenuReads, liveRead, peekMenuRead, readMenu, rememberMenuRead } from "./menuReads";
 
 vi.mock("./bridge", () => ({ rpc: vi.fn() }));
 const call = vi.mocked(rpc);
+
+it("updates the remaining subscribers once per reward change", async () => {
+  const show = vi.fn();
+  const load = vi.fn(async () => 2);
+  const reader = liveRead(load, show);
+  await Promise.all([reader.refresh(() => true), reader.refresh(() => true), reader.refresh(() => false)]);
+  expect(load).toHaveBeenCalledTimes(1);
+  expect(show).toHaveBeenCalledTimes(1);
+  await reader.refresh(() => false);
+  expect(show).toHaveBeenCalledTimes(1);
+  expect(load).toHaveBeenCalledTimes(2);
+});
+
+it("never reverts a new tier when an earlier response arrives late", async () => {
+  const show = vi.fn();
+  const resolve: ((value: number) => void)[] = [];
+  const reader = liveRead(() => new Promise<number>(r => resolve.push(r)), show);
+  const old = reader.refresh(() => true);
+  await Promise.resolve();
+  const next = reader.refresh(() => true);
+  resolve[1](2);
+  await next;
+  resolve[0](1);
+  await old;
+  const beforeFeed = reader.refresh(() => true);
+  reader.invalidate();
+  resolve[2](2);
+  await beforeFeed;
+  expect(show.mock.calls).toEqual([[2]]);
+});
 
 beforeEach(() => {
   call.mockReset();

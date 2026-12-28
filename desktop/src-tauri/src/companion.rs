@@ -28,8 +28,48 @@ fn index() -> &'static Index {
         .unwrap_or_default()
     })
 }
+include!(concat!(env!("OUT_DIR"), "/companion_patch.rs"));
+
+fn published() -> &'static Index {
+    static RELEASE: OnceLock<Index> = OnceLock::new();
+    RELEASE.get_or_init(|| serde_json::from_str(include_str!("companion-1.0.2.json")).expect("pinned manifest"))
+}
+
+fn lisette() -> &'static Index {
+    static PREVIEW: OnceLock<Index> = OnceLock::new();
+    PREVIEW.get_or_init(|| serde_json::from_str(include_str!("companion-lisette-1.0.2.json")).expect("pinned preview manifest"))
+}
+
+fn polish() -> &'static Index {
+    static POLISH: OnceLock<Index> = OnceLock::new();
+    POLISH.get_or_init(|| serde_json::from_str(include_str!("companion-polish-1.0.2.json")).expect("pinned local manifest"))
+}
+
+fn compatible_install(path: &Path) -> Option<&'static Index> {
+    [published(), lisette(), polish()].into_iter()
+        .find(|manifest| file(path, "companion.json", manifest).is_some())
+}
+
+fn compatible_probe(path: &Path) -> Probe {
+    verify(path, compatible_install(path).unwrap_or_else(index))
+}
+
+// The isolated preview relocates data, not installed program assets. Only the
+// native preview bootstrap can set this path. Receipt and asset checks still apply.
+pub(crate) static PROGRAM_HOME: OnceLock<PathBuf> = OnceLock::new();
+
+fn installed_folder(current: &Path, original: Option<&Path>) -> PathBuf {
+    let local = current.join("Programs/Calix Companion");
+    if let Some(base) = original {
+        let shared = base.join("Programs/Calix Companion");
+        if !local.exists() && shared.is_dir() { return shared; }
+    }
+    local
+}
+
 fn root() -> Option<PathBuf> {
-    Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Programs/Calix Companion"))
+    let current = PathBuf::from(std::env::var_os("LOCALAPPDATA")?);
+    Some(installed_folder(&current, PROGRAM_HOME.get().map(PathBuf::as_path)))
 }
 fn hex(data: &[u8]) -> String {
     Sha256::digest(data)
@@ -159,7 +199,7 @@ pub async fn companion_probe(webview: tauri::Webview) -> Result<Probe, ()> {
         return Err(());
     }
     let path = root().ok_or(())?;
-    tauri::async_runtime::spawn_blocking(move || verify(&path, index()))
+    tauri::async_runtime::spawn_blocking(move || compatible_probe(&path))
         .await
         .map_err(|_| ())
 }
@@ -181,6 +221,7 @@ pub fn destination(args: &[String]) -> Option<String> {
                 | "genesis"
                 | "return-route"
                 | "graduation"
+                | "comedy"
         )
         .then(|| v.to_owned())
     })
@@ -203,7 +244,22 @@ impl<R: Runtime> Assets<R> for Linked<R> {
     fn get(&self, key: &AssetKey) -> Option<Cow<'_, [u8]>> {
         let k: &str = key.as_ref();
         if let Some(name) = k.strip_prefix("/companion/") {
-            return file(&root()?, name, index()).map(Cow::Owned);
+            let path=root()?;
+            let (size,hash)=index().get(name)?;
+            if name=="companion.json" || path.join("updating").exists() || path.join("removed").exists() {
+                return None;
+            }
+            if let Some(content)=file(&path, name, index()) {
+                return Some(Cow::Owned(content));
+            }
+            // Old JS is never executed. Only serve locally compiled changes
+            // paired with an exact known receipt and Aurora's own index.
+            let patch=patch_asset(name)?;
+            if !path.join("install.id").is_file() || compatible_install(&path).is_none()
+                || patch.len() as u64 != *size || &hex(patch)!=hash {
+                return None;
+            }
+            return Some(Cow::Borrowed(patch));
         }
         self.0.get()?.get(key)
     }
@@ -227,6 +283,20 @@ pub fn attach<R: Runtime>(ctx: &mut tauri::Context<R>, args: &[String]) {
 mod tests {
     use super::*;
     #[test]
+    fn preview_recognizes_an_existing_install_without_copying_it() {
+        let base = std::env::temp_dir().join(format!("calix-installed-{}", std::process::id()));
+        let private = base.join("Local");
+        let shared = base.join("Programs/Calix Companion");
+        std::fs::create_dir(&base).unwrap();
+        std::fs::create_dir_all(&shared).unwrap();
+        assert_eq!(installed_folder(&private, Some(&base)), shared);
+        assert!(!private.exists());
+        assert_eq!(installed_folder(&private, None), private.join("Programs/Calix Companion"));
+        std::fs::remove_dir(shared).unwrap();
+        std::fs::remove_dir(base.join("Programs")).unwrap();
+        std::fs::remove_dir(base).unwrap();
+    }
+    #[test]
     fn protocol_is_an_intent_not_proof_of_installation() {
         assert_eq!(
             destination(&["app".into(), "--companion=story".into()]),
@@ -234,6 +304,23 @@ mod tests {
         );
         assert!(destination(&["app".into(), "--companion=../story".into()]).is_none());
         assert!(destination(&["app".into(), "--companion=home;cmd".into()]).is_none());
+    }
+    #[test]
+    fn companion_assets_resolve_for_all_prior_builds() {
+        assert_ne!(published()["companion.json"], lisette()["companion.json"]);
+        assert_ne!(polish()["companion.json"], lisette()["companion.json"]);
+        for (name, (size, digest)) in index() {
+            if name == "companion.json" {
+                assert!(patch_asset(name).is_none());
+            } else if let Some(bytes) = patch_asset(name) {
+                assert_eq!(bytes.len() as u64, *size, "{name}");
+                assert_eq!(&hex(bytes), digest, "{name}");
+            } else {
+                assert_eq!(published().get(name), index().get(name), "{name}");
+                assert_eq!(lisette().get(name), index().get(name), "{name}");
+                assert_eq!(polish().get(name), index().get(name), "{name}");
+            }
+        }
     }
     #[test]
     fn require_exact_bytes_and_receipt() {

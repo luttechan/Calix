@@ -1,3 +1,4 @@
+import { weekColumn, type WeekStart } from "./weekOrder";
 import type { EventItem } from "./types";
 import { locale, t } from "./i18n";
 export const weekdays = ["월", "화", "수", "목", "금", "토", "일"];
@@ -21,10 +22,10 @@ export function monthTitle(year: string | number, month: string | number) {
 export function dateKey(value: Date | string = new Date()): string {
   return dayFormatter.format(new Date(value));
 }
-export function monthGrid(month: string): string[] {
+export function monthGrid(month: string, origin: WeekStart = "monday"): string[] {
   const [year, m] = month.split("-").map(Number);
   const first = new Date(Date.UTC(year, m - 1, 1));
-  first.setUTCDate(first.getUTCDate() - ((first.getUTCDay() + 6) % 7));
+  first.setUTCDate(first.getUTCDate() - weekColumn((first.getUTCDay() + 6) % 7, origin));
   return Array.from({ length: 42 }, (_, i) => {
     const d = new Date(first);
     d.setUTCDate(d.getUTCDate() + i);

@@ -1,3 +1,6 @@
+import { useWeekStart } from "./WeekBeginning";
+import { weekOrders } from "./weekOrder";
+import { useDayInk, weekdayInk } from "./calendarInk";
 import { t, useLanguage } from "./i18n";
 import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -93,6 +96,7 @@ export function DateField({
   const [open, setOpen] = useState(false);
   const [stored, setStored] = useState(defaultValue);
   const selected = value ?? stored;
+  const dateInk=useDayInk(selected?.slice(0,10) ?? "");
   const close = () => setOpen(false);
   const displayed = selected
     ? selected.slice(0, 10).split("-").map(Number).join(". ") +
@@ -113,7 +117,7 @@ export function DateField({
         onClick={() => setOpen(true)}
       >
         {!displayValue && <CalendarDays size={16} aria-hidden="true" />}
-        <span aria-live={displayValue ? "polite" : undefined}>{displayValue ?? displayed}</span>
+        <span data-calendar-ink={displayValue ? undefined : dateInk(selected?.slice(0,10) ?? "")} aria-live={displayValue ? "polite" : undefined}>{displayValue ?? displayed}</span>
       </button>
       {open && (
         <DateEditor
@@ -155,6 +159,8 @@ function DateEditor({
   const today = dateKey();
   const [date, setDate] = useState(value.slice(0, 10));
   const [month, setMonth] = useState((value || today).slice(0, 7));
+  const dateInk = useDayInk(month);
+  const origin = useWeekStart();
   const [hour, setHour] = useState(value.slice(11, 13) || "23");
   const [minute, setMinute] = useState(value.slice(14, 16) || "59");
   const [year, number] = month.split("-").map(Number);
@@ -196,15 +202,16 @@ function DateEditor({
           </button>
         </div>
         <div className="deadline-calendar-days" aria-label={t("날짜 선택")}>
-          {weekdays.map((day) => (
-            <span key={day}>{t(day)}</span>
+          {weekOrders[origin].map(i => (
+            <span key={i} data-calendar-ink={weekdayInk(i)}>{t(weekdays[i])}</span>
           ))}
-          {monthGrid(month).map((day) => (
+          {monthGrid(month,origin).map((day) => (
             <button
               type="button"
               key={day}
               aria-label={day}
               aria-pressed={date === day}
+              data-calendar-ink={dateInk(day)}
               data-today={today === day}
               data-outside={!day.startsWith(month)}
               disabled={day < "1900-01-01" || day > maxDate || day.length !== 10}

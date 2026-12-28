@@ -188,10 +188,7 @@ export function EdgeSearch({
                 head={head}
                 onRow={(i) => go(Number(res.value.table[i][0]) - 1)}
               />
-              <small>
-                행을 누르면 해당 문장으로 이동합니다. sent_id는 256자까지
-                표시합니다.
-              </small>
+              <small>sent_id 최대 256자</small>
             </>
           ) : (
             res && <InfoBox error>{res.error}</InfoBox>

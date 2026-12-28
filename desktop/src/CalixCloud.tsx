@@ -115,6 +115,8 @@ export function CloudDialog(props:QuickView) {
 
 export function CalixCloud({back,quick}:{back?:()=>void; quick?:QuickView} = {}) {
   const emailField = useRef<HTMLInputElement>(null);
+  const openLogin = useRef<HTMLButtonElement>(null);
+  const openSignup = useRef<HTMLButtonElement>(null);
   const { mutate, data, refresh, notify, draft, leave } = useCalix();
   const [tool, setTool] = useState<AccountTool|null>(null);
   const [opened, setOpened] = useState(false);
@@ -153,7 +155,7 @@ export function CalixCloud({back,quick}:{back?:()=>void; quick?:QuickView} = {})
     cloudSignal(signal, logged && !switching ? view.syncedAt : undefined);
   }, [view.state, view.error, view.syncedAt, switching, busy, choosing, logged]);
   useEffect(()=>{
-    if (compact && (form==="login" || form==="signup")) emailField.current?.focus({preventScroll:true});
+    if (form==="login" || form==="signup") emailField.current?.focus({preventScroll:compact});
   },[compact,form]);
   useEffect(()=>{
     if (compact) return;
@@ -217,7 +219,6 @@ export function CalixCloud({back,quick}:{back?:()=>void; quick?:QuickView} = {})
     photoData:tr("받을 사진을 확인하세요.","The photo could not be verified.","写真を確認してください。","请检查照片。","請檢查照片。"),
     photoPair:tr("먼저 Vesper 동기화를 실행하세요.","Sync Vesper first.","先に Vesper と同期してください。","请先同步 Vesper。","請先同步 Vesper。"),
     photoSchema:tr("사진 전송 서버가 준비되지 않았습니다.","Photo transfer is unavailable.","写真転送を利用できません。","照片传输不可用。","照片傳輸無法使用。"),
-    readerUnavailable:tr("Interpreter 기록을 확인하지 못했습니다. Interpreter를 열고 다시 동기화하세요.","Open Interpreter and retry sync to check your study records.","Interpreter を開いてから同期を再試行してください。","请先打开 Interpreter 再重试同步。","請先開啟 Interpreter 再重試同步。"),
     photoCodec:tr("사진 변환 실패","Photo conversion failed","写真の変換に失敗","照片转换失败","照片轉換失敗"),
     photoSize:tr("사진 또는 임시 보관함 용량 초과","Photo or queue too large","サイズ超過","超出容量","容量超限"),
     photoLimit: tr("해당 날짜의 사진이 4장을 초과합니다. 빈자리를 확보한 뒤 다시 받으세요.","Combined photos exceed four for one day.","1日の写真が4枚を超えます。","合并后单日照片超过4张。","合併後單日照片超過4張。"),
@@ -457,6 +458,11 @@ export function CalixCloud({back,quick}:{back?:()=>void; quick?:QuickView} = {})
     setTool(null);
     resetToReady(view);
   }
+  function closeCredentials() {
+    const button = signup ? openSignup : openLogin;
+    reset();
+    requestAnimationFrame(() => button.current?.focus());
+  }
   return <section className="glass settings-panel cloud-panel" aria-label="Calix Account" aria-busy={busy}>
     <div className="cloud-head">
       <span className="cloud-icon"><CloudEmblem size={compact ? 33 : 28}/></span>
@@ -465,8 +471,8 @@ export function CalixCloud({back,quick}:{back?:()=>void; quick?:QuickView} = {})
       </div>
       <div className="cloud-actions">
         {view.state === "disabled" ? <button className="primary" onClick={()=>setPrivacy(true)}>{tr("클라우드 설정","Cloud settings","クラウド設定","云端设置","雲端設定")}</button> : !logged && !form && !challenge && <>
-          <button disabled={busy} onClick={() => setForm("signup")}>{create}</button>
-          <button className="primary" disabled={busy} onClick={() => setForm("login")}>{login}</button>
+          <button ref={openSignup} disabled={busy} onClick={() => setForm("signup")}>{create}</button>
+          <button ref={openLogin} className="primary" disabled={busy} onClick={() => setForm("login")}>{login}</button>
         </>}
         {logged && !choosing && !tool && !challenge && !view.review && view.state!=="restart" && view.state!=="disabled" && <>
           <button disabled={busy} onClick={() => void send("logout")}>{tr("로그아웃","Sign out","ログアウト","退出","登出")}</button>
@@ -525,7 +531,12 @@ export function CalixCloud({back,quick}:{back?:()=>void; quick?:QuickView} = {})
       onChangeAddress={()=>leaveMail("signup")}
       onResend={email=>void send("resendEmail",{email})}
       onLogin={()=>leaveMail("login")} onCancel={()=>leaveMail(null)}/>}
-    {!logged && (form==="login" || form==="signup") && <form key={form} className="cloud-box" onSubmit={e=>{
+    {!logged && (form==="login" || form==="signup") && <form key={form} className="cloud-box" onKeyDown={e=>{
+      if (e.key !== "Escape" || e.nativeEvent.isComposing || compact || busy) return;
+      e.preventDefault();
+      e.stopPropagation();
+      closeCredentials();
+    }} onSubmit={e=>{
       e.preventDefault();
       const values = new FormData(e.currentTarget);
       const secret = String(values.get("password"));
@@ -550,7 +561,7 @@ export function CalixCloud({back,quick}:{back?:()=>void; quick?:QuickView} = {})
           {tr("인증 메일 재전송","Resend email","認証メールを再送","重新发送验证邮件","重新寄送認證信")}
         </button>
         <div className="cloud-actions"><button type="button" className={compact?"cloud-change":""} disabled={busy} onClick={()=>{
-            if (!compact) return reset();
+            if (!compact) return closeCredentials();
             setView({state:"ready"});setForm(signup?"login":"signup");
           }}>{compact ? signup ? login : create : cancel}</button>
           <button className="primary" disabled={busy} type="submit">{signup?create:login}</button></div>

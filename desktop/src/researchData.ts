@@ -7,11 +7,12 @@ export const researchTabs = [
   "manuscripts",
   "projects",
   "research-notes",
+  "linked-notes",
   "graduate",
   "research-calendar",
 ] as const;
 export type ResearchTab = (typeof researchTabs)[number];
-export type ResearchVisit = { tab: ResearchTab; id?: string; visit: number };
+export type ResearchVisit = { tab: ResearchTab; id?: string; visit: number; noteAction?: "new" | "daily" };
 export const kinds = {
   paper: "논문",
   project: "연구 과제",

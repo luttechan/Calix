@@ -1,0 +1,631 @@
+/* Registration uses the same four surrounding rails for the entire import.
+   Scroll long results and the basket independently; no viewport size changes. */
+:root .modal.course-wizard {
+  --reg-tint: color-mix(in srgb, var(--accent) 10%, transparent);
+  --reg-soft: color-mix(in srgb, var(--surface) 82%, transparent);
+  --reg-radius: 16px;
+  width: min(1100px, 96vw);
+  height: min(806px, 94dvh);
+  max-height: 96dvh;
+  overflow: hidden;
+  padding: 0;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+  border-radius: 22px;
+}
+:root .course-wizard[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+:root .course-wizard > header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: none;
+  margin: 0;
+  padding: 15px 24px 12px;
+  border: 0;
+}
+.course-wizard > header h2 {
+  font-size: 20px;
+  letter-spacing: -0.045em;
+}
+.course-wizard > header .reg-term {
+  margin-right: auto;
+  white-space: nowrap;
+}
+.course-wizard b,
+.course-wizard strong {
+  font-weight: 680;
+  letter-spacing: -0.025em;
+  line-height: 1.45;
+}
+.course-wizard :is(p, small) {
+  margin: 0;
+  line-height: 1.55;
+  color: var(--muted);
+  font-size: 12px;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.course-wizard select,
+.course-wizard input {
+  max-width: 100%;
+  min-width: 0;
+}
+.course-wizard h3,
+.reg-correction h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 740;
+  letter-spacing: -0.038em;
+}
+.course-wizard h3 svg {
+  color: var(--accent);
+}
+.reg-steps {
+  flex: none;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin: 0;
+  padding: 0 24px;
+  gap: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.course-wizard .reg-steps button {
+  gap: 10px;
+  width: 100%;
+  opacity: 1;
+  min-height: 51px;
+  padding: 10px 0 14px;
+  font-size: 13px;
+  font-weight: 630;
+  background: none;
+  box-shadow: none;
+  color: var(--muted);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+}
+.reg-steps button b {
+  display: grid;
+  place-items: center;
+  background: var(--reg-tint);
+  width: 23px;
+  height: 23px;
+  flex: none;
+  border-radius: 50%;
+  font-size: 12px;
+}
+.course-wizard .reg-steps [aria-current] button {
+  color: var(--ink);
+  border-color: var(--accent);
+  cursor: default;
+}
+.reg-steps [aria-current] button b {
+  background: var(--accent);
+  color: var(--on-accent, #112727);
+}
+.reg-steps li:has(button:enabled) b {
+  color: var(--accent);
+}
+.reg-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 22px 24px;
+}
+.reg-source {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  gap: 15px;
+  min-height: 100%;
+  max-width: 750px;
+  margin: auto;
+  text-align: center;
+}
+.reg-source .reg-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: clamp(23px, 5dvh, 52px) 20px 21px;
+  border-radius: 23px;
+  border: 1px dashed color-mix(in srgb, var(--accent) 52%, var(--line));
+  background:
+    radial-gradient(ellipse farthest-corner at 48% 0, var(--reg-tint), transparent 78%),
+    var(--reg-soft);
+}
+.reg-drop[data-drag] {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+.reg-source .reg-drop h3 {
+  font-size: clamp(20px, 1.8vw, 25px);
+  line-height: 1.28;
+  letter-spacing: -0.05em;
+}
+.reg-drop p {
+  font-size: 13px;
+  font-weight: 580;
+  letter-spacing: 0.025em;
+}
+.reg-drop .primary {
+  margin-top: 16px;
+  min-width: 148px;
+}
+.reg-drop progress {
+  width: 50%;
+  accent-color: var(--accent);
+}
+.reg-paper {
+  width: 92px;
+  height: 78px;
+  position: relative;
+  isolation: isolate;
+  margin: 0 auto 18px;
+}
+.reg-paper span,
+.reg-paper i,
+.reg-paper::before {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  inset: 0 13px 3px;
+  transform: rotate(4deg);
+  border-radius: 13px;
+  border: 1px solid #fff9;
+  background: linear-gradient(135deg, #fff, #d6edff);
+  box-shadow: 0 8px 24px -10px #13194365;
+}
+.reg-paper i {
+  background: #a99af6;
+  transform: rotate(-15deg) translate(-10px, 4px);
+}
+.reg-paper::before {
+  content: "";
+  background: #79cfbb;
+  transform: rotate(13deg) translate(12px, -1px);
+}
+.reg-paper svg {
+  width: 37px;
+  height: 37px;
+  color: #373993;
+  stroke-width: 1.55;
+}
+.reg-mismatch,
+.reg-paste {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  width: 100%;
+  text-align: left;
+}
+.reg-mismatch {
+  border: 1px solid var(--line);
+  padding: 15px 20px;
+  border-radius: 16px;
+}
+.reg-paste textarea {
+  flex: 1;
+  resize: vertical;
+  min-height: 78px;
+}
+.reg-selection,
+.reg-result,
+.reg-rules {
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1.72fr) minmax(224px, 1fr);
+  gap: 20px;
+  min-height: 0;
+}
+.reg-search,
+.reg-tray,
+.reg-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  min-width: 0;
+}
+:root .modal.course-wizard .reg-search > label:has(input) {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px;
+  gap: 10px;
+  min-height: 44px;
+  border-radius: 13px;
+  background: var(--reg-soft);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+:root .modal.course-wizard .reg-search > label:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+:root .course-wizard .reg-search > label > input {
+  background: transparent;
+  flex: 1;
+  outline: none;
+  border: 0;
+  box-shadow: none;
+  padding: 5px 0;
+  max-width: none;
+}
+:root .course-wizard .reg-search > label > button,
+.reg-item button {
+  background: none;
+  color: inherit;
+  border: 0;
+  box-shadow: none;
+  padding: 4px;
+}
+.reg-filters {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(90px, 0.68fr);
+}
+.course-wizard :is(.reg-filters select, .reg-line input, .reg-line select, .reg-rule select) {
+  width: 100%;
+  padding-block: 5px;
+  font-size: 13px;
+  min-height: 36px;
+  text-overflow: ellipsis;
+}
+.reg-count,
+.reg-tray header,
+.reg-actions,
+.reg-summary,
+.reg-detail,
+.reg-preview header,
+.reg-item,
+.reg-win,
+.reg-error {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+.reg-count {
+  font-size: 12px;
+  gap: 14px;
+  color: var(--muted);
+}
+.reg-count b {
+  color: var(--ink);
+  font-size: 14px;
+}
+.reg-list,
+.reg-bag,
+.reg-rank,
+.reg-rules > section {
+  overflow: auto;
+  min-width: 0;
+  min-height: 0;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.reg-list {
+  flex: 1;
+  border-block: 1px solid var(--line);
+}
+.reg-list article + article,
+.reg-bag .reg-item + .reg-item {
+  border-top: 1px solid var(--line);
+}
+.reg-summary {
+  justify-content: space-between;
+  padding: 6px;
+}
+.reg-summary:hover,
+.reg-list article[data-on] {
+  background: var(--reg-tint);
+}
+:root .course-wizard .reg-summary > button:first-child,
+.reg-item > button:first-child {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+  min-width: 0;
+  border: 0;
+  box-shadow: none;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  padding: 6px 21px 6px 4px;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.reg-summary > button:first-child svg {
+  position: absolute;
+  right: 0;
+  top: 9px;
+}
+.reg-summary [aria-expanded="true"] svg {
+  rotate: 180deg;
+}
+.course-wizard .reg-summary b,
+.course-wizard .reg-rule strong {
+  font-size: 15px;
+}
+.course-wizard :is(.reg-add, .reg-picked, .reg-detail button, .reg-rule button) {
+  font-size: 12px;
+  min-height: 32px;
+  padding: 6px 11px;
+  gap: 5px;
+}
+.course-wizard
+  :is(
+    .reg-picked,
+    .reg-detail button[aria-pressed="true"],
+    .reg-rule button[aria-pressed="true"],
+    .reg-any
+  ) {
+  background: var(--reg-tint);
+  color: var(--accent);
+  border-color: transparent;
+}
+.course-wizard .reg-sections {
+  padding: 0 13px 12px 19px;
+  box-shadow: inset 3px 0 var(--accent);
+}
+.course-wizard .reg-any {
+  width: 100%;
+  margin: 6px 0;
+}
+.reg-detail {
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  padding: 11px 0;
+}
+.reg-detail > div,
+.reg-unit,
+.reg-rule > div {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.reg-detail span {
+  font-size: 13px;
+}
+.reg-detail[data-set] b,
+.reg-tray header svg {
+  color: var(--accent);
+}
+.course-wizard .reg-more {
+  width: 100%;
+  margin: 8px 0;
+}
+.reg-tray,
+.reg-rules > section,
+.reg-rank {
+  background: var(--reg-soft);
+  border: 1px solid var(--line);
+  border-radius: var(--reg-radius);
+  padding: 17px;
+}
+.reg-tray header b {
+  flex: 1;
+}
+.reg-tray header strong,
+.reg-preview header span {
+  color: var(--accent);
+}
+.reg-tray > .reg-bag {
+  flex: 1;
+  border-block: 1px solid var(--line);
+}
+.reg-item {
+  padding-block: 5px;
+}
+.reg-item b {
+  font-size: 14px;
+}
+.reg-empty {
+  display: grid;
+  gap: 10px;
+  place-items: center;
+  text-align: center;
+  align-content: center;
+  color: var(--muted);
+  height: 100%;
+}
+.reg-empty b {
+  color: var(--ink);
+}
+.reg-rules {
+  grid-template-columns: minmax(290px, 1fr) 1.25fr;
+}
+.reg-rules > section,
+.reg-rank {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.reg-rules > section > *,
+.reg-rank > * {
+  flex-shrink: 0;
+}
+.reg-groups,
+.reg-free {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.course-wizard .reg-groups button {
+  min-width: 0;
+  display: grid;
+  place-items: center;
+  gap: 1px;
+  padding: 9px 6px 7px;
+  border-radius: 13px;
+  color: var(--ink);
+  background: transparent;
+  white-space: normal;
+}
+.reg-groups button b {
+  font-size: 17px;
+}
+.reg-groups button :is(span, small) {
+  font-weight: 520;
+  color: var(--muted);
+  font-size: 12px;
+}
+.course-wizard :is(.reg-groups, .reg-free) button[aria-pressed="true"] {
+  background: var(--reg-tint);
+  border: 1px solid var(--accent);
+  color: var(--accent);
+}
+:root .modal.course-wizard label.reg-line {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 1fr minmax(135px, 50%);
+  align-items: center;
+}
+.reg-free {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+.course-wizard .reg-free button {
+  min-width: 0;
+  min-height: 34px;
+  padding: 4px;
+}
+.reg-rule > select {
+  grid-column: 1/-1;
+}
+.reg-rule {
+  display: grid;
+  gap: 7px 10px;
+  align-items: start;
+  grid-template-columns: 1fr auto;
+  border-top: 1px solid var(--line);
+  padding-top: 13px;
+}
+.reg-rule select {
+  grid-column: 1/-1;
+}
+.reg-result {
+  grid-template-columns: minmax(255px, 1fr) minmax(0, 1.4fr);
+}
+.reg-unit {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.reg-win {
+  color: var(--accent);
+  flex-wrap: wrap;
+}
+.reg-win small {
+  margin-left: auto;
+}
+.reg-preview header {
+  justify-content: space-between;
+  font-size: 16px;
+}
+.reg-preview .ep-scrollweek {
+  min-height: 0;
+  overflow: auto;
+}
+.reg-error,
+.reg-warning,
+.reg-count strong,
+.reg-detail strong {
+  color: var(--danger, #d9595d);
+}
+.reg-error {
+  padding: 11px 24px;
+  font-weight: 600;
+  background: color-mix(in srgb, currentColor 7%, transparent);
+}
+.reg-actions {
+  flex: none;
+  border-top: 1px solid var(--line);
+  padding: 13px 24px;
+  gap: 12px;
+}
+.reg-actions span,
+.reg-actions b {
+  flex: 1;
+}
+.reg-actions span {
+  text-align: right;
+  color: var(--muted);
+  font-weight: 560;
+  font-size: 13px;
+}
+.reg-correction[open] {
+  display: grid;
+  gap: 13px;
+}
+.reg-slot {
+  display: grid;
+  grid-template-columns: 70px 1fr 1fr 0.8fr auto;
+  gap: 6px;
+  align-items: center;
+}
+.reg-slot > * {
+  min-width: 0;
+}
+@media (max-width: 940px), (max-height: 715px) {
+  .reg-body {
+    padding: 15px;
+  }
+  .reg-selection,
+  .reg-rules,
+  .reg-result {
+    gap: 12px;
+  }
+  .reg-selection {
+    grid-template-columns: minmax(0, 1fr) minmax(212px, 34%);
+  }
+  .reg-rules > section,
+  .reg-rank,
+  .reg-tray {
+    padding: 12px;
+    gap: 11px;
+  }
+  .course-wizard .reg-steps button {
+    min-height: 39px;
+    gap: 6px;
+    padding-block: 5px 9px;
+  }
+  .reg-steps {
+    gap: 6px;
+    padding-inline: 15px;
+  }
+  .reg-actions {
+    padding: 10px 15px;
+  }
+  .reg-source {
+    gap: 10px;
+  }
+  .reg-source .reg-drop {
+    padding: 17px;
+  }
+  .reg-source:has(.reg-paste) .reg-paper {
+    display: none;
+  }
+  .reg-term {
+    display: none;
+  }
+}

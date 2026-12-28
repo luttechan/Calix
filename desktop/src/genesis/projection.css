@@ -292,3 +292,48 @@ dialog.gn button svg {flex:none;color:currentColor;display:block;width:19px;heig
 @media(max-width:540px){
   .gn .gn-stage[data-art=thanks] .gn-bottom {width:calc(100vw - 40px)}
 }
+
+/* The dispatch terminal is part of the scene. The countdown is keyed to the
+   text, so reading at a slower speed cannot cost the player a choice. */
+.gn .gn-stage[data-route="lisette"] .gn-frame img{image-rendering:auto}
+.gn .gn-deadline{
+ position:absolute;inset:clamp(64px,12vh,144px) auto auto;
+ font:600 clamp(16px,3.2vmin,40px)/1.35 ui-monospace,monospace;letter-spacing:.12em;
+ padding:.22em .64em;border:1px solid #f9b89766;border-radius:3px;background:#10090ad9;color:#ffd5bf;
+}
+.gn .gn-transmission{
+ position:relative;max-width:min(86vw,52rem);max-height:71dvh;overflow:auto;
+ border:1px solid #a1dece88;border-left:4px solid #8fe0ce;
+ background:#081721ee;color:#effffb;padding:clamp(18px,4vmin,54px);box-shadow:0 16px 68px #0007;
+ display:grid;gap:.62em;word-break:keep-all;text-align:left;
+ font:550 clamp(16px,2.45vmin,28px)/1.65 "Calix Galmuri",Calix,"Malgun Gothic",sans-serif;
+}
+.gn .gn-transmission div:first-child{color:#97f3df;letter-spacing:.04em}
+.gn .gn-transmission [data-digit]{font-size:1.7em;letter-spacing:.12em}
+.gn .gn-transmission .gn-cursor{justify-self:end}
+.gn .gn-credit-photo{display:grid;gap:1.8rem;padding:clamp(28px,7vw,120px);text-align:left;
+ align-content:center;justify-content:start;position:absolute;inset:0;
+ background:linear-gradient(100deg,#030714da,#03071473 35%,transparent 72%);animation:gn-in .7s steps(14) both}
+.gn .gn-credit-photo div{display:grid;color:#fff;gap:.5em}
+.gn .gn-credit-photo small{color:#ffe2a3;font-size:clamp(13px,2vmin,20px)}
+.gn .gn-credit-photo strong{font-size:clamp(19px,3.6vmin,47px);white-space:pre-wrap}
+.gn .gn-title.intro em,.gn .gn-title.true-end em{font:400 clamp(13px,1.8vmin,19px)/1.6 var(--book);opacity:.83}
+.gn .gn-title.date-card small{color:#fff5d7;font:600 clamp(20px,3vmin,36px)/1.5 var(--book);padding:12px 26px;background:#020818c9;letter-spacing:.04em}
+.gn .gn-title.date-card strong,.gn .gn-title.true-end strong{font:700 clamp(34px,7vmin,78px)/1.38 var(--book);letter-spacing:.08em}
+.gn .gn-title.true-end span{font:500 clamp(17px,3vmin,32px)/1.6 var(--book);word-break:keep-all}
+.gn .gn-stage[data-card="true-end"]{background:#fffdf4}
+.gn .gn-scene .gn-title.true-end{
+  --accent:#267058;color:#182b44;text-shadow:none;gap:clamp(8px,1.5vmin,24px);
+  padding:clamp(34px,6vh,72px) 0;text-wrap:balance;
+}
+.gn .gn-title.true-end small{
+  color:#21634f;font-size:clamp(13px,2.24vmin,25px);letter-spacing:.25em;padding-left:.25em;
+}
+.gn .gn-title.true-end strong{padding-left:.08em}
+.gn .gn-title.true-end strong:after{
+  content:"";display:block;width:4px;height:4px;margin:clamp(15px,3.3vmin,44px) auto;
+  background:#d99120;box-shadow:-4px 0 #ecb63a,4px 0 #ecb63a,0 -4px #ecb63a,0 4px #ecb63a,
+    -8px 0 #efc35e,8px 0 #efc35e,0 -8px #efc35e,0 8px #efc35e;
+}
+.gn .gn-title.true-end em{font-style:normal;color:#3c5165;opacity:1}
+.gn .gn-title.true-end .gn-cursor{bottom:6px;right:calc(50% - 2.5 * var(--px))}

@@ -4,9 +4,12 @@ import common from "./style.css?inline";
 import language from "./linguistics/language.css?inline";
 import calculator from "./calculator/style.css?inline";
 import graph from "./graph/graph.css?inline";
+import glass from "./glass.css?inline";
+import board from "./graph/board.css?inline";
+import windowLights from "../window-lights.css?inline";
 
 // WebView2 resolves shadow-tree font families through the owner document.
-const sheets = [math, common, language, calculator, graph].join("\n");
+const sheets = [math, common, language, calculator, graph, glass, board, windowLights].join("\n");
 const faces = /@font-face\s*\{[^{}]*\}/g;
 export const surface = {
   Screen,

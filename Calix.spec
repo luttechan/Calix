@@ -10,6 +10,16 @@ from PyInstaller.utils.hooks import collect_data_files
 root = Path(SPECPATH)
 sys.path.insert(0,str(root/'tools'))
 from bundle_policy import RUNTIME_ASSETS,keep_entry,keep_tls_library
+# A missing pure-Python import is otherwise only a PyInstaller warning. HWP
+# support is required in the frozen engine, including isolated build runtimes.
+try:
+    import olefile
+except ImportError as error:
+    raise SystemExit("Install the pinned olefile dependency from requirements.txt before building Calix.") from error
+ole_root = Path(olefile.__file__).resolve().parent
+ole_license = ole_root / "LICENSE.txt"
+if not ole_license.is_file():
+    raise SystemExit("The olefile distribution must include its license.")
 product = 'calix-engine'
 # The build runtime's ssl module loads an adjacent certificate policy file
 # when creating SSLContext. Preserve that policy in the frozen runtime too.
@@ -32,9 +42,9 @@ for name in ('PySide6','PySide6_Essentials','PySide6_Addons','PySide6_WebEngine'
             path=Path(package.locate_file(item))
             if path.is_file():license_data.append((str(path),f'licenses/{name}'))
 a = Analysis(
-    [str(root/'desktop/engine_main.py')], pathex=[str(root),str(root/'desktop')],
-    binaries=[], datas=[(str(root/'learning_calendar'/name),'learning_calendar') for name in ('media_types.json','orchard_badge_catalog.json')] + asset_data + collect_data_files('tzdata') + runtime_data + license_data,
-    hiddenimports=['sqlcipher3.dbapi2'],
+    [str(root/'desktop/engine_main.py')], pathex=[str(root),str(root/'desktop'),str(ole_root.parent)],
+    binaries=[], datas=[(str(root/'learning_calendar'/name),'learning_calendar') for name in ('media_types.json','orchard_badge_catalog.json')] + asset_data + collect_data_files('tzdata') + runtime_data + license_data + [(str(ole_license), 'olefile')],
+    hiddenimports=['sqlcipher3.dbapi2','olefile','olefile.olefile'],
     hookspath=[str(root/'tools/pyinstaller_hooks')], hooksconfig={}, runtime_hooks=[],
     # CFFI's extension builder references setuptools. All Calix extensions are
     # precompiled, so the sidecar need not initialize a build tool at startup.
@@ -54,6 +64,9 @@ if sealed.is_file():
 a.binaries = [item for item in a.binaries
               if keep_entry(item[0]) and keep_tls_library(item[0],python_tls) and Path(item[0]).name.lower() not in system_dlls
               and not Path(item[0]).name.lower().startswith(('icudt', 'api-ms-win-'))]
+missing = {'olefile', 'olefile.olefile', 'learning_calendar.course_document'} - {item[0] for item in a.pure}
+if missing:
+    raise SystemExit(f"Missing timetable parser modules: {sorted(missing)}")
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name=product,
           debug=False, bootloader_ignore_signals=False, strip=False, upx=False,

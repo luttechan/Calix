@@ -9,7 +9,14 @@ mod recent;
 mod records;
 #[path = "../../../desktop/src-tauri/src/account_profile.rs"]
 mod account_profile;
+#[path = "../../../desktop/src-tauri/src/glass_settings.rs"]
+mod glass_settings;
 mod study;
+
+#[tauri::command]
+fn window_theme() -> Option<glass_settings::Glass> {
+    glass_settings::read()
+}
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::{
@@ -355,6 +362,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            window_theme,
             open_pending,
             pick_pdf,
             read_range,

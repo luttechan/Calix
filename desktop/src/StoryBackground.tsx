@@ -5,20 +5,12 @@ import { rpc } from "./bridge";
 import { canEquipScene, inventoryScenes, storyLandscape } from "./FocusScenery";
 import { spacePictureUrl } from "./AssistantSpaceMap";
 import { transcendenceStages } from "./transcendencePreview";
-import { renderWorldEnd } from "./worldEndArt";
 import { loadSurface, localImage } from "./studyPhotos";
 import { effects, type StoryBook, type StoryCard, type VisualEffect } from "./storyModel";
 import type { useStoryBackground } from "./useStoryMedia";
 import desk from "../../asset/style/stories/study-window.webp";
 
 async function spaceScene(id: string) {
-  if (id === "first-sky") {
-    const frame = document.createElement("canvas");
-    frame.width = 384;
-    frame.height = 216;
-    renderWorldEnd(frame.getContext("2d")!, "sky", 0);
-    return frame;
-  }
   return await loadSurface(spacePictureUrl(id));
 }
 async function levelScene(index: number) {

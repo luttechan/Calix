@@ -186,7 +186,7 @@ export function EntryActions({ entry, compact = false }: { entry: Entry; compact
       <Small label="플래너에 추가" onClick={() => plan(entry)}>
         <CalendarPlus size={16} />
       </Small>
-      <Small label="학습 타이머로 이동" onClick={() => study(studyLink(entry, projects.get(entry.project)))}>
+      <Small label="학습 타이머로 이동" onClick={() => study({...studyLink(entry, projects.get(entry.project)), id:entry.id})}>
         <Play size={15} />
       </Small>
       <Small label="보관함으로 이동" disabled={busy} onClick={() => void update(entry, { archived: true })}>

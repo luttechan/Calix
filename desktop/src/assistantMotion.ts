@@ -25,7 +25,7 @@ function besideFruit(beats: Beat[]) {
   ];
 }
 
-export function choreography({ action, variant = 0 }: Omit<CareReaction, "revision">, clone: boolean): { beats: Beat[]; keyCell: number } {
+export function choreography({ action, variant = 0 }: Omit<CareReaction, "revision">, clone: boolean, lisette=false): { beats: Beat[]; keyCell: number } {
   switch (action) {
     case "water": return { beats: besideFruit(gesture(12, 155, 185, 335, 225)), keyCell: 14 };
     case "feed": {
@@ -44,7 +44,7 @@ export function choreography({ action, variant = 0 }: Omit<CareReaction, "revisi
     case "gift": {
       const gift = variant >= 0 && variant < 3 && Number.isInteger(variant) ? variant : 0;
       const first = 20 + 4 * gift;
-      const favorite = gift === (clone ? 0 : 1);
+      const favorite = gift === (lisette ? 2 : clone ? 0 : 1);
       const beats = gesture(first, 225, 320, favorite ? 540 : 370, 440);
       if (favorite) beats.push(...gesture(64, 95, 95, 220, 170));
       return { beats, keyCell: first + 2 };

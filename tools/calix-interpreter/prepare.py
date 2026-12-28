@@ -98,6 +98,13 @@ def assets():
         if item.is_file():
             shutil.copyfile(item, WEB / item.name)
     shutil.copyfile(ROOT / "asset/icons/calix.svg", WEB / "calix.svg")
+    # Ship the desktop palette in the screen-only stylesheet. The source
+    # document remains readable offline even before the bundle is prepared.
+    # Preserve source line endings so build.rs can verify both inputs byte-for-byte.
+    palette = (DESKTOP / "src/glass-colors.css").read_bytes()
+    appearance = (READER / "web/appearance.css").read_bytes()
+    lights = (DESKTOP / "src/window-lights.css").read_bytes()
+    (WEB / "appearance.css").write_bytes(palette + b"\n" + lights + b"\n" + appearance)
     # Fontkit can switch from long loca to short loca during subsetting.
     # A short offset addresses two-byte words. Align the staged glyphs first
     # so that an odd original offset cannot shift the next outline by a byte.

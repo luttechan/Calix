@@ -140,7 +140,7 @@ export function notesText(entries: Entry[]) {
     .join("\n\n--------------------\n\n");
 }
 
-export async function output(format: Output | "ics", contents: string) {
+export async function output(format: Output | "ics" | "md", contents: string) {
   if (!contents || new Blob([contents]).size > 20 * 1024 * 1024)
     throw new Error(t("내보낼 항목 수를 줄이세요."));
   if (isTauri()) return invoke<boolean>("save_references", { format, contents });
@@ -151,7 +151,7 @@ export async function output(format: Output | "ics", contents: string) {
           ? "text/csv;charset=utf-8"
           : format === "ics"
             ? "text/calendar;charset=utf-8"
-            : "text/plain;charset=utf-8",
+            : format === "md" ? "text/markdown;charset=utf-8" : "text/plain;charset=utf-8",
     }),
   );
   const a = document.createElement("a");

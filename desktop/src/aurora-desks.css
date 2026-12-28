@@ -1,0 +1,327 @@
+/* Surface hierarchy inside each Aurora workspace. Never paint a diary entry,
+   lock screen, custom timetable color, or the cinematic layer. */
+:root[data-glass-look] .app-shell {
+  --af-ink: color-mix(in srgb, var(--view-light) 64%,var(--ink));
+  --af-tint: color-mix(in srgb,var(--view-light) 8%, transparent);
+  --af-tint-strong: color-mix(in srgb,var(--view-light) 16%,transparent);
+  --af-cove: radial-gradient(ellipse 70% 110% at 110% -10%, var(--af-tint-strong),transparent);
+  --af-strip: linear-gradient(109deg,var(--af-tint),transparent 61%),var(--lens-stripe);
+  --af-tile: var(--af-cove),var(--lens-card);
+}
+:root[data-glass-light=true] .app-shell {
+  --af-ink: color-mix(in srgb, var(--view-light) 39%,var(--ink));
+  --af-tint: color-mix(in srgb,var(--view-light) 12%, transparent);
+  --af-tint-strong: color-mix(in srgb,var(--view-light) 19%,transparent);
+}
+:root[data-glass-look] .app-shell .workspace main[data-page] :is(.grade-summary article,.attendance-total,.overview-card,.my-page-account) {
+  background: var(--af-tile);
+  border-color:var(--af-edge);
+  border-top-color:var(--lens-rim);
+  box-shadow:var(--lens-depth);
+  border-radius:20px;
+}
+:root[data-glass-look] .app-shell .workspace main[data-page] :is(.lab-line,.toolbar) button:not(.primary,.icon-button,.selected,[aria-pressed=true]) {
+  border-color:var(--af-edge);
+}
+:root[data-glass-look] .app-shell .workspace main[data-page] :is(.overview-card,.deadline-list,.journal-paper,.settings-panel,.plan-panel,.my-page-account) h2 {
+  font-weight:680;letter-spacing:-.02em;
+}
+:root[data-glass-look] .workspace main[data-page] :is(.event-table,.grade-table,.checklist-table,.timetable-content,.attendance-report,.deadline-list) {
+  font-variant-numeric:tabular-nums;
+}
+:root[data-glass-look] .workspace main[data-page] :is(.event-table-head,.grade-table-head,.exam-lines-head,.attendance-table th,.checklist-table th) {
+  color:var(--af-key);
+  font-weight:650;
+  background-color:color-mix(in srgb,var(--surface) 95%,var(--view-light));
+}
+:root[data-glass-look] .workspace main[data-page] :is(.type-badge,.count-pill) {
+  border-radius:9px;font-weight:670;font-variant-numeric:tabular-nums;
+}
+:root[data-glass-look] .workspace main[data-page] .page-heading-actions .count-pill {
+  padding:6px 10px; background:var(--af-field);color:var(--af-key);border-color:var(--af-edge);
+}
+:root[data-glass-look]:not([data-glass-art=photo],[data-performance=low]) .workspace main[data-page] :is(.schedule-tools,.checklist-tools,.grades-toolbar,.overview-tools,.exam-section-heading) {
+  background-image:linear-gradient(100deg,var(--af-tint),transparent 51%);
+}
+
+/* The same storage and date filters back the active count and the list. */
+.af-complete {display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:560;color:var(--muted);white-space:nowrap}
+.af-complete strong {font-weight:715;color:var(--ink);font-variant-numeric:tabular-nums}
+.af-arc {width:42px;height:42px;flex:none;display:block;pointer-events:none;color:var(--af-ink)}
+.af-complete .af-arc {width:29px;height:29px}
+:root[data-glass-look] .app-shell .workspace main[data-page] .event-filter-bar {
+  border-radius:18px;border-color:var(--af-edge);box-shadow:var(--lens-depth);
+  background:linear-gradient(126deg, var(--af-tint),transparent 48%),var(--surface);
+}
+:root[data-glass-look] .app-shell .workspace main[data-page] .event-status-filters button,
+:root[data-glass-look] .workspace main .check-groups [role=group] button {
+  border-radius:10px;font-size:.87rem;font-weight:590;
+}
+:root[data-glass-look] .workspace .event-status-filters button span,
+:root[data-glass-look] .workspace main .check-groups button small { font-variant-numeric:tabular-nums; }
+:root[data-glass-look] .app-shell .workspace .event-status-filters button.selected,
+:root[data-glass-look] .workspace main .check-groups [role=group] button[aria-pressed=true] {
+  background:var(--lens-etch),var(--lens-hover);border-color:var(--lens-rule);color:var(--ink);box-shadow:var(--lens-inset)
+}
+:root[data-glass-look] .workspace main .event-status-filters button.selected span,
+:root[data-glass-look] .workspace main .check-groups [aria-pressed=true] small {color:var(--accent)}
+:root[data-glass-look] .app-shell .workspace .event-row:not(.completed) .event-name {
+  font-weight:635;color:var(--ink);line-height:1.5;
+}
+:root[data-glass-look] .workspace main .event-row-box .event-row-more {border-radius:9px}
+:root[data-glass-look] .workspace main .event-row-more:is(:hover,:focus-visible) {background:var(--af-tint-strong);color:var(--af-ink)}
+:root[data-glass-look] :is(.event-desk,.drawer-surface,.event-drawer) :is(.event-heading,.event-desk-header) {letter-spacing:-.025em}
+:root[data-glass-look] .workspace main .calendar-panel {
+  background:var(--lens-card);
+  border-radius:22px;
+}
+:root[data-glass-look] .app-shell .workspace .calendar-week .day-cell {
+  border-radius:13px; background-color:var(--af-ghost);
+}
+:root[data-glass-look] .app-shell .workspace .calendar-week .day-cell.outside {
+  background:transparent;
+}
+:root[data-glass-look] .app-shell .workspace .calendar-week .day-cell.day-selected {
+  background:linear-gradient(142deg,var(--lens-hover),var(--af-tint));border-color:var(--lens-rule);
+  box-shadow:inset 0 0 0 .5px var(--accent),var(--lens-inset)
+}
+:root[data-glass-look] .app-shell .workspace .day-heading .date-today {
+  box-shadow:0 3px 12px -5px var(--accent);border-radius:9px;
+}
+:root[data-glass-look] .workspace .calendar-week .calendar-event {
+  font-weight:590;letter-spacing:-.01em;
+}
+:root[data-glass-look] .app-shell .workspace .day-cell:not(.outside,.day-selected):hover {
+  border-color:var(--af-rim);background-color:var(--af-tint);
+}
+:root[data-glass-look] .app-shell .workspace .calendar-panel .weekday-row {font-size:.842rem;font-weight:660}
+
+/* Read and filter the next seven days without leaving the deadline board. */
+.af-load {
+  display:grid;grid-template-columns:auto repeat(7,minmax(0,1fr));gap:6px;align-items:stretch;
+  margin:12px 0 16px;container:load / inline-size;
+}
+.af-load button {
+  padding:10px clamp(6px,.8vw,13px) 9px;
+  display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;
+  justify-content:space-between;
+  background:var(--af-field);
+  border:1px solid var(--af-edge);
+  border-radius:13px;text-align:start;
+  font-size:13px;font-weight:640;color:var(--muted);
+  font-variant-numeric:tabular-nums;
+}
+.af-load button.af-load-all {display:flex;justify-content:center;min-width:50px;padding-inline:13px}
+.af-load button span {white-space:nowrap}
+.af-load button b {font-weight:530}
+.af-load button strong {color:var(--ink);font-size:1.17em;letter-spacing:-.02em}
+.af-load button i {grid-column:1/-1;display:block;height:4px;border-radius:8px;background:var(--af-edge);overflow:hidden;}
+.af-load button i > i {background:var(--af-ink);transform-origin:left}
+.af-load button[data-today] i > i {background:var(--accent)}
+.af-load button[data-today] span {color:var(--accent)}
+.af-load button:not(:disabled):hover {background:var(--af-ghost);border-color:var(--af-rim)}
+.af-load button[aria-pressed=true] {box-shadow:var(--lens-inset);border-color:var(--lens-rule);background:var(--lens-hover);color:var(--ink)}
+@container load (max-width:825px) {
+  .af-load button:not(.af-load-all){grid-template-columns:1fr;justify-items:center;gap:4px;font-size:12px}
+  .af-load button>i {justify-self:stretch}
+}
+@container load (max-width:540px) {
+  .af-load button:not(.af-load-all) {padding:7px 1px;border-radius:9px}
+  .af-load button span {font-size:0}
+  .af-load button b {font-size:13px}
+  .af-load button.af-load-all {padding-inline:7px;min-width:37px}
+}
+:root[data-glass-look] .workspace .deadline-list .deadline-group h2 {display:flex;align-items:center;gap:10px}
+:root[data-glass-look] .workspace .deadline-list .deadline-group h2::after {
+  content:"";height:1px;flex:1;
+  background:linear-gradient(90deg,var(--af-rim),transparent 93%);
+}
+:root[data-glass-look] .workspace .overview-event {border-radius:12px}
+:root[data-glass-look] .workspace .overview-event-copy strong {font-weight:630}
+:root[data-glass-look] .workspace .overview-event time {font-weight:570;color:var(--af-key)}
+:root[data-glass-look] .workspace .deadline-group.overdue time {color:var(--danger)}
+:root[data-glass-look] .app-shell .workspace main .overview-card progress {accent-color:var(--af-ink);border-radius:20px;height:6px}
+:root[data-glass-look] .workspace .overview-card h2 {letter-spacing:-.025em}
+
+/* Timetable markers are decoration and never intercept a double click. */
+:root[data-glass-look] .app-shell .workspace .timetable-content .week-headers {
+  background:color-mix(in srgb,var(--surface) 96%,var(--view-light));font-weight:670;
+}
+:root[data-glass-look] .workspace .week-headers [aria-current=date] {
+  color:var(--accent);background:var(--af-tint);box-shadow:inset 0 -2px var(--accent)
+}
+:root[data-glass-look] .app-shell .workspace .week-column:has(.af-week-now) {background-color:var(--af-tint)}
+:root[data-glass-look] .timetable-content .time-axis > span {font-weight:600;color:var(--af-key)}
+.af-week-now {
+  position:absolute;height:1px;inset-inline:0;pointer-events:none;z-index:3;
+  background:linear-gradient(90deg,var(--accent),var(--af-ink));
+  box-shadow:0 1px 6px var(--lens-rule)
+}
+.af-week-now::before {
+  content:"";position:absolute;width:7px;height:7px;left:-3px;top:-3px;border-radius:50%;
+  background:var(--accent);box-shadow:0 0 0 4px var(--lens-hover)
+}
+:root[data-glass-look] .workspace .timetable-tools {background-color:var(--af-ghost);border-radius:10px;border-color:transparent}
+:root[data-glass-look] .workspace .timetable-tools + .timetable-tools {padding-inline-start:0}
+:root[data-glass-look] .workspace .timetable-tools .icon-button:is(:hover,:focus-visible) {background:var(--af-tint-strong)}
+:root[data-glass-look] .workspace .checklist-tools input[type=search] {background:var(--af-field)}
+:root[data-glass-look] .app-shell .workspace .checklist-panel progress {
+  height:6px; accent-color:var(--accent); border-radius:12px;overflow:hidden;
+}
+:root[data-glass-look] .workspace .checklist-panel .checklist-table tr:focus-within {background-color:var(--af-tint)}
+:root[data-glass-look] .workspace .checklist-panel .checklist-table :is(.compact-select,.select-button) {background-color:var(--af-ghost)}
+
+/* Bring an image from the header into an empty desk without adding content
+   or inventing a chart for someone who has not studied yet. */
+.af-empty {
+  display:block; margin:0 auto 8px; width:min(144px,95%); height:68px;
+  color:color-mix(in srgb,var(--af-ink) 60%,var(--accent)); flex:none; pointer-events:none;
+}
+.workspace main .event-no-matches:has(.af-empty) {flex-wrap:wrap}
+.workspace main .event-no-matches .af-empty {width:100%}
+.workspace main .attendance-report .af-empty + svg {display:none}
+.workspace main :is(.af-tasks-empty,.af-courses-empty,.deadline-empty,.grade-table .empty,.journal-list .empty):has(.af-empty){
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;
+  min-height:144px;padding-block:24px;white-space:normal;line-height:1.45;
+}
+:root[data-glass-look] .workspace main :is(.af-tasks-empty,.af-courses-empty,.deadline-empty,.event-no-matches) > button {
+  font-size:.89rem; min-height:34px; border-radius:12px; color:var(--af-key);background:var(--af-ghost);border-color:var(--af-edge)
+}
+:root[data-glass-look] .workspace main :is(.af-tasks-empty,.af-courses-empty,.deadline-empty,.event-no-matches) > button:hover {
+  background:var(--lens-hover);border-color:var(--lens-rule);
+}
+
+/* One consistent dial for earned/registered credits, GPA/scale and
+   counts in the filtered attendance sheet. */
+:root[data-glass-look] .workspace main:is([data-page=grades],[data-page=attendance]) :is(.grade-summary article,.attendance-total) {
+  position:relative;container:metric / inline-size;
+  --meter: var(--af-ink);
+  background:radial-gradient(ellipse at 95% 0%,color-mix(in srgb,var(--meter) 9%,transparent),transparent 88%),var(--lens-card);
+}
+:root[data-glass-look] .workspace main .grade-summary article:nth-child(1),
+:root[data-glass-look] .workspace main .attendance-total.attendance {--meter:var(--accent)}
+:root[data-glass-look] .workspace main .grade-summary article:nth-child(2) {--meter:color-mix(in srgb,#4bbcad 78%,var(--ink))}
+:root[data-glass-look] .workspace main .grade-summary article:nth-child(4),
+:root[data-glass-look] .workspace main .attendance-total.late {--meter:color-mix(in srgb,#e99838 74%,var(--ink))}
+:root[data-glass-look] .workspace main .attendance-total.absent {--meter:var(--danger)}
+:root[data-glass-look] .workspace main .attendance-total.none {--meter:var(--muted)}
+:root[data-glass-look] .app-shell .workspace main .attendance-total[aria-pressed=true] {
+  border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--lens-rule),var(--lens-depth);
+}
+:root[data-glass-look] .app-shell .workspace main .attendance-total:not(:disabled):hover {border-color:var(--af-ink)}
+:root[data-glass-look] .app-shell .workspace main :is(.grade-summary,.attendance-summary) strong {
+  line-height:1.17;letter-spacing:-.045em;font-weight:690;font-variant-numeric:tabular-nums;
+}
+:is(.grade-summary article,.attendance-total) > .af-arc {
+  position:absolute;right:12px;bottom:15px;width:48px;height:48px;color:var(--meter);
+}
+@container metric (max-width: 194px) {
+  :is(.grade-summary article,.attendance-total) > .af-arc {width:29px;height:29px;right:12px;bottom:auto;top:9px}
+}
+@container metric (max-width: 135px) {
+  :is(.grade-summary article,.attendance-total) > .af-arc {display:none}
+}
+
+/* Study, planner, exam and research */
+:root[data-glass-look] .app-shell .workspace main[data-page=study] .focus-card {
+  background:
+    radial-gradient(ellipse 51% 35% at 50% 38%, color-mix(in srgb, var(--accent) 11%, transparent), transparent),
+    radial-gradient(ellipse 65% 71% at 100% 103%,var(--af-tint),transparent),
+    var(--lens-card);
+  border-radius:25px;
+}
+:root[data-glass-look] .workspace .study-page .focus-clock {position:relative;max-width:100%}
+.af-scale {
+  display:block;position:absolute;width:100%;height:18px;bottom:-16px;inset-inline-start:0;
+  color:var(--muted);pointer-events:none;
+}
+:root[data-glass-look] .workspace .study-page .focus-readouts {padding-bottom:16px;}
+:root[data-glass-look] .workspace .study-page .focus-readouts:has(.nap-readout) .af-scale {display:none}
+:root[data-glass-look] .workspace .study-page .focus-weekly-days li {
+  border:1px solid var(--af-edge);box-shadow:var(--lens-inset);border-radius:13px;
+}
+:root[data-glass-look] .app-shell .workspace .study-page .study-presets {background:var(--af-field);border-radius:14px}
+:root[data-glass-look] .workspace main[data-page] :is(.study-timer-buttons,.exam-actions,.lab-line) .primary {
+  border-radius:13px;font-weight:710
+}
+:root[data-glass-look] .workspace .plan-tabs button,:root[data-glass-look] .app-shell .workspace .lab-tabs button,
+:root[data-glass-look] .app-shell .workspace .exam-families > button {border-radius:12px}
+:root[data-glass-look] .app-shell .workspace .lab-tabs,
+:root[data-glass-look] .app-shell .workspace .settings-categories {
+  background:var(--lens-etch),var(--af-field);border-color:var(--line);box-shadow:var(--lens-inset);border-radius:18px
+}
+:root[data-glass-look] .app-shell .workspace :is(.plan-tabs,.lab-tabs,.exam-tabs,.section-tabs,.exam-families) > button:is(.active,.selected,[aria-pressed=true],[aria-selected=true]) {
+  box-shadow:var(--lens-inset);background:var(--lens-hover);border-color:var(--lens-rule);color:var(--ink)
+}
+:root[data-glass-look] .app-shell .workspace :is(.plan-tabs,.lab-tabs,.exam-tabs,.section-tabs,.exam-families) > button:not(:disabled):hover {background-color:var(--af-tint)}
+:root[data-glass-look] .workspace :is(.plan-tabs,.lab-tabs) > button:is(.active,.selected,[aria-pressed=true],[aria-selected=true]) svg {color:var(--accent)}
+:root[data-glass-look] .app-shell .workspace .agenda-actual > header {background:var(--af-strip)}
+:root[data-glass-look] .workspace .agenda-actual .rail-hour > time {font-weight:590;letter-spacing:.01em;color:var(--af-key)}
+:root[data-glass-look] .workspace .plan-panel .rail-spine {background:linear-gradient(var(--af-ink),var(--af-edge))}
+:root[data-glass-look] .workspace .agenda-actual .rail-hour:nth-child(4n+2) > i {
+  color:var(--accent);background:var(--accent);box-shadow:0 0 0 3px var(--lens-hover)
+}
+:root[data-glass-look] .workspace .agenda-actual .rail-totals strong {letter-spacing:-.045em}
+:root[data-glass-look] .app-shell .workspace main .exam-detail,
+:root[data-glass-look] .workspace main .lab-shell .lab-empty.with-art {background:var(--af-tile)}
+:root[data-glass-look] .workspace .practice-page .exam-library {box-shadow:var(--lens-depth);border-radius:20px}
+:root[data-glass-look] .workspace .exam-families > button {background-color:transparent}
+:root[data-glass-look] .workspace .practice-page .exam-main-info h2 {letter-spacing:-.03em;font-weight:710}
+:root[data-glass-look] .workspace .exam-detail .exam-line:hover {background:var(--af-ghost)}
+:root[data-glass-look] .workspace main .lab-shell .scholar-open {border-color:var(--lens-rule);background:var(--lens-hover);color:var(--ink);box-shadow:var(--lens-inset)}
+:root[data-glass-look] .workspace main .lab-shell .scholar-open svg {color:var(--accent)}
+:root[data-glass-look] .workspace main .lab-shell .kn {--kn-rim:var(--af-edge)}
+
+/* Personal surfaces: keep pencil and paper and the landscape quiet. */
+:root[data-glass-look] .app-shell .workspace .diary-workspace {border-radius:22px}
+:root[data-glass-look] .app-shell .workspace .diary-workspace .journal-sidebar {
+  background:var(--af-strip);border-inline-end-color:var(--line)
+}
+:root[data-glass-look] .workspace .journal-paper .journal-title {
+  color:var(--ink); background-color:transparent; border-color:transparent; font-weight:665;letter-spacing:-.03em;
+}
+:root[data-glass-look] .workspace .journal-paper .format-bar {
+  box-shadow:var(--lens-inset);background-color:var(--af-field);border-color:var(--line);border-radius:13px
+}
+:root[data-glass-look] .workspace .journal-paper .format-bar button:is(:hover,[aria-pressed=true]) {background:var(--lens-hover);color:var(--accent)}
+:root[data-glass-look] .app-shell .workspace .settings-categories button {border-radius:12px}
+:root[data-glass-look] .app-shell .workspace .settings-categories button[aria-selected=true] {
+  background:var(--lens-hover);border-color:var(--lens-rule);box-shadow:var(--lens-inset);color:var(--ink)
+}
+:root[data-glass-look] .app-shell .workspace .settings-categories button[aria-selected=true] > svg {color:var(--accent)}
+:root[data-glass-look] .workspace .settings-categories button:not([aria-selected=true]):hover {background-color:var(--af-tint)}
+:root[data-glass-look] .workspace main[data-page=settings] .setting-row {border-color:var(--af-edge)}
+:root[data-glass-look] .workspace .my-page-account .my-page-fruit {border-radius:18px;box-shadow:var(--lens-inset)}
+:root[data-glass-look] .workspace .my-page-links button {border-color:var(--af-edge);background:var(--af-strip);border-radius:17px}
+:root[data-glass-look] .workspace .my-page-links button:hover {background-color:var(--af-tint)}
+:root[data-glass-look] .workspace .home-page .home-summary button:focus-visible,
+:root[data-glass-look] .workspace .home-page .home-summary button:hover {background-color:var(--af-ghost)}
+:root[data-glass-look] .app-shell:not([data-omnium]) .workspace .orchard-profile-card {box-shadow:var(--lens-depth)}
+:root[data-glass-look] .app-shell:not([data-omnium]) .workspace main :is(.orchard-care-tile,.studio-slot) {
+  background:var(--af-strip);border-radius:14px;border-color:var(--line)
+}
+:root[data-glass-look] .app-shell:not([data-omnium]) .workspace main .orchard-field-toolbar {
+  border-radius:16px;box-shadow:var(--lens-inset),0 4px 14px #01072429
+}
+:root[data-glass-look] .workspace .garden-panel .water-tumbler {color:var(--af-ink)}
+:root[data-glass-look] .workspace .garden-panel .garden-suggestions button {box-shadow:var(--lens-inset)}
+:root[data-glass-look] .workspace .climate-trigger {color:var(--af-key)}
+@keyframes af-dash {from{stroke-dashoffset:1}}
+@keyframes af-grow {from{transform:scaleX(.001)}}
+@media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
+  :root[data-glass-look]:not([data-reduce-motion],[data-no-motion],[data-performance=low],[data-public]) .af-empty g path:nth-child(2){
+    stroke-dasharray:1;animation:af-dash .71s cubic-bezier(.39,.15,.21,1) .1s backwards;
+  }
+  :root[data-glass-look]:not([data-reduce-motion],[data-no-motion],[data-performance=low],[data-public]) .af-load button i > i {
+    animation:af-grow .48s cubic-bezier(.21,.86,.18,1) .06s backwards;
+    transition:width .25s ease-out
+  }
+  :root[data-glass-look]:not([data-reduce-motion],[data-no-motion],[data-performance=low],[data-public]) .af-arc circle[pathLength] {
+    animation:af-dash .62s cubic-bezier(.28,.74,.21,1) backwards;
+    transition:stroke-dashoffset .45s ease
+  }
+}
+@media (forced-colors:active) {
+  .af-empty,.af-arc,.af-scale {display:none}
+  .af-load button[aria-pressed=true] {outline:2px solid Highlight}
+}

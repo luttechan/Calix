@@ -1,14 +1,19 @@
 import cloneMark from "./assets/orchard-genesis-clone-a.png";
+import lisetteMark from "./assets/orchard-companion-lisette-facesalpha.webp";
 import ganaMark from "./assets/orchard-genesis-gana-a.png";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { setLanguage, t } from "./i18n";
+import { mountLocalized, setLanguage, t } from "./i18n";
+import { activityIcons, activityLabel, type ActivityKind } from "./focusActivity";
 import { timerText } from "./focusState";
 import { paintStudyPet } from "./transcendencePreview";
 import { restoreMotionPreference } from "./motion";
 import "./focus-sprite.css";
 import "./focus-widget.css";
+import { followWindowAppearance } from "./glassWindows";
+import "./glass-accessories.css";
 restoreMotionPreference();
+followWindowAppearance();
 
 type Snapshot = {
   seconds: number;
@@ -16,7 +21,9 @@ type Snapshot = {
   running: boolean;
   phase: "focus" | "break";
   language: string;
-  actor?:"fruit"|"off"|"clone"|"gana";
+  actor?:"fruit"|"off"|"clone"|"gana"|"lisette";
+  source?:ActivityKind;
+  activity?:string;
   tier: number;
   grape: boolean;
   notice: boolean;
@@ -38,6 +45,8 @@ const nap = document.querySelector<HTMLElement>("#nap")!;
 const clock = document.querySelector<HTMLElement>("#clock")!;
 const toggle = document.querySelector<HTMLButtonElement>("#toggle")!;
 const rest = document.querySelector<HTMLButtonElement>("#rest")!;
+const stop = document.querySelector<HTMLButtonElement>("#stop")!;
+const badge = document.querySelector<HTMLElement>("#activity")!;
 const dismiss = document.querySelector<HTMLButtonElement>("#dismiss")!;
 const icon = (path: string) => '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + path + '"/></svg>';
 const moonIcon = icon("M20.8 15.1A9 9 0 0 1 8.9 3.2 9 9 0 1 0 20.8 15.1Z");
@@ -84,8 +93,8 @@ function render(value: Snapshot) {
   if(who!==snapshot?.actor||snapshot?.tier!==value.tier){
     const shot=++serial;
     portrait.hidden=true;
-    if(who==="clone"||who==="gana"){
-      const mark=who==="clone"?cloneMark:ganaMark;
+    if(who==="clone"||who==="gana"||who==="lisette"){
+      const mark=who==="clone"?cloneMark:who==="lisette"?lisetteMark:ganaMark;
       const loader=new Image();
       loader.src=mark;
       void loader.decode().then(()=>{
@@ -118,6 +127,25 @@ function render(value: Snapshot) {
   rest.innerHTML = moonIcon;
   phase.textContent = value.studyLabel === "anki" ? "Anki" : t(value.phase === "break" ? "휴식"
     : value.studyLabel === "task" ? "과제" : value.countUp ? "개인 학습" : "뽀모도로");
+  const kind = !value.alertOnly ? value.source : undefined;
+  card.toggleAttribute("data-linked", !!kind);
+  badge.hidden = !kind;
+  if (kind) {
+    badge.querySelector("path")!.setAttribute("d", activityIcons[kind].path);
+    const label=activityLabel(kind);
+    const title=value.activity && value.activity!==label ? value.activity : "";
+    badge.querySelector("b")!.textContent=label;
+    badge.querySelector("span")!.textContent=title;
+    badge.title=title ? label+" / "+title : label;
+  } else {
+    badge.title="";
+    badge.querySelector("span")!.textContent="";
+  }
+  stop.hidden = !value.countUp || !kind || kind==="anki";
+  stop.disabled = !!value.napping;
+  stop.title = t("종료");
+  stop.setAttribute("aria-label",stop.title);
+  stop.innerHTML = icon("M6 6h12v12H6z");
   const action = value.running ? t("일시정지") : t("계속");
   toggle.title = action;
   toggle.setAttribute("aria-label", action);
@@ -140,11 +168,19 @@ rest.onclick = () => {
   void invoke("focus_widget_action", { action: snapshot.napping ? "nap_end" : "nap_start" })
     .finally(() => { rest.disabled = false; }).catch(() => {});
 };
+stop.onclick = () => {
+  if (!snapshot?.source || snapshot.source === "anki" || stop.disabled || stop.hidden) return;
+  stop.disabled = true;
+  void invoke("focus_widget_action", {action:"stop"})
+    .finally(()=>{stop.disabled=Boolean(snapshot?.napping)}).catch(()=>{});
+};
 const close = () => void invoke("focus_widget_action", { action: "hide" }).catch(() => {});
 dismiss.onclick = close;
 window.addEventListener("keydown", event => { if (event.key === "Escape") close(); });
-void listen<Snapshot>("focus-widget:update", event => render(event.payload)).then(async () => {
-  const initial = await invoke<Snapshot | null>("focus_widget_payload");
-  if (initial && !snapshot) render(initial);
-  if (snapshot) await invoke("focus_widget_ready");
-}).catch(() => {});
+mountLocalized(() => {
+  void listen<Snapshot>("focus-widget:update", event => render(event.payload)).then(async () => {
+    const initial = await invoke<Snapshot | null>("focus_widget_payload");
+    if (initial && !snapshot) render(initial);
+    if (snapshot) await invoke("focus_widget_ready");
+  }).catch(() => {});
+});

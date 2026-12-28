@@ -793,10 +793,7 @@ export function ToStats({
           <b>
             {title} / {rows.length.toLocaleString()}행, {head.length}열
           </b>
-          <p>
-            표 전체를 새 프로젝트에 복사합니다. 이후 원자료를 수정해도 이 표의
-            값은 유지됩니다.
-          </p>
+          <p>통계 프로젝트에 표 사본 생성</p>
           {detail && <small>{detail}</small>}
           <Grid head={head} rows={rows.slice(0, 4)} />
           {reason && <InfoBox error>{reason}</InfoBox>}

@@ -1,3 +1,4 @@
+import { weekdayInk } from "./calendarInk";
 import {
   ArrowLeft,
   BookOpenCheck,
@@ -8,6 +9,7 @@ import {
   Clock3,
   Copy,
   GraduationCap,
+  WandSparkles,
   Pencil,
   Plus,
   RefreshCw,
@@ -40,6 +42,8 @@ import {
   type Sheet,
 } from "./enrollment";
 import "./enrollment.css";
+import { CourseGuide } from "./CourseGuide";
+import type { Catalog } from "./catalogPlan";
 
 const credits = (value: number) => t("{0}학점", [value]);
 const modeName = (row: Candidate) =>
@@ -106,8 +110,8 @@ function Week({
     <div className="ep-scrollweek" tabIndex={0} aria-label={t("주간 미리보기")}>
       <div className="ep-week" style={{ minWidth: days * 62 + 35 }}>
         <div className="ep-weekdays">
-          {weekdays.slice(0, days).map((w) => (
-            <span key={w}>{t(w)}</span>
+          {weekdays.slice(0, days).map((w, i) => (
+            <span key={w} data-calendar-ink={weekdayInk(i)}>{t(w)}</span>
           ))}
         </div>
         <div className="ep-cells" style={{ height: (end - start) * 42 }}>
@@ -203,8 +207,11 @@ type Editor =
 function PlanBody({
   term,
   live,
-  back,
+  back, guide, openTerm, closeGuide,
 }: {
+  guide?:{catalog?:Catalog};
+  openTerm:(destination:string,source:Catalog)=>void;
+  closeGuide:()=>void;
   term: string;
   live: Registered[];
   back: () => void;
@@ -609,6 +616,16 @@ function PlanBody({
             ))}
         </section>
       </div>
+      {guide&&<CourseGuide term={term} live={live} context={context} doc={doc} option={option}
+        busy={busy} close={closeGuide} openTerm={openTerm} initial={guide.catalog}
+        week={(rows,kept)=><Week rows={rows} kept={kept} live={live}/>}
+        save={async(sheet,choice)=>{
+          if(!await save(sheet))return false;
+          choose(choice);
+          closeGuide();
+          notify(t("{0}안에 추가했습니다.",[choice]));
+          return true;
+        }}/>}
       {dialog?.view === "edit" && (
         <CourseEditor
           doc={doc}
@@ -719,6 +736,9 @@ export function EnrollmentPage({
   const { data } = useCalix();
   const [name, select] = useState(initial);
   const [adding, setAdding] = useState(false);
+  const [guide, setGuide] = useState<{catalog?:Catalog}>();
+  const [incoming, queue] = useState<{catalog:Catalog;term:string}>();
+  const [afterSetup, startGuide] = useState(false);
   const terms = sortedTerms(data);
   const term = terms.some((r) => r.name === name) ? name : data.mainTerm;
   const setup = !data.timetableConfigured;
@@ -737,6 +757,10 @@ export function EnrollmentPage({
     <section className="ep-page">
       <PageHeading title={t("수강신청 계획표")}>
         <div className="ep-inline">
+          <button type="button" className="primary ep-wizard" onClick={()=>{
+            if(setup){startGuide(true);setAdding(true)}
+            else setGuide({});
+          }}><WandSparkles size={16}/>{t("수강신청 도우미")}</button>
           <button type="button" onClick={() => onClose(term)}>
             <ArrowLeft size={16} />
             {t("시간표")}
@@ -763,9 +787,14 @@ export function EnrollmentPage({
       {adding && (
         <TermEditor
           setup={setup}
-          onClose={() => setAdding(false)}
+          initial={incoming?{name:incoming.term,year:+incoming.catalog.term.slice(0,4),term:incoming.term.endsWith("1학기")?1:2}:undefined}
+          onClose={() => {setAdding(false);queue(undefined);startGuide(false)}}
           onSaved={(s) => {
             setAdding(false);
+            if(incoming)setGuide({catalog:incoming.catalog});
+            if(afterSetup)setGuide({});
+            startGuide(false);
+            queue(undefined);
             select(s);
           }}
         />
@@ -778,6 +807,15 @@ export function EnrollmentPage({
           term={term}
           live={live}
           back={() => onClose(term)}
+          guide={guide}
+          closeGuide={()=>setGuide(undefined)}
+          openTerm={(destination,catalog)=>{
+            if(terms.some(s=>s.name===destination)){
+              select(destination);setGuide({catalog});
+            }else{
+              queue({term:destination,catalog});setAdding(true);
+            }
+          }}
         />
       )}
     </section>

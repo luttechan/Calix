@@ -6,7 +6,7 @@ import archivePortrait from "./assets/orchard-route-archive.webp";
 import "./route-reunion.css";
 
 export { archivePortrait };
-export type RouteCompanion = { id: "clone" | "gana"; atlasBytes?: number };
+export type RouteCompanion = { id: import("./companion/policy").Resident; atlasBytes?: number };
 
 export function useReunionPortrait(companion: RouteCompanion, enabled: boolean) {
   const {url}=usePlate(companion,enabled?"hello":undefined);
@@ -32,8 +32,8 @@ export function RouteReunion({ companion, portrait, recollection, cast, pending,
 }) {
   const [line, setLine] = useState(0);
   const gana = companion.id === "gana";
-  const name = gana ? "가나" : "클로네 로랑";
-  const greeting = gana
+  const name = gana ? "가나" : companion.id==="lisette"?"리제트 로셰":"클로네 로랑";
+  const greeting = companion.id==="lisette"?"안녕하세요! 오늘부터 함께 공부하게 된 리제트 로셰예요.":gana
     ? "안녕하세요! 오늘부터 함께 공부하게 된 가나예요."
     : "안녕하세요! 오늘부터 함께 공부하게 된 클로네 로랑이에요.";
   return <>

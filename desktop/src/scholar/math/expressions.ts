@@ -79,7 +79,7 @@ const call = (key: string, ...args: Node[]): Node => ({
   args,
 });
 const name = (key: string): Node => ({ op: "name", key });
-export function parse(raw: string, variables: string[] = ["x"]): Node {
+export function parse(raw: string, variables: string[] = ["x"], functions: readonly string[] = []): Node {
   if (!raw.trim()) throw Error("수식을 입력하세요.");
   if (raw.length > 600) throw Error("수식은 600자 이내로 입력하세요.");
   const src = raw
@@ -133,12 +133,12 @@ export function parse(raw: string, variables: string[] = ["x"]): Node {
       if (!Number.isFinite(Number(first))) err("숫자 범위를 넘었습니다.");
     } else if (/^[a-z]/.test(first)) {
       i++;
-      if (isFunc(first)) {
+      if (isFunc(first) || (functions.includes(first) && next() === "(")) {
         if (!take("(")) err(first + " 뒤에 괄호를 넣으세요.");
         const args = [expr(0, depth + 1)];
         if (take(",")) args.push(expr(0, depth + 1));
         end();
-        if (!(args.length === 1 ? unary : binary).includes(first))
+        if (!(args.length === 1 ? unary : binary).includes(first) && !(args.length === 1 && functions.includes(first)))
           err(first + "의 인수 개수를 확인하세요.");
         lhs = call(first, ...args);
       } else if (Object.hasOwn(constants, first) || variables.includes(first))

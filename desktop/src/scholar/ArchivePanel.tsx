@@ -58,10 +58,7 @@ export function ImportPanel({
         </>
       }
     >
-      <p className="muted">
-        선택한 프로젝트를 사본으로 추가합니다. 원본 분석으로 돌아가려면 통계
-        자료와 출처 프로젝트를 함께 선택하세요.
-      </p>
+      <p className="muted">사본으로 가져오기. 분석을 재현하려면 출처 프로젝트도 선택하세요.</p>
       <Row>
         <Check
           label="전체 선택"

@@ -3,7 +3,6 @@ import { useTheatre } from "./companion/StageContext";
 import { FinalRouteMap, type FinalRoute, type RouteFinish, worlds } from "./FinalRoute";
 import { landscapes } from "./RouteCinematic";
 import type { RouteCompanion } from "./RouteReunion";
-import { FirstSky } from "./WorldEnd";
 import type { CSSProperties, ReactNode } from "react";
 import { Orbit, Play } from "lucide-react";
 import { t, useLanguage } from "./i18n";
@@ -37,12 +36,12 @@ const routeIds = ["final-redshift", "final-horizon", "final-nothingness", "final
   "final-stars", "final-garden", "final-signal", "returned-orchard"];
 export function spacePictureUrl(id: string) {
   const stage = routeIds.indexOf(id);
-  return stage < 0 ? artworks[`./assets/space-scenes/${id}.webp`] : landscapes[stage];
+  const field = artworks[`./assets/space-scenes/${id}.webp`];
+  return stage < 0 ? field : field ?? landscapes[stage];
 }
 
 export function SpacePicture({ item }: { item: Pick<Destination, "id"> }) {
   const src = spacePictureUrl(item.id);
-  if (item.id === "first-sky") return <FirstSky />;
   return <img className="home-space-art" alt="" src={src} width={1600} height={900} draggable={false} />;
 }
 

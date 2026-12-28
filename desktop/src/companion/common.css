@@ -2,10 +2,14 @@
 :root { --co-sky: #7586ef; --co-paper: #efaf81; --co-hint: var(--co-sky); }
 :root[data-place=cottage], [data-place=cottage]{--co-hint:var(--co-paper)}
 .co-face,.co-sprout {display:inline-grid;place-items:center;flex:none;width:44px;height:44px;overflow:hidden;position:relative;line-height:1}
-.co-face {background:#28263a;border-radius:13px;isolation:isolate}
-.co-face img {position:absolute;display:block;top:0;left:0;width:200%;height:200%;max-width:none;max-height:none;object-fit:cover;image-rendering:pixelated}
+.co-face {--halo:#ff91b1;background:radial-gradient(90% 95% at 48% 65%,color-mix(in srgb,var(--halo) 35%,transparent),transparent);border-radius:13px;isolation:isolate}
+.co-face[data-owner=gana]{--halo:#cc879b}
+.co-face[data-owner=lisette]{--halo:#fed972}
+.co-face img {position:absolute;display:block;top:0;left:0;width:200%;height:200%;max-width:none;max-height:none;object-fit:fill;image-rendering:auto}
 .co-face[data-resting] img {left:-100%;top:-100%}
-.co-sprout .focus-study-sprite,.co-sprout .fruit-stamp {width:100%;height:auto;max-width:100%;max-height:100%}
+.co-sprout .focus-study-sprite,.co-sprout .fruit-stamp {
+  display:block;width:100%;height:auto;aspect-ratio:5 / 4;max-width:100%;max-height:100%;image-rendering:pixelated
+}
 .co-tools,.co-scenes,.co-row,.co-link,.co-link header,.co-line,.co-config h2,.co-example {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .co-link,.co-row {justify-content:space-between}
 .co-link {border-block:1px solid var(--line);padding-block:17px}
@@ -13,22 +17,37 @@
 .co-link header>div {display:grid;gap:1px}
 .co-link small, .co-config small {color:var(--muted)}
 .co-link header img {width:43px;height:43px}
-.co-config.settings-panel{display:grid;gap:18px;max-width:1030px}
+.co-config.settings-panel{display:grid;gap:18px;width:100%;max-width:none}
 .co-config .co-tools button,.co-link .co-tools button {font-size:14px;padding-inline:12px;min-height:36px}
 .co-config h2 {margin:0;font-size:18px}
 .co-people {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(132px,100%),1fr));gap:10px}
 .co-people button {display:flex;position:relative;flex-direction:column;justify-content:center;gap:7px;min-height:118px;padding:12px 8px;border-radius:17px;color:var(--ink);background:color-mix(in srgb,var(--surface) 40%,transparent);border:1px solid var(--line)}
 .co-people button[aria-pressed=true],.co-scenes button[aria-pressed=true],.top-actions .co-public[aria-pressed=true] {background:var(--accent-soft);border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 .co-people button[aria-pressed=true]::after {content:"";position:absolute;top:12px;right:12px;width:7px;height:7px;border-radius:100%;background:var(--accent)}
-.co-people .co-face,.co-people .fruit-stamp {width:54px;height:54px}
-.co-people button small {position:absolute;top:5px;left:8px;max-width:65%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:11px}
+.co-people .co-face {width:58px;height:58px}
+.co-people button > span:last-of-type:not(.co-face,.fruit-stamp){line-height:1.35}
+.co-people button[data-actor=off] > svg{height:58px;flex:none}
+.co-people .fruit-stamp {width:72px;height:58px;aspect-ratio:5/4}
+.co-people button {align-items:center}
+.co-people button {min-height:127px;padding:10px 8px 25px;justify-content:center}
+.co-config .co-row {display:grid;grid-template-columns:minmax(0,1fr) minmax(170px, min(60%,305px))}
+.co-config .co-row>* {min-width:0}
+.co-people button small {position:absolute;bottom:7px;left:8px;right:8px;max-width:calc(100% - 16px);white-space:nowrap;line-height:1.3;text-overflow:ellipsis;overflow:hidden;font-size:11px}
 .co-row select {min-width:170px}
 .co-example {background:color-mix(in srgb,var(--accent) 7%,transparent);padding:10px 15px;border-radius:14px}
 .co-scenes button {justify-content:flex-start;border-radius:12px;min-width:130px;flex:1;padding:12px 14px}
 .co-scenes button>svg:last-child:not(:first-child){margin-left:auto}
-.co-options {display:grid;gap:13px}
-.co-line {width:fit-content;cursor:pointer;flex-wrap:nowrap;text-align:start}
-.co-line input[type=checkbox] {margin:0;width:17px;height:17px;accent-color:var(--accent)}
+.co-config .co-options {display:grid;grid-template-columns:minmax(0,1fr);gap:0}
+.co-config .co-options+.co-options {border-top:1px solid var(--line);padding-top:12px}
+.co-config.settings-panel label.menu-option.co-line {display:flex;align-items:center;justify-content:space-between;flex-direction:row;flex-wrap:nowrap;width:100%;min-height:46px;gap:14px;cursor:pointer;text-align:start;padding:9px 0;margin:0}
+.co-config .co-line strong {line-height:1.45;font-size:14px;font-weight:590;letter-spacing:-.012em}
+.co-config label.co-line input[type=checkbox] {margin:0;flex:none;cursor:pointer}
+.co-config .co-options .co-tools {justify-content:flex-end;margin-block:6px}
+.co-config .co-options .co-tools input {margin:0;min-width:0;width:min(39%,150px)}
+.co-link progress {width:100%;accent-color:var(--accent);height:6px;flex-basis:100%}
+.co-link .co-problem {display:flex;gap:12px;align-items:center;justify-content:space-between;flex-basis:100%}
+.co-link .co-problem small {color:var(--danger,var(--ink))}
+@container (max-width:410px){.co-config .co-row{grid-template-columns:100%}.co-config .co-options .co-tools{justify-content:space-between}}
 .co-public {white-space:nowrap}
 .co-config :is(input[type=time]){max-width:160px}
 :root[data-public] :is(.orchard-parade,.focus-study-sprite,.focus-orchard-cast,.orchard-profile-perch,.orchard-shortcut,.my-orchard-fruit,.focus-assistant-sprite,.orchard-game-art,.co-face,.co-sprout,.gn,.home-orchard-actor) {display:none!important}
@@ -39,4 +58,7 @@
 .dock-avatar:has(.co-face){height:48px}
 .dock-avatar .co-sprout {width:58px;height:58px}
 :root[data-public] :is(.co-sprout,.home-actor,.home-fruit,.my-page-fruit-art,.focus-pixel-idle,.orchard-profile-perch,.orchard-play-controls,.parcel-portrait,.orchard-game-art,.home-point-sprite,.calix-clock-buddy,.fruit-stamp,.home-shelf-art,.focus-pet-avatar,.orchard-guide-mascot,.focus-study-sprite) {display:none!important}
-.focus-orchard-cast[data-solo] .focus-orchard-fruit {left:50%!important;right:auto!important}
+
+
+.co-face[data-owner=lisette] img {width:300%;height:300%;image-rendering:auto}
+.co-face[data-owner=lisette][data-resting] img {left:-100%;top:0}

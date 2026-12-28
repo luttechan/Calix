@@ -274,10 +274,7 @@ export function Signals() {
                 ["end", "끝 번호"],
               ]}
             />
-            <small>
-              첫 표본은 0번입니다. 끝 번호는 제외하며 비우면 마지막 표본까지
-              사용합니다.
-            </small>
+            <small>0부터 시작, 끝 번호 제외</small>
             <Pick
               label="창 함수"
               items={[

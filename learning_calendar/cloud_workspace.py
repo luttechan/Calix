@@ -38,31 +38,6 @@ def bind(api, isolated=None):
     api.scholar_directory = scholar / "projects"
 
 
-def prepare_reader(library):
-    """Import an existing primary WebView store once, without opening documents."""
-    import subprocess
-    import sys
-
-    if not library or not getattr(sys, "frozen", False) or sys.platform != "win32":
-        return
-    marker = library / "study-migrated-v1"
-    if marker.is_file() or not library.parent.is_dir():
-        return
-    executable = Path(sys.executable).with_name("Calix-Interpreter.exe")
-    if not executable.is_file():
-        raise CloudError("readerUnavailable")
-    try:
-        subprocess.run([str(executable), "--prepare-study-records"], check=True, timeout=60,
-                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                       creationflags=subprocess.CREATE_NO_WINDOW,
-                       env={k: v for k, v in os.environ.items()
-                            if not k.upper().startswith(("CALIX_", "_PYI_", "PYINSTALLER_"))})
-    except (subprocess.SubprocessError, OSError):
-        raise CloudError("readerUnavailable") from None
-    if not marker.is_file():
-        raise CloudError("readerUnavailable")
-
-
 def _require(ok):
     if not ok:
         raise CloudError("invalid")
@@ -187,6 +162,10 @@ def _load(files):
 
 
 def capture(api):
+    # Aurora creates library/aurora-link on every launch, including machines
+    # where no document has ever been opened. Only read the native files.
+    # Interpreter imports legacy IndexedDB on its next normal open, merging
+    # with any newer synced records. Never write its migration marker here.
     files = _paths(api)
     with ExitStack() as locks:
         for folder in dict.fromkeys(p.parent for p in files.values() if p and p.parent.exists()):
@@ -328,8 +307,10 @@ def merge(a, b, previous):
     for key in a["reader"].keys() & b["reader"].keys():
         fn = _lexicon if key == "@lexicon" else _paper
         overrides[key] = lambda x, y, fn=fn, prior=old["reader"].get(key): fn(x, y, prior)
-    history = _fields(a["reader"], b["reader"], old["reader"], overrides)
-    progress = _fields(a["positions"], b["positions"], old["positions"], {
+    # Missing document IDs have no deletion receipt. Keep both libraries.
+    # Individual annotations are still merged with their per-paper baseline.
+    history = _fields(a["reader"], b["reader"], {}, overrides)
+    progress = _fields(a["positions"], b["positions"], {}, {
         key: lambda x, y: positions.merge_rows(x + y) for key in a["positions"].keys() & b["positions"].keys()
     })
     return validate({"reader": history, "positions": progress,

@@ -1,5 +1,7 @@
 import { useId, useState, type FormEvent } from "react";
-import { CalendarDays, Check, CircleAlert, Clock3, CopyPlus, Plus, Star, X } from "lucide-react";
+import { AlarmClock,CalendarDays, Check, CircleAlert, Clock3, CopyPlus, Plus, Star, X } from "lucide-react";
+import { useGlassSettings } from "./glassTheme";
+import type {Folder} from "./projectData";
 import { Modal, useCalix } from "./App";
 import { SuggestField } from "./SuggestField";
 import { DateField } from "./ChecklistDeadline";
@@ -18,8 +20,11 @@ import {
   type Mode,
 } from "./plannerData";
 
-type EditView = PlanView & { initial?: Partial<Block>; close: () => void; onSaved?: () => void };
-export function BlockEditor({ initial, plan, actions, close, onSaved }: EditView) {
+type EditView = PlanView & { projects?: Folder[];initial?: Partial<Block>; close: () => void; onSaved?: () => void };
+export function BlockEditor({ initial, plan, actions, close, onSaved,projects }: EditView) {
+  const {enabled}=useGlassSettings();
+  const projectId=useId();
+  const names=projects??plan.blocks.flatMap(b=>b.project?[{name:b.project,color:b.color}]:[]);
   const { data, notify } = useCalix();
   const [item, setItem] = useState<Block>({
     id: "",
@@ -78,7 +83,7 @@ export function BlockEditor({ initial, plan, actions, close, onSaved }: EditView
       onSaved?.();
       if (review.length) notify(t("계획 {0}개 추가 완료", [result.created?.length ?? 0]));
       close();
-      if (plan.day !== day) actions.read(day);
+      if (!projects && plan.day !== day) actions.read(day);
     }
   };
   const exit = usePlannerDraft(close, actions.busy, [item, length, review]);
@@ -121,6 +126,14 @@ export function BlockEditor({ initial, plan, actions, close, onSaved }: EditView
             />
           </label>
         </div>
+        {enabled&&<div className="plan-input project-input">
+         <label htmlFor={projectId}>{t("프로젝트")}</label>
+         <SuggestField label={t("프로젝트")} fieldId={projectId} items={[...new Set(names.map(p=>p.name))]}
+           maxLength={48} value={item.project??""} setValue={value=>{
+             const match=names.find(p=>p.name===value);
+             change({project:value,...(match?{color:match.color}:{})});
+           }} placeholder={t("미분류")}/>
+        </div>}
         <div className="plan-inline">
           <ColorPicker color={item.color} choose={(color) => change({ color })} />
           <button
@@ -130,8 +143,10 @@ export function BlockEditor({ initial, plan, actions, close, onSaved }: EditView
             onClick={() => change({ priority: !item.priority })}
           >
             <Star size={15} fill={item.priority ? "currentColor" : "none"} />
-            {t("우선순위")}
+            {t(enabled?"중요":"우선순위")}
           </button>
+          {enabled&&<button type="button" className="plan-pin" aria-pressed={!!item.urgent}
+           onClick={()=>change({urgent:!item.urgent})}><AlarmClock size={15}/>{t("긴급")}</button>}
         </div>
         <div className="block-time">
           <div className="plan-input">

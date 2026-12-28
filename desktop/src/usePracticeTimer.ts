@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { getCurrentWindow } from "@tauri-apps/api/window";
-import { isTauri } from "@tauri-apps/api/core";
+import { usePresentationScreen } from "./usePresentationScreen";
 import { rpc } from "./bridge";
 import { invalidateMenuReads } from "./menuReads";
 import { type Paper, type Run, type RunResponse, type Action, type Attempt, revision } from "./practiceModel";
@@ -15,50 +14,6 @@ import {
   saveCue,
 } from "./practiceAudio";
 
-// Enter on the button gesture. Only undo fullscreen that we entered ourselves.
-function useExamScreen() {
-  const [expanded, setExpanded] = useState(false);
-  const claim = useRef<Promise<"app" | "browser" | undefined> | undefined>(undefined);
-  const leave = useCallback(() => {
-    setExpanded(false);
-    const active = claim.current;
-    claim.current = undefined;
-    void active
-      ?.then(async (mode) => {
-        if (mode === "app") await getCurrentWindow().setFullscreen(false);
-        if (mode === "browser" && document.fullscreenElement) await document.exitFullscreen();
-      })
-      .catch(() => {});
-  }, []);
-  const enter = () => {
-    if (claim.current) return;
-    setExpanded(true);
-    claim.current = (async () => {
-      if (isTauri()) {
-        const w = getCurrentWindow();
-        if (await w.isFullscreen()) return;
-        await w.setFullscreen(true);
-        return "app" as const;
-      }
-      if (!document.fullscreenElement && document.fullscreenEnabled) {
-        await document.documentElement.requestFullscreen();
-        return "browser" as const;
-      }
-    })().catch(() => undefined);
-  };
-  useEffect(() => {
-    const onExit = () => {
-      if (!document.fullscreenElement) leave();
-    };
-    document.addEventListener("fullscreenchange", onExit);
-    return () => {
-      document.removeEventListener("fullscreenchange", onExit);
-      leave();
-    };
-  }, [leave]);
-  return { expanded, enter, leave };
-}
-
 export const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 export type CueFiles = Record<string, string>;
 type Head = { run: Run; clock: Schedule; last: number; next?: number };
@@ -72,7 +27,7 @@ export function usePracticeTimer(context: string, finished: (a: Attempt) => void
   const [now, tick] = useState(Date.now);
   const [error, setError] = useState("");
   const [notice, warn] = useState("");
-  const screen = useExamScreen();
+  const screen = usePresentationScreen();
   const profile = useRef("");
   const prefs = useRef<SoundPrefs>(initialSound);
   const player = useRef<ExamPlayer | undefined>(undefined);

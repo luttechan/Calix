@@ -1,0 +1,425 @@
+@import "./glass-colors.css";
+
+/* Keep the backdrop bounds unchanged when the orchard changes the artwork. */
+:root[data-glass-look] .app-shell::before {
+  inset: -3%;
+}
+:root[data-glass-look] .app-shell:not([data-omnium])::before {
+  display: block;
+  background: var(--lens-art) center / cover no-repeat;
+  filter: blur(var(--lens-blur)) brightness(var(--lens-light));
+}
+:root[data-glass-look] .app-shell:not([data-omnium])::after {
+  content: "";
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  background-color: var(--lens-fade);
+}
+:root[data-glass-art="photo"]:not([data-public]) .app-shell:not([data-omnium])::after {
+  background-image: linear-gradient(
+    color-mix(in srgb, var(--lens-tint) var(--lens-tint-strength), transparent),
+    color-mix(in srgb, var(--lens-tint) calc(var(--lens-tint-strength) + 9%), transparent)
+  );
+}
+:root[data-glass-look]:is([data-glass-art="silk"], [data-glass-art="orbit"])
+  .app-shell:not([data-omnium])::after {
+  background-image:
+    radial-gradient(circle at 19px 37px, #ffffff48 0 0.55px, transparent 1px),
+    radial-gradient(circle at 79px 13px, #ffffff38 0 0.65px, transparent 1px),
+    radial-gradient(circle at 73px 98px, #ffffff29 0 0.5px, transparent 1px);
+  background-size:
+    277px 229px,
+    187px 271px,
+    213px 173px;
+}
+:root[data-glass-look]:is([data-performance="low"], [data-performance="balanced"]) {
+  --lens-frost: none;
+  --glass: color-mix(in srgb, var(--surface) 80%, transparent);
+  --lens-modal: var(--surface);
+}
+:root[data-glass-look]:is([data-performance="low"], [data-performance="balanced"])
+  .app-shell::before {
+  inset: 0;
+  filter: none;
+}
+:root[data-glass-look] body:has(.app-shell[data-omnium]) {
+  --lens-cta: var(--realm-cta);
+  --lens-face: #fff0d810;
+  --lens-stripe: #ffffff05;
+  --lens-rim: #ffdeaa47;
+  --lens-floor: #ffdeaa18;
+  --lens-shadow: #05051544;
+  --lens-etch: linear-gradient(147deg, var(--lens-face), transparent 64%);
+  --lens-card: var(--lens-etch), #171829b8;
+  --lens-rule: #ffda9852;
+  --lens-hover: #ffcd8817;
+  --lens-modal: #191b2df5;
+}
+
+:root[data-glass-light="true"] body:has(.app-shell[data-omnium]) {
+  --lens-face: #fffaf484;
+  --lens-stripe: #fff8ed25;
+  --lens-rim: #fffefaee;
+  --lens-floor: #c1b59965;
+  --lens-shadow: #63524523;
+  --lens-rule: #80541352;
+  --lens-card: var(--lens-etch), #fffaf1bd;
+  --lens-hover: #b281271c;
+  --lens-modal: #fffcf6f7;
+}
+
+/* The only UI present before opt-in is the switch. */
+.settings-panel .lens-setting {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 1px 0 17px;
+  border-top: none;
+}
+.lens-setting > div {
+  flex: 1;
+  min-width: 0;
+}
+.lens-setting > button {
+  flex: none;
+}
+.lens-setting strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.lens-setting strong span {
+  padding: 1px 7px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: 7px;
+  font-size: 11px;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+}
+.lens-setting .lens-glyph {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 13px;
+  color: #fff4ef;
+  background:
+    radial-gradient(ellipse at 81% 17%, #f4c2ac, transparent 62%),
+    linear-gradient(150deg, #805c99, #46276b 56%, #ac79e9);
+  box-shadow:
+    inset 0 1px 1px #ffffff7d,
+    inset 0 -1px 1px #11092340;
+}
+.lens-current {
+  padding-bottom: 16px;
+}
+.lens-current > button {
+  display: grid;
+  grid-template-columns: 73px minmax(0, 1fr) auto auto;
+  text-align: start;
+  width: 100%;
+  min-height: 60px;
+  gap: 14px;
+  padding: 10px 14px 10px 10px;
+  border-radius: 15px;
+  background: var(--lens-etch), var(--ui-field);
+  border-color: var(--ui-border);
+  color: var(--ink);
+}
+.lens-current > button > span:not(.lens-sample) {
+  color: var(--muted);
+}
+.lens-current > button > svg {
+  color: var(--accent);
+}
+.lens-current > button:hover {
+  border-color: var(--accent);
+}
+.lens-sample {
+  box-sizing: border-box;
+  position: relative;
+  display: grid;
+  aspect-ratio: 1.6;
+  width: 100%;
+  overflow: hidden;
+  grid-template-columns: 23% 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  padding: 6%;
+  gap: 6%;
+  border-radius: 9px;
+  background: var(--sample-color);
+  box-shadow:
+    inset 0 0 0 1px #bdb3d533,
+    inset 0 1px 1px #fff3;
+}
+.lens-sample i {
+  display: block;
+  position: relative;
+  border-radius: 4px;
+  border: 1px solid #ffffff2b;
+  background: #fbf7ff1a;
+}
+.lens-sample i:first-child {
+  grid-row: 1 / -1;
+}
+.lens-sample i:first-child::after,
+.lens-sample i:nth-child(2)::after {
+  content: "";
+  position: absolute;
+  inset: 15% 10% auto;
+  height: 13%;
+  background: var(--sample-dot);
+  border-radius: 3px;
+  box-shadow: 0 2px 6px var(--sample-dot);
+}
+.lens-sample i:nth-child(2)::after {
+  inset: 27% 40% auto 16%;
+  height: 3px;
+}
+.lens-sample i:last-of-type {
+  grid-column: 2 / -1;
+}
+.lens-sample[data-look="dusk"] {
+  --sample-color:
+    radial-gradient(ellipse at 82% -10%, #e09b96, transparent 68%),
+    linear-gradient(15deg, #774ab3, #190e2a 44%, #53335f);
+  --sample-dot: #ffe0b8;
+}
+.lens-sample[data-look="dawn"] {
+  --sample-color: linear-gradient(25deg, #c7b5e5, #fff5ee 65%, #ffbfcb);
+  --sample-dot: #b74061;
+}
+.lens-sample[data-look="air"] {
+  --sample-color: linear-gradient(15deg, #8bd3f3, #e4f6ff 65%, #a6b3ec);
+  --sample-dot: #295a98;
+}
+.lens-sample:is([data-look="air"], [data-look="dawn"]) i {
+  background: #ffffff70;
+  border-color: #fff9;
+}
+.lens-sample[data-look="polar"] {
+  --sample-color:
+    radial-gradient(ellipse at 0 110%, #8169ed, transparent 62%),
+    linear-gradient(145deg, #163963, #17273b 32%, #3cbeae 64%, #181637);
+  --sample-dot: #acffe7;
+}
+.lens-sample[data-look="wine"] {
+  --sample-color:
+    radial-gradient(ellipse at 83% 14%, #c1656c, transparent 64%),
+    linear-gradient(40deg, #a64053, #2a0b1d 49%, #571d36);
+  --sample-dot: #ffc3ce;
+}
+:root[data-glass-look] .modal.lens-editor {
+  width: min(538px, 93vw);
+  max-height: min(94dvh, 740px);
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 26px;
+  background: var(--lens-etch), color-mix(in srgb, var(--surface) 89%, transparent);
+  backdrop-filter: blur(28px) saturate(1.38);
+}
+:root[data-glass-look] .lens-editor::backdrop {
+  background: #0906152b;
+  backdrop-filter: none;
+}
+:root[data-glass-look] .lens-editor > header {
+  margin: 0;
+  padding: 18px 22px 6px;
+  border: none;
+  position: static;
+  background: none;
+}
+.lens-editor > header h2 {
+  font-size: 19px;
+}
+.lens-content {
+  padding: 8px 24px 18px;
+  display: grid;
+  gap: 15px;
+}
+.lens-presets {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.lens-presets .lens-preset {
+  padding: 0;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  box-shadow: none;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.lens-preset[aria-pressed="true"] {
+  color: var(--accent);
+}
+.lens-preset:hover .lens-sample {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.lens-preset[aria-pressed="true"] .lens-sample,
+.lens-swatches button[aria-pressed="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.lens-sample svg {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  background: var(--accent);
+  color: var(--lens-cta);
+  border-radius: 50%;
+  padding: 1px;
+  stroke-width: 3;
+}
+.lens-content .lens-row {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(64px, 21%) minmax(0, 1fr);
+  margin: 0;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--ink);
+}
+.lens-swatches {
+  display: flex;
+  gap: 11px;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 3px;
+}
+.lens-swatches button {
+  display: grid;
+  place-items: center;
+  width: 31px;
+  height: 31px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--ui-field);
+  min-height: 0;
+}
+.lens-swatches button:hover {
+  box-shadow: 0 0 0 2px var(--lens-rule);
+}
+.lens-swatches button:is(:focus-visible, .lens-preset:focus-visible) {
+  outline-offset: 4px;
+}
+.lens-swatches :is(span, img) {
+  display: block;
+  width: 31px;
+  height: 31px;
+  object-fit: cover;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--lens-rim);
+}
+.lens-swatches [data-texture="silk"] {
+  background: var(--lens-silk);
+}
+.lens-swatches [data-texture="mist"] {
+  background: var(--lens-mist-art);
+}
+.lens-swatches [data-texture="tide"] {
+  background: var(--lens-tide);
+}
+.lens-swatches [data-texture="orbit"] {
+  background: var(--lens-orbit);
+}
+.lens-swatches [data-texture="plain"] {
+  background: var(--lens-plain);
+}
+.lens-swatches .lens-upload {
+  border: 1px dashed var(--muted);
+}
+.lens-swatches .lens-remove {
+  background: none;
+  color: var(--muted);
+}
+.lens-error {
+  color: var(--ink);
+  font-size: 13px;
+}
+.lens-levels {
+  border-top: 1px solid var(--line);
+  padding-top: 13px;
+  display: grid;
+  gap: 6px;
+}
+.lens-levels .lens-row {
+  grid-template-columns: minmax(64px, 21%) minmax(0, 1fr) 48px;
+}
+.lens-levels .lens-row > span:last-child {
+  text-align: end;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.lens-editor .lens-levels input[type="range"] {
+  padding: 0;
+  box-sizing: border-box;
+  height: 30px;
+  min-height: 0;
+  width: 100%;
+  appearance: none;
+  border: 13px solid transparent;
+  border-inline: none;
+  border-radius: 14px;
+  background:
+    linear-gradient(90deg, var(--accent), var(--lens-second)) left center no-repeat,
+    var(--ui-border);
+  background-clip: padding-box;
+  cursor: pointer;
+  margin: 0;
+  box-shadow: none;
+}
+.lens-levels input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #fff;
+  border: 1px solid #27203228;
+  box-shadow: 0 1px 5px #06041944;
+}
+.lens-levels input[type="range"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.lens-editor > footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 14px 22px;
+  gap: 9px;
+  border-top: 1px solid var(--line);
+  background: var(--lens-stripe);
+}
+.lens-editor > footer .quiet:first-child {
+  margin-right: auto;
+}
+.lens-editor > footer .primary {
+  min-width: 100px;
+}
+@media (max-height: 710px) {
+  .lens-content {
+    gap: 11px;
+    padding-bottom: 9px;
+  }
+  .lens-editor > footer {
+    padding-block: 10px;
+  }
+  .lens-levels {
+    gap: 3px;
+  }
+}

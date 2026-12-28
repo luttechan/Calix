@@ -1,0 +1,38 @@
+.workspace-search-dialog .agenda-suggestions {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:6px;
+  margin:10px 0 5px;
+}
+.workspace-search-dialog .agenda-suggestions button {
+  min-height:30px;
+  font-size:12px;
+  padding:4px 11px;
+  border-radius:18px;
+  line-height:1.45;
+  color:var(--ink);
+  box-shadow:none;
+  gap:4px;
+  background:color-mix(in srgb, var(--ink) 4%, transparent);
+  border:1px solid var(--line);
+}
+.workspace-search-dialog .agenda-suggestions button:hover {
+  color:var(--accent);
+  background:var(--accent-soft);
+}
+.workspace-search-dialog .agenda-suggestions .agenda-suggest-command {
+  margin-left:auto;
+  background:none;
+  color:var(--muted);
+}
+.workspace-search-dialog .agenda-result-heading {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:7px;
+  font-variant-numeric:tabular-nums;
+}
+.workspace-search-dialog .agenda-result-heading span { color:var(--accent); }
+.workspace-search-dialog .agenda-result-heading time { color:var(--muted); font-size:12px; margin-left:auto; }
+.timetable-page .page-heading .session-create { display:flex; align-items:center; gap:6px; font-size:13px; min-height:36px; padding:7px 12px; }

@@ -5,10 +5,13 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ArrowUpRight, Check, LoaderCircle, RefreshCw, X } from "lucide-react";
 import { setLanguage, t, useLanguage } from "./i18n";
 import { dragWindow } from "./windowDrag";
+import { useWindowLights, WindowControls } from "./WindowControls";
 import { defaultTheme } from "./ThemePicker";
+import { windowBase } from "./glassWindows";
 
 export function AuthWindow() {
   useLanguage();
+  const lights = useWindowLights();
   const host = useRef<HTMLDivElement>(null),
     [loaded, setLoaded] = useState(false),
     [busy, setBusy] = useState(false),
@@ -19,9 +22,8 @@ export function AuthWindow() {
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     if (params.has("language")) setLanguage(params.get("language"));
-    document.documentElement.dataset.theme = params.get("theme") || defaultTheme;
+    windowBase(params.get("theme") || defaultTheme, true);
     document.documentElement.dataset.font = params.get("font") || "pretendard";
-    document.documentElement.dataset.glass = "true";
     if (!isTauri()) {
       setLoaded(true);
       return;
@@ -42,7 +44,7 @@ export function AuthWindow() {
         "auth:theme",
         (value: { theme: string; font: string; language: string }) => {
           setLanguage(value.language);
-          if (value.theme) document.documentElement.dataset.theme = value.theme;
+          if (value.theme) windowBase(value.theme, true);
           if (value.font) document.documentElement.dataset.font = value.font;
         },
       ],
@@ -98,14 +100,14 @@ export function AuthWindow() {
             <span className="calix-wordmark">Calix</span>
             <small>{t("로그인")}</small>
           </div>
-          <button
+          {lights && isTauri() ? <WindowControls closeLogin={close}/> : <button
             className="icon-button"
             aria-label={t("닫기")}
             title={t("닫기")}
             onClick={close}
           >
             <X size={20} />
-          </button>
+          </button>}
         </header>
         <section className="auth-heading">
           <div>

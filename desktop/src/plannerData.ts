@@ -16,7 +16,10 @@ export const metrics = {
   steps: "단계별 목표",
 } as const;
 export type Metric = keyof typeof metrics;
+export type GoalSymbol = "target" | "book" | "graduation" | "coffee" | "sprout" | "languages" | "run" | "music" | "star" | "plane" | "code" | "heart";
 export type Goal = {
+  icon?: GoalSymbol;
+  why?: string;
   id: string;
   title: string;
   color: Color;
@@ -76,7 +79,11 @@ export type Measurement = { at: string; note: string } & (
   | { kind: "pressure"; systolic: number; diastolic: number; pulse: number | null }
   | { kind: "glucose"; value: number; unit: GlucoseUnit; context: ReadingContext }
 );
+export type WeeklyReview = { highlight: string; thoughts: string; goal: string };
 export type CheckIn = {
+  gratitude?: string[];
+  energy?: number;
+  reflection?: WeeklyReview;
   alcohol: Alcohol;
   readings: Measurement[];
   doses: Dose[];
@@ -116,10 +123,12 @@ export type Block = {
   category: Mode;
   done: boolean;
   priority: boolean;
+  urgent?: boolean;
+  project?: string;
   color: Color;
   note: string;
 };
-export type StudyLink = Pick<Block, "category" | "title" | "subject">;
+export type StudyLink = Pick<Block, "category" | "title" | "subject"> & {id?:string};
 export type StudyLaunch = (item?: StudyLink) => void;
 export const shelves = { reading: "읽는 중", later: "읽을 책", finished: "읽은 책" } as const;
 export type Shelf = keyof typeof shelves;
@@ -189,6 +198,7 @@ export type PlanActions = {
   save: <K extends Kind>(kind: K, item: Partial<PlannerEntities[K]>) => Promise<Planner | null>;
   wake: (origin: string, wake: string) => Promise<Planner | null>;
   schedule: (items: Partial<Block>[]) => Promise<Planner | null>;
+  review: (monday: string, reflection: WeeklyReview, items: Partial<Block>[]) => Promise<Planner | null>;
   remove: (kind: Kind, id: string) => Promise<Planner | null>;
   busy: boolean;
   error: string;

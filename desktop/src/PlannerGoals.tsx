@@ -20,6 +20,8 @@ import {
   X,
 } from "lucide-react";
 import { Modal } from "./App";
+import { GoalIcon, GoalMark } from "./GoalIcons";
+import { useGlassSettings } from "./glassTheme";
 import { DateField } from "./ChecklistDeadline";
 import { t } from "./i18n";
 import { ColorPicker, ConfirmRemove, Meter, RequiredField, SaveRow, usePlannerDraft } from "./PlannerControls";
@@ -66,6 +68,9 @@ export function GoalEditor({
   initial,
   close,
 }: { initial?: GoalDraft; close: () => void } & PlanView) {
+  const {enabled}=useGlassSettings();
+  const [icon,setIcon]=useState(initial?.icon);
+  const [why,setWhy]=useState(initial?.why??"");
   const [title, setTitle] = useState(initial?.title ?? "");
   const [color, setColor] = useState<Color>(initial?.color ?? "mint");
   const [metric, setMetric] = useState<Metric>(initial?.metric ?? "focus");
@@ -95,6 +100,7 @@ export function GoalEditor({
     if (
       await actions.save("goal", {
         id: initial?.id,
+        icon,why,
         title,
         metric,
         start,
@@ -109,7 +115,7 @@ export function GoalEditor({
     )
       close();
   };
-  const exit = usePlannerDraft(close, actions.busy, [title, color, metric, target, start, end, pinned, steps, count, unit]);
+  const exit = usePlannerDraft(close, actions.busy, [icon,why,title, color, metric, target, start, end, pinned, steps, count, unit]);
   return (
     <Modal title={t(initial?.id ? "목표 수정" : "목표 추가")} className="plan-modal" onClose={close} beforeClose={exit.beforeClose}>
       <form inert={actions.busy} className="plan-form goal-editor" onSubmit={submit}>
@@ -125,6 +131,13 @@ export function GoalEditor({
             onChange={(e) => setTitle(e.target.value)}
           />
         </label>
+        {enabled&&<>
+          <GoalMark icon={icon} change={setIcon}/>
+          <label>
+            <span>{t("이 목표를 세운 이유")}</span>
+            <textarea maxLength={240} rows={2} value={why} onChange={e=>setWhy(e.target.value)}/>
+          </label>
+        </>}
         <div className="plan-inline">
           <ColorPicker color={color} choose={setColor} />
           {!initial?.archived && (
@@ -423,6 +436,7 @@ function GoalProgress({ g, plan, actions, compact = false }: { g: Goal; compact?
   );
 }
 export function HomeGoal({ plan, actions, open }: PlanView & { open: () => void }) {
+  const {enabled}=useGlassSettings();
   const g = featuredGoal(plan);
   const [edit, setEdit] = useState(false);
   const close = () => {
@@ -433,7 +447,7 @@ export function HomeGoal({ plan, actions, open }: PlanView & { open: () => void 
     <section className="glass plan-widget plan-goal-widget" data-tone={g?.color ?? "mint"}>
       <header>
         <button type="button" className="plan-jump" onClick={open}>
-          <Target size={17} />
+          {enabled?<GoalIcon icon={g?.icon}/>:<Target size={17} />}
           {t("나의 목표")}
           <ChevronRight size={14} />
         </button>
@@ -470,6 +484,7 @@ export function HomeGoal({ plan, actions, open }: PlanView & { open: () => void 
 const filters = { open: "진행 중", complete: "달성", past: "기간 종료", archive: "보관함" };
 type Filter = keyof typeof filters;
 export function Goals({ plan, actions }: PlanView) {
+  const {enabled}=useGlassSettings();
   const [editor, setEditor] = useState<GoalDraft | null | undefined>(undefined);
   const [filter, select] = useState<Filter>("open");
   const groups: Record<Filter, Goal[]> = { open: [], complete: [], past: [], archive: [] };
@@ -589,7 +604,7 @@ export function Goals({ plan, actions }: PlanView) {
             <article key={g.id} className="glass goal-card" data-tone={g.color}>
               <header>
                 <small>
-                  <Flag size={14} />
+                  {enabled?<GoalIcon icon={g.icon}/>:<Flag size={14} />}
                   {t(metrics[g.metric])}
                 </small>
                 {!g.archived && (
@@ -626,6 +641,7 @@ export function Goals({ plan, actions }: PlanView) {
                 </button>
               </header>
               <h3>{g.title}</h3>
+              {enabled&&g.why&&<blockquote className="goal-purpose">{g.why}</blockquote>}
               <p>
                 <time>{g.start}</time> – <time>{g.end}</time>
               </p>

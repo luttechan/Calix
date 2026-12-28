@@ -1,0 +1,493 @@
+/* The shell keeps the same grid, paddings and hit areas in either mode. A
+   painted inset instead of margins keeps the collapsible rail stationary. */
+:root[data-glass-look] .app-shell > .sidebar {
+  position: relative;
+  isolation: isolate;
+  background: none;
+  border-color: transparent;
+  backdrop-filter: none;
+}
+:root[data-glass-look] .app-shell > .sidebar::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 6px 1px 6px 7px;
+  pointer-events: none;
+  border: 1px solid var(--lens-floor);
+  border-top-color: var(--lens-rim);
+  border-radius: 22px;
+  background:
+    linear-gradient(170deg, var(--lens-face), transparent 46%, var(--lens-stripe)), var(--rail);
+  box-shadow: var(--lens-depth);
+  backdrop-filter: var(--lens-frost);
+}
+:root[data-glass-look] .app-shell > .sidebar .brand img {
+  filter: drop-shadow(0 3px 9px color-mix(in srgb, var(--lens-second) 30%, transparent));
+}
+:root[data-glass-look] .app-shell .sidebar nav button {
+  border-radius: 11px;
+  color: color-mix(in srgb, var(--ink) 78%, var(--muted));
+  position: relative;
+  box-shadow: none;
+  border-color: transparent;
+}
+:root[data-glass-look] .app-shell .sidebar nav button > svg {
+  border-radius: 6px;
+  overflow: visible;
+  stroke-width: 1.65;
+  color: color-mix(in srgb, var(--ink) 85%, var(--accent));
+  background: var(--lens-stripe);
+  box-shadow:
+    0 0 0 2px var(--lens-stripe),
+    0 0 0 3px var(--line),
+    0 2px 5px 1px var(--lens-shadow-soft);
+  scale: 0.86;
+}
+:root[data-glass-look] .app-shell .sidebar nav button:not(.active):hover {
+  background-color: var(--lens-hover);
+  color: var(--ink);
+}
+:root[data-glass-look] .app-shell .sidebar nav button.active {
+  color: var(--ink);
+  background: linear-gradient(
+    110deg,
+    color-mix(in srgb, var(--accent) 16%, transparent),
+    var(--lens-face)
+  );
+  border-color: var(--lens-floor);
+  border-top-color: var(--lens-rim);
+  box-shadow:
+    inset 0 -6px 11px -8px color-mix(in srgb, var(--accent) 72%, transparent),
+    0 5px 16px -9px color-mix(in srgb, var(--accent) 57%, transparent);
+}
+:root[data-glass-look] .app-shell .sidebar nav button.active > svg {
+  color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow:
+    0 0 0 2px var(--accent-soft),
+    0 0 0 3px var(--lens-rule),
+    0 0 13px 2px var(--lens-hover);
+}
+:root[data-glass-look] .app-shell .sidebar .nav-motion-marker {
+  left: 6px;
+  width: 2px;
+  box-shadow: 1px 0 6px var(--accent);
+}
+:root[data-glass-look] .app-shell .sidebar .nav-label {
+  color: var(--muted);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+}
+:root[data-glass-look] .app-shell .sidebar-bottom {
+  border-top-color: var(--line);
+}
+:root[data-glass-look]
+  .sidebar-bottom
+  :is(.workspace-system-actions button, .creator):is(:hover, .active) {
+  background: var(--lens-hover);
+  color: var(--accent);
+  box-shadow: var(--lens-inset);
+}
+:root[data-glass-look] .app-shell .workspace > :is(.topbar, .statusbar) {
+  background: linear-gradient(115deg, transparent, var(--lens-stripe));
+  border-color: var(--line);
+}
+:root[data-glass-look] .app-shell .workspace > .statusbar {
+  background: color-mix(in srgb, var(--rail) 75%, transparent);
+}
+:root[data-glass-look] .app-shell .workspace-search-trigger,
+:root[data-glass-look] .workspace-search-field {
+  background: var(--ui-field);
+  border-color: var(--ui-border);
+  border-radius: 14px;
+  color: var(--muted);
+  box-shadow:
+    inset 0 1px 2px var(--lens-shadow-soft),
+    0 1px 0 var(--lens-face);
+}
+:root[data-glass-look] .app-shell .calix-finder .workspace-search-trigger:hover {
+  background: var(--lens-hover);
+  color: var(--ink);
+  border-color: var(--lens-rule);
+}
+:root[data-glass-look] .app-shell .workspace > .topbar .icon-button:hover {
+  background: var(--lens-face);
+  box-shadow: var(--lens-depth);
+}
+:root[data-glass-look] .app-shell .workspace main .page-heading > h1 {
+  text-shadow: 0 2px 10px var(--lens-shadow-soft);
+  font-weight: 710;
+}
+:root[data-glass-look]
+  .page-heading
+  :is(
+    .timetable-term-select,
+    .academic-toggle,
+    .home-semester-button,
+    .settings-find,
+    .ep-entry,
+    .scholar-open
+  ) {
+  background: var(--lens-etch), var(--ui-field);
+  box-shadow: var(--lens-inset);
+  border-color: var(--ui-border);
+}
+:root[data-glass-look] :is(.app-shell, dialog) button.primary:not(.lens-swatches button),
+:root[data-glass-look] .grades-page .button.primary {
+  color: var(--lens-cta);
+  background: linear-gradient(133deg, #ffffff19, transparent 58%, #1b08220f), var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 83%, #fff);
+  box-shadow:
+    inset 0 1px 1px #ffffff38,
+    0 3px 16px -6px var(--lens-rule);
+  border-radius: 13px;
+  font-weight: 650;
+}
+:root[data-glass-look] :is(.app-shell, dialog) button.primary:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--accent) 91%, var(--ink));
+  box-shadow:
+    inset 0 1px 1px #ffffff55,
+    0 4px 15px -3px var(--lens-rule);
+}
+:root[data-glass-look]
+  :is(.workspace, .modal)
+  :is(
+    .toolbar,
+    .page-heading,
+    .modal-actions,
+    .form-actions,
+    .section-heading,
+    .filters,
+    .calendar-toolbar,
+    .lab-line
+  )
+  > button:not(
+    [class*="primary"],
+    .text-button,
+    .quiet,
+    .icon-button,
+    .selected,
+    .active,
+    .danger
+  ) {
+  background-color: var(--ui-field);
+  border-color: var(--ui-border);
+  box-shadow: var(--lens-inset);
+}
+:root[data-glass-look]
+  :is(.workspace, .modal)
+  :is(
+    .toolbar,
+    .page-heading,
+    .modal-actions,
+    .form-actions,
+    .section-heading,
+    .filters,
+    .calendar-toolbar,
+    .lab-line
+  )
+  > button:not(.primary, .text-button, .quiet, .icon-button, .danger):hover:not(:disabled) {
+  background-color: var(--lens-hover);
+}
+:root[data-glass-look]
+  :is(.app-shell, .modal)
+  :is(
+    .segmented,
+    .hud-switch,
+    .studio-tabs,
+    .agenda-tabs,
+    .home-meals button,
+    .home-sleep,
+    .academic-toggle,
+    .calendar-month
+  ) {
+  background: var(--ui-field);
+  border-color: var(--line);
+  box-shadow:
+    inset 0 1px 3px var(--lens-shadow-soft),
+    0 1px 0 var(--lens-stripe);
+}
+:root[data-glass-look]
+  :is(.app-shell, .modal)
+  :is(
+    .segmented,
+    .hud-switch,
+    .studio-tabs,
+    .academic-toggle,
+    .section-tabs,
+    .settings-categories,
+    .lab-tabs,
+    .planner-tabs,
+    .checklist-tabs,
+    .learning-tabs,
+    .agenda-tabs,
+    .diary-tabs
+  )
+  button:is(
+    .selected,
+    .active,
+    [aria-selected="true"],
+    [aria-current="page"],
+    [aria-pressed="true"]
+  ) {
+  background: var(--lens-etch), var(--lens-hover);
+  border-color: var(--lens-rule);
+  box-shadow:
+    inset 0 0 0 1px var(--lens-floor),
+    inset 0 1px 0 var(--lens-rim),
+    0 3px 10px -5px var(--lens-shadow);
+  color: var(--accent);
+}
+:root[data-glass-look]
+  :is(.workspace, .modal, .security-app-lock)
+  :is(
+    input:not([type]),
+    input:is(
+      [type="text"],
+      [type="number"],
+      [type="time"],
+      [type="date"],
+      [type="search"],
+      [type="password"],
+      [type="email"],
+      [type="url"]
+    ),
+    select:not([multiple]),
+    textarea
+  ):not(
+    .pin-reader input,
+    .search input,
+    .journal-paper textarea,
+    .clock-editor input,
+    .workspace-search-field input,
+    .checklist-table input,
+    .calix-finder input,
+    [hidden]
+  ) {
+  background-color: var(--ui-field);
+  border-color: var(--ui-border);
+}
+:root[data-glass-look]
+  :is(input:not([type="checkbox"], [type="range"], [type="radio"]), select, textarea):focus:not(
+    .pin-reader input,
+    .journal-paper textarea
+  ) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--lens-hover);
+}
+:root[data-glass-look] button.switch.on,
+:root[data-glass-look] .menu-option input[role="switch"]:checked {
+  box-shadow:
+    inset 0 1px 2px #16142a1c,
+    0 1px 10px -2px var(--lens-rule);
+}
+:root[data-glass-look] :where(.app-shell, .modal) :is(.switch, .switch.on) i {
+  box-shadow:
+    0 2px 5px #0d0b223d,
+    inset 0 1px #fff4;
+}
+:root[data-glass-look] :is(.app-shell, .modal) :where(progress, input, select, textarea) {
+  accent-color: var(--accent);
+}
+:root[data-glass-look]
+  :is(.app-shell, .modal)
+  :is(
+    .glass,
+    .list-panel,
+    .deadline-list,
+    .overview-tools,
+    .overview-card,
+    .event-filter-bar,
+    .timetable-layout,
+    .agenda-tools,
+    .grade-summary article,
+    .grades-toolbar,
+    .grade-table,
+    .grade-search,
+    .grade-savebar,
+    .home-gallery,
+    .home-collection-column,
+    .research-card,
+    .study-weekly-panel,
+    .lab-board,
+    .lab-files,
+    .lab-projects,
+    .lab-notes
+  ) {
+  background: var(--lens-card);
+  border-color: var(--lens-floor);
+  border-top-color: var(--lens-rim);
+  box-shadow: var(--lens-depth);
+  backdrop-filter: var(--lens-frost);
+}
+:root[data-glass-look]
+  .workspace
+  :is(
+    .glass,
+    .timetable-layout,
+    .grade-table,
+    .deadline-list,
+    .overview-tools,
+    .event-filter-bar,
+    .agenda-tools,
+    .home-gallery,
+    .home-collection-column
+  ) {
+  border-radius: var(--ui-radius);
+}
+:root[data-glass-look]
+  .workspace
+  :is(.glass .glass, .grade-table .glass, .glass .agenda-tools) {
+  backdrop-filter: none;
+  box-shadow: none;
+  background: transparent;
+}
+:root[data-glass-look] .workspace .glass .glass:not(.plan-widget, .home-summary) {
+  background: var(--lens-stripe);
+  border-color: var(--line);
+}
+:root[data-glass-look] :is(.glass, .lab-shell, .agenda-tools) :is(h2, h3, summary) > svg.lucide,
+:root[data-glass-look]
+  :is(
+    .plan-widget-title,
+    .settings-heading,
+    .section-heading,
+    .home-launch,
+    .focus-cycle-title,
+    .agenda-tools,
+    .study-session-fields .heading
+  )
+  > svg.lucide {
+  color: var(--accent);
+  filter: drop-shadow(0 2px 4px var(--lens-rule));
+}
+:root[data-glass-look]
+  dialog.modal:not(
+    .focus-game,
+    .memory-theatre,
+    .story-studio,
+    .inventory-hub,
+    .graduation-experience,
+    .lens-editor
+  ) {
+  border-radius: 22px;
+  border-color: var(--lens-floor);
+  border-top-color: var(--lens-rim);
+  background: var(--lens-etch), var(--lens-modal);
+  backdrop-filter: var(--lens-frost);
+  box-shadow:
+    var(--lens-inset),
+    0 24px 95px -18px #07031066;
+}
+:root[data-glass-look] .modal:not(.lens-editor)::backdrop {
+  background: #0b061754;
+  backdrop-filter: blur(6px) saturate(0.87);
+}
+:root[data-glass-look] .workspace-action-hint::after,
+:root[data-glass-look] :is(.select-menu, .popover, .context-menu) {
+  border-color: var(--ui-border);
+  background-color: var(--lens-modal);
+  box-shadow: var(--lens-depth);
+}
+:root[data-glass-look] [popover]:popover-open:where(:not(.menu-coach)) {
+  background-color: var(--lens-modal);
+  border-color: var(--lens-rim);
+  backdrop-filter: var(--lens-frost);
+  box-shadow:
+    var(--lens-depth),
+    0 12px 44px -14px var(--lens-shadow);
+}
+:root[data-glass-look] select:not([multiple])::picker(select) {
+  background: var(--lens-modal);
+  border-color: var(--ui-border);
+  border-radius: 15px;
+  box-shadow:
+    var(--lens-depth),
+    0 15px 40px -8px var(--lens-shadow);
+  backdrop-filter: var(--lens-frost);
+}
+
+:root[data-glass-look] .workspace .study-page .focus-card {
+  background:
+    radial-gradient(ellipse at 50% 35%, var(--lens-hover), transparent 55%), var(--lens-card);
+}
+:root[data-glass-look] .workspace .day-heading button.date-today,
+:root[data-glass-look] .timetable-tools .icon-button.primary {
+  color: var(--lens-cta);
+}
+:root[data-glass-look] .workspace .day-cell {
+  background-color: var(--lens-stripe);
+  border-color: transparent;
+}
+:root[data-glass-look] .workspace .day-cell.day-selected {
+  background: var(--lens-etch), var(--lens-hover);
+  border-color: var(--lens-rule);
+  box-shadow: var(--lens-inset);
+}
+:root[data-glass-look] .workspace .day-cell:hover {
+  border-color: var(--lens-rule);
+}
+:root[data-glass-look]
+  .workspace
+  :is(
+    .week-headers,
+    .checklist-table th,
+    .grade-table-head,
+    .event-list th,
+    .attendance-table th
+  ) {
+  background-color: color-mix(in srgb, var(--surface) 82%, transparent);
+  color: var(--muted);
+  backdrop-filter: var(--lens-frost);
+}
+:root[data-glass-look]
+  .workspace
+  :is(
+    .week-column,
+    .study-page .focus-cycle-step,
+    .journal-sidebar,
+    .format-bar,
+    .exam-lines,
+    .grade-row,
+    .agenda-links,
+    .deadline-filters
+  ) {
+  border-color: var(--line);
+}
+:root[data-glass-look]
+  .workspace
+  :is(.journal-sidebar, .format-bar, .study-page .focus-cycle-step, .exam-lines, .grade-row) {
+  background-color: var(--lens-stripe);
+}
+:root[data-glass-look]
+  .workspace
+  :is(.checklist-table tbody tr, .overview-items button, .event-row, .grade-row):hover {
+  background-color: var(--lens-hover);
+}
+:root[data-glass-look] .settings-panel .setting-row.lens-setting strong {
+  display: flex;
+}
+:root[data-glass-look] .workspace .grade-savebar {
+  background: var(--lens-etch), color-mix(in srgb, var(--surface) 88%, transparent);
+}
+:root[data-glass-look]
+  .app-shell
+  :is(.home-lead, .home-start-stats, .plan-widgets, .agenda-tools, .home-gallery) {
+  border-top-color: var(--lens-rim);
+}
+:root[data-glass-look] .workspace .home-start-stats :is(.focus-shortcut, .home-launch button) {
+  border-color: var(--lens-rule);
+}
+:root[data-glass-look] .workspace .lab-empty.with-art {
+  background-color: transparent;
+}
+:root[data-glass-look] .workspace .orchard-home-page .home-collection-column {
+  background: var(--lens-card);
+  border-top-color: var(--lens-rim);
+}
+:root[data-glass-look] .workspace .orchard-field-toolbar {
+  box-shadow:
+    inset 0 1px 0 #ffffff26,
+    0 7px 24px -8px #0c061469;
+  backdrop-filter: var(--lens-frost);
+}

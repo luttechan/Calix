@@ -27,6 +27,13 @@ MAX_REST_ALERT_MINUTES = 180
 COUNT_SLEEP_KEY = "focus_count_sleep"
 MAX_AWAKE_GAP = 120
 ANKI_REVIEW_GRACE = 5
+# The same activity column is used by records, statistics and cloud sync.
+# Source IDs are session-scoped, never copied into portable history.
+FOCUS_SOURCES = {
+    "checklist": "체크리스트", "calendar": "달력", "timetable": "시간표",
+    "planner": "플래너", "library": "서재", "research": "연구실",
+    "assignment": "과제", "home": "홈",
+}
 PET_DAILY_LIMIT = 3
 FEED_GROWTH = 200
 WATER_GROWTH = 400
@@ -286,6 +293,8 @@ class FocusClock:
         self.activity = ""
         self.course_id = 0
         self.review = False
+        self.source = self.source_id = ""
+        self._before_link = None
         self.anki_deck = None
         self._before_anki = None
         self._dismissed_anki = None
@@ -521,7 +530,7 @@ class FocusClock:
                         )
                         store.db.execute(
                             "INSERT OR IGNORE INTO focus_activities VALUES(?,?,?)",
-                            (self.key + day, self.activity, int(self.review)),
+                            (self.key + day, self.record_title(), int(self.review)),
                         )
                         focus_timeline.record(store.db, self.key + day, day, end, whole, self.focus_remainder)
                         if not before:
@@ -556,6 +565,11 @@ class FocusClock:
                         ON CONFLICT(day) DO UPDATE SET seconds=focus_rest.seconds + excluded.seconds
                     """, (day, whole))
 
+    def record_title(self):
+        if not self.source:
+            return self.activity
+        return (FOCUS_SOURCES[self.source] + " / " + self.activity)[:160]
+
     def state(self):
         self.tick()
         limit = (
@@ -585,6 +599,8 @@ class FocusClock:
             comments=read_comments(self.store()),
             activity=self.activity,
             anki=self.anki_deck is not None,
+            source=self.source,
+            source_id=self.source_id,
         )
 
     def goal_record(self):
@@ -630,6 +646,14 @@ class FocusClock:
     def _new_session_key(self):
         self.key = uuid.uuid4().hex
         self.day = datetime.now(KST).date().isoformat()
+
+    def _restore_link(self):
+        if self._before_link is None:
+            return
+        (self.mode, self.preset, self.activity, self.course_id, self.review,
+         self.work, self.short, self.long) = self._before_link
+        self.source = self.source_id = ""
+        self._before_link = None
 
     def command(self, p):
         action = p.get("action")
@@ -714,6 +738,17 @@ class FocusClock:
                 main = store.timetable_config()["main"]
                 if course_id not in roster_with_legacy(store, main).get(main, ()):
                     raise ValueError("현재 학기의 과목을 선택하세요.")
+            source, source_id = p.get("source", ""), p.get("source_id", "")
+            if (not isinstance(source, str) or not isinstance(source_id, str)
+                    or len(source_id) > 512 or not source_id.isprintable()
+                    or (source_id and not source)
+                    or (source and (source not in FOCUS_SOURCES or action != "begin"
+                                    or p["mode"] != "free" or not activity.strip()))):
+                raise ValueError("학습 항목을 확인하세요.")
+            if source:
+                self._before_link = (self.mode, self.preset, self.activity, self.course_id, self.review,
+                                     self.work, self.short, self.long)
+            self.source, self.source_id = source, source_id
             self.course_id = course_id
             self.activity, self.review = activity.strip(), review
             self.mode = p["mode"]
@@ -721,12 +756,18 @@ class FocusClock:
             self.work, self.short, self.long = (
                 p[k] * 60 for k in ("work", "short", "long")
             )
-            self.store().set_meta(
-                "focus_config",
-                json.dumps({**{k: p[k] for k in ("mode", "work", "short", "long")}, "preset": self.preset}),
-            )
+            if not source:
+                self.store().set_meta(
+                    "focus_config",
+                    json.dumps({**{k: p[k] for k in ("mode", "work", "short", "long")}, "preset": self.preset}),
+                )
             if action == "begin":
-                return self.command({"action": "start"})
+                try:
+                    return self.command({"action": "start"})
+                except Exception:
+                    if not self.key:
+                        self._restore_link()
+                    raise
         elif action in ("reset", "next"):
             self.running = False
             self.drops.finish(self.store())
@@ -744,6 +785,7 @@ class FocusClock:
             self.key = ""
             self.credited = {}
             self.focus_remainder = 0
+            self._restore_link()
         elif action == "pause":
             self.running = False
             self.reset_rest_alert()

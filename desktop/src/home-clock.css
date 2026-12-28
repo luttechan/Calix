@@ -385,7 +385,7 @@
     animation: clock-breathe 4.4s ease-in-out infinite;
   }
   :root:not([data-reduce-motion]) .clock-cloud-wisp {
-    animation: clock-drift 65s linear alternate infinite;
+    animation: clock-drift 65s steps(260, end) alternate infinite;
   }
   :root:not([data-reduce-motion]) .clock-precipitation {
     animation: clock-shower 1.6s linear infinite;

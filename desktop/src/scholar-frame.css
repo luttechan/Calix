@@ -26,3 +26,16 @@ dialog.scholar-frame::backdrop { background: var(--surface); }
   justify-items: center;
 }
 .scholar-progress strong { font-size: 1.3rem; }
+
+:root[data-glass-look] .scholar-slot {
+  --desk-bg: var(--bg);
+  --desk-surface: var(--surface);
+  --desk-rail: var(--rail);
+  --desk-ink: var(--ink);
+  --desk-muted: var(--muted);
+  --desk-line: var(--line);
+  --desk-art: var(--lens-art);
+}
+:root[data-glass-art="photo"] .scholar-slot {
+  --desk-art: var(--lens-silk);
+}

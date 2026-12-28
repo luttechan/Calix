@@ -9,7 +9,10 @@ import React, {
 import { ArrowLeft } from "lucide-react";
 import { dragWindow } from "../windowDrag";
 import { useCalix } from "../App";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { useGlassSettings, glassLooks } from "../glassTheme";
+import { entrance } from "../glassScenes";
+import { motionReduced } from "../motion";
+import { WindowControls } from "../WindowControls";
 import {
   Activity,
   Atom,
@@ -28,7 +31,6 @@ import {
   History,
   Languages,
   LibraryBig,
-  Minus,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
@@ -38,10 +40,8 @@ import {
   Search,
   Settings2,
   Sigma,
-  Square,
   Sun,
   Trash2,
-  X,
   NotebookPen,
 } from "lucide-react";
 import {
@@ -138,7 +138,6 @@ type Popup =
   | null;
 type Disk = { state: Workspace; revision: string; recovery?: boolean };
 function Win({ close, children }: { close: () => void; children?: ReactNode }) {
-  const win = getCurrentWindow();
   return (
     <header className="titlebar" onMouseDown={dragWindow}>
       <button type="button" className="btn flat back" title="연구실로 돌아가기" aria-label="연구실로 돌아가기" onClick={close}>
@@ -150,19 +149,7 @@ function Win({ close, children }: { close: () => void; children?: ReactNode }) {
       </div>
       {children}
       <div className="spacer" />
-      {win && (
-        <div className="winctl">
-          <IconBtn label="최소화" onClick={() => void win.minimize().then(() => window.dispatchEvent(new Event("calix:window-minimized"))).catch(report)}>
-            <Minus />
-          </IconBtn>
-          <IconBtn label="크기 전환" onClick={() => void win.toggleMaximize()}>
-            <Square />
-          </IconBtn>
-          <IconBtn label="Scholar 닫기" onClick={close}>
-            <X />
-          </IconBtn>
-        </div>
-      )}
+      <WindowControls closeDesk={close}/>
     </header>
   );
 }
@@ -186,8 +173,8 @@ class Catch extends Component<
     );
   }
 }
-type Host = { closeDesk: () => void };
-export default function Shell({closeDesk}: Host) {
+type Host = { closeDesk: () => void; onGuide: () => void };
+export default function Shell({closeDesk, onGuide}: Host) {
   const [initial, set] = useState<Disk | null>(null),
     [error, fail] = useState("");
   async function start(recovery = false) {
@@ -223,9 +210,9 @@ export default function Shell({closeDesk}: Host) {
         </div>
       </div>
     );
-  return <App initial={initial} closeDesk={closeDesk} />;
+  return <App initial={initial} closeDesk={closeDesk} onGuide={onGuide} />;
 }
-function App({ initial, closeDesk }: { initial: Disk } & Host) {
+function App({ initial, closeDesk, onGuide }: { initial: Disk } & Host) {
   const { leave } = useCalix();
   const [w, set] = useState(initial.state);
   const [popup, open] = useState<Popup>(initial.recovery ? "shelf" : null);
@@ -261,8 +248,13 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
   const [commandItems, index] = useState<{ tool: Id; tab: Tab }[]>([]);
   const mod = cache.get(id);
   const tab = mod?.tabs.find((v) => v.id === project.tabs[id]) || mod?.tabs[0];
-  const dark = w.theme === "dark" || (w.theme === "system" && osDark);
+  const glass = useGlassSettings();
+  const hostDark = !glassLooks.find(x => x.id === glass.look)!.light;
+  const dark = w.theme === "dark" || (w.theme === "system" && (glass.enabled ? hostDark : osDark));
   const main = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (glass.enabled && tab) return entrance(main.current,"scholar");
+  }, [glass.enabled,id,tab?.id]);
   useEffect(() => {
     const q = matchMedia("(prefers-color-scheme:dark)"),
       f = () => osToggle(q.matches);
@@ -502,8 +494,9 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
   }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.repeat)
-        return;
+      if (e.defaultPrevented || e.isComposing || e.altKey || e.shiftKey || e.repeat) return;
+      const guide = e.key === "F1" && !(e.ctrlKey || e.metaKey);
+      if (!guide && !(e.ctrlKey || e.metaKey)) return;
       const root = main.current?.getRootNode();
       if (!(root instanceof ShadowRoot)) return;
       // Chromium returns focus to the host dialog or body on non-focusable text.
@@ -511,6 +504,11 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
       const blank = frame && (e.target === frame || (e.target === document.body &&
         document.querySelectorAll("dialog:modal").length === 1));
       if (!blank && !e.composedPath().includes(root)) return;
+      if (guide) {
+        e.preventDefault();
+        if (!root.querySelector("dialog[open]")) onGuide();
+        return;
+      }
       if (e.key.toLowerCase() === "s") {
         e.preventDefault();
         if (recover.current) open("shelf");
@@ -580,7 +578,10 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
           ),
       }}
     >
-      <div className={"app scholar-sheet" + (small ? " folded" : "")} data-theme={dark ? "dark" : "light"} style={{"--tone": active.color} as React.CSSProperties}>
+      <div className={"app scholar-sheet" + (small ? " folded" : "")} data-theme={dark ? "dark" : "light"}
+        data-glass={glass.enabled ? (hostDark === dark ? "inherit" : "independent") : undefined}
+        data-animate={glass.enabled && !motionReduced() || undefined}
+        style={{"--tone": active.color} as React.CSSProperties}>
         <Win close={() => void close()}>
           <button className="current-project" onClick={() => open("shelf")}>
             <FolderClosed />
@@ -693,7 +694,6 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
               <div className="page-top">
                 <div>
                   <h1>{active.title}</h1>
-                  <p>{tab?.detail || active.summary}</p>
                 </div>
                 <Btn
                   icon={<BookPlus />}
@@ -716,7 +716,6 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
                     {mod.tabs.map((z) => (
                       <button
                         key={z.id}
-                        title={z.detail}
                         aria-current={tab.id === z.id ? "page" : undefined}
                         onClick={() => route(id, z.id)}
                       >
@@ -929,9 +928,6 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
               }
             />
           </Row>
-          <p className="muted">
-            도구를 숨겨도 연구 기록은 유지됩니다.
-          </p>
           <div className="tools-grid">
             {names.map((k) => {
               const m = tool(k),
@@ -941,7 +937,6 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
                   <I style={{ color: m.color }} />
                   <div>
                     <b>{m.title}</b>
-                    <p>{m.summary}</p>
                     <small>{m.advanced}</small>
                   </div>
                   <input
@@ -990,7 +985,6 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
                 aria-selected={i === cursor} onClick={() => route(id, tab.id)}>
                 <span>{tool(id).title}</span>
                 <b>{tab.title}</b>
-                <small>{tab.detail}</small>
               </button>
             ))}
             {!filtered.length && (
@@ -1030,9 +1024,7 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
             value={project.memo}
             set={(memo) => patch((p) => ({ ...p, memo }))}
           />
-          <p className="muted">
-            복원본은 새 프로젝트로 열립니다. 노트에는 요약과 메모, 프로젝트에는 입력 자료도 저장합니다. 원음은 별도 보관.
-          </p>
+          <p className="muted">복원 시 새 프로젝트 생성. 원음 제외.</p>
           {day.map((n, i) => (
             <details key={n.id} className="record">
               <summary>
@@ -1079,9 +1071,9 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
       {popup === "help" && (
         <Dialog title="Calix Scholar" close={closePop}>
           <div className="help">
-            <b>연구 프로젝트</b>
-            <p>입력값 자동 저장. ‘기록 추가’로 결과 비교.</p>
-            <p>초기 자료는 실습용입니다. 정밀 수치는 CSV로 내보내세요.</p>
+            <Btn look="primary" onClick={() => { closePop(); onGuide(); }}>
+              메뉴 안내　F1
+            </Btn>
             <b>단축키</b>
             <p>
               Ctrl K　도구 찾기
@@ -1094,7 +1086,7 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
             </p>
             <b>저장 및 이전</b>
             <p>프로젝트 저장 한도 24 MiB</p>
-            <p>다른 PC로 이전할 때는 프로젝트 → 전체 백업을 이용하세요.</p>
+            <p>PC 이전　프로젝트 → 전체 백업</p>
           </div>
         </Dialog>
       )}

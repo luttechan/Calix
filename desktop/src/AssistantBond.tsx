@@ -9,7 +9,7 @@ import { dateKey } from "./dates";
 import { t, useLanguage } from "./i18n";
 import "./assistant-bond.css";
 
-export type AssistantId = "clone" | "gana";
+export type AssistantId = import("./companion/policy").Resident;
 type BondAction = "greet" | "walk" | "gift" | "study";
 type GiftId = "ribbon" | "chocolate" | "bookmark";
 type Bond = {
@@ -39,6 +39,12 @@ const memories = {
     ["산책 약속", "오늘도 먼저 왔네. 딱히 기다린 건 아니지만, 한 바퀴 돌래?"],
     ["옆자리", "이쪽 자리 비워 뒀어. 오늘 한 페이지는 나랑 같이 넘겨."],
     ["우리만 아는 길", "네가 길 찾는 건 영 못 미더워. 앞으로도 내가 같이 가줄게."],
+  ],
+  lisette: [
+    ["별 책갈피", "이거 항로도에 꽂아도 되죠? 제가 자꾸 같은 데서 길을 잃거든요."],
+    ["한 바퀴 더", "아까 갈림길에서 일부러 왼쪽으로 갔어요. 오른쪽은 너무 금방 끝나잖아요."],
+    ["열세 번째", "한 번에 성공했냐고요? 어…… 오늘은 한 번이요."],
+    ["정기 교신", "감도는 어떠세요? ……아, 바로 옆에 계시지. 헤헤."],
   ],
   gana: [
     ["코코아 한 잔", "왔어? 초콜릿 녹여서 코코아 만들어 뒀어. 네 잔은 여기."],

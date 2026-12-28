@@ -1,20 +1,20 @@
 import { Check, LockKeyhole, Play, Ticket } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { t, useLanguage } from "./i18n";
-import { useHost } from "./companion/host";
+import { useOriginalStory } from "./companion/host";
 import { labels, landscapes, type FinalRoute, type RouteFinish, type RouteWorld } from "./RouteCinematic";
 import type { RouteCompanion } from "./RouteReunion";
 import { RelicPair } from "./GenesisRelics";
 import { startRouteAudio } from "./routeScore";
 import type { Destination } from "./AssistantSpaceMap";
 import { StoryEntry } from "./genesis/storyEntry";
-import { chapterCode, chapterTitle, gateFor, sections, chapterSubtitle } from "./genesis/chapters";
+import { chapterCode, chapterTitle, gateFor, sectionsFor, chapterSubtitle } from "./genesis/chapters";
 import { cover } from "./genesis/library";
 import "./genesis/platform.css";
 
 export { worlds } from "./RouteCinematic";
 export type { FinalRoute, RouteFinish } from "./RouteCinematic";
-type Props = {initialStage?:number;world:RouteWorld;route:FinalRoute;destinations:Destination[];companion:RouteCompanion;cast?:ReactNode;cryingFruit?:ReactNode;finish:RouteFinish;onOpenOrchard:()=>void};
+type Props = {initialStage?:number;initialChapter?:number;world:RouteWorld;route:FinalRoute;destinations:Destination[];companion:RouteCompanion;cast?:ReactNode;cryingFruit?:ReactNode;finish:RouteFinish;onOpenOrchard:()=>void};
 
 export function clearance(route:FinalRoute,stage:number) {
   const leg=route.legs[stage], complete=stage<route.done;
@@ -28,12 +28,17 @@ export function clearance(route:FinalRoute,stage:number) {
 
 export function FinalRouteMap(props:Props) {
   const {world,route}=props;
-  const {ganaUnlocked}=useHost();
+  const ganaUnlocked=useOriginalStory();
+  const sections = sectionsFor(ganaUnlocked);
   const lang=useLanguage();
   const {first,count}=world;
   const initial=Math.min(first+count-1,Math.max(first,Math.min(props.initialStage??route.done,route.done)));
-  const [chapter,setChapter]=useState<number>(sections[initial][0]);
-  const stage=gateFor(chapter);
+  const [chosen,setChapter]=useState<number>(()=>{
+    const saved=props.initialChapter;
+    return initial<route.done && saved!==undefined && sections[initial].includes(saved) ? saved : sections[initial][0];
+  });
+  const chapter=sections.slice(first,first+count).some(group=>group.includes(chosen))?chosen:sections[initial][0];
+  const stage=gateFor(chapter,ganaUnlocked);
   const list=sections.slice(first,first+count).flat();
   const [playback,setPlayback] = useState<{audio?: AudioContext}>();
   const audio = useRef<AudioContext|undefined>(undefined);
@@ -61,7 +66,7 @@ export function FinalRouteMap(props:Props) {
         <header><span>{world.title}</span><b>{chapterCode(list[0])} — {chapterCode(list.at(-1)!)}</b></header>
         <nav className="gn-stations" aria-label={t("항로 선택")}>
           {list.map(n=>{
-            const id=gateFor(n);
+            const id=gateFor(n,ganaUnlocked);
             const access=clearance(route,id);
             const ok=access.complete || access.ready && n===sections[id][0];
             return <button type="button" key={n} onClick={()=>setChapter(n)} data-terminal={n}

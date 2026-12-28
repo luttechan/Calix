@@ -1,8 +1,10 @@
+import lisetteFaces from "../assets/orchard-companion-lisette-facesalpha.webp";
+import lisetteDrama from "../assets/orchard-companion-lisette-acting.webp";
 import {characterSheet,type PlayerForm} from "./library";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { closingCaption, speakerName, type Line } from "./script";
 import { chapterCode, chapterTitle, chapterSubtitle } from "./chapters";
-import { useHost } from "../companion/host";
+import { useOriginalStory } from "../companion/host";
 
 import type { ProjectionAudio } from "./score";
 import cloneA from "../assets/orchard-genesis-clone-a.png";
@@ -19,7 +21,13 @@ export function Portrait({line, speaking, still=false, form}:{line:Line; form?:P
   const face=expression(line);
   const who=line.speaker==="클로네"?0:line.speaker==="가나"?1:line.speaker==="나"?2:
     line.speaker==="???"&&line.chapter===1?4:3;
-  if(!line.speaker) return null;
+  if(!line.speaker || line.speaker==="섭정" || line.speaker==="직원")return null;
+  if(line.speaker==="리제트"){
+    return <span aria-hidden className="gn-face portrait lisette" data-mood={face} style={{
+      backgroundImage:"url("+(face<9?lisetteFaces:lisetteDrama)+")",
+      backgroundPosition:(face%3)*50+"% "+Math.floor((face%9)/3)*50+"%",
+    }}/>;
+  }
   if (who===0 && line.cue.some(c=>c.motion==="wave")) {
     return <span aria-hidden className="gn-face portrait waving" data-row={who} data-mood="wave" style={{backgroundImage:"url("+wave+")"}}/>;
   }
@@ -93,8 +101,8 @@ export function Dialogue({form,line,name,complete,instant,paused,volume,speed,on
   const count=complete||instant ? letters.length:visible;
   const words=letters.slice(0,count).join("");
   const gasp=!paused&&!complete&&/[\p{L}\p{N}][^。!!.…]*$/u.test(words);
-  const goodbye=line.chapter===13 && line.text==="내일 또 만나자.";
-  return <div className="gn-talk" data-speaking={(speaker&&(speaker!=="나" || form))?true:undefined} data-identity={speaker} data-close={goodbye||undefined}
+  const goodbye=!line.route&&line.chapter===13 && line.text==="내일 또 만나자.";
+  return <div className="gn-talk" data-speaking={(speaker&&speaker!=="섭정"&&speaker!=="직원"&&(speaker!=="나" || form))?true:undefined} data-identity={speaker} data-close={goodbye||undefined}
       lang="ko" data-long={letters.length>74||undefined}>
     <Portrait form={form} line={line} speaking={gasp} still={paused||instant}/>
     <div className="gn-words">
@@ -108,6 +116,6 @@ export function Dialogue({form,line,name,complete,instant,paused,volume,speed,on
 }
 
 export function ChapterCard({chapter}:{chapter:number}) {
-  const {ganaUnlocked}=useHost();
+  const ganaUnlocked=useOriginalStory();
   return <div className="gn-chapter-card" lang="ko"><small>{chapterCode(chapter)}　 {chapterSubtitle(chapter,ganaUnlocked)}</small><b>{chapterTitle(chapter,ganaUnlocked)}</b></div>;
 }

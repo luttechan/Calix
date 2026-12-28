@@ -11,7 +11,7 @@ class SecretSafeFormatter(logging.Formatter):
         # quoted fields that may contain spaces. Never retain local documents.
         sensitive = re.compile(
             r"(?ix)\b(?:authorization|proxy-authorization|set-cookie|cookie|bearer|basic"
-            r"|password|passwd|secret|client[_-]?secret|access[_-]?key|api[_-]?key|refresh"
+            r"|document|upload|password|passwd|secret|client[_-]?secret|access[_-]?key|api[_-]?key|refresh"
             r"|recovery[_-]?(?:key|answer)|answer|ticket|passphrase|password[_-]?hash|otp"
             r"|[a-z0-9_-]*(?:token|session)[a-z0-9_-]*|(?:e-?)?mail)"
             r"\b[\"']?\s*(?:[=:]|\s+(?=\S))"

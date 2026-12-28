@@ -59,3 +59,13 @@ await build({
 if(!notices.has("@tiptap/core")||!notices.has("prosemirror-state"))throw Error("Incomplete editor licence manifest");
 writeFileSync(join(target,"writer-LICENSE.txt"),[...notices.values()].sort().join("\n\n\n"));
 console.log("Calix Interpreter editor packaged with", notices.size, "licences");
+
+// Use the desktop renderer directly, with no document libraries, React
+// or Tauri imports. The reader requests it only for the 2.0 preview.
+await build({
+  configFile:false,root,publicDir:false,logLevel:"warn",
+  build:{
+    lib:{entry:join(root,"src/glassScenes.ts"),formats:["es"],fileName:()=> "calix-light.js"},
+    outDir:target,emptyOutDir:false,copyPublicDir:false,target:"es2022",minify:"oxc",sourcemap:false,
+  },
+});

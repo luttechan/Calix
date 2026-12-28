@@ -44,6 +44,7 @@ import { readText } from "../io";
 import { parametric, curve, contour } from "./curves";
 import FitPanel from "./FitPanel";
 import Surface from "./Surface";
+import GraphDesk from "./GraphDesk";
 
 const base = {
   a: "1",
@@ -384,9 +385,6 @@ function Cartesian() {
               ]}
             />
             <Check label="x, y 축척 통일" checked={even} set={evenly} />
-            {view && (
-              <small>이동한 범위는 위의 범위 저장 버튼으로 고정합니다.</small>
-            )}
           </Panel>
           <Panel
             title="관측값"
@@ -481,7 +479,6 @@ function Cartesian() {
                   value={u.at}
                   set={(v) => set("at", v)}
                 />
-                <small>그래프에서 선택 가능</small>
               </Row>
             ) : null}
             {!!analysis.value.info.length && (
@@ -508,8 +505,7 @@ function Cartesian() {
       )}
       <Method title="그래프 읽기">
         <p>
-          마우스 휠로 확대하고 드래그로 이동합니다. 두 번 눌러 범위를
-          복원합니다. 교점은 기준 함수와 그 외 첫 번째 표시 함수를 비교합니다.
+          교점 계산 대상은 기준 함수와 그 외 첫 번째 표시 함수입니다.
         </p>
         <p>
           극점, 좁은 진동 구간, 불연속점은 그래프에서 누락될 수 있습니다. 근과 넓이는 원식으로 수치 계산합니다.
@@ -554,7 +550,7 @@ function Param({ polar }: { polar: boolean }) {
               ]}
             />
             <Field label="표본 수" value={f.n} set={(v) => set("n", v)} />
-            <small>각도 단위는 라디안입니다.</small>
+            <small>각도 단위 rad</small>
           </Panel>
           <SyntaxHelp />
         </>
@@ -725,6 +721,7 @@ function Implicit() {
 }
 export default {
   tabs: [
+    { id: "board", title: "그래프 계산기", detail: "수식, 슬라이더, 점, 부등식, 표와 회귀" },
     {
       id: "cartesian",
       title: "함수 비교",
@@ -760,7 +757,9 @@ export default {
     },
   ],
   Panel: ({ tab }) =>
-    tab === "fit" ? (
+    tab === "board" ? (
+      <GraphDesk />
+    ) : tab === "fit" ? (
       <FitPanel />
     ) : tab === "surface" ? (
       <Surface />

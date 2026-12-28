@@ -1,10 +1,12 @@
+import { WelcomeChoice } from "./GuideEntry";
+import { useStartGuide } from "./MenuGuide";
 import { useRealmLabel } from "./OmniumRealm";
 import { HonorTag, styleFor, useRegalia } from "./Regalia";
 import { FocusScenery, canEquipScene, inventoryScenes, readFocusInventory, type FocusScene } from "./FocusScenery";
 import { rpc } from "./bridge";
 import { locale, t, useLanguage } from "./i18n";
 import { greetingEditor, greetingStorage, nicknameField, welcomeText } from "./dateLabels";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowRight,
   ArrowLeft,
@@ -21,7 +23,8 @@ import {
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Modal, useCalix } from "./App";
 import { enterCompanion } from "./companion/host";
-import { readAvatar } from "./avatar";
+import { readPortrait } from "./avatar";
+import { storePortrait, type Portrait } from "./lockPortrait";
 import { ThemePicker } from "./ThemePicker";
 import { PageHeading } from "./PageHeading";
 import { ProfileOrchardFruit } from "./Study";
@@ -38,8 +41,9 @@ export function HomeProfilePhoto() {
   const replace = async (file: File) => {
     setBusy(true);
     try {
-      const next = await readAvatar(file);
-      await mutate("profile.save", { avatar: next }, { inlineError: true });
+      const next = await readPortrait(file);
+      await mutate("profile.save", { avatar: next.avatar }, { inlineError: true });
+      void storePortrait(next);
     } catch (error) {
       notify(error instanceof Error ? error.message : "사진을 불러오지 못했습니다.", true);
     } finally {
@@ -104,7 +108,7 @@ function AcademicFields({ department, setDepartment, year, setYear, month, setMo
 
 const SetupAccount = lazy(() => import("./CalixCloud").then(view => ({default:view.CalixCloud})));
 
-export function Onboarding({ academicOnly = false }: { academicOnly?: boolean }) {
+export function Onboarding({ academicOnly = false, windowBar }: { academicOnly?: boolean; windowBar?: ReactNode }) {
   const language = useLanguage();
   const { data, mutate } = useCalix(),
     dialog = useRef<HTMLDialogElement>(null);
@@ -117,6 +121,8 @@ export function Onboarding({ academicOnly = false }: { academicOnly?: boolean })
     [saving, setSaving] = useState(false);
   const [academicError, setAcademicError] = useState("");
   const [cloud, setCloud] = useState(!academicOnly && !!data.accountSwitch);
+  const [intro, setIntro] = useState(!academicOnly && !data.accountSwitch);
+  const showGuide = useStartGuide();
   const accountLabel = {ko:"기존 계정으로 로그인",en:"Sign in to Calix",ja:"既存のアカウントでログイン",
     "zh-Hans":"登录已有账号","zh-Hant":"登入已有帳號"}[language];
   useEffect(() => {
@@ -193,6 +199,8 @@ export function Onboarding({ academicOnly = false }: { academicOnly?: boolean })
         <img src="/assets/icons/calix.svg" alt="" />
         <span className="calix-wordmark">Calix</span>
       </div>
+      {intro ? <WelcomeChoice login={()=>setCloud(true)} start={guided=>{showGuide(guided);setIntro(false)}}
+        account={accountLabel}/> :
       <form
         className="setup-card"
         onSubmit={(event) => {
@@ -228,6 +236,8 @@ export function Onboarding({ academicOnly = false }: { academicOnly?: boolean })
           }} />
         )}
         <div className="setup-actions">
+          {step === 0 && !data.accountSwitch && <button type="button" className="quiet" disabled={saving}
+            onClick={()=>setIntro(true)} aria-label={t("이전")}><ArrowLeft size={16}/></button>}
           {step === 0 && <button type="button" className="quiet" disabled={saving}
             onClick={()=>setCloud(true)}>{accountLabel}</button>}
           {step === 1 && (
@@ -255,7 +265,9 @@ export function Onboarding({ academicOnly = false }: { academicOnly?: boolean })
           <i className={step === 0 ? "active" : ""} />
           <i className={step === 1 ? "active" : ""} />
         </div>
-      </form>
+      </form>}
+      {windowBar}
+
     </dialog>
   );
 }
@@ -341,6 +353,7 @@ export function ProfileSettings() {
   const scene = useProfileScenery();
   const photoInput = useRef<HTMLInputElement>(null);
   const photoRevision = useRef(0);
+  const pendingPortrait = useRef<Portrait|null>(null);
   const [avatar, setAvatar] = useState("");
   const [photoLoading, setPhotoLoading] = useState(false);
   useEffect(
@@ -365,8 +378,11 @@ export function ProfileSettings() {
     const generation = ++photoRevision.current;
     setPhotoLoading(true);
     try {
-      const value = await readAvatar(file);
-      if (generation === photoRevision.current) setAvatar(value);
+      const value = await readPortrait(file);
+      if (generation === photoRevision.current) {
+        pendingPortrait.current=value;
+        setAvatar(value.avatar);
+      }
     } catch (error) {
       if (generation === photoRevision.current)
         notify(
@@ -382,9 +398,12 @@ export function ProfileSettings() {
     if (photoLoading || saving || !validAcademicProfile(department, year, month)) return;
     setSaving(true);
     try {
+      const photo=pendingPortrait.current;
       await mutate("profile.save", {
         nickname, greeting: greetingStorage(greeting), avatar, department, graduation_year: Number(year), graduation_month: Number(month),
       });
+      if(photo && photo.avatar===avatar)void storePortrait(photo);
+      if(photo===pendingPortrait.current)pendingPortrait.current=null;
       notify("저장됨");
     } catch {
     } finally {
@@ -424,7 +443,7 @@ export function ProfileSettings() {
                 type="button"
                 className="quiet"
                 disabled={photoLoading}
-                onClick={() => setAvatar("")}
+                onClick={() => {pendingPortrait.current={avatar:"",large:null};setAvatar("")}}
               >{t("사진 삭제")}{" "}</button>
             )}
           </div>

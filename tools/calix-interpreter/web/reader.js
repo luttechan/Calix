@@ -1,4 +1,5 @@
 import { icon, icons } from "./icons.js";
+import { connectAppearance, minimizeReader, readerLight } from "./appearance.js";
 import { Shelf, prepareStorage } from "./shelf.js";
 import { View, selection } from "./view.js";
 import { cite } from "./passage.js";
@@ -56,13 +57,11 @@ function theme(dark) {
   icon($("theme"), dark ? "sun" : "moon");
   $("theme").title = dark ? "밝은 화면" : "어두운 화면";
   $("theme").setAttribute("aria-label", $("theme").title);
-  try {
-    localStorage.setItem("appearance", dark ? "dark" : "light");
-  } catch {}
 }
 function sizeIcon() {
   win.isMaximized().then((full) => {
     icon($("max"), full ? "restore" : "max");
+    $("max").dataset.light = full ? "restore" : "zoom";
     $("max").title = full ? "이전 크기로" : "최대화";
     $("max").setAttribute("aria-label", $("max").title);
   });
@@ -298,6 +297,7 @@ async function open(command, args = {}, expected = "") {
     await view.init(pos);
     $("scroll").focus({ preventScroll: true });
     await win.setTitle(doc.name + "   —   Calix Interpreter");
+    readerLight(document.querySelector(".tools"), "document");
     if (identity) {
       doc.id = await identity;
       if (!doc.id) throw Error("문서 확인 실패. 파일을 다시 여세요.");
@@ -376,8 +376,10 @@ function panel(key) {
   if (key !== "search" && v.panel === "search") {
     finder.dismiss();
   }
+  const changed = v.panel !== key;
   v.panel = key;
   document.querySelector("aside").hidden = !key;
+  if (changed && key) readerLight(document.querySelector("aside"), key);
   $$("[data-panel]").forEach((p) => (p.hidden = p.dataset.panel !== key));
   $$("[data-tab]").forEach((tab) => tab.setAttribute("aria-selected", tab.dataset.tab === key));
   active("panel-toggle", Boolean(key));
@@ -502,8 +504,80 @@ async function print() {
     printing = false;
   }
 }
+// Only sample lines live in this dialog. It must never reference an open
+// document, its annotations, the clipboard or the saved reading position.
+function highlightPractice() {
+  const demo = document.createElement("details");
+  demo.className = "reader-practice";
+  function make(tag, text, parent = demo) {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    parent.append(node);
+    return node;
+  }
+  make("summary", "형광펜 따라 해보기");
+  const instruction = make("p", "강조할 예문을 고르세요.");
+  instruction.setAttribute("role", "status");
+  const lines = make("div", "");
+  const palette = make("div", "");
+  palette.setAttribute("aria-label", "형광펜 색");
+  palette.setAttribute("role", "group");
+  palette.hidden = true;
+  const note = make("p", "");
+  note.hidden = true;
+  let active;
+  function button(text, row, click) {
+    const item = make("button", text, row);
+    item.type = "button";
+    item.onclick = click;
+    return item;
+  }
+  for (const text of ["The sky is clear.", "The rain has stopped."]) {
+    const line = button(text, lines, () => {
+      if (active) {
+        active.setAttribute("aria-pressed", "false");
+        active.removeAttribute("data-tint");
+      }
+      active = line;
+      line.setAttribute("aria-pressed", "true");
+      instruction.textContent = "형광펜 색을 고르세요.";
+      palette.hidden = false;
+      note.hidden = true;
+      reset.hidden = false;
+      palette.firstElementChild.focus({preventScroll:true});
+      demo.scrollIntoView({block:"nearest"});
+    });
+    line.lang = "en";
+    line.setAttribute("aria-pressed", "false");
+  }
+  for (const [name, tint] of [["노란색", "sun"], ["초록색", "leaf"], ["분홍색", "rose"]]) {
+    const color = button(name, palette, () => {
+      if (!active) return;
+      active.dataset.tint = tint;
+      instruction.textContent = "주석 목록에 추가했습니다.";
+      note.textContent = "주석  1쪽　" + active.textContent;
+      note.hidden = false;
+      palette.hidden = true;
+      reset.focus({preventScroll:true});
+      demo.scrollIntoView({block:"nearest"});
+    });
+    color.dataset.tint = tint;
+  }
+  const reset = button("다시 연습하기", demo, () => {
+    active?.setAttribute("aria-pressed", "false");
+    active?.removeAttribute("data-tint");
+    active = undefined;
+    note.hidden = palette.hidden = reset.hidden = true;
+    instruction.textContent = "강조할 예문을 고르세요.";
+    lines.firstElementChild.focus({preventScroll:true});
+    demo.scrollIntoView({block:"nearest"});
+  });
+  reset.hidden = true;
+  return demo;
+}
 function shortcuts() {
   const list = document.createElement("div");
+  list.append(highlightPractice());
   for (const [title, key] of [
     ["열기", "Ctrl O"],
     ["새 문서", "Ctrl N"],
@@ -635,6 +709,7 @@ function keys(e) {
   else if (key === "n" && ctrl) act = () => writeDocument(true);
   else if (key === "e" && ctrl && view) act = () => writeDocument();
   else if (key === "o" && ctrl) act = () => open("pick_pdf");
+  else if (key === "f1" && !ctrl && !e.shiftKey && !e.repeat) act = shortcuts;
   else if (key === "escape")
     act = async () => {
       if (popup) return hidePopup();
@@ -673,7 +748,6 @@ function keys(e) {
     else if (key === "f3") act = () => stepHit(e.shiftKey ? -1 : 1);
     else if (key === "f4") act = () => panel(view.panel ? "" : lastPanel);
     else if (key === "f11") act = fullscreen;
-    else if (key === "f1") act = shortcuts;
     else if (!input && !popup)
       act = {
         arrowleft: () => view.go(view.current - 1),
@@ -747,13 +821,8 @@ function bindTitlebar() {
 function bind() {
   bindTitlebar();
   icons();
-  let isDark = false;
-  try {
-    isDark = localStorage.getItem("appearance") === "dark";
-  } catch {}
-  theme(isDark);
-  on("theme", () => theme(!document.documentElement.classList.contains("dark")));
-  on("min", () => win.minimize());
+  on("theme", connectAppearance(invoke, theme));
+  on("min", () => minimizeReader(() => win.minimize()));
   on("max", () => win.toggleMaximize());
   on("close", quit);
   on("new-draft", () => writeDocument(true));

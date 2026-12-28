@@ -20,7 +20,6 @@ import lucide from "../node_modules/lucide-react/LICENSE?raw";
 import tauriMit from "../node_modules/@tauri-apps/api/LICENSE-MIT?raw";
 import tauriApache from "../node_modules/@tauri-apps/api/LICENSE-APACHE-2.0?raw";
 
-import cinzel from "../public/fonts/cinzel/OFL.txt?raw";
 
 import jua from "../../asset/style/growth/Jua-OFL.txt?raw";
 import gowun from "../../asset/style/growth/GowunBatang-OFL.txt?raw";
@@ -28,11 +27,12 @@ import gowun from "../../asset/style/growth/GowunBatang-OFL.txt?raw";
 import instrument from "../../asset/style/stories/OFL-InstrumentSerif.txt?raw";
 import wantedSans from "../../asset/style/stories/OFL-WantedSans.txt?raw";
 
-import charis from "../public/licenses/Charis-OFL.txt?raw";
 import katexLicense from "../node_modules/katex/LICENSE?raw";
 import complexLicense from "../node_modules/complex.js/LICENSE?raw";
 import matrixLicense from "../node_modules/ml-matrix/LICENSE?raw";
 import papaLicense from "../node_modules/papaparse/LICENSE?raw";
+declare const __CALIX_PUBLIC_OFL__: { cinzel: string; charis: string };
+const { cinzel, charis } = __CALIX_PUBLIC_OFL__;
 const fonts = [
   ["Charis", "SIL International (SIL OFL 1.1)", charis],
   ["Instrument Serif", "The Instrument Serif Project Authors (SIL OFL 1.1)", instrument],
@@ -86,6 +86,7 @@ export function CreditNotices() {
       <div><dt>Binaural Beats</dt><dd>PureBinaural, RadioOAF</dd></div>
       <div><dt>{t("수능 시험장 방송")}</dt><dd>CSAT Simulator / 알파</dd></div>
       <div><dt>{t("기본 알림음")}</dt><dd>Universfield</dd></div>
+      <div><dt>{t("부팅음")}</dt><dd>Clear Mobile Notification (Universfield)</dd></div>
     </dl>
     <LicenseList entries={[["Calix", "© 2026 Lutté Laurent / MIT", project]]} />
     <h3>{t("사용 서체")}</h3>

@@ -13,7 +13,7 @@ export type { CareAction, CareReaction } from "./assistantMotion";
 
 export type AssistantSkin = {
   name: string;
-  style: "twintails" | "longhair";
+  style: "twintails" | "longhair" | "sidepony";
   hair: string;
   shade: string;
   highlight: string;
@@ -186,7 +186,7 @@ export async function assistantArtwork(size: number, asset: "orchard" | "arrival
 
 // The tracks share an idle sheet. Cheek reactions are warmed after first paint.
 // Other art is decoded only for the active gesture, including the walk back.
-const assets = import.meta.glob<string>("./assets/orchard-companion-*-cel*.png", { eager: true, query: "?url", import: "default" });
+const assets = import.meta.glob<string>("./assets/orchard-companion-*-cel*.{png,webp}", { eager: true, query: "?url", import: "default" });
 type Role = keyof typeof sheets;
 
 function buildCast(role: Role) {
@@ -202,7 +202,7 @@ function buildCast(role: Role) {
     }
     const wait = pending.get(index);
     if (wait) return wait;
-    const src = assets[`./assets/orchard-companion-${role}-cel${index}.png`];
+    const src = assets[`./assets/orchard-companion-${role}-cel${index}.${role==="lisette"?"webp":"png"}`];
     if (!src) return Promise.reject(new Error("Missing assistant sheet"));
     const current = decodeSheetImage(async () => {
       const image = new Image();
@@ -319,7 +319,8 @@ export function OrchardAssistant({ skin, artwork, reaction, onContact, onPlaybac
   const playedReaction = useRef<CareReaction | undefined>(undefined);
   const grip = useRef<CheekGrip | undefined>(undefined);
   const clone = skin === cloneAssistant;
-  const face = clone ? cloneFace : ganaFace;
+  const lisette=skin.style==="sidepony";
+  const face = lisette?[[30,35],[46,35]] as const:clone ? cloneFace : ganaFace;
   const playingCheek = Boolean(cheekPose);
   const visibleIndex = playingCheek ? 0 : beat.cell;
   const returnStep = visibleIndex >= RETURN_STEP && visibleIndex < RETURN_STEP + 4;
@@ -346,12 +347,12 @@ export function OrchardAssistant({ skin, artwork, reaction, onContact, onPlaybac
   }, []);
   useEffect(() => {
     if (playingCheek) return;
-    const { loop, delays } = idleSequence(clone);
+    const { loop, delays } = idleSequence(clone||lisette);
     const media = matchMedia("(prefers-reduced-motion: reduce)");
     let alive = true, cancelled = false;
     let timer: ReturnType<typeof setTimeout>;
     const fresh = reaction && reaction !== playedReaction.current && !document.hidden;
-    const scene = fresh ? choreography(reaction, clone) : undefined;
+    const scene = fresh ? choreography(reaction, clone, lisette) : undefined;
     let track = reaction?.action === "walk" || reaction?.action === "greet";
     function stopTrack() {
       if (track) onPlayback?.(false);
@@ -412,7 +413,7 @@ export function OrchardAssistant({ skin, artwork, reaction, onContact, onPlaybac
       media.removeEventListener("change",reset);
       document.removeEventListener("visibilitychange",reset);
     };
-  }, [reaction, playingCheek, artwork, clone, onContact, onPlayback]);
+  }, [reaction, playingCheek, artwork, clone, lisette, onContact, onPlayback]);
   const pose: Pose = celIndex >= 64 ? "cheer" : celIndex < 4 ? "idle" : celIndex < 8 ? "step" :
     celIndex < 12 ? "cheer" : celIndex < 16 ? "pour" : celIndex < 20 ? "pat" :
     celIndex < 32 ? "cheer" : celIndex < 48 ? "offer" : "pull";

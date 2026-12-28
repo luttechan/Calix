@@ -194,6 +194,14 @@ def needs_merge(target, other):
         return set(row.get("portable", {}).get("browser", {}).get("calix-focus-claimed-seals", "").split(",")) - {""}
     if not seals(other) <= seals(target):
         return True
+    # Not opening Interpreter or Scholar on this PC must not clear the
+    # other PC's library through a one-sided fast upload/download.
+    local, remote = (row.get("transfer", {}).get("workspace", {}) for row in (target, other))
+    if remote.get("scholar") and not local.get("scholar"):
+        return True
+    for kind in ("reader", "positions"):
+        if not remote.get(kind, {}).keys() <= local.get(kind, {}).keys():
+            return True
     here, there = (s.get("transfer", {}).get("semester", {}) for s in (target, other))
     for key, identity in (("links", lambda r: r["session_id"]),
                           ("archives", lambda r: (r["name"], r["savedAt"]))):

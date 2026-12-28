@@ -1,0 +1,163 @@
+/* Exactly one live value for copying and assistive technologies. The
+   drawing never changes the size of a clock when a new digit appears. */
+.lens-timer[data-face] {
+  display:inline-grid; place-items:center; position:relative; vertical-align:middle;
+  inline-size:min(3.5em,100%); block-size:1.06em;
+  white-space:nowrap; font-variant-numeric:tabular-nums lining-nums;
+  letter-spacing:normal; line-height:1; color:var(--ink);
+}
+.lens-timer[data-long] {inline-size:min(5.32em,100%);}
+.lens-timer .num-value {
+  z-index:1; position:absolute;inset:0;display:grid;place-items:center;user-select:text;
+  color:transparent;letter-spacing:-.025em;font-size:calc(.98em * var(--num-size));
+  text-shadow:none;
+}
+.lens-timer .num-value::selection {color:transparent;background:color-mix(in srgb,var(--accent) 27%,transparent)}
+.lens-timer :is(.num-letter,.num-board,.num-trace) {pointer-events:none;user-select:none}
+.lens-timer .num-trace {width:100%;height:100%;display:block;overflow:visible;fill:none;stroke:currentColor}
+.lens-timer[data-face=dots] .num-trace {stroke-linecap:round;stroke-width:.79}
+.lens-timer[data-face=pixel] .num-trace {stroke-linecap:square;stroke-width:.92}
+.lens-timer[data-face=rounded] .num-trace {stroke-width:2.9;stroke-linecap:round;stroke-linejoin:round}
+.lens-timer[data-face=segment] .num-trace {stroke:none;fill:currentColor}
+.lens-timer[data-face=segment] .num-trace g path:only-child {stroke:currentColor;fill:none}
+.lens-timer[data-face=wire] .num-trace {
+  stroke-width:.82;stroke-linecap:round;stroke-linejoin:round;
+  filter:drop-shadow(0 0 .049em color-mix(in srgb,currentColor 52%,transparent));
+}
+.lens-timer:is([data-face=dots],[data-face=wire]) {color:var(--accent)}
+.lens-timer .num-letter {font-size:calc(var(--num-size)*1.15em);letter-spacing:-.039em;font-weight:740;line-height:.92}
+.lens-timer .num-letter::before,.num-board i::before {content:attr(data-digit)}
+.lens-timer[data-face=hairline] .num-letter {font-family:"Pretendard JP Variable","Segoe UI Light",sans-serif;font-weight:230;letter-spacing:-.055em}
+.lens-timer[data-face=classic] .num-letter {
+  font-family:Georgia,"Times New Roman",serif;font-weight:400;font-size:calc(var(--num-size)*1.25em);
+  letter-spacing:-.035em;transform:translateY(-.04em)
+}
+.lens-timer .num-board {display:flex;align-items:center;gap:.043em;justify-content:center;font-size:calc(var(--num-size)*1em)}
+.num-board i{font-style:normal;display:block;line-height:1;text-align:center}
+.num-board > i {font-size:.62em;min-width:.34em;transform:translateY(-.045em)}
+.num-board b {
+  background:linear-gradient(180deg,#424656,#292c38 50%,#20232d 50%,#343845);
+  color:#fff;position:relative; font-weight:635;display:grid;place-items:center;
+  width:.709em;height:.945em;border-radius:.088em;box-shadow:inset 0 0 0 .011em #fff2,0 .024em .028em #070a1633;
+  perspective:2em;isolation:isolate;
+}
+.num-board b::after {content:"";position:absolute;inset-inline:0;top:49.6%;height:max(1px,.014em);background:#0a0c17cc}
+.num-board b i {font-size:.946em}
+@keyframes numeral-turn {from {opacity:.82;transform:rotateX(-26deg)} to {opacity:1;transform:rotateX(0)}}
+@media(prefers-reduced-motion:no-preference) {
+  :root:not([data-reduce-motion],[data-no-motion],[data-performance=low],[data-public])
+  .focus-clock .num-board b i {animation:numeral-turn 240ms cubic-bezier(.2,.79,.2,1)}
+}
+
+.study-page .focus-timer-heading {flex-wrap:wrap;row-gap:6px}
+.study-page .focus-timer-heading h2 {max-width:100%;overflow-wrap:anywhere}
+.study-page .focus-timer-actions {margin-inline-start:auto;flex-wrap:wrap;justify-content:end}
+.study-page .focus-readouts {container-type:inline-size;width:100%;text-align:center}
+.study-page .focus-readouts .focus-clock {
+  display:flex;justify-content:center;align-items:center;position:relative;
+  max-width:100%;font-size:min(27cqw,clamp(46px,7vw,120px))
+}
+.study-page .focus-readouts .focus-clock[data-hours] {font-size:min(18cqw,clamp(40px,5.6vw,105px))}
+:root[data-glass-look] .study-page .focus-readouts:has(.focus-nap-readout) .af-scale {display:none}
+:root body dialog.modal.timer-faces {
+  width:min(636px,calc(100vw - 42px));padding:clamp(16px,2vw,26px);color:var(--ink)
+}
+.timer-faces > header {margin:0 0 18px;gap:12px}
+.timer-face-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+:root body .timer-face-grid > button {
+  min-width:0;display:grid;grid-template-rows:1fr auto;justify-items:center;
+  justify-content:stretch;align-items:center;padding:16px 6px 12px;gap:12px;
+  border-radius:15px;border:1px solid var(--line);container-type:inline-size;
+  background:color-mix(in srgb,var(--ink) 3%,transparent);
+}
+:root body .timer-face-grid > button:hover {background:var(--accent-soft)}
+:root body .timer-face-grid > button[aria-pressed=true] {
+  background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent);border-color:var(--accent)
+}
+.timer-face-grid .lens-timer[data-face] {font-size:min(25cqw,44px);align-self:center}
+.timer-face-grid button > span:last-child {
+  display:flex;align-items:center;gap:4px;justify-content:center;font-size:13px;
+  font-weight:605;color:var(--ink);white-space:normal;line-height:1.25;
+}
+.timer-face-grid button[aria-pressed=true] > span:last-child {color:var(--accent)}
+
+:root body .study-page dialog.modal.focus-theater[open] {
+  --theater-edge:clamp(18px,min(3.8vh,4.2vw),68px);
+  inset:0;box-sizing:border-box;width:100vw;height:100dvh;max-width:none;max-height:none;
+  padding:var(--theater-edge);margin:0;display:grid;grid-template-rows:auto 1fr;
+  border:0;border-radius:0;box-shadow:none;background:
+    radial-gradient(ellipse at 50% 39%,color-mix(in srgb,var(--accent) 7%,transparent),transparent 64%),
+    radial-gradient(ellipse at 95% 100%,color-mix(in srgb,var(--lens-second,var(--accent)) 7%,transparent),transparent 55%),
+    var(--surface);
+  backdrop-filter:none;overflow:auto;
+}
+:root body dialog.modal.focus-theater::backdrop {background:var(--surface);backdrop-filter:none}
+:root body .study-page .focus-theater > header {gap:8px;margin:0;padding:0;position:static;background:none;border:0}
+:root body .focus-theater > header h2 {
+  flex:1;text-align:start;font-size:clamp(14px,1.45vw,23px);font-weight:640;color:var(--muted);
+}
+.focus-theater > header .icon-button {width:44px;height:44px;border-radius:50%}
+.theater-board {
+  min-width:0;display:grid;align-content:center;justify-items:center;
+  gap:min(7vh,80px);grid-template-rows:minmax(56px,auto) auto minmax(56px,auto);
+  padding-block:1vh 5vh;
+}
+.theater-board > header {display:flex;gap:12px;align-items:center;max-width:90vw;overflow:hidden}
+.theater-board > header bdi {
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:clamp(17px,2.2vw,42px);font-weight:660;
+}
+.theater-board > header > span {
+  flex:none;font-size:clamp(13px,1.3vw,21px);line-height:1.4;color:var(--accent);
+  padding:.32em .78em;border:1px solid color-mix(in srgb,var(--accent) 40%,transparent);border-radius:4em;
+}
+.theater-board > header > span[data-running]::before {
+  content:"";display:inline-block;width:.4em;height:.4em;margin-inline-end:.45em;
+  background:currentColor;border-radius:50%;vertical-align:.13em;
+}
+:root body .study-page .theater-board .focus-readouts {
+  min-width:0;width:100%;height:auto;min-height:0;flex-flow:column;gap:26px;padding:0;
+  align-items:center;justify-content:center;contain:none;container-type:inline-size
+}
+:root body .study-page .theater-board .focus-clock {font-size:min(25.3cqw,36vh);line-height:1.04}
+:root body .study-page .theater-board .focus-clock[data-hours]{font-size:min(17.6cqw,36vh)}
+:root body .theater-board .af-scale {bottom:-.14em;height:.09em;min-height:14px}
+.theater-board footer {display:grid;text-align:center;align-items:center;gap:8px}
+.theater-board footer p {color:var(--muted);margin:0}
+:root body .study-page .theater-board footer :is(button,.study-timer-buttons>.primary) {min-height:48px;padding-inline:18px;border-radius:99px;font-size:clamp(15px,1.23vw,22px)}
+:root body .study-page .theater-board footer .icon-button {width:48px;padding-inline:0}
+:root body .study-page .theater-board footer .primary {min-width:clamp(134px,11vw,188px)}
+@media(max-height:590px) {
+  .theater-board {gap:3vh;padding-bottom:0}
+  :root body .study-page .theater-board .focus-clock {font-size:min(25cqw,30vh)}
+  .timer-face-grid {gap:6px}
+  :root body .timer-face-grid > button {padding-block:8px;gap:6px}
+}
+@media (forced-colors:active) {
+  .lens-timer .num-value {color:CanvasText}
+  .lens-timer :is(.num-letter,.num-board,.num-trace) {display:none}
+  .timer-face-grid button[aria-pressed=true] {outline:2px solid Highlight}
+}
+
+/* The same two 40 × 32 book frames as the floating widget, on whole
+   pixel multiples. Keep the character out of the clock and button layout. */
+.focus-theater .theater-friend {
+  --pet-unit:2;
+  position:absolute;right:var(--theater-edge);bottom:var(--theater-edge);
+  pointer-events:none;user-select:none;isolation:isolate;
+}
+.focus-theater .theater-friend .focus-study-sprite {
+  width:calc(40px * var(--pet-unit));height:calc(32px * var(--pet-unit));
+}
+.theater-friend::before {
+  content:"";position:absolute;inset:87% 7% -1%;border-radius:50%;
+  background:radial-gradient(ellipse closest-side,#0003,transparent);
+}
+@media(min-width:970px) and (min-height:685px){.focus-theater .theater-friend{--pet-unit:3}}
+@media(min-width:1420px) and (min-height:900px){.focus-theater .theater-friend{--pet-unit:4}}
+@media(min-width:2080px) and (min-height:1320px){.focus-theater .theater-friend{--pet-unit:5}}
+@media(max-width:620px), (max-height:490px){
+  .focus-theater .theater-friend {position:static;justify-self:end}
+}
+@media(max-height:490px){
+  .focus-theater .theater-friend{--pet-unit:1}
+}

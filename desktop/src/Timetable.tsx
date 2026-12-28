@@ -1,3 +1,5 @@
+import { useGuideSection } from "./MenuGuide";
+import { weekdayInk } from "./calendarInk";
 import { sortedTerms } from "./academicProgram";
 import { EnrollmentPage } from "./EnrollmentPage";
 import { semesterName, t, useLanguage } from "./i18n";
@@ -11,6 +13,9 @@ import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Modal, TypeBadge, useCalix, useDraftExit } from "./App";
 import { weekdays, dueText, status } from "./dates";
+import { slotAt, type TimetableSeed } from "./deskData";
+import { useKoreanDay } from "./HomeClock";
+import { useGlassSettings } from "./glassTheme";
 import { useTimetableScale } from "./useTimetableScale";
 import { TimeField } from "./TimeField";
 import { ChangedNumber } from "./ChangedNumber";
@@ -91,6 +96,7 @@ type TimetableProps = {
 export function TimetablePage(props: TimetableProps) {
   const {data} = useCalix();
   const [planning, setPlanning] = useState("");
+  useGuideSection("timetable", planning ? "enroll" : undefined);
   if (planning) return <EnrollmentPage initial={planning} onClose={semester=>{
     const saved = props.viewState.current;
     props.viewState.current = {
@@ -141,6 +147,10 @@ function TimetableBoard({ onOpenHome, viewState, plan }: TimetableProps & {plan:
   const [density, setDensity] = useState(previousView?.density ?? 0);
   const [densityDialog, setDensityDialog] = useState(false);
   const [mode, setMode] = useState<"view" | "edit">("view");
+  const [seed, setSeed] = useState<TimetableSeed>();
+  const {enabled:beta}=useGlassSettings();
+  const today=useKoreanDay();
+  const weekday=(new Date(today+"T00:00:00Z").getUTCDay()+6)%7;
   const [semester, setSemester] = useState(previousView?.semester ?? data.mainTerm);
   const [viewing, setViewing] = useState<Session | null>(null);
   const term =
@@ -188,6 +198,10 @@ function TimetableBoard({ onOpenHome, viewState, plan }: TimetableProps & {plan:
   };
   const choose = (s: Session) => (mode === "edit" ? setEdit(s) : setViewing(s));
   const [edit, setEdit] = useState<Session | null | undefined>();
+  const newSession = (point?:TimetableSeed) => {
+    setSeed(point);
+    setEdit(null);
+  };
   const [off, setOff] = useState(false);
   const [selectedDays, setSelectedDays] = useState(offDays);
   const [deleteId, setDeleteId] = useState<number | null>(null);
@@ -269,6 +283,11 @@ function TimetableBoard({ onOpenHome, viewState, plan }: TimetableProps & {plan:
   return (
     <section className="timetable-page" data-expanded={expanded || undefined}>
       <PageHeading title={t("시간표")}>
+        {data.timetableConfigured && !sessions.length && mode === "view" && (
+          <button type="button" className="primary session-create" aria-haspopup="dialog" onClick={()=>newSession()}>
+            <Plus size={16} aria-hidden />{t("수업 추가")}
+          </button>
+        )}
         <button type="button" className="ep-entry" onClick={()=>plan(term.name)}>
           <CalendarPlus size={16} aria-hidden/>{t("수강신청 계획표")}
         </button>
@@ -318,7 +337,7 @@ function TimetableBoard({ onOpenHome, viewState, plan }: TimetableProps & {plan:
               <button type="button" className="icon-button" aria-haspopup="dialog" aria-label={t("공강 설정")}
                 data-tooltip={t("공강 설정")} onClick={() => { setSelectedDays(offDays); setOff(true); }}><Sun size={17} /></button>
               <button type="button" className="icon-button primary" aria-haspopup="dialog" aria-label={t("수업 추가")}
-                data-tooltip={t("수업 추가")} onClick={() => setEdit(null)}><Plus size={18} /></button>
+                data-tooltip={t("수업 추가")} onClick={() => newSession()}><Plus size={18} /></button>
             </>}
             <button type="button" className="icon-button timetable-expand" aria-pressed={expanded}
               aria-label={t(expanded ? "시간표 복원" : "시간표 최대화")} data-tooltip={t(expanded ? "시간표 복원" : "시간표 최대화")}
@@ -366,6 +385,8 @@ function TimetableBoard({ onOpenHome, viewState, plan }: TimetableProps & {plan:
               {weekdays.slice(0, days).map((day, i) => (
                 <div
                   key={day}
+                  data-calendar-ink={weekdayInk(i)}
+                  aria-current={beta && term.name===data.mainTerm && i===weekday?"date":undefined}
                   className={offDays.includes(i) ? "off-header" : ""}
                 >
                   {t(day)}
@@ -387,13 +408,15 @@ function TimetableBoard({ onOpenHome, viewState, plan }: TimetableProps & {plan:
                   className={`week-column ${offDays.includes(i) ? "off-column" : ""}`}
                   onDoubleClick={(event) => {
                     if (
-                      mode === "edit" &&
+                      (mode === "edit" || beta) &&
                       event.target === event.currentTarget &&
                       !offDays.includes(i)
                     )
-                      setEdit(null);
+                      newSession(slotAt(i,event.clientY-event.currentTarget.getBoundingClientRect().top,unit,start,end));
                   }}
                 >
+                  {beta && term.name===data.mainTerm && i===weekday &&
+                    <TimetableNow unit={unit} start={start} end={end}/>}
                   {!offDays.includes(i) && (
                     scheduled
                       .filter((s) => s.day === i)
@@ -490,6 +513,7 @@ function TimetableBoard({ onOpenHome, viewState, plan }: TimetableProps & {plan:
         <SessionEditor
           key={edit?.id ?? "new"}
           session={edit}
+          seed={!edit?seed:undefined}
           semester={term.name}
           onClose={() => setEdit(undefined)}
           onDelete={() => edit && setDeleteId(edit.id)}
@@ -501,6 +525,7 @@ function TimetableBoard({ onOpenHome, viewState, plan }: TimetableProps & {plan:
             {weekdays.map((day, i) => (
               <button
                 key={day}
+                data-calendar-ink={weekdayInk(i)}
                 className={selectedDays.includes(i) ? "selected" : ""}
                 onClick={() =>
                   setSelectedDays((value) =>
@@ -653,13 +678,33 @@ function SessionViewer({
   );
 }
 
+function TimetableNow({unit,start,end}:{unit:number;start:number;end:number}) {
+  const [now,at]=useState(Date.now);
+  useEffect(()=>{
+    const sync=()=>at(Date.now());
+    const id=window.setTimeout(sync,60_000-now%60_000+100);
+    window.addEventListener("focus",sync);
+    document.addEventListener("visibilitychange",sync);
+    return ()=>{
+      window.clearTimeout(id);
+      window.removeEventListener("focus",sync);
+      document.removeEventListener("visibilitychange",sync);
+    };
+  },[now]);
+  const current=Math.floor(now/60_000+9*60)%1440;
+  if(current<start||current>=end)return null;
+  return <i aria-hidden="true" className="af-week-now" style={{top:unit*(current-start)/60}}/>;
+}
+
 function SessionEditor({
+  seed,
   session,
   semester,
   onClose,
   onDelete,
 }: {
   session: Session | null;
+  seed?:TimetableSeed;
   semester: string;
   onClose: () => void;
   onDelete: () => void;
@@ -676,9 +721,9 @@ function SessionEditor({
       courses.find((c) => c.id === session?.course_id)?.name ||
       "",
     is_online: !!session?.is_online,
-    day: session?.day || 0,
-    start_time: session?.start_time || "09:00",
-    end_time: session?.end_time || "10:30",
+    day: session?.day ?? seed?.day ?? 0,
+    start_time: session?.start_time || seed?.start_time || "09:00",
+    end_time: session?.end_time || seed?.end_time || "10:30",
     professor: session?.professor || "",
     room: session?.room || "",
     color: session?.color || "#af527f",
@@ -791,7 +836,7 @@ function SessionEditor({
                   }
                 >
                   {weekdays.map((day, i) => (
-                    <option key={day} value={i}>
+                    <option key={day} value={i} data-calendar-ink={weekdayInk(i)}>
                       {t(day)}{t("요일")}{" "}</option>
                   ))}
                 </select>
@@ -830,7 +875,7 @@ function SessionEditor({
                       }
                     >
                       {weekdays.map((day, i) => (
-                        <option key={day} value={i}>
+                        <option key={day} value={i} data-calendar-ink={weekdayInk(i)}>
                           {t(day)}{t("요일")}{" "}</option>
                       ))}
                     </select>

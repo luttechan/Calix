@@ -255,10 +255,7 @@ export function DataSetup({
               help="엑셀 표 붙여넣기 지원"
             />
           </Panel>
-          <InfoBox>
-            빈칸, NA, N/A, NULL, NaN, 마침표 하나는 결측으로 봅니다. 분석에 쓰는
-            열에서만 결측 행을 제외합니다.
-          </InfoBox>
+          <InfoBox>결측값은 분석 열에서만 제외합니다. 빈칸, NA, N/A, NULL, NaN, 마침표 단독 표기.</InfoBox>
           {pending && (
             <Dialog
               title="분석 자료 교체"

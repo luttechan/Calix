@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="./flow.css" />
     <link rel="stylesheet" href="./progress.css" />
     <link rel="stylesheet" href="./writer.css" />
+    <link rel="stylesheet" href="./appearance.css" media="screen" />
     <script type="module" src="./reader.js"></script>
   </head>
   <body data-phase="launch">
@@ -21,9 +22,11 @@
       <strong id="filename"></strong>
       <nav class="win" aria-label="창">
         <button id="theme" data-icon="moon" title="어두운 화면"></button>
-        <button id="min" data-icon="min" title="최소화"></button>
-        <button id="max" data-icon="max" title="최대화"></button>
-        <button id="close" data-icon="x" title="닫기"></button>
+        <div class="reader-controls">
+          <button id="min" data-light="minimize" data-icon="min" title="최소화"></button>
+          <button id="max" data-light="zoom" data-icon="max" title="최대화"></button>
+          <button id="close" data-light="close" data-icon="x" title="닫기"></button>
+        </div>
       </nav>
     </header>
     <section id="welcome">

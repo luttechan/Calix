@@ -23,8 +23,9 @@ export function syncNoticeState(
   if (event.event === "sync-started") return initial();
   if (event.event === "sync-progress") {
     if (state && state.phase !== "running") return state;
-    const next = {
+    const next: SyncNoticeState = {
       ...(state || initial()),
+      current: 0, total: 0, remainingSeconds: null,
       message: String(event.message || "학교 일정 확인 중").slice(0, 300),
     };
     if (Number.isSafeInteger(event.total) && Number(event.total) > 0) {

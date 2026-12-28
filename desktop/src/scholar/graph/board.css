@@ -1,0 +1,928 @@
+/* One full-height plot. Only the expression column scrolls. */
+.scholar-sheet main:has(.graph-desk) {
+  display: flex;
+  flex-direction: column;
+  scrollbar-gutter: auto;
+}
+.scholar-sheet main:has(.graph-desk) > .page {
+  flex: 1 1 0%;
+  width: 100%;
+  min-height: 0;
+  max-width: none;
+  display: flex;
+  flex-direction: column;
+  padding: 16px clamp(12px, 1.6vw, 28px) 17px;
+}
+.scholar-sheet .page:has(.graph-desk) > .page-top {
+  margin-bottom: 8px;
+  flex: none;
+}
+.scholar-sheet .page:has(.graph-desk) > .tabs {
+  margin-bottom: 14px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 0 clamp(14px, 1.8vw, 24px);
+  scrollbar-width: thin;
+  flex: none;
+}
+.scholar-sheet .page:has(.graph-desk) > .tabs button {
+  flex: none;
+  white-space: nowrap;
+}
+.scholar-sheet:has(.graph-desk[data-zen="true"]) :is(.navrail, .page-top, .tabs) {
+  display: none;
+}
+.scholar-sheet main:has(.graph-desk[data-zen="true"]) > .page {
+  padding: 0;
+}
+.graph-desk {
+  --g-fill: var(--paper);
+  --g-rule: color-mix(in srgb, var(--ink) 14%, transparent);
+  --g-toolbar: color-mix(in srgb, var(--paper) 58%, var(--bg));
+  --g-btn: color-mix(in srgb, var(--paper) 95%, var(--sub));
+  --g-active: color-mix(in srgb, var(--accent) 8%, var(--g-fill));
+  --g-pop: 0 8px 28px -8px #081a3733, 0 1px 3px #0a29450a;
+  --g-width: clamp(320px, 30.5cqi, 420px);
+  display: grid;
+  grid-template-columns: var(--g-width) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid var(--g-rule);
+  border-radius: 15px;
+  min-height: 300px;
+  box-shadow: var(--desk-shadow, var(--shadow));
+  font-size: 14px;
+}
+.graph-desk[data-zen="true"] {
+  border: 0;
+  border-radius: 0;
+}
+.graph-desk[data-fold="true"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.scholar-sheet[data-glass] .graph-desk {
+  --g-fill: color-mix(in srgb, var(--paper) 61%, var(--desk-sheet));
+  --g-toolbar: color-mix(in srgb, var(--paper) 40%, var(--desk-sheet));
+  border-radius: 18px;
+}
+.scholar-sheet[data-glass] .graph-desk[data-zen="true"] {
+  border-radius: 0;
+}
+.graph-desk .gd-drawer {
+  display: flex;
+  flex-direction: column;
+  background: var(--g-fill);
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid var(--g-rule);
+  z-index: 2;
+  container-type: inline-size;
+}
+.scholar-sheet[data-glass] .gd-drawer {
+  backdrop-filter: blur(22px) saturate(135%);
+}
+.graph-desk button {
+  padding: 0 8px;
+  min-width: 29px;
+  min-height: 29px;
+  flex: none;
+  white-space: nowrap;
+  line-height: 1.25;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 6px;
+  color: var(--sub);
+  border-radius: 8px;
+}
+.graph-desk button:is(:hover, :focus-visible):enabled {
+  background: var(--hover);
+  color: var(--ink);
+}
+.graph-desk
+  button:is([aria-expanded="true"], [aria-pressed="true"]):not(.gd-color, .gd-table-title) {
+  background: var(--tint);
+  color: var(--accent);
+}
+.graph-desk button svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.9;
+}
+.graph-desk :is(input, textarea, select) {
+  box-shadow: none;
+  letter-spacing: 0;
+}
+.graph-desk :is(input, textarea, select):not([type="range"], [type="checkbox"]) {
+  border: 1px solid var(--g-rule);
+  color: var(--ink);
+  background: var(--g-fill);
+  padding: 5px 7px;
+  border-radius: 6px;
+  font-size: 13px;
+  min-height: 29px;
+  width: 100%;
+}
+.graph-desk input[type="range"] {
+  min-width: 0;
+  width: 100%;
+  height: 20px;
+  accent-color: var(--row-ink, var(--accent));
+  cursor: ew-resize;
+  margin: 0;
+  padding: 0;
+}
+.graph-desk input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  flex: none;
+}
+.graph-desk input::placeholder,
+.graph-desk textarea::placeholder {
+  color: var(--dim);
+  opacity: 0.9;
+}
+.graph-desk :is(textarea, select, input):not([type="range"], [type="checkbox"]):focus {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--accent);
+  z-index: 1;
+}
+.graph-desk [hidden] {
+  display: none;
+}
+.gd-tools,
+.gd-bottom,
+.gd-between,
+.gd-line-tools,
+.gd-table-tools {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  justify-content: space-between;
+}
+.gd-space {
+  flex: 1;
+}
+.graph-desk .gd-tools,
+.graph-desk .gd-bottom {
+  flex: none;
+  background: var(--g-toolbar);
+  border-bottom: 1px solid var(--g-rule);
+  height: 49px;
+  padding: 0 9px;
+}
+.graph-desk .gd-tools > button,
+.graph-desk .gd-bottom > button {
+  height: 32px;
+  padding: 0 7px;
+}
+.graph-desk .gd-tools > button:first-child {
+  background: var(--desk-strong, var(--tone));
+  color: var(--desk-on-strong, #fff);
+  padding: 0 10px;
+}
+.graph-desk .gd-tools > button:first-child:hover {
+  filter: brightness(1.07);
+}
+.graph-desk .gd-bottom {
+  border-top: 1px solid var(--g-rule);
+  height: 43px;
+  border-bottom: 0;
+}
+.graph-desk .gd-bottom > button:last-child {
+  font-size: 11px;
+  font-weight: 720;
+  letter-spacing: 0.04em;
+}
+.graph-desk .gd-bottom svg {
+  width: 19px;
+  height: 19px;
+}
+.gd-rows {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding: 7px;
+}
+.gd-slot {
+  position: relative;
+}
+.gd-slot[data-targeted="true"]::before {
+  content: "";
+  height: 2px;
+  background: var(--accent);
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+}
+.graph-desk .gd-line {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) 32px;
+  align-items: flex-start;
+  position: relative;
+  border-bottom: 1px solid var(--g-rule);
+  border-left: 3px solid transparent;
+  min-height: 68px;
+}
+.graph-desk .gd-line[data-active="true"] {
+  border-left-color: var(--row-ink);
+  background: color-mix(in srgb, var(--row-ink) 5%, transparent);
+}
+.gd-line-stripe,
+.gd-row-buttons {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 5px 0;
+  gap: 1px;
+}
+.graph-desk .gd-sort {
+  height: 23px;
+  min-height: 23px;
+  color: var(--dim);
+  font-size: 11.5px;
+  cursor: grab;
+  font-weight: 570;
+}
+.graph-desk .gd-sort svg,
+.graph-desk .gd-sort:hover span {
+  display: none;
+}
+.graph-desk .gd-sort:hover svg {
+  display: block;
+}
+.graph-desk .gd-color {
+  padding: 0;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  border-radius: 8px;
+  border: 1px solid var(--row-ink);
+  color: var(--row-ink);
+}
+.graph-desk .gd-color[aria-pressed="true"] {
+  background: var(--row-ink);
+  color: white;
+}
+.scholar-sheet[data-theme="dark"] .graph-desk .gd-color[aria-pressed="true"] {
+  color: #121928;
+}
+.graph-desk .gd-color:hover:enabled {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--row-ink) 17%, transparent);
+}
+.graph-desk .gd-color svg {
+  stroke-width: 2;
+}
+.graph-desk .gd-row-buttons {
+  padding-right: 5px;
+}
+.graph-desk .gd-row-buttons button {
+  width: 25px;
+  min-width: 25px;
+  min-height: 26px;
+  padding: 0;
+  color: var(--dim);
+}
+.graph-desk .gd-row-buttons button:first-child:hover {
+  color: var(--bad);
+}
+.gd-body {
+  width: 100%;
+  padding: 7px 3px;
+  min-width: 0;
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.gd-input {
+  position: relative;
+  display: grid;
+  align-items: center;
+  min-width: 0;
+  min-height: 41px;
+}
+.gd-input > * {
+  grid-row: 1;
+  grid-column: 1;
+  min-width: 0;
+}
+.graph-desk .gd-input input.gd-write:not([type]),
+.graph-desk textarea[data-note] {
+  color: var(--ink);
+  padding: 6px 4px;
+  line-height: 1.4;
+  font-family: var(--mono);
+  min-height: 39px;
+  font-size: 16px;
+  border: none;
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+}
+.graph-desk .gd-input input.gd-write:not([type]):focus,
+.graph-desk textarea[data-note]:focus {
+  outline: 0;
+  box-shadow: inset 0 -1.5px var(--row-ink);
+  background: transparent;
+}
+.graph-desk textarea[data-note] {
+  font: inherit;
+  resize: vertical;
+  max-height: 180px;
+}
+.gd-input[data-preview="true"] .gd-write:not(:focus) {
+  opacity: 0;
+}
+.gd-typeset {
+  overflow: auto hidden;
+  line-height: 1.38;
+  white-space: nowrap;
+  padding: 4px;
+  scrollbar-width: thin;
+}
+.gd-typeset .equation.inline {
+  min-width: max-content;
+  font-size: 16.5px;
+  overflow: visible;
+  padding: 1px;
+  pointer-events: none;
+}
+.gd-input .gd-write:focus + .gd-typeset {
+  visibility: hidden;
+  pointer-events: none;
+}
+.graph-desk .gd-input .gd-write {
+  z-index: 1;
+}
+.gd-input .gd-write:not(:focus) + .gd-typeset {
+  pointer-events: none;
+}
+.gd-input .gd-write:not(:focus) + .gd-typeset::-webkit-scrollbar {
+  height: 0;
+}
+.gd-input .gd-write:not(:focus) + .gd-typeset {
+  scrollbar-width: none;
+}
+.gd-value {
+  align-self: end;
+  border-radius: 6px;
+  background: var(--g-toolbar);
+  color: var(--ink);
+  padding: 4px 8px;
+  font-size: 14px;
+  font-weight: 590;
+  font-variant-numeric: tabular-nums;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.graph-desk .gd-error {
+  display: block;
+  color: var(--bad);
+  font-size: 12px;
+  padding: 0 4px;
+  max-width: 100%;
+}
+.graph-desk .gd-missing button {
+  color: var(--accent);
+  background: var(--tint);
+  max-width: 100%;
+  white-space: normal;
+  padding-block: 4px;
+}
+.graph-desk .gd-new {
+  margin: 7px 8px;
+  text-align: left;
+  justify-content: flex-start;
+  opacity: 0.88;
+}
+.graph-desk .gd-slider {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 25px minmax(0, 1fr) 25px;
+  gap: 8px;
+  min-width: 0;
+}
+.graph-desk .gd-slider input[type="range"] {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.graph-desk .gd-play,
+.graph-desk .gd-slider button {
+  padding: 0;
+  min-height: 25px;
+  min-width: 25px;
+}
+.graph-desk .gd-play {
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--row-ink) 11%, transparent);
+  color: var(--row-ink);
+}
+.graph-desk .gd-play svg {
+  width: 13px;
+  height: 13px;
+  fill: currentColor;
+}
+.gd-parameters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 6px;
+}
+.gd-parameters label {
+  font-size: 11.5px;
+  color: var(--sub);
+  display: grid;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.gd-parameters .gd-between {
+  grid-column: 1/-1;
+}
+.graph-desk .gd-parameters select {
+  width: 36%;
+}
+.gd-parameters .gd-seg {
+  flex: 1;
+}
+.graph-desk .gd-limits {
+  display: grid;
+  gap: 6px;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+.gd-limits span {
+  white-space: nowrap;
+}
+.graph-desk .gd-limits input {
+  min-width: 0;
+}
+.gd-style {
+  grid-column: 1/-1;
+  display: grid;
+  gap: 10px;
+  border-top: 1px solid var(--g-rule);
+  padding: 10px 14px;
+}
+.graph-desk .gd-style > label {
+  display: grid;
+  grid-template-columns: 50px 1fr;
+  align-items: center;
+  color: var(--sub);
+  font-size: 13px;
+}
+.graph-desk .gd-palette {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+}
+.graph-desk .gd-palette button {
+  min-height: 22px;
+  min-width: 22px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+}
+.graph-desk .gd-palette button[aria-pressed="true"] {
+  box-shadow:
+    0 0 0 2px var(--paper),
+    0 0 0 3px var(--dim);
+}
+.graph-desk .gd-seg {
+  display: flex;
+  align-items: center;
+  background: var(--g-toolbar);
+  padding: 3px;
+  border-radius: 9px;
+  border: 1px solid var(--g-rule);
+}
+.graph-desk .gd-seg button {
+  flex: 1;
+  min-height: 24px;
+  border-radius: 6px;
+  font-size: 12.5px;
+}
+.graph-desk .gd-seg button[aria-pressed="true"] {
+  background: var(--paper);
+  box-shadow: 0 1px 3px #10224725;
+  color: var(--accent);
+}
+.graph-desk .gd-line-tools > button {
+  flex: 1;
+}
+
+.graph-desk .gd-table-title {
+  font-size: 13px;
+  color: var(--ink);
+  gap: 7px;
+  padding: 0 4px;
+}
+.gd-table-title small {
+  font-size: 11px;
+}
+.gd-table-title svg:first-child {
+  color: var(--row-ink);
+}
+.gd-pairs {
+  border: 1px solid var(--g-rule);
+  background: var(--g-fill);
+  border-radius: 8px;
+  max-height: clamp(103px, 33vh, 300px);
+  overflow: auto;
+  margin: 6px 0;
+  overscroll-behavior: contain;
+}
+.gd-pair {
+  display: grid;
+  grid-template-columns: 27px 1fr 1fr 24px;
+  align-items: stretch;
+}
+.gd-pair + .gd-pair {
+  border-top: 1px solid var(--g-rule);
+}
+.gd-pair > span {
+  font-size: 11.5px;
+  color: var(--dim);
+  align-self: center;
+  text-align: center;
+}
+.graph-desk .gd-pair input[data-cell]:not([type]) {
+  font-size: 14px;
+  font-family: var(--mono);
+  padding: 5px 6px;
+  border-radius: 0;
+  border-width: 0 1px;
+  min-height: 30px;
+  box-shadow: none;
+  text-align: center;
+  background: transparent;
+}
+.graph-desk .gd-pair input + input[data-cell]:not([type]) {
+  border-left: none;
+}
+.graph-desk .gd-pair input[data-cell]:not([type]):focus {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.graph-desk .gd-pair input[data-cell][aria-invalid="true"]:not([type]) {
+  box-shadow: inset 0 0 0 1.5px var(--bad);
+}
+.graph-desk .gd-pair button {
+  min-width: 0;
+  padding: 0;
+}
+.gd-pair svg {
+  width: 12px;
+}
+.gd-pair.gd-head {
+  height: 30px;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--g-toolbar);
+}
+.gd-head span {
+  font:
+    italic 16px Georgia,
+    serif;
+  color: var(--ink);
+}
+.gd-pair sub {
+  font-size: 10px;
+}
+.graph-desk .gd-table-tools {
+  gap: 3px;
+}
+.graph-desk .gd-table-tools button {
+  padding: 0 5px;
+  min-width: 26px;
+  font-size: 12px;
+}
+.graph-desk .gd-space {
+  flex: 1;
+  min-width: 0;
+}
+.graph-desk .gd-pop {
+  position: absolute;
+  z-index: 6;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  border: 1px solid var(--g-rule);
+  border-radius: 13px;
+  box-shadow: var(--g-pop);
+}
+.gd-actions {
+  padding: 5px;
+  top: 45px;
+  right: 7px;
+  width: min(219px, 93%);
+  max-height: calc(100% - 50px);
+}
+.gd-actions:is([data-menu="add"], [data-menu="clear"]) {
+  right: auto;
+  left: 7px;
+}
+.graph-desk .gd-actions > button {
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 6px 12px;
+  min-height: 34px;
+  font-size: 13px;
+  color: var(--ink);
+}
+.gd-actions svg {
+  color: var(--accent);
+}
+.graph-desk .gd-actions kbd {
+  font-family: var(--font);
+  color: var(--dim);
+  margin-left: auto;
+}
+.gd-actions > strong {
+  padding: 10px 9px;
+}
+.gd-actions .gd-delete {
+  color: var(--bad);
+}
+.gd-plot {
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+  min-height: 0;
+  line-height: 1;
+  touch-action: none;
+  user-select: none;
+  background: var(--paper);
+}
+.graph-desk .gd-plane {
+  display: block;
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  outline: none;
+  overflow: hidden;
+}
+.graph-desk .gd-plane:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.graph-desk .gd-float {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  background: color-mix(in srgb, var(--paper) 93%, transparent);
+  border: 1px solid var(--g-rule);
+  box-shadow: var(--g-pop);
+  border-radius: 11px;
+  padding: 3px;
+  top: 12px;
+  backdrop-filter: blur(10px);
+}
+.gd-collapse {
+  left: 12px;
+}
+.gd-zoom {
+  right: 12px;
+}
+.graph-desk .gd-float button {
+  padding: 0;
+  min-width: 32px;
+  min-height: 32px;
+  color: var(--ink);
+}
+.graph-desk .gd-float svg {
+  width: 17px;
+  height: 17px;
+}
+.gd-coord,
+.gd-probe,
+.gd-failed {
+  position: absolute;
+  pointer-events: none;
+}
+.gd-coord {
+  z-index: 3;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 9px 11px;
+  border: 1px solid var(--g-rule);
+  border-radius: 9px;
+  background: var(--paper);
+  font: 13px/1.25 var(--mono);
+  box-shadow: var(--g-pop);
+  max-width: min(234px, 95%);
+  white-space: nowrap;
+}
+.gd-coord strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  font: 650 12px var(--font);
+  color: var(--accent);
+}
+.gd-probe {
+  width: 11px;
+  height: 11px;
+  transform: translate(-50%, -50%);
+  border: 2px solid var(--paper);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #163a5140;
+}
+.gd-failed {
+  left: 10px;
+  bottom: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  color: var(--bad);
+  background: var(--paper);
+  border: 1px solid var(--g-rule);
+}
+.gd-prefs {
+  right: 62px;
+  width: min(288px, 100% - 75px);
+  top: 12px;
+  max-height: calc(100% - 24px);
+  gap: 12px;
+  padding: 13px 15px;
+}
+.gd-axis,
+.gd-flags {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+.gd-flags label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--sub);
+  cursor: pointer;
+}
+.gd-bounds {
+  display: grid;
+  gap: 9px;
+}
+.graph-desk .gd-apply {
+  background: var(--tint);
+  color: var(--accent);
+}
+.graph-desk .gd-pad {
+  display: grid;
+  padding: 8px 9px;
+  gap: 7px;
+  border-top: 1px solid var(--g-rule);
+  background: var(--g-toolbar);
+  max-height: 51%;
+  overflow: auto;
+  flex: none;
+}
+.graph-desk .gd-pad .gd-seg button {
+  min-height: 22px;
+}
+.gd-keys {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+}
+.gd-keys[data-fx="true"] {
+  grid-template-columns: repeat(4, 1fr);
+}
+.graph-desk .gd-keys button {
+  height: clamp(25px, 3.9vh, 38px);
+  min-height: 24px;
+  background: var(--paper);
+  border-radius: 7px;
+  box-shadow: 0 1px 2px #05183712;
+  font: 550 15.5px var(--mono);
+  padding: 0;
+  color: var(--ink);
+}
+.graph-desk .gd-keys button:nth-child(-n + 12),
+.graph-desk .gd-keys button:nth-child(6n) {
+  background: var(--g-active);
+  color: var(--accent);
+}
+.graph-desk .gd-keys button:last-child {
+  background: var(--accent);
+  color: var(--paper);
+}
+.graph-desk .gd-keys[data-fx="true"] button {
+  font-size: 13px;
+}
+@container (max-width:900px) {
+  .graph-desk {
+    --g-width: clamp(274px, 39cqi, 320px);
+  }
+  .graph-desk .gd-tools {
+    gap: 2px;
+    padding: 0 6px;
+  }
+}
+@container (max-width:296px) {
+  .graph-desk .gd-line {
+    grid-template-columns: 35px minmax(0, 1fr) 28px;
+  }
+  .graph-desk .gd-tools > button {
+    padding: 0 5px;
+  }
+  .graph-desk .gd-tools > button:first-child {
+    padding: 0 8px;
+  }
+  .graph-desk .gd-tools > button:first-child span {
+    display: none;
+  }
+  .gd-parameters select {
+    padding: 0;
+  }
+  .graph-desk .gd-style {
+    padding: 8px;
+  }
+  .graph-desk .gd-palette button {
+    width: 22px;
+    height: 22px;
+  }
+  .graph-desk .gd-table-tools button {
+    min-width: 23px;
+    padding: 0 3px;
+  }
+}
+@container (max-width:565px) {
+  .graph-desk {
+    --g-width: 100%;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1.12fr) minmax(0, 1fr);
+    min-height: 360px;
+  }
+  .graph-desk .gd-plot {
+    grid-row: 1;
+  }
+  .graph-desk[data-fold="true"] {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .graph-desk .gd-drawer {
+    border-top: 1px solid var(--g-rule);
+    border-right: none;
+  }
+  .graph-desk .gd-drawer:has(.gd-pad) {
+    position: absolute;
+    inset: 5% 0 0;
+  }
+  .graph-desk .gd-drawer:has(.gd-actions) {
+    overflow: visible;
+  }
+  .graph-desk .gd-tools,
+  .graph-desk .gd-bottom {
+    height: 34px;
+  }
+  .graph-desk .gd-tools button,
+  .graph-desk .gd-bottom button {
+    min-height: 24px;
+    height: 28px;
+  }
+  .graph-desk .gd-actions {
+    top: 33px;
+    max-height: calc(100% - 35px);
+  }
+  .graph-desk .gd-actions > button {
+    min-height: 32px;
+  }
+  .graph-desk .gd-float {
+    top: 7px;
+  }
+  .graph-desk .gd-float button {
+    min-height: 27px;
+    min-width: 27px;
+  }
+  .gd-prefs {
+    top: 5px;
+  }
+}
+@media (max-height: 615px) {
+  .scholar-sheet main:has(.graph-desk) > .page {
+    padding: 8px;
+  }
+  .scholar-sheet .page:has(.graph-desk) > .tabs {
+    margin-bottom: 7px;
+  }
+  .scholar-sheet .page:has(.graph-desk) > .page-top {
+    margin-bottom: 3px;
+  }
+}

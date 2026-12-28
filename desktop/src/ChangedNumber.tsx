@@ -9,7 +9,7 @@ export function ChangedNumber({ value }: { value: string | number | null | undef
     previous.current = value;
     if (before === value || before == null || value == null || !element.current || motionReduced()) return;
     const animation = element.current.animate(
-      [{ opacity: .3, transform: "translateY(6px) scale(.9)" }, { opacity: 1, transform: "none" }],
+      [{ opacity: .3, transform: "translateY(3px)" }, { opacity: 1, transform: "none" }],
       { duration: 240, easing: "cubic-bezier(.18,1,.28,1)" },
     );
     return () => animation.cancel();

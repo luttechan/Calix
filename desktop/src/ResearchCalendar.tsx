@@ -1,3 +1,6 @@
+import { useWeekStart } from "./WeekBeginning";
+import { weekColumn, weekOrders } from "./weekOrder";
+import { useDayInk, weekdayInk } from "./calendarInk";
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
   ArrowUpRight,
@@ -77,13 +80,16 @@ function Row({ item }: { item: Entry }) {
 export function ResearchCalendar() {
   const { today, entries, stack, projects, edit, exportText } = useDesk();
   const [day, setDay] = useState(today);
+  const dateInk = useDayInk(day);
   const [selected, filter] = useState<Filter>("all");
   const [project, assign] = useState("");
   const [activeOnly, toggle] = useState(false);
   const grid = useRef<HTMLDivElement>(null);
   const month = day.slice(0, 7);
   const date = month + "-01";
-  const first = addDays(date, -weekday(date));
+  const origin = useWeekStart();
+  const offset = weekColumn(weekday(date),origin);
+  const first = addDays(date, -offset);
   const heading = dateFrom(date).toLocaleDateString(locale(), {
     year: "numeric",
     month: "long",
@@ -130,20 +136,21 @@ export function ResearchCalendar() {
       );
   };
   function navigate(event: KeyboardEvent<HTMLButtonElement>) {
+    const anchor = event.currentTarget.dataset.day || day;
     const offset: Record<string, number> = {
       ArrowRight: 1,
       ArrowLeft: -1,
       ArrowUp: -7,
       ArrowDown: 7,
-      Home: -weekday(day),
-      End: 6 - weekday(day),
+      Home: -weekColumn(weekday(anchor),origin),
+      End: 6 - weekColumn(weekday(anchor),origin),
     };
     const target = Object.hasOwn(offset, event.key)
-      ? addDays(day, offset[event.key])
+      ? addDays(anchor, offset[event.key])
       : event.key === "PageDown"
-        ? stepMonth(day, 1)
+        ? stepMonth(anchor, 1)
         : event.key === "PageUp"
-          ? stepMonth(day, -1)
+          ? stepMonth(anchor, -1)
           : "";
     if (target) {
       event.preventDefault();
@@ -219,7 +226,7 @@ export function ResearchCalendar() {
           </div>
           <div ref={grid} className="lab-dates" role="group" aria-label={heading}>
             {Array.from({ length: 7 }, (_, i) => (
-              <span key={i}>
+              <span key={i} data-calendar-ink={weekdayInk(weekOrders[origin][i])}>
                 {dateFrom(addDays(first, i)).toLocaleDateString(locale(), {
                   timeZone: "UTC",
                   weekday: "short",
@@ -227,7 +234,7 @@ export function ResearchCalendar() {
               </span>
             ))}
             {Array.from(
-              { length: Math.ceil((weekday(date) + Number(endOfMonth(month).slice(-2))) / 7) * 7 },
+              { length: Math.ceil((offset + Number(endOfMonth(month).slice(-2))) / 7) * 7 },
               (_, i) => {
                 const key = addDays(first, i);
                 const list = byDay.get(key) || [];
@@ -245,7 +252,7 @@ export function ResearchCalendar() {
                     onClick={() => focus(key)}
                     onKeyDown={navigate}
                   >
-                    <b>{Number(key.slice(-2))}</b>
+                    <b data-calendar-ink={dateInk(key)}>{Number(key.slice(-2))}</b>
                     {list.slice(0, 2).map((e) => (
                       <span
                         key={e.id}
@@ -266,7 +273,7 @@ export function ResearchCalendar() {
           </div>
         </section>
         <aside className="glass lab-day">
-          <h3>{formatDate(day, "long")}</h3>
+          <h3 data-calendar-ink={dateInk(day)}>{formatDate(day, "long")}</h3>
           <div className="lab-line">
             <button type="button" className="primary" onClick={() => add("meeting")}>
               <Plus size={15} />

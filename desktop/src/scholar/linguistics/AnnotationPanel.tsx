@@ -216,9 +216,7 @@ export default function Annotation() {
             pageSize={8}
           />
         ) : (
-          <Empty>
-            말뭉치의 용례를 클릭하거나 주석 A, 주석 B 열이 있는 표를 불러오세요.
-          </Empty>
+          <Empty>분석할 용례 없음</Empty>
         )}
       </Panel>
       <Panel

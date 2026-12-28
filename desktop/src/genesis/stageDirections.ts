@@ -2,7 +2,9 @@ import type { Interlude } from "./script";
 
 export type Music = "silence" | "moonlight" | "credits" | "winter" | "crown" | "fight" | "rescue" | "string" | "return" | "pierce" | "sun";
 export type Fx = "metal" | "alarm" | "shock" | "radio" | "click" | "crack" | "boost" | "impact" | "signal" | "gun" | "book" | "bell" | "doors" | "steps" | "boot" | "chicks" | "train" | "breeze" | "weight";
-export type Plate = "orbit" | "black" | "white" | "home" | "bridge" | "lip" | "winter" | "bench" | "noNight" |
+export type LisettePlate = "lr-answered" | "lr-apology" | "lr-snowman" | "lr-benchpaper" | "lr-counter" | "lr-laugh" | "lr-blush" | "lr-embrace" | "lr-helloagain" | "lr-listener" | "lr-nightwork" |
+  "lr-radio" | "lr-mess" | "lr-whiteout" | "lr-pilot" | "lr-pride" | "lr-promise" | "lr-wink" | "lr-confession" | "lr-grass" | "lr-tart" | "lr-sleep" | "lr-dress" | "lr-canteen" | "lr-crush" | "lr-platform" | "lr-sleeve" | "lr-cabin" | "lr-cap" | "lr-rings" | "lr-slip" | "lr-descend" | "lr-corridor" | "lr-quarters";
+export type Plate = LisettePlate | "orbit" | "black" | "white" | "home" | "bridge" | "lip" | "winter" | "bench" | "noNight" |
   "crown" | "memory" | "lord" | "palm" | "roar" | "recover" | "outage" | "confession" | "tear" | "engine" | "tunnel" | "train" |
   "window" | "call" | "snow" | "hands" | "rupture" | "dive" | "field" | "wind" | "valley" | "water" | "hug" | "daybreak" | "city" |
   "together" | "thanks" | "morning" | "ticket" | "running" | "headlight" | "meet" | "departed" | "pair" | "relief" | "wake" | "offer" | "leaf" | "smile";

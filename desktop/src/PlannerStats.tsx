@@ -1,3 +1,7 @@
+import { useWeekStart } from "./WeekBeginning";
+import { weekColumn, weekOrders } from "./weekOrder";
+import { useDayInk, weekdayInk, type DateInk } from "./calendarInk";
+import { HomeTimer } from "./TodayDesk";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import {
   ArrowUpRight,
@@ -56,7 +60,9 @@ function DayCell({
   focused,
   focus,
   cover,
+  tone,
 }: {
+  tone?: DateInk;
   cover?: string;
   plan: Planner;
   day: string;
@@ -102,7 +108,7 @@ function DayCell({
       {!mini && (
         <>
           {cover && <img src={cover} alt="" />}
-          <span>
+          <span data-calendar-ink={tone}>
             {+day.slice(8)}
             {value > 0 && <i />}
           </span>
@@ -116,7 +122,8 @@ function YearMap({ plan, actions, metric }: PlanView & { metric: HeatMetric }) {
   const year = plan.day.slice(0, 4);
   const start = year + "-01-01",
     end = year + "-12-31";
-  const offset = weekday(start);
+  const origin = useWeekStart();
+  const offset = weekColumn(weekday(start),origin);
   const days = useMemo(
     () => Array.from({ length: dayDiff(start, end) + 1 }, (_, i) => addDays(start, i)),
     [year],
@@ -234,12 +241,13 @@ function Subjects({ rows }: { rows: Subject[] }) {
 }
 
 function DayDetail({ plan, actions, album }: PlanView & { album: StudyAlbum }) {
+  const dateInk=useDayInk(plan.day);
   const [monthly, setMonthly] = useState(false);
   const row = plan.days[plan.day] ?? {};
   return (
     <section className="glass plan-panel stats-detail">
       <header>
-        <h2>
+        <h2 data-calendar-ink={dateInk(plan.day)}>
           <Clock3 size={16} />
           {formatDate(plan.day, "long")}
         </h2>
@@ -323,7 +331,9 @@ export function Insights(view: PlanView) {
   useEffect(() => setFocus(plan.day), [plan.day]);
   const stats = monthStats(plan.days, month, metric);
   const previous = monthStats(plan.days, shiftMonth(month, -1), metric);
-  const grid = monthGrid(month);
+  const dateInk=useDayInk(month);
+  const origin = useWeekStart();
+  const grid = monthGrid(month,origin);
   if (!grid[35].startsWith(month)) grid.length = 35;
   const MetricIcon = metricIcon[metric];
   return (
@@ -399,8 +409,8 @@ export function Insights(view: PlanView) {
             />
           </header>
           <div className="stats-grid">
-            {grid.slice(0, 7).map((day) => (
-              <span key={day}>{dayName(day)}</span>
+            {grid.slice(0, 7).map((day,i) => (
+              <span key={day} data-calendar-ink={weekdayInk(weekOrders[origin][i])}>{dayName(day)}</span>
             ))}
             {grid.map((day) =>
               day.startsWith(month) ? (
@@ -409,6 +419,7 @@ export function Insights(view: PlanView) {
                   day={day}
                   metric={metric}
                   plan={plan}
+                  tone={dateInk(day)}
                   cover={album.photos?.[day]?.[0]?.thumb}
                   focused={day === (focus.startsWith(month) ? focus : plan.day)}
                   focus={setFocus}
@@ -444,16 +455,7 @@ export function HomeFocus({ plan, open, start }: { plan: Planner; open: () => vo
           </span>
           <strong>{duration(plan.days[plan.today]?.seconds ?? 0)}</strong>
         </button>
-        <button
-          type="button"
-          className="focus-shortcut"
-          onClick={start}
-          title={t("집중 타이머")}
-          aria-label={t("집중 타이머")}
-        >
-          <Clock3 size={16} />
-          <span>{t("집중 타이머")}</span>
-        </button>
+        <HomeTimer study={start}/>
       </div>
       <button className="month-focus" type="button" onClick={open} title={t("학습 통계")}>
         <span>

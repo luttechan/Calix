@@ -70,9 +70,8 @@ def main():
     configure(folder)
     from engine_diagnostics import Diagnostics
 
-    diagnostics = Diagnostics()
+    diagnostics = Diagnostics(trace_requests=True)
     logging.getLogger().addHandler(diagnostics)
-    restore_trace = diagnostics.install_http_trace()
     api = EngineAPI(folder, session_locked=make_session_lock_check(), sleep_clock=make_sleep_clock())
     if args.demo:
         if not args.data_dir:
@@ -483,6 +482,9 @@ def main():
                         "ankiConnect": "https://ankiweb.net/shared/info/2055492159",
                         "ankiDesktop": "https://apps.ankiweb.net/",
                         "github": "https://github.com/luttechan/Calix",
+                        "openMeteo": "https://open-meteo.com/",
+                        "geoNames": "https://www.geonames.org/",
+                        "ccBy40": "https://creativecommons.org/licenses/by/4.0/",
                         "family": "https://luttechan.github.io/lutte_family/",
                         "guide": "https://luttechan.github.io/calix/guide/",
                         "grade45": "https://www.bufs.ac.kr/bbs/board.php?bo_table=university_rules&wr_id=43",
@@ -525,7 +527,7 @@ def main():
                         enabled=api.settings.get("developer_mode") is True,
                     )
                 else:
-                    if (method.startswith("backup.") or method in ("cloud.check", "cloud.apply", "cloud.resolve", "cloud.unlock", "cloud.verify", "cloud.measure", "cloud.switchProfile", "cloud.importAccount")) and (
+                    if (method.startswith("backup.") or method in ("legacy.begin", "legacy.switch", "cloud.check", "cloud.apply", "cloud.resolve", "cloud.unlock", "cloud.verify", "cloud.measure", "cloud.switchProfile", "cloud.importAccount")) and (
                         self.task or self.collector or self.restore_token
                     ):
                         raise ValueError("동기화가 끝난 뒤 다시 시도하세요.")
@@ -1157,6 +1159,6 @@ def main():
     code = app.exec()
     if http:
         http.shutdown()
-    restore_trace()
+    diagnostics.set_enabled(False)
     logging.getLogger().removeHandler(diagnostics)
     return code

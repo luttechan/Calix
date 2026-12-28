@@ -182,3 +182,48 @@ def test_pause_keeps_even_a_one_second_gap(session):
     timer.command({"action": "start"})
     advance(1)
     assert spans(store) == [(27000, 27001), (27002, 27003)]
+
+
+@pytest.mark.parametrize("source,label", focus.FOCUS_SOURCES.items())
+def test_menu_study_uses_one_clock_and_restores_personal_configuration(session, source, label):
+    timer, store, advance, _ = session
+    timer.command(dict(action="configure", mode="pomodoro", activity="시험 준비", work=32, short=6, long=13))
+    preset = store.get_meta("focus_config")
+    args = dict(action="begin", mode="free", source=source, source_id="book:42", activity="원서 읽기",
+                work=25, short=5, long=15)
+    timer.command(args)
+    view = timer.state()
+    assert view["source"] == source and view["source_id"] == "book:42"
+    assert view["running"] and view["mode"] == "free"
+    advance(90)
+    with pytest.raises(ValueError):
+        timer.command(args)
+    timer.command({"action": "pause"})
+    advance(30)
+    timer.command({"action": "start"})
+    assert view["session_id"] == timer.state()["session_id"]
+    advance(40)
+    timer.command({"action": "reset"})
+    timer.command({"action": "reset"})
+    daily = read(store)
+    assert daily["days"]["2026-12-23"]["seconds"] == 130
+    assert daily["days"]["2026-12-23"]["sessions"] == 1
+    assert daily["daySubjects"] == [dict(title=label + " / 원서 읽기", seconds=130)]
+    assert store.get_meta("focus_config") == preset
+    restored = timer.state()
+    assert not restored["source"] and not restored["source_id"]
+    assert restored["mode"] == "pomodoro" and restored["work"] == 32 and restored["activity"] == "시험 준비"
+
+
+@pytest.mark.parametrize("patch", [dict(source="arbitrary"), dict(mode="pomodoro"),
+                                    dict(source_id="a" * 513), dict(source_id="x\ny"),
+                                    dict(action="configure"), dict(activity="  ")])
+def test_bad_activity_does_not_change_the_clock(session, patch):
+    timer, store, advance, _ = session
+    args = dict(action="begin", mode="free", source="planner", source_id="b", activity="계획",
+                work=25, short=5, long=15)
+    with pytest.raises(ValueError):
+        timer.command({**args, **patch})
+    advance(5)
+    assert not timer.state()["session_id"]
+    assert not spans(store)

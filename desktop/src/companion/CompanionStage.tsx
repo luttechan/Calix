@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowRight, ArrowLeft, BookOpen, ChevronLeft, ChevronRight, Check, GalleryHorizontal, Heart,
+import { ArrowRight, ArrowLeft, Laugh, BookOpen, ChevronLeft, ChevronRight, Check, GalleryHorizontal, Heart,
   Home as RoomIcon, Archive, LockKeyhole, Play, Radio, Star, Telescope, Expand, Sprout, GraduationCap } from "lucide-react";
 import { Modal, useCalix } from "../App";
 import { useLanguage, t } from "../i18n";
@@ -14,20 +14,23 @@ import { AssistantBond, useAssistantBond, rankNames } from "../AssistantBond";
 import { useFocus, OrchardHomePage, OrchardPage } from "../Study";
 import { OrchardContentGate } from "../OrchardContent";
 import { FinalRouteMap, worlds, type RouteFinish } from "../FinalRoute";
-import { chapterTitle, chapterNames, chapterCode, sections, gateFor } from "../genesis/chapters";
-import { picture, type PlayerForm } from "../genesis/library";
+import { chapterTitle, chapterNames, chapterCode, sectionsFor, gateFor } from "../genesis/chapters";
+import { picture, lisetteArtwork, lisetteAlbums, type PlayerForm } from "../genesis/library";
 import { StoryEntry, storyClosed } from "../genesis/storyEntry";
 import type { Plate } from "../genesis/stageDirections";
 import { residents, type Destination, type Resident } from "./policy";
-import { includesGana } from "../genesis/cast";
-import { useHost } from "./host";
+import { useHost, useOriginalStory } from "./host";
 import { Face, nick, SceneChoice, PublicButton } from "./Buddy";
 import cloneStars from "../assets/orchard-companion-clone-stars.png";
 import cloneLamp from "../assets/orchard-companion-clone-lamp.png";
+import lisetteStars from "../assets/orchard-companion-lisette-stars.webp";
+import lisetteLamp from "../assets/orchard-companion-lisette-lamp.webp";
 import ganaStars from "../assets/orchard-companion-gana-stars.png";
 import ganaLamp from "../assets/orchard-companion-gana-lamp.png";
 import cockpit from "../assets/orchard-companion-sky.png";
+import { artwork, mountComedy } from "./comedyBook";
 import "./stage.css";
+import "./comedy.css";
 
 type Reading = {
   context:string;
@@ -39,6 +42,7 @@ type View = {data:Home;record:Reading};
 type Session = View & {write:(action:string,item?:unknown)=>Promise<void>};
 const portraits={
   clone:{orchard:cloneStars,cottage:cloneLamp},
+  lisette:{orchard:lisetteStars,cottage:lisetteLamp},
   gana:{orchard:ganaStars,cottage:ganaLamp},
 } as const;
 const albums:readonly Plate[][]=[
@@ -48,7 +52,8 @@ const albums:readonly Plate[][]=[
   ["hug","daybreak","city","together"],["ticket","running","meet","departed","morning","thanks"],
 ];
 function portraitsFor(form:PlayerForm|null,done:number,unlocked:boolean){
-  return albums.flatMap((keys,i)=>gateFor(i+1)>=done ? [] : keys.filter(plate=>unlocked||!includesGana(plate)).map(plate=>({
+  const plates=unlocked?albums:lisetteAlbums;
+  return plates.flatMap((keys,i)=>gateFor(i+1,unlocked)>=done ? [] : keys.map(plate=>({
     url:picture(plate,form??undefined),title:chapterCode(i+1)+"   "+t(chapterTitle(i+1,unlocked))
   })).filter(img=>img.url));
 }
@@ -57,9 +62,8 @@ function Title({label,children}:{label:string;children?:React.ReactNode}){
 }
 function Switch(){
   const {prefs,change,ganaUnlocked}=useHost();
-  if(!ganaUnlocked)return null;
   return <div className="co-choice" role="group" aria-label={t("동료")}>
-    {residents(ganaUnlocked).map(id=><button key={id} type="button" aria-pressed={prefs.resident===id}
+    {residents(ganaUnlocked).map(id=><button key={id} type="button" aria-label={nick(id)} aria-pressed={prefs.resident===id}
       onClick={()=>change({resident:id})}><Face actor={id}/>{nick(id)}</button>)}
   </div>;
 }
@@ -69,16 +73,18 @@ function Portrait({id}:{id:Resident}){
   return <img className="co-portrait" src={portraits[id][scene]} key={id+scene} alt="" onError={fault} draggable="false"/>;
 }
 function ChapterLink({record,data}:View){
-  const {open,ganaUnlocked}=useHost();
+  const {open}=useHost();
+  const ganaUnlocked=useOriginalStory();
+  const sections=sectionsFor(ganaUnlocked);
   const route=data.space.finalRoute;
   const next=route?.done??0;
   const mark=record.marks.find(m=>m.stage===next)||record.marks.at(-1);
   const [tail,setTail]=useState<"home"|"goodnight">();
-  const after=next===sections.length&&(record.after==="home"||record.after==="goodnight")?record.after:null;
+  const after=ganaUnlocked&&next===sections.length&&(record.after==="home"||record.after==="goodnight")?record.after:null;
   const chapter=after?(after==="home"?12:13):mark?.chapter??sections[Math.min(next,sections.length-1)][0];
   const label=after||mark?"이어 보기":next===sections.length?"다시 보기":"스토리";
   return <><button type="button" className="co-ticket" onClick={()=>after?setTail(after):open("story")}>
-    <img src={ganaUnlocked?cockpit:picture("lip")} alt=""/>
+    <img src={ganaUnlocked?cockpit:picture("lr-radio")} alt=""/>
     <div><small><BookOpen size={15}/>{t(label)}</small>
       <strong>{route?chapterCode(chapter)+"  "+t(chapterTitle(chapter,ganaUnlocked)):t("첫 출항")}</strong>
     </div><ArrowRight size={22}/>
@@ -101,8 +107,10 @@ function Lounge({state,bondOnly}:{state:View;bondOnly:boolean}){
       <div className="co-hello">
         <Switch/>
         <div className="co-titlecard">
-          <small>{id==="clone"?"CLONÉ LAURENT":"GANA"}</small>
-          <h1>{t(id==="clone"?"클로네 로랑":"가나")}</h1>
+          <small>{id==="clone"?"CLONÉ LAURENT":id==="lisette"?"LISETTE ROCHER":"GANA"}</small>
+          <h1>{t(id==="clone"?"클로네 로랑":id==="lisette"?"리제트 로셰":"가나")}</h1>
+          {id==="clone"&&<span className="co-callname">{t("캘릭스 호 조종 및 항법")}</span>}
+          {id==="lisette"&&<span className="co-callname">{t("리제")} <i aria-hidden="true"/> {t("항법 보조 및 통신")}</span>}
           {record&&<div className="co-bondline"><Heart size={16} fill="currentColor"/>{t(rankNames[record.rank-1])}</div>}
         </div>
         <div className="co-mode">
@@ -115,6 +123,9 @@ function Lounge({state,bondOnly}:{state:View;bondOnly:boolean}){
     {bondOnly?<div className="co-bondcard"><AssistantBond assistant={id} name={nick(id)} bond={bond}/></div>:
     <div className="co-lounge-foot">
       <ChapterLink {...state}/>
+      <button className="co-special" type="button" onClick={()=>open("comedy")}>
+        <Laugh/><div><small>EP. 01</small><strong>{t("리제트의 업무일지")}</strong></div><ChevronRight size={18}/>
+      </button>
       <button onClick={()=>open("archive")}><Archive/><div><small>{t("기록 보관소")}</small>
         <strong>{t("추억 서랍")}{unseen&&<em aria-label={t("새 소식")}/>}</strong></div><ChevronRight size={18}/></button>
       <button onClick={()=>open("gallery")}><GalleryHorizontal/><div><small>{t("갤러리")}</small>
@@ -126,10 +137,11 @@ function Gallery({data,record}:View){
   const [index,set]=useState<number>();
   const {ganaUnlocked}=useHost();
   const cast=residents(ganaUnlocked);
+  const original=useOriginalStory();
   const photos=[
     ...cast.map(id=>({title:nick(id)+" / "+t("별빛 과수원"),url:portraits[id].orchard})),
     ...cast.map(id=>({title:nick(id)+" / "+t("소꿉집"),url:portraits[id].cottage})),
-    ...portraitsFor(record.form,data.space.finalRoute?.done??0,ganaUnlocked),
+    ...portraitsFor(record.form,data.space.finalRoute?.done??0,original),
   ];
   const current=index!==undefined&&photos[index];
   const shift=(step:number)=>set(i=>((i??0)+step+photos.length)%photos.length);
@@ -163,7 +175,8 @@ function TheatreSchedule({data,record,write}:Session){
   const [ended,passed]=useState(false);
   const access=worlds.filter(w=>!!route&&route.done>=w.first);
   const mark=record.marks.find(m=>m.stage===route?.done)||record.marks.at(-1);
-  const {surface,ganaUnlocked}=useHost();
+  const {surface}=useHost();
+  const ganaUnlocked=useOriginalStory();
   const target=access.find(w=>w.id===surface);
   const [active,show]=useState(target?Math.min(route?.done??0,target.first+target.count-1):mark?.stage??Math.min(route?.done??0,7));
   const world=access.find(w=>w.first<=active&&active<w.first+w.count)??access.at(-1);
@@ -186,19 +199,21 @@ function TheatreSchedule({data,record,write}:Session){
   return <section className="co-section co-stories">
     <Title label="스토리"><Switch/></Title>
     <nav className="co-sectors" aria-label={t("항로 선택")}>
+      <button type="button" onClick={()=>open("comedy")}><Laugh size={16}/>{t("리제트의 업무일지")}</button>
       {departure&&<button type="button" onClick={()=>setLaunch(true)}><Radio size={16}/>
         {t(data.space.departureWatched?"첫 출항 다시 보기":"첫 출항")}</button>}
       {access.map(w=><button key={w.id} className={"route-tab "+w.color} aria-pressed={world?.id===w.id}
         type="button" onClick={()=>show(Math.min(w.first+w.count-1,route?.done??w.first))}>{t(w.name)}</button>)}
-      {route?.done===8&&record.after&&<>
+      {ganaUnlocked&&route?.done===8&&record.after&&<>
         <button onClick={()=>replay("home")}><Play size={14}/>{t(chapterNames[12])}</button>
         {(record.after!=="home"||ended)&&<button onClick={()=>replay("goodnight")}><Play size={14}/>{t(chapterNames[13])}</button>}
       </>}
     </nav>
     {route&&world?<FinalRouteMap key={world.id} world={world} route={route} initialStage={active}
+      initialChapter={record.marks.find(m=>m.stage===active)?.chapter}
       companion={{id:prefs.resident}} finish={finish} destinations={destinations} onOpenOrchard={()=>open("orchard")}/>:
       <div className="co-prologue">
-        <img src={ganaUnlocked?cockpit:picture("lip")} alt=""/>
+        <img src={ganaUnlocked?cockpit:picture("lr-radio")} alt=""/>
         <div><Telescope size={30}/><h2>{t("별의 항로")}</h2>
           <span><LockKeyhole size={14}/>{t("적색종말")}　Lv. 30</span>
           <button type="button" onClick={()=>open("archive")}>{t("추억 서랍")}<ArrowRight size={16}/></button>
@@ -230,11 +245,11 @@ function ArchiveView({data,write}:Session){
   </section>;
 }
 function Preferences(){
-  const {link,change,error,retry,back,ganaUnlocked}=useHost();
+  const {link,change,error,retry,back}=useHost();
   return <section className="co-section co-settings">
     <Title label="설정"/>
     <div className="glass">
-      {ganaUnlocked&&<div><h2>{t("동료")}</h2><Switch/></div>}
+      <div><h2>{t("동료")}</h2><Switch/></div>
       <div><h2>{t("배경 테마")}</h2><SceneChoice companion/></div>
       <div><h2>{t("공공장소 모드")}</h2><PublicButton long/></div>
       <div><h2>Calix</h2><div className="co-tools">
@@ -251,6 +266,7 @@ function Library({route}:{route:Destination}){
   const {prefs}=useHost();
   const {data}=useCalix();
   const resident=prefs.resident;
+  const storyRoute=useOriginalStory()?"original":"lisette";
   const [view,read]=useState<View>();
   const [failed,setFailed]=useState(false);
   const [attempt,retry]=useState(0);
@@ -267,14 +283,14 @@ function Library({route}:{route:Destination}){
     setFailed(false);
     void Promise.all([
       rpc<Home>("focus.home.read",{assistant:resident}),
-      rpc<Reading>("focus.genesis.library"),
+      rpc<Reading>("focus.genesis.library",{route:storyRoute}),
     ]).then(([home,record])=>{
       if(!live||current.current!==seq)return;
       if(data.plannerContext!==record.context){setFailed(true);return}
       read({data:home,record});
     },()=>{if(live)setFailed(true)});
     return ()=>{live=false;current.current++};
-  },[resident,data.plannerContext,attempt]);
+  },[resident,storyRoute,data.plannerContext,attempt]);
   const write=useCallback(async(action:string,item?:unknown)=>{
     const seq=++current.current;
     const next=await rpc<Home>("focus.home.interact",{assistant:resident,action,item,context:data.plannerContext});
@@ -288,10 +304,22 @@ function Library({route}:{route:Destination}){
   if(route==="gallery")return <Gallery {...view}/>;
   return <Lounge state={view} bondOnly={route==="bond"}/>;
 }
+const comicPlates=Object.fromEntries(artwork.map(id=>[id,lisetteArtwork(id)]));
+function Comedy(){
+  const ref=useRef<HTMLDivElement>(null);
+  const language=useLanguage();
+  const {data}=useCalix();
+  useEffect(()=>{
+    if(!ref.current)return;
+    return mountComedy(ref.current,comicPlates,"calix.comedy.1."+data.plannerContext,t);
+  },[language,data.plannerContext]);
+  return <section className="lr-library"><h1>{t("리제트의 업무일지")}</h1><div ref={ref}/></section>;
+}
 export default function CompanionStage({route}:{route:Destination}){
   useLanguage();
   const {open}=useHost();
   if(route==="settings")return <Preferences/>;
+  if(route==="comedy")return <Comedy/>;
   if(route==="orchard")return <OrchardContentGate title={t("별빛 과수원")}><OrchardPage onOpenMap={()=>open("map")}/></OrchardContentGate>;
   if(route==="room"||route==="map")return <OrchardContentGate title={t("소꿉집")}>
      <OrchardHomePage initialView={route} onOpenOrchard={()=>open("orchard")}/>

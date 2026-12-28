@@ -2,11 +2,14 @@ import manuscript from "./Genesis.ko.md?raw";
 import { chapterNames, sections } from "./chapters";
 import { runDirection, sceneForLine, type StoryDirection, type Setting } from "./stageDirections";
 
-export type Speaker = "가나" | "클로네" | "???" | "나" | "과거의 나" | "{PLAYER_NAME}" | "";
-export type Interlude = "opening" | "ident" | "reach" | "hold" | "roll" | "credits" | "blackout" | "relay";
+export type Speaker = "리제트" | "섭정" | "직원" | "가나" | "클로네" | "???" | "나" | "과거의 나" | "{PLAYER_NAME}" | "";
+export type Interlude = "dispatch" | "subtitle" | "genesis" | "still" | "fin" | "true-end" | "opening" | "ident" | "reach" | "hold" | "roll" | "credits" | "blackout" | "relay";
 export type Line = Readonly<Setting & {
   chapter: number;
   ordinal: number;
+  route?: "lisette";
+  expression?: number;
+  caption?: string;
   speaker: Speaker;
   text: string;
   card?: Interlude;

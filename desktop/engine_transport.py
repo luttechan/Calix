@@ -3,6 +3,7 @@
 import json
 import os
 import sys
+from time import monotonic
 from PySide6.QtCore import QObject, QTimer
 
 
@@ -35,7 +36,8 @@ class StdioInput(QObject):
         else:
             os.set_blocking(self.fd, False)
         self.timer = QTimer(self)
-        self.timer.setInterval(8)
+        self.last_read = monotonic()
+        self.timer.setInterval(2)
         self.timer.timeout.connect(self.poll)
         self.timer.start()
 
@@ -50,6 +52,12 @@ class StdioInput(QObject):
     def poll(self):
         if self.closed:
             return
+        # Keep bursts (startup, edits, document chunks) responsive. Back
+        # off after idle instead of probing an empty pipe 125 times/s.
+        idle = monotonic() - self.last_read
+        delay = 2 if idle < .08 else 8 if idle < .45 else 24 if idle < 2 else 40
+        if self.timer.interval() != delay:
+            self.timer.setInterval(delay)
         budget = 256 * 1024
         while budget > 0:
             count = min(budget, 65536)
@@ -73,11 +81,13 @@ class StdioInput(QObject):
             if not chunk:
                 self.eof()
                 return
+            self.last_read = monotonic()
+            if self.timer.interval() != 2:
+                self.timer.setInterval(2)
             budget -= len(chunk)
             self.buffer.extend(chunk)
             while b"\n" in self.buffer:
-                line, _, rest = self.buffer.partition(b"\n")
-                self.buffer = bytearray(rest)
+                line, _, self.buffer = self.buffer.partition(b"\n")
                 if len(line) > 2 * 1024 * 1024:
                     self.report_error("요청이 너무 큽니다.")
                     continue

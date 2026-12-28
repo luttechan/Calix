@@ -63,6 +63,12 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+.overview-items > .overview-more {
+  justify-content: center;
+  color: var(--accent);
+  font-weight: 650;
+}
+.overview-more small { font-variant-numeric: tabular-nums; }
 .overview-items > .overview-event {
   display: grid;
   grid-template-columns: 70px minmax(0, 1fr) minmax(85px, auto) 15px;

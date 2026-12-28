@@ -1,8 +1,10 @@
+import { useDayInk } from "./calendarInk";
 import { useRef, useState } from "react";
 import {
   ArrowRight,
   BookOpen,
   CalendarClock,
+  FolderKanban,
   CalendarDays,
   Check,
   CheckCheck,
@@ -49,6 +51,9 @@ import {
   type PlanView,
   type StudyLaunch,
 } from "./plannerData";
+import { useGlassSettings } from "./glassTheme";
+import { countDone, examText, titleOf } from "./agendaLabels";
+import {ProjectFlow} from "./ProjectFlow";
 import { PlannerTimeline } from "./PlannerTimeline";
 import { PlannerMemos } from "./PlannerMemos";
 import { BlockEditor, CopyWeek } from "./PlannerBlock";
@@ -65,78 +70,9 @@ type Show = PlanView & { study: StudyLaunch };
 type Edit = (item: Partial<Block>) => void;
 const dayName = (day: string) =>
   dateFrom(day).toLocaleDateString(locale(), { weekday: "short", timeZone: "UTC" });
-const countDone = (items: Block[]) => items.filter((b) => b.done).length;
-const titleOf = (b: Block) => [b.subject, b.title].filter(Boolean).join(" / ");
-const examText = (today: string, day: string) => (day === today ? "D-Day" : "D−" + dayDiff(today, day));
-
-export function HomeAgenda({ plan, actions, open, study }: Show & { open: (day?: string) => void }) {
-  const [editor, setEditor] = useState(false);
-  const items = sortedBlocks(plan);
-  const current = items.find((b) => !b.done && b.priority) ?? items.find((b) => !b.done);
-  const exam = plan.upcomingExams[0];
-  return (
-    <section className="home-agenda">
-      <button type="button" className="plan-jump" onClick={() => open()}>
-        <ListChecks size={17} />
-        {t("공부 계획")}
-        {items.length > 0 && (
-          <b>
-            {countDone(items)} / {items.length}
-          </b>
-        )}
-        <ChevronRight size={15} />
-      </button>
-      {current ? (
-        <button
-          type="button"
-          className="agenda-next"
-          data-tone={current.color}
-          onClick={() => study(current)}
-          title={t("학습 타이머로 열기")}
-        >
-          <Play size={13} />
-          {current.at && <time>{current.at}</time>}
-          <strong>{titleOf(current)}</strong>
-        </button>
-      ) : (
-        items.length > 0 && (
-          <span className="home-agenda-done">
-            <CheckCheck size={15} />
-            {t("오늘 계획 완료")}
-          </span>
-        )
-      )}
-      {exam && (
-        <button type="button" onClick={() => open(exam.day)} className="home-exam" title={exam.title}>
-          <b>{examText(plan.today, exam.day)}</b>
-          <span>{exam.title}</span>
-        </button>
-      )}
-      <button
-        type="button"
-        className="plan-text add-lesson"
-        aria-label={t("계획 추가")}
-        title={t("계획 추가")}
-        onClick={() => setEditor(true)}
-      >
-        <Plus size={16} />
-        <span>{t("계획 추가")}</span>
-      </button>
-      {editor && (
-        <BlockEditor
-          plan={plan}
-          actions={actions}
-          close={() => {
-            setEditor(false);
-            actions.clear();
-          }}
-        />
-      )}
-    </section>
-  );
-}
 
 function WeekStrip({ plan, actions, close, copy }: PlanView & { close: () => void; copy?: () => void }) {
+  const dateInk=useDayInk(plan.day);
   const dates = weekDays(plan.day);
   const week = dates.map((day) => {
     const blocks = sortedBlocks(plan, day);
@@ -232,7 +168,7 @@ function WeekStrip({ plan, actions, close, copy }: PlanView & { close: () => voi
             }}
           >
             <span>
-              <time dateTime={day}>
+              <time dateTime={day} data-calendar-ink={dateInk(day)}>
                 {dayName(day)} <b>{Number(day.slice(-2))}</b>
               </time>
               {blocks.some((b) => b.category === "exam") ? (
@@ -460,6 +396,7 @@ function StudyList({
   ...quick
 }: Show & QuickEntry & { edit: Edit; items: Block[] }) {
   const {data,mutate}=useCalix();
+  const {enabled}=useGlassSettings();
   const tasks=data.tasks.filter(x=>activeDayTask(x,plan.day,plan.today));
   const [limit, setLimit] = useState(15);
   const [onlyActive, setOnlyActive] = useState(false);
@@ -510,7 +447,7 @@ function StudyList({
                 onChange={e=>void mutate("checklist.toggle",{id:task.id,checked:e.target.checked},{quiet:true}).catch(()=>{})}/>
                 <span>{task.title}</span></label>
               {!!task.due_at&&dueDay(task)<plan.day&&task.status_kind==="open"&&<small>{t("기한 지남")}</small>}
-              {task.status_kind==="open"&&<FocusFrom small title={task.title} onActive={()=>study()}/>}
+              {task.status_kind==="open"&&<FocusFrom source="checklist" id={String(task.id)} small title={task.title} onActive={()=>study()}/>}
             </div>)}
         </div>
       </details>}
@@ -579,6 +516,9 @@ function StudyList({
                     title={t("공부 계획 수정")}
                   >
                     <strong>{item.title}</strong>
+                    {enabled&&(item.project||item.urgent)&&<small className="block-label">
+                     {item.urgent&&<b>{t("긴급")}</b>}{item.project&&<span>{item.project}</span>}
+                    </small>}
                     {(item.category !== "study" || item.subject || (item.duration > 0 && !item.at)) && (
                       <span className="entry-caption">
                         {item.category !== "study" && (
@@ -669,6 +609,8 @@ export function Agenda(view: Show & DayDrafts & { openMemos: () => void }) {
   const edit: Edit = (item) => setEditing({ item });
   const [copy, chooseCopy] = useState(false);
   const [weekly, showWeek] = useState(false);
+  const [projects,openProjects]=useState(false);
+  const {enabled}=useGlassSettings();
   const [daily, writeDaily] = useState<Moment>();
   const { day, today } = plan;
   const week = weekDays(day);
@@ -678,6 +620,7 @@ export function Agenda(view: Show & DayDrafts & { openMemos: () => void }) {
   const line = entry.oneLine;
   const maxDate = "2199-12-31",
     minDate = "1900-01-01";
+  const dateInk=useDayInk(day);
   const date = dateFrom(day);
   const month = new Intl.DateTimeFormat(locale(), {
     month: "long",
@@ -691,6 +634,7 @@ export function Agenda(view: Show & DayDrafts & { openMemos: () => void }) {
   }).format(date);
   return (
     <>
+      {enabled&&projects&&<ProjectFlow plan={plan} actions={actions} close={()=>{openProjects(false);actions.clear()}}/>}
       <div className="agenda-layout">
         <div className="agenda-notebook">
           <div className="agenda-tools">
@@ -704,7 +648,7 @@ export function Agenda(view: Show & DayDrafts & { openMemos: () => void }) {
                     {month}
                     <ChevronDown size={14} aria-hidden />
                   </small>
-                  <time dateTime={day}>{weekday}</time>
+                  <time dateTime={day} data-calendar-ink={dateInk(day)}>{weekday}</time>
                 </>
               }
               maxDate={maxDate}
@@ -750,6 +694,10 @@ export function Agenda(view: Show & DayDrafts & { openMemos: () => void }) {
                 {t("주간 보기")}
                 <ChevronDown size={14} />
               </button>
+              {enabled&&<button type="button" className="agenda-projects"
+                 title={t("프로젝트")} aria-label={t("프로젝트")} onClick={()=>openProjects(true)}>
+                <FolderKanban size={15}/><span>{t("프로젝트")}</span>
+              </button>}
             </div>
           </div>
           {weekly && (

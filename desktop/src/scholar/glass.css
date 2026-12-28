@@ -1,0 +1,104 @@
+/* Scholar is a shadow tree. Inherit the shell palette only when its
+   luminosity agrees with Scholar's independent light/dark preference. */
+.scholar-sheet[data-glass] {
+  position: relative;
+  isolation: isolate;
+  --desk-sheet: color-mix(in srgb, var(--paper) 68%, transparent);
+  --desk-rule: color-mix(in srgb,var(--ink) 10%,transparent);
+  --desk-base: radial-gradient(ellipse at 12% 0,var(--tint),transparent 70%),var(--bg);
+  --desk-well: color-mix(in srgb,var(--bg) 42%,transparent);
+  --desk-etch: linear-gradient(135deg,#ffffff12,transparent 64%);
+  --desk-shadow: 0 8px 30px -18px #1a133938;
+  --desk-strong: var(--tone);
+  --desk-on-strong: white;
+}
+.scholar-sheet[data-glass="inherit"] {
+  --bg: var(--desk-bg);
+  --paper: var(--desk-surface);
+  --side-bg: var(--desk-rail);
+  --ink: var(--desk-ink);
+  --sub: var(--desk-muted);
+  --dim: var(--desk-muted);
+  --line: var(--desk-line);
+  --thin: var(--desk-line);
+  --border: var(--ui-border);
+  --accent: var(--lens-accent);
+  --brand: var(--lens-accent);
+  --wash: color-mix(in srgb,var(--ink) 6%,var(--paper));
+  --tint: color-mix(in srgb,var(--accent) 12%,var(--paper));
+  --hover: color-mix(in srgb,var(--accent) 18%,var(--paper));
+  --desk-sheet: var(--glass);
+  --desk-base: linear-gradient(var(--lens-fade),var(--lens-fade)),var(--desk-art);
+  --desk-well: var(--ui-field);
+  --desk-etch: var(--lens-etch);
+  --desk-shadow: var(--lens-depth);
+  --desk-strong: var(--accent);
+  --desk-on-strong: var(--lens-cta);
+}
+.scholar-sheet[data-glass]::before {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--desk-base);
+  background-size: cover;
+}
+.scholar-sheet[data-glass] :is(.titlebar,.navrail,.panel,.method,.plot) {
+  background: var(--desk-etch),var(--desk-sheet);
+  border-color: var(--desk-rule);
+  box-shadow: var(--desk-shadow);
+}
+.scholar-sheet[data-glass] :is(.panel,.method,.plot) {
+  border-radius: 17px;
+  border-top-color: color-mix(in srgb, var(--desk-rule),#fff3);
+}
+.scholar-sheet[data-glass] .navrail nav > button {
+  border-radius: 11px;
+}
+.scholar-sheet[data-glass] .navrail nav > button svg {
+  box-shadow: 0 0 0 3px var(--desk-rule);
+  background: var(--desk-rule);
+  border-radius: 5px;
+  scale: .87;
+}
+.scholar-sheet[data-glass] :is(.navrail nav > button[aria-current],.seg button[aria-pressed="true"]) {
+  background: linear-gradient(130deg, color-mix(in srgb,var(--accent) 18%,transparent),transparent),
+    var(--desk-etch);
+  box-shadow: inset 0 1px 1px #fff3,inset 0 0 0 1px var(--desk-rule),0 4px 9px -5px var(--desk-rule);
+  color: var(--accent);
+}
+.scholar-sheet[data-glass] .calculator-display {
+  border-radius: 14px;
+  background: var(--desk-well);
+  border-color: var(--border);
+}
+.scholar-sheet[data-glass] :is(.seg,.panel .metrics,.keypad .btn:not(.primary),.btn:not(.primary,.flat,.danger,.subtle,.tone),.field > input,.field > textarea) {
+  background: var(--desk-well);
+  border-color: var(--desk-rule);
+}
+.scholar-sheet[data-glass] .keypad .btn:not(.primary):hover { background: var(--hover); }
+.scholar-sheet[data-glass] .btn.primary {
+  background: var(--desk-strong);
+  border-color: transparent;
+  color: var(--desk-on-strong);
+  box-shadow: 0 4px 16px -7px var(--desk-strong), inset 0 1px 1px #fff3;
+}
+.scholar-sheet[data-glass] .btn.primary:hover:enabled { filter: brightness(1.06); }
+.scholar-sheet[data-glass] :is(.panel,.plot) :is(.panel,.plot,.method) {
+  box-shadow: none;
+}
+.scholar-sheet[data-glass] :is(.navrail,.titlebar,.page .panel,.page .plot) {
+  backdrop-filter: var(--lens-frost);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .scholar-sheet[data-animate] :is(button, .btn, .seg button) {
+    transition: background-color 195ms ease, color 195ms ease, border-color 180ms ease, box-shadow 250ms ease, scale 205ms cubic-bezier(.18,.86,.28,1);
+  }
+  .scholar-sheet[data-animate] .keypad button:active { scale: .968; }
+  .scholar-sheet[data-animate] :is(.panel,.plot,.method) { animation: scholar-reveal .29s cubic-bezier(.22,1,.36,1); }
+}
+@keyframes scholar-reveal {
+  from { opacity: .55; }
+  to { opacity: 1; }
+}

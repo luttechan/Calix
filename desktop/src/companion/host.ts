@@ -9,7 +9,12 @@ import { visiblePreferences, type DevicePreferences, defaults, effective, inHour
 export const supportUrl=import.meta.env.VITE_COMPANION_URL || "https://luttechan.github.io/calix-companion/";
 export const installer="https://github.com/luttechan/Calix/releases/download/companion-v1.0.2/Calix-Companion-1.0.2-Setup-x64.exe";
 const blankProbe:Probe={state:"unknown",generation:""};
+export type InstallStatus = {
+  phase:"idle"|"downloading"|"checking"|"installing"|"finished"|"invalid"|"network"|"failed";
+  received:number;total:number;
+};
 export type Host = {
+  install:()=>void; progress?:InstallStatus;
   prefs:Preferences; ganaUnlocked:boolean; grantCheck:number; ready:boolean; link:Link; actor:Assistant; hidden:boolean; automatic:boolean;
   error:boolean; failure:boolean; busy:boolean; surface?:Destination; staging:boolean;
   change:(patch:Patch)=>void; check:(connect?:boolean)=>void; retry:()=>void;
@@ -22,9 +27,14 @@ export function useHost(){
   return env;
 }
 
-type Frame = {scope:string; prefs:Preferences;ganaUnlocked:boolean;grantCheck:number;probe:Probe;busy:boolean;error:boolean;failure:boolean;surface?:Destination;external:boolean};
+export function useOriginalStory(){
+  const {ganaUnlocked,prefs}=useHost();
+  return ganaUnlocked && prefs.resident!=="lisette";
+}
+
+type Frame = {scope:string;progress?:InstallStatus; prefs:Preferences;ganaUnlocked:boolean;grantCheck:number;probe:Probe;busy:boolean;error:boolean;failure:boolean;surface?:Destination;external:boolean};
 const fresh=(scope:string):Frame=>({scope,prefs:defaults,ganaUnlocked:false,grantCheck:0,probe:blankProbe,busy:false,error:false,failure:false,external:false});
-type Workspace={scope:string;current:Frame;queue:Promise<void>;attempt:number;disposed:boolean};
+type Workspace={scope:string;current:Frame;queue:Promise<void>;attempt:number;installing?:boolean;disposed:boolean};
 const hour=()=>new Date().getHours()*60+new Date().getMinutes();
 
 function prior(){
@@ -87,6 +97,7 @@ export function useCompanionHost(scope?:string):Host {
     save(ws,fields);
   },[scope,save,patch]);
   const verify=useCallback(async(ws:Workspace,connect=false,initial?:DevicePreferences)=>{
+    if(ws.installing)return;
     const attempt=++ws.attempt;
     patch(ws,{busy:true});
     let check:Probe;
@@ -109,10 +120,41 @@ export function useCompanionHost(scope?:string):Host {
     save(ws,{...resume,...reconcile(p,check)});
     patch(ws,{
       probe:check,ganaUnlocked:allowed,busy:false,failure:false,
+      ...(check.state==="verified"?{progress:undefined}:{}),
       grantCheck:allowed?attempt:0,
       ...(restore?{prefs:{...ws.current.prefs,...restore}}:{}),
     });
   },[patch,save]);
+  const install=useCallback(async()=>{
+    const ws=resource.current;
+    if(!ws || ws.disposed || ws.scope!==scope || ws.installing || ws.current.busy)return;
+    const failed:InstallStatus={phase:"failed",received:0,total:0};
+    ws.installing=true;
+    ++ws.attempt;
+    patch(ws,{busy:true,failure:false,progress:{...failed,phase:"downloading"}});
+    try{
+      let response=await rpc<InstallStatus>("companion.install",{context:ws.scope});
+      while(!ws.disposed && ["checking","downloading","installing"].includes(response.phase)){
+        patch(ws,{progress:response});
+        await new Promise(resolve=>window.setTimeout(resolve,400));
+        if(ws.disposed)return;
+        response=await rpc<InstallStatus>("companion.install.status",{context:ws.scope});
+      }
+      if(ws.disposed)return;
+      if(response.phase!=="finished"){
+        patch(ws,{busy:false,progress:response.phase==="idle"?failed:response});
+        return;
+      }
+      ws.installing=false;
+      patch(ws,{progress:{...response,phase:"checking"}});
+      await verify(ws,true);
+      if(ws.current.probe.state!=="verified")patch(ws,{progress:failed});
+    }catch{
+      patch(ws,{busy:false,progress:failed});
+    }finally{
+      ws.installing=false;
+    }
+  },[scope,verify,patch]);
   const check=useCallback((connect=false)=>{
     const ws=resource.current;
     if(ws&&ws.scope===scope)void verify(ws,connect);
@@ -238,7 +280,7 @@ export function useCompanionHost(scope?:string):Host {
   const show=useCallback((target:Destination)=>{setHeld(false);open(target)},[open]);
   return useMemo(()=>({
     prefs:settings, ganaUnlocked, grantCheck:data.grantCheck, ready, link, hidden, automatic, actor, error:view.error, failure:data.failure,
-    busy:data.busy, surface:data.surface,staging:held,
+    install, progress:data.progress, busy:data.busy, surface:data.surface,staging:held,
     change,check,open:show,back,toggle,retry:()=>reboot(n=>n+1),fault,
-  }),[settings,ganaUnlocked,data.grantCheck,ready,link,hidden,automatic,actor,view.error,data.failure,data.busy,data.surface,held,change,check,show,back,toggle,fault]);
+  }),[settings,ganaUnlocked,data.grantCheck,ready,link,hidden,automatic,actor,view.error,data.failure,install,data.progress,data.busy,data.surface,held,change,check,show,back,toggle,fault]);
 }

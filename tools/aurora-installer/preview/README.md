@@ -1,0 +1,40 @@
+# Calix Aurora 2.0 Beta Windows 설치기
+
+## 빌드
+
+Windows x64, MSVC, Windows SDK, Rust, Python 3.12 이상, fontTools와 Brotli, NSIS가 필요하다. WebView2 런타임이 있는 Windows에서 실행한다.
+
+1. `desktop/preview.local.json` 설정으로 Aurora를 빌드한다. 데스크톱 화면에는 `CALIX_DESKTOP_PREVIEW=1`을 지정한다. 전체 앱과 엔진, Interpreter, 과수원 묶음, 라이선스를 같은 배포 폴더에 준비한다. `Calix.exe`의 제품명과 버전이 미리보기 설정과 일치해야 한다.
+2. 배포 폴더 외부에 `SHA256SUMS.txt`를 준비한다. 각 줄은 SHA-256, 공백 두 개, 배포 폴더 이름부터 시작하는 상대 경로 순이다. 경로 구분자는 `/`다. 누락, 미등록 파일, 링크, 경로 충돌이 있으면 패키징을 중단한다.
+3. 저장소 루트에서 아래 명령을 실행한다. 출력 파일과 작업 폴더는 매번 새 경로를 쓴다.
+
+```powershell
+python -B tools/aurora-installer/preview/build.py --input .\build\Aurora --manifest .\build\SHA256SUMS.txt --work .\build\shell-01 --output .\build\Calix-2.0.0-beta.1-Setup-x64.exe
+```
+
+- Light Pack은 같은 입력과 검증 목록으로 만든다. 위 명령을 실행한 뒤 같은 작업 폴더를 지정하고 `--step package --light`를 추가한다. 출력 파일명은 `Calix-2.0.0-beta.1-Lite-Setup-x64.exe`로 바꾼다. 설치본에서 빠지는 파일은 `calix-orchard.zip` 한 개다.
+- 앱의 과수원 내려받기용 파일은 같은 압축 파일을 `Calix-2.0.0-beta.1-Orchard.zip`으로 게시한다. 다시 압축하면 앱이 보유한 SHA-256과 일치하지 않는다.
+- 기본 NSIS 경로는 `%LOCALAPPDATA%\tauri\NSIS\makensis.exe`다. 다른 위치에 설치했다면 `--makensis`로 지정한다.
+- `--qa`는 별도 시험용 프로그램 이름과 경로, 등록 정보를 쓴다. `--step shell`로 화면을 준비한 후 동일한 배포 폴더, 목록, 작업 폴더를 지정해 `--step package`로 압축할 수도 있다.
+- 설치와 제거 화면은 Tauri가 담당한다. 내부 NSIS 작업은 설치 파일을 임시 위치에 풀고 검사가 끝난 뒤 교체한다. 기본 설치 경로는 `%LOCALAPPDATA%\Programs\Calix Aurora 2.0 Beta`다. 1.x 설치 정보와 PDF 연결은 바꾸지 않는다.
+- 자동 시험에서는 `--qa`로 만든 전용 설치기에만 `/S`를 전달한다. 사용 중인 파일이 있으면 종료 코드 13, 미등록 항목이 있으면 12로 중단한다. 제거 시 배포 목록 외 파일은 보존한다.
+
+## 기록 이관
+
+설치기는 개인 기록을 옮기지 않는다. 베타 앱이 시작할 때 이전 계정의 존재를 확인한다. 사용자가 **이관 시작**을 선택하고 필요한 잠금 인증을 마치면 다음 절차를 수행한다.
+
+1. 별도 임시 위치에서 현재 기록과 복구본을 작성한다. 보관 루트는 `%LOCALAPPDATA%\LutteLaurent\Calix-2-Local\imports\<id>`다.
+2. SQLite 무결성을 확인하고 2.0 엔진으로 이관본을 연다. 별도 암호로 잠긴 다른 계정은 암호화된 파일 그대로 대조한다. Interpreter 서재와 Scholar 프로젝트, Calix 전용 모의고사 저장소, 화면 설정은 계정별로 분리한다.
+3. 혼합 웹 저장소는 임시 사본에서 Calix 설정 항목만 읽는다. 쿠키, 학교 로그인, CalixCloud 세션, 실행 파일, 캐시는 이관 대상에서 제외한다. 기존 웹 저장소 전체는 삭제하지 않는다.
+4. `recovery-1.x`와 `manifest.json`을 대조한다. 작업 도중 원본이 바뀌거나 준비한 파일이 열리지 않으면 활성화하지 않는다.
+5. 새 위치 선택이 기록된 뒤 검증에 사용한 원본 파일만 Windows 파일 핸들로 정리하고 앱을 다시 시작한다. 정리 중 오류가 나면 `cleanup-pending` 표시를 남겨 다음 실행 때 안내한다. 저장된 목록을 근거로 삭제를 재시도하지 않는다.
+
+이관 전 베타에서 작성한 기록은 별도로 보관한다. 설정에서 계정을 전환해도 `recovery-1.x`는 변경되지 않는다. BUFS Learning Calendar의 과거 별도 저장소는 복사만 지원한다.
+
+## 시험
+
+- `python -m pytest tests/test_preview_upgrade.py tests/test_preview_transfer.py tests/test_preview_views.py tests/test_preview_installer.py`
+- `desktop`에서 `pnpm test`, `desktop/src-tauri`에서 `cargo test --release --locked`
+- Playwright가 준비된 환경에서 `node tools/aurora-installer/preview/ui.test.cjs <작업폴더>/shell/frontend <새 캡처 폴더>`
+
+실제 개인 기록으로 이관이나 삭제 시험을 실행하지 않는다. Windows에서 1.x와 2.0 양쪽의 사용자 폴더와 브라우저 폴더를 임시 시험 위치로 분리한다. 복구본 해시, 계정별 설정, 잠금 해제, 재실행, 기존 2.0 기록으로의 전환을 함께 확인한다.

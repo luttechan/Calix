@@ -3,8 +3,10 @@
 from pathlib import Path
 from contextlib import ExitStack
 from dataclasses import asdict
+from hashlib import sha256
 from datetime import datetime
 import json
+import os
 from learning_calendar import __version__ as VERSION
 from learning_calendar import secure_db as sqlite3
 from learning_calendar.storage import Store
@@ -24,6 +26,10 @@ class EngineAPI:
         from engine_profiles import current
         self.device_folder = Path(folder)
         self.device_folder.mkdir(parents=True, exist_ok=True)
+        self.upgrade = None
+        if os.environ.get("CALIX_PREVIEW_ROOT"):
+            from engine_upgrade import Upgrade
+            self.upgrade = Upgrade.for_device(self.device_folder)
         self.folder = current(self.device_folder)
         self.profile_restart = False
         self.profile_welcome = (self.folder / "account-switch.dpapi").is_file()
@@ -92,6 +98,10 @@ class EngineAPI:
             raise ValueError("학습 기록을 열지 못했습니다. 저장 파일을 확인한 뒤 다시 시도하세요.") from None
 
     def close(self):
+        if self.upgrade:
+            self.upgrade.close()
+        if getattr(self, "_timetable_document", None) is not None:
+            self._timetable_document.clear()
         self.orchard_pack.close()
         self._close_stores()
         self.security.close()
@@ -199,37 +209,53 @@ class EngineAPI:
             for name, courses in grades.courses_by_term(self.store, semesters).items()
         }
         all_events = self.store.events(semester=semesters["main"])
-        events = [e for e in all_events if not e.hidden]
+        # These records are freshly materialized by Store.events() for this
+        # snapshot. Rewalking each nested LMS field via asdict is unnecessary.
+        events, hidden = [], []
+        for event in all_events:
+            item = vars(event).copy()
+            if event.hidden:
+                hidden.append(item)
+            else:
+                item.update(source_completed=event.completed, completed=event.effectively_completed)
+                events.append(item)
+        sections = self.checklist.sections()
+        statuses = self.checklist.statuses()
+        states = {status["id"]: status for status in statuses}
+        protected = (self.security.material and self.security.policy["timetable"]
+                     and "timetable" not in self.security.scopes)
+        sessions = [] if protected else self.store.timetable(all_terms=True)
+        current = [s for s in sessions if s["semester"] == semesters["main"]]
         year = datetime.now(KST).year
         return dict(
             version=VERSION,
             accountSwitch=self.profile_welcome,
+            **({"legacyImport": self.upgrade.status()} if self.upgrade else {}),
+            # Local guidance must survive restarts but never reveal an account name or path.
+            guideScope="main" if self.folder == self.device_folder else sha256(self.folder.name.encode()).hexdigest()[:24],
             plannerContext=planner.context(self.store),
             hasPractice=practice.has_active(self.store),
             clockStyle=clock_style.read(self.store),
             examStyle=clock_style.read(self.store, exam=True),
-            events=[
-                dict(asdict(e), source_completed=e.completed, completed=e.effectively_completed)
-                for e in events
-            ],
-            hiddenEvents=[asdict(e) for e in all_events if e.hidden],
+            events=events,
+            hiddenEvents=hidden,
             courses=courses_by_term[semesters["main"]],
             coursesByTerm=courses_by_term,
             semesterArchives=semester_archive.index(self.store),
             types=self.store.event_types(),
             security=state,
-            sessions=[] if self.security.material and self.security.policy["timetable"] and "timetable" not in self.security.scopes else self.store.timetable(all_terms=True),
+            sessions=sessions,
             timetableTerms=semesters["terms"],
             mainTerm=semesters["main"],
             otherProgramTerm=timetable_terms.other_program_term(self.store, semesters),
             timetableConfigured=semesters.get("confirmed", False),
-            sections=self.checklist.sections(),
-            statuses=self.checklist.statuses(),
+            sections=sections,
+            statuses=statuses,
             tasks=[
                 row
-                for section in self.checklist.sections()
+                for section in sections
                 for row in self.checklist.rows(
-                    section["id"], all_events, self.store.timetable()
+                    section["id"], all_events, current if section["id"] == 1 else (), states=states
                 )
             ],
             offDays=self._off_days(),
@@ -418,8 +444,21 @@ class EngineAPI:
         if self.profile_restart and method not in ("quit", "bootstrap", "security.state", "cloud.status"):
             raise ValueError("계정을 전환하려면 Calix를 다시 시작하세요.")
         self.security.require(method)
+        if method.startswith("legacy."):
+            if not self.upgrade:
+                raise ValueError("이전 기록이 없습니다.")
+            return self.upgrade.dispatch(self, method[7:], p)
         if method.startswith("timetable.plan."):
             from learning_calendar import enrollment
+            if method == "timetable.plan.catalog":
+                from learning_calendar import planner as planning
+                from learning_calendar.course_document import CatalogRead
+                workspace = planning.context(self.store)
+                if p.get("context") != workspace:
+                    raise ValueError(planning.STALE)
+                if getattr(self, "_timetable_document", None) is None:
+                    self._timetable_document = CatalogRead()
+                return self._timetable_document.read(workspace, p)
             if method == "timetable.plan.earned":
                 self.security.require("grades.read")
             return enrollment.dispatch(self.store, method.removeprefix("timetable.plan."), p)
@@ -529,6 +568,14 @@ class EngineAPI:
             else:
                 raise ValueError("잠금 요청을 확인하세요.")
             return self.security.state()
+        if method in ("companion.install", "companion.install.status"):
+            if self.security.state()["locked"]:
+                raise ValueError("먼저 잠금을 해제하세요.")
+            from learning_calendar import planner as companion_planner
+            if set(p) != {"context"} or p["context"] != companion_planner.context(self.store):
+                raise ValueError(companion_planner.STALE)
+            from engine_companion_install import installation
+            return installation.status(method == "companion.install")
         if method in ("companion.read", "companion.save"):
             if self.security.state()["locked"]:
                 raise ValueError("먼저 잠금을 해제하세요.")
@@ -573,7 +620,7 @@ class EngineAPI:
                 self.focus.tick()
             return study_photos.dispatch(self.store, method, p)
         if method.startswith("planner."):
-            if method not in ("planner.quotes", "planner.memos", "planner.cover"):
+            if method not in ("planner.quotes", "planner.memos", "planner.cover", "planner.board"):
                 self.focus.tick()
             return planner.dispatch(self.store, method, p)
         if method == "attendance.read":
@@ -663,6 +710,10 @@ class EngineAPI:
             from learning_calendar import genesis
             if self.security.state()["locked"]:
                 raise ValueError("먼저 잠금을 해제하세요.")
+            if p.get("route") in (None, "original"):
+                from learning_calendar.focus_assistant import has_gana_patch
+                if not has_gana_patch(self.device_folder):
+                    raise ValueError("설치된 어시스턴트를 확인하세요.")
             return genesis.dispatch(self.store, self.settings, self.focus, method.removeprefix("focus.genesis."), p)
         if method == "focus.home.equipment":
             from learning_calendar import assistant_home

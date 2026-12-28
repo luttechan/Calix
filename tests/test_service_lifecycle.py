@@ -57,6 +57,26 @@ def service(tmp_path):
     api.close()
 
 
+def test_diagnostics_http_hook_is_optional_scoped_and_reversible():
+    import requests
+
+    original = requests.Session.send
+    handler = Diagnostics(trace_requests=True)
+    assert requests.Session.send is original
+    try:
+        handler.set_enabled(True)
+        first = requests.Session.send
+        assert first is not original
+        handler.set_enabled(True)
+        assert requests.Session.send is first
+        handler.set_enabled(False)
+        assert requests.Session.send is original
+        handler.set_enabled(True)
+    finally:
+        handler.set_enabled(False)
+    assert requests.Session.send is original
+
+
 def test_anki_is_opt_in_and_discards_requests_after_disabling(service, monkeypatch):
     instance, output = service
     waiting = []

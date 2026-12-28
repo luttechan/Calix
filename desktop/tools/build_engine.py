@@ -33,6 +33,13 @@ def main():
         check=True,
     )
     bundle = build / "dist/calix-engine"
+    # Validate the frozen interpreter, not just the build Python environment.
+    subprocess.run(
+        [sys.executable, "-B", str(ROOT / "desktop/tools/check_engine.py"),
+         str(bundle / "calix-engine.exe")],
+        cwd=ROOT,
+        check=True,
+    )
     binaries = ROOT / "desktop/src-tauri/binaries"
     binaries.mkdir(parents=True, exist_ok=True)
     shutil.copy2(

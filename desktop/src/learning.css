@@ -238,7 +238,19 @@
   isolation: isolate;
   background: var(--surface);
 }
-.focus-dock > .focus-brand { padding-inline-end: 36px; }
+.focus-dock > .focus-brand { padding-inline-end: 30px; min-width: 0; }
+.focus-dock .focus-brand > .dock-activity, .focus-card .anki-study-label bdi {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.focus-dock .dock-clock .dock-avatar { flex: none; }
+.focus-card .anki-study-label, .focus-brand .activity-badge,
+.anki-record-title .activity-badge, .anki-study-label .activity-badge {
+  display:flex;align-items:center;gap:5px;
+}
+.anki-record-badge.activity-badge {flex:none;white-space:nowrap}
+.anki-record-badge.activity-badge:not([data-kind=anki]){
+  color:var(--accent);background:var(--accent-soft);border:1px solid color-mix(in srgb,var(--accent) 36%,transparent)
+}
 .focus-dock[data-resting] > .focus-brand > span { color: var(--accent); }
 .focus-dock .focus-collapse {
   position: absolute;
@@ -593,12 +605,8 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-reduce-motion]) .focus-game-field .focus-pet-figure { animation: focus-pixel-arrive 330ms steps(6, end); }
-  :root:not([data-reduce-motion]) .focus-pixel-idle:not(:has([data-pulling])) { animation: focus-pixel-idle-step 3.6s steps(1, end) infinite; }
-}
-@keyframes focus-pixel-idle-step {
-  0%, 16%, 72%, 100% { transform: none; }
-  39% { transform: translateY(calc(-2 * var(--orchard-pixel))); }
-  60% { transform: translateY(calc(-1 * var(--orchard-pixel))); }
+  .focus-pixel-idle[data-bob="2"]:not(:has([data-pulling])) { transform: translateY(calc(-2 * var(--orchard-pixel))); }
+  .focus-pixel-idle[data-bob="1"]:not(:has([data-pulling])) { transform: translateY(calc(-1 * var(--orchard-pixel))); }
 }
 @keyframes focus-pixel-arrive {
   from { opacity: .3; transform: translateY(10px); }

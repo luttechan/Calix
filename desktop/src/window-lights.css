@@ -1,0 +1,119 @@
+/* The same titlebar controls are used in Aurora, Scholar's shadow tree and
+   Interpreter. Their targets stay full height even though the discs are small. */
+.calix-lights:is(.window-controls,.winctl,.reader-controls) {
+  display:flex;
+  flex-flow:row nowrap;
+  justify-content:center;
+  align-items:center;
+  gap:0;
+  flex:none;
+  padding-inline:4px;
+  isolation:isolate;
+}
+.calix-lights.winctl {margin-right:-6px;border-inline-start:0}
+.calix-lights.reader-controls {align-self:stretch}
+.onboarding > .setup-window-drag {
+  position:fixed;
+  inset:0 0 auto;
+  height:36px;
+  padding-right:6px;
+  display:flex;
+  justify-content:flex-end;
+  align-items:stretch;
+  z-index:3;
+  user-select:none;
+}
+.auth-header .window-controls.calix-lights {height:40px;align-self:center}
+.calix-lights button[data-light] {
+  --dot:#ff6058;
+  --cut:#68120a;
+  --mark:linear-gradient(45deg,transparent 42%,currentColor 44% 56%,transparent 58%),
+    linear-gradient(-45deg,transparent 42%,currentColor 44% 56%,transparent 58%);
+}
+.calix-lights button[data-light=minimize]{
+  --dot:#ffbd2e;
+  --cut:#6d4800;
+  --mark:linear-gradient(currentColor,currentColor) center / 100% 1.5px no-repeat;
+}
+.calix-lights button:is([data-light=zoom],[data-light=restore]){
+  --dot:#28c840;
+  --cut:#064d23;
+  --mark:linear-gradient(135deg,currentColor 48%,transparent 51%) left top / 75% 75% no-repeat,
+    linear-gradient(-45deg,currentColor 48%,transparent 51%) right bottom / 75% 75% no-repeat;
+}
+.calix-lights button[data-light=restore]{
+  --mark:linear-gradient(-45deg,currentColor 48%,transparent 51%) left top / 47% 47% no-repeat,
+    linear-gradient(135deg,currentColor 48%,transparent 51%) right bottom / 47% 47% no-repeat;
+}
+.calix-lights:is(.window-controls,.winctl,.reader-controls) > button[data-light] {
+  display:grid;
+  place-items:center;
+  grid-template:1fr / 1fr;
+  width:24px;
+  min-width:24px;
+  height:100%;
+  min-height:28px;
+  padding:0;
+  margin:0;
+  flex:none;
+  border:0;
+  border-radius:7px;
+  position:relative;
+  touch-action:manipulation;
+  /* Override the legacy titlebar close background, including hover. */
+  background:transparent!important;
+  box-shadow:none!important;
+  transform:none!important;
+  scale:1!important;
+  color:var(--cut);
+}
+.calix-lights > button[data-light]::before,
+.calix-lights > button[data-light] > .light-glyph,
+.calix-lights.reader-controls > button[data-light]::after {
+  grid-area:1 / 1;
+  content:"";
+  position:static;
+  margin:0;
+  pointer-events:none;
+  transform:none;
+}
+.calix-lights > button[data-light]::before {
+  width:14px;
+  height:14px;
+  background:var(--dot);
+  border-radius:50%;
+  box-shadow:inset 0 0 0 1px #24030123,inset 0 1px 1px #ffffff2b;
+}
+.calix-lights > button[data-light] > .light-glyph,
+.calix-lights.reader-controls > button[data-light]::after {
+  display:block;
+  width:8px;
+  height:8px;
+  border:0;
+  border-radius:0;
+  background:var(--mark);
+  color:var(--cut);
+  opacity:0;
+}
+.calix-lights > button[data-light] > svg {display:none}
+.calix-lights:is(:hover,:has(:focus-visible),:has([aria-expanded=true])) > button[data-light] > .light-glyph,
+.calix-lights.reader-controls:is(:hover,:has(:focus-visible),:has([aria-expanded=true])) > button[data-light]::after {opacity:1}
+.calix-lights > button[data-light]:active::before {background:color-mix(in srgb,var(--dot) 81%,#111)}
+.calix-lights > button[data-light]:focus-visible {outline:2px solid var(--accent);outline-offset:-1px}
+@media (prefers-reduced-motion:no-preference) {
+  :is(:root,:host):not([data-reduce-motion],[data-no-motion]) .calix-lights button[data-light] > .light-glyph,
+  :is(:root,:host):not([data-reduce-motion],[data-no-motion]) .calix-lights.reader-controls button[data-light]::after {
+    transition:opacity .11s ease-out;
+  }
+}
+@media (hover:none),(prefers-contrast:more) {
+  .calix-lights > button[data-light] > .light-glyph,
+  .calix-lights.reader-controls > button[data-light]::after {opacity:1}
+}
+@media (forced-colors:active) {
+  .calix-lights button[data-light]::before,
+  .calix-lights button[data-light] > .light-glyph,
+  .calix-lights.reader-controls button[data-light]::after {display:none}
+  .calix-lights > button[data-light] > svg {display:block;color:ButtonText;stroke:currentColor}
+  .calix-lights button[data-light]:focus-visible {outline-color:Highlight}
+}

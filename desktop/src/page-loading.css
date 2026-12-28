@@ -51,3 +51,29 @@
 }
 :root[data-reduce-motion] .navigation-progress i { width: 100%; animation: none; }
 :root[data-reduce-motion] .page-loading i { animation: none; }
+
+/* Let a route measure itself at its real width. Avoid a small interim card,
+   a second scroll container, or an overlay that can swallow a click. */
+.app-shell > .workspace {position:relative;min-height:0}
+.app-shell > .workspace > .statusbar {padding-block:0;overflow:clip}
+.app-shell > .workspace > .statusbar button.quiet {
+  block-size:23px; max-block-size:100%; min-height:0; min-block-size:0;
+  line-height:1.15; padding:0 8px;align-self:center;
+}
+.workspace > .workspace-wait {display:none;position:absolute;inset:15% 15% 20%;pointer-events:none}
+.workspace > main:not(:has(dialog[open])):has(
+    > .home-page :is(.home-start .plan-placeholder,[data-brief-loading]),
+    > .lab-shell > .page-loading,
+    > .grades-page > [data-page-loading=true],
+    .attendance-summary[data-page-loading=true]:not([hidden] *),
+    > .practice-page[data-page-loading=true]:not([hidden]),
+    > .planner-page > .planner-content > :is(.plan-placeholder,[data-page-loading=true]),
+    > .planner-page .memo-grid[aria-busy=true]
+) {
+  & > :not(.focus-dock,.toast) {visibility:hidden}
+  & + .workspace-wait {display:grid;place-items:center}
+}
+.workspace > main:has(> .home-page [data-brief-loading]) + .workspace-wait .page-loading,
+.workspace > .workspace-wait .page-loading {min-height:0;min-width:0;width:auto;height:auto}
+.workspace main > .page-loading,.workspace main .home-page-loading {min-height:min(54dvh,480px)}
+.workspace main .planner-content > .plan-placeholder {min-height:45dvh}

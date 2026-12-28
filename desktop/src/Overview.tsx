@@ -1,21 +1,31 @@
+import { DeadlineStrip, EmptyDesk } from "./DeskReadouts";
+import { weekLoad } from "./deskData";
+import { useGlassSettings } from "./glassTheme";
+import { dateKey } from "./dates";
 import { locale, t, useLanguage } from "./i18n";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { TypeBadge, useCalix } from "./App";
 import { quickFind } from "./quickFind";
 import { SemesterArchiveButton } from "./SemesterArchive";
 import { ChevronRight, FileText, ListFilter, Search, Video } from "lucide-react";
 import type { EventItem } from "./types";
-import { deadlineGroup, orderByDeadline } from "./overviewState";
+import { groupDeadlines, indexCourses, orderByDeadline } from "./overviewState";
 import "./overview.css";
 import { ChangedNumber } from "./ChangedNumber";
 import { PlanningPanel } from "./Planning";
+const batch = 24;
 function Items({ items }: { items: EventItem[] }) {
-  useLanguage();
+  const language = useLanguage();
   const { openEvent } = useCalix();
+  const [limit, setLimit] = useState(batch);
+  const list = useRef<HTMLDivElement>(null);
+  const clock = useMemo(() => new Intl.DateTimeFormat(locale(), {
+    month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit",
+  }), [language]);
   return (
-    <div className="overview-items">
+    <div className="overview-items" ref={list}>
       {items.length ? (
-        items.map((item) => (
+        items.slice(0, limit).map((item) => (
           <button
             className="overview-event"
             key={item.key}
@@ -34,12 +44,7 @@ function Items({ items }: { items: EventItem[] }) {
               }
             >
               {item.due_at && Number.isFinite(Date.parse(item.due_at))
-                ? new Date(item.due_at).toLocaleString(locale(), {
-                    month: "numeric",
-                    day: "numeric",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })
+                ? clock.format(new Date(item.due_at))
                 : t("기한 없음")}
             </time>
             <ChevronRight
@@ -52,19 +57,38 @@ function Items({ items }: { items: EventItem[] }) {
       ) : (
         <p className="empty">{t("일정 없음")}</p>
       )}
+      {limit < items.length && <button className="overview-more" type="button" onClick={() => {
+        setLimit(n => n + batch);
+        requestAnimationFrame(() => list.current?.querySelectorAll<HTMLButtonElement>(".overview-event")[limit]?.focus());
+      }}>
+        {t("더 보기")} <small>{limit} / {items.length}</small>
+      </button>}
     </div>
   );
 }
+
+function CoursePending({ pending }: { pending: EventItem[] }) {
+  const [open, setOpen] = useState(false);
+  const sorted = useMemo(() => open ? orderByDeadline(pending) : [], [open, pending]);
+  return <details onToggle={e => setOpen(e.currentTarget.open)}>
+    <summary>{t("미완료 일정")}{" "}{pending.length}{t("개")}</summary>
+    {open && <Items items={sorted}/>}
+  </details>;
+}
+
 export function DeadlinePage() {
   useLanguage();
   const { data } = useCalix();
   const now = new Date();
+  const today=dateKey(now);
+  const beta=useGlassSettings().enabled;
+  const [day,pick]=useState("");
   const [query, setQuery] = useState(""),
     [kind, setKind] = useState("all"),
     [planning, setPlanning] = useState(false),
     [planningOpened, setPlanningOpened] = useState(false);
   const find = useMemo(() => quickFind(query), [query]);
-  const items = useMemo(
+  const pending = useMemo(
     () =>
       orderByDeadline(
         data.events.filter(
@@ -76,6 +100,10 @@ export function DeadlinePage() {
       ),
     [data.events, kind, find],
   );
+  const load=useMemo(()=>beta?weekLoad(pending,today):undefined,[beta,pending,today]);
+  const chosen=load?.week.some(s=>s.key===day) ? day : "";
+  const items=chosen ? pending.filter(e=>e.due_at&&Number.isFinite(Date.parse(e.due_at))&&dateKey(e.due_at)===chosen) : pending;
+  const groups = groupDeadlines(items, now);
   return (
     <>
       <PageHeading title={t("마감 보드")}>
@@ -115,6 +143,7 @@ export function DeadlinePage() {
             </button>)}
           </div>
         </div>
+        {load&&<DeadlineStrip load={load} today={today} chosen={chosen} change={pick}/>}
         {[
           ["overdue", "기한 경과"],
           ["today", "오늘"],
@@ -122,24 +151,26 @@ export function DeadlinePage() {
           ["later", "이후"],
           ["undated", "기한 없음"],
         ].map(([id, label]) => {
-          const selected = items.filter((e) => deadlineGroup(e, now) === id);
-          if (!selected.length) return null;
+          const selected = groups.get(id);
+          if (!selected) return null;
           return (
             <section key={id} className={`deadline-group ${id}`}>
               <h2>
                 {t(label)}
                 <ChangedNumber value={selected.length} />
               </h2>
-              <Items items={selected} />
+              <Items key={JSON.stringify([query, kind, chosen])} items={selected} />
             </section>
           );
         })}
         {!items.length && (
-          <p className="deadline-empty" role="status">
-            {query.trim() || kind !== "all"
-              ? t("검색 결과 없음")
+          <div className="deadline-empty" role="status">
+            <EmptyDesk/>
+            {query.trim() || kind !== "all" || chosen
+              ? <><span>{t("검색 결과 없음")}</span>
+                <button type="button" onClick={()=>{setKind("all");setQuery("");pick("")}}>{t("필터 초기화")}</button></>
               : t("남은 일정 없음")}
-          </p>
+          </div>
         )}
       </div>
     </section>
@@ -151,26 +182,12 @@ export function CourseOverviewPage() {
   const { data } = useCalix();
   const [query, setQuery] = useState(""),
     [onlyPending, setOnlyPending] = useState(false);
+  const personal = t("개인 일정");
+  const index = useMemo(() => indexCourses(data.courses, data.events, personal), [data.courses, data.events, personal]);
   const groups = useMemo(() => {
     const find = quickFind(query);
-    const names = new Map(data.courses.map((c) => [c.id, c.name]));
-    data.events.forEach((e) => {
-      if (!names.has(e.course_id))
-        names.set(e.course_id, e.course_name || "개인 일정");
-    });
-    return [...names]
-      .map(([id, name]) => ({
-        id,
-        name,
-        items: orderByDeadline(data.events.filter((e) => e.course_id === id)),
-      }))
-      .filter(
-        (c) =>
-          find(c.name) &&
-          (!onlyPending || c.items.some((e) => !e.completed)),
-      )
-      .sort((a, b) => a.name.localeCompare(b.name, "ko"));
-  }, [data.courses, data.events, query, onlyPending]);
+    return index.filter(c => find(c.name) && (!onlyPending || c.pending.length > 0));
+  }, [index, query, onlyPending]);
   return (
     <>
     <PageHeading title={t("과목별 현황")}><SemesterArchiveButton /></PageHeading>
@@ -192,7 +209,7 @@ export function CourseOverviewPage() {
       </div>
       <div className="deadline-grid">
         {groups.map((course) => {
-          const pending = course.items.filter((e) => !e.completed),
+          const pending = course.pending,
             done = course.items.length - pending.length,
             percent = course.items.length
               ? Math.round((done / course.items.length) * 100)
@@ -217,17 +234,18 @@ export function CourseOverviewPage() {
                 max={100}
                 value={percent}
               />
-              {pending.length > 0 && (
-                <details>
-                  <summary>{t("미완료 일정")}{" "}{pending.length}{t("개")}</summary>
-                  <Items items={pending} />
-                </details>
-              )}
+              {pending.length > 0 && <CoursePending pending={pending} />}
             </article>
           );
         })}
       </div>
-      {!groups.length && <p className="empty">{t("과목 없음")}</p>}
+      {!groups.length && <div role="status" className="empty af-courses-empty">
+        <EmptyDesk/>
+        {query.trim()||onlyPending
+          ? <><span>{t("검색 결과 없음")}</span>
+            <button type="button" onClick={()=>{setQuery("");setOnlyPending(false)}}>{t("필터 초기화")}</button></>
+          : t("과목 없음")}
+      </div>}
     </section>
     </>
   );

@@ -166,14 +166,14 @@ def test_story_positions_merge_without_replaying_endings(profile):
     a = {genesis.KEY: {"version": 1, "after": "done", "form": "female", "0": {"chapter": 1, "line": 0},
                         "4": {"chapter": 5, "line": 30}}, genesis.DEPARTURE: "2026-12-24"}
     b = {genesis.KEY: {"version": 1, "after": "home", "4": {"chapter": 6, "line": 1},
-                        "7": {"chapter": 11, "line": 11}}, genesis.DEPARTURE: "2026-12-25"}
+                        "L7": {"chapter": 17, "line": 8}, "7": {"chapter": 11, "line": 11}}, genesis.DEPARTURE: "2026-12-25"}
     x, y = {}, {}
     _story(x, a, b, {})
     _story(y, b, a, {})
     assert x == y
     assert x[genesis.DEPARTURE] == "2026-12-24"
     reader = x[genesis.KEY]
-    assert reader == {**a[genesis.KEY], "4": b[genesis.KEY]["4"], "7": b[genesis.KEY]["7"]}
+    assert reader == {**a[genesis.KEY], "4": b[genesis.KEY]["4"], "7": b[genesis.KEY]["7"], "L7": b[genesis.KEY]["L7"]}
     for old in ({}, x):
         merged = {}
         _story(merged, x, {}, old)
@@ -197,3 +197,62 @@ def test_story_positions_merge_without_replaying_endings(profile):
 def test_story_import_strictly_limited(bad):
     with pytest.raises(ValueError):
         genesis.validate({"version": 1, **bad})
+
+
+def test_separate_route_bookmarks_and_single_reward_ledger(profile):
+    unlock(profile, 8)
+    original = profile.get_meta(home.KEY)
+    send(profile, "save", 0, position={"chapter": 1, "line": 42})
+    send(profile, "clear", 7)
+    for slot, group in enumerate(genesis.LISETTE_CHAPTERS):
+        for chapter in group:
+            cursor = {"chapter": chapter, "line": 17}
+            send(profile, "save", slot, route="lisette", position=cursor)
+            assert send(profile, stage=slot, route="lisette")["position"] == cursor
+    assert len(send(profile, "library", route="lisette")["marks"]) == 8
+    assert send(profile, "library")["marks"] == [{"stage": 0, "chapter": 1, "line": 42}]
+    assert send(profile)["position"]["line"] == 42
+    assert genesis.portable(profile)[genesis.KEY]["L7"]["chapter"] == 17
+    assert send(profile, "pending", route="lisette") is None
+    assert send(profile, "pending")["scene"] == "home"
+    send(profile, "clear", 7, route="lisette")
+    assert send(profile, "pending")["scene"] == "home"
+    assert send(profile, "library", route="lisette")["after"] is None
+    assert profile.get_meta(home.KEY) == original
+    with pytest.raises(ValueError):
+        send(profile, "save", 0, route="lisette", position={"chapter": 3, "line": 1})
+    with pytest.raises(ValueError):
+        send(profile, "save", 0, route="unknown", position={"chapter": 1, "line": 1})
+    with pytest.raises(ValueError):
+        genesis.validate({"version": 1, "L8": {"chapter": 17, "line": 1}})
+
+
+def test_reader_checks_local_cast_on_open_and_save(profile, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from engine_api import EngineAPI
+    from learning_calendar import focus_assistant
+
+    unlock(profile, 8)
+    engine = SimpleNamespace(store=profile, settings={}, focus=None, device_folder=tmp_path,
+                             profile_restart=False, security=SimpleNamespace(
+                                 require=lambda method: None, state=lambda: {"locked": False}))
+
+    def request(action, **kw):
+        return EngineAPI.dispatch(engine, "focus.genesis." + action,
+                                  {"stage": 0, "context": planner.context(profile), **kw})
+
+    granted = False
+    monkeypatch.setattr(focus_assistant, "has_gana_patch", lambda folder: granted)
+    for payload in ({}, {"route": "original"}):
+        with pytest.raises(ValueError, match="어시스턴트"):
+            request("open", **payload)
+    request("save", route="lisette", position={"chapter": 2, "line": 3})
+    assert request("open", route="lisette")["position"]["chapter"] == 2
+    granted = True
+    assert request("open", route="original")["position"] is None
+    request("save", route="original", position={"chapter": 1, "line": 8})
+    granted = False
+    with pytest.raises(ValueError, match="어시스턴트"):
+        request("clear", route="original")
+    assert request("library", route="lisette")["marks"] == [{"stage": 0, "chapter": 2, "line": 3}]
+    assert send(profile)["position"] == {"chapter": 1, "line": 8}

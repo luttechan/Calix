@@ -170,7 +170,6 @@ function Kwic({ r, docs }: { r: Output; docs: Document[] }) {
         pageSize={11}
       />
       <Row className="between">
-        <small>행 선택 시 원문 조회 및 주석 편집</small>
         <Btn
           onClick={() => route("linguistics", "annotation")}
           icon={<BookMarked />}
@@ -473,7 +472,6 @@ export default function Corpus() {
               <>
                 {!stat && (
                   <Row className="between">
-                    <small>단어를 클릭하면 실제 용례를 엽니다.</small>
                     <Seg
                       label="결과 보기"
                       items={[

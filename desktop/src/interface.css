@@ -362,6 +362,11 @@ input[type="password"]:not(.pin-reader input):focus,
   border-color: color-mix(in srgb, var(--ink) 22%, var(--surface));
   color: var(--ink);
 }
+.timetable-page > .page-heading {
+  grid-template-columns: max-content minmax(0, 1fr);
+  row-gap: 8px;
+}
+.timetable-page .page-heading-actions { gap: 8px; }
 .timetable-strip {
   position: relative;
   z-index: 5;
@@ -372,7 +377,7 @@ input[type="password"]:not(.pin-reader input):focus,
   min-width: 0;
 }
 .timetable-strip .timetable-term-select {
-  width: 190px;
+  width: clamp(154px, 17vw, 190px);
   min-width: 0;
   min-height: 34px;
   padding-block: 7px;

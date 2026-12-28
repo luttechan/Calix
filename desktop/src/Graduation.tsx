@@ -4,6 +4,7 @@ import { Modal, useCalix } from "./App";
 import { locale, semesterName, t, useLanguage } from "./i18n";
 import { motionReduced } from "./motion";
 import { useHost } from "./companion/host";
+import lisetteGraduation from "./assets/orchard-companion-lisette-graduation.webp";
 import ganaGraduation from "./assets/orchard-companion-graduation.png";
 import cloneGraduation from "./assets/orchard-companion-graduation-clone.png";
 import campus from "./assets/orchard-launch-campus.png";
@@ -71,7 +72,7 @@ export function GraduationExperience() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [loadedPortrait, setPortrait] = useState<{ name: string; src: string; width: number; height: number }>();
-  const currentSrc = prefs.resident === "gana" ? ganaGraduation : cloneGraduation;
+  const currentSrc = prefs.resident === "gana" ? ganaGraduation : prefs.resident === "lisette" ? lisetteGraduation : cloneGraduation;
   const portrait = loadedPortrait?.src === currentSrc ? loadedPortrait : undefined;
   const audio = useRef<AudioContext | null>(null);
   const curtain = useRef<HTMLDialogElement>(null);
@@ -89,7 +90,7 @@ export function GraduationExperience() {
     const src = currentSrc;
     image.src = src;
     void image.decode().then(() => {
-      if (active) setPortrait({ name: gana ? "가나" : "클로네", src, width: image.naturalWidth, height: image.naturalHeight });
+      if (active) setPortrait({ name: gana ? "가나" : prefs.resident === "lisette" ? "리제트" : "클로네", src, width: image.naturalWidth, height: image.naturalHeight });
     }).catch(() => { /* The graduation timeline continues if the image is unavailable. */ });
     return () => { active = false; };
   }, [prefs.resident, currentSrc]);
@@ -210,7 +211,7 @@ export function GraduationExperience() {
               aspectRatio: `${artWidth} / ${artHeight}`,
             }}>
               <img className="graduation-portrait" src={currentSrc} width={artWidth} height={artHeight}
-                alt={t("{0}의 졸업 일러스트", [t(portrait?.name ?? (prefs.resident==="gana"?"가나":"클로네"))])} />
+                alt={t("{0}의 졸업 일러스트", [t(portrait?.name ?? (prefs.resident==="gana"?"가나":prefs.resident==="lisette"?"리제트":"클로네"))])} />
               <main className="graduation-copy">
                 <h1 ref={heading} tabIndex={-1} lang="en" aria-label={scene === 4 ? title : undefined}
                   className={scene === 4 ? "graduation-script" : "graduation-end-title"}>

@@ -1,0 +1,100 @@
+/* Current weather is a one-shot lookup. Styles are confined to the
+   trigger and the dialog. No adjustments to clock dimensions. */
+.page-heading .climate-trigger,.plan-form .climate-planner {
+  font-size:.87rem;gap:7px;min-height:36px;padding:7px 12px;border-radius:12px;
+  background:color-mix(in srgb,var(--surface) 54%,transparent);
+  border:1px solid var(--line);font-variant-numeric:tabular-nums;
+}
+.climate-trigger svg,.climate-planner svg,.climate-group h3 svg {color:var(--accent)}
+.plan-form .climate-planner{align-self:flex-start;justify-self:start;flex-wrap:wrap}
+.plan-form .climate-planner strong{color:var(--accent)}
+.climate-dialog.modal {width:min(496px,calc(100vw - 36px));max-height:min(88vh,820px);overflow:hidden;flex-direction:column}
+.climate-dialog[open]{display:flex}
+.climate-dialog.modal > header{flex:none}
+.climate-body {display:grid;gap:13px;padding:18px 20px;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable both-edges}
+.climate-location,.climate-group h3,.climate-measures,.climate-data,.climate-data span,.climate-actions,.climate-measures span,.climate-cities button,.climate-outlook small,.climate-body .climate-consent{display:flex;align-items:center;gap:7px;margin:0}
+.climate-location strong{min-width:0;overflow-wrap:anywhere}
+.climate-location time{margin-left:auto;font-size:.8rem;white-space:nowrap;font-variant-numeric:tabular-nums}
+.climate-observation {
+  position:relative;isolation:isolate;padding:18px;border-radius:20px;color:white;
+  background:radial-gradient(ellipse at 93% -15%,#c8e6fb87 5%,transparent 56%),linear-gradient(137deg,#234064,#437abb);
+  overflow:hidden;
+}
+.climate-observation[data-sky=sun]{background:radial-gradient(ellipse at 100% -10%,#ffc97260,transparent 52%),linear-gradient(132deg,#265588,#1574ae)}
+.climate-observation[data-night]{background:radial-gradient(ellipse at 95% 100%,#5d538b,transparent 74%),linear-gradient(122deg,#111c38,#283864)}
+.climate-observation::before,.climate-observation::after {
+  position:absolute;content:"";top:-92%;right:-14%;height:185%;aspect-ratio:1;border-radius:50%;border:1px solid #fff2;
+  box-shadow:0 0 0 21px #ffffff08,0 0 0 52px #ffffff08;pointer-events:none;z-index:-1
+}
+.climate-observation::after{top:85%;right:5%;width:140%;height:auto}
+.climate-data{margin:13px 0 16px;gap:22px;flex-wrap:wrap}
+.climate-data strong {font-weight:540;font-size:clamp(2.4rem,6vw,4rem);letter-spacing:-.065em;line-height:1;font-variant-numeric:tabular-nums}
+.climate-data span{flex-direction:column;gap:1px}
+.climate-data span,.climate-measures{font-size:.87rem;font-weight:570}
+.climate-measures{gap:9px 21px;flex-wrap:wrap}
+.climate-group{display:grid;gap:10px}
+.climate-group + .climate-group{border-top:1px solid var(--line);padding-top:16px}
+.climate-group h3{font-size:1.02rem}
+.climate-group p,.climate-body footer,.climate-note,.climate-error{font-size:.84rem;line-height:1.55;color:var(--muted);margin:0;overflow-wrap:anywhere;word-break:keep-all}
+.climate-body .climate-consent{cursor:pointer;color:var(--ink);font-size:.9rem;grid-template-columns:none}
+.climate-consent input[type=checkbox]{flex:none;width:17px;height:17px;margin:0}
+.climate-error{color:var(--danger,var(--ink))}
+.climate-body footer{font-size:.76rem}
+.climate-actions{gap:7px;flex-wrap:wrap}
+.climate-actions input[type=search]{flex:1;min-width:100px}
+.climate-body button{min-height:38px;padding:6px 12px;font-size:.88rem}
+.climate-actions .primary{margin-left:auto}
+.climate-body .climate-forget{justify-self:start;min-height:30px;padding:4px;color:var(--muted);font-size:.82rem}
+.climate-outlook{display:grid;grid-template-columns:repeat(auto-fit,minmax(64px,1fr));padding:12px 0 14px;border-bottom:1px solid var(--line);row-gap:12px;font-variant-numeric:tabular-nums}
+.climate-outlook>div{display:flex;align-items:center;flex-direction:column;gap:7px;font-size:.85rem;text-align:center;font-weight:680}
+.climate-outlook small,.climate-outlook span{color:var(--muted);font-weight:545;font-size:.78rem;gap:3px}
+.climate-outlook>div>svg{color:var(--accent)}
+.climate-cities{display:grid;gap:4px}
+.climate-cities button{justify-content:flex-start;text-align:left;overflow-wrap:anywhere;white-space:normal}
+.climate-cities button svg{flex:none}
+@media(max-width:960px){
+ .home-page .page-heading .climate-trigger {min-width:32px;padding-inline:8px}
+ .climate-trigger span {display:none}
+}
+@media(prefers-reduced-motion:no-preference){
+ :root[data-glass-look]:not([data-reduce-motion],[data-no-motion],[data-performance=low],[data-public]) .climate-outlook>div{
+   animation:climate-in 300ms cubic-bezier(.15,.84,.16,1) backwards;
+ }
+ .climate-outlook>div:nth-child(2){animation-delay:40ms!important}
+ .climate-outlook>div:nth-child(3){animation-delay:80ms!important}
+ .climate-outlook>div:nth-child(4){animation-delay:120ms!important}
+ .climate-outlook>div:nth-child(5){animation-delay:160ms!important}
+ @keyframes climate-in {from{opacity:.4;transform:translateY(6px)}}
+}
+
+/* Explicit grid prevents global dialog field layouts from moving the
+   checkbox above the consent label. Keep the whole label a click target. */
+:root dialog.modal.climate-dialog .climate-body label.climate-consent {
+  display:grid; grid-template-columns:18px minmax(0,1fr); grid-auto-flow:row;
+  justify-content:start; justify-items:start; align-items:center; text-align:start;
+  line-height:1.45; gap:10px; margin:0; padding-block:4px;
+}
+:root dialog.modal.climate-dialog .climate-consent input[type=checkbox] {
+  grid-area:1/1; min-height:17px; height:17px; width:17px; margin:0;
+}
+:root dialog.modal.climate-dialog .climate-consent>span {grid-area:1/2;min-width:0}
+.climate-dialog.modal .climate-source { display:grid; text-align:left; justify-items:start; gap:4px; padding:0; border:none; background:none; }
+.climate-dialog .climate-source div { display:flex;align-items:center; gap:3px 12px;flex-wrap:wrap }
+.climate-dialog .climate-source button {font-size:inherit; color:var(--muted);text-decoration:underline; text-underline-offset:3px; padding:1px; border:0; min-height:22px; background:none;box-shadow:none}
+.climate-dialog .climate-source button:hover { color:var(--accent) }
+.climate-dialog .climate-options {display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--muted)}
+.climate-dialog.modal .climate-options button { min-height:29px; font-size:.82rem; padding:4px 12px }
+.climate-dialog .climate-options button[aria-pressed=true]{background:var(--accent-soft);color:var(--ink);border-color:var(--accent)}
+.climate-dialog .climate-outlook[data-hourly] {grid-template-columns:repeat(auto-fit,minmax(58px,1fr))}
+.climate-outlook>div{min-width:0;overflow-wrap:anywhere}
+.climate-dialog .climate-cities{max-height:min(160px,22vh);overflow-y:auto;overscroll-behavior:contain}
+.climate-dialog .climate-body .climate-actions[role=status]{position:sticky;bottom:-10px;background:var(--surface);border-radius:13px;padding:6px 10px;justify-content:space-between;box-shadow:var(--lens-depth)}
+.climate-dialog .climate-error{color:var(--ink);padding-left:12px;border-left:3px solid var(--danger,#ee754c)}
+.climate-dialog .climate-error[role=alert]{order:-1}
+@media(max-height:830px){
+ .climate-dialog.modal { max-height:calc(100vh - 40px) }
+ .climate-dialog .climate-body{padding-block:12px;gap:10px}
+ .climate-observation {padding:14px 16px}
+ .climate-data{margin:10px 0 11px}
+ .climate-outlook>div{gap:5px}
+}

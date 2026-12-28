@@ -92,10 +92,10 @@ def test_grant_is_local_and_revocation_is_non_destructive(profile, monkeypatch):
     assert dispatch("save", device, revision=0, patch=choose)["ganaUnlocked"]
     assert "ganaUnlocked" not in load(profile)
     locked = dispatch("read", wrong)
-    assert locked["resident"] == locked["assistant"] == "clone"
+    assert locked["resident"] == locked["assistant"] == "lisette"
     assert locked["revision"] == 1
     result = dispatch("save", wrong, revision=1, patch={"theme": "cottage"})
-    assert not result["ganaUnlocked"] and result["resident"] == "clone"
+    assert not result["ganaUnlocked"] and result["resident"] == "lisette"
     restored = dispatch("read", device)
     assert restored["resident"] == restored["assistant"] == "gana"
     assert restored["theme"] == "cottage" and restored["revision"] == 2
@@ -160,5 +160,11 @@ def test_install_needs_local_receipt_and_intact_descriptor(tmp_path):
         flag.touch()
         assert not cp._registered(folder, index)
         flag.unlink()
+    # Same version label, different signed-off content index. Do not match by version alone.
+    preview = b'{"manifest":"432fbc861bf8f1936096bca4011af039c07f3248b61d63b3d1f24d9917279878","product":"Calix Companion","version":"1.0.2"}'
+    descriptor.write_bytes(preview)
+    assert cp._registered(folder, index)
+    descriptor.write_bytes(preview.replace(b"432f", b"432e"))
+    assert not cp._registered(folder, index)
     descriptor.write_bytes(b"[]")
     assert not cp._registered(folder, index)

@@ -1,0 +1,281 @@
+/* No layout properties animate. Never keep a transition layer on the document,
+   drag surfaces or scroll containers. An unchecked beta switch has no rules. */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-glass-look]:not([data-reduce-motion]) {
+    --motion-quick: 205ms;
+    --motion-panel: 390ms;
+    --motion-ease: cubic-bezier(0.18, 0.84, 0.24, 1);
+    --lens-settle: cubic-bezier(0.22, 1, 0.36, 1);
+    --lens-press: cubic-bezier(0.2, 0.76, 0.25, 1.18);
+  }
+  :root[data-glass-look]:not([data-reduce-motion])
+    .sidebar
+    nav[data-marked]
+    .nav-motion-marker {
+    inset-inline: 3px;
+    top: -8px;
+    inline-size: auto;
+    block-size: calc(var(--nav-marker-height) + 16px);
+    border-radius: 11px;
+    background:
+      radial-gradient(ellipse 84% 48% at 49% 100%, var(--lens-rule), transparent 100%),
+      linear-gradient(110deg, var(--lens-hover), var(--lens-face));
+    box-shadow:
+      inset 0 1px 0 var(--lens-rim),
+      inset 0 0 0 1px var(--lens-floor),
+      0 5px 16px -10px var(--lens-rule);
+    transition:
+      transform 405ms var(--lens-settle),
+      opacity 160ms ease,
+      block-size 245ms var(--lens-settle);
+    z-index: 0;
+  }
+  :root[data-glass-look]:not([data-reduce-motion]) .sidebar nav[data-marked] button.active {
+    background: none;
+    border-color: transparent;
+    box-shadow: none;
+  }
+  :root[data-glass-look]:not([data-reduce-motion]) .app-shell .sidebar nav button > svg,
+  :root[data-glass-look]:not([data-reduce-motion]) .app-shell .sidebar nav button > span {
+    transition:
+      scale 325ms var(--lens-press),
+      translate 310ms var(--lens-settle),
+      box-shadow 240ms ease,
+      color 240ms ease,
+      background-color 200ms ease;
+  }
+  :root[data-glass-look]:not([data-reduce-motion])
+    .sidebar
+    nav
+    button:is(.active, :hover)
+    > svg {
+    color: var(--lens-accent);
+  }
+  :root[data-glass-look]:not([data-reduce-motion])
+    .sidebar
+    nav
+    button:hover:not(.active)
+    > span {
+    translate: 2px;
+  }
+  :root[data-glass-look]:not([data-reduce-motion])
+    :is(
+      .glass,
+      .overview-tools,
+      .deadline-list,
+      .grade-table,
+      .home-gallery,
+      .timetable-layout
+    ) {
+    transition:
+      box-shadow 320ms var(--motion-ease),
+      border-color 250ms ease,
+      background-color 320ms ease;
+  }
+  :root[data-glass-look]:not([data-reduce-motion])
+    .workspace
+    main
+    :is(.page-heading, .workspace main > .toolbar)
+    > h1 {
+    animation: lens-title 0.4s var(--lens-settle);
+  }
+  :root[data-glass-look]:not([data-reduce-motion]) .workspace main .page-heading::after {
+    animation: none;
+  }
+  :root[data-glass-look]:not([data-reduce-motion])
+    :is(.app-shell, .modal, .security-app-lock)
+    :where(
+      button.primary,
+      button.quiet,
+      button.icon-button,
+      .toolbar button,
+      .workspace-add,
+      .workspace-search-trigger,
+      .segmented button,
+      .academic-toggle button,
+      .workspace-system-actions button,
+      .ledger-tools button,
+      .clock-setting button,
+      .settings-categories button,
+      .section-tabs button,
+      .lab-tabs button,
+      .hud-switch button,
+      .planner-tabs button,
+      .agenda-tools button,
+      .home-meals button,
+      .home-sleep,
+      .lens-preset,
+      .lens-swatches button,
+      .studio-tabs button,
+      .home-collection-column button:not(.home-movable),
+      .checklist-tools button,
+      .study-presets button,
+      .study-timer-buttons button,
+      .plan-filters button,
+      .home-launch button,
+      .day-launch
+    ) {
+    transition:
+      background-color 215ms ease,
+      border-color 215ms ease,
+      color 195ms ease,
+      box-shadow 250ms var(--motion-ease),
+      filter 240ms ease,
+      scale 320ms var(--lens-press),
+      translate 290ms var(--lens-settle);
+  }
+  :root[data-glass-look]:not([data-reduce-motion])
+    :is(.app-shell, .modal, .security-app-lock)
+    :where(
+      button.primary,
+      button.quiet,
+      button.icon-button,
+      .toolbar button,
+      .segmented button,
+      .academic-toggle button,
+      .workspace-system-actions button,
+      .section-tabs button,
+      .lab-tabs button,
+      .settings-categories button,
+      .home-meals button,
+      .home-sleep,
+      .lens-preset,
+      .lens-swatches button,
+      .studio-tabs button,
+      .study-timer-buttons button
+    ):active:not(:disabled) {
+    filter: brightness(1.06);
+    scale: .968;
+    transition-duration: 90ms;
+  }
+  :root[data-glass-look]:not([data-reduce-motion])
+    .app-shell
+    :is(
+      .day-cell,
+      .calendar-event,
+      .checklist-table tr,
+      .week-column,
+      .journal-sidebar button,
+      .desk-lines button,
+      .plan-widget button,
+      .agenda-row
+    ) {
+    transition:
+      background-color 195ms ease,
+      border-color 195ms ease,
+      color 170ms ease,
+      box-shadow 220ms var(--motion-ease);
+  }
+  :root[data-glass-look]:not([data-reduce-motion])
+    :is(.workspace, .modal)
+    :where(input:not([type="range"]), select, textarea) {
+    transition:
+      border-color 180ms ease,
+      box-shadow 235ms var(--lens-settle),
+      background-color 215ms ease;
+  }
+  :root[data-glass-look]:not([data-reduce-motion])
+    :is(.workspace, .modal)
+    input[type="checkbox"]:checked::after {
+    animation: lens-check 0.32s var(--lens-press);
+  }
+  :root[data-glass-look]:not([data-reduce-motion])
+    .modal[open]:not(.focus-game, .memory-theatre, .graduation-experience) {
+    animation: none;
+  }
+  :root[data-glass-look]:not([data-reduce-motion]) .lens-sample {
+    transition:
+      translate 260ms var(--lens-press),
+      box-shadow 220ms ease;
+  }
+  :root[data-glass-look]:not([data-reduce-motion]) .lens-preset:hover .lens-sample {
+    translate: 0 -2px;
+  }
+  :root[data-glass-look]:not([data-reduce-motion]) .app-shell:not([data-omnium])::after {
+    transition: background-color 0.22s ease;
+  }
+  @media (hover: hover) {
+    :root[data-glass-look]:not([data-reduce-motion])
+      .workspace
+      :is(.glass, .deadline-list, .grade-table, .home-gallery, .timetable-layout):not(
+        .glass .glass
+      ):hover {
+      border-top-color: color-mix(in srgb, var(--lens-rim), var(--ink) 16%);
+      box-shadow:
+        var(--lens-inset),
+        0 17px 36px -21px var(--lens-shadow),
+        0 0 0 1px var(--lens-stripe);
+    }
+    :root[data-glass-look]:not([data-reduce-motion])
+      :is(.workspace, .modal)
+      :is(button.primary:not(:active), .lens-swatches button, .home-meals button):hover:not(
+        :disabled
+      ) {
+      box-shadow: inset 0 1px 0 var(--lens-rim), 0 6px 18px -10px var(--lens-accent);
+    }
+  }
+}
+@keyframes lens-title {
+  from {
+    opacity: 0.55;
+    translate: 0 5px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@keyframes lens-check {
+  from {
+    opacity: 0;
+    scale: 0.5;
+  }
+  60% {
+    opacity: 1;
+    scale: 1.06;
+  }
+  to {
+    scale: 1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-glass-look]:not([data-reduce-motion])
+    :is(.app-shell, .modal)
+    :is(.segmented, .academic-toggle, .settings-categories, .hud-switch)
+    > button:is(
+      .active,
+      .selected,
+      [aria-pressed="true"],
+      [aria-selected="true"],
+      [aria-current="page"]
+    ) {
+    isolation: isolate;
+    position: relative;
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+  }
+  :root[data-glass-look]:not([data-reduce-motion])
+    :is(.app-shell, .modal)
+    :is(.segmented, .academic-toggle, .settings-categories, .hud-switch)
+    > button:is(
+      .active,
+      .selected,
+      [aria-pressed="true"],
+      [aria-selected="true"],
+      [aria-current="page"]
+    )::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: var(--lens-etch), var(--lens-hover);
+    box-shadow:
+      inset 0 0 0 1px var(--lens-rule),
+      inset 0 1px 0 var(--lens-rim),
+      0 3px 10px -5px var(--lens-shadow);
+    pointer-events: none;
+    border-radius: inherit;
+  }
+}

@@ -166,7 +166,7 @@ export class ProjectionAudio {
   apply(line:Line) {
     const epoch=++this.generation;
     if (this.disposed) return;
-    this.changeSong(line.music,line.art==="dive");
+    this.changeSong(line.music,line.art==="dive"||line.art==="lr-descend");
     if (line.card==="blackout" || line.cue.some(c=>c.motion==="silence") || (line.art==="white" && line.music==="silence")) {
       for (const shot of this.voices) this.fade(shot,.22);
     }
@@ -188,7 +188,7 @@ export class ProjectionAudio {
     this.lastTick=c.currentTime;
     const osc=c.createOscillator(), gain=c.createGain();
     osc.type="triangle";
-    const f=speaker==="클로네"?710:speaker==="가나"?510:speaker==="나"?376:246;
+    const f=speaker==="클로네"?710:speaker==="리제트"?635:speaker==="가나"?510:speaker==="나"?376:246;
     osc.frequency.value=f*[1,.97,1.05,1.02,.94][this.nextSyllable++%5];
     const t=c.currentTime;
     osc.frequency.exponentialRampToValueAtTime(f*.62,t+.027);

@@ -243,10 +243,7 @@ export function Constituency() {
           </Row>
         )}
         {dirty && !mismatch && (
-          <InfoBox>
-            입력 문장이 바뀌었습니다. ‘수형도 초안’을 누르거나 새 괄호식을
-            입력하세요. 이전 도식은 바꾸기 전까지 보존됩니다.
-          </InfoBox>
+          <InfoBox>입력 문장 변경. 수형도 갱신 필요.</InfoBox>
         )}
       </Panel>
       <Panel
@@ -704,9 +701,6 @@ export function Dependencies() {
           <InfoBox error>{s.errors.join(" / ")}</InfoBox>
         )}
         <Row className="between">
-          <small>
-            지배소에서 의존어로 화살표가 향합니다. 표나 단어를 눌러 수정하세요.
-          </small>
           <Row>
             <Btn onClick={() => see(!code)}>
               {code ? "원자료 접기" : "원자료 편집"}

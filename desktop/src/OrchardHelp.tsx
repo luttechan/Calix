@@ -1,8 +1,6 @@
 import { useRealmLabel } from "./OmniumRealm";
-import { OrchardIcon } from "./OrchardIcon";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Armchair, BookOpen, ChevronLeft, ChevronRight, Droplets, Heart, Image, Medal, Orbit, Package, Sparkles, Sprout, Star, Target } from "lucide-react";
-import { Modal } from "./App";
 import { rpc } from "./bridge";
 import { focusScenes, hyperRewards, oathScenes } from "./FocusScenery";
 import { growthFrames, label, outfits, requirement, wardrobeName } from "./regaliaCatalog";
@@ -13,7 +11,6 @@ import { produce } from "./orchardPets";
 import { orchardBadgeRequirements } from "./OrchardBadges";
 import { useOrchardContent } from "./OrchardContent";
 import { locale, t, useLanguage } from "./i18n";
-import "./orchard-help.css";
 
 type Rules = {
   growth: number[];
@@ -78,7 +75,7 @@ const topics = [
   { name: "꾸미기", icon: Sparkles },
 ] as const;
 
-function OrchardHelp({ earnedTier, onClose }: { earnedTier: number; onClose: () => void }) {
+export function OrchardHelp({ earnedTier }: { earnedTier: number }) {
   const realmLabel = useRealmLabel();
   const language = useLanguage();
   const [rules, setRules] = useState<Rules>();
@@ -94,7 +91,7 @@ function OrchardHelp({ earnedTier, onClose }: { earnedTier: number; onClose: () 
   }, []);
   const number = new Intl.NumberFormat(locale(), { maximumFractionDigits: 2 });
   const format = (value: number) => number.format(value);
-  const growthRows = rules?.growth.map((threshold, tier) => ({
+  const growthRows = page !== 1 ? [] : rules?.growth.map((threshold, tier) => ({
     key: String(tier), name: <span className="orchard-guide-pet">
       {(tier < 20 || pack?.installed) && <PixelFruit tier={tier} grape={false} name="" fire={false} />}
       <span>Lv. {tier + 1} {t(produce[tier])}</span>
@@ -267,7 +264,7 @@ function OrchardHelp({ earnedTier, onClose }: { earnedTier: number; onClose: () 
       default: return null;
     }
   }
-  return <Modal title={realmLabel("과수원 도움말")} className="orchard-help-dialog" onClose={onClose}>
+  return <>
     <nav className="orchard-help-topics" aria-label={t("도움말 목차")}>
       {topics.map(({ name, icon: Icon }, index) => <button type="button" key={name} aria-current={page === index ? "page" : undefined}
         onClick={() => goTo(index)}><Icon size={15} aria-hidden="true" />{name==="꾸미기" ? wardrobeName() : realmLabel(name)}</button>)}
@@ -282,15 +279,5 @@ function OrchardHelp({ earnedTier, onClose }: { earnedTier: number; onClose: () 
       <button className="icon-button" type="button" aria-label={t("다음 페이지")} disabled={page + 1 === topics.length}
         onClick={() => goTo(page + 1)}><ChevronRight size={18} aria-hidden="true" /></button>
     </nav>
-  </Modal>;
-}
-
-export function OrchardHelpButton({ earnedTier = 0 }: { earnedTier?: number }) {
-  const [open, setOpen] = useState(false);
-  const label = useRealmLabel()("과수원 도움말");
-  return <>
-    <button className="icon-button focus-tooltip" type="button" aria-label={label} data-tooltip={label}
-      onClick={() => setOpen(true)}><OrchardIcon name="help" size={26} /></button>
-    {open && <OrchardHelp earnedTier={earnedTier} onClose={() => setOpen(false)} />}
   </>;
 }

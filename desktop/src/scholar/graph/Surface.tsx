@@ -322,10 +322,7 @@ function Chart({
             </text>
           </g>
         </svg>
-        <small>
-          드래그로 시점 회전. 축마다 범위를 맞춰 표시합니다. 표본 사이는
-          선형으로 연결됩니다.
-        </small>
+        <small>축별 축척 / 선형 보간</small>
       </Panel>
       <Metrics
         rows={[

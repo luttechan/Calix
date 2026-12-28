@@ -12,6 +12,14 @@
   <a href="https://luttechan.github.io/calix/guide/">사용 설명서</a>
 </p>
 
+## [2.0.0 Beta 1](https://github.com/luttechan/Calix/releases/tag/v2.0.0-beta.1)
+
+[Full Pack](https://github.com/luttechan/Calix/releases/download/v2.0.0-beta.1/Calix-2.0.0-beta.1-Setup-x64.exe)　/　[Light Pack](https://github.com/luttechan/Calix/releases/download/v2.0.0-beta.1/Calix-2.0.0-beta.1-Lite-Setup-x64.exe)　/　[첫 사용과 기록 이관](docs/AURORA_2_BETA1.md)
+
+기존 2.0 사용자도 메뉴를 처음 열면 화살표로 안내를 받습니다. **F1**로 다시 보고 **Esc**로 건너뛸 수 있습니다.
+
+> 1.x에서 **이관 시작**을 선택하면 2.0에 복구본 한 벌을 보관합니다. 검증이 끝나면 이관한 원본을 1.x 폴더에서 삭제합니다.
+
 ## Windows 10 / 11 x64
 
 | 패키지 | 1.10.7 정식판 | 구성 |

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { actorFrame, ACTOR_WIDTH, ACTOR_HEIGHT, sheets, SOLE, STANDING } from "./celBounds";
 
-it.each(["clone", "gana"] as const)("%s keeps all 72 cels and props inside the canvas", role => {
+it.each(["clone", "lisette", "gana"] as const)("%s keeps all 72 cels and props inside the canvas", role => {
   const poses = new Set([18, 43, 47, 69, 70]);
   let seen = 0;
   for (const [s, [w, h, cells]] of sheets[role].entries()) {

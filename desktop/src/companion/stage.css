@@ -78,3 +78,26 @@ dialog.co-lightbox{background:#0a0e1b;color:#fff;--ink:white;width:min(1420px,94
 }
 @media(prefers-reduced-motion:no-preference){.co-portrait{animation:co-reveal .24s ease-out}.co-thumbs button,.co-lounge-foot button{transition:border-color .2s ease,filter .2s ease}}
 @keyframes co-reveal{from{opacity:.45}to{opacity:1}}
+
+.co-choice,.co-mode{flex-wrap:wrap;max-width:100%}
+.co-landing[data-who="lisette"]{--co-spot:#ffe58c}
+.co-landing[data-who="lisette"] .co-portrait{object-position:74% 44%}
+.co-landing[data-who="lisette"] .co-titlecard h1{font-size:clamp(35px,4.7vw,78px)}
+.co-lounge-foot{grid-template-columns:minmax(0,1.46fr) repeat(3,minmax(0,1fr))}
+.co-lounge-foot .co-special{background:linear-gradient(112deg,#313041,#2a2539);border-color:#f4dca44d;color:#fff7e6}
+.co-lounge-foot .co-special>svg:first-child,.co-lounge-foot .co-special small{color:#ffda72}
+.co-lounge-foot .co-special:hover{background:#40364b}
+.co-hello .co-choice button{color:#fff}
+.co-hello .co-choice button[aria-pressed=true]{color:var(--ink)}
+@media(max-width:1230px){
+ .co-lounge-foot button{padding-inline:16px}
+ .co-lounge-foot button>svg:first-child{display:none}
+}
+@media(max-width:960px){
+ .co-lounge-foot{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .co-lounge-foot .co-ticket{grid-column:auto}
+ .co-lounge-foot button{height:76px}
+ .co-choice button{padding-inline:5px 9px}
+}
+.co-callname{display:flex;gap:11px;align-items:center;color:#fff5d9;font-weight:670;font-size:clamp(14px,1.16vw,19px)}
+.co-callname i{height:.85em;width:1px;background:currentColor;opacity:.65}

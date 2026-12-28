@@ -36,6 +36,7 @@ Section
   !insertmacro Intent genesis
   !insertmacro Intent return-route
   !insertmacro Intent graduation
+  !insertmacro Intent comedy
   ${If} ${RunningX64}
     SetRegView 64
   ${EndIf}

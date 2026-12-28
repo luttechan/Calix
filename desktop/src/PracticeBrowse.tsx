@@ -1,4 +1,4 @@
-import { useRef, useEffect, useMemo, useState } from "react";
+import { useRef, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import {
   Bookmark,
   BookOpen,
@@ -60,11 +60,11 @@ const index = papers.map((p) => ({
   terms: [p.family, p.option, categories[p.category], p.keywords, ...p.stages.map((x) => x.name)].map(normalize).join(""),
 }));
 export const matches = (text: string, category: string) => {
-  const terms = text.split(/\s+/).filter(Boolean).map(normalize);
+  const terms = text.split(/\s+/).map(normalize).filter(Boolean);
   const items = new Map<string, Published[]>();
   for (const { p, terms: value } of index) {
     if (category && p.category !== category) continue;
-    if (terms.length) {
+    if (terms.some(s => !value.includes(s))) {
       const names = [t(p.family), t(p.option), t(categories[p.category]), ...p.stages.map((row) => t(row.name))].map(normalize).join("");
       if (terms.some((s) => !value.includes(s) && !names.includes(s))) continue;
     }
@@ -89,8 +89,44 @@ export function Browse({
   const searchBox = useRef<HTMLInputElement>(null);
   const [q, search] = useState("");
   const language = useLanguage();
-  const options = useMemo(() => matches(q, category), [q, category, language]);
+  const options = useMemo(() => Array.from(matches(q, category)), [q, category, language]);
+  const list = useRef<HTMLDivElement>(null);
+  const more = useRef<HTMLButtonElement>(null);
   const current = byCode.get(selected.code);
+  const previousOptions = useRef<typeof options | null>(null);
+  const [limit, setLimit] = useState(12);
+  useLayoutEffect(() => {
+    const container = list.current;
+    if (!container) return;
+    // Reveal a previously selected exam after clearing a search. Only scroll
+    // the catalogue itself, leaving the preparation form at its current height.
+    const index = options.findIndex(([name]) => name === current?.family);
+    const need = Math.max(12, Math.ceil((index + 1) / 12) * 12);
+    if (previousOptions.current !== options) {
+      previousOptions.current = options;
+      setLimit(need);
+      container.scrollTop = 0;
+    } else {
+      setLimit(previous => Math.max(previous, need));
+    }
+    if (index < 0) return;
+    const frame = requestAnimationFrame(() => {
+      const active = container.querySelector('[aria-pressed="true"]');
+      if (!active) return;
+      const box = active.getBoundingClientRect(), area = container.getBoundingClientRect();
+      if (box.top < area.top) container.scrollTop -= Math.ceil(area.top - box.top);
+      else if (box.bottom > area.bottom) container.scrollTop += Math.ceil(box.bottom - area.bottom);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [options, current?.family]);
+  useEffect(() => {
+    if (!more.current || !list.current || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(e => e.isIntersecting)) setLimit(n => n + 12);
+    }, { root: list.current, rootMargin: "0px 0px 176px" });
+    observer.observe(more.current);
+    return () => observer.disconnect();
+  }, [options, limit]);
   return (
     <aside className="exam-library glass">
       <div className="exam-lib-head">
@@ -145,10 +181,10 @@ export function Browse({
             ))}
           </select>
         </label>
-        <span>{t("{0}개", [options.size])}</span>
+        <span role="status">{t("{0}개", [options.length])}</span>
       </div>
-      <div className="exam-families">
-        {[...options].map(([title, items]) => {
+      <div className="exam-families" ref={list}>
+        {options.slice(0, limit).map(([title, items]) => {
           const p = items[0],
             Icon = icons[p.category],
             active = current?.family === title && items.some((item) => item.code === current.code);
@@ -173,7 +209,13 @@ export function Browse({
             </button>
           );
         })}
-        {!options.size && (
+        {limit < options.length && <button type="button" ref={more} className="exam-more"
+          onClick={() => {
+            const first = limit;
+            setLimit(n => n + 12);
+            requestAnimationFrame(() => list.current?.querySelectorAll<HTMLButtonElement>("button[data-category]")[first]?.focus());
+          }}>{t("더 보기")}</button>}
+        {!options.length && (
           <div className="exam-empty">
             <p role="status">{t("검색 결과 없음")}</p>
             <button

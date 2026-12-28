@@ -15,19 +15,20 @@ export default function ResearchHome({
   open: (tab: ResearchTab, id?: string) => void;
 }) {
   useLanguage();
-  const [brief, setBrief] = useState<Brief>();
+  const [brief, setBrief] = useState<Brief|null>();
   useEffect(() => {
     let current = true;
     void rpc<Brief>("research.brief", { context }).then(
       (value) => {
         if (current) setBrief(value);
       },
-      () => {},
+      () => { if(current)setBrief(null); },
     );
     return () => {
       current = false;
     };
   }, [context, today]);
+  if (brief === undefined) return <span hidden data-brief-loading/>;
   if (!brief) return null;
   const list = [...brief.upcoming, ...(brief.recent ? [brief.recent] : []), ...brief.pinned]
     .filter((r, i, a) => a.findIndex((x) => x.id === r.id) === i)

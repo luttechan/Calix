@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Calix Aurora 2.0 Beta</title>
+  <link rel="stylesheet" href="setup.css">
+  <script defer src="setup.js"></script>
+</head>
+<body>
+  <main class="install" aria-busy="true" aria-labelledby="title">
+    <div class="scene" aria-hidden="true">
+      <div class="horizon"></div>
+      <div class="signature" lang="en">
+        <img class="mark" src="assets/calix.svg" width="72" height="72" alt="">
+        <span class="reveal"><strong>Calix</strong></span>
+      </div>
+    </div>
+    <footer>
+      <h1 id="title">Calix Aurora 2.0 Beta</h1>
+      <div class="caption">
+        <span id="status" role="status">설치 준비 중</span>
+        <span id="amount" aria-hidden="true"></span>
+      </div>
+      <div class="progress" role="progressbar" aria-label="설치 진행" aria-valuemin="0" aria-valuemax="100"><span></span></div>
+      <div class="setup-actions">
+        <button type="button" id="close" hidden>닫기</button>
+        <button type="button" id="confirm" hidden>제거</button>
+      </div>
+    </footer>
+  </main>
+</body>
+</html>

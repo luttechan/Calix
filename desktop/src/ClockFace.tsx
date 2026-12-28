@@ -143,7 +143,7 @@ function BasicDigits({ time, clock }: { time: Face; clock: ClockId }) {
         {mono || book ? ":" + time.seconds : ""}
       </text>
       {clock === "plain" && (
-        <text x="313" y="99" fontSize="50" fontWeight={450} opacity=".74" letterSpacing="-1">
+        <text x="313" y="99" fontSize="50" fontWeight={520} opacity=".94" letterSpacing="-1">
           {time.seconds}
         </text>
       )}

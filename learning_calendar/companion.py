@@ -15,13 +15,13 @@ DEFAULTS = {
     "resident": "clone", "companionTheme": "", "publicMode": False,
     "autoTime": False, "start": "09:00", "end": "18:00", "external": False,
     "plain": False, "voice": False, "generation": "", "disconnected": False,
-    "migrated": False, "destination": "",
+    "migrated": False, "destination": "", "followPet": True,
 }
 OPTIONS = {
-    "assistant": ("fruit", "clone", "gana", "off"),
-    "resident": ("clone", "gana"), "theme": ("orchard", "cottage"),
+    "assistant": ("fruit", "clone", "lisette", "gana", "off"),
+    "resident": ("clone", "lisette", "gana"), "theme": ("orchard", "cottage"),
     "companionTheme": ("", "orchard", "cottage"),
-    "destination": ("", "home", "story", "gallery", "archive", "settings", "room", "bond", "orchard", "map", "world-end", "genesis", "return-route", "graduation"),
+    "destination": ("", "home", "story", "gallery", "archive", "settings", "room", "bond", "orchard", "map", "world-end", "genesis", "return-route", "graduation", "comedy"),
 }
 ERROR = "이 기기의 어시스턴트 설정을 확인하세요."
 
@@ -64,6 +64,8 @@ def read(folder, store):
                 raise ValueError(ERROR)
         saved = json.loads(raw)
         _check(saved)
+        # Preserve pre-existing fixed buddies. Earlier builds wrote 0 on first run.
+        saved.setdefault("followPet", saved.get("buddy", "0") == "0")
         return {**DEFAULTS, **saved}
     except FileNotFoundError:
         return DEFAULTS.copy()
@@ -76,6 +78,8 @@ def update(folder, store, revision, fields, *, device_folder=None):
     if type(revision) is not int or current["revision"] != revision:
         raise ValueError(planner.STALE)
     _check(fields, store)
+    if "buddy" in fields and "followPet" not in fields:
+        fields = {**fields, "followPet": False}
     if fields.get("assistant") == "gana" or fields.get("resident") == "gana":
         if not focus_assistant.has_gana_patch(device_folder or folder):
             raise ValueError("설치된 어시스턴트를 확인하세요.")
@@ -115,7 +119,7 @@ def dispatch(folder, store, method, request, *, device_folder=None):
     if not unlocked:
         for key in ("assistant", "resident"):
             if saved[key] == "gana":
-                visible[key] = "clone"
+                visible[key] = "lisette"
     return visible
 
 
@@ -126,6 +130,13 @@ def installed():
     if not base or os.name != "nt":
         return False
     folder = Path(base) / "Programs" / "Calix Companion"
+    original = Path(os.environ.get("CALIX_V1_LOCAL", ""))
+    preview = original / "LutteLaurent" / "Calix-2-Local"
+    if (original.is_absolute() and Path(os.environ.get("CALIX_PREVIEW_ROOT", "")) == preview
+            and Path(base).is_relative_to(preview) and not folder.exists()):
+        shared = original / "Programs" / "Calix Companion"
+        if shared.is_dir():
+            folder = shared
     bundle = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1] / "desktop" / ".build"))
     return _registered(folder, bundle / "companion-index.json")
 
@@ -142,7 +153,16 @@ def _registered(folder, index):
             return False
         target = folder / "companion.json"
         size, expected = json.loads(index.read_text(encoding="utf-8"))[target.name]
-        return (0 < size <= 65536 and target.is_file() and not target.is_symlink()
-                and target.stat().st_size == size and sha256(target.read_bytes()).hexdigest() == expected)
+        if not 0 < size <= 65536 or target.is_symlink() or not target.is_file() or target.stat().st_size > 65536:
+            return False
+        raw = target.read_bytes()
+        # Aurora carries the delta for the supported 1.0.2 builds. Its
+        # native host verifies every installed asset against that exact index.
+        return (len(raw), sha256(raw).hexdigest()) in (
+            (size, expected),
+            (125, "2f874f8d6472da3149880336ed3349f9c808cf3c86e66cfa8d576234438dc10e"),
+            (125, "0399d70641d55f0164320c2b88d3b810f785d616786011cfaa5d6a6f22f50e67"),
+            (125, "91206931494b73d75cc9c495de86428b6d69eaf0008d6f1bcc665dd5b7538c53"),
+        )
     except (KeyError, TypeError, ValueError, OSError):
         return False

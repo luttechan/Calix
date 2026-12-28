@@ -27,7 +27,7 @@ export function Casting({data,previous,stage,onAccept,onBusy}:{
     set(true);
     warn(false);
     try {
-      const next=await rpc<PlayerForm>("focus.genesis.cast",{context:data.context,stage,form:draft});
+      const next=await rpc<PlayerForm>("focus.genesis.cast",{context:data.context,route:data.route,stage,form:draft});
       if(next!==draft) throw Error();
       if(active.current) onAccept(next);
     } catch {

@@ -1,0 +1,30 @@
+{
+  "productName": "Calix Aurora 2.0 Beta",
+  "version": "2.0.0-beta.1",
+  "identifier": "io.github.luttechan.calix.aurorapreview",
+  "build": {
+    "beforeBuildCommand": ""
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Calix",
+        "center": true,
+        "visible": false,
+        "width": 1440,
+        "height": 960,
+        "minWidth": 820,
+        "minHeight": 640,
+        "decorations": false,
+        "dragDropEnabled": false,
+        "alwaysOnTop": true,
+        "backgroundColor": "#000000",
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI --autoplay-policy=no-user-gesture-required --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows"
+      }
+    ]
+  },
+  "bundle": {
+    "active": false
+  }
+}

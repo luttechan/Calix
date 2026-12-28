@@ -1,3 +1,4 @@
+import { useGuideSection } from "./MenuGuide";
 import { useHost } from "./companion/host";
 import { useTheatre } from "./companion/StageContext";
 import { basePaper } from "./RoomMaterials";
@@ -7,7 +8,7 @@ import { deskSheet, sheetsFor, useSheets } from "./RoomSheets";
 import { ComponentArt, CottageSprite } from "./RoomConstruction";
 import { samePlan, partName, type Remodel } from "./roomBlueprint";
 import { useRealmLabel } from "./OmniumRealm";
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Eye, EyeOff, WandSparkles, Mail, Save, Trash2, FolderOpen, MapPin, Plus, Gift, Crosshair, Armchair, BookOpen, Check, ChevronLeft, ChevronRight, Coins, Gem, History, House, Layers2, Pencil, RotateCcw, Search, Sparkles, Swords, Ticket, X } from "lucide-react";
 import { Modal } from "./App";
 import { PagePicker } from "./PagePicker";
@@ -26,6 +27,7 @@ import { rpc } from "./bridge";
 import { invalidateMenuReads } from "./menuReads";
 import { t, useLanguage } from "./i18n";
 import berrybowRoom from "./assets/orchard-room-berrybow.webp";
+import lemonRoom from "./assets/orchard-companion-lisette-attic.webp";
 import cocoaRoom from "./assets/orchard-room-cocoa.webp";
 import "./assistant-home.css";
 import "./assistant-home-collection.css";
@@ -48,11 +50,11 @@ type FruitSlot = "weapon" | "trinket";
 type Rarity = "common" | "rare" | "legendary" | "transcendent";
 type HomeView = "room" | "map" | "replay";
 const wallpapers = {
-  original: { clone: "기본 벽지", gana: "기본 벽지" },
-  "berry-milk": { clone: "딸기 크림 실크", gana: "코코아 린넨" },
-  "cocoa-check": { clone: "장미 리본", gana: "시나몬 격자" },
-  "pear-blossom": { clone: "배꽃 자수", gana: "월계수 잎" },
-  "blueberry-stars": { clone: "블루베리 벨벳", gana: "밤빛 금박" },
+  original: { clone: "기본 벽지", gana: "기본 벽지", lisette: "기본 벽지" },
+  "berry-milk": { clone: "딸기 크림 실크", gana: "코코아 린넨", lisette: "레몬 크림" },
+  "cocoa-check": { clone: "장미 리본", gana: "시나몬 격자", lisette: "노란 격자" },
+  "pear-blossom": { clone: "배꽃 자수", gana: "월계수 잎", lisette: "새잎 자수" },
+  "blueberry-stars": { clone: "블루베리 벨벳", gana: "밤빛 금박", lisette: "한밤의 항로" },
 } as const;
 type Wallpaper = keyof typeof wallpapers;
 export type HomeItem = {
@@ -178,7 +180,7 @@ function HomeScene({ room, data, actor, fruit, editing, pending, preview, onPlac
   };
   const wallpaper = data?.equipment.wallpapers[room] ?? "original";
   const space = data?.space.chapters.flatMap(chapter => chapter.destinations).find(item => item.id === data.space.current);
-  return <div ref={scene} className="home-scene" data-room={room} data-wallpaper={wallpaper} style={basePaper(room, wallpaper)} data-built={!!data?.interior?.building?.selected}
+  return <div ref={scene} className="home-scene" data-solo={!actor||undefined} data-room={room} data-wallpaper={wallpaper} style={basePaper(room, wallpaper)} data-built={!!data?.interior?.building?.selected}
     data-lighting={data?.lighting ?? "day"} aria-label={data?.name ?? realmLabel("소꿉집")} role="region">
     {complete && collection && <div className="craft-ensemble" data-set={collection} aria-label={t(craftSets[collection][0])} role="img">
       {Array.from({length:9},(_,i)=><i key={i} style={{"--n":i} as CSSProperties}/>)}
@@ -468,6 +470,7 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
   const [finishStart,setFinishStart]=useState<string>();
   const [remodel,setRemodel]=useState<string>();
   const [panel, setPanel] = useState<Panel>(startPanel);
+  useGuideSection("orchard-home", panel === "box" || panel === "stars" || panel === "fusion" || panel === "journal" ? `room-${panel}` : undefined);
   const [studioPage, setStudioPage] = useState<StudioPage>("furniture");
   const [wideRoom, setWideRoom] = useState(false);
   const [showActors, setShowActors] = useState(true);
@@ -503,7 +506,7 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
   const host=useHost();
   const theatre=useTheatre();
   const [decodedRoom, setDecodedRoom] = useState("");
-  const baseRoomArt = room === "gana" ? cocoaRoom : berrybowRoom;
+  const baseRoomArt = room === "gana" ? cocoaRoom : room === "lisette" ? lemonRoom : berrybowRoom;
   const building = data?.interior?.building?.selected;
   const windowArt = data && (!building || building.window)
     ? (data.space.current ? spacePictureUrl(data.space.current) : landscapeSource(data.region))
@@ -664,16 +667,19 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
   }
 
   const category = tabs.find(item => item.id === tab);
-  const owned = new Set(data?.owned);
-  const discoveries = data?.catalog.filter(item => owned.has(item.id)) ?? [];
-  const destinations = data?.space.chapters.flatMap(chapter => chapter.destinations) ?? [];
-  const catalogsByRegion = new Map<string, HomeItem[]>();
-  for (const item of discoveries) {
-    if (item.condition !== "region" && item.condition !== "space") continue;
-    const area = catalogsByRegion.get(item.target) ?? [];
-    area.push(item);
-    catalogsByRegion.set(item.target, area);
-  }
+  const { discoveries, destinations, catalogsByRegion } = useMemo(() => {
+    const owned = new Set(data?.owned);
+    const discoveries = data?.catalog.filter(item => owned.has(item.id)) ?? [];
+    const destinations = data?.space.chapters.flatMap(chapter => chapter.destinations) ?? [];
+    const catalogsByRegion = new Map<string, HomeItem[]>();
+    for (const item of discoveries) {
+      if (item.condition !== "region" && item.condition !== "space") continue;
+      const area = catalogsByRegion.get(item.target) ?? [];
+      area.push(item);
+      catalogsByRegion.set(item.target, area);
+    }
+    return { discoveries, destinations, catalogsByRegion };
+  }, [data]);
   function regionName(id: string) {
     if (Object.hasOwn(homeRegions, id)) return t(homeRegions[id as HomeRegion].name);
     const area = destinations.find(item => item.id === id);
@@ -774,6 +780,9 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
       pending={pending} replay={Boolean(replay)} onFinish={() => { if (replay) closeDeparture(); else void act("space_departure").then(ok=>{ if(ok)closeDeparture() }); }} />
   </Modal>;
   const mapOpen = view !== "room";
+  // The toolbar and the room side panel both depend on the initial snapshot.
+  // Keep the loading stage in place until both can mount at their final size.
+  if (!data && !failed) return <>{loading}</>;
   const namePrompt = data && !departureOpen && (editingName || (!mapOpen && !data.name && !dismissedName));
   const address = data && (data.space.current || data.region);
   const roomHeader = <div className="home-room-tabs">

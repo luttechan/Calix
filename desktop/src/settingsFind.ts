@@ -29,7 +29,7 @@ export const appLinks = [
 
 export type SettingJump = {
   category: typeof categories[number][0]; label: string;
-  target?: string; alarm?: "rules" | "sound"; keywords?: string;
+  target?: string; alarm?: "rules" | "sound" | "boot"; keywords?: string;
 };
 
 const entries: SettingJump[] = [
@@ -40,6 +40,7 @@ const entries: SettingJump[] = [
   { category: "profile", label: "졸업 예정", target: ".academic-graduation-date", keywords: "졸업연도 졸업예정일" },
   { category: "profile", label: "홈 문구", target: "[data-setting=greeting]", keywords: "인사말" },
   { category: "appearance", label: "홈 시계", target: "[data-setting=clock]", keywords: "날짜 닉시관 공항 플립 시계 테마 아날로그 clock nixie flip" },
+  { category: "appearance", label: "Calix 2.0 Beta", target: "[data-setting=lens]", keywords: "글라스 글래스 유리 베타 테마 효과 전환 모션 배경 사진 blur glass motion look テーマ ガラス 主题 主題 玻璃" },
   { category: "appearance", label: "테마 선택", target: "[data-setting=theme]", keywords: "다크모드 라이트모드 색상 dark light" },
   { category: "appearance", label: "성능 모드", target: "[data-setting=performance]", keywords: "저사양 저전력 균형 기본 메모리 3.5GB 램 성능 속도 로딩 RAM low memory balanced performance 省メモリ 低内存 低記憶體" },
   { category: "appearance", label: "글래스", target: "[data-setting=glass]", keywords: "반투명 블러" },
@@ -49,9 +50,11 @@ const entries: SettingJump[] = [
   { category: "general", label: "날짜 표기", target: "[data-setting=era]", keywords: "연호" },
   { category: "alarms", label: "마감 알림", target: "[data-setting=deadline]", alarm: "rules", keywords: "기한 알람" },
   { category: "alarms", label: "알림 대상", target: "[data-setting=notify]", alarm: "rules" },
+  { category: "alarms", label: "부팅음", target: "[data-setting=startup-sound]", alarm: "boot", keywords: "시작 시작음 시작 소리 음량 무음 효과음 부팅 시작 사운드 startup boot chime login 開始音 起動音 启动声 啟動聲" },
   { category: "alarms", label: "알림 소리", target: ".alarm-sound-header", alarm: "sound", keywords: "알림음 알람 벨소리" },
   { category: "alarms", label: "음량", target: ".alarm-volume", alarm: "sound", keywords: "볼륨" },
   { category: "alarms", label: "동기화 완료음", target: "[data-setting=sync-sound]", alarm: "sound" },
+  { category:"calendar", label:"주 시작 요일", target:"[data-setting=week-start] button[aria-pressed=true]", keywords:"일요일 월요일 달력 설정 일월화 월화수 Sunday Monday week" },
   { category: "calendar", label: "내 일정 카테고리", target: "[data-setting=event-type]" },
   { category: "calendar", label: "공휴일 등록", target: "[data-setting=holiday]", keywords: "휴일" },
   { category: "calendar", label: "특수 일정 등록", target: "[data-setting=special]" },
@@ -59,6 +62,7 @@ const entries: SettingJump[] = [
   { category: "menus", label: "출결 동기화", target: "[data-setting=attendance_sync]" },
   { category: "app", label: "자동 저장 주기", target: ".settings-autosave", keywords: "자동저장 간격 autosave" },
   { category: "app", label: "Anki 동기화", target: "[data-setting=anki]", keywords: "안키 AnkiConnect 설치 덱 복습 자동 기록 학습 시간 타이머" },
+  { category: "app", label: "처음 여는 메뉴에 안내 표시", target: "[data-setting=menu-guide]", keywords: "도움말 메뉴 안내 건너뛰기 다시 보기 화살표 F1" },
   { category: "app", label: "사용 설명서", target: "[data-setting=guide]", keywords: "도움말 매뉴얼 가이드" },
   { category: "app", label: "재시작", target: "[data-setting=restart]", keywords: "다시 시작" },
   ...appLinks.map(([mode, label]) => ({ category: "app" as const, label, target: "[data-setting=" + mode + "]",
@@ -70,7 +74,7 @@ const aliases: Partial<Record<SettingJump["category"], string>> = {
 };
 
 // Search only locates a control. Opening backup, reset or other actions still requires a separate click.
-export function findSettings(query: string, splitOrchard: boolean) {
+export function findSettings(query: string, splitOrchard: boolean, legacyLabel?: string) {
   const matches = quickFind(query);
   const results: (SettingJump & { group: string; icon: typeof UserRound })[] = [];
   for (const [category, group, icon] of categories) {
@@ -80,6 +84,10 @@ export function findSettings(query: string, splitOrchard: boolean) {
     }
     if (!query) continue;
     const fields = entries.filter(item => item.category === category);
+    if (category === "app" && legacyLabel) {
+      fields.push({ category, label: legacyLabel, target: "[data-setting=legacy]",
+        keywords: "1.x 1.0 2.0 구버전 이전 버전 데이터 이관 가져오기 전환 복사 import migrate 以前の記録 导入 匯入" });
+    }
     if (category === "app" && splitOrchard) {
       fields.push({ category, label: "과수원 콘텐츠", target: ".setting-row:has(.orchard-content-status)", keywords: "과수원 설치" });
     }

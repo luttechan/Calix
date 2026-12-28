@@ -31,7 +31,7 @@ body:has(.app-shell[data-omnium]) {
   --realm-shadow: #05051835;
   --realm-glow: #8c655638;
   --realm-cta: #221a26;
-  --realm-image: url("./assets/orchard-route-redshift.webp");
+  --realm-image: url("./assets/space-scenes/final-redshift.webp");
   --realm-tint: #28172980;
   --realm-shade: #0a0c18b3;
   color: var(--ink);
@@ -153,7 +153,7 @@ body:has(.app-shell[data-omnium]) :is(button.primary, .topbar button.workspace-a
 }
 .realm-orbit { transform-origin:center; }
 @media (prefers-reduced-motion:no-preference) {
-  :root:not([data-reduce-motion]) .realm-orbit { animation:realm-orbit 96s linear infinite; }
+  :root:not([data-reduce-motion]):not([data-glass-still]) .realm-orbit { animation:realm-orbit 96s steps(768, end) infinite; }
 }
 @keyframes realm-orbit { to {transform:rotate(360deg)} }
 .learning-page[data-omnium] :is(.orchard-stage,.orchard-rebuilding,.orchard-rewards,.orchard-oath,.home-gallery,.home-collection-column),

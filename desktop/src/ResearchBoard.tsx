@@ -17,6 +17,7 @@ import {
   ListChecks,
   Mic2,
   NotebookPen,
+  Network,
   Pencil,
   Plus,
   Search,
@@ -108,7 +109,7 @@ function FilterRow({
   );
 }
 export function DetailsCard({ row }: { row: Entry }) {
-  const { entries, all, byId, projects, edit, jump, exportText, today } = useDesk();
+  const { entries, all, byId, projects, edit, jump, go, exportText, today } = useDesk();
   const project = projects.get(row.project);
   const papers = all.filter((p) => !p.archived && p.project === row.id);
   const attached = [...new Set([...row.links, ...papers.map((p) => p.id)])];
@@ -137,6 +138,9 @@ export function DetailsCard({ row }: { row: Entry }) {
       <div className="lab-line">
         <span className="lab-label">{kindName(row)}</span>
         <span className="lab-flex" />
+        {!row.archived && (row.kind === "meeting" || row.kind === "note") && (
+          <Small label="연결 노트" onClick={() => go("linked-notes", row.id)}><Network size={15} /></Small>
+        )}
         <Small label="텍스트로 저장" onClick={() => void exportText("txt", notesText([row]))}>
           <Download size={15} />
         </Small>

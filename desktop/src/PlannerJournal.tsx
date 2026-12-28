@@ -37,6 +37,8 @@ import {
   X,
 } from "lucide-react";
 import { Modal } from "./App";
+import { WeatherButton } from "./Weather";
+import { dateKey } from "./dates";
 import { t } from "./i18n";
 import { ConfirmRemove, SaveRow, usePlannerDraft } from "./PlannerControls";
 import { MeasurementEditor } from "./PlannerHealth";
@@ -69,8 +71,8 @@ const weatherIcons = {
   fog: CloudFog,
   wind: Wind,
 };
-const moods = [Frown, Annoyed, Meh, Smile, Laugh];
-const moodLabels = ["많이 지침", "울적함", "보통", "좋음", "아주 좋음"];
+export const moods = [Frown, Annoyed, Meh, Smile, Laugh];
+export const moodLabels = ["많이 지침", "울적함", "보통", "좋음", "아주 좋음"];
 export const noteNames = {
   oneLine: "오늘의 한 줄",
   win: "잘한 일",
@@ -504,6 +506,10 @@ function SingleEntry({ plan, actions, close, target }: MomentProps) {
       commit: () => save({ weather, temperature }),
       body: (
         <>
+          {entry.id===plan.today && entry.id===dateKey() &&
+            <WeatherButton apply={({sky,temperature})=>{
+              if (entry.id===dateKey()) patch({weather:sky,temperature});
+            }}/>}
           <div className="journal-weather" role="group" aria-label={t("날씨")}>
             {(Object.keys(skies) as Sky[]).map((key) => {
               const Icon = weatherIcons[key];

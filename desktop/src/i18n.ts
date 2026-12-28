@@ -1,9 +1,4 @@
 import { useSyncExternalStore } from "react";
-import { messages } from "./messages";
-import { messagesZh } from "./messagesZh";
-import { academicMessages } from "./academicMessages";
-import { nutritionMessages } from "./nutritionMessages";
-import { researchMessages } from "./researchMessages";
 
 export const languageOptions = [
   ["ko", "한국어"], ["en", "English"], ["ja", "日本語"],
@@ -31,6 +26,29 @@ function readLanguage(): Language {
 }
 
 let language: Language = readLanguage();
+// Korean is already present in the components. Keep the bulk of the
+// translation tables off the launch path for the main Korean window.
+let translator: typeof import("./translations").translate | undefined;
+let loading: Promise<void> | undefined;
+export function prepareLanguage(value: unknown) {
+  if (supportedLanguage(value) === "ko" || translator) return;
+  return loading ??= import("./translations").then(module => {
+    translator = module.translate;
+  }).catch(error => {
+    loading = undefined;
+    throw error;
+  });
+}
+
+// Keep the shared component graph synchronous. Secondary windows receive the
+// host's language after mounting, so prepare their catalogue up front.
+if (import.meta.env.SSR) await prepareLanguage("en");
+export function mountLocalized(mount: () => void, initial: Language = "en") {
+  const ready = prepareLanguage(initial);
+  if (ready) void ready.then(mount, mount);
+  else mount();
+}
+
 export function currentLanguage() {
   return language;
 }
@@ -62,16 +80,12 @@ export function locale() {
 }
 
 export function t(key: string, values?: readonly (number | string)[]) {
-  const chinese = language === "zh-Hans" || language === "zh-Hant";
-  const catalogue = chinese ? messagesZh : messages;
-  let message = key;
-  if (language !== "ko") {
-    const column = language === "en" || language === "zh-Hans" ? 0 : 1;
-    if (Object.hasOwn(catalogue, key)) message = catalogue[key][column];
-    else if (Object.hasOwn(academicMessages, key)) message = academicMessages[key][column + (chinese ? 2 : 0)];
-    else if (Object.hasOwn(researchMessages, key)) message = researchMessages[key][column + (chinese ? 2 : 0)];
-    else if (Object.hasOwn(nutritionMessages, key)) message = nutritionMessages[key][column + (chinese ? 2 : 0)];
+  if (language === "en" && Number(values?.[0]) === 1) {
+    if (key === "{0}학점") return "1 credit";
+    if (key === "{0}일") return "1 day";
+    if (key === "{0}개 분반") return "1 section";
   }
+  const message = language === "ko" ? key : translator?.(key, language) ?? key;
   return values ? message.replace(/\{(\d+)\}/g, (match, index) => String(values[Number(index)] ?? match)) : message;
 }
 

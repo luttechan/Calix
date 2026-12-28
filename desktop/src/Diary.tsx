@@ -1,3 +1,4 @@
+import { EmptyDesk } from "./DeskReadouts";
 import { t, useLanguage } from "./i18n";
 import { PageHeading } from "./PageHeading";
 import { ColorField } from "./ColorField";
@@ -39,10 +40,14 @@ export function DiaryPage({ active = true }: { active?: boolean }) {
     [date, setDate] = useState(dateKey()),
     [dirty, setDirty] = useState(false),
     [pending, setBusy] = useState(false),
+    [writing, setWriting] = useState(false),
     [locking, setLocking] = useState(false),
     [error, setError] = useState(""),
     [remove, setRemove] = useState(false);
-  const busy = pending || locking;
+  const switching = pending || locking;
+  const busy = switching || writing;
+  const draft = useRef({ id, date, title });
+  const revision = useRef(0);
   const [query, setQuery] = useState("");
   const list = useRef<HTMLDivElement>(null);
   const paper = useRef<HTMLDivElement>(null);
@@ -81,10 +86,11 @@ export function DiaryPage({ active = true }: { active?: boolean }) {
     ],
     content: "",
     editorProps: {
-      attributes: { class: "journal-editor", "aria-label": "일기 본문" },
+      attributes: { class: "journal-editor", "aria-label": t("일기 본문") },
     },
     onUpdate: () => {
       if (!loading.current) {
+        revision.current++;
         setDirty(true);
         dirtyRef.current = true;
       }
@@ -113,37 +119,48 @@ export function DiaryPage({ active = true }: { active?: boolean }) {
     setId(null);
     setRemove(false);
     setTitle("");
-    setDate(dateKey());
+    draft.current = { id: null, date: dateKey(), title: "" };
+    setDate(draft.current.date);
     loadDocument("");
     setDirty(false);
     dirtyRef.current = false;
   };
   const saveEntry = async (quiet: boolean) => {
     if (!editor || !dirtyRef.current) return;
-    // Leaving an untouched new page must not create an entry in either journal.
-    if (!id && !title.trim() && !editor.getText().trim() && !editor.getHTML().includes("<hr")) {
-      setDirty(false);
-      dirtyRef.current = false;
-      return;
-    }
-    const value = {
-      date,
-      title: title.trim() || "제목 없음",
-      body: editor.getText(),
-      html: DOMPurify.sanitize(editor.getHTML(), {
-        FORBID_TAGS: ["img", "iframe", "video", "audio", "style"],
-        FORBID_ATTR: ["src", "srcset"],
-      }),
-    };
-    setBusy(true);
+    setWriting(true);
     try {
-      const key = (await mutate("diary.save", { secret, value, id }, { quiet })) as string;
-      setId(key);
-      setDirty(false);
-      dirtyRef.current = false;
-      await reload();
+      // Keep both editors live through slow saves. Only the snapshot that was
+      // acknowledged is clean. Changes made in flight reuse the assigned id.
+      while (dirtyRef.current) {
+        const { id, date, title } = draft.current;
+        const version = revision.current;
+        const body = editor.getText();
+        const html = editor.getHTML();
+        if (!id && !title.trim() && !body.trim() && !html.includes("<hr")) {
+          setDirty(false);
+          dirtyRef.current = false;
+          return;
+        }
+        const value = {
+          date,
+          title: title.trim() || t("제목 없음"),
+          body,
+          html: DOMPurify.sanitize(html, {
+            FORBID_TAGS: ["img", "iframe", "video", "audio", "style"],
+            FORBID_ATTR: ["src", "srcset"],
+          }),
+        };
+        const key = (await mutate("diary.save", { secret, value, id }, { quiet })) as string;
+        draft.current.id = key;
+        setId(key);
+        if (revision.current === version) {
+          setDirty(false);
+          dirtyRef.current = false;
+          await reload();
+        }
+      }
     } finally {
-      setBusy(false);
+      setWriting(false);
     }
   };
   const save = (quiet = false) => {
@@ -158,8 +175,8 @@ export function DiaryPage({ active = true }: { active?: boolean }) {
     return task;
   };
   useEffect(() => {
-    editor?.setEditable(!busy, false);
-  }, [editor, busy]);
+    editor?.setEditable(!switching, false);
+  }, [editor, switching]);
   useAutoSave(() => busy || remove ? Promise.resolve() : save(true), active && (!secret || unlocked));
   saveRef.current = save;
   secretRef.current = secret;
@@ -268,6 +285,7 @@ export function DiaryPage({ active = true }: { active?: boolean }) {
       const value = await rpc<Journal>("diary.read", { secret, id: key });
       // The vault may have been locked while the engine was reading.
       if (request !== accessRevision.current) return;
+      draft.current = { id: key, date: value.date, title: value.title };
       setId(key);
       setDate(value.date);
       setTitle(value.title);
@@ -374,7 +392,7 @@ export function DiaryPage({ active = true }: { active?: boolean }) {
                   <strong>{entry.title}</strong>
                 </button>
               ))}
-              {!entries.length && <p className="empty">{t("작성한 일기 없음")}</p>}
+              {!entries.length && <p className="empty"><EmptyDesk/>{t("작성한 일기 없음")}</p>}
               {!!entries.length && !filtered.length && <p className="empty">{t("검색 결과 없음")}</p>}
             </div>
           </aside>
@@ -385,6 +403,8 @@ export function DiaryPage({ active = true }: { active?: boolean }) {
                 label={t("일기 날짜")}
                 value={date}
                 onChange={(value) => {
+                  revision.current++;
+                  draft.current.date = value;
                   setDate(value);
                   setDirty(true);
                   dirtyRef.current = true;
@@ -401,13 +421,15 @@ export function DiaryPage({ active = true }: { active?: boolean }) {
               </button>
             </div>
             <input
-              disabled={busy}
+              disabled={switching}
               className="journal-title"
               aria-label={t("일기 제목")}
               placeholder={t("오늘의 제목")}
               maxLength={200}
               value={title}
               onChange={(e) => {
+                revision.current++;
+                draft.current.title = e.target.value;
                 setTitle(e.target.value);
                 setDirty(true);
                 dirtyRef.current = true;

@@ -310,9 +310,7 @@ export function BatchVoice({
               </>
             }
           >
-            <small data-record="measure-batch">
-              {ctx} / 표에서 구간을 누르면 파형에서 다시 들을 수 있습니다.
-            </small>
+            <small data-record="measure-batch">{ctx}</small>
             <Grid
               head={intervalHead}
               rows={rows}

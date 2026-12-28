@@ -269,6 +269,8 @@ export const effects = {
 } as const;
 export type VisualEffect = keyof typeof effects;
 export type StoryContent = {
+  origin?: import("./weekOrder").WeekStart;
+  dateInk?: (day:string)=>import("./calendarInk").DateInk|undefined;
   card: StoryCard;
   summary: StudySummary;
   theme: Theme;

@@ -5,6 +5,7 @@ import type { SettingJump } from "./settingsFind";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Bell, BellRing, Volume2 } from "lucide-react";
 import { useCalix } from "./App";
+import { StartupSound } from "./StartupSound";
 import { alarmNames } from "./alarmNames";
 import { defaultSyncTrack, syncCuePath } from "./syncCue";
 import type { ReminderSettings } from "./types";
@@ -39,7 +40,7 @@ export function ReminderSettingsPanel({ active = true, jump }: { active?: boolea
     setPlaying("");
   }, [form.enabled, form.sound, form.track, syncTrack, form.volume, active]);
   const saved = JSON.stringify(data.preferences.reminders);
-  const [section, setSection] = useState<"rules" | "sound">("rules");
+  const [section, setSection] = useState<"rules" | "sound" | "boot">("rules");
   useLayoutEffect(() => { if (jump?.alarm) setSection(jump.alarm); }, [jump]);
   const urgentUnit = form.urgent_unit ?? (form.urgent_minutes % 60 ? "minutes" : "hours");
   const hourUnit = urgentUnit === "hours";
@@ -111,7 +112,7 @@ export function ReminderSettingsPanel({ active = true, jump }: { active?: boolea
           <Bell aria-hidden="true" />
           <h2>{t("알림과 소리")}</h2>
         </div>
-        <label className="alarm-enable">
+        <label className="alarm-enable" hidden={section==="boot"}>
           <input
             type="checkbox"
             checked={form.enabled}
@@ -123,6 +124,7 @@ export function ReminderSettingsPanel({ active = true, jump }: { active?: boolea
           [
             ["rules", "알림 조건"],
             ["sound", "소리"],
+            ["boot", "부팅음"],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -138,7 +140,8 @@ export function ReminderSettingsPanel({ active = true, jump }: { active?: boolea
           </button>
         ))}
       </div>
-      <form
+      <StartupSound active={active && section==="boot"} />
+      <form hidden={section==="boot"}
         onSubmit={(event) => {
           event.preventDefault();
           if (saving) return;

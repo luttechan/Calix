@@ -538,6 +538,29 @@ button.exam-danger:hover {
 }
 .exam-library .exam-families button b {
   line-height: 1.35;
+  word-break: keep-all;
+  text-wrap: balance;
+}
+.exam-library .exam-families button.exam-more {
+  display: flex;
+  grid-column: 1 / -1;
+  justify-content: center;
+  min-height: 36px;
+  color: var(--muted);
+}
+@media (max-width: 980px) {
+  .exam-library .exam-families button[data-category] {
+    grid-template-columns: 26px minmax(0, 1fr) 14px;
+    padding-inline: 6px;
+    gap: 6px;
+  }
+  .exam-library .exam-families button[data-category] span:first-child {
+    width: 26px;
+    height: 26px;
+  }
+  .exam-library .exam-families button[data-category] b {
+    font-size: 13px;
+  }
 }
 
 .exam-lines {
@@ -1624,10 +1647,11 @@ button.exam-dock:hover {
   }
   .exam-families {
     grid-column: 1/-1;
-    grid-auto-flow: column;
-    grid-auto-columns: 188px;
-    grid-template-columns: 188px;
-    overflow: auto;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr));
+    max-height: clamp(122px, 21dvh, 204px);
+  }
+  .exam-library .exam-families button[data-category] {
+    padding-block: 5px;
   }
   .exam-history article {
     grid-template-columns: minmax(0, 1fr) 115px;

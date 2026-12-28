@@ -36,7 +36,6 @@ class Cloud:
         self.mobile = None
         self.photos = None
         self.automatic = False
-        self.migrate_library = None
         self.ui = {}
         self.stage = None
         self.clips = {}
@@ -120,7 +119,6 @@ class Cloud:
     def launch(self, action, *args):
         # Network jobs keep no reference to the API or to a database connection.
         account = self.account.copy()
-        library = self.migrate_library if self.records_only else None
         result = {}
 
         def run():
@@ -192,8 +190,6 @@ class Cloud:
                 elif action == "switchProfile":
                     result["switch"] = account["uid"]
                 elif action == "importAccount":
-                    from learning_calendar import cloud_workspace
-                    cloud_workspace.prepare_reader(library)
                     result.update(imports.read_both(account, *args))
                 elif action == "resolve":
                     choice, direction = args
@@ -201,8 +197,6 @@ class Cloud:
                     if choice["reason"] == "unlinked":
                         choice["key"] = account_keys.upload_key(account, choice["revision"])
                 elif action == "check":
-                    from learning_calendar import cloud_workspace
-                    cloud_workspace.prepare_reader(library)
                     saved, automatic = args
                     result["head"] = client.head(account["access"])
                     if automatic and account.get("seal"):
@@ -1025,8 +1019,6 @@ class Cloud:
                     raise CloudError("invalid")
                 return dict(state="accepted", part=parts[index])
             if action in ("check", "unlock", "verify", "resolve", "apply", "measure", "importAccount") and not self.job:
-                if action not in ("apply", "unlock"):
-                    self.migrate_library = getattr(api, "reader_library", None) if api.folder == api.device_folder else None
                 if self.records_only and p.get("stage"):
                     raise CloudError("schema")
                 self.ui = snap.cloud_portable.browser(p.get("display", {}))

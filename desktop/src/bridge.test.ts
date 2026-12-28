@@ -236,3 +236,70 @@ test("warmup and bootstrap share a single process and await event setup", async 
   expect(await snapshot).toEqual(123);
   expect(mock.commands).toHaveLength(1);
 });
+
+function hiddenPage(persisted = false) {
+  return Object.assign(new Event("pagehide"), { persisted });
+}
+
+test("a cached page retains the engine, a replaced page quits exactly once", async () => {
+  const view = new EventTarget();
+  vi.stubGlobal("window", view);
+  try {
+    const { bridge, command } = await boot();
+    view.dispatchEvent(hiddenPage(true));
+    view.dispatchEvent(new Event("visibilitychange"));
+    expect(command.writes).toHaveLength(1);
+    view.dispatchEvent(hiddenPage());
+    view.dispatchEvent(hiddenPage());
+    expect(command.writes).toHaveLength(2);
+    expect(JSON.parse(command.writes[1])).toMatchObject({
+      method: "quit", params: { install: false },
+    });
+    command.handlers.close();
+    await expect(bridge.rpc("bootstrap")).rejects.toThrow("종료 중");
+    expect(mock.commands).toHaveLength(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test("a page closing during startup cannot leave its late sidecar alive", async () => {
+  const view = new EventTarget();
+  vi.stubGlobal("window", view);
+  try {
+    let resolveSpawn!: () => void;
+    mock.spawn = (child: unknown) => new Promise(resolve => {
+      resolveSpawn = () => resolve(child);
+    });
+    const bridge = await import("./bridge");
+    bridge.prepareEngine();
+    await vi.waitFor(() => expect(resolveSpawn).toBeTypeOf("function"));
+    const command = mock.commands[0];
+    view.dispatchEvent(hiddenPage());
+    resolveSpawn();
+    await vi.waitFor(() => expect(command.child.kill).toHaveBeenCalledOnce());
+    expect(command.writes).toHaveLength(0);
+    await expect(bridge.rpc("bootstrap")).rejects.toThrow("종료 중");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test("page replacement during a normal shutdown keeps the original quit", async () => {
+  const view = new EventTarget();
+  vi.stubGlobal("window", view);
+  try {
+    const { bridge, command } = await boot();
+    const closing = bridge.stopEngine(true);
+    view.dispatchEvent(hiddenPage());
+    await vi.waitFor(() => expect(command.writes.length).toBe(2));
+    const quit = JSON.parse(command.writes[1]);
+    expect(quit).toMatchObject({ method: "quit", params: { install: true } });
+    command.handlers.stdout(JSON.stringify({ id: quit.id, result: true }));
+    command.handlers.close();
+    await closing;
+    expect(command.writes).toHaveLength(2);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

@@ -633,7 +633,7 @@ def _bonds(a, b, old):
     return dict(
         study_day=max(a["study_day"], b["study_day"]),
         companions=_fields(
-            a["companions"], b["companions"], overrides=dict(clone=companion, gana=companion)
+            a["companions"], b["companions"], overrides=dict(clone=companion, gana=companion, lisette=companion)
         ),
     )
 

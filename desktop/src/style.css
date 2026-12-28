@@ -2595,6 +2595,14 @@ label textarea {
   margin: clamp(110px, 17vh, 190px) auto 50px;
   animation: setup-in 0.55s ease both;
 }
+@media (max-height: 825px) {
+  .onboarding .setup-card { margin: clamp(74px, 11dvh, 90px) auto 22px; }
+  .onboarding .setup-symbol { width: 60px; height: 60px; margin-bottom: 16px; border-radius: 20px; }
+  .onboarding .setup-symbol img { width: 38px; height: 38px; }
+  .onboarding .setup-card h1 { margin: 10px 0 20px; font-size: clamp(28px, 4.8dvh, 36px); }
+  .onboarding .setup-actions { margin-top: 24px; }
+  .onboarding .setup-progress { margin-top: 22px; }
+}
 .setup-symbol {
   width: 80px;
   height: 80px;

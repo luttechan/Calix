@@ -96,6 +96,42 @@ export const createSheet = (data: GradeData): GradeSheet => ({
   items: data.items.map((item) => ({ ...item, credits: String(item.credits) })),
   deleted: [],
 });
+// The engine returns normalized values and a new revision. Overlay only fields
+// edited after the request began, keeping the server's rows and accepted deletes.
+export function applyGradeSave(sent: GradeSheet, draft: GradeSheet, data: GradeData): GradeSheet {
+  const saved = createSheet(data);
+  if (sent === draft || draft.base !== sent.base || data.semester !== sent.base.semester) return saved;
+  const before = new Map(sent.items.map(item => [item.id, item]));
+  const after = new Map(draft.items.map(item => [item.id, item]));
+  saved.items = saved.items.map(item => {
+    const old = before.get(item.id), next = after.get(item.id);
+    if (!old || !next || old === next) return item;
+    return {
+      ...item,
+      title: !item.linked && next.title !== old.title ? next.title : item.title,
+      credits: next.credits !== old.credits ? next.credits : item.credits,
+      grade: next.grade !== old.grade ? next.grade : item.grade,
+      category: next.category !== old.category ? next.category : item.category,
+      excluded: next.excluded !== old.excluded ? next.excluded : item.excluded,
+    };
+  });
+  return saved;
+}
+const manualDefaults = {
+  title: "", credits: "3", grade: "", category: "일반", excluded: 0, linked: false,
+} as const;
+export const newManualGrade = (id: string): GradeDraft => ({ id, ...manualDefaults });
+
+// Ignore only a never-saved placeholder created by "Add course". An
+// existing row with its title cleared, or a partially filled row, must
+// still stop navigation so the user can correct it.
+export function emptyGradeDrafts(sheet: GradeSheet) {
+  const existing = new Set(sheet.base.items.map(item => item.id));
+  return sheet.items.filter(item => !item.linked && !item.excluded && item.id.startsWith("manual:") &&
+    !existing.has(item.id) && !item.title.trim() && !item.grade &&
+    item.category === manualDefaults.category && item.credits === manualDefaults.credits);
+}
+
 export function changedItems(sheet: GradeSheet) {
   const before = new Map(sheet.base.items.map((item) => [item.id, item]));
   return sheet.items.filter((item) => {

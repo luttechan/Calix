@@ -199,10 +199,7 @@ export default function Quantity() {
                                 새 프로젝트에서 불확도 분석
                               </Btn>
                             </Row>
-                            <small>
-                              모든 값을 SI 기본 단위로 변환합니다. ±가 없는
-                              변수의 표준불확도는 0으로 둡니다.
-                            </small>
+                            <small>SI 기본 단위 / ± 생략 시 표준불확도 0</small>
                           </>
                         )}
                     </Panel>

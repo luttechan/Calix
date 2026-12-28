@@ -16,11 +16,6 @@ export function useWorldEndText() {
   const lang = useLanguage();
   return copy[lang as keyof typeof copy] ?? copy.en;
 }
-export function FirstSky() {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {const c=ref.current?.getContext("2d"); if(c) renderWorldEnd(c,"sky",0);},[]);
-  return <canvas className="home-space-art first-sky" ref={ref} width={384} height={216} aria-hidden="true"/>;
-}
 export function WorldEnd({ completed, finish, close }: {completed:boolean;finish:()=>Promise<void>;close:()=>void}) {
   const words=useWorldEndText();
   const dialog=useRef<HTMLDialogElement>(null), canvas=useRef<HTMLCanvasElement>(null);

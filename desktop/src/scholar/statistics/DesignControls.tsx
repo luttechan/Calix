@@ -312,9 +312,7 @@ export function DesignSummary({
               다른 열에 개인 정보가 있는지 확인하세요.
             </p>
           )}
-          <small>
-            동일 설계행렬의 statsmodels 검증용 스크립트는 reproduce.py입니다.
-          </small>
+          <small>statsmodels 검증 파일　reproduce.py</small>
         </Dialog>
       )}
     </Row>

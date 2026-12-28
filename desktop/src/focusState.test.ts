@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { crossedFocusAlarm, focusSeconds, focusWidgetVisible, hasFocusSession, nextFocusTick, sameRunningFocus, timerText, type FocusState } from "./focusState";
+import { plannedActivity, crossedFocusAlarm, focusSeconds, focusWidgetVisible, hasFocusSession, nextFocusTick, sameRunningFocus, timerText, type FocusState } from "./focusState";
 const state: FocusState = {
   running: true,
   mode: "pomodoro",
@@ -12,6 +12,14 @@ const state: FocusState = {
   long: 15,
   finished: false,
 };
+test("the day desk and study page use the same activity for a plan", () => {
+  expect(plannedActivity({category:"reading",id:"a"})).toEqual({source:"library",source_id:"plan:a"});
+  expect(plannedActivity({category:"assignment",id:"a"})).toEqual({source:"assignment",source_id:"plan:a"});
+  expect(plannedActivity({category:"reading",id:"a"}, "research")).toEqual({source:"research",source_id:"a"});
+  for (const category of ["study", "exam", "review"] as const) {
+    expect(plannedActivity({category,id:"a"})).toEqual({source:"planner", source_id:"a"});
+  }
+});
 test("timer uses elapsed time instead of number of ticks", () => {
   expect(focusSeconds(state, 120000)).toBe(1350);
   expect(focusSeconds(state, 2000000)).toBe(0);
@@ -88,4 +96,13 @@ test("regular timers follow pin and minimize state independently of an Anki dism
   expect(focusWidgetVisible(state, true, false, null)).toBe(true);
   expect(focusWidgetVisible(null, true, true, null)).toBe(false);
   expect(focusWidgetVisible({ ...state, finished: true }, true, true, null)).toBe(false);
+});
+
+test("menu launches follow one task, including pauses and manual window dismissal", () => {
+  const task = {...state,mode:"free" as const,source:"library" as const,session_id:"r1",running:true};
+  expect(focusWidgetVisible(task,false,false,null)).toBe(true);
+  expect(focusWidgetVisible({...task,running:false},false,false,null)).toBe(true);
+  expect(focusWidgetVisible(task,false,true,"linked:r1")).toBe(false);
+  expect(focusWidgetVisible({...task,session_id:"r2"},false,false,"linked:r1")).toBe(true);
+  expect(focusWidgetVisible(task,true,false,"linked:r1")).toBe(true);
 });

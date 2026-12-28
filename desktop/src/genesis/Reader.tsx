@@ -11,11 +11,12 @@ import type { FinalRoute, RouteFinish } from "../RouteCinematic";
 import { OmniumAchievement } from "../RouteReunion";
 import { Dialogue } from "./Dialogue";
 import { Choice, Cut, Ports, type Passport } from "./Cards";
-import { book, gateScripts, speakerName, type Line } from "./script";
+import { book, speakerName, type Line } from "./script";
+import { lisetteBook } from "./lisette";
 import { Backdrop } from "./Backdrop";
-import { chapterCode, chapterTitle, sections } from "./chapters";
-import { scriptForCast, resumeIndex } from "./cast";
-import { useHost } from "../companion/host";
+import { chapterCode, chapterTitle } from "./chapters";
+import { scriptForCast, readAs, resumeIndex } from "./cast";
+import { useOriginalStory } from "../companion/host";
 import { Bookmark, useProjectionAudio, useClock, useControls, useVisible } from "./controller";
 import { relay, type SceneVisit } from "./arrival";
 import "./projection.css";
@@ -52,7 +53,7 @@ function Log({lines,range,player,seek}:{lines:Line[];range:number;player:string;
   const list=useRef<HTMLDivElement>(null);
   useLayoutEffect(()=>{const node=list.current;if(node)node.scrollTop=node.scrollHeight},[]);
   return <div className="gn-pages" ref={list}>{lines.slice(0,range+1).map((l,i)=>
-    l.card?null:<button key={i} type="button" lang="ko" onClick={()=>seek(i)}>
+    l.card && l.card!=="dispatch"?null:<button key={i} type="button" lang="ko" onClick={()=>seek(i)}>
       <span>{speakerName(l.speaker,player) || chapterCode(l.chapter)}</span>
       <span>{l.text}</span><ChevronRight size={15} aria-hidden/>
     </button>)}</div>;
@@ -61,9 +62,9 @@ function Log({lines,range,player,seek}:{lines:Line[];range:number;player:string;
 function Reader({visit,data,outside}:{visit:Visit;data:Passport;outside:boolean}){
   const {stage,after,close,audio}=visit;
   const replay=useRef(!after&&stage<visit.route.done).current;
-  const {ganaUnlocked}=useHost();
-  const source=after ? book.chapters[after.scene==="home"?12:13] : gateScripts[stage];
-  const script=useMemo(()=>scriptForCast(source,ganaUnlocked),[source,ganaUnlocked]);
+  const ganaUnlocked=data.route!=="lisette";
+  const source=scriptForCast(stage,ganaUnlocked,after?.scene);
+  const script=useMemo(()=>readAs(source,data.player),[source,data.player]);
   const jump=!after&&replay&&visit.startChapter;
   const resumeAt=after ? -1 : resumeIndex(script,data.position);
   const from=jump?Math.max(0,script.findIndex(l=>l.chapter===jump)):0;
@@ -146,7 +147,7 @@ function Reader({visit,data,outside}:{visit:Visit;data:Passport;outside:boolean}
         if(open.current) close();
       } else if(after){
         if(!after.encore) {
-          await rpc("focus.genesis."+after.scene,{stage,context:data.context});
+          await rpc("focus.genesis."+after.scene,{stage,context:data.context,route:data.route});
         }
         if(open.current) visit.pass();
       } else {
@@ -223,19 +224,20 @@ function Reader({visit,data,outside}:{visit:Visit;data:Passport;outside:boolean}
   }
   return <div className="gn-stage" onKeyDown={keyboard} data-still={still||undefined} data-pause={paused||undefined}
     data-home={!!after||undefined} data-hidden={clean||undefined}
-    data-form={form} data-chapter={line.chapter} data-ordinal={line.ordinal} data-card={line.card}
+    data-route={data.route} data-form={form} data-chapter={line.chapter} data-ordinal={line.ordinal} data-card={line.card}
     data-muted={controls.muted||undefined} data-art={line.art}>
     {!after&&roll && <Backdrop key={form} form={form} line={line} next={nextScene} paused={paused} still={still}/>}
     <div ref={anchor} className="gn-scene" tabIndex={intermission?-1:0} inert={intermission||busy} aria-label={t("다음 대사")}
         role={line.card==="reach"?undefined:"button"} onClick={advance}>
+      {roll && reading && !!line.caption && <time className="gn-deadline">{line.caption}</time>}
       {roll && reading && <div className="gn-bottom">
         <Dialogue form={form} key={index} line={line} name={data.player} complete={full}
           instant={controls.instant||still} paused={paused} volume={bus} speed={controls.speed} onComplete={()=>setFull(true)}/>
       </div>}
-      {roll&&line.card==="reach"&&<Choice elapsed={elapsed} paused={paused} onReach={next}/>}
+      {roll&&line.card==="reach"&&<Choice options={(ganaUnlocked?book:lisetteBook).options} elapsed={elapsed} paused={paused} onReach={next}/>}
       {roll&&line.card&&line.card!=="reach"&&<Cut line={line} elapsed={elapsed} data={data}/>}
     </div>
-    <nav className="gn-bar" aria-label={t("연출 설정")} data-subtle={!!after||dark||line.art==="thanks"||line.card==="hold"||line.card==="opening"||line.card==="credits"||line.card==="roll"||undefined}
+    <nav className="gn-bar" aria-label={t("연출 설정")} data-subtle={!!after||dark||line.art==="thanks"||line.card==="hold"||line.card==="opening"||line.card==="credits"||line.card==="roll"||line.card==="still"||line.card==="fin"||line.card==="true-end"||line.card==="subtitle"||undefined}
       inert={intermission||busy||clean}>
       {!after&&<span className="gn-chapter" lang="ko"><b>{chapterCode(line.chapter)}</b> {chapterTitle(line.chapter,ganaUnlocked)}</span>}
       {silent&&!controls.muted&&<span title={t("일부 소리를 재생할 수 없습니다.")}><AudioLines size={16}/></span>}
@@ -325,18 +327,21 @@ export default function Genesis(visit:Visit) {
   const [request,retry]=useState(0);
   const [data,accept]=useState<Passport>();
   const {stage,after}=visit;
+  const route=useOriginalStory()?"original":"lisette";
+  const invalidEnding=route==="lisette"&&!!after;
   const close=useRef(visit.close);
   close.current=visit.close;
   useEffect(()=>{
     let active=true;
+    if(invalidEnding){close.current();return;}
     setError(false);
-    void rpc<Passport>("focus.genesis.open",{stage}).then(d=>{
+    void rpc<Passport>("focus.genesis.open",{stage,route}).then(d=>{
       if(!active)return;
       if(!d?.context || after&&d.context!==after.context){close.current();return;}
-      accept(d);
+      accept({...d,route});
     },()=>{if(active)setError(true)});
     return ()=>{active=false};
-  },[stage,after?.context,request]);
+  },[stage,route,invalidEnding,after?.context,request]);
 
   return createPortal(<dialog ref={ref} className="gn" aria-label={t("창세")}
     data-home={!!after||undefined} onCancel={event=>{

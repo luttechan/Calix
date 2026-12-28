@@ -1,3 +1,4 @@
+import { weekdayInk } from "./calendarInk";
 import {
   BookOpen,
   Check,
@@ -300,7 +301,7 @@ export function CourseEditor({
                   onChange={(e) => changeSlot(i, { day: +e.target.value })}
                 >
                   {weekdays.map((label, k) => (
-                    <option key={k} value={k}>
+                    <option key={k} value={k} data-calendar-ink={weekdayInk(k)}>
                       {t(label)}
                     </option>
                   ))}

@@ -1,9 +1,10 @@
 import { Suspense, lazy, Component, useLayoutEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, Archive, EyeOff, Image, PanelsTopLeft, Settings2, Users, BookOpen, Play } from "lucide-react";
+import { ArrowLeft, Archive, EyeOff, Image, PanelsTopLeft, Settings2, Users, BookOpen, Laugh, Play } from "lucide-react";
 import { t, useLanguage } from "../i18n";
 import { dragWindow } from "../windowDrag";
 import { WindowControls } from "../WindowControls";
+import { entrance } from "../glassScenes";
 import { LinkControl, PublicButton } from "./Buddy";
 import { useHost } from "./host";
 import { Theatre } from "./StageContext";
@@ -13,7 +14,7 @@ import "./shell.css";
 
 const Stage=lazy(()=>import("./CompanionStage"));
 const tabs=[
-  ["home","동료",Users],["story","스토리",BookOpen],["gallery","갤러리",Image],
+  ["home","동료",Users],["story","스토리",BookOpen],["comedy","리제트의 업무일지",Laugh],["gallery","갤러리",Image],
   ["archive","기록 보관소",Archive],["settings","설정",Settings2],
 ] as const;
 class Boundary extends Component<{children:ReactNode; dismiss:()=>void}, {failed:boolean}> {
@@ -64,7 +65,10 @@ export function CompanionShell({message}:{message?:string}){
       if(prior instanceof HTMLElement&&prior.isConnected)prior.focus({preventScroll:true});
     };
   },[inside,back]);
-  useLayoutEffect(()=>{main.current?.scrollTo(0,0)},[surface,live]);
+  useLayoutEffect(()=>{
+    main.current?.scrollTo(0,0);
+    if(surface && live) return entrance(main.current,surface);
+  },[surface,live]);
   if(!surface)return null;
   const tab=["bond","room","orchard","map"].includes(surface)?"home":surface==="graduation"?"archive":
     ["world-end","genesis","return-route"].includes(surface)?"story":surface;

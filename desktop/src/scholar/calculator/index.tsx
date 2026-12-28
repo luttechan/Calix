@@ -1,5 +1,7 @@
 import { useState, useRef, useLayoutEffect } from "react";
-import { ArrowLeftRight, Delete, X } from "lucide-react";
+import { fromCalculator } from "../graph/editGraph";
+import { report } from "../io";
+import { ArrowLeftRight, Delete, X, ChartSpline } from "lucide-react";
 import {
   Panel,
   Field,
@@ -107,6 +109,7 @@ const more = [
   "log2",
 ];
 function Standard() {
+  const {route,project} = useLab();
   const [raw, set] = useCell("raw", "sqrt(2) × sin(π/4)");
   const [angle, a] = useCell("angle", "rad"),
     [domain, d] = useCell("domain", "real");
@@ -323,7 +326,18 @@ function Standard() {
           </div>
           <Row className="between">
             <Check label="확장 키" checked={moreOpen} set={toggle} />
-            <small>Enter 계산 / Esc 초기화</small>
+            {!complex && (
+              <Btn look="tone" icon={<ChartSpline />} onClick={() => {
+                try {
+                  const input = raw.trim() && !/\bans\b/i.test(raw)
+                    ? (r.ok ? "y=" + raw : raw)
+                    : "";
+                  route("graph", "board", {
+                    "graph.board": fromCalculator(project.data["graph.board"], input, degrees)
+                  });
+                } catch (error) { report(error); }
+              }}>그래프로 보기</Btn>
+            )}
           </Row>
           {moreOpen && (
             <div className="keypad extra">
@@ -403,7 +417,7 @@ function Standard() {
             />
           }
         >
-          {!history.length && <Empty>= 또는 Enter로 계산한 식만 표시</Empty>}
+          {!history.length && <Empty>계산 내역 없음</Empty>}
           <div className="history-list">
             {history.map((item, i) => (
               <div key={i}>
@@ -514,10 +528,7 @@ function Converter() {
               expand
               name="units"
             />
-            <small>
-              SI 환산 기준은 NIST SP 811입니다. 절대 온도와 온도 차이를
-              구분합니다.
-            </small>
+            <small>SI 환산 기준 NIST SP 811</small>
           </>
         )}
       </Result>
@@ -731,10 +742,7 @@ function Constants() {
           </Row>,
         ])}
       />
-      <small>
-        전자 전하의 크기는 계산식에서 qe로 입력합니다. e는 자연로그의 밑입니다.
-        표준 불확도의 단위는 해당 상수와 같습니다.
-      </small>
+      <small>qe = 기본 전하, e = 자연로그의 밑</small>
     </Panel>
   );
 }

@@ -394,9 +394,7 @@ export default function Library() {
               .map((r) => r.map((c) => c.slice(0, 90)))}
           />
           {table.detail && (
-            <small>
-              선택한 본문 열에 내용이 있는 행만 가져옵니다.
-            </small>
+            <small>빈 본문 제외</small>
           )}
           {issue && <InfoBox error>{issue}</InfoBox>}
         </Dialog>

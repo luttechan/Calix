@@ -387,10 +387,7 @@ function SessionEditor({
             playTime={clock}
           />
         ) : (
-          <InfoBox>
-            같은 오디오 파일을 열면 원음과 주석을 함께 볼 수 있습니다. 파일
-            내용으로 연결합니다.
-          </InfoBox>
+          <InfoBox>원본 음성 파일 미연결</InfoBox>
         )}
         <Row className="bottom">
           <Field
@@ -853,10 +850,7 @@ export default function Voice() {
             </p>
           </Dialog>
         )}
-        <small>
-          원음은 메모리에서만 사용합니다. 원본 표본 주파수를 유지하려면 PCM
-          WAV를 여세요. 다른 형식은 디코딩 과정에서 48 kHz로 변환됩니다.
-        </small>
+        <small>PCM WAV는 원본 주파수, 그 외 형식은 48 kHz. 원음 저장 안 함.</small>
       </Panel>
       {session ? (
         <SessionEditor
@@ -871,14 +865,8 @@ export default function Voice() {
         />
       ) : (
         <Panel title="음성 자료">
-          <Empty>
-            <AudioLines size={42} />
-            <p>음성 파일을 열거나 2초짜리 합성음으로 분석을 시작하세요.</p>
-          </Empty>
-          <small>
-            파일당 96 MiB, 디코딩 후 모든 채널을 합쳐 3,200만 표본까지
-            지원합니다.
-          </small>
+          <Empty><AudioLines size={42} /><p>불러온 음성 없음</p></Empty>
+          <small>96 MiB / 전체 채널 합계 3,200만 표본 이하</small>
         </Panel>
       )}
     </div>

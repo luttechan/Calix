@@ -194,7 +194,7 @@ export function Glossing() {
             ])}
           />
         ) : (
-          <Empty>경계를 확인한 예문을 한데 모아 내보낼 수 있습니다.</Empty>
+          <Empty>저장한 예문 없음</Empty>
         )}
       </Panel>
       <Method title="라이프치히 표기 기준">

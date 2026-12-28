@@ -1,4 +1,5 @@
-import { type ReactNode, useLayoutEffect, useState } from "react";
+import { useGuideSection } from "./MenuGuide";
+import { Suspense, type ReactNode, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import {
   ChartNoAxesColumn,
   CalendarRange,
@@ -12,9 +13,13 @@ import {
 import { useCalix } from "./App";
 import { PageHeading } from "./PageHeading";
 import { HomeClock } from "./HomeClock";
+import { Garden, type GardenAction } from "./DayGarden";
+import { GardenHub, GardenTools } from "./GardenHub";
 import { AnkiReview, HomeAnki } from "./AnkiReview";
 import { TodayDesk, type DeskProps } from "./TodayDesk";
-import { Agenda } from "./PlannerAgenda";
+import { HomeAgenda } from "./HomeAgenda";
+import { deferredPage } from "./deferredPage";
+import { PageLoading } from "./PageLoading";
 import { Daily, HomeDaily, QuickRecord } from "./PlannerDaily";
 import { NutritionPage } from "./NutritionPage";
 import { PlannerMemos } from "./PlannerMemos";
@@ -29,6 +34,9 @@ import "./planner.css";
 import "./daily-log.css";
 import "./planner-memos.css";
 import "./planner-agenda.css";
+
+const Agenda = deferredPage(() => import("./PlannerAgenda").then(m => m.Agenda));
+export const preparePlanner = Agenda.prepare;
 
 const tabDetails = {
   agenda: ["공부 계획", CalendarRange, "스터디 플래너 주간 계획표 시험 디데이 복습"],
@@ -72,22 +80,29 @@ function OtherDayDesk({day,...props}:Omit<DeskProps,"plan"|"actions">&{day:strin
   return <><TodayDesk {...props} plan={plan} actions={actions}/><PlanError actions={actions}/></>;
 }
 
+function useDrafts(scope: "task" | "plan") {
+  const store = useCalix().entries[scope];
+  const drafts = useSyncExternalStore(store.subscribe, store.read, store.read);
+  return { drafts, updateDraft: (day: string, value: string) => store.edit(day, value, drafts[day]) };
+}
+
 export function HomeBoard({ children, today, open, study,...links }: WorkspaceProps &
   Pick<DeskProps,"add"|"checklist"|"timetable"|"calendar">&{ children:ReactNode }) {
   const [other,select]=useState<string>();
-  const desk={...links,today,study:()=>study(),stats:()=>open("insights"),agenda:(day:string)=>open("agenda",day),
+  const [garden,present]=useState<GardenAction>();
+  const { drafts, updateDraft } = useDrafts("task");
+  const desk={...links,drafts,updateDraft,today,study:()=>study(),agenda:(day:string)=>open("agenda",day),
     onDate:(day:string)=>select(day===today?undefined:day)};
   const { data } = useCalix();
   const { plan, actions } = usePlanner(today);
   const anki = data.preferences.anki_sync;
   return (
     <>
-      {other&&other!==today?<OtherDayDesk key={other} day={other} {...desk}/>:
-       <TodayDesk {...desk} plan={plan} actions={actions}/>}
-      <div className="home-start">
+      <Garden plan={plan} actions={actions} custom={!!data.clockStyle && data.clockStyle.scene!=="auto"}
+        onOpen={present} viewDaily={()=>open("daily")}>
         <div className="home-lead glass">
           <HomeClock day={today} weather={plan ? checkIn(plan).weather : ""} />
-
+          {plan&&<HomeAgenda plan={plan} actions={actions} open={day=>open("agenda",day)} study={study}/>}
         </div>
         <div className="home-start-stats glass">
           {plan ? (
@@ -97,7 +112,8 @@ export function HomeBoard({ children, today, open, study,...links }: WorkspacePr
           )}
           {children}
         </div>
-      </div>
+      </Garden>
+      {garden&&<GardenHub kind={garden} today={today} close={()=>present(undefined)}/>}
       {plan && (
         <>
           <PlanError actions={actions} />
@@ -109,6 +125,8 @@ export function HomeBoard({ children, today, open, study,...links }: WorkspacePr
           </div>
         </>
       )}
+      {other&&other!==today?<OtherDayDesk key={other} day={other} {...desk}/>:
+        <TodayDesk {...desk} plan={plan} actions={actions}/>}
     </>
   );
 }
@@ -121,7 +139,7 @@ function Workspace({ today, tab, study, initialDay, open, remember }: WorkspaceP
   const [start] = useState(() => initialDay && tab !== "agenda" && initialDay > today ? today : initialDay);
   const { plan, actions } = usePlanner(today, true, start);
   // Keep unfinished quick entries on their original dates, including at midnight.
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const { drafts, updateDraft } = useDrafts("plan");
   useLayoutEffect(() => {
     if (plan) remember(plan.day === plan.today ? undefined : plan.day);
   }, [plan, remember]);
@@ -136,15 +154,16 @@ function Workspace({ today, tab, study, initialDay, open, remember }: WorkspaceP
   return (
     <>
       <PlanError actions={actions} />
+      <GardenTools day={plan.day} tab={tab} today={today}/>
       {tab === "agenda" ? (
-        <Agenda
+        <Suspense fallback={<PageLoading />}><Agenda
           plan={plan}
           actions={actions}
           study={study}
           draft={drafts[plan.day] ?? ""}
-          setDraft={(text) => setDrafts((all) => ({ ...all, [plan.day]: text }))}
+          setDraft={(text) => updateDraft(plan.day, text)}
           openMemos={() => open("memos")}
-        />
+        /></Suspense>
       ) : tab === "memos" ? (
         <PlannerMemos plan={plan} actions={actions} />
       ) : (
@@ -157,6 +176,7 @@ function Workspace({ today, tab, study, initialDay, open, remember }: WorkspaceP
 export function PlannerPage({ today, tab, open, study, initialDay }: WorkspaceProps & { tab: PlannerTab }) {
   useLanguage();
   const [selection, remember] = useState(initialDay);
+  useGuideSection("planner", tab === "agenda" ? undefined : tab);
   return (
     <section className="planner-page">
       <PageHeading title={t("플래너")}>

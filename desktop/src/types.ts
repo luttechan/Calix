@@ -172,7 +172,18 @@ export type Graduation = { state: "available" } | {
   snapshot: GraduationSnapshot;
 };
 export type Snapshot = {
+  legacyImport?: {
+    offer: boolean;
+    mode: "new" | "fresh" | "local" | "copy";
+    transferable?: boolean;
+    recovery?: boolean;
+    cleanupPending?: boolean;
+    locked: boolean;
+    credential: "" | "legacy" | CredentialMode;
+    error: boolean;
+  } | null;
   accountSwitch?: boolean;
+  guideScope?: string;
   plannerContext?: string;
   hasPractice?: boolean;
   clockStyle?: import("./clockStyle").ClockStyle;

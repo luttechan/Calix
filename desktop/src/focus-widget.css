@@ -98,7 +98,34 @@ main[data-napping] #nap { color: #e6edf8; }
 main>.focus-study-sprite[data-owner=off] {visibility:hidden}
 main>.focus-study-sprite:has(.mini-face:not([hidden])) {animation:none!important;transform:none!important}
 main>.focus-study-sprite:has(.mini-face:not([hidden])) canvas {visibility:hidden}
-main>.focus-study-sprite .mini-face:not([hidden]) {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:left top;clip-path:inset(0 round 14px);image-rendering:pixelated}
+main>.focus-study-sprite .mini-face:not([hidden]) {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:left top;clip-path:inset(0 round 14px);image-rendering:auto}
 main>.focus-study-sprite:has(.mini-face:not([hidden])) {width:54px!important;height:54px!important;overflow:hidden;border-radius:15px}
 main>.focus-study-sprite .mini-face:not([hidden]) {width:200%;height:200%;max-width:none;max-height:none;clip-path:none}
 main[data-napping]>.focus-study-sprite .mini-face {left:-100%;top:-100%}
+
+#activity[hidden], #stop[hidden] { display:none }
+main[data-linked] {
+  grid-template-columns:minmax(0,1fr) 34px 34px 34px 28px;
+  grid-template-rows:58px 61px 24px 1fr;
+  column-gap:6px;
+}
+main[data-linked] .app-mark, main[data-linked] #phase { display:none }
+#activity {
+  display:flex; align-items:center; gap:6px; min-width:0; grid-area:3/1/4/-1;
+  font-weight:550; font-size:13px; letter-spacing:-.01em; color:#b0ecdb;
+}
+#activity :is(svg,b) { flex:none }
+#activity span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color:#ecf4ff }
+#activity span:not(:empty) { padding-inline-start:8px; border-inline-start:1px solid #d5e9ff45; margin-left:3px }
+main[data-linked] .readout { grid-area:4/1; gap:0 }
+main[data-linked] .readout:has(#nap:not([hidden])) #clock { font-size:23px }
+main[data-linked] #toggle { grid-area:4/2 }
+main[data-linked] #stop { grid-area:4/3 }
+main[data-linked] #rest { grid-area:4/4 }
+main[data-linked] #dismiss { grid-area:4/5 }
+main[data-linked] button { width:100%; min-width:0; height:33px; padding:0 }
+main[data-linked]:has(#stop[hidden]) #toggle { grid-area:4/3 }
+main[data-linked]:has(#stop[hidden]) .readout { grid-area:4/1/5/3 }
+
+main>.focus-study-sprite[data-owner=lisette] .mini-face:not([hidden]){width:300%;height:300%;image-rendering:auto;top:0;left:0}
+main[data-napping]>.focus-study-sprite[data-owner=lisette] .mini-face:not([hidden]){left:-100%}

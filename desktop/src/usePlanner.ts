@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { rpc } from "./bridge";
 import { t } from "./i18n";
 import { useCalix } from "./App";
-import type { Kind, Planner, PlanActions } from "./plannerData";
+import type { Kind, Planner, PlanActions, WeeklyReview } from "./plannerData";
 
 export function usePlanner(today: string, refreshOn = true, initialDay?: string) {
   const { data } = useCalix();
@@ -108,7 +108,7 @@ export function usePlanner(today: string, refreshOn = true, initialDay?: string)
   }, [read, today, refreshOn, initialDay]);
   async function change(
     kind: Kind,
-    payload: { id: string } | { item: object } | { items: object[] } | { origin: string; wake: string },
+    payload: { id: string } | { item: object } | { items: object[] } | { monday: string; reflection: WeeklyReview; items: object[] } | { origin: string; wake: string },
   ) {
     if (writing.current || !plan || busy) return null;
     writing.current = true;
@@ -120,6 +120,8 @@ export function usePlanner(today: string, refreshOn = true, initialDay?: string)
       const next = await rpc<Planner>(
         "origin" in payload
           ? "planner.wake"
+          : "reflection" in payload
+            ? "planner.review"
           : "items" in payload
             ? "planner.schedule"
             : "item" in payload
@@ -142,6 +144,7 @@ export function usePlanner(today: string, refreshOn = true, initialDay?: string)
     read,
     wake: (origin, wake) => change("day", { origin, wake }),
     schedule: (items) => change("block", { items }),
+    review: (monday, reflection, items) => change("day", { monday, reflection, items }),
     save: (kind, item) => change(kind, { item }),
     remove: (kind, id) => change(kind, { id }),
     busy,

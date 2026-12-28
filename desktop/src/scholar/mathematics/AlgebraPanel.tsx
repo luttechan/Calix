@@ -168,10 +168,7 @@ export default function Algebra() {
                 />
               )
             )}
-            <small>
-              한 줄에 한 행을 입력하세요. 원소는 공백이나 쉼표로 구분합니다.
-              머리글 없이 100행, 100열까지 지원합니다.
-            </small>
+            <small>최대 100 × 100 / 공백 또는 쉼표 구분 / 머리글 제외</small>
           </Panel>
           <Method title="계산 방법">
             <p>

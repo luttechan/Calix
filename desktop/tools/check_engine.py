@@ -44,6 +44,7 @@ def check(exe):
         "engine_api",
         "engine_cloud",
         "engine_profiles",
+        "learning_calendar.course_document",
         "engine_account_import",
         "learning_calendar.account_keys",
         "learning_calendar.cloud_snapshot",
@@ -59,6 +60,7 @@ def check(exe):
         "engine_webview",
         "engine_diagnostics",
         "engine_maintenance",
+        "engine_upgrade",
         "learning_calendar.dom_videos",
         "learning_calendar.media_types",
         "learning_calendar.timetable_terms",
@@ -83,6 +85,14 @@ def check(exe):
     assert (
         exe.parent / "_internal/learning_calendar/media_types.json"
     ).read_bytes() == (ROOT / "learning_calendar/media_types.json").read_bytes()
+    for module in ("olefile", "olefile.olefile"):
+        assert module in pyz.toc, module
+    assert (exe.parent / "_internal/olefile/LICENSE.txt").is_file()
+    if __package__:
+        from .check_catalog import check_catalog
+    else:
+        from check_catalog import check_catalog
+    check_catalog(exe)
     assert signature(marshal.loads(archive.extract("engine_main"))) == signature(
         compile((ROOT / "desktop/engine_main.py").read_bytes(), "engine_main", "exec")
     )

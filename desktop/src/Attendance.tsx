@@ -1,3 +1,4 @@
+import { Arc, EmptyDesk } from "./DeskReadouts";
 import { InlineError } from "./InlineError";
 import { locale, t, useLanguage } from "./i18n";
 import { PageHeading } from "./PageHeading";
@@ -211,6 +212,7 @@ export function AttendancePage() {
             <span>{t(labels[s])}
               {status === s && <Check size={16} aria-hidden="true" />}
             </span>
+            <Arc value={totals[s]} total={selected.length}/>
             <strong><ChangedNumber value={rows === null && loading ? null : totals[s]} /></strong>
           </button>
         ))}
@@ -273,6 +275,7 @@ export function AttendancePage() {
           </table>
           {!filtered.length && (
             <div className="empty">
+              {!loading && <EmptyDesk/>}
               <CalendarDays size={32} />
               <p>{loading ? t("출결을 불러오는 중") : t(restricted ? "검색 결과 없음" : "출결 기록 없음")}</p>
               {restricted && !loading && <button type="button" onClick={reset}>{t("필터 초기화")}</button>}

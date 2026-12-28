@@ -524,9 +524,6 @@ export function Frequency({ d }: { d: Data }) {
               set={(s) => set("b", s)}
             />
           </Panel>
-          <InfoBox>
-            한 행을 한 건으로 셉니다. 두 범주의 독립성을 검정합니다.
-          </InfoBox>
         </>
       }
     >

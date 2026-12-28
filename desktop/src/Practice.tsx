@@ -1,3 +1,4 @@
+import { useGuideSection } from "./MenuGuide";
 import { createPortal } from "react-dom";
 import { memo, useCallback, useState, useRef, useEffect, useMemo, type ReactNode } from "react";
 import {
@@ -157,6 +158,7 @@ export default function Practice({
   const [finished, result] = useState<Attempt>();
   const [version, reload] = useState(0);
   const [history, records] = useState(false);
+  useGuideSection("practice", visible && history ? "exam-log" : undefined);
   const [edited, touch] = useState(false);
   const [pending, ask] = useState<Current>();
   const [feedback, tell] = useState("");

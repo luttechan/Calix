@@ -1,7 +1,10 @@
 import { expect, test } from "vitest";
 import {
+  applyGradeSave,
   changeCount,
   createSheet,
+  emptyGradeDrafts,
+  newManualGrade,
   creditValue,
   previewGrades,
   validateSheet,
@@ -31,6 +34,19 @@ const data: GradeData = {
     pending: 0,
   },
 };
+test("only a blank, unsaved manual placeholder is disposable on navigation", () => {
+  const sheet = createSheet({ ...data, items: [{ ...data.items[0], id: "manual:existing" }] });
+  sheet.items[0] = newManualGrade("manual:existing");
+  const added = newManualGrade("manual:fresh");
+  sheet.items.push(added);
+  expect(emptyGradeDrafts(sheet)).toEqual([added]);
+  expect(validateSheet(sheet)["manual:existing"].title).toBeTruthy();
+  for (const patch of [{ credits: "1" }, { category: "전공" }, { grade: "A" },
+    { excluded: 1 }, { title: "언어학" }, { linked: true }]) {
+    sheet.items[1] = { ...added, ...patch };
+    expect(emptyGradeDrafts(sheet)).toEqual([]);
+  }
+});
 test("live weighted GPA uses half-up decimal rounding, P/NP and exclusions", () => {
   const sheet = createSheet(data);
   sheet.items.push(
@@ -74,4 +90,29 @@ test("unsupported scale choices remain visible and need correction before saving
   sheet.scale = "4.3";
   expect(validateSheet(sheet)).toEqual({});
   expect(previewGrades(sheet).gpa).toBe("3.70");
+});
+
+test("grade save keeps new edits while accepting server normalization, deletion and revision", () => {
+  const sent = createSheet(data);
+  sent.items[0].title = "Lingu ";
+  sent.items[0].credits = "3.0";
+  sent.deleted.push({ ...sent.items[0], id: "removed" });
+  const draft = { ...sent, items: [{ ...sent.items[0], title: "Linguistics", grade: "A", category: "선택", excluded: 1 }] };
+  const accepted = { ...data, items: [{ ...data.items[0], title: "Lingu" }], revision: "next" };
+  const saved = applyGradeSave(sent, draft, accepted);
+  expect(saved.base).toBe(accepted);
+  expect(saved.items).toEqual([{ ...draft.items[0], credits: "3" }]);
+  expect(saved.deleted).toEqual([]);
+  expect(changeCount(saved)).toBe(1);
+  expect(changeCount(applyGradeSave(sent, sent, accepted))).toBe(0);
+  expect(applyGradeSave(sent, { ...draft, base: { ...data } }, accepted)).toEqual(createSheet(accepted));
+});
+
+test("a credit cell temporarily emptied during a save remains editable and invalid", () => {
+  const sent = createSheet(data);
+  const draft = { ...sent, items: [{ ...sent.items[0], credits: "" }] };
+  const saved = applyGradeSave(sent, draft, { ...data, revision: "next" });
+  expect(saved.items[0].credits).toBe("");
+  expect(validateSheet(saved).one.credits).toBeTruthy();
+  expect(changeCount(saved)).toBe(1);
 });

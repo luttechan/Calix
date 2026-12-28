@@ -1,3 +1,5 @@
+import { useWeekStart } from "./WeekBeginning";
+import { useDayInk } from "./calendarInk";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { Check, Copy, Download, ImageIcon, Palette, RefreshCw } from "lucide-react";
 import { Modal } from "./App";
@@ -55,6 +57,8 @@ export default function StoryStudio({ card, context, username, close }: Input) {
   const ready = !!summary && media.ready && !problem;
   const error = problem || media.issue || (renderError ? t("이미지를 만들지 못했습니다.") : "");
   const canSave = ready && !saving && !pending && !error && !background.error;
+  const origin=useWeekStart();
+  const dateInk=useDayInk(card.kind==="calendar" ? summary?.start ?? "" : "");
   const metric = card.kind === "calendar" ? card.metric : "seconds";
   const description = summary
     ? [
@@ -86,13 +90,13 @@ export default function StoryStudio({ card, context, username, close }: Input) {
     try {
       paintStory(
         canvas.current,
-        { card, summary, theme, format, effect, title, username: name, photo, covers: media.covers, ...look },
+        { card, summary, theme, format, effect, origin, dateInk, title, username: name, photo, covers: media.covers, ...look },
         fruit,
       );
     } catch {
       setRenderError(true);
     }
-  }, [ready, summary, card, theme, format, effect, title, name, photo, media.covers, look, fruit, language]);
+  }, [ready, summary, card, theme, format, effect, title, name, photo, media.covers, look, fruit, language, origin, dateInk]);
   async function output(copy: boolean) {
     if (!canSave || !summary || !canvas.current || writing.current) return;
     writing.current = true;

@@ -121,10 +121,7 @@ export function NoteBody({
         <pre>{current.summary}</pre>
       ) : (
         <div className="compare-notes">
-          <small>
-            같은 분석에서 달라진 요약 행만 표시합니다. 긴 원문은 요약에 일부만
-            포함됩니다.
-          </small>
+          <small>요약 변경분</small>
           {!previous.length && !now.length ? (
             <p>두 기록의 요약이 같습니다.</p>
           ) : (
