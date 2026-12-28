@@ -787,6 +787,12 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-reduce-motion]) {
+    /* Keep the two moving SVG layers separate from the glass backdrop.
+       Promoting the button still repaints the page as the level rises. */
+    & .garden-water .rising-water,
+    & .garden-water .water-drops {
+      will-change: transform;
+    }
     & .garden-water .rising-water {
       transition: transform 0.64s cubic-bezier(0.21, 0.94, 0.38, 1.19);
     }
