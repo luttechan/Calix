@@ -16,7 +16,7 @@ async function render() {
   const errors = [];
   const reports = {};
   try {
-    for (const mode of ["install", "remove", "failure", "reduced", "finish", "notices"]) {
+    for (const mode of ["install", "remove", "failure", "reduced", "finish", "notices", "open", "retry"]) {
       const page = await browser.newPage({ viewport: { width: 624, height: 366 },
         deviceScaleFactor: mode === "reduced" ? 1.5 : 1,
         reducedMotion: mode === "reduced" ? "reduce" : "no-preference" });
@@ -26,10 +26,16 @@ async function render() {
       await page.addInitScript(({mode, appName}) => {
         window.done = 0;
         window.started = 0;
+        window.launches = 0;
         window.__TAURI__ = {
           core: { invoke: async name => {
             if (name === "setup_mode") return [mode === "remove" || mode === "failure" ? "remove" : "install", appName];
             if (name === "close_setup") return ++window.done;
+            if (name === "launch_installed") {
+              window.launches++;
+              if (mode === "retry" && window.launches === 1) throw "Calix 시작 중 오류가 발생했습니다.";
+              return new Promise(resolve => { window.ready = resolve; });
+            }
             if (name !== "perform_setup") throw Error(name);
             ++window.started;
             return new Promise((resolve,reject) => { window.finish = resolve; window.fail = reject; });
@@ -111,7 +117,7 @@ async function render() {
           assert(rights.includes("GNU AFFERO GENERAL PUBLIC LICENSE"));
           assert(rights.includes("Copyright (c) 2026 Lutté Laurent"));
           assert(rights.includes("GNU AGPLv3"));
-          assert.equal(await page.locator("#source-url").inputValue(), "https://github.com/luttechan/Calix/archive/refs/tags/v2.0.0-beta.1.zip");
+          assert.equal(await page.locator("#source-url").inputValue(), "https://github.com/luttechan/Calix/archive/refs/tags/v2.0.0-beta.2.zip");
           await capture("notices");
           await page.locator(".rights-body summary").nth(1).click();
           await page.evaluate(() => window.finish());
@@ -123,6 +129,25 @@ async function render() {
           assert.equal(await page.evaluate(() => window.done), 0);
           await page.locator("#close").click();
           await page.waitForFunction(() => window.done === 1);
+        } else if (mode === "retry" || mode === "open") {
+          await emit("complete");
+          await page.evaluate(() => window.finish(true));
+          if (mode === "retry") {
+            await page.locator("#confirm:visible").waitFor();
+            assert.equal(await page.locator("#title").innerText(), "설치 완료");
+            assert.equal(await page.locator("#confirm").innerText(), "다시 열기");
+            await capture("retry");
+            await page.locator("#confirm").click();
+          }
+          await page.waitForFunction(() => !!window.ready);
+          assert.equal(await page.locator("#status").innerText(), "Calix 여는 중");
+          await page.waitForTimeout(1500);
+          assert.equal(await page.evaluate(() => window.done), 0);
+          assert.equal(await page.evaluate(() => window.started), 1);
+          assert.equal(await page.evaluate(() => window.launches), mode === "retry" ? 2 : 1);
+          await page.evaluate(() => window.ready());
+          await page.waitForFunction(() => window.done === 1);
+          assert.equal(await page.locator("#status").innerText(), "Calix를 열었습니다.");
         } else if (mode === "install") {
           let previous;
           reports.timeline = [];
@@ -160,6 +185,7 @@ async function render() {
         }
       }
       reports[mode] = await bounds();
+      if (mode !== "retry" && mode !== "open") assert.equal(await page.evaluate(() => window.launches), 0);
       assert(reports[mode].height <= 366 && reports[mode].width <= 624);
       await page.close();
     }

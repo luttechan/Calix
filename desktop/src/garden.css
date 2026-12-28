@@ -790,7 +790,7 @@
     & .garden-water .rising-water {
       transition: transform 0.64s cubic-bezier(0.21, 0.94, 0.38, 1.19);
     }
-    & .garden-water .water-drops {
+    & .garden-water .water-drops:not([visibility="hidden"]) {
       animation: cup-air 1.4s ease-out forwards;
     }
     & .garden-water .water-ripple {

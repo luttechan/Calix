@@ -1,5 +1,5 @@
 import { useCurrentWeather } from "./Weather";
-import { useId, useState, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   Check,
   ChevronLeft,
@@ -20,6 +20,7 @@ import { t } from "./i18n";
 import { useCalix } from "./App";
 import { saveGlass, useGlassSettings, type GlassScene } from "./glassTheme";
 import { Valley } from "./Valley";
+import { useWaterCount } from "./PlannerControls";
 import { HabitEditor } from "./PlannerDaily";
 import {
   addDays,
@@ -166,13 +167,7 @@ export function todayHabits(plan: Planner) {
 }
 export function toggleHabit({ plan, actions }: PlanView, habit: Habit) {
   if (actions.busy || !dueOn(habit, plan.day) || plan.day > plan.today) return;
-  const checks = checkIn(plan).checks;
-  void actions.save("day", {
-    id: plan.day,
-    checks: checks.includes(habit.id)
-      ? checks.filter((id) => id !== habit.id)
-      : [...checks, habit.id],
-  });
+  actions.toggleHabit(habit.id);
 }
 type Slot = ReturnType<typeof todayHabits>[number];
 
@@ -250,17 +245,22 @@ function Garland({
   );
 }
 export function WaterGlass({ plan, actions }: PlanView) {
-  const value = checkIn(plan).water,
+  const { value, step: set } = useWaterCount({ plan, actions }),
     setting = useGlassSettings(),
     { notify } = useCalix();
   const id = "cup-" + useId().replace(/[^a-zA-Z0-9]/g, "");
   const [edit, setEdit] = useState(false),
     [draft, setDraft] = useState("");
   const goal = setting.water;
-  const set = (delta: number) => {
-    if (!actions.busy && value + delta >= 0 && value + delta <= 99)
-      void actions.save("day", { id: plan.day, water: value + delta });
-  };
+  const bubbles = useRef<SVGGElement>(null);
+  useLayoutEffect(() => {
+    // Rewind the existing CSS animation. Inserting a new SVG subtree on
+    // each tap invalidates the layout of the entire responsive workspace.
+    if (!value) return;
+    for (const animation of bubbles.current?.getAnimations?.() ?? []) {
+      animation.currentTime = 0;
+    }
+  }, [value]);
   return (
     <section className="garden-water glass">
       <header>
@@ -308,15 +308,14 @@ export function WaterGlass({ plan, actions }: PlanView) {
                   fill="#b1f6ff"
                   d="M0 1Q15-6 35 0T65 1T105 0Q64 14 0 1Z"
                 />
-                {value > 0 && (
-                  <g key={value} className="water-drops" fill="#effcff" opacity=".8">
-                    <circle cx="33" cy="17" r="1.7" />
-                    <circle cx="41" cy="29" r="2.1" />
-                    <circle cx="67" cy="15" r="2.4" />
-                    <circle cx="56" cy="41" r="1.2" />
-                    <circle cx="31" cy="51" r="2.5" />
-                  </g>
-                )}
+                <g ref={bubbles} className="water-drops" fill="#effcff" opacity=".8"
+                   visibility={value ? undefined : "hidden"}>
+                  <circle cx="33" cy="17" r="1.7" />
+                  <circle cx="41" cy="29" r="2.1" />
+                  <circle cx="67" cy="15" r="2.4" />
+                  <circle cx="56" cy="41" r="1.2" />
+                  <circle cx="31" cy="51" r="2.5" />
+                </g>
               </g>
               <path fill={"url(#" + id + "glow)"} d="M0 0H104V118H0Z" />
             </g>

@@ -5,7 +5,6 @@ import { t, useLanguage } from "./i18n";
 import { markSeen, setGuideEnabled } from "./guideProgress";
 import { clipRect, placeGuide, type Rect } from "./guidePlacement";
 import { menuSteps, phrase, type GuideId, type GuideStep } from "./guideSteps";
-import "./guide-card.css";
 
 type Props = {id: GuideId; scope: string; manual: boolean; exit:()=>void; examples:()=>void};
 type Target = { node: HTMLElement; host: HTMLElement; step: GuideStep; title: string };

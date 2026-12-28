@@ -78,8 +78,8 @@ export function StartupGate({name,avatar,pin,clock,children,pending,interrupted,
     saved.current=[];
     if(!identity.current||motionReduced()||document.documentElement.matches("[data-performance=low],[data-no-motion]"))return;
     const clips=Array.from(identity.current.querySelectorAll(".gate-avatar,h1"),(el,i)=>{
-      const now=el.getBoundingClientRect(),was=from[i];
-      const pose=was&&now.width&&now.height?{
+      const was=from[i],now=was ? el.getBoundingClientRect() : undefined;
+      const pose=was&&now?.width&&now.height?{
         translate:(was.left-now.left)+"px "+(was.top-now.top)+"px",
         scale:String(i===0?was.width/now.width:Math.min(1.4,Math.max(.72,was.height/now.height))),
         opacity:1

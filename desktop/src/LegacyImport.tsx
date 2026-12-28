@@ -1,3 +1,4 @@
+import { finishStartup } from "./startup";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowRight, FolderOpen, RotateCcw } from "lucide-react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
@@ -55,9 +56,10 @@ export default function LegacyImport({ info, finish, close, windowBar }: {
       // The first Enter key must not authorize removal of a previous profile.
       dialog.focus({ preventScroll: true });
     };
-    if (document.getElementById("root")?.inert && document.getElementById("calix-startup"))
+    if (document.getElementById("root")?.inert) {
       document.addEventListener("calix:startup-interactive", show, { once: true });
-    else show();
+      void finishStartup();
+    } else show();
     return () => {
       current.current = false;
       document.removeEventListener("calix:startup-interactive", show);

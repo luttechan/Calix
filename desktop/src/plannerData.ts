@@ -193,6 +193,8 @@ export type PlannerEntities = {
 };
 export type Kind = keyof PlannerEntities;
 export type PlanActions = {
+  toggleHabit: (id: string) => void;
+  water: (delta: 1 | -1) => { value: number; done: Promise<void> } | undefined;
   read: (day?: string) => void;
   retry: () => void;
   save: <K extends Kind>(kind: K, item: Partial<PlannerEntities[K]>) => Promise<Planner | null>;

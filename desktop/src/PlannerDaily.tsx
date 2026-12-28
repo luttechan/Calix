@@ -25,6 +25,7 @@ import { MemoEditor } from "./PlannerMemos";
 import { DateField } from "./ChecklistDeadline";
 import { t, locale } from "./i18n";
 import {
+  useWaterCount,
   ColorPicker,
   ConfirmRemove,
   PlanDay,
@@ -369,12 +370,13 @@ function Habits({ plan, actions }: PlanView) {
                       aria-label={label}
                       title={label}
                       aria-pressed={checked}
-                      onClick={() =>
-                        void actions.save("day", {
+                      onClick={() => {
+                        if (day === plan.day) actions.toggleHabit(habit.id);
+                        else void actions.save("day", {
                           id: day,
                           checks: checked ? checks.filter((id) => id !== habit.id) : [...checks, habit.id],
-                        })
-                      }
+                        });
+                      }}
                     >
                       {checked ? <Check size={15} /> : <Circle size={12} />}
                     </button>
@@ -613,6 +615,44 @@ function SleepStrip({ plan, actions, edit }: PlanView & { edit: (target: Moment)
   );
 }
 
+function WaterCounter({ plan, actions, edit }: PlanView & { edit: () => void }) {
+  const { value, step } = useWaterCount({ plan, actions });
+  return (
+    <div className="water-count">
+      <button type="button" className="plan-text" onClick={edit}>
+        <Droplet size={15} />
+        {t("물")} <b>{t("{0}잔", [value])}</b>
+      </button>
+      <div>
+        {Array.from({ length: 12 }, (_, i) => (
+          <Droplet key={i} size={14} fill={value ? "currentColor" : "none"}
+            style={{ display: i < Math.max(1, value) ? undefined : "none" }} />
+        ))}
+      </div>
+      <button
+        type="button"
+        className="icon-button"
+        disabled={actions.busy || !value}
+        aria-label={t("한 잔 빼기")}
+        title={t("한 잔 빼기")}
+        onClick={() => step(-1)}
+      >
+        <Minus size={15} />
+      </button>
+      <button
+        type="button"
+        className="icon-button"
+        disabled={actions.busy || value >= 99}
+        aria-label={t("한 잔 추가")}
+        title={t("한 잔 추가")}
+        onClick={() => step(1)}
+      >
+        <Plus size={15} />
+      </button>
+    </div>
+  );
+}
+
 export function Daily(view: PlanView) {
   const { plan, actions } = view;
   const [editing, setEditing] = useState<Moment>();
@@ -642,37 +682,7 @@ export function Daily(view: PlanView) {
           </div>
           <SleepStrip {...view} edit={setEditing} />
           <MealLog entry={entry} edit={setEditing} />
-          <div className="water-count">
-            <button type="button" className="plan-text" onClick={() => setEditing({ part: "water" })}>
-              <Droplet size={15} />
-              {t("물")} <b>{t("{0}잔", [entry.water])}</b>
-            </button>
-            <div>
-              {Array.from({ length: Math.max(1, Math.min(12, entry.water)) }, (_, i) => (
-                <Droplet key={i} size={14} fill={entry.water ? "currentColor" : "none"} />
-              ))}
-            </div>
-            <button
-              type="button"
-              className="icon-button"
-              disabled={actions.busy || !entry.water}
-              aria-label={t("한 잔 빼기")}
-              title={t("한 잔 빼기")}
-              onClick={() => void actions.save("day", { id: plan.day, water: entry.water - 1 })}
-            >
-              <Minus size={15} />
-            </button>
-            <button
-              type="button"
-              className="icon-button"
-              disabled={actions.busy || entry.water >= 99}
-              aria-label={t("한 잔 추가")}
-              title={t("한 잔 추가")}
-              onClick={() => void actions.save("day", { id: plan.day, water: entry.water + 1 })}
-            >
-              <Plus size={15} />
-            </button>
-          </div>
+          <WaterCounter {...view} edit={() => setEditing({ part: "water" })} />
           <AlcoholRow {...view} />
           <div className="moment-notes">
             {(Object.keys(noteNames) as (keyof typeof noteNames)[]).map((key) => (

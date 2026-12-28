@@ -125,10 +125,11 @@ export function HeaderExtras({children}:{children:ReactNode}){
     const observer=new ResizeObserver(check);
     observer.observe(bar);
     if(timer)observer.observe(timer);
-    const childObserver=new MutationObserver(check);
-    childObserver.observe(group,{childList:true});
-    check();
-    return ()=>{observer.disconnect();childObserver.disconnect();};
+    // The observer's first delivery also covers mount. Observing the group
+    // accounts for loaded player controls and font changes without a forced
+    // layout from each child mutation.
+    observer.observe(group);
+    return ()=>observer.disconnect();
   },[]);
   return <span className="header-extras-slot" ref={mount}>
     <ActionPopup label={t("더보기")} trigger={<Ellipsis size={18} aria-hidden/>} kind="header-extras" inline={!compact}>

@@ -226,7 +226,7 @@ export function PlannerMemos({ plan, actions, openMemos }: PlanView & { openMemo
           </button>
         </div>
       ) : (
-        <div className="memo-grid" aria-busy={loading}>
+        <div className="memo-grid" aria-busy={loading} data-first-load={loading && !result || undefined}>
           {result?.items.map((memo) => (
             <NoteCard
               key={memo.id}

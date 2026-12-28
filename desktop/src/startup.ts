@@ -2,6 +2,31 @@ import { isTauri, invoke } from "@tauri-apps/api/core";
 import { motionReduced } from "./motion";
 let finishing = false;
 
+// Keep update checks, browser recovery and secondary prompts off the
+// first frame. A lock or an account change can withdraw pending work.
+export function afterStartup(run: () => void) {
+  if (!document.querySelector("#calix-startup,.aurora-exit")) {
+    run();
+    return () => {};
+  }
+  document.addEventListener("calix:startup-settled", run, { once: true });
+  return () => document.removeEventListener("calix:startup-settled", run);
+}
+
+function settled() {
+  document.dispatchEvent(new Event("calix:startup-settled"));
+}
+
+let intro: Promise<boolean> | undefined;
+
+// Capture the existing CSS animation while only the splash is in the DOM.
+// Inspecting animations after React mounts can force a full workspace layout.
+export function primeIntro() {
+  const overlay = document.getElementById("calix-startup");
+  if (overlay && !motionReduced() && !document.hidden)
+    intro = waitForLogo(overlay, document.documentElement.hasAttribute("data-calix-boot"));
+}
+
 function waitForLogo(overlay: HTMLElement, prism: boolean) {
   // Startup and the wordmark run concurrently. Never wait for the network,
   // a sound, or the indeterminate loading line. A key or click skips the intro.
@@ -39,7 +64,7 @@ function waitForLogo(overlay: HTMLElement, prism: boolean) {
 // account text, passcode or other sensitive content is animated.
 function deliverMark(overlay: HTMLElement) {
   const mark = overlay.querySelector<HTMLElement>(".aurora-signet");
-  if (!mark || !mark.offsetWidth) return false;
+  if (!mark) return false;
   const layer = document.createElement("div");
   layer.className = "aurora-exit";
   layer.setAttribute("aria-hidden", "true");
@@ -60,6 +85,7 @@ function deliverMark(overlay: HTMLElement) {
     document.removeEventListener("visibilitychange", clear);
     receiving?.removeAttribute("data-receive-signet");
     layer.remove();
+    settled();
   }
   window.addEventListener("resize", clear, { once: true });
   window.addEventListener("pagehide", clear, { once: true });
@@ -118,9 +144,10 @@ export async function finishStartup() {
   const overlay = document.getElementById("calix-startup");
   const prism = document.documentElement.hasAttribute("data-calix-boot");
   const moving = !motionReduced() && !document.hidden;
-  const land = overlay && moving && await waitForLogo(overlay, prism);
+  const land = overlay && moving && await (intro ?? waitForLogo(overlay, prism));
+  intro = undefined;
   document.getElementById("root")?.removeAttribute("inert");
-  if (overlay && prism && land && !document.hidden && !motionReduced()) deliverMark(overlay);
+  const landing = overlay && prism && land && !document.hidden && !motionReduced() && deliverMark(overlay);
   overlay?.classList.add("departing");
   document.dispatchEvent(new Event("calix:startup-interactive"));
   if (isTauri()) void invoke("app_ready").catch(() => {});
@@ -128,4 +155,5 @@ export async function finishStartup() {
   overlay?.remove();
   document.documentElement.removeAttribute("data-calix-boot");
   document.dispatchEvent(new Event("calix:startup-ready"));
+  if (!landing) settled();
 }

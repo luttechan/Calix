@@ -1,3 +1,16 @@
+.startup-retry {
+  position: fixed;
+  bottom: 15vh;
+  z-index: 2;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: .8rem 1.3rem;
+  border: 1px solid #fff4;
+  border-radius: 1rem;
+  background: #302a36;
+  color: #fff;
+  cursor: pointer;
+}
 #calix-startup {
   position: fixed;
   inset: 0;

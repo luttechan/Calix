@@ -271,6 +271,8 @@ fn app_ready(app: tauri::AppHandle, webview: tauri::Webview) -> Result<(), Strin
     auth::trusted(&webview, &["main"])?;
     if let Some(window) = app.get_webview_window("main") { let _ = window.set_always_on_top(false); }
     focus_active_content(&app, "main");
+    #[cfg(windows)]
+    installer_ready::painted();
     Ok(())
 }
 
@@ -370,6 +372,8 @@ fn write_check_result(path: &std::path::Path, report: &serde_json::Value) -> std
     output.sync_all()
 }
 
+#[cfg(windows)]
+mod installer_ready;
 // The standalone Windows preview must never fall back to an installed profile.
 // Only this process and the children it starts inherit these directories.
 #[cfg(windows)]
@@ -390,6 +394,7 @@ fn main() {
             return;
         }
         preview_profile::isolate().expect("Cannot isolate the Calix preview");
+        installer_ready::register(&args);
     }
     companion::attach(&mut context, &args);
     #[cfg(windows)]
@@ -521,6 +526,8 @@ fn main() {
         ;
     let builder = if check_mode { builder } else { builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
         show(app);
+        #[cfg(windows)]
+        installer_ready::register(&args);
         if let Some(target) = companion::destination(&args) {
             let _ = app.emit_to("main", "companion:open", target);
         } else if let Some(code) = mail_return::confirmation(&args) {

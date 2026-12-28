@@ -105,7 +105,7 @@ def check_files(root: Path, manifest: Path) -> list[str]:
     return sorted(found)
 
 
-def maintenance(work: Path, group: str, settings: dict, qa: bool) -> Path:
+def maintenance(work: Path, group: str, settings: dict, qa: bool, executable_hash: str) -> Path:
     # Build a separate binary without replacing the 1.x maintenance executable.
     shell = work / "shell"
     shell.mkdir()
@@ -133,7 +133,7 @@ def maintenance(work: Path, group: str, settings: dict, qa: bool) -> Path:
     target = Path(os.environ.get("CARGO_TARGET_DIR", work / "target")).resolve()
     subprocess.run(["cargo", "build", "--release", "--locked", "--features", "preview",
                     "--bin", binary, "--target-dir", str(target)], cwd=shell, check=True,
-                   env=dict(os.environ, CALIX_PREVIEW_GROUP=group))
+                   env=dict(os.environ, CALIX_PREVIEW_GROUP=group, CALIX_PREVIEW_SHA256=executable_hash))
     result = work / "maintenance.exe"
     shutil.copyfile(target / "release" / (binary + ".exe"), result)
     return result
@@ -237,7 +237,7 @@ def main() -> None:
     if args.step != "package":
         work.mkdir(parents=True, exist_ok=False)
         subprocess.run([sys.executable, "-B", str(SETUP / "prepare_assets.py")], check=True)
-        exe = maintenance(work, group, settings, args.qa)
+        exe = maintenance(work, group, settings, args.qa, digest(root / "Calix.exe"))
         (work / "build.json").write_text(json.dumps(dict(info, shell=digest(exe))), encoding="utf-8")
         print(f"Maintenance shell: {exe}", flush=True)
         if args.step == "shell":

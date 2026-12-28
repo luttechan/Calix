@@ -820,6 +820,38 @@ def _read(store, day):
     )
 
 
+def _after_change(store, p, day, today, kind, ident, *, origin=None, created=None, deleting=False):
+    # Older clients expect a complete snapshot. Crossing midnight also changes
+    # date boundaries, goal progress, and the set of visible days.
+    changes = {"changed": ident}
+    if created is not None:
+        changes["created"] = created
+    if p.get("partial") != "planner-v1" or p.get("today") != today:
+        return {**_read(store, day), **changes}
+
+    db = store.db
+    fields = {}
+    if kind == "day" and ident == day:
+        # Return the canonical rows, including null for an emptied check-in.
+        # A wake-up may also have cleared the previous evening's entry.
+        rows = {}
+        for key in dict.fromkeys((day, origin or day)):
+            row = next(_items(db, "day", start=key, end=key), None)
+            rows[key] = dict(id=key, **_daily(row)) if row else None
+        changes["journalRows"] = rows
+    elif kind == "block":
+        fields = _schedule(db, date.fromisoformat(day), today)
+    elif kind == "medicine":
+        fields["medicines"] = list(_items(db, kind))
+    elif kind == "habit" and not deleting:
+        fields["habits"] = list(_items(db, kind))
+    elif kind != "memo":
+        # Deleting habits changes historical checks. Reading logs, goals and
+        # quotes may affect aggregates outside the selected month.
+        return {**_read(store, day), **changes}
+    return dict(partial="planner-v1", day=day, today=today, rev=_rev(store), fields=fields, **changes)
+
+
 def dispatch(store, method, p):
     today = today_key()
     day = _day(p.get("day", today))
@@ -867,14 +899,14 @@ def dispatch(store, method, p):
             _save(store.db, "day", {"id": origin, "bed" if partial else "night": ""}, today)
             _save(store.db, "day", {"id": day, "bed": bed, "wake": wake}, today)
             _bump(store)
-            return {**_read(store, day), "changed": day}
+            return _after_change(store, p, day, today, "day", day, origin=origin)
     if method == "planner.review":
         return _review(store, day, p, today)
     if method == "planner.schedule":
         with store.db:
             created = _schedule_batch(store.db, p.get("items"), today)
             _bump(store)
-            return {**_read(store, day), "created": created, "changed": created[0]}
+            return _after_change(store, p, day, today, "block", created[0], created=created)
     kind = _choice(p.get("kind"), LIMITS)
     with store.db:
         if method == "planner.save":
@@ -890,4 +922,4 @@ def dispatch(store, method, p):
         else:
             raise ValueError(INVALID)
         _bump(store)
-        return {**_read(store, day), "changed": ident}
+        return _after_change(store, p, day, today, kind, ident, deleting=method == "planner.delete")

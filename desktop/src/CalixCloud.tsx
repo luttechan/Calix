@@ -531,7 +531,7 @@ export function CalixCloud({back,quick}:{back?:()=>void; quick?:QuickView} = {})
       onChangeAddress={()=>leaveMail("signup")}
       onResend={email=>void send("resendEmail",{email})}
       onLogin={()=>leaveMail("login")} onCancel={()=>leaveMail(null)}/>}
-    {!logged && (form==="login" || form==="signup") && <form key={form} className="cloud-box" onKeyDown={e=>{
+    {!logged && (form==="login" || form==="signup") && <form key={form} className="cloud-box cloud-account-form" onKeyDown={e=>{
       if (e.key !== "Escape" || e.nativeEvent.isComposing || compact || busy) return;
       e.preventDefault();
       e.stopPropagation();

@@ -6,7 +6,7 @@ import { weekOrders } from "./weekOrder";
 import { HolidayDates, dayInk, weekdayInk } from "./calendarInk";
 import { CompanionShell } from "./companion/Shell";
 import { DiscordBridge } from "./DiscordBridge";
-import { CompanionContext, useCompanionHost } from "./companion/host";
+import { CompanionContext, prefetchCompanion, useCompanionHost } from "./companion/host";
 import { PublicButton } from "./companion/Buddy";
 import { dueDay, FocusFrom } from "./TodayDesk";
 import { useEpilogue } from "./genesis/arrival";
@@ -22,6 +22,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useInsertionEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -126,6 +127,8 @@ import {
   monthGrid,
   monthName,
   remaining,
+  deadlineDay,
+  orderByDeadline,
   nextDeadlineChange,
   shiftMonth,
   status,
@@ -151,8 +154,10 @@ import { HomeProfilePhoto, MyPage, Onboarding } from "./Profile";
 import { useKoreanDay } from "./HomeClock";
 import { HomeBoard, PlannerPage, plannerMenu, preparePlanner } from "./Planner";
 import { quickEntries } from "./quickEntries";
-import { plannerTabs, type PlannerTab } from "./plannerData";
-import { finishStartup } from "./startup";
+import { plannerTabs, type PlannerTab, type Planner } from "./plannerData";
+import { finishCheckIns, firstHomePlan } from "./plannerRequests";
+import { workspaceSnapshot } from "./prepareDesktop";
+import { afterStartup, finishStartup } from "./startup";
 import { PageLoading } from "./PageLoading";
 import { deferredPage } from "./deferredPage";
 // Request code only, never a user's documents, when a menu is targeted.
@@ -671,7 +676,7 @@ function WorkspaceSearch({ events, upcoming, onClose, onSelect, menu, onNavigate
 }
 
 async function readWorkspaceSnapshot(): Promise<Snapshot> {
-  const snapshot = await rpc<Snapshot>("bootstrap");
+  const snapshot = await workspaceSnapshot();
   await prepareLanguage(snapshot.preferences.language);
   return {
     ...snapshot,
@@ -744,6 +749,8 @@ export function App() {
   const [checklistVisit,visitTask]=useState<{id:string}>();
   const [plannerVisit, setPlannerVisit] = useState<{day: string; id: number}>();
   const refreshRequest = useRef(0);
+  const initialDesk = useRef<Planner | undefined>(undefined);
+  const initialCompanion = useRef<ReturnType<typeof prefetchCompanion> | undefined>(undefined);
   const lockRequest = useRef(false);
   const [locking, setLocking] = useState(false);
   const [setupInterrupted, setSetupInterrupted] = useState(false);
@@ -841,7 +848,10 @@ export function App() {
     playErrorCue(errorSound.current.enabled, errorSound.current.volume);
   }, []);
   useEffect(() => {
-    if (data || error) finishStartup();
+    initialDesk.current = undefined;
+    initialCompanion.current = undefined;
+    if (data?.legacyImport?.offer && !data.security?.locked && !error) return;
+    if (data || error) void finishStartup();
   }, [data, error]);
   useEffect(() => {
     if (error) soundError();
@@ -881,6 +891,7 @@ export function App() {
   };
   const consoleOpenError = useCallback(() => notify("Calix Console을 열지 못했습니다.", true), [notify]);
   const finishEditing = async () => {
+    await finishCheckIns();
     if (draft.current) await draft.current();
     if (leave.current) await leave.current();
   };
@@ -910,6 +921,19 @@ export function App() {
       const snapshot = await readWorkspaceSnapshot();
       if (request !== refreshRequest.current) return;
       if (snapshot.security?.locked) invalidateMenuReads();
+      else if (request === 1 && snapshot.plannerContext && !snapshot.legacyImport?.offer &&
+               !snapshot.accountSwitch && snapshot.preferences.onboarding_complete && snapshot.preferences.nickname) {
+        // The local desk and the shell should paint together. No network or
+        // optional service belongs on this path.
+        const plan = firstHomePlan(snapshot.plannerContext, dateKey());
+        const prefs = snapshot.preferences;
+        const companion = prefs.department && prefs.graduation_year && prefs.graduation_month
+          ? prefetchCompanion(snapshot.plannerContext) : undefined;
+        const seed = await plan;
+        if (request !== refreshRequest.current) return;
+        initialDesk.current = seed;
+        initialCompanion.current = companion;
+      }
       setData(snapshot);
       setError("");
     } catch (reason) {
@@ -1035,8 +1059,11 @@ export function App() {
         if(!message.loggedIn) setSchool(null);
       }
     });
-    if (isTauri()) void rpc("update.startup").catch(() => {});
+    const stopUpdate = afterStartup(() => {
+      if (isTauri()) void rpc("update.startup").catch(() => {});
+    });
     return () => {
+      stopUpdate();
       alive = false;
       ++refreshRequest.current;
       unsubscribe();
@@ -1044,8 +1071,8 @@ export function App() {
     };
   }, []);
   useEffect(() => {
-    if (!data || data.security?.locked) return;
-    if (isTauri())
+    if (!data || data.security?.locked || data.legacyImport?.offer || !isTauri()) return;
+    return afterStartup(() => {
       void rpc<string>("browser.restore.begin")
         .then(async (token) => {
           try {
@@ -1061,7 +1088,8 @@ export function App() {
           }
         })
         .catch(() => {});
-  }, [Boolean(data), data?.security?.locked]);
+    });
+  }, [Boolean(data), data?.security?.locked, data?.legacyImport?.offer]);
   useEffect(() => {
     if (!isTauri()) return;
     let active = true;
@@ -1120,9 +1148,10 @@ export function App() {
       cleanups.forEach((cleanup) => cleanup());
     };
   }, []);
-  useLayoutEffect(() => {
+  useInsertionEffect(() => {
     if (!data) return;
-    document.documentElement.dataset.font = data.preferences.font_mode;
+    const root = document.documentElement;
+    if (root.dataset.font !== data.preferences.font_mode) root.dataset.font = data.preferences.font_mode;
     syncGlass(data.preferences, resourceMode, !data.security?.locked && data.preferences.onboarding_complete);
   }, [
     data?.security?.locked,
@@ -1131,7 +1160,10 @@ export function App() {
     data?.preferences.glass,
     resourceMode,
     data?.preferences.font_mode,
-    data?.preferences.theme_palette,
+    data?.preferences.theme_palette?.canvas,
+    data?.preferences.theme_palette?.surface,
+    data?.preferences.theme_palette?.accent,
+    data?.preferences.theme_palette?.muted,
   ]);
   const reduceMotion = data?.preferences.reduce_motion;
   const language = data?.preferences.language;
@@ -1145,6 +1177,18 @@ export function App() {
   },[readyPhoto]);
   useWindowAppearance(resourceMode, reduceMotion);
   const sidebarNav = useRef<HTMLElement>(null);
+  const hoverLoad = useRef<number | undefined>(undefined);
+  const cancelHover = useCallback(() => {
+    window.clearTimeout(hoverLoad.current);
+    hoverLoad.current = undefined;
+  }, []);
+  useEffect(() => cancelHover, [cancelHover, page, pageReady, resourceMode]);
+  const previewMenu = (id: Page) => {
+    cancelHover();
+    // A quick sweep over the sidebar must not load every route stylesheet.
+    // Focusing or activating the destination always requests it immediately.
+    hoverLoad.current = window.setTimeout(() => { void prepareMenu(id); }, 85);
+  };
   const main = useRef<HTMLElement>(null);
   const [timerMount,setTimerMount]=useState<HTMLDivElement|null>(null);
   const beta = useGlassSettings().enabled;
@@ -1155,7 +1199,7 @@ export function App() {
   }, [reduceMotion, resourceMode]);
   useLayoutEffect(() => {
     const workspace = main.current;
-    if (!workspace) return;
+    if (!workspace || previousPage.current === page) return;
     workspace.dataset.pageFlow = pageOrder.indexOf(page) < pageOrder.indexOf(previousPage.current) ? "backward" : "forward";
     previousPage.current = page;
     workspace.scrollTo({ top: 0, left: 0, behavior: "instant" });
@@ -1167,20 +1211,21 @@ export function App() {
   useLayoutEffect(() => {
     const menu = sidebarNav.current;
     if (!menu) return;
-    const alignMarker = () => {
-      const active = menu.querySelector<HTMLButtonElement>("button[aria-current='page']");
-      menu.toggleAttribute("data-marked", Boolean(active));
-      if (active) {
-        menu.style.setProperty("--nav-marker-y", `${active.offsetTop + 8}px`);
-        menu.style.setProperty("--nav-marker-height", `${active.offsetHeight - 16}px`);
-        const bottom = active.offsetTop + active.offsetHeight;
-        if (active.offsetTop < menu.scrollTop) menu.scrollTop = active.offsetTop;
-        else if (bottom > menu.scrollTop + menu.clientHeight) menu.scrollTop = bottom - menu.clientHeight;
-      }
-    };
-    alignMarker();
-    const observer = new ResizeObserver(alignMarker);
+    // ResizeObserver delivers the first size before paint. Read all geometry
+    // together, then update the marker without forcing another layout pass.
+    const active = menu.querySelector<HTMLButtonElement>("button[aria-current='page']");
+    menu.toggleAttribute("data-marked", Boolean(active));
+    if (!active) return;
+    const observer = new ResizeObserver(() => {
+      const y = active.offsetTop, h = active.offsetHeight;
+      const top = menu.scrollTop, height = menu.clientHeight;
+      menu.style.setProperty("--nav-marker-y", (y + 8) + "px");
+      menu.style.setProperty("--nav-marker-height", (h - 16) + "px");
+      if (y < top) menu.scrollTop = y;
+      else if (y + h > top + height) menu.scrollTop = y + h - height;
+    });
     observer.observe(menu);
+    observer.observe(active);
     return () => observer.disconnect();
   }, [page, attendanceVisible, pageReady]);
   const newProfile = Boolean(data && (!data.preferences.onboarding_complete || !data.preferences.nickname));
@@ -1239,10 +1284,13 @@ export function App() {
       } catch { /* Retry only while the unlocked app is visible. */ }
       finally { checking = false; }
     };
-    void refreshQa();
-    window.addEventListener("focus", refreshQa);
-    const timer = setInterval(refreshQa, resourceMode === "low" ? 10_000 : resourceMode === "balanced" ? 5000 : 2000);
-    return () => { live = false; clearInterval(timer); window.removeEventListener("focus", refreshQa); };
+    let timer: number | undefined;
+    const cancel = afterStartup(() => {
+      void refreshQa();
+      window.addEventListener("focus", refreshQa);
+      timer = window.setInterval(refreshQa, resourceMode === "low" ? 10_000 : resourceMode === "balanced" ? 5000 : 2000);
+    });
+    return () => { live = false; cancel(); clearInterval(timer); window.removeEventListener("focus", refreshQa); };
   }, [readyForReminders, notify, resourceMode]);
   useEffect(() => {
     if (isTauri() && readyForReminders)
@@ -1451,23 +1499,23 @@ export function App() {
     return () => window.removeEventListener("keydown", handler);
   });
 
-  const sorted = useMemo(
-    () =>
-      data
-        ? [...data.events].sort(
-            (a, b) =>
-              (a.due_at ? new Date(a.due_at).getTime() : Infinity) -
-              (b.due_at ? new Date(b.due_at).getTime() : Infinity),
-          )
-        : [],
-    [data],
-  );
+  const sorted = useMemo(() => data ? orderByDeadline(data.events) : [], [data?.events]);
   const today = useKoreanDay();
   const deadline = useDeadlineRefresh(sorted, !!selected || ["home", "deadlines", "assignments", "videos", "courses"].includes(page));
   const pending = useMemo(() => remaining(sorted), [sorted, deadline, today, page]);
-  const todayEvents = useMemo(() => pending.filter(
-    (e) => e.due_at && dateKey(e.due_at) === today,
-  ), [pending, today]);
+  const { todayCount, laterEvents, pendingAssignments, pendingVideos } = useMemo(() => {
+    let todayCount = 0, pendingAssignments = 0, pendingVideos = 0;
+    const laterEvents: EventItem[] = [];
+    for (const event of pending) {
+      if (event.kind === "assignment") pendingAssignments++;
+      if (event.kind === "movie") pendingVideos++;
+      if (page === "home") {
+        if (deadlineDay(event) === today) todayCount++;
+        else laterEvents.push(event);
+      }
+    }
+    return { todayCount, laterEvents, pendingAssignments, pendingVideos };
+  }, [pending, today, page]);
   const pack = useOrchardContent();
   const atOmnium = useOmniumTier();
   // The unlocked names belong to the player. Only the palette follows navigation.
@@ -1476,8 +1524,6 @@ export function App() {
   const pageLabel = (id: Page, title: string) =>
     id === "grades" && (currentLanguage() === "en" || currentLanguage() === "ja") ? "GPA" : realmLabel(title, realmUnlocked);
   const groupLabel = (label: string) => t(realmUnlocked && label === "별빛 과수원" ? "창세" : label);
-  const pendingAssignments = pending.filter(event => event.kind === "assignment").length;
-  const pendingVideos = pending.filter(event => event.kind === "movie").length;
   const profileName = data?.preferences.nickname || t("사용자");
   const openEvent = useCallback((key: string) => {
     setSearchOpen(false);
@@ -1548,7 +1594,7 @@ export function App() {
     setInstall(false);
     setRestart(false);
   };
-  const companion=useCompanionHost(data&&!requiresSetup&&!locked?data.plannerContext:undefined);
+  const companion=useCompanionHost(data&&!requiresSetup&&!locked?data.plannerContext:undefined, initialCompanion.current);
   // The hidden flag also covers the initial privacy check. Only start the
   // arrival sequence once the same surface is safe to show.
   useGlassMotion(page, pageReady && !companion.hidden, Boolean(reduceMotion || resourceMode === "low"));
@@ -1597,6 +1643,9 @@ export function App() {
       </div>
     </Modal>
   );
+  // Do not mount the dashboard, its effects or its shortcuts before we know
+  // which profile, lock screen or transfer view may be displayed.
+  if (!data && !error) return null;
   if (locked && context) {
     lockScreenShown.current = true;
     return <Context.Provider value={context}>
@@ -1683,8 +1732,10 @@ export function App() {
             <div className="nav-label" aria-hidden="true">{groupLabel(label)}</div>
             {links.map(([id, title, Icon]) => (
               <button type="button" key={id} data-page={id} className={page === id ? "active" : ""}
-                onPointerEnter={resourceMode === "standard" && menuCode[id] ? () => prepareMenu(id) : undefined}
-                onFocus={resourceMode !== "low" && menuCode[id] ? () => prepareMenu(id) : undefined}
+                onPointerEnter={resourceMode === "standard" && menuCode[id] ? () => previewMenu(id) : undefined}
+                onPointerLeave={cancelHover}
+                onPointerCancel={cancelHover}
+                onFocus={resourceMode !== "low" && menuCode[id] ? () => { cancelHover(); void prepareMenu(id); } : undefined}
                 onClick={() => void navigate(id)} aria-label={pageLabel(id, title)}
                 aria-current={page === id ? "page" : undefined} title={pageLabel(id, title)}>
                 <Icon size={18} aria-hidden="true" />
@@ -1846,12 +1897,12 @@ export function App() {
                     <MainSemesterControl key={JSON.stringify([data.plannerContext, data.mainTerm])} />
                     <HomeProfilePhoto />
                   </PageHeading>
-                  <HomeBoard key={data.plannerContext} today={today} add={end=>setAddDate({end})}
+                  <HomeBoard key={data.plannerContext} seed={initialDesk.current} today={today} add={end=>setAddDate({end})}
                     timetable={()=>void navigate("timetable")} calendar={day=>void navigate("calendar","room",undefined,day)}
                     checklist={task=>void navigate("checklist","room",undefined,undefined,task?.id)} open={(tab, day) => void navigate("planner", tab, undefined, day)} study={block => void navigate("study", block ? { block } : "room")}>
                     <section className="glass home-summary" aria-label={t("남은 일정")}>
                     {([
-                      ["오늘 마감", todayEvents.length, CalendarDays, "calendar"],
+                      ["오늘 마감", todayCount, CalendarDays, "calendar"],
                       ["남은 과제", pendingAssignments, FileText, "assignments"],
                       ["남은 영상", pendingVideos, Video, "videos"],
                     ] as const).map(([label, value, Icon, target]) => (
@@ -1863,7 +1914,7 @@ export function App() {
                     ))}
                     </section>
                   </HomeBoard>
-                  {data.plannerContext && !requiresSetup && <Suspense fallback={<span hidden data-brief-loading/>}>
+                  {data.plannerContext && !requiresSetup && <Suspense fallback={null}>
                     <ResearchHome key={data.mainTerm+data.plannerContext} context={data.plannerContext} today={today}
                       open={(tab,id) => void navigate("research", tab, undefined, undefined, id)} />
                   </Suspense>}
@@ -1877,7 +1928,7 @@ export function App() {
                         >{t("전체 보기")}{" "}<ArrowUpRight size={15} />
                         </button>
                       </div>
-                      <EventRows events={pending.filter(event => !event.due_at || dateKey(event.due_at) !== today)} limit={7} />
+                      <EventRows events={laterEvents} limit={7} />
                     </section>
                   </div>
                 </section>
@@ -2559,7 +2610,7 @@ function CalendarPage({
         periods.push(period);
         continue;
       }
-      const key = dateKey(e.due_at);
+      const key = deadlineDay(e);
       const group = buckets.get(key) || [];
       group.push(e);
       buckets.set(key, group);

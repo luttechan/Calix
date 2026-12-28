@@ -22,6 +22,30 @@ export function monthTitle(year: string | number, month: string | number) {
 export function dateKey(value: Date | string = new Date()): string {
   return dayFormatter.format(new Date(value));
 }
+// Dates are scoped to the event objects, so closing a workspace releases the
+// index as well. Recheck the source value for rows edited in place.
+type Dated = { due_at?: string | null };
+const deadlines = new WeakMap<Dated, { source: string; time: number; day?: string }>();
+function deadline(row: Dated) {
+  const source = row.due_at;
+  if (!source) return;
+  let cached = deadlines.get(row);
+  if (cached?.source !== source) {
+    cached = { source, time: Date.parse(source) };
+    deadlines.set(row, cached);
+  }
+  return Number.isFinite(cached.time) ? cached : undefined;
+}
+
+export function deadlineDay(row: Dated) {
+  const due = deadline(row);
+  return due ? (due.day ??= dayFormatter.format(due.time)) : "";
+}
+
+export function orderByDeadline(events: readonly EventItem[]) {
+  return [...events].sort((a, b) => (deadline(a)?.time ?? Infinity) - (deadline(b)?.time ?? Infinity));
+}
+
 export function monthGrid(month: string, origin: WeekStart = "monday"): string[] {
   const [year, m] = month.split("-").map(Number);
   const first = new Date(Date.UTC(year, m - 1, 1));
@@ -124,7 +148,8 @@ export function nextDeadlineChange(events: readonly EventItem[], now: number, co
   let next = Infinity;
   for (const event of events) {
     if (event.completed || !event.due_at) continue;
-    const due = Date.parse(event.due_at);
+    const due = deadline(event)?.time;
+    if (due === undefined) continue;
     const left = due - now;
     if (!(left > 0)) continue;
     next = Math.min(next, due);
@@ -142,6 +167,6 @@ export function nextDeadlineChange(events: readonly EventItem[], now: number, co
 
 export function remaining(events: EventItem[], now = Date.now()) {
   return events.filter(
-    (e) => !e.completed && (!validTimestamp(e.due_at) || Date.parse(e.due_at) > now),
+    (e) => !e.completed && (deadline(e)?.time ?? Infinity) > now,
   );
 }

@@ -35,6 +35,67 @@ def goal(store, metric, **fields):
     return next(g for g in result["goals"] if g["id"] == result["changed"])
 
 
+def partial(store, kind, item, *, day="2028-03-01", **metadata):
+    return planner.dispatch(store, "planner.save", {
+        "rev": planner._rev(store), "kind": kind, "item": item, "day": day,
+        "partial": "planner-v1", "today": planner.today_key(), **metadata,
+    })
+
+
+def test_water_patch_never_scans_unrelated_planner_tables(store, monkeypatch):
+    day = planner.today_key()
+    full = read(store)
+    with monkeypatch.context() as guard:
+        for name in ("_read", "_focus_days", "_shelf", "_subjects", "_schedule"):
+            guard.setattr(planner, name, lambda *args: pytest.fail("unrelated planner scan"))
+        patch = partial(store, "day", {"id": day, "water": 1})
+        assert patch["partial"] == "planner-v1" and patch["fields"] == {}
+        assert set(patch["journalRows"]) == {day}
+        assert patch["rev"] != full["rev"]
+        with pytest.raises(ValueError, match=planner.STALE):
+            partial(store, "day", {"id": day, "water": 5}, rev=full["rev"])
+        with pytest.raises(ValueError):
+            partial(store, "day", {"id": day, "water": 100})
+        assert planner._rev(store) == patch["rev"]
+    assert patch["journalRows"] == read(store)["journal"]
+    emptied = partial(store, "day", {"id": day, "water": 0})
+    assert emptied["journalRows"] == {day: None}
+    assert not read(store)["journal"]
+
+
+def test_day_patches_preserve_other_entries_and_handle_midnight(store):
+    today, yesterday = planner.today_key(), "2028-02-29"
+    save(store, "day", id=yesterday, water=1, night="23:05", note="kept")
+    result = partial(store, "day", {"id": yesterday, "water": 2}, day=yesterday)
+    assert result["journalRows"][yesterday]["note"] == "kept"
+    wake = planner.dispatch(store, "planner.wake", dict(
+        day=today, origin=yesterday, wake="07:00", rev=result["rev"], today=today, partial="planner-v1"))
+    assert wake["journalRows"] == read(store)["journal"]
+    assert wake["journalRows"][yesterday]["water"] == 2
+    assert wake["journalRows"][today]["bed"] == "23:05"
+    for extra in ({"today": yesterday}, {"partial": None}, {"partial": "future-client"}, {"day": yesterday}):
+        reply = partial(store, "day", {"id": today, "water": 3}, **extra)
+        assert "partial" not in reply and reply["journal"] == read(store)["journal"]
+
+
+@pytest.mark.parametrize(("kind", "item", "fields"), [
+    ("memo", {"text": "focus"}, set()),
+    ("habit", {"title": "walk", "weekdays": [2], "start": "2028-02-28"}, {"habits"}),
+    ("medicine", {"name": "test", "times": ["12:00"], "start": "2028-03-01"}, {"medicines"}),
+    ("block", {"day": "2028-03-01", "title": "practice", "duration": 30},
+     {"blocks", "upcomingExams", "backlog", "recentSubjects"}),
+])
+def test_scalar_writes_only_refresh_affected_planner_sections(store, kind, item, fields):
+    before = read(store)
+    after = partial(store, kind, item)
+    assert set(after["fields"]) == fields
+    assert {**before, **after["fields"], "rev": after["rev"]} == read(store)
+    deleted = planner.dispatch(store, "planner.delete", {
+        "rev": after["rev"], "kind": kind, "id": after["changed"], "partial": "planner-v1", "today": after["today"]})
+    assert ("partial" in deleted) == (kind != "habit")
+    assert {**before, "rev": deleted["rev"]} == read(store)
+
+
 def test_months_are_unbounded_by_recent_timer_history_and_focus_is_read_only(store):
     days = [("a", "2024-06-06", 1000, 0), ("b", "2028-02-01", 58, 1),
             ("c", "2028-02-29", 600, 0), ("c", "2028-03-01", 300, 0), ("d", "2028-03-01", 550, 1)]

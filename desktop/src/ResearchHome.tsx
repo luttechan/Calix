@@ -3,7 +3,6 @@ import { ArrowUpRight, BookOpen, CalendarDays, GraduationCap, Microscope, Pin } 
 import { rpc } from "./bridge";
 import { t, useLanguage } from "./i18n";
 import { dueText, tabOf, type ResearchTab, type Brief } from "./researchData";
-import "./research-home.css";
 
 export default function ResearchHome({
   context,
@@ -28,7 +27,6 @@ export default function ResearchHome({
       current = false;
     };
   }, [context, today]);
-  if (brief === undefined) return <span hidden data-brief-loading/>;
   if (!brief) return null;
   const list = [...brief.upcoming, ...(brief.recent ? [brief.recent] : []), ...brief.pinned]
     .filter((r, i, a) => a.findIndex((x) => x.id === r.id) === i)

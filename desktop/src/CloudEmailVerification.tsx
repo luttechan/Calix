@@ -35,7 +35,7 @@ export function CloudEmailVerification({
   const cancel = tr("취소","Cancel","キャンセル","取消","取消");
   const login = tr("로그인","Sign in","ログイン","登录","登入");
 
-  if (!waiting) return <form className="cloud-box cloud-email-confirm" onSubmit={e => {
+  if (!waiting) return <form className="cloud-box cloud-account-form cloud-email-confirm" onSubmit={e => {
     e.preventDefault();
     if (!busy && !wait && email.trim()) onResend(email.trim());
   }}>

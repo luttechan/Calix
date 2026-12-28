@@ -61,8 +61,36 @@ function showPhase(payload, removing) {
   }
 }
 
+function closeAfterSuccess() {
+  setTimeout(() => {
+    // Don't interrupt someone reading the licence.
+    if (!rights?.open) void core.invoke("close_setup");
+  }, 1400);
+}
+
+async function openInstalled() {
+  if (confirm.disabled) return;
+  confirm.disabled = true;
+  confirm.hidden = true;
+  status.textContent = "Calix 여는 중";
+  try {
+    await core.invoke("launch_installed");
+    status.textContent = "Calix를 열었습니다.";
+    closeAfterSuccess();
+  } catch (error) {
+    // The payload already committed. Retry only the verified app launch.
+    status.textContent = String(error);
+    confirm.textContent = "다시 열기";
+    confirm.disabled = false;
+    confirm.hidden = false;
+    confirm.onclick = openInstalled;
+    if (!rights?.open) confirm.focus();
+  }
+}
+
 async function perform(removing) {
   let unlisten;
+  let launch = false;
   if (confirm.disabled) return;
   confirm.disabled = true;
   confirm.hidden = true;
@@ -77,15 +105,12 @@ async function perform(removing) {
   try {
     unlisten = await event.listen("setup-phase", ({ payload }) => showPhase(payload, removing));
     await document.fonts.ready;
-    await core.invoke("perform_setup");
+    launch = (await core.invoke("perform_setup")) === true && !removing;
     panel.dataset.result = "success";
     title.textContent = removing ? "제거 완료" : "설치 완료";
-    status.textContent = removing ? "일정, 학습 기록과 설정은 이 PC에 보관했습니다." : "Windows 시작 메뉴에서 " + product + "를 실행하세요.";
+    status.textContent = removing ? "일정, 학습 기록과 설정은 이 PC에 보관했습니다." : product + " 설치를 마쳤습니다.";
     progress.setAttribute("aria-valuenow", "100");
-    setTimeout(() => {
-      // Don't close a notice being read, even if installation has finished.
-      if (!rights?.open) void core.invoke("close_setup");
-    }, 1400);
+    if (!launch) closeAfterSuccess();
   } catch (error) {
     panel.dataset.result = "error";
     title.textContent = removing ? "제거 실패" : "설치 실패";
@@ -102,6 +127,7 @@ async function perform(removing) {
     close.hidden = false;
     if (panel.dataset.result !== "success") close.focus();
   }
+  if (launch) await openInstalled();
 }
 
 async function start() {

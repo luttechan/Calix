@@ -3,6 +3,7 @@ import {
   useState, useSyncExternalStore, type ReactNode,
 } from "react";
 import { t } from "./i18n";
+import { afterStartup } from "./startup";
 import { available, observeGuide, progress, setGuideEnabled } from "./guideProgress";
 import type { Page } from "./types";
 import type { GuideId } from "./guideSteps";
@@ -59,6 +60,8 @@ class SafeGuide extends Component<{children: ReactNode; failed: () => void}, {er
 
 function Visit({scope, id, examples}: {scope:string; id:GuideId; examples:()=>void}) {
   const [run, setRun] = useState(() => available(scope, id) ? 0 : -1);
+  const [ready, setReady] = useState(() => !document.querySelector("#calix-startup,.aurora-exit"));
+  useEffect(() => ready ? undefined : afterStartup(() => setReady(true)), [ready]);
   useEffect(() => {
     const start = () => setRun(n => Math.max(n,0) + 1);
     window.addEventListener(replay, start);
@@ -67,7 +70,7 @@ function Visit({scope, id, examples}: {scope:string; id:GuideId; examples:()=>vo
     });
     return () => { unsubscribe(); window.removeEventListener(replay,start); };
   }, [scope]);
-  if (run < 0) return null;
+  if (run < 0 || (!ready && run === 0)) return null;
   const exit = () => setRun(-1);
   return <SafeGuide key={run} failed={exit}>
     <Suspense fallback={null}>

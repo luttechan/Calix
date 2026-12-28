@@ -1,4 +1,4 @@
-# Calix Aurora 2.0.0 Beta 1 외부 구성 요소
+# Calix Aurora 2.0.0 Beta 2 외부 구성 요소
 
 각 구성 요소의 저작권은 원저작자에게 있습니다. 라이선스 원문과 저작권 표시는 앱 크레딧, Interpreter의 사용권 화면 및 아래 경로에서 확인할 수 있습니다. 이전 Calix 코드의 고지는 [LICENSES/MIT.txt](LICENSES/MIT.txt)에 별도로 보관합니다.
 

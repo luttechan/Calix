@@ -53,7 +53,16 @@ export function enterCompanion(target:Destination){
 }
 let initialLaunch:Promise<string|null>|undefined;
 let pendingTarget:Destination|undefined;
-export function useCompanionHost(scope?:string):Host {
+// Start this local read alongside the first planner request. The caller
+// discards the ticket after the first paint. Verification and the external
+// display check still run here before a character can be shown.
+export function prefetchCompanion(scope: string) {
+  const read = rpc<DevicePreferences>("companion.read", {context:scope});
+  const ticket: { scope: string; read: typeof read; result?: DevicePreferences } = { scope, read };
+  void read.then(value => { ticket.result = value; }, () => {});
+  return ticket;
+}
+export function useCompanionHost(scope?:string, first?:ReturnType<typeof prefetchCompanion>):Host {
   const [view,render]=useState<Frame>(()=>fresh(""));
   const [minute,time]=useState(hour);
   const [retryToken,reboot]=useState(0);
@@ -193,13 +202,15 @@ export function useCompanionHost(scope?:string):Host {
     };
     const boot=async()=>{
       try{
-        const initial=await rpc<DevicePreferences>("companion.read",{context:scope});
+        const ticket = first?.scope === scope && !retryToken ? first : undefined;
+        const initial = ticket?.result ?? await (ticket?.read ?? rpc<DevicePreferences>("companion.read",{context:scope}));
+        if (ws.disposed) return;
         const {ganaUnlocked:flag,...prefs}=initial;
         const legacy=prefs.migrated?null:prior();
         const reward=legacy?.buddy?await rpc<{earnedTier:number;grape:boolean}>("focus.rewards"):null;
         if(ws.disposed)return;
         ws.current={...ws.current,prefs,ganaUnlocked:flag===true,external:prefs.external};
-        await screens();
+        if (prefs.external) await screens();
         if(ws.disposed)return;
         ws.current.scope=scope;
         const logical=migrate(prefs,legacy??{actor:null,buddy:null,hidden:false},reward?.earnedTier??0,!!reward?.grape,flag===true);
@@ -263,8 +274,9 @@ export function useCompanionHost(scope?:string):Host {
   },[toggle,ready,check,open]);
   useLayoutEffect(()=>{
     document.documentElement.toggleAttribute("data-public",hidden);
-    document.documentElement.dataset.partner=actor;
-    document.documentElement.dataset.place=settings.theme;
+    const d = document.documentElement.dataset;
+    if (d.partner !== actor) d.partner = actor;
+    if (d.place !== settings.theme) d.place = settings.theme;
     if(hidden){
       window.dispatchEvent(new Event("calix:privacy"));
       window.speechSynthesis?.cancel();

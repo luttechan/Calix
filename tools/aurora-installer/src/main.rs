@@ -1,5 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(feature = "preview")]
+mod preview_launch;
+
 use sha2::{Digest, Sha256};
 use std::{
     collections::hash_map::RandomState,
@@ -127,15 +130,18 @@ struct Options {
 
 impl Options {
     fn read() -> Self {
+        Self::parse(original_arguments(), env::args_os().skip(1))
+    }
+    fn parse(raw: OsString, args: impl Iterator<Item=OsString>) -> Self {
         let mut options = Self {
-            raw: original_arguments(),
+            raw,
             silent: false,
             passive: false,
             advanced: false,
             update: false,
             removing: false,
         };
-        for arg in env::args_os().skip(1) {
+        for arg in args {
             let arg = arg.to_string_lossy();
             if arg.starts_with("/D=") {
                 break;
@@ -241,7 +247,7 @@ fn run_package(options: &Options, foreground: bool, report: impl Fn(&str)) -> io
     if foreground && !options.silent {
         command.arg("/S");
     }
-    if foreground && !options.passive {
+    if !cfg!(feature = "preview") && foreground && !options.passive {
         command.arg("/R");
     }
     if !options.raw.is_empty() {
@@ -394,7 +400,7 @@ fn setup_mode(setup: tauri::State<'_, Setup>) -> (&'static str, &'static str) {
 }
 
 #[tauri::command]
-async fn perform_setup(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Result<(), String> {
+async fn perform_setup(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Result<bool, String> {
     check_origin(&window)?;
     let setup = app.state::<Setup>();
     setup.stage.compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire)
@@ -418,7 +424,10 @@ async fn perform_setup(app: tauri::AppHandle, window: tauri::WebviewWindow) -> R
     setup.stage.store(if setup.options.removing && !successful { 0 } else { 2 }, Ordering::Release);
     let status = status?;
     if status.success() {
-        Ok(())
+        #[cfg(feature = "preview")]
+        return Ok(preview_launch::automatic(&setup.options));
+        #[cfg(not(feature = "preview"))]
+        return Ok(false);
     } else if cfg!(feature = "preview") {
         let message = match code {
             10 => "Windows 10 이상 64비트 환경이 필요합니다.",
@@ -437,6 +446,26 @@ async fn perform_setup(app: tauri::AppHandle, window: tauri::WebviewWindow) -> R
 }
 
 #[tauri::command]
+async fn launch_installed(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Result<(), String> {
+    check_origin(&window)?;
+    #[cfg(feature = "preview")]
+    {
+        let setup = app.state::<Setup>();
+        if !preview_launch::automatic(&setup.options) ||
+            setup.exit_code.load(Ordering::Acquire) != 0 ||
+            setup.stage.compare_exchange(2, 3, Ordering::AcqRel, Ordering::Acquire).is_err() {
+            return Err("설치 상태를 확인하세요.".into());
+        }
+        let result = tauri::async_runtime::spawn_blocking(preview_launch::launch).await
+            .unwrap_or_else(|_| Err("Calix 실행 상태를 확인하지 못했습니다.".into()));
+        setup.stage.store(if result.is_ok() { 4 } else { 2 }, Ordering::Release);
+        result
+    }
+    #[cfg(not(feature = "preview"))]
+    { let _ = app; Err("지원하지 않는 작업입니다.".into()) }
+}
+
+#[tauri::command]
 fn close_setup(app: tauri::AppHandle) {
     let setup = app.state::<Setup>();
     if setup.stage.load(Ordering::Acquire) != 1 {
@@ -445,6 +474,8 @@ fn close_setup(app: tauri::AppHandle) {
 }
 
 fn main() {
+    #[cfg(feature = "preview")]
+    preview_launch::reset_environment();
     let options = Options::read();
     let entry = env::current_exe().unwrap_or_default();
     let installed = entry.file_name().is_some_and(|n| n.eq_ignore_ascii_case("uninstall.exe"));
@@ -488,7 +519,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![setup_mode, perform_setup, close_setup])
+        .invoke_handler(tauri::generate_handler![setup_mode, perform_setup, launch_installed, close_setup])
         .build(tauri::generate_context!());
 
     match app {
@@ -517,9 +548,15 @@ fn main() {
         }
         Err(_) => {
             // The main channel can install the runtime. An offline preview checks it.
-            let result = run_package(&Options::read(), true, |_| {});
+            let options = Options::read();
+            let result = run_package(&options, true, |_| {});
             match result {
-                Ok(status) if status.success() => {}
+                Ok(status) if status.success() => {
+                    #[cfg(feature = "preview")]
+                    if preview_launch::automatic(&options) {
+                        if let Err(message) = preview_launch::launch() { show_error(&message); }
+                    }
+                }
                 _ => {
                     show_error("설치 실패. WebView2 런타임과 설치 파일을 확인하세요.");
                     process::exit(2);

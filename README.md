@@ -8,8 +8,8 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/code-AGPL--3.0--only-42549e" alt="Code license AGPL-3.0-only"></a>
 </p>
 
-**2.0.0 Beta 1**의 자체 코드는 [GNU AGPL 버전 3](LICENSE)을 따릅니다.
-[적용 범위와 이전 배포분](docs/licensing.md)　/　[2.0 베타 빌드](tools/aurora-installer/preview/README.md)　/　[해당 버전 소스](https://github.com/luttechan/Calix/archive/refs/tags/v2.0.0-beta.1.zip)　/　[외부 구성 요소](THIRD_PARTY_NOTICES.md)
+**2.0.0 Beta 2**의 자체 코드는 [GNU AGPL 버전 3](LICENSE)을 따릅니다.
+[적용 범위와 이전 배포분](docs/licensing.md)　/　[2.0 베타 빌드](tools/aurora-installer/preview/README.md)　/　[해당 버전 소스](https://github.com/luttechan/Calix/archive/refs/tags/v2.0.0-beta.2.zip)　/　[외부 구성 요소](THIRD_PARTY_NOTICES.md)
 
 <p align="center"><strong>부산외대 수강 계획부터 논문 집필까지</strong><br>시간표, 학점, 연구 자료를 관리하는 Windows 스터디 플래너</p>
 
@@ -19,11 +19,13 @@
   <a href="https://luttechan.github.io/calix/guide/">사용 설명서</a>
 </p>
 
-## [2.0.0 Beta 1](https://github.com/luttechan/Calix/releases/tag/v2.0.0-beta.1)
+## [2.0.0 Beta 2](https://github.com/luttechan/Calix/releases/tag/v2.0.0-beta.2)
 
-[Full Pack](https://github.com/luttechan/Calix/releases/download/v2.0.0-beta.1/Calix-2.0.0-beta.1-Setup-x64.exe)　/　[Light Pack](https://github.com/luttechan/Calix/releases/download/v2.0.0-beta.1/Calix-2.0.0-beta.1-Lite-Setup-x64.exe)　/　[첫 사용과 기록 이관](docs/AURORA_2_BETA1.md)
+[Full Pack](https://github.com/luttechan/Calix/releases/download/v2.0.0-beta.2/Calix-2.0.0-beta.2-Setup-x64.exe)　/　[Light Pack](https://github.com/luttechan/Calix/releases/download/v2.0.0-beta.2/Calix-2.0.0-beta.2-Lite-Setup-x64.exe)　/　[첫 사용과 기록 이관](docs/AURORA_2_BETA2.md)
 
-기존 2.0 사용자도 메뉴를 처음 열면 화살표로 안내를 받습니다. **F1**로 다시 보고 **Esc**로 건너뛸 수 있습니다.
+설치와 업데이트를 마치면 **Calix Aurora 2.0 Beta**가 열립니다. Beta 1에서 쓰던 기록과 설정은 그대로 이어집니다.
+
+홈에서 물 섭취량과 습관을 연달아 기록할 수 있습니다. 메뉴별 첫 안내는 **F1**로 다시 보고 **Esc**로 건너뛸 수 있습니다.
 
 > 1.x에서 **이관 시작**을 선택하면 2.0에 복구본 한 벌을 보관합니다. 검증이 끝나면 이관한 원본을 1.x 폴더에서 삭제합니다.
 

@@ -28,7 +28,7 @@ import { Library, HomeBook } from "./PlannerBooks";
 import { Insights, HomeFocus } from "./PlannerStats";
 import { PlanError, PlanLoading } from "./PlannerControls";
 import { usePlanner } from "./usePlanner";
-import { type PlannerTab, plannerTabs, type StudyLaunch, checkIn } from "./plannerData";
+import { type Planner, type PlannerTab, plannerTabs, type StudyLaunch, checkIn } from "./plannerData";
 import { t, useLanguage } from "./i18n";
 import "./planner.css";
 import "./daily-log.css";
@@ -74,10 +74,17 @@ type WorkspaceProps = {
   open: (tab: PlannerTab, day?: string) => void;
 };
 
-function OtherDayDesk({day,...props}:Omit<DeskProps,"plan"|"actions">&{day:string}){
+type TaskDeskProps = Omit<DeskProps, "drafts" | "updateDraft">;
+
+function TaskDesk(props: TaskDeskProps) {
+  const inputs = useDrafts("task");
+  return <TodayDesk {...props} {...inputs} />;
+}
+
+function OtherDayDesk({day,...props}:Omit<TaskDeskProps,"plan"|"actions">&{day:string}){
   const {plan,actions}=usePlanner(props.today,true,day);
   if(!plan)return <PlanLoading actions={actions}/>;
-  return <><TodayDesk {...props} plan={plan} actions={actions}/><PlanError actions={actions}/></>;
+  return <><TaskDesk {...props} plan={plan} actions={actions}/><PlanError actions={actions}/></>;
 }
 
 function useDrafts(scope: "task" | "plan") {
@@ -86,15 +93,14 @@ function useDrafts(scope: "task" | "plan") {
   return { drafts, updateDraft: (day: string, value: string) => store.edit(day, value, drafts[day]) };
 }
 
-export function HomeBoard({ children, today, open, study,...links }: WorkspaceProps &
-  Pick<DeskProps,"add"|"checklist"|"timetable"|"calendar">&{ children:ReactNode }) {
+export function HomeBoard({ children, today, open, study,seed,...links }: WorkspaceProps &
+  Pick<DeskProps,"add"|"checklist"|"timetable"|"calendar">&{ children:ReactNode; seed?: Planner }) {
   const [other,select]=useState<string>();
   const [garden,present]=useState<GardenAction>();
-  const { drafts, updateDraft } = useDrafts("task");
-  const desk={...links,drafts,updateDraft,today,study:()=>study(),agenda:(day:string)=>open("agenda",day),
+  const desk={...links,today,study:()=>study(),agenda:(day:string)=>open("agenda",day),
     onDate:(day:string)=>select(day===today?undefined:day)};
   const { data } = useCalix();
-  const { plan, actions } = usePlanner(today);
+  const { plan, actions } = usePlanner(today, true, undefined, seed);
   const anki = data.preferences.anki_sync;
   return (
     <>
@@ -126,7 +132,7 @@ export function HomeBoard({ children, today, open, study,...links }: WorkspacePr
         </>
       )}
       {other&&other!==today?<OtherDayDesk key={other} day={other} {...desk}/>:
-        <TodayDesk {...desk} plan={plan} actions={actions}/>}
+        <TaskDesk {...desk} plan={plan} actions={actions}/>}
     </>
   );
 }

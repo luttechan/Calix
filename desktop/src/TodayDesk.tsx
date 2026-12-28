@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowRight, CalendarDays, Check, ChevronLeft, ChevronRight, Circle, Clock3, Flag, ListChecks, Play, Plus, Timer } from "lucide-react";
 import { useCalix } from "./App";
 import { t, useLanguage } from "./i18n";
-import { dateKey } from "./dates";
+import { dateKey, deadlineDay } from "./dates";
 import { addDays, formatDate, weekday, type Planner, type PlanActions } from "./plannerData";
 import { ActivityBadge, useFocus, useFocusClock, beginActivity, type QuickStudy } from "./Study";
 import { hasFocusSession, plannedActivity, timerText, type FocusSource } from "./focusState";
@@ -14,7 +14,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import "./today.css";
 
 const cleanTime=(value:string)=>new Date(Date.parse(value)+9*3600000).toISOString().slice(11,16);
-export const dueDay=(task:Task)=>task.due_at?dateKey(task.due_at):"";
+export const dueDay=(task:Task)=>deadlineDay(task);
 export const activeDayTask=(task:Task,day:string,today:string)=>{
   const due=dueDay(task);
   if(task.status_kind==="cancel")return false;
@@ -27,7 +27,7 @@ export function taskDayRow(task:Task,day:string,open:()=>void,toggle:(value:bool
   const when=dueDay(task);
   const late=!!when&&when<day;
   return {key:"t"+task.id,source:"checklist",id:String(task.id),title:task.title,tag:late?t("기한 지남"):task.category||t("체크리스트"),
-    stamp:late?when.slice(5).replace("-","/"):task.due_at?cleanTime(task.due_at):"",
+    stamp:late?when.slice(5).replace("-","/"):when&&task.due_at?cleanTime(task.due_at):"",
     late,done:task.status_kind==="done",visit:open,toggle};
 }
 
@@ -101,7 +101,7 @@ export function timeRows(data:Snapshot,day:string,showEvent:(key:string)=>void,t
   const rows:Row[]=[];
   for(const ev of data.events){
     const from=ev.start_at&&dateKey(ev.start_at);
-    const end=ev.due_at&&dateKey(ev.due_at);
+    const end=deadlineDay(ev);
     if(from!==day && end!==day && !(from&&end&&day>from&&day<end))continue;
     const time=from===day?ev.start_at:end===day?ev.due_at:undefined;
     if(time&&!Number.isFinite(Date.parse(time)))continue;
@@ -145,7 +145,11 @@ export function TodayDesk({today,plan,actions,drafts,updateDraft,study,agenda,ch
     finally{lock.current=false;setWaiting(false)}
   };
   const items=timeRows(data,date,openEvent,timetable);
-  const future=items.filter(r=>r.stamp&&!r.done&&Date.parse(date+"T"+r.stamp.slice(0,5)+":00+09:00")>=now);
+  const future:Row[]=[], earlier:Row[]=[];
+  if(date===today) for(const row of items){
+    if(row.stamp&&!row.done&&Date.parse(date+"T"+row.stamp.slice(0,5)+":00+09:00")>=now)future.push(row);
+    else earlier.push(row);
+  }
   const tasks:Row[]=data.tasks.filter(x=>activeDayTask(x,date,today)).map(x=>taskDayRow(x,date,()=>checklist(x),
     checked=>void mutate("checklist.toggle",{id:x.id,checked}).catch(()=>{})));
   if(plan)for(const b of plan.blocks.filter(b=>b.day===date)){
@@ -174,7 +178,7 @@ export function TodayDesk({today,plan,actions,drafts,updateDraft,study,agenda,ch
             <h2><CalendarDays size={17}/>{t(date===today?"다음 일정":"일정")}</h2>
             <button type="button" onClick={()=>calendar(date)}>{t("달력")}<ArrowRight size={14}/></button>
           </header>
-          <DayRows rows={date!==today?items:[...future,...items.filter(r=>!future.includes(r))]} onTimer={study} empty={<button type="button" className="desk-empty" onClick={()=>add(date)}><Plus size={15}/>{t("일정 추가")}</button>}/>
+          <DayRows rows={date!==today?items:[...future,...earlier]} onTimer={study} empty={<button type="button" className="desk-empty" onClick={()=>add(date)}><Plus size={15}/>{t("일정 추가")}</button>}/>
         </section>
         <section className="glass desk-tasks" aria-label={t(date===today?"오늘 할 일":"할 일")}>
           <header>

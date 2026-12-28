@@ -58,7 +58,14 @@ export function entrance(pane:HTMLElement|null,key:string,back=false,inside?:HTM
       return;
     }
     if(pane.closest("[inert],[hidden],"+still)||pane.querySelector(".security-app-lock,.practice-running,.practice-countdown"))return off();
-    const waiting=pane.parentElement?.querySelector<HTMLElement>(":scope > .workspace-wait")?.offsetHeight ||
+    // Match the blocking placeholders in page-loading.css without forcing a
+    // style/layout pass on each mutation. A background refresh is not a route.
+    const waiting=(pane.matches(".workspace > main") && !pane.querySelector("dialog[open]") &&
+      pane.querySelector(":scope > .home-page .home-start .plan-placeholder,:scope > .lab-shell > .page-loading,"+
+        ":scope > .grades-page > [data-page-loading=true],.attendance-summary[data-page-loading=true]:not([hidden] *),"+
+        ":scope > .practice-page[data-page-loading=true]:not([hidden]),"+
+        ":scope > .planner-page > .planner-content > :is(.plan-placeholder,[data-page-loading=true]),"+
+        ":scope > .planner-page .memo-grid[data-first-load]")) ||
       pane.querySelector(":scope > .page-loading,:scope > .co-busy,:scope > .home-page-loading,"+
         ":scope > .orchard-home-page > .home-page-loading,:scope > .orchard-home-page > .home-layout > .orchard-loading,"+
         ":scope > .orchard-page .orchard-loading,:scope > .orchard-page .focus-game-field:has(.skeleton)");
@@ -66,7 +73,7 @@ export function entrance(pane:HTMLElement|null,key:string,back=false,inside?:HTM
       if(!observer){
         observer=new MutationObserver(show);
         observer.observe(pane,{subtree:true,childList:true,attributes:true,
-          attributeFilter:["data-page-loading","data-brief-loading","aria-busy","data-navigating","hidden"]});
+          attributeFilter:["data-page-loading","data-first-load","open","data-navigating","hidden"]});
         expiry=window.setTimeout(off,2300);
       }
       return;

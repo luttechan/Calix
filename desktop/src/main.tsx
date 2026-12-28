@@ -1,29 +1,19 @@
 import "./contextMenuPolicy";
-import "./prepareDesktop";
-import React from "react";
-import { createRoot } from "react-dom/client";
-import { App } from "./App";
-import { currentLanguage, mountLocalized } from "./i18n";
-import "./style.css";
-import "./typography.css";
-import "./interface.css";
-import "./select.css";
-import "./checklist.css";
-import "./shortcuts.css";
-import "./performance.css";
-import "./glass.css";
-import "./glass-panels.css";
-import "./glass-motion.css";
-import "./valley.css";
-import "./garden.css";
-import "./aurora.css";
-import "./aurora-desks.css";
-import "./calendarInk.css";
+import { prepareDesktop } from "./prepareDesktop";
+import { primeIntro } from "./startup";
 
-mountLocalized(() => {
-  createRoot(document.getElementById("root")!).render(
-    <React.StrictMode>
-      <App />
-    </React.StrictMode>,
-  );
-}, currentLanguage());
+prepareDesktop();
+primeIntro();
+
+// Let the splash paint and the engine start while the workspace modules
+// and styles load. Vite loads this chunk's CSS before mounting React.
+void import("./renderDesktop").catch(() => {
+  const overlay = document.getElementById("calix-startup");
+  const retry = document.createElement("button");
+  retry.type = "button";
+  retry.className = "startup-retry";
+  retry.textContent = "Calix 다시 열기";
+  retry.onclick = () => location.reload();
+  (overlay ?? document.body).append(retry);
+  retry.focus();
+});

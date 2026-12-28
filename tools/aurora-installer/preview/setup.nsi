@@ -275,13 +275,7 @@ Section "Preview"
     Call EraseOwnedFiles
   ${EndIf}
   !insertmacro Phase "complete"
-  !ifndef QA
-    ${GetParameters} $R0
-    ${GetOptions} $R0 "/R" $R1
-    ${IfNot} ${Errors}
-      Exec '"$INSTDIR\Calix.exe"'
-    ${EndIf}
-  !endif
+  ; The Tauri shell verifies the installed binary and waits for the main window.
   SetErrorLevel 0
   Quit
 
