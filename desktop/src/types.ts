@@ -189,6 +189,7 @@ export type Snapshot = {
   clockStyle?: import("./clockStyle").ClockStyle;
   examStyle?: import("./clockStyle").ClockStyle;
   graduation?: Graduation | null;
+  ganaReturn?: import("./ending/ganaReturn").ReturnView | null;
   security?: SecurityState;
   version: string;
   events: EventItem[];

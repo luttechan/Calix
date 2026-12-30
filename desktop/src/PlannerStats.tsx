@@ -1,8 +1,9 @@
+import { currentDateEra, displayYear, displayMonth } from "./dateEra";
 import { useWeekStart } from "./WeekBeginning";
 import { weekColumn, weekOrders } from "./weekOrder";
 import { useDayInk, weekdayInk, type DateInk } from "./calendarInk";
 import { HomeTimer } from "./TodayDesk";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import {
   ArrowUpRight,
   BarChart3,
@@ -18,8 +19,8 @@ import {
   Timer,
   Trophy,
 } from "lucide-react";
-import { monthGrid, monthName, monthTitle, shiftMonth } from "./dates";
-import { t, locale } from "./i18n";
+import { monthGrid, monthName, shiftMonth } from "./dates";
+import { t, locale, useLanguage } from "./i18n";
 import {
   addDays,
   dateFrom,
@@ -51,7 +52,7 @@ const metricIcon = {
 function dayName(day: string) {
   return dateFrom(day).toLocaleDateString(locale(), { weekday: "short", timeZone: "UTC" });
 }
-function DayCell({
+const DayCell = memo(function DayCell({
   plan,
   day,
   metric,
@@ -68,7 +69,8 @@ function DayCell({
   day: string;
   metric: HeatMetric;
   mini?: boolean;
-  select: () => void;
+  select: (day: string) => void;
+  localeKey: string;
   focused?: boolean;
   focus?: (day: string) => void;
 }) {
@@ -84,7 +86,9 @@ function DayCell({
       : { ArrowUp: -7, ArrowDown: 7, ArrowRight: 1, ArrowLeft: -1 };
     if (!Object.hasOwn(offsets, event.key)) return;
     event.preventDefault();
-    const key = addDays(day, offsets[event.key]);
+    const lateral = event.key === "ArrowLeft" || event.key === "ArrowRight";
+    const sign = lateral && event.currentTarget.matches(":dir(rtl)") ? -1 : 1;
+    const key = addDays(day, offsets[event.key] * sign);
     event.currentTarget.parentElement
       ?.querySelector<HTMLButtonElement>('button[data-day="' + key + '"]:not(:disabled)')
       ?.focus();
@@ -93,6 +97,7 @@ function DayCell({
     <button
       type="button"
       className={mini ? "heat-cell" : "month-cell"}
+      data-photo={!mini && !!cover || undefined}
       data-level={level}
       data-day={day}
       disabled={disabled}
@@ -103,7 +108,7 @@ function DayCell({
       onFocus={() => focus?.(day)}
       tabIndex={focused === false ? -1 : 0}
       onKeyDown={move}
-      onClick={select}
+      onClick={() => select(day)}
     >
       {!mini && (
         <>
@@ -117,7 +122,7 @@ function DayCell({
       )}
     </button>
   );
-}
+});
 function YearMap({ plan, actions, metric }: PlanView & { metric: HeatMetric }) {
   const year = plan.day.slice(0, 4);
   const start = year + "-01-01",
@@ -133,25 +138,14 @@ function YearMap({ plan, actions, metric }: PlanView & { metric: HeatMetric }) {
   const scroll = useRef<HTMLDivElement>(null);
   const weeks = Math.ceil((days.length + offset) / 7);
   const current = hover && hover <= plan.today ? hover : plan.day;
-  useEffect(() => {
-    const el = scroll.current;
-    if (!el) return;
-    const selected = el.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
-    if (selected) el.scrollLeft = selected.offsetLeft - el.clientWidth / 2;
-    setFocus(plan.day);
-    setHover("");
-  }, [plan.day]);
-  return (
-    <section className="glass plan-panel year-map">
-      <header>
-        <h2>
-          <ChartNoAxesColumn size={17} />
-          {year} {t(heatMetrics[metric].name)}
-        </h2>
-        <span className="year-readout">
-          {formatDate(current)} <strong>{metricText(plan.days[current]?.[metric] ?? 0, metric)}</strong>
-        </span>
-      </header>
+  const formatKey = useLanguage() + "/" + currentDateEra();
+  const inspect = useCallback((key: string) => {
+    setFocus(key);
+    setHover(key);
+  }, []);
+  // Pointer previews update the caption alone. When focus moves, only its
+  // two affected days change tabIndex. Keep locale and era in the cache key.
+  const calendar = useMemo(() => (
       <div className="year-scroll" ref={scroll}>
         <div className="year-track" style={{ "--weeks": weeks } as CSSProperties}>
           <div className="year-months">
@@ -192,19 +186,42 @@ function YearMap({ plan, actions, metric }: PlanView & { metric: HeatMetric }) {
                 key={day}
                 mini
                 plan={plan}
+                localeKey={formatKey}
                 day={day}
                 metric={metric}
                 focused={day === (focus.startsWith(year) ? focus : plan.day)}
-                focus={(key) => {
-                  setFocus(key);
-                  setHover(key);
-                }}
-                select={() => actions.read(day)}
+                focus={inspect}
+                select={actions.read}
               />
             ))}
           </div>
         </div>
       </div>
+  ), [actions.read, days, focus, formatKey, inspect, metric, offset, plan, weeks, year]);
+  useLayoutEffect(() => {
+    const el = scroll.current;
+    if (!el) return;
+    const selected = el.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
+    if (selected && el.scrollWidth > el.clientWidth) {
+      const cell = selected.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      el.scrollLeft += cell.left + cell.width / 2 - box.left - box.width / 2;
+    }
+    setFocus(plan.day);
+    setHover("");
+  }, [plan.day, origin, formatKey]);
+  return (
+    <section className="glass plan-panel year-map">
+      <header>
+        <h2>
+          <ChartNoAxesColumn size={17} />
+          {displayYear(plan.day, currentDateEra() !== "gregorian")} {t(heatMetrics[metric].name)}
+        </h2>
+        <span className="year-readout">
+          {formatDate(current)} <strong>{metricText(plan.days[current]?.[metric] ?? 0, metric)}</strong>
+        </span>
+      </header>
+      {calendar}
       <div className="heat-legend">
         <span>{t("적음")}</span>
         {[0, 1, ...heatMetrics[metric].limits].map((n, i) => (
@@ -301,7 +318,7 @@ function MonthSwitcher({ plan, actions }: PlanView) {
       >
         <ChevronLeft size={16} />
       </button>
-      <strong>{monthTitle(month.slice(0, 4), month.slice(5))}</strong>
+      <strong>{displayMonth(plan.day)}</strong>
       <button
         type="button"
         className="icon-button"
@@ -333,6 +350,7 @@ export function Insights(view: PlanView) {
   const previous = monthStats(plan.days, shiftMonth(month, -1), metric);
   const dateInk=useDayInk(month);
   const origin = useWeekStart();
+  const formatKey = useLanguage() + "/" + currentDateEra();
   const grid = monthGrid(month,origin);
   if (!grid[35].startsWith(month)) grid.length = 35;
   const MetricIcon = metricIcon[metric];
@@ -423,7 +441,8 @@ export function Insights(view: PlanView) {
                   cover={album.photos?.[day]?.[0]?.thumb}
                   focused={day === (focus.startsWith(month) ? focus : plan.day)}
                   focus={setFocus}
-                  select={() => actions.read(day)}
+                  localeKey={formatKey}
+                  select={actions.read}
                 />
               ) : (
                 <i key={day} />
@@ -431,7 +450,7 @@ export function Insights(view: PlanView) {
             )}
           </div>
           {metric === "sessions" && (
-            <p className="plan-hint">{t("자정을 넘긴 학습은 시작일에 한 번만 집계합니다.")}</p>
+            <p className="plan-hint">{t("자정을 넘겨도 학습 시작일에 한 번만 집계합니다.")}</p>
           )}
         </section>
         <DayDetail {...view} album={album} />

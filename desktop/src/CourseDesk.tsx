@@ -1,5 +1,5 @@
 import {
-  useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -97,9 +97,11 @@ export function CatalogDesk({
   const [dragging, drag] = useState<Selection>();
   const [over, enter] = useState(false);
   const dragSource = useRef<Selection | undefined>(undefined);
-  const [limit, more] = useState(36);
-  useEffect(() => {
-    more(36);
+  const [range, expand] = useState({ matches, limit:36 });
+  // Never mount hundreds of old results for one frame when the query changes.
+  const limit = range.matches === matches ? range.limit : 36;
+  const more = () => expand({ matches, limit: limit + 36 });
+  useLayoutEffect(() => {
     // A filtered-out section must not stay ready for registration.
     select((s) => (s?.type === "catalog" ? undefined : s));
   }, [matches]);
@@ -209,7 +211,7 @@ export function CatalogDesk({
     message(
       t(
         existing
-          ? "{0}안에서 철회했습니다. 수강 후보에 보관됩니다."
+          ? "{0}안에서 철회했습니다. 과목은 수강 후보에 보관합니다."
           : "{0}안에 등록했습니다.",
         [unit],
       ),
@@ -240,7 +242,7 @@ export function CatalogDesk({
               list.scrollTop + list.clientHeight >= list.scrollHeight - 110 &&
               limit < matches.length
             )
-              more((n) => n + 36);
+              more();
           }}
         >
           {!matches.length && (
@@ -324,7 +326,7 @@ export function CatalogDesk({
             <button
               type="button"
               className="reg-more"
-              onClick={() => more((n) => n + 36)}
+              onClick={() => more()}
             >
               {t("더 보기")}
             </button>
@@ -492,7 +494,7 @@ export function CatalogDesk({
                 {t(
                   source.candidates.length
                     ? "과목을 클릭하거나 시간표로 끌어 놓으세요."
-                    : "빈칸을 두 번 누르면 수업 시간을 지정할 수 있습니다.",
+                    : "빈칸을 두 번 눌러 수업 시간을 지정하세요.",
                 )}
               </span>
             </div>
@@ -514,7 +516,7 @@ export function CatalogDesk({
             feedback ||
             (offered?.conflict && !existing
               ? t("같은 분반에 서로 다른 시간표가 있습니다.")
-              : t("Calix 계획표에만 저장됩니다."))
+              : t("Calix 계획표에만 저장"))
           )}
         </div>
         <div className="cd-total" aria-live="polite" aria-atomic="true">

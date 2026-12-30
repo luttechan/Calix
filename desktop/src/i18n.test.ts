@@ -26,7 +26,7 @@ describe("interface language", () => {
     setLanguage("en");
     expect(t("지원되지 않는 키")).toBe("지원되지 않는 키");
     expect(t("toString")).toBe("toString");
-    setLanguage("fr");
+    setLanguage("not-a-locale");
     expect(locale()).toBe("ko-KR");
     expect(t("달력")).toBe("달력");
   });

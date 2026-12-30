@@ -517,7 +517,9 @@ def _portable(a, b, old, *, first_connection=False):
     def graduation(x, y):
         return max((y, x), key=lambda r: (r["state"] == "completed", r["scene"]) if r else (False, -1))
 
+    from .gana_reunion import preserve
     ending = _pick(a["graduation"], b["graduation"], old.get("graduation"), tie=graduation)
+    ending = preserve(ending, a["graduation"], b["graduation"], old.get("graduation"))
 
     def school_event(x, y, prior):
         # Keep school-supplied state together. Favouriting is a user edit,

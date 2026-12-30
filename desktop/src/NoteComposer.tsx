@@ -49,7 +49,7 @@ export function NoteComposer({draft,network,close,saved}:{
     next.title!==original.title&&network.resolve(next.title).some(id=>id!==original.id)?"같은 제목이 있습니다. 다른 제목을 입력하세요.":
     next.title!==original.title&&/[\[\]|#\n\r]/.test(next.title)?"제목에 대괄호, 세로줄, 우물정자는 쓸 수 없습니다.":
     inputTag.length>18||inputTag.some(v=>!v||v.length>40)?"태그는 각 40자 이내, 최대 18개입니다.":
-    edits.length>120||edits.some(v=>v.note.length>fields.note)?"연결된 노트가 길거나 많습니다. 링크를 먼저 정리하세요.":"";
+    edits.length>120||edits.some(v=>v.note.length>fields.note)?"연결된 노트 수나 분량을 줄이세요.":"";
   useEffect(()=>{
     if(draft.cursor===undefined)return;
     const el=editor.current;

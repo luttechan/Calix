@@ -1,3 +1,5 @@
+import { localTimestamp } from "../../dateEra";
+import { scholarLocale, tx, txSuffix } from "../labels";
 import { useState } from "react";
 import {
   FileBtn,
@@ -34,7 +36,7 @@ export function useConfidence() {
   return {
     level: +level,
     label: Math.round(+level * 100) + "%",
-    field: <Seg label="신뢰수준" value={level} set={set} items={confList} />,
+    field: <Seg label={tx("신뢰수준")} value={level} set={set} items={confList} />,
   };
 }
 export function useCols(key: string, names: string[], defaults: string[]) {
@@ -71,7 +73,7 @@ export function useCols(key: string, names: string[], defaults: string[]) {
             />
           ))
         ) : (
-          <InfoBox>수치 열이 없습니다.</InfoBox>
+          <InfoBox>{tx("수치 열이 없습니다.")}</InfoBox>
         )}
       </div>
     ),
@@ -81,17 +83,17 @@ export function Source({ d }: { d: Data }) {
   const { route } = useLab();
   return (
     <Panel
-      title="분석 자료"
+      title={tx("분석 자료")}
       actions={
         <Btn look="tone" onClick={() => route("statistics", "data")}>
-          자료 변경
+          {tx("자료 변경")}
         </Btn>
       }
     >
       <Row>
-        <span>총 {d.src.length.toLocaleString()}행</span>
-        <span>{d.names.length}열</span>
-        <span>수치 열 {d.num.length}개</span>
+        <span>{tx("총")} {d.src.length.toLocaleString(scholarLocale())}{txSuffix("행")}</span>
+        <span>{d.names.length}{txSuffix("열")}</span>
+        <span>{tx("수치 열")} {d.num.length}{txSuffix("개")}</span>
       </Row>
     </Panel>
   );
@@ -105,14 +107,14 @@ export function Included({
 }) {
   return (
     <Row>
-      <b>분석 {rows.n.toLocaleString()}행</b>
-      <span>결측 제외 {rows.excluded.length.toLocaleString()}행</span>
+      <b>{tx("분석")} {rows.n.toLocaleString(scholarLocale())}{txSuffix("행")}</b>
+      <span>{tx("결측 제외")} {rows.excluded.length.toLocaleString(scholarLocale())}{txSuffix("행")}</span>
       {!!rows.excluded.length && (
         <CSV
-          name="결측_제외"
-          rows={[["레코드 번호"], ...rows.excluded.map((v) => [v])]}
+          name={tx("결측_제외")}
+          rows={[[tx("레코드 번호")], ...rows.excluded.map((v) => [v])]}
         >
-          제외 목록
+          {tx("제외 목록")}
         </CSV>
       )}
     </Row>
@@ -179,18 +181,18 @@ export function DataSetup({
       controls={
         <>
           {link && (
-            <Panel title="자료 출처" sub={link.table}>
+            <Panel title={tx("자료 출처")} sub={link.table}>
               <b>{link.title}</b>
               <small>
-                {new Date(link.created).toLocaleString("ko-KR")} 기준
+                {localTimestamp(link.created)} {tx("기준")}
               </small>
               {link.detail && <small>{link.detail}</small>}
               {workspace.projects.some((p) => p.id === link.id) && (
-                <Btn onClick={() => jump(link.id)}>원본 프로젝트 열기</Btn>
+                <Btn onClick={() => jump(link.id)}>{tx("원본 프로젝트 열기")}</Btn>
               )}
             </Panel>
           )}
-          <Panel title="자료 입력">
+          <Panel title={tx("자료 입력")}>
             <Row>
               <FileBtn
                 look="primary"
@@ -204,7 +206,7 @@ export function DataSetup({
                   choose({ raw: s, label: f.name, header, delimiter: sep });
                 }}
               >
-                표 불러오기
+                {tx("표 불러오기")}
               </FileBtn>
               <Btn
                 onClick={() =>
@@ -212,67 +214,66 @@ export function DataSetup({
                     raw: sampleData,
                     header: true,
                     delimiter: ",",
-                    label: "연습용 자료 24행",
+                    label: tx("연습용 자료 24행"),
                   })
                 }
               >
-                예제
+                {tx("예제")}
               </Btn>
             </Row>
             <Pick
-              label="파일 인코딩"
+              label={tx("파일 인코딩")}
               items={[
                 ["utf-8", "UTF-8"],
-                ["euc-kr", "한글 Windows (CP949)"],
-                ["shift_jis", "일본어 (Shift_JIS)"],
+                ["euc-kr", tx("한글 Windows (CP949)")],
+                ["shift_jis", tx("일본어 (Shift_JIS)")],
               ]}
               value={encoding}
               set={setEncoding}
             />
             <Pick
-              label="열 구분"
+              label={tx("열 구분")}
               items={[
-                ["", "자동"],
-                [",", "쉼표"],
-                ["\t", "탭"],
-                [";", "세미콜론"],
+                ["", tx("자동")],
+                [",", tx("쉼표")],
+                ["\t", tx("탭")],
+                [";", tx("세미콜론")],
               ]}
               value={delimiter}
               set={setDelimiter}
             />
             <Check
-              label="첫 행을 열 이름으로 사용"
+              label={tx("첫 행을 열 이름으로 사용")}
               checked={header}
               set={setHeader}
             />
             <Field
-              label="원자료"
+              label={tx("원자료")}
               area={11}
               mono
               value={raw}
               set={setRaw}
               maxLength={8_000_000}
-              help="엑셀 표 붙여넣기 지원"
+              help={tx("엑셀 표 붙여넣기 지원")}
             />
           </Panel>
-          <InfoBox>결측값은 분석 열에서만 제외합니다. 빈칸, NA, N/A, NULL, NaN, 마침표 단독 표기.</InfoBox>
+          <InfoBox>{tx("결측값은 분석 열에서만 제외합니다. 빈칸, NA, N/A, NULL, NaN, 마침표 단독 표기.")}</InfoBox>
           {pending && (
             <Dialog
-              title="분석 자료 교체"
+              title={tx("분석 자료 교체")}
               close={() => choose(null)}
               actions={
                 <>
-                  <Btn onClick={() => choose(null)}>취소</Btn>
+                  <Btn onClick={() => choose(null)}>{tx("취소")}</Btn>
                   <Btn look="primary" onClick={apply}>
-                    교체
+                    {tx("교체")}
                   </Btn>
                 </>
               }
             >
               <b>{pending.label}</b>
               <p>
-                현재 프로젝트의 통계 자료와 열 선택을 교체합니다. 두 자료를
-                보관하려면 새 프로젝트에서 여세요.
+                {tx("현재 프로젝트의 통계 자료와 열 선택을 교체합니다. 두 자료를 보관하려면 새 프로젝트에서 여세요.")}
               </p>
             </Dialog>
           )}
@@ -293,25 +294,25 @@ function Overview({ d }: { d: Data }) {
     <>
       <Metrics
         rows={[
-          ["관측", d.src.length, "행"],
-          ["변수", d.names.length, "열"],
-          ["수치 열", d.num.length],
-          ["결측 칸", d.fields.reduce((v, f) => v + f.missing, 0)],
+          [tx("관측"), d.src.length, tx("행")],
+          [tx("변수"), d.names.length, tx("열")],
+          [tx("수치 열"), d.num.length],
+          [tx("결측 칸"), d.fields.reduce((v, f) => v + f.missing, 0)],
         ]}
       />
       <Panel
-        title="변수 확인"
+        title={tx("변수 확인")}
         actions={
           <Btn look="primary" onClick={() => route("statistics", "summary")}>
-            분포 살펴보기
+            {tx("분포 살펴보기")}
           </Btn>
         }
       >
         <Grid
-          head={["열", "유형", "고유값", "결측", "숫자 외"]}
+          head={[tx("열"), tx("유형"), tx("고유값"), tx("결측"), tx("숫자 외")]}
           rows={d.fields.map((f) => [
             f.name,
-            f.numeric ? "수치" : f.levels ? "범주 / 혼합" : "빈 열",
+            f.numeric ? tx("수치") : f.levels ? tx("범주 / 혼합") : tx("빈 열"),
             f.levels,
             f.missing,
             f.nonNumeric,
@@ -319,7 +320,7 @@ function Overview({ d }: { d: Data }) {
         />
       </Panel>
       <DataTable
-        title="원자료"
+        title={tx("원자료")}
         name="data"
         head={d.names}
         rows={d.src}

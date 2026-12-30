@@ -4,7 +4,7 @@ import json
 import re
 from urllib.parse import urlsplit
 
-from . import preferences, graduation, attendance
+from . import preferences, graduation, attendance, gana_reunion
 from .local_backup import _rows, _integer, _string, _list, _school_event_key
 from .calix_cloud_client import canonical, CloudError
 from .parsers import safe_url
@@ -82,7 +82,10 @@ def capture(api, ui):
 def validate_ending(ending):
     if ending is None:
         return
-    require(ending["state"] in ("completed","unlocked") and set(ending) <= {"state","scene","snapshot","completed_on"})
+    require(ending["state"] in ("completed","unlocked") and set(ending) <= {"state","scene","snapshot","completed_on",gana_reunion.FIELD})
+    if gana_reunion.FIELD in ending:
+        require(ending["state"] == "completed" and ending["scene"] == graduation.SCENE_COUNT - 1
+                and gana_reunion.valid(ending[gana_reunion.FIELD]))
     _integer(ending["scene"],0,graduation.SCENE_COUNT-1)
     if ending["state"] == "completed":
         date.fromisoformat(ending["completed_on"])
@@ -148,8 +151,9 @@ def validate(x):
 def restore(store, x, schedule):
     # Called inside the same transaction as grades, planner and journals.
     db = store.db
+    current = gana_reunion.preserve(x["graduation"], gana_reunion._read(store))
     for key, raw in (("onboarding_finished_on",x["first_use"]),
-                     (graduation.KEY, json.dumps(x["graduation"], ensure_ascii=False) if x["graduation"] else "")):
+                     (graduation.KEY, json.dumps(current, ensure_ascii=False) if current else "")):
         if raw:
             store.set_meta(key,raw,_commit=False)
         else:

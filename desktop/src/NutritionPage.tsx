@@ -93,7 +93,7 @@ export function NutritionPage(view: PlanView) {
         <h2>{t(plan.day === plan.today ? "오늘 섭취 열량" : "하루 섭취 열량")}</h2>
         <div className="diet-energy" aria-live="polite">{amount("kcal")}</div>
         <div className="diet-status">
-          {count === 0 ? t("아직 식사 기록이 없습니다.") : t("식사 및 간식 {0}건", [count])}
+          {count === 0 ? t("식사 기록 없음") : t("식사 및 간식 {0}건", [count])}
           {estimated > 0 && <span>{t("자동 계산 {0}건", [estimated])}</span>}
           {missing > 0 && <span className="diet-missing">{t("열량 미입력 {0}건", [missing])}</span>}
         </div>

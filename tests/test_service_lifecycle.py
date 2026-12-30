@@ -313,13 +313,16 @@ def test_logging_can_be_enabled_during_collection(developer_service):
 def test_startup_update_checks_once_without_download(service):
     instance, output = service
     calls = []
+    companion_checks = []
     instance.updates = SimpleNamespace(
+        check_companion=lambda **kwargs: companion_checks.append(kwargs),
         phase="idle",
         state={"phase": "checking"},
         check=lambda **kwargs: calls.append(kwargs),
     )
     for request_id in (1, 2):
         instance.handle(dict(id=request_id, method="update.startup", params={}))
+    assert companion_checks == [{}]
     assert calls == [{"automatic": True}]
     assert all("error" not in row for row in output if "id" in row)
 
@@ -327,12 +330,14 @@ def test_startup_update_checks_once_without_download(service):
 def test_reopening_a_locked_app_rechecks_updates_without_overlapping(service):
     instance, output = service
     calls = []
+    companion_checks = []
     instance.handle(dict(id=90, method="security.setup", params=dict(
         password="Calix lifecycle fixture!", policy=dict(main=False, timetable=False, grades=False, idle_minutes=5),
     )))
     instance.handle(dict(id=91, method="security.lock", params={"scope": "main"}))
     assert all("error" not in row for row in output if row.get("id") in (90, 91))
     instance.updates = SimpleNamespace(
+        check_companion=lambda **kwargs: companion_checks.append(kwargs),
         phase="idle", state={"phase": "idle"}, check=lambda **kwargs: calls.append(kwargs),
     )
     instance.handle(dict(id=1, method="update.startup", params={}))
@@ -340,6 +345,7 @@ def test_reopening_a_locked_app_rechecks_updates_without_overlapping(service):
     instance.updates.phase = "downloading"
     instance.handle(dict(id=3, method="update.startup", params={"reopened": True}))
     instance.handle(dict(id=4, method="update.check", params={}))
+    assert companion_checks == [{}, {}, {}]
     assert calls == [{"automatic": True}, {"automatic": True}]
     assert all("error" not in row for row in output if row.get("id") in (1, 2, 3))
     assert any(row.get("id") == 4 and "error" in row for row in output)

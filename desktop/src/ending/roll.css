@@ -1,0 +1,138 @@
+.film-image, .film-image > span {image-rendering:auto}
+.film-image {
+  position: relative;
+  display: block;
+  aspect-ratio:3 / 2;
+  overflow: hidden;
+  background: #090b12;
+  isolation:isolate;
+}
+.film-image > span {
+  display: block;
+  position: absolute;
+  inset: -1.5%;
+  background-repeat: no-repeat;
+}
+.roll-film {
+  position:absolute;
+  inset:0;
+  overflow: hidden;
+  background: #000;
+  color: #fff;
+  container-type: size;
+  isolation: isolate;
+  font-variant-numeric: tabular-nums;
+}
+.roll-film [hidden] { display:none !important; }
+.roll-prints { position:absolute; inset:0 50% 0 3%; isolation:isolate; }
+.roll-prints > div {
+  position:absolute;
+  inset:0;
+  width:min(40cqw,78cqh);
+  height:fit-content;
+  margin:auto;opacity:0;
+  will-change:opacity;
+  mix-blend-mode:plus-lighter;
+}
+.roll-paper {
+  display:grid;
+  grid-template-rows:minmax(0,1fr) 16%;
+  padding:3.3% 3.3% 0;
+  box-sizing:border-box;
+  background:#faf8f5;
+  aspect-ratio:1.26 / 1;
+  color:#4e4845;
+  transform:rotate(var(--turn));
+}
+/* Keep the crease local to the corner. A full-sheet gradient stalls the
+   first print on some WebViews. The clipped edge stays the same. */
+.roll-paper[data-fold] {
+  position:relative;
+  clip-path:polygon(0 0,100% 0,100% 92%,93.6% 100%,0 100%);
+}
+.roll-paper[data-fold]::after {
+  content:"";
+  position:absolute;
+  bottom:0;right:0;
+  width:9.8%;aspect-ratio:1;
+  background:#e5ded4;
+  clip-path:polygon(100% 0,100% 100%,0 100%);
+  pointer-events:none;
+}
+.roll-paper .film-image {
+  aspect-ratio:auto;
+  width:100%;
+  height:100%;
+}
+.roll-paper .film-image::after {
+  content:"";position:absolute;inset:0;opacity:.095;
+  background:linear-gradient(125deg, var(--album-ink),transparent 60%);
+}
+.roll-paper[data-imperfect] .film-image > span { filter:blur(.08cqh); }
+.roll-prints .roll-paper { transform:rotate(calc(var(--turn) * .6)); }
+.roll-prints .roll-paper time {font-family:"Calix Galmuri", Calix, sans-serif;letter-spacing:.04em}
+.roll-paper time {
+  display:grid;place-items:center;min-width:0;overflow:hidden;white-space:nowrap;
+  text-align:center; letter-spacing:.095em; font-size:min(1.35cqw,1.95cqh);
+  font-family: "Consolas", "Malgun Gothic", monospace; font-weight:400;
+  color:#4b4743;
+}
+.roll-column {
+  position:absolute;
+  inset:0 3% 0 50%;
+  overflow:hidden;
+  mask-image:linear-gradient(transparent,#000 8%,#000 92%,transparent);
+}
+.roll-staff {
+  position:absolute; inset:0;
+  text-align:center; will-change:transform;
+  line-height:1.32; font-family:"Calix Galmuri", Calix, "Malgun Gothic", sans-serif;
+  letter-spacing:.025em; font-weight:400; font-synthesis:none;
+}
+.roll-staff > div {
+  position:absolute;left:4%;width:92%;height:0;
+  color:#fff9f2;
+  display:flex;justify-content:center;align-items:center;
+  white-space:nowrap;font-size:min(3.35cqh,3.3cqw);
+}
+.roll-staff > div > span { display:inline-block; flex:none; transform:scale(var(--fit,1)); }
+.roll-staff [data-kind=credit] {font-size:min(2.63cqh,2.62cqw);letter-spacing:.045em;color:#f4c8a3}
+.roll-staff [data-kind=name] {font-weight:700;font-size:min(3.12cqh,3.05cqw)}
+.roll-staff [data-kind=section], .roll-staff [data-kind=you] {
+  font-weight:700;font-size:min(4.45cqh,4.4cqw);letter-spacing:.045em;
+}
+.roll-staff [data-kind=you] {font-size:min(6.6cqh,6.45cqw)}
+.roll-staff [data-kind=title] {font-weight:700;font-size:min(3.4cqh,3.35cqw);letter-spacing:.075em}
+.roll-staff img {display:block;object-fit:contain;image-rendering:auto}
+.roll-product-marks {
+  display:flex;justify-content:center;gap:1.35cqh;margin:0 auto 2.2cqh;
+}
+.roll-product-marks img {width:min(8.4cqh,8cqw);aspect-ratio:1}
+.roll-staff [data-kind=tools] > span, .roll-staff [data-kind=vesper] > span {
+  display:inline-flex; align-items:center;gap:1.35cqh;
+}
+.roll-staff [data-kind=tools] > span {gap:2.7cqh}
+.roll-staff [data-kind=tools] img {height:min(7.5cqh,7cqw);width:auto}
+.roll-staff [data-kind=vesper] {font-size:min(2.75cqh,2.7cqw);font-weight:700}
+.roll-staff [data-kind=vesper] img {width:4.3cqh;aspect-ratio:1}
+@font-face {
+  font-family:"Credit Wanted";src:url("./marks/wanted.woff2") format("woff2");
+  font-weight:400 1000;font-display:swap;
+}
+.roll-staff [data-kind=studio] {
+  font:665 min(5.2cqh,5.2cqw)/1.1 "Credit Wanted",sans-serif;
+  letter-spacing:-.054em;color:#fff9f4;
+}
+.roll-staff [data-kind=studio] > span {display:inline-flex;align-items:center;gap:.30em}
+.roll-staff [data-kind=studio] i {
+  display:block;width:1.86em;aspect-ratio:1.18;margin-left:-.13em;background:currentColor;
+  -webkit-mask:url("./marks/mark.png") center / contain no-repeat;
+  mask:url("./marks/mark.png") center / contain no-repeat;
+}
+.roll-staff [data-kind=small] {
+  font:450 min(1.275cqh,1.28cqw)/1.1 "Credit Wanted",sans-serif;
+  color:#bcb8b6;letter-spacing:.012em;
+}
+.roll-staff [data-kind=small] strong {
+  color:#f4c8a3;font-weight:670;margin-inline-end:.65em;
+}

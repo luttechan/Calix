@@ -34,7 +34,7 @@ export function HomeAgenda({ plan, actions, open, study }: PlanView & { study: S
   const current = items.find((b) => !b.done && b.priority) ?? items.find((b) => !b.done);
   const exam = plan.upcomingExams[0];
   return (
-    <section className="home-agenda">
+    <section className="home-agenda" data-next={!!current || undefined}>
       <button type="button" className="plan-jump" onClick={() => open()}>
         <ListChecks size={17} />
         {t("공부 계획")}

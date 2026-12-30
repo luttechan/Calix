@@ -1313,6 +1313,8 @@ def test_feed_switches_equipped_current_form_at_every_boundary(clock,target,monk
     assert after["tier"]==after["earnedTier"]==target
     assert after["appearance"] is None
     assert after["current"]==focus.FRUIT_TIERS[target]
+    photo = json.loads(store.get_meta("grad.photo/2026-12-02/harvest"))
+    assert photo["stage"] == target and not photo["appearance"]
     assert focus.FocusClock(lambda:store).rewards()["appearance"] is None
 
 

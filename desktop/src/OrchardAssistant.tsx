@@ -1,4 +1,7 @@
-import { ACTOR_HEIGHT as SPRITE_HEIGHT, ACTOR_WIDTH as SPRITE_WIDTH, actorFrame, sheets } from "./companion/celBounds";
+import { ACTOR_HEIGHT as SPRITE_HEIGHT, ACTOR_WIDTH as SPRITE_WIDTH, actorFrame, readRegistration, type Actor as Role } from "./companion/celBounds";
+import { followPointer, newGaze, type Gaze } from "./companion/gaze";
+import { paintGaze } from "./companion/gazeArt";
+import layoutUrl from "./assets/orchard-companion-poses.json?url&no-inline";
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { rpc } from "./bridge";
 import { decodeSheetImage, sheetWidth, sheetHeight, type SheetImage } from "./artworkBudget";
@@ -186,13 +189,21 @@ export async function assistantArtwork(size: number, asset: "orchard" | "arrival
 
 // The tracks share an idle sheet. Cheek reactions are warmed after first paint.
 // Other art is decoded only for the active gesture, including the walk back.
-const assets = import.meta.glob<string>("./assets/orchard-companion-*-cel*.{png,webp}", { eager: true, query: "?url", import: "default" });
-type Role = keyof typeof sheets;
+const assets = import.meta.glob<string>("./assets/orchard-companion-*-pose*.png", { eager: true, query: "?url", import: "default" });
+type Tables = ReturnType<typeof readRegistration>;
+const registration = new WeakMap<SheetImage, Tables>();
+
+async function loadTables() {
+  const response = await fetch(layoutUrl, { cache: "no-store" });
+  if (!response.ok) throw new Error("Missing Companion frame layout");
+  return readRegistration(await response.json());
+}
 
 function buildCast(role: Role) {
   const cache = new Map<number, SheetImage>();
   const pending = new Map<number, Promise<SheetImage>>();
-  const limit = { standard: 9, balanced: 6, low: 5 }[performanceMode()];
+  const limit = { standard: 6, balanced: 5, low: 4 }[performanceMode()];
+  let tables: Promise<Tables> | undefined;
   function request(index: number) {
     const ready = cache.get(index);
     if (ready) {
@@ -202,18 +213,24 @@ function buildCast(role: Role) {
     }
     const wait = pending.get(index);
     if (wait) return wait;
-    const src = assets[`./assets/orchard-companion-${role}-cel${index}.${role==="lisette"?"webp":"png"}`];
+    const src = assets[`./assets/orchard-companion-${role}-pose${index}.png`];
     if (!src) return Promise.reject(new Error("Missing assistant sheet"));
-    const current = decodeSheetImage(async () => {
+    tables ??= loadTables().catch(error => { tables = undefined; throw error; });
+    const current = Promise.all([tables, decodeSheetImage(async () => {
       const image = new Image();
       image.src = src;
       await image.decode();
       return image;
-    }).then(({image}) => {
+    })]).then(([layout, {image}]) => {
+      const [w, h] = layout[role][index];
+      if (Math.abs(sheetWidth(image) * h - sheetHeight(image) * w) > Math.max(w, h)) {
+        throw new Error("Companion sprite size mismatch");
+      }
+      registration.set(image, layout);
       cache.set(index,image);
       for (const key of cache.keys()) {
         if (cache.size <= limit) break;
-        if (key !== 0 && key !== 6 && key !== 7) cache.delete(key);
+        if (key !== 0 && key !== 3 && key !== 5) cache.delete(key);
       }
       return image;
     }).finally(() => pending.delete(index));
@@ -249,12 +266,40 @@ export function releaseCast() {
 
 type DisplayCel = { role: Role; image: SheetImage; sheet: number; cell: number };
 
-function drawCel(ctx: CanvasRenderingContext2D, {role, image, sheet, cell}: DisplayCel) {
-  const frame = actorFrame(role, sheet, cell);
-  const [x, y, width, height] = frame.source;
+export function CastPrint({role}: {role:Role}) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useLayoutEffect(()=>{
+    let mounted = true;
+    const ctx = canvas.current?.getContext("2d");
+    ctx?.setTransform(3, 0, 0, 3, 0, 0);
+    if (ctx) ctx.imageSmoothingQuality = "high";
+    ctx?.clearRect(0,0,SPRITE_WIDTH,SPRITE_HEIGHT);
+    void preloadCast(role).then(cast=>{
+      const image=cast.cache.get(0);
+      if(mounted && ctx && image) drawCel(ctx,{role,image,sheet:0,cell:0});
+    }).catch(()=>{}); // A missing optional cast does not hide the saved room.
+    return ()=>{mounted=false;releaseCast()};
+  },[role]);
+  return <canvas width={SPRITE_WIDTH * 3} height={SPRITE_HEIGHT * 3} ref={canvas}
+    style={{width:"100%",height:"auto",display:"block",imageRendering:"auto"}} aria-hidden/>;
+}
+
+const neutral = newGaze();
+
+function drawCel(ctx: CanvasRenderingContext2D, {role, image, sheet, cell}: DisplayCel, gaze?: Gaze) {
+  const tables = registration.get(image);
+  if (!tables) return;
+  const frame = actorFrame(tables, role, sheet, cell);
   const rx = sheetWidth(image) / frame.sheetWidth, ry = sheetHeight(image) / frame.sheetHeight;
   ctx.clearRect(0, 0, SPRITE_WIDTH, SPRITE_HEIGHT);
-  ctx.drawImage(image, x*rx, y*ry, width*rx, height*ry, frame.left, frame.top, frame.width, frame.height);
+  const blit = (cel: typeof frame) => {
+    const [x, y, w, h] = cel.source;
+    ctx.drawImage(image, x*rx, y*ry, w*rx, h*ry, cel.left, cel.top, cel.width, cel.height);
+  };
+  if (gaze && sheet === 0 && cell < 4) {
+    paintGaze(ctx, role, cell, gaze,
+      () => blit(cell === 0 ? frame : actorFrame(tables, role, 0, 0)), () => blit(frame));
+  } else blit(frame);
 }
 
 type DisplayBeat = Beat & { image?: SheetImage };
@@ -272,8 +317,8 @@ type CheekGrip = {
 
 const cheekSides = [-1, 1] as const;
 // Fixed in game coordinates so the press target stays under the cursor.
-const cloneFace = [[29, 36], [47, 36]] as const;
-const ganaFace = [[29, 37], [47, 37]] as const;
+const cloneFace = [[29, 42], [47, 42]] as const;
+const ganaFace = [[29, 43], [47, 43]] as const;
 
 function reducedMotion() {
   return matchMedia("(prefers-reduced-motion: reduce)").matches ||
@@ -320,13 +365,32 @@ export function OrchardAssistant({ skin, artwork, reaction, onContact, onPlaybac
   const grip = useRef<CheekGrip | undefined>(undefined);
   const clone = skin === cloneAssistant;
   const lisette=skin.style==="sidepony";
-  const face = lisette?[[30,35],[46,35]] as const:clone ? cloneFace : ganaFace;
+  const face = lisette?[[29,45],[47,45]] as const:clone ? cloneFace : ganaFace;
   const playingCheek = Boolean(cheekPose);
   const visibleIndex = playingCheek ? 0 : beat.cell;
   const returnStep = visibleIndex >= RETURN_STEP && visibleIndex < RETURN_STEP + 4;
   const illustratedArt = !!artwork;
   const celIndex = returnStep ? visibleIndex - RETURN_STEP + 4 : visibleIndex;
   const cheekCel = cheekFrame(cheekPose);
+  const look = useRef<ReturnType<typeof followPointer> | undefined>(undefined);
+  const canLook = !playingCheek && !beat.image && visibleIndex < 4;
+  useLayoutEffect(() => {
+    const el = canvas.current;
+    const ctx = el?.getContext("2d");
+    if (!artwork || !el || !ctx || el.closest(".route-cast")) return;
+    const controller = followPointer(el, artwork.role, mode, gaze => {
+      const cel = lastDrawn.current;
+      if (cel?.role === artwork.role && cel.sheet === 0 && cel.cell < 4 && !grip.current) {
+        drawCel(ctx, cel, gaze ?? neutral);
+      }
+    });
+    look.current = controller;
+    return () => {
+      controller.dispose();
+      look.current = undefined;
+    };
+  }, [artwork, mode]);
+  useLayoutEffect(() => look.current?.enable(canLook), [artwork, canLook, mode]);
 
   // A lost pointer (window switch or OS gesture) must not leave a held
   // expression looping in the background or prevent the next press.
@@ -421,7 +485,7 @@ export function OrchardAssistant({ skin, artwork, reaction, onContact, onPlaybac
   useEffect(() => {
     if (!artwork) return;
     const handle = setTimeout(() => {
-      const warm = performanceMode() === "standard" ? [6, 7, 1, 8] : [6, 7];
+      const warm = performanceMode() === "standard" ? [3, 5, 4] : [3, 5];
       void Promise.allSettled(warm.map(artwork.request));
     }, 140);
     return () => clearTimeout(handle);
@@ -433,11 +497,11 @@ export function OrchardAssistant({ skin, artwork, reaction, onContact, onPlaybac
     ctx.setTransform(artWidth / SPRITE_WIDTH, 0, 0, artHeight / SPRITE_HEIGHT, 0, 0);
     ctx.imageSmoothingQuality = "high";
     if (artwork) {
-      const {sheet,cell} = spriteCell(visibleIndex,cheekCel);
+      const {sheet,cell} = spriteCell(visibleIndex, cheekCel, artwork.role);
       const image = (!playingCheek && beat.image) || artwork.cache.get(sheet);
       const show = (image: SheetImage) => {
         lastDrawn.current = { role: artwork.role, image, sheet, cell };
-        drawCel(ctx, lastDrawn.current);
+        drawCel(ctx, lastDrawn.current, canLook && look.current ? look.current.current() ?? neutral : undefined);
       };
       if (image) show(image);
       else {
@@ -460,26 +524,32 @@ export function OrchardAssistant({ skin, artwork, reaction, onContact, onPlaybac
       paint(ctx, skin, pose);
       ctx.restore();
     }
-  }, [visibleIndex, artwork, pose, skin, cheekCel, artWidth, artHeight, playingCheek, beat.image]);
+  }, [visibleIndex, artwork, pose, skin, cheekCel, artWidth, artHeight, playingCheek, beat.image, canLook]);
 
   function reactToPull(side: CheekSide) {
-    function showExpression() {
-      setCheekPose({ side, pixels: 0, phase: "upset" });
-      if (reducedMotion()) {
-        cheekTimer.current = setTimeout(() => setCheekPose(undefined), 1150);
-      } else {
-        cheekTimer.current = setTimeout(() => {
-          setCheekPose({ side, pixels: 0, phase: "recover" });
-          cheekTimer.current = setTimeout(() => setCheekPose(undefined), clone ? 360 : 700);
-        }, 650);
-      }
-    }
+    const finish = () => setCheekPose(undefined);
+    const pose = (phase: "recoil" | "upset" | "recover" | "rest") =>
+      setCheekPose({ side, pixels: 0, phase });
     if (reducedMotion()) {
-      showExpression();
-    } else {
-      setCheekPose({ side, pixels: 3, phase: "recoil" });
-      cheekTimer.current = setTimeout(showExpression, 85);
+      pose("upset");
+      cheekTimer.current = setTimeout(finish, 1150);
+      return;
     }
+    // Lisette laughs it off, Cloné takes a beat, Gana wipes her tears.
+    const delays = lisette ? [100, 425, 240, 410] : clone ? [125, 585, 325, 365] : [145, 810, 510, 515];
+    const steps = ["recoil", "upset", "recover", "rest"] as const;
+    function next(i: number) {
+      if (i === steps.length) return finish();
+      pose(steps[i]);
+      cheekTimer.current = setTimeout(() => next(i + 1), delays[i]);
+    }
+    next(0);
+  }
+
+  function finishPress(side: CheekSide) {
+    if (reducedMotion()) return setCheekPose(undefined);
+    setCheekPose({ side, pixels: 0, phase: "tapEnd" });
+    cheekTimer.current = setTimeout(() => setCheekPose(undefined), lisette ? 240 : clone ? 280 : 360);
   }
 
   function playPress(side: CheekSide, held?: CheekGrip) {
@@ -493,7 +563,7 @@ export function OrchardAssistant({ skin, artwork, reaction, onContact, onPlaybac
       } else {
         cheekTimer.current = setTimeout(() => {
           show(true);
-          cheekTimer.current = setTimeout(() => setCheekPose(undefined), 200);
+          cheekTimer.current = setTimeout(() => finishPress(side), 200);
         }, 100);
       }
       return;
@@ -559,8 +629,7 @@ export function OrchardAssistant({ skin, artwork, reaction, onContact, onPlaybac
     } else if (held.mode === "drag") {
       reactToPull(held.side);
     } else if (held.mode === "press") {
-      setCheekPose({ side: held.side, deep: false, phase: "press" });
-      cheekTimer.current = setTimeout(() => setCheekPose(undefined), 110);
+      finishPress(held.side);
     } else {
       playPress(held.side);
     }
@@ -573,7 +642,7 @@ export function OrchardAssistant({ skin, artwork, reaction, onContact, onPlaybac
     data-atlas={artwork ? "ready" : undefined} data-clone={clone || undefined} data-cheek-state={cheekPose?.phase}>
     <div className="focus-assistant-sprite">
       <canvas ref={canvas} width={artWidth} height={artHeight}
-        style={{ aspectRatio: SPRITE_WIDTH + " / " + SPRITE_HEIGHT }} role="img" aria-label={name} />
+        style={{ aspectRatio: SPRITE_WIDTH + " / " + SPRITE_HEIGHT, imageRendering: artwork ? "auto" : undefined }} role="img" aria-label={name} />
       {artwork && cheekSides.map((side, i) => {
         const [x, y] = face[i];
         const label = t(side < 0 ? "{0} 왼쪽 볼 누르기 또는 당기기" : "{0} 오른쪽 볼 누르기 또는 당기기", [name]);

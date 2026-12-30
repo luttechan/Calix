@@ -1,3 +1,4 @@
+import { trn } from "./language-ui.js";
 import {
   atBoundary,
   bindPageMoves,
@@ -54,12 +55,12 @@ function rotateAll(items, selection) {
   );
 }
 function shotLabel(item) {
-  return item.source.letter + "  " + item.n + "쪽" + (item.angle ? "  ↻ " + item.angle + "°" : "");
+  return trn("{0}  {1}쪽{2}", item.source.letter, item.n, item.angle ? "  ↻ " + item.angle + "°" : "");
 }
 export async function studio(ctx, preselected = []) {
   if (document.querySelector("#studio")) return;
   if (!ctx.view.shelf.initialized) {
-    ctx.hint("문서 확인 중");
+    ctx.hint(trn("문서 확인 중"));
     return;
   }
   const { view, info } = ctx;
@@ -70,11 +71,11 @@ export async function studio(ctx, preselected = []) {
     grid = define(el("div", "preview-grid"), "preview-grid");
   const side = fieldset();
   side.classList.add("studio-side");
-  const remove = glyph("x", "편집 닫기", closeStudio);
+  const remove = glyph("x", trn("편집 닫기"), closeStudio);
   const file = el("span", "", info.name);
   file.title = info.name;
-  sheet.ariaLabel = "페이지 편집";
-  header.append(el("h2", "", "페이지 편집"), file, remove);
+  sheet.ariaLabel = trn("페이지 편집");
+  header.append(el("h2", "", trn("페이지 편집")), file, remove);
   const middle = el("div", "studio-middle");
   const source = {
     pdf: view.pdf,
@@ -95,7 +96,7 @@ export async function studio(ctx, preselected = []) {
   ctx.confirmPageExit = async () => {
     if (task || importing || $("discard-edits")?.open) return false;
     if (savedItems === items && !pendingPage?.()) return true;
-    return askDiscard("저장하지 않은 편집을 버리고 창을 닫을까요?");
+    return askDiscard(trn("저장하지 않은 편집을 버리고 창을 닫을까요?"));
   };
   function closeStudio() {
     if (task || importing) return;
@@ -104,7 +105,7 @@ export async function studio(ctx, preselected = []) {
       return;
     }
     if (savedItems === items) sheet.close();
-    else askDiscard("저장하지 않은 편집을 취소할까요?", () => sheet.close());
+    else askDiscard(trn("저장하지 않은 편집을 취소할까요?"), () => sheet.close());
   }
   let task = null,
     preview = null,
@@ -118,19 +119,19 @@ export async function studio(ctx, preselected = []) {
   const btn = (id, name, fn, icon) => define(button(name, fn, "quiet", icon), id);
   const left = btn(
     "earlier",
-    "앞으로",
+    trn("앞으로"),
     () => commit(moveBlock(items, selected, -1), selected),
     "left",
   );
   const right = btn(
     "later",
-    "뒤로",
+    trn("뒤로"),
     () => commit(moveBlock(items, selected, 1), selected),
     "right",
   );
   const rotate = btn(
     "turn-pages",
-    "회전",
+    trn("회전"),
     () => {
       const next = rotateAll(items, selected);
       commit(next, new Set(next.filter((_, i) => selected.has(items[i]))));
@@ -139,7 +140,7 @@ export async function studio(ctx, preselected = []) {
   );
   const del = btn(
     "remove-pages",
-    "삭제",
+    trn("삭제"),
     () => commit(items.filter((it) => !selected.has(it))),
     "trash",
   );
@@ -153,23 +154,23 @@ export async function studio(ctx, preselected = []) {
     redraw();
   }
   const undo = define(
-    glyph("useturn", "실행 취소  Ctrl Z", () => restore(false)),
+    glyph("useturn", trn("실행 취소  Ctrl Z"), () => restore(false)),
     "undo-pages",
   );
   const redo = define(
-    glyph("useturn", "다시 실행  Ctrl Shift Z", () => restore(true)),
+    glyph("useturn", trn("다시 실행  Ctrl Shift Z"), () => restore(true)),
     "redo-pages",
   );
   const exchange = btn(
     "swap-pages",
-    "위치 교환",
+    trn("위치 교환"),
     () => commit(swapPair(items, selected), selected),
     "swap",
   );
-  exchange.title = "선택한 두 쪽의 위치 교환";
+  exchange.title = trn("선택한 두 쪽의 위치 교환");
   const duplicate = btn(
     "copy-pages",
-    "복제",
+    trn("복제"),
     () => {
       const block = items.filter((it) => selected.has(it)).map((it) => ({ ...it }));
       const last = items.findLastIndex((it) => selected.has(it));
@@ -179,7 +180,7 @@ export async function studio(ctx, preselected = []) {
   );
   const modify = btn(
     "modify-page",
-    "페이지 수정",
+    trn("페이지 수정"),
     () => {
       const original = [...selected][0];
       if (original) openPage(original);
@@ -199,11 +200,11 @@ export async function studio(ctx, preselected = []) {
       commit(next, picked);
     });
   }
-  const location = define(input("쪽", "", "number"), "page-location");
+  const location = define(input(trn("쪽"), "", "number"), "page-location");
   location.min = 1;
   location.step = 1;
-  location.ariaLabel = "이동할 첫 쪽";
-  const jumpTo = btn("move-to", "이동", () => {
+  location.ariaLabel = trn("이동할 첫 쪽");
+  const jumpTo = btn("move-to", trn("이동"), () => {
     try {
       const next = toPosition(items, selected, location.valueAsNumber);
       commit(next, selected);
@@ -219,12 +220,12 @@ export async function studio(ctx, preselected = []) {
   location.onkeydown = (e) => {
     if (e.key === "Enter") jumpTo.click();
   };
-  const none = btn("unselect", "해제", () => {
+  const none = btn("unselect", trn("해제"), () => {
     anchor = -1;
     selected.clear();
     update();
   });
-  const all = btn("select-all", "전체 선택", () => {
+  const all = btn("select-all", trn("전체 선택"), () => {
     selected = new Set(items);
     update();
   });
@@ -233,7 +234,7 @@ export async function studio(ctx, preselected = []) {
   const guide = el(
     "div",
     "arrange-guide",
-    "끌어서 순서 변경   /   두 쪽 선택 후 위치 교환   /   두 번 클릭해 수정",
+    trn("끌어서 순서 변경   /   두 쪽 선택 후 위치 교환   /   두 번 클릭해 수정"),
   );
   const controls = el("div", "page-controls");
   controls.append(bar, detail, guide);
@@ -241,12 +242,12 @@ export async function studio(ctx, preselected = []) {
   function pickReplacements(doc, amount) {
     return new Promise((resolve) => {
       const box = define(el("dialog"), "replacement-dialog");
-      box.ariaLabel = "페이지 교체";
+      box.ariaLabel = trn("페이지 교체");
       const pages = input("1, 3-5", doc.pdf.numPages === 1 ? "1" : "");
-      pages.ariaLabel = "가져올 쪽";
+      pages.ariaLabel = trn("가져올 쪽");
       const body = el("div", "replace-content");
       const message = el("p", "notice");
-      const confirm = button("교체", () => box.close("replace"), "primary");
+      const confirm = button(trn("교체"), () => box.close("replace"), "primary");
       let incoming = [];
       pages.oninput = () => {
         try {
@@ -254,10 +255,10 @@ export async function studio(ctx, preselected = []) {
           confirm.disabled = !incoming.length;
           message.textContent =
             incoming.length === amount
-              ? "선택한 위치에 순서대로 교체"
+              ? trn("선택한 위치에 순서대로 교체")
               : incoming.length
-                ? "선택한 " + amount + "쪽 삭제 후 첫 위치에 " + incoming.length + "쪽 삽입"
-                : "교체할 원본 " + amount + "쪽";
+                ? trn("선택한 {0}쪽 삭제 후 첫 위치에 {1}쪽 삽입", amount, incoming.length)
+                : trn("교체할 원본 {0}쪽", amount);
         } catch (e) {
           confirm.disabled = true;
           message.textContent = reason(e);
@@ -268,12 +269,12 @@ export async function studio(ctx, preselected = []) {
       };
       pages.oninput();
       body.append(
-        el("h2", "", "페이지 교체"),
-        el("strong", "", doc.name + "  (" + doc.pdf.numPages + "쪽)"),
-        label("가져올 쪽", pages),
+        el("h2", "", trn("페이지 교체")),
+        el("strong", "", trn("{0}  ({1}쪽)", doc.name, doc.pdf.numPages)),
+        label(trn("가져올 쪽"), pages),
         message,
         row(
-          button("취소", () => box.close()),
+          button(trn("취소"), () => box.close()),
           confirm,
         ),
       );
@@ -300,7 +301,7 @@ export async function studio(ctx, preselected = []) {
       if (!live || pages === null) return;
       const added = sourcePages(doc, pages);
       const next = swap ? replaced(items, selected, added) : [...items, ...added];
-      if (next.length > 20000) throw Error("문서당 최대 20,000쪽입니다.");
+      if (next.length > 20000) throw Error(trn("문서당 최대 20,000쪽입니다."));
       doc.letter = String.fromCharCode(65 + sources.length);
       commit(next, swap ? new Set(added) : new Set(), doc);
       if (swap) mode.value = "all";
@@ -313,12 +314,12 @@ export async function studio(ctx, preselected = []) {
       if (doc && !sources.includes(doc)) await doc.loading.destroy().catch(() => {});
     }
   }
-  const add = btn("add-pdf", "PDF 추가", () => importPDF(false), "add");
-  const substitute = btn("replace-pages", "쪽 교체", () => importPDF(true), "file");
-  substitute.title = "선택한 쪽을 다른 PDF의 페이지로 교체";
+  const add = btn("add-pdf", trn("PDF 추가"), () => importPDF(false), "add");
+  const substitute = btn("replace-pages", trn("쪽 교체"), () => importPDF(true), "file");
+  substitute.title = trn("선택한 쪽을 다른 PDF의 페이지로 교체");
   const addBlank = btn(
     "blank-page",
-    "빈 쪽 추가",
+    trn("빈 쪽 추가"),
     async () => {
       if (importing || task || items.length >= 20000) return;
       const at = items.findLastIndex((it) => selected.has(it));
@@ -338,7 +339,7 @@ export async function studio(ctx, preselected = []) {
         const key = blankSize.join("x");
         let src = sources.find((s) => s.blank === key);
         if (!src) {
-          if (sources.length >= 20) throw Error("원본 파일과 빈 쪽 규격은 20개까지 가능합니다.");
+          if (sources.length >= 20) throw Error(trn("원본 파일과 빈 쪽 규격은 합계 20개까지 지원합니다."));
           const { PDFDocument } = await import("./pdf-lib.js");
           const empty = await PDFDocument.create();
           empty.addPage(blankSize);
@@ -346,7 +347,7 @@ export async function studio(ctx, preselected = []) {
           loading = getDocument({ data: bytes.slice(), ...localOptions() });
           const pdf = await loading.promise;
           src = {
-            name: "빈 쪽",
+            name: trn("빈 쪽"),
             pdf,
             bytes,
             loading,
@@ -363,7 +364,7 @@ export async function studio(ctx, preselected = []) {
           sources.includes(src) ? undefined : src,
         );
       } catch (e) {
-        status.textContent = reason(e, "빈 쪽을 추가하지 못했습니다.");
+        status.textContent = reason(e, trn("빈 쪽을 추가하지 못했습니다."));
       } finally {
         importing = remove.disabled = false;
         side.inert = grid.inert = controls.inert = action.inert = false;
@@ -372,30 +373,30 @@ export async function studio(ctx, preselected = []) {
     },
     "add",
   );
-  addBlank.title = "마지막 선택 다음에 같은 크기의 빈 쪽 추가";
+  addBlank.title = trn("마지막 선택 다음에 같은 크기의 빈 쪽 추가");
   detail.append(modify, rotate, duplicate, addBlank, substitute, del);
-  left.title = "한 칸 앞으로  Alt ←";
-  right.title = "한 칸 뒤로  Alt →";
-  rotate.title = "시계 방향으로 90도 회전";
-  duplicate.title = "선택한 쪽 복제  Ctrl D";
-  del.title = "선택한 쪽 삭제  Delete";
+  left.title = trn("한 칸 앞으로  Alt ←");
+  right.title = trn("한 칸 뒤로  Alt →");
+  rotate.title = trn("시계 방향으로 90도 회전");
+  duplicate.title = trn("선택한 쪽 복제  Ctrl D");
+  del.title = trn("선택한 쪽 삭제  Delete");
   const mode = define(
     select([
-      ["all", "현재 순서대로 저장"],
-      ["selected", "선택한 쪽 추출"],
-      ["split", "한 쪽씩 분할 (ZIP)"],
+      ["all", trn("현재 순서대로 저장")],
+      ["selected", trn("선택한 쪽 추출")],
+      ["split", trn("한 쪽씩 분할 (ZIP)")],
     ]),
     "recipe-mode",
   );
   const marks = define(
     select([
-      ["edit", "편집 가능한 주석"],
-      ["flat", "페이지에 고정"],
-      ["none", "포함하지 않음"],
+      ["edit", trn("편집 가능한 주석")],
+      ["flat", trn("페이지에 고정")],
+      ["none", trn("포함하지 않음")],
     ]),
     "recipe-marks",
   );
-  const compression = check("이미지 PDF로 압축");
+  const compression = check(trn("이미지 PDF로 압축"));
   const compress = define(compression.firstChild, "shrink");
   const quality = define(input("", "74", "range"), "pdf-quality");
   quality.min = 35;
@@ -405,21 +406,21 @@ export async function studio(ctx, preselected = []) {
   const qualityBox = el("div", "fields");
   const qualityValue = el("strong", "", "75%");
   qualityBox.append(
-    row("화질", qualityValue),
+    row(trn("화질"), qualityValue),
     quality,
-    el("p", "notice", "쪽을 이미지로 변환합니다. 본문 검색, 링크와 주석 편집 기능이 사라집니다."),
+    el("p", "notice", trn("쪽을 이미지로 변환합니다. 본문 검색, 링크와 주석 편집 기능이 사라집니다.")),
   );
   qualityBox.hidden = true;
   const order = define(el("div", "output-order"), "output-order");
   const affected = el(
     "p",
     "notice",
-    "사본은 서명 효력을 유지하지 않습니다. 양식, 목차, 링크와 기존 주석이 달라질 수 있습니다.",
+    trn("사본은 서명 효력을 유지하지 않습니다. 양식, 목차, 링크와 기존 주석이 달라질 수 있습니다."),
   );
   const preflight = el("div", "preflight");
-  const make = define(button("결과 미리보기", prepare, "primary", "file"), "preview-result");
-  const save = define(button("새 파일로 저장", write, "primary", "folder"), "save-copy");
-  const abort = button("중단", () => task?.abort(), "quiet");
+  const make = define(button(trn("결과 미리보기"), prepare, "primary", "file"), "preview-result");
+  const save = define(button(trn("새 파일로 저장"), write, "primary", "folder"), "save-copy");
+  const abort = button(trn("중단"), () => task?.abort(), "quiet");
   abort.hidden = true;
   const action = el("div", "studio-foot");
   const viewBefore = el("div", "before-after");
@@ -427,15 +428,15 @@ export async function studio(ctx, preselected = []) {
   const images = el("div", "before-after-pages");
   const statusSize = el("strong", "");
   const prevOutput = define(
-    glyph("left", "이전 결과", () => browse(preview.index - 1)),
+    glyph("left", trn("이전 결과"), () => browse(preview.index - 1)),
     "compare-prev",
   );
   const nextOutput = define(
-    glyph("right", "다음 결과", () => browse(preview.index + 1)),
+    glyph("right", trn("다음 결과"), () => browse(preview.index + 1)),
     "compare-next",
   );
-  const comparePage = define(input("쪽", "1", "number"), "compare-page");
-  comparePage.ariaLabel = "저장할 쪽 미리보기";
+  const comparePage = define(input(trn("쪽"), "1", "number"), "compare-page");
+  comparePage.ariaLabel = trn("저장할 쪽 미리보기");
   comparePage.min = 1;
   comparePage.onkeydown = (e) => {
     if (e.key === "Enter") {
@@ -448,7 +449,7 @@ export async function studio(ctx, preselected = []) {
   compareHead.append(statusSize, prevOutput, comparePage, totalPages, nextOutput);
   viewBefore.append(compareHead, images);
   const selectWithin = define(input("1, 3-5"), "choose-range");
-  const jump = btn("select-listed", "범위 선택", () => {
+  const jump = btn("select-listed", trn("범위 선택"), () => {
     try {
       const rows = parsePages(selectWithin.value, items.length);
       anchor = -1;
@@ -459,15 +460,15 @@ export async function studio(ctx, preselected = []) {
       status.textContent = reason(e);
     }
   });
-  const heading = row(el("strong", "", "파일 순서와 포함 범위"), add);
-  const warn = el("p", "notice", "예시  1, 3-5, 2");
+  const heading = row(el("strong", "", trn("파일 순서와 포함 범위")), add);
+  const warn = el("p", "notice", trn("예시  1, 3-5, 2"));
   preflight.append(summary, order);
   side.append(
     heading,
     sourcesPane,
     warn,
-    label("저장 방식", mode),
-    label("Calix 주석", marks),
+    label(trn("저장 방식"), mode),
+    label(trn("Calix 주석"), marks),
     compression,
     qualityBox,
     affected,
@@ -476,7 +477,7 @@ export async function studio(ctx, preselected = []) {
   cover.append(controls, grid, viewBefore);
   const pageIndex = el("div", "page-index");
   pageIndex.hidden = true;
-  pageIndex.ariaLabel = "출력 순서";
+  pageIndex.ariaLabel = trn("출력 순서");
   middle.append(cover, side, pageIndex);
   action.append(row(selectWithin, jump), status, abort, make, save);
   pane.append(header, middle, action);
@@ -525,7 +526,7 @@ export async function studio(ctx, preselected = []) {
       }
       if (!src.view?.tiles.has(n)) page.cleanup();
     } catch {
-      if (!previewTask.signal.aborted) target.firstChild.textContent = "미리보기 오류";
+      if (!previewTask.signal.aborted) target.firstChild.textContent = trn("미리보기 오류");
     } finally {
       renders--;
       if (queued.size) {
@@ -550,8 +551,8 @@ export async function studio(ctx, preselected = []) {
         "1-" + s.pdf.numPages,
         compactPages(items.filter((it) => it.source === s).map((it) => it.n)),
       );
-      range.setAttribute("aria-label", s.letter + " 포함 범위");
-      const apply = glyph("check", "선택 범위 적용", () => {
+      range.setAttribute("aria-label", trn("{0} 포함 범위", s.letter));
+      const apply = glyph("check", trn("선택 범위 적용"), () => {
         try {
           const selectedPages = parsePages(range.value, s.pdf.numPages, true);
           commit(withSourceRange(items, s, selectedPages));
@@ -569,11 +570,11 @@ export async function studio(ctx, preselected = []) {
         sorted.splice(ix + dir, 0, s);
         commit(sorted.flatMap((d) => items.filter((it) => it.source === d)));
       };
-      const up = glyph("up", "파일 앞으로", () => move(-1)),
-        down = glyph("down", "파일 뒤로", () => move(1));
+      const up = glyph("up", trn("파일 앞으로"), () => move(-1)),
+        down = glyph("down", trn("파일 뒤로"), () => move(1));
       up.disabled = ix < 1;
       down.disabled = ix < 0 || ix >= active.length - 1;
-      const discard = glyph("trash", "파일 제외", () =>
+      const discard = glyph("trash", trn("파일 제외"), () =>
         commit(items.filter((i) => i.source !== s)),
       );
       discard.disabled = active.length <= 1 || ix < 0;
@@ -584,11 +585,11 @@ export async function studio(ctx, preselected = []) {
   }
   function commit(next, selection = new Set(), addedSource) {
     if (!next.length) {
-      status.textContent = "모든 쪽을 삭제할 수는 없습니다.";
+      status.textContent = trn("모든 쪽을 삭제할 수는 없습니다.");
       return;
     }
     if (next.length > 20000) {
-      status.textContent = "문서당 최대 20,000쪽입니다.";
+      status.textContent = trn("문서당 최대 20,000쪽입니다.");
       return;
     }
     if (next.length === items.length && next.every((it, i) => it === items[i])) return;
@@ -619,8 +620,8 @@ export async function studio(ctx, preselected = []) {
     }
     const pages = output();
     const count = selected.size;
-    status.textContent = count ? count + "쪽 선택" : "";
-    summary.textContent = "출력  " + pages.length.toLocaleString() + "쪽";
+    status.textContent = count ? trn("{0}쪽 선택", count) : "";
+    summary.textContent = trn("출력  {0}쪽", pages.length.toLocaleString());
     const labels = pages.map(shotLabel);
     order.textContent = labels.join("   →   ");
     make.disabled = !pages.length;
@@ -643,12 +644,12 @@ export async function studio(ctx, preselected = []) {
     redo.disabled = !history.canRedo;
     guide.textContent =
       count === 2
-        ? "두 쪽의 위치를 맞바꾸거나 함께 끌어 옮길 수 있습니다."
+        ? trn("선택한 두 쪽을 맞바꾸거나 함께 드래그하세요.")
         : count === 1
-          ? "Alt ← →  한 칸 이동    /    Ctrl D  복제    /    Delete  삭제"
+          ? trn("Alt ← →  한 칸 이동    /    Ctrl D  복제    /    Delete  삭제")
           : count
-            ? "선택한 쪽을 묶어서 이동    /    Shift 클릭으로 범위 선택"
-            : "끌어서 순서 변경    /    두 쪽 선택 후 위치 교환    /    두 번 클릭해 수정";
+            ? trn("선택한 쪽을 묶어서 이동    /    Shift 클릭으로 범위 선택")
+            : trn("끌어서 순서 변경    /    두 쪽 선택 후 위치 교환    /    두 번 클릭해 수정");
   }
   function redraw() {
     const active = document.activeElement?.closest(".page-tile");
@@ -686,12 +687,12 @@ export async function studio(ctx, preselected = []) {
         node.append(el("div", "page-sample"), el("span", "tile-info"), el("b", "page-number"));
         observer.observe(node);
       }
-      const name = shotLabel(item) + (item.ink?.length ? "  수정됨" : "");
+      const name = shotLabel(item) + (item.ink?.length ? "  " + trn("수정됨") : "");
       node.dataset.order = String(idx + 1);
-      node.title = idx + 1 + "번째   " + name;
+      node.title = trn("{0}번째   {1}", idx + 1, name);
       node.ariaLabel = node.title;
       node.children[1].textContent =
-        (item.source.blank ? "빈 쪽" : shotLabel(item)) + (item.ink?.length ? "  수정" : "");
+        (item.source.blank ? trn("빈 쪽") : shotLabel(item)) + (item.ink?.length ? "  " + trn("수정") : "");
       node.lastChild.textContent = String(idx + 1);
       if (grid.children[idx] !== node) grid.insertBefore(node, grid.children[idx] || null);
     }
@@ -730,7 +731,7 @@ export async function studio(ctx, preselected = []) {
     viewBefore.hidden = true;
     make.hidden = false;
     make.firstElementChild.hidden = false;
-    make.lastChild.textContent = "결과 미리보기";
+    make.lastChild.textContent = trn("결과 미리보기");
     make.onclick = prepare;
     save.hidden = true;
   }
@@ -763,12 +764,12 @@ export async function studio(ctx, preselected = []) {
       for (const c of images.querySelectorAll("canvas")) c.width = c.height = 0;
       images.replaceChildren();
       for (const [title, src] of [
-        ["원본   " + original.source.letter + "  " + original.n + "쪽", before],
-        ["사본   " + (index + 1) + "쪽", after],
+        [trn("원본   {0}  {1}쪽", original.source.letter, original.n), before],
+        [trn("사본   {0}쪽", index + 1), after],
       ]) {
         const container = el("section");
         container.append(el("b", "", title), src.canvas);
-        src.canvas.title = "원래 해상도로 확대";
+        src.canvas.title = trn("원래 해상도로 확대");
         src.canvas.onclick = () => container.classList.toggle("full-detail");
         images.append(container);
       }
@@ -785,16 +786,16 @@ export async function studio(ctx, preselected = []) {
   function showPageList(data) {
     // Bound the number of controls even for multi-thousand page documents.
     const block = Math.floor(data.index / 100) * 100;
-    const title = el("strong", "", "저장 순서");
-    const count = el("span", "notice", data.list.length + "쪽");
+    const title = el("strong", "", trn("저장 순서"));
+    const count = el("span", "notice", trn("{0}쪽", data.list.length));
     const list = el("div", "page-index-list");
     for (const [offset, item] of data.list.slice(block, block + 100).entries()) {
       const i = offset + block;
       const line = button("", () => browse(i));
       line.setAttribute("aria-current", i === data.index ? "page" : "false");
-      const name = item.source.blank ? "빈 쪽" : shotLabel(item);
-      line.append(el("b", "", i + 1 + "쪽"), el("span", "", name));
-      if (item.ink?.length) line.append(el("small", "", "수정"));
+      const name = item.source.blank ? trn("빈 쪽") : shotLabel(item);
+      line.append(el("b", "", trn("{0}쪽", i + 1)), el("span", "", name));
+      if (item.ink?.length) line.append(el("small", "", trn("수정")));
       list.append(line);
     }
     const scroll = pageIndex.querySelector(".page-index-list")?.scrollTop || 0;
@@ -806,7 +807,7 @@ export async function studio(ctx, preselected = []) {
     if (!preview || task) return;
     if (!Number.isInteger(index) || index < 0 || index >= preview.list.length) {
       comparePage.value = String(preview.index + 1);
-      status.textContent = "1~" + preview.list.length + " 사이의 쪽수를 입력하세요.";
+      status.textContent = trn("1~{0} 사이의 쪽수를 입력하세요.", preview.list.length);
       return;
     }
     task = new AbortController();
@@ -814,12 +815,12 @@ export async function studio(ctx, preselected = []) {
     try {
       await compare(preview, index);
       showPageList(preview);
-      status.textContent = preview.list.length + "쪽 읽기 확인 완료";
+      status.textContent = trn("{0}쪽 읽기 확인 완료", preview.list.length);
     } catch (e) {
       comparePage.value = String(preview.index + 1);
       status.textContent = task.signal.aborted
-        ? "작업 중단"
-        : reason(e, "미리보기를 불러오지 못했습니다.");
+        ? trn("작업 중단")
+        : reason(e, trn("미리보기를 불러오지 못했습니다."));
     } finally {
       working(false);
     }
@@ -845,9 +846,9 @@ export async function studio(ctx, preselected = []) {
       task.signal.throwIfAborted();
       if (!live || start !== revision) return;
       const total = [...new Set(list.map((i) => i.source))].reduce((n, s) => n + s.length, 0);
-      statusSize.textContent = "원본 " + size(total) + "   →   사본 " + size(bytes.byteLength);
+      statusSize.textContent = trn("원본 {0}   →   사본 {1}", size(total), size(bytes.byteLength));
       const ext = options.split ? "zip" : "pdf";
-      const data = { bytes, list, split: options.split, name: stem(info.name) + "-편집본." + ext };
+      const data = { bytes, list, split: options.split, name: trn("{0}-편집본.{1}", stem(info.name), ext) };
       if (!data.split) data.opening = getDocument({ data: bytes.slice(), ...localOptions() });
       try {
         await compare(
@@ -868,14 +869,14 @@ export async function studio(ctx, preselected = []) {
       grid.hidden = true;
       viewBefore.hidden = false;
       save.hidden = false;
-      status.textContent = list.length + "쪽 읽기 확인 완료";
+      status.textContent = trn("{0}쪽 읽기 확인 완료", list.length);
       make.onclick = returnToGrid;
       make.firstElementChild.hidden = true;
-      make.lastChild.textContent = "편집으로";
+      make.lastChild.textContent = trn("편집으로");
     } catch (e) {
       status.textContent = task.signal.aborted
-        ? "작업 중단"
-        : reason(e, "문서 구성에 실패했습니다. 선택 범위를 확인하세요.");
+        ? trn("작업 중단")
+        : reason(e, trn("문서 구성에 실패했습니다. 선택 범위를 확인하세요."));
     } finally {
       working(false);
     }
@@ -887,9 +888,9 @@ export async function studio(ctx, preselected = []) {
     try {
       const saved = await saveNew(preview.name, preview.bytes, task.signal);
       if (saved && preview.list.length === items.length) savedItems = items;
-      status.textContent = saved ? saved + "   저장 및 파일 대조 완료" : "저장 취소";
+      status.textContent = saved ? trn("{0}   저장 및 파일 대조 완료", saved) : trn("저장 취소");
     } catch (e) {
-      status.textContent = reason(e, "저장하지 못했습니다. 다른 위치를 선택하세요.");
+      status.textContent = reason(e, trn("저장하지 못했습니다. 다른 위치를 선택하세요."));
     } finally {
       working(false);
     }
@@ -974,10 +975,10 @@ export function enablePageTools(ctx) {
   const bar = el("div", "page-tools");
   const picks = new Set();
   const start = define(
-    button("페이지 편집", () => studio(ctx, [...picks]), "", "edit"),
+    button(trn("페이지 편집"), () => studio(ctx, [...picks]), "", "edit"),
     "open-studio",
   );
-  const reset = glyph("x", "선택 해제", () => {
+  const reset = glyph("x", trn("선택 해제"), () => {
     picks.clear();
     refresh();
   });
@@ -985,10 +986,10 @@ export function enablePageTools(ctx) {
     for (const tile of $("thumbs").querySelectorAll(".thumb")) {
       const n = Number(tile.dataset.thumb);
       tile.classList.toggle("picked", picks.has(n));
-      tile.title = "Ctrl 클릭으로 여러 쪽 선택";
+      tile.title = trn("Ctrl 클릭으로 여러 쪽 선택");
     }
     reset.hidden = !picks.size;
-    start.lastChild.textContent = picks.size ? "선택한 " + picks.size + "쪽 편집" : "페이지 편집";
+    start.lastChild.textContent = picks.size ? trn("선택한 {0}쪽 편집", picks.size) : trn("페이지 편집");
   }
   bar.append(start, reset);
   $("thumbs").before(bar);

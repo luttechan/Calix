@@ -719,6 +719,9 @@ class Store:
                     values + (item_id,),
                 )
                 return item_id
+            from .graduation_album import lesson
+
+            lesson(self)
             return self.db.execute(
                 "INSERT INTO timetable(course_id,day,start_time,end_time,professor,room,color,title,is_online,semester) VALUES (?,?,?,?,?,?,?,?,?,?)",
                 values,
@@ -857,6 +860,11 @@ class Store:
             # Only the owning semester may refresh an already assigned course.
             excluded = other_course_ids(self, grade_semester)
             courses = [course for course in courses if course.id not in excluded]
+            if courses and not self.db.execute("SELECT 1 FROM courses LIMIT 1").fetchone():
+                from .graduation_album import capture
+                from .models import KST
+
+                capture(self, datetime.now(KST).date().isoformat(), "course")
             for course in courses:
                 self.db.execute(
                     "INSERT INTO courses(id,name) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name",

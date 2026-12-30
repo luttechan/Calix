@@ -1,9 +1,9 @@
 import type { Page } from "./types";
-import type { Language } from "./i18n";
+import { inlineText, type Language } from "./i18n";
 
 export type GuideText = readonly [string, string, string, string, string];
 export function phrase(text: GuideText, language: Language) {
-  return text[({ ko: 0, en: 1, ja: 2, "zh-Hans": 3, "zh-Hant": 4 } as const)[language]];
+  return inlineText(language, ...text);
 }
 export type GuideStep = {
   selector: string;
@@ -12,6 +12,13 @@ export type GuideStep = {
 };
 const tip = (selector: string, ...text: GuideText): GuideStep => ({selector, text, event: "click"});
 const type = (selector: string, ...text: GuideText): GuideStep => ({selector, text, event: "input"});
+
+export const archiveSteps = [
+  tip(".orchard-rebuilding [data-archive=open]",
+    "‘기록 속 과수원 열기’를 눌러 지난 과수원을 둘러보세요.", "Open the orchard from your records to revisit it.", "「記録の中の果樹園を開く」を押して、以前の果樹園を訪ねましょう。", "点击“打开记录中的果园”，重访过去的果园。", "點選「開啟紀錄中的果園」，重訪過去的果園。"),
+  tip(".orchard-rebuilding [data-archive=map]",
+    "‘지도’에서 다음 목적지를 확인하세요.", "Check the map for your next destination.", "「地図」で次の目的地を確認しましょう。", "点开“地图”，查看下一个目的地。", "點開「地圖」，查看下一個目的地。"),
+] as const;
 
 const eventSearch = type(".event-list-search input",
   "제목이나 과목 이름을 입력해 보세요.", "Type a title or course name.", "件名や科目名を入力してみましょう。", "输入标题或科目名称。", "輸入標題或科目名稱。");

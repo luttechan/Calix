@@ -21,6 +21,7 @@ import "./calendarInk.css";
 // stylesheet while the signet and the workspace are already moving.
 import "./research-home.css";
 import "./guide-card.css";
+import "./language-layout.css";
 
 mountLocalized(() => {
   createRoot(document.getElementById("root")!).render(

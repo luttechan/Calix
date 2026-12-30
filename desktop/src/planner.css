@@ -403,6 +403,13 @@ button.plan-text:hover,
   font-size: clamp(13px, 1.18cqw, 16px);
   font-weight: 580;
 }
+.today-focus:is(:lang(de), :lang(es), :lang(fr), :lang(ru), :lang(pt), :lang(vi), :lang(ar)) > button:first-child {
+  white-space: normal;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.today-focus:is(:lang(de), :lang(es), :lang(fr), :lang(ru), :lang(pt), :lang(vi), :lang(ar)) > button:first-child > span > svg { flex: none; }
+.today-focus:is(:lang(de), :lang(es), :lang(fr), :lang(ru), :lang(pt), :lang(vi), :lang(ar)) > .home-launch { flex: none; }
 .today-focus > button:first-child svg,
 .plan-focus button.month-focus svg {
   color: var(--accent);
@@ -505,7 +512,7 @@ button.plan-text:hover,
   font-weight: 580;
   font-size: clamp(12px, 1.16cqw, 14px);
   white-space: normal;
-  text-align: left;
+  text-align: start;
   line-height: 1.28;
 }
 .home-page .home-start .home-summary button > strong {
@@ -551,15 +558,15 @@ button.plan-text:hover,
   gap: 5px;
   border: none;
 }
-.home-agenda:has(.agenda-next) .add-lesson span {
+.home-agenda[data-next] .add-lesson span {
   display: none;
 }
-.home-agenda:has(.agenda-next) button.add-lesson {
+.home-agenda[data-next] button.add-lesson {
   background: var(--plan-soft);
   border-radius: 8px;
   min-width: 28px;
 }
-.home-agenda:has(.agenda-next) button.add-lesson:hover {
+.home-agenda[data-next] button.add-lesson:hover {
   background: var(--accent-soft);
 }
 .home-agenda .home-exam b {
@@ -686,7 +693,7 @@ button.anki-home-data {
   min-height: 0;
   background: none;
   color: var(--muted);
-  text-align: left;
+  text-align: start;
   justify-content: flex-start;
 }
 .plan-widget .home-sleep {
@@ -728,6 +735,19 @@ button.anki-home-data {
   color: var(--muted);
   background: transparent;
   border-color: var(--plan-rule);
+}
+.home-meals:is(:lang(de), :lang(es), :lang(fr), :lang(ru), :lang(pt), :lang(vi), :lang(ar)) { container: meal-entry / inline-size; }
+.home-meals:is(:lang(de), :lang(es), :lang(fr), :lang(ru), :lang(pt), :lang(vi), :lang(ar)) button {
+  white-space: normal;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}
+@container meal-entry (max-width: 309px) {
+  .plan-widgets .home-meals button {
+    flex-direction: column;
+    gap: 3px;
+    padding-inline: 2px;
+  }
 }
 .home-meals button:hover {
   background: var(--plan-soft);
@@ -1159,7 +1179,7 @@ article.glass.goal-card {
   background: var(--tint-bg);
   border: 1px solid var(--tint-edge);
   font-size: 14px;
-  text-align: left;
+  text-align: start;
   justify-content: flex-start;
   white-space: normal;
   min-height: 50px;
@@ -2850,7 +2870,7 @@ button.month-cell[aria-pressed="true"] {
   grid-template-columns: minmax(0, 1fr) minmax(200px, 0.65fr);
   align-items: center;
   justify-content: center;
-  text-align: left;
+  text-align: start;
   min-height: 320px;
   gap: 26px;
   padding-inline: clamp(25px, 8cqw, 130px);
@@ -2953,18 +2973,17 @@ button.month-cell[aria-pressed="true"] {
   background: none;
   position: relative;
 }
-.agenda-week .week-strip button:after {
+.agenda-week .week-strip button + button:after {
   content: "";
   position: absolute;
-  right: -2px;
+  inset-inline-start: -2px;
   top: 10px;
   bottom: 10px;
   width: 1px;
   background: var(--plan-rule);
 }
 .agenda-week .week-strip button:is(:hover, [aria-pressed="true"]):after,
-.agenda-week .week-strip button:has(+ button:is(:hover, [aria-pressed="true"])):after,
-.agenda-week .week-strip button:last-child:after {
+.agenda-week .week-strip button:is(:hover, [aria-pressed="true"]) + button:after {
   display: none;
 }
 .agenda-week .week-strip button:hover {
@@ -3045,7 +3064,7 @@ button.month-cell[aria-pressed="true"] {
 }
 .plan-widget button.shelf-preview > div:last-child > strong {
   white-space: nowrap;
-  text-align: left;
+  text-align: start;
 }
 .home-page .upcoming-panel:has(.empty) .table-wrap thead {
   display: none;
@@ -3065,7 +3084,7 @@ button.month-cell[aria-pressed="true"] {
   .plan-widgets[data-anki="true"] .plan-widget .home-sleep svg:last-child {
     display: none;
   }
-  .home-agenda:has(.agenda-next) button.home-exam span {
+  .home-agenda[data-next] button.home-exam span {
     display: none;
   }
   .plan-widgets .glass.plan-widget {
@@ -3330,7 +3349,7 @@ button.month-cell[aria-pressed="true"] {
   }
   .home-agenda .agenda-next strong {
     flex: 1;
-    text-align: left;
+    text-align: start;
   }
   .home-start .home-agenda .home-exam {
     display: none;

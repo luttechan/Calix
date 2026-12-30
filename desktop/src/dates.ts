@@ -1,3 +1,4 @@
+import { displayMonth } from "./dateEra";
 import { weekColumn, type WeekStart } from "./weekOrder";
 import type { EventItem } from "./types";
 import { locale, t } from "./i18n";
@@ -10,17 +11,23 @@ const dayFormatter = new Intl.DateTimeFormat("sv-SE", {
 });
 const dueFormatters = new Map<string, Intl.DateTimeFormat>();
 
+// One formatter per locale and shape, shared across all calendar cells and selectors.
+const months = new Map<string, Intl.DateTimeFormat>();
 export function monthName(month: number) {
-  return new Intl.DateTimeFormat(locale(), { month: "short", timeZone: "UTC" })
-    .format(new Date(Date.UTC(2000, month - 1)));
+  const language = locale();
+  let format = months.get(language);
+  if (!format) {
+    format = new Intl.DateTimeFormat(language, { month: "short", timeZone: "UTC" });
+    months.set(language, format);
+  }
+  return format.format(Date.UTC(2000, month - 1));
 }
 
 export function monthTitle(year: string | number, month: string | number) {
-  return new Intl.DateTimeFormat(locale(), { year: "numeric", month: "long", timeZone: "UTC" })
-    .format(new Date(Date.UTC(Number(year), Number(month) - 1)));
+  return displayMonth(year + "-" + String(month).padStart(2, "0"));
 }
 export function dateKey(value: Date | string = new Date()): string {
-  return dayFormatter.format(new Date(value));
+  return dayFormatter.format(value instanceof Date ? value : new Date(value));
 }
 // Dates are scoped to the event objects, so closing a workspace releases the
 // index as well. Recheck the source value for rows edited in place.
@@ -37,9 +44,28 @@ function deadline(row: Dated) {
   return Number.isFinite(cached.time) ? cached : undefined;
 }
 
+export function deadlineTime(row: Dated) {
+  return deadline(row)?.time;
+}
+
 export function deadlineDay(row: Dated) {
   const due = deadline(row);
   return due ? (due.day ??= dayFormatter.format(due.time)) : "";
+}
+
+// Keep unfinished items ahead of elapsed/untimed ones and wake the desk
+// only at the next actual change. Stamps are school time, not host time.
+export function nextDeskRows<T extends { stamp: string; done?: boolean }>(rows: readonly T[], day: string, now: number) {
+  const future: T[] = [], earlier: T[] = [];
+  let next: number | undefined;
+  for (const row of rows) {
+    const at = row.stamp && !row.done ? Date.parse(day + "T" + row.stamp.slice(0, 5) + ":00+09:00") : NaN;
+    if (at >= now) {
+      future.push(row);
+      if (next === undefined || at < next) next = at;
+    } else earlier.push(row);
+  }
+  return { ordered: future.concat(earlier), next };
 }
 
 export function orderByDeadline(events: readonly EventItem[]) {
@@ -76,7 +102,8 @@ export function localInput(value: string | null) {
     : "";
 }
 export function dueText(value: string | null) {
-  if (!validTimestamp(value)) return t("기한 없음");
+  const time = value ? Date.parse(value) : NaN;
+  if (!Number.isFinite(time)) return t("기한 없음");
   const language = locale();
   let formatter = dueFormatters.get(language);
   if (!formatter) {
@@ -90,15 +117,16 @@ export function dueText(value: string | null) {
     });
     dueFormatters.set(language, formatter);
   }
-  return formatter.format(new Date(value));
+  return formatter.format(time);
 }
 export function isExcusedMovie(event: EventItem) {
   return event.kind === "movie" && event.lms_data?.attendance_status === "excused";
 }
 export function weeklyMetrics(events: EventItem[], start: string, end: string) {
   const rows = events.filter(e => {
-    if (e.manual || !validTimestamp(e.due_at)) return false;
-    const day = dateKey(e.due_at);
+    if (e.manual) return false;
+    const day = deadlineDay(e);
+    if (!day) return false;
     return day >= start && day <= end;
   });
   const isDone = (e: EventItem) => e.manually_completed || isExcusedMovie(e) || (e.completed && e.completion_verified);
@@ -135,8 +163,9 @@ export function status(event: EventItem, now = Date.now()): string {
     if (state === "missing") return t("미제출");
   }
   if (event.completed) return t(event.kind === "movie" ? "시청 완료" : "완료");
-  if (!validTimestamp(event.due_at)) return t("기한 없음");
-  const diff = Date.parse(event.due_at) - now;
+  const due = deadlineTime(event);
+  if (due === undefined) return t("기한 없음");
+  const diff = due - now;
   if (diff <= 0) return t(event.kind === "assignment" ? "미완료" : "기한 경과");
   if (diff < 3600000) return t("{0}분 남음", [Math.max(1, Math.ceil(diff / 60000))]);
   if (diff < 86400000) return t("{0}시간 남음", [Math.ceil(diff / 3600000)]);

@@ -27,15 +27,16 @@ React 화면만 편집: `python main.py --preview`.
 python -m pip install -r requirements-build.txt brotli==1.2.1
 python tools/prepare_assets.py
 python desktop/tools/prepare_web_assets.py
+python desktop/tools/prepare_companion.py
 python desktop/tools/build_engine.py
 cd desktop
 pnpm install --frozen-lockfile
 pnpm tauri dev
 ```
 
-정식 패키지는 저장소 루트에서 `build_desktop.bat`로 빌드합니다. `desktop/.build/packages/`에 Aurora Full Pack과 Light Pack, 과수원 콘텐츠, Companion 설치 파일이 생성됩니다.
+정식 패키지는 저장소 루트에서 `build_desktop.bat`로 빌드합니다. `desktop/.build/packages/`에 Aurora Full Pack과 Light Pack, 과수원 콘텐츠가 생성됩니다.
 
-Companion만 다시 묶으려면 동일한 소스에서 `pnpm build:installer` 실행 후 `python ../tools/calix-companion/build.py`를 실행합니다. Aurora 엔진과 Tauri는 같은 빌드에서 생성된 `companion-index.json`을 사용합니다. 화면이나 자산을 변경했다면 Aurora도 함께 재빌드합니다.
+Companion 설치기는 [별도 저장소](https://github.com/luttechan/Calix-Companion)에서 빌드합니다. Aurora 개발에 필요한 원본은 `tools/companion-media.json`에 고정된 태그에서 가져옵니다. 로컬 사본이 있으면 저장소 루트에서 `python desktop/tools/prepare_companion.py --source ../Calix-Companion`을 실행합니다. 기존 파일과 내용이 다르면 덮어쓰지 않고 중단합니다.
 
 Pretendard © 2021 Kil Hyung-jin. [SIL OFL 1.1](../asset/style/Pretendard-OFL.txt).
 

@@ -32,7 +32,8 @@
 :root[data-glass-look] .workspace main[data-page] :is(.event-table-head,.grade-table-head,.exam-lines-head,.attendance-table th,.checklist-table th) {
   color:var(--af-key);
   font-weight:650;
-  background-color:color-mix(in srgb,var(--surface) 95%,var(--view-light));
+  background:transparent;
+  backdrop-filter:none;
 }
 :root[data-glass-look] .workspace main[data-page] :is(.type-badge,.count-pill) {
   border-radius:9px;font-weight:670;font-variant-numeric:tabular-nums;
@@ -255,10 +256,12 @@
 }
 :root[data-glass-look] .app-shell .workspace :is(.plan-tabs,.lab-tabs,.exam-tabs,.section-tabs,.exam-families) > button:not(:disabled):hover {background-color:var(--af-tint)}
 :root[data-glass-look] .workspace :is(.plan-tabs,.lab-tabs) > button:is(.active,.selected,[aria-pressed=true],[aria-selected=true]) svg {color:var(--accent)}
-:root[data-glass-look] .app-shell .workspace .agenda-actual > header {background:var(--af-strip)}
-:root[data-glass-look] .workspace .agenda-actual .rail-hour > time {font-weight:590;letter-spacing:.01em;color:var(--af-key)}
-:root[data-glass-look] .workspace .plan-panel .rail-spine {background:linear-gradient(var(--af-ink),var(--af-edge))}
-:root[data-glass-look] .workspace .agenda-actual .rail-hour:nth-child(4n+2) > i {
+:root[data-glass-look] .workspace .agenda-actual .rail-hour > time {font-weight:540}
+:root[data-glass-look] .workspace .agenda-actual .rail-hour[data-major=true]:not([data-tone]) > time {
+  font-weight:690;color:var(--af-key)
+}
+:root[data-glass-look] .workspace .plan-panel .rail-spine {background:var(--af-edge)}
+:root[data-glass-look] .workspace .agenda-actual .rail-hour[data-active=true]:not([data-tone]) > i {
   color:var(--accent);background:var(--accent);box-shadow:0 0 0 3px var(--lens-hover)
 }
 :root[data-glass-look] .workspace .agenda-actual .rail-totals strong {letter-spacing:-.045em}

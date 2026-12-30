@@ -98,7 +98,7 @@
   .clock-caption {
   top: 7%;
 }
-.clock-artwork:not(:has([data-basic])) .clock-caption {
+.clock-artwork:not([data-standard]) .clock-caption {
   top: 11%;
   left: 5%;
 }

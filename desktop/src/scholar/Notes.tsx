@@ -1,3 +1,5 @@
+import { localTimestamp } from "../dateEra";
+import { tx } from "./labels";
 import { useState } from "react";
 import { Columns2 } from "lucide-react";
 import { Btn, Pick, Row } from "./kit";
@@ -36,7 +38,7 @@ export function describe(main: HTMLElement) {
   >("input:not([type=file]),textarea,select")) {
     if (el instanceof HTMLInputElement && el.type === "checkbox") {
       const label = el.closest("label.check")?.textContent?.trim();
-      if (label) put(label, el.checked ? "선택" : "해제");
+      if (label) put(label, el.checked ? tx("선택") : tx("해제"));
       continue;
     }
     const label = el.getAttribute("aria-label");
@@ -61,7 +63,7 @@ export function describe(main: HTMLElement) {
   return full.length <= 8000
     ? full
     : full.slice(0, 7900).replace(/[\ud800-\udbff]$/, "") +
-        "\n… 나머지 설정은 복원본에서 확인하세요.";
+        ("\n" + tx("… 나머지 설정은 복원본에서 확인하세요."));
 }
 
 function lineDiff(a: string, b: string) {
@@ -100,17 +102,17 @@ export function NoteBody({
           look={open ? "tone" : "subtle"}
           onClick={() => toggle(!open)}
         >
-          {open ? "기록 전체 보기" : "이전 기록과 비교"}
+          {open ? tx("기록 전체 보기") : tx("이전 기록과 비교")}
         </Btn>
         {visible && (
           <Pick
-            label="비교할 기록"
+            label={tx("비교할 기록")}
             items={candidates.map((c) => [
               c.id,
               "#" +
                 (all.length - all.indexOf(c)) +
                 "  " +
-                new Date(c.at).toLocaleString("ko-KR"),
+                localTimestamp(c.at),
             ])}
             value={active.id}
             set={select}
@@ -121,17 +123,17 @@ export function NoteBody({
         <pre>{current.summary}</pre>
       ) : (
         <div className="compare-notes">
-          <small>요약 변경분</small>
+          <small>{tx("요약 변경분")}</small>
           {!previous.length && !now.length ? (
-            <p>두 기록의 요약이 같습니다.</p>
+            <p>{tx("두 기록의 요약이 같습니다.")}</p>
           ) : (
             <div className="grid-2">
               <div>
-                <b>이전 기록</b>
+                <b>{tx("이전 기록")}</b>
                 <pre>{previous.join("\n") || "—"}</pre>
               </div>
               <div>
-                <b>선택한 기록</b>
+                <b>{tx("선택한 기록")}</b>
                 <pre>{now.join("\n") || "—"}</pre>
               </div>
             </div>

@@ -1,3 +1,4 @@
+import { datePrinter } from "./dateEra";
 import { useDayInk } from "./calendarInk";
 import { useRef, useState } from "react";
 import {
@@ -622,7 +623,7 @@ export function Agenda(view: Show & DayDrafts & { openMemos: () => void }) {
     minDate = "1900-01-01";
   const dateInk=useDayInk(day);
   const date = dateFrom(day);
-  const month = new Intl.DateTimeFormat(locale(), {
+  const month = datePrinter({
     month: "long",
     year: "numeric",
     timeZone: "UTC",

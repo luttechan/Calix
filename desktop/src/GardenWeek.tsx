@@ -1,5 +1,5 @@
 import { useDayInk } from "./calendarInk";
-import { useState, type FormEvent } from "react";
+import { useImperativeHandle, useState, type FormEvent, type Ref } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -14,7 +14,7 @@ import {
   Target,
   Trash2,
 } from "lucide-react";
-import { Modal, useCalix } from "./App";
+import { useCalix } from "./App";
 import { PlanError, usePlannerDraft } from "./PlannerControls";
 import { weekdayName } from "./gardenDates";
 import { t } from "./i18n";
@@ -69,7 +69,9 @@ export function periodReview(plan: Planner, days: string[]) {
 type Intent = { day: string; title: string; at: string; duration: string };
 const newIntent = (day: string): Intent => ({ day, title: "", at: "", duration: "30" });
 const steps = ["이번 주", "돌아보기", "목표", "다음 주"];
-export function WeekLog({ plan, actions, close }: PlanView & { close: () => void }) {
+export function WeekLog({ plan, actions, close, guard }: PlanView & {
+  close: () => void; guard: Ref<() => boolean>;
+}) {
   const dateInk=useDayInk(plan.day);
   const { notify } = useCalix(),
     week = weekDays(plan.day),
@@ -81,6 +83,7 @@ export function WeekLog({ plan, actions, close }: PlanView & { close: () => void
   const [tasks, edit] = useState<Intent[]>([newIntent(next[0])]);
   const filled = tasks.filter((item) => item.title.trim());
   const exit = usePlannerDraft(close, actions.busy, [memo, tasks]);
+  useImperativeHandle(guard, () => exit.beforeClose);
   const busy = actions.busy;
   const dirty = JSON.stringify(initial) !== JSON.stringify(memo) || filled.length > 0;
   const canChange = !busy && !dirty;
@@ -132,12 +135,7 @@ export function WeekLog({ plan, actions, close }: PlanView & { close: () => void
     }
   }
   return (
-    <Modal
-      title={t("주간 회고")}
-      className="garden-world week-log"
-      onClose={close}
-      beforeClose={exit.beforeClose}
-    >
+    <>
       <form onSubmit={submit}>
         <div className="garden-dayline">
           <button
@@ -405,6 +403,6 @@ export function WeekLog({ plan, actions, close }: PlanView & { close: () => void
         </footer>
       </form>
       {exit.confirmation}
-    </Modal>
+    </>
   );
 }

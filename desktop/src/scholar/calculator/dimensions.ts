@@ -1,3 +1,4 @@
+import { tx } from "../labels";
 import { constants, parse, realOp, tex, type Node } from "../math/expressions";
 import { scalar } from "../math/input";
 import { finite, fmt } from "../math/numeric";
@@ -105,7 +106,7 @@ function atom(name: string) {
         !noPrefix.includes(name.slice(v.length)) &&
         Object.hasOwn(rules, name.slice(v.length)),
     );
-    if (!p) throw Error("단위 기호를 확인하세요. " + name + " (대소문자 구분)");
+    if (!p) throw Error(tx("단위 기호를 확인하세요. {0} (대소문자 구분)", name));
     unit = name.slice(p.length);
     k = 10 ** prefix[p];
   }
@@ -113,7 +114,7 @@ function atom(name: string) {
   return { number: k * constant, d: base.map((_, i) => v[i] ?? 0) };
 }
 export function parseUnit(raw: string): Quantity {
-  if (raw.length > 120) throw Error("단위를 120자 이내로 입력하세요.");
+  if (raw.length > 120) throw Error(tx("단위를 120자 이내로 입력하세요."));
   const src = raw
     .trim()
     .replace(/[⋅·×]/g, "*")
@@ -125,7 +126,7 @@ export function parseUnit(raw: string): Quantity {
     .replaceAll("Ohm", "Ω")
     .replaceAll("ohm", "Ω");
   if (/deg[CF]/.test(src))
-    throw Error("온도는 단위 환산에서 K로 바꾼 뒤 넣으세요.");
+    throw Error(tx("온도는 단위 환산에서 K로 바꾼 뒤 넣으세요."));
   const tokens = src.match(/[a-zA-ZµΩ]+|[()+/*^-]|\d+|[^\s]/gu) ?? [];
   let i = 0;
   const match = (v: string) => {
@@ -136,7 +137,7 @@ export function parseUnit(raw: string): Quantity {
     return false;
   };
   const product = (depth: number): Quantity => {
-    if (depth > 12) throw Error("단위의 중첩 괄호를 줄이세요.");
+    if (depth > 12) throw Error(tx("단위의 중첩 괄호를 줄이세요."));
     let number = 1,
       d = blank(),
       first = true;
@@ -149,11 +150,11 @@ export function parseUnit(raw: string): Quantity {
       let v: Quantity;
       if (match("(")) {
         v = product(depth + 1);
-        if (!match(")")) throw Error("단위의 닫는 괄호가 필요합니다.");
+        if (!match(")")) throw Error(tx("단위의 닫는 괄호가 필요합니다."));
       } else {
         const name = tokens[i++];
         if (!name || !/^(?:[a-zA-ZµΩ]+|1)$/.test(name))
-          throw Error("단위 기호와 연산자를 확인하세요.");
+          throw Error(tx("단위 기호와 연산자를 확인하세요."));
         v = atom(name);
       }
       if (match("^")) {
@@ -161,7 +162,7 @@ export function parseUnit(raw: string): Quantity {
         else match("+");
         const exp = tokens[i++];
         if (!/^\d{1,2}$/.test(exp))
-          throw Error("단위의 지수는 정수로 입력하세요.");
+          throw Error(tx("단위의 지수는 정수로 입력하세요."));
         sign *= +exp;
       }
       d = sum(d, v.d, sign);
@@ -170,14 +171,14 @@ export function parseUnit(raw: string): Quantity {
         !(number >= 1e-240 && number <= 1e240) ||
         d.some((x) => Math.abs(x) > 64)
       )
-        throw Error("단위의 크기나 지수 범위를 확인하세요.");
+        throw Error(tx("단위의 크기나 지수 범위를 확인하세요."));
       first = false;
     }
-    if (first) throw Error("단위가 없으면 1을 입력하세요.");
+    if (first) throw Error(tx("단위가 없으면 1을 입력하세요."));
     return { number, d };
   };
   const out = product(0);
-  if (i !== tokens.length) throw Error("단위의 괄호를 확인하세요.");
+  if (i !== tokens.length) throw Error(tx("단위의 괄호를 확인하세요."));
   return out;
 }
 const unitsOfConstants: Record<string, string> = {
@@ -191,7 +192,7 @@ const unitsOfConstants: Record<string, string> = {
 const same = (a: D, b: D, op: string) => {
   if (!unitless(sum(a, b, -1)))
     throw Error(
-      op + "에서 차원이 다릅니다. " + formatDim(a) + " ↔ " + formatDim(b),
+      tx("{0}에서 차원이 다릅니다. {1} ↔ {2}", op, formatDim(a), formatDim(b)),
     );
 };
 function dimensional(n: Node, env: Record<string, Quantity>): Quantity {
@@ -220,19 +221,19 @@ function dimensional(n: Node, env: Record<string, Quantity>): Quantity {
   } else if (k === "*" || k === "/") d = sum(a.d, b.d, k === "*" ? 1 : -1);
   else if (k === "^" || k === "pow" || k === "root") {
     if (!unitless(b.d) || (b.variable && !unitless(a.d)))
-      throw Error("차원이 있는 밑에는 고정된 무차원 지수가 필요합니다.");
+      throw Error(tx("차원이 있는 밑에는 고정된 무차원 지수가 필요합니다."));
     d = scale(a.d, k === "root" ? 1 / b.number : b.number);
   } else if (k === "sqrt" || k === "cbrt")
     d = scale(a.d, k === "sqrt" ? 0.5 : 1 / 3);
   else if (!["neg", "abs", "pct", "conj", "re", "im"].includes(k)) {
     if (!unitless(a.d) || (b && !unitless(b.d)))
-      throw Error(k + " 함수는 무차원 인수만 받습니다. 현재 " + formatDim(a.d));
+      throw Error(tx("{0} 함수는 무차원 인수만 받습니다. 현재 {1}", k, formatDim(a.d)));
     d = blank();
   }
-  if (d.some((v) => Math.abs(v) > 1e6)) throw Error("차원 지수가 너무 큽니다.");
+  if (d.some((v) => Math.abs(v) > 1e6)) throw Error(tx("차원 지수가 너무 큽니다."));
   const value = finite(
     realOp(k, a.number, b?.number),
-    "수식 정의역과 단위를 확인하세요.",
+    tx("수식 정의역과 단위를 확인하세요."),
   );
   return { number: value, d, variable: !!(a.variable || b?.variable) };
 }
@@ -245,17 +246,17 @@ type Item = {
   number: number;
 };
 export function parseQuantities(raw: string): Item[] {
-  const lines = raw.split(/[\n;]+/).filter((t) => t.trim()),
+  const lines = raw.split(/[\n;؛]+/).filter((t) => t.trim()),
     used = new Set<string>();
   if (lines.length > 18)
-    throw Error("변수는 최대 18개입니다.");
+    throw Error(tx("변수는 최대 18개입니다."));
   return lines.map((line, i) => {
     const m = /^\s*([a-zA-Z]+\d*)\s*=\s*(\S+)\s+(.+?)\s*$/.exec(
       line.replace(/±|\+\/-/g, " ± "),
     );
     if (!m)
       throw Error(
-        i + 1 + "행을 ‘l = 3.2 cm’처럼 변수, 값, 단위 순으로 입력하세요.",
+        tx("{0}행을 ‘l = 3.2 cm’처럼 변수, 값, 단위 순으로 입력하세요.", i + 1),
       );
     const name = m[1].toLowerCase(),
       symbol = m[3];
@@ -265,13 +266,13 @@ export function parseQuantities(raw: string): Item[] {
       used.has(name) ||
       parse(name, [name]).op !== "name"
     )
-      throw Error("변수 이름이 상수, 함수 또는 앞선 변수와 겹칩니다. " + name);
+      throw Error(tx("변수 이름이 상수, 함수 또는 앞선 변수와 겹칩니다. {0}", name));
     used.add(name);
     const err = /^(?:±|\+\/-)\s*(\S+)\s+(.+)$/.exec(symbol);
     const unit = err ? err[2].trim() : symbol;
     const v = parseUnit(unit);
-    const u = err ? finite(scalar(err[1], "표준불확도", 0) * v.number) : 0;
-    const input = scalar(m[2], "변수 " + name);
+    const u = err ? finite(scalar(err[1], tx("표준불확도"), 0) * v.number) : 0;
+    const input = scalar(m[2], tx("변수 {0}", name));
     return {
       name,
       symbol: unit,
@@ -292,7 +293,7 @@ export function evaluateQuantity(raw: string, items: Item[], dst: string) {
     Object.fromEntries(items.map((t) => [t.name, { ...t, variable: true }])),
   );
   const dest = dst.trim() ? parseUnit(dst) : { number: 1, d: result.d };
-  same(result.d, dest.d, "결과 단위");
+  same(result.d, dest.d, tx("결과 단위"));
   const unit = formatDim(result.d);
   return {
     value: finite(result.number / dest.number),
@@ -334,7 +335,7 @@ export function piGroups(items: Item[]) {
       );
       const err = items.reduce((d, x, i) => sum(d, x.d, alpha[i]), blank());
       if (!unitless(err))
-        throw Error("차원행렬의 계산 오차가 큽니다. 단위 표기를 확인하세요.");
+        throw Error(tx("차원행렬의 계산 오차가 큽니다. 단위 표기를 확인하세요."));
       const product = items.reduce((m, x, i) => m * x.number ** alpha[i], 1);
       const formula = items
         .map(({ name }, i) =>

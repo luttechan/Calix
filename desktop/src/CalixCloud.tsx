@@ -1,3 +1,4 @@
+import { dayStamp } from "./dateEra";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight,ArrowDownToLine,Images,Check, RefreshCw, ShieldCheck } from "lucide-react";
 import { readDisplay, restoreDisplay } from "./cloudDisplay";
@@ -11,7 +12,7 @@ import { CloudEmblem, cloudSignal } from "./CloudShortcut";
 import { rpc, settleCloud as settled, stopEngine } from "./bridge";
 import { isTauri, invoke } from "@tauri-apps/api/core";
 import { AccountActions, type AccountPreview, type AccountTool } from "./AccountActions";
-import { useLanguage } from "./i18n";
+import { inlineText, useLanguage } from "./i18n";
 import "./calix-cloud.css";
 
 type View = LockChallenge & SyncTimes & {
@@ -59,7 +60,7 @@ export async function acceptMailLink(code: unknown): Promise<"signedIn"|"failed"
 type CloudParams=Record<string,string|string[]|boolean>;
 function CalendarDelivery({context,busy,send,view}:{context:string;busy:boolean;send:(params:CloudParams)=>void;view:View}) {
   const language=useLanguage();
-  const local=(ko:string,en:string,ja:string,cn:string,tw:string)=>({ko,en,ja,"zh-Hans":cn,"zh-Hant":tw})[language];
+  const local=(ko:string,en:string,ja:string,cn:string,tw:string)=>inlineText(language, ko, en, ja, cn, tw);
   const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Seoul"}).format(new Date());
   const [day,setDay]=useState(today);
   const [open,setOpen]=useState(false);
@@ -95,7 +96,7 @@ function CalendarDelivery({context,busy,send,view}:{context:string;busy:boolean;
       {rows&&rows.length===0&&<small>{local("이날 첨부한 사진이 없습니다.","No photos for this date.","写真なし","无照片","沒有照片")}</small>}
         {rows?.map((item,i)=><button type="button" key={item.id} aria-pressed={selected.includes(item.id)} disabled={busy}
           onClick={()=>setSelected(ids=>ids.includes(item.id)?ids.filter(key=>key!==item.id):[...ids,item.id])}>
-          <img src={item.thumb} alt={day+" / "+(i+1)} width={64} height={64}/>{selected.includes(item.id)&&<Check aria-hidden="true" size={16} strokeWidth={3}/>}</button>)}
+          <img src={item.thumb} alt={dayStamp(day)+" / "+(i+1)} width={64} height={64}/>{selected.includes(item.id)&&<Check aria-hidden="true" size={16} strokeWidth={3}/>}</button>)}
       </div>
       <button type="button" className="primary" disabled={busy||!selected.length} onClick={()=>send({mode:"send",day,context,ids:selected})}>
         <ArrowUpRight size={16} aria-hidden="true"/>{local("iPhone에 보내기","Send to iPhone","iPhoneに送信","发送到 iPhone","傳送至 iPhone")} <span className="delivery-count">{selected.length}</span></button>
@@ -128,7 +129,7 @@ export function CalixCloud({back,quick}:{back?:()=>void; quick?:QuickView} = {})
     : (bytes / 1000000).toLocaleString(language,{maximumFractionDigits:3})+" MB";
   const language = useLanguage();
   const tr = (kr: string, en: string, ja: string, cn: string, tw: string) =>
-    ({ ko: kr, en, ja, "zh-Hans": cn, "zh-Hant": tw })[language];
+    inlineText(language, kr, en, ja, cn, tw);
   const mobileTitle = tr("Vesper 동기화","Sync Vesper","Vesper と同期","同步 Vesper","同步 Vesper");
   const [view, setView] = useState<View>({state: "busy"});
   const [form, setForm] = useState<"signup"|"login"|"email"|null>(null);
@@ -215,7 +216,7 @@ export function CalixCloud({back,quick}:{back?:()=>void; quick?:QuickView} = {})
     offlineLogout: tr("이 PC에서 로그아웃 완료","Signed out locally only.","このPCのみログアウトしました。","仅本机退出。","僅本機登出。"),
     conflict: tr("기록 병합 실패. 원본은 변경되지 않았습니다.","Sync stopped to keep both copies safe.","両方の記録を残して同期を中止しました。","合并失败，已保留两份记录。","合併失敗，已保留兩份紀錄。"),
     overlap: tr("두 기기의 수업 시간이 겹칩니다. 시간표를 확인하세요.","Resolve overlapping classes before syncing.","重なる授業を確認してください。","请检查时间冲突的课程。","請檢查時間衝突的課程。"),
-    photoPending:tr("기기 저장 완료. 다음 연결 시 서버 삭제를 재시도합니다.","Saved. Server deletion will retry.","保存済み。サーバー削除は再試行します。","已保存，稍后重试服务器删除。","已儲存，稍後重試伺服器刪除。"),
+    photoPending:tr("기기에 저장했습니다. 다음 연결 시 서버 사본 삭제를 재시도합니다.","Saved. Server deletion will retry.","保存済み。サーバー削除は再試行します。","已保存，稍后重试服务器删除。","已儲存，稍後重試伺服器刪除。"),
     photoData:tr("받을 사진을 확인하세요.","The photo could not be verified.","写真を確認してください。","请检查照片。","請檢查照片。"),
     photoPair:tr("먼저 Vesper 동기화를 실행하세요.","Sync Vesper first.","先に Vesper と同期してください。","请先同步 Vesper。","請先同步 Vesper。"),
     photoSchema:tr("사진 전송 서버가 준비되지 않았습니다.","Photo transfer is unavailable.","写真転送を利用できません。","照片传输不可用。","照片傳輸無法使用。"),
@@ -463,7 +464,7 @@ export function CalixCloud({back,quick}:{back?:()=>void; quick?:QuickView} = {})
     reset();
     requestAnimationFrame(() => button.current?.focus());
   }
-  return <section className="glass settings-panel cloud-panel" aria-label="Calix Account" aria-busy={busy}>
+  return <section className="glass settings-panel cloud-panel" data-resolving={choosing || undefined} aria-label="Calix Account" aria-busy={busy}>
     <div className="cloud-head">
       <span className="cloud-icon"><CloudEmblem size={compact ? 33 : 28}/></span>
       <div><h3>{compact ? logged ? "Calix Account" : signup ? create : form==="login" ? login : "CalixCloud" : "Calix Account"}</h3>

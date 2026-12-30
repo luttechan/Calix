@@ -1,3 +1,4 @@
+import { scholarLocale, tx, primeWorker } from "../labels";
 import { useRef, useMemo, useEffect, useState, useLayoutEffect } from "react";
 import { BookMarked, FileText, BookmarkPlus, Check } from "lucide-react";
 import {
@@ -21,7 +22,7 @@ import {
 } from "../kit";
 import { ToStats } from "../kit";
 import { alertUser, download, type Cell } from "../io";
-import { type Document, defaults, type Options, type Output } from "./corpus";
+import { type Document, defaults, wordBoundaries, type Options, type Output } from "./corpus";
 import { type Entry } from "./annotation";
 import { Editor, useEntries, insertEntry } from "./AnnotationPanel";
 import { useDocuments } from "./Library";
@@ -45,13 +46,7 @@ const tokenItems: [string, string][] = [
   ["raw", "공백 분할 (태그 유지)"],
   ["words", "문자와 숫자"],
   ["grapheme", "글자 단위"],
-  ["ko", "한국어 단어 경계"],
-  ["ja", "일본어 단어 경계"],
-  ["zh", "중국어 단어 경계"],
-  ["en", "영어 단어 경계"],
-  ["de", "독일어 단어 경계"],
-  ["fr", "프랑스어 단어 경계"],
-  ["th", "태국어 단어 경계"],
+  ...wordBoundaries,
 ];
 function useAnalysis(docs: Document[], options: Options, kind: string) {
   const worker = useRef<Worker | null>(null),
@@ -76,6 +71,7 @@ function useAnalysis(docs: Document[], options: Options, kind: string) {
     const w = new Worker(new URL("./corpus.worker.ts", import.meta.url), {
       type: "module",
     });
+    primeWorker(w);
     worker.current = w;
     w.onmessage = (e) => {
       if (e.data.id === id.current) set(e.data);
@@ -83,7 +79,7 @@ function useAnalysis(docs: Document[], options: Options, kind: string) {
     w.onerror = () => {
       set({
         id: id.current,
-        error: "말뭉치 분석을 실행할 수 없습니다. 문서 크기를 확인하세요.",
+        error: tx("말뭉치 분석을 실행할 수 없습니다. 문서 크기를 확인하세요."),
       });
     };
     return () => {
@@ -117,7 +113,7 @@ function Kwic({ r, docs }: { r: Output; docs: Document[] }) {
     const [left, target, right, title, n, , source, from, to, id] = row;
     const doc = sourceMap.get(String(id));
     if (!doc || doc.body.slice(Number(from), Number(to)) !== target) {
-      alertUser("문서가 바뀌었습니다. 다시 검색하세요.", true);
+      alertUser(tx("문서가 바뀌었습니다. 다시 검색하세요."), true);
       return;
     }
     const context =
@@ -135,7 +131,7 @@ function Kwic({ r, docs }: { r: Output; docs: Document[] }) {
       existing || {
         id: crypto.randomUUID(),
         context,
-        source: String(source || title) + " / " + n + "행",
+        source: tx("{0} / {1}행", String(source || title), n),
         from: +from!,
         to: +to!,
         doc: doc.id,
@@ -150,9 +146,9 @@ function Kwic({ r, docs }: { r: Output; docs: Document[] }) {
   return (
     <>
       <Grid
-        label="검색한 용례"
+        label={tx("검색한 용례")}
         className="kwic-rows"
-        head={["왼쪽 문맥", "검색어", "오른쪽 문맥", "문서 / 줄", ""]}
+        head={[tx("왼쪽 문맥"), tx("검색어"), tx("오른쪽 문맥"), tx("문서 / 줄"), ""]}
         rows={r.rows.map(([l, s, h, d, n, , src, a, b, id]) => [
           l,
           <mark>{s}</mark>,
@@ -161,7 +157,7 @@ function Kwic({ r, docs }: { r: Output; docs: Document[] }) {
             {d} / {n}
           </small>,
           saved.has([id, a, b].join(":")) ? (
-            <Check aria-label="저장됨" size={15} />
+            <Check aria-label={tx("저장됨")} size={15} />
           ) : (
             <BookmarkPlus size={15} />
           ),
@@ -174,7 +170,7 @@ function Kwic({ r, docs }: { r: Output; docs: Document[] }) {
           onClick={() => route("linguistics", "annotation")}
           icon={<BookMarked />}
         >
-          주석 {entries.length}
+          {tx("주석")} {entries.length}
         </Btn>
       </Row>
       {current && (
@@ -224,7 +220,7 @@ export default function Corpus() {
     patch({ term: word, match: "word" });
     change("kwic");
   }
-  const name = tasks.find((z) => z[0] === type)?.[1];
+  const name = tx(tasks.find((z) => z[0] === type)?.[1] || "");
   const [mode, see] = useCell("corpus-view", "table");
   return (
     <Split
@@ -232,38 +228,38 @@ export default function Corpus() {
       controls={
         <>
           <Panel
-            title="분석 단위"
+            title={tx("분석 단위")}
             actions={
               <Btn
                 look="tone"
                 icon={<FileText />}
                 onClick={() => route("linguistics", "library")}
               >
-                자료 {docs.length}
+                {tx("자료")} {docs.length}
               </Btn>
             }
           >
             <Pick
-              label="토큰 구분"
+              label={tx("토큰 구분")}
               value={f.tokenizer}
               set={(v) => set("tokenizer", v)}
-              items={tokenItems}
+              items={tokenItems.map(([k,v]) => [k,tx(v)] as const)}
             />
             <Seg
-              label="유니코드 정규화"
+              label={tx("유니코드 정규화")}
               items={[
                 ["NFC", "NFC"],
                 ["NFKC", "NFKC"],
-                ["raw", "원문"],
+                ["raw", tx("원문")],
               ]}
               value={f.unicode}
               set={(v) => set("unicode", v)}
             />
             <Seg
-              label="대소문자"
+              label={tx("대소문자")}
               items={[
-                ["fold", "소문자 통일"],
-                ["keep", "대소문자 구분"],
+                ["fold", tx("소문자 통일")],
+                ["keep", tx("대소문자 구분")],
               ]}
               value={f.case}
               set={(v) => set("case", v)}
@@ -271,13 +267,13 @@ export default function Corpus() {
             {group ? (
               <>
                 <Pick
-                  label="집단 A"
+                  label={tx("집단 A")}
                   items={groups}
                   value={a}
                   set={(v) => set("groupA", v)}
                 />
                 <Pick
-                  label="집단 B"
+                  label={tx("집단 B")}
                   items={groups.filter((g) => g !== a)}
                   value={b}
                   set={(v) => set("groupB", v)}
@@ -285,25 +281,25 @@ export default function Corpus() {
               </>
             ) : (
               <Pick
-                label="집단"
-                items={[["", "전체"], ...groups]}
+                label={tx("집단")}
+                items={[["", tx("전체")], ...groups]}
                 value={options.scope}
                 set={(v) => set("scope", v)}
               />
             )}
           </Panel>
-          <Panel title={name + " 조건"}>
+          <Panel title={tx("{0} 조건", name)}>
             {kw || coll ? (
               <>
                 <Field
-                  label={coll ? "중심어" : "검색어"}
+                  label={coll ? tx("중심어") : tx("검색어")}
                   value={f.term}
                   set={(v) => set("term", v)}
                   maxLength={500}
                 />
                 <Seg
-                  label="일치 기준"
-                  items={matchItems}
+                  label={tx("일치 기준")}
+                  items={matchItems.map(([k,v]) => [k,tx(v)] as const)}
                   value={f.match}
                   set={(v) => set("match", v)}
                 />
@@ -311,50 +307,50 @@ export default function Corpus() {
                   fields={f}
                   set={set}
                   items={[
-                    ["left", "왼쪽 토큰"],
-                    ["right", "오른쪽 토큰"],
+                    ["left", tx("왼쪽 토큰")],
+                    ["right", tx("오른쪽 토큰")],
                   ]}
                 />
                 {kw ? (
                   <Pick
-                    label="정렬"
+                    label={tx("정렬")}
                     value={f.order}
                     set={(v) => set("order", v)}
                     items={[
-                      ["natural", "문서 순서"],
-                      ["left", "바로 왼쪽 어형"],
-                      ["right", "바로 오른쪽 어형"],
+                      ["natural", tx("문서 순서")],
+                      ["left", tx("바로 왼쪽 어형")],
+                      ["right", tx("바로 오른쪽 어형")],
                     ]}
                   />
                 ) : (
                   <Pick
-                    label="정렬"
+                    label={tx("정렬")}
                     value={f.sort}
                     set={(v) => set("sort", v)}
-                    items={["logDice", "PMI", ["count", "공기 횟수"]]}
+                    items={["logDice", "PMI", ["count", tx("공기 횟수")]]}
                   />
                 )}
               </>
             ) : stat ? (
               <Field
-                label="MATTR 창 길이"
+                label={tx("MATTR 창 길이")}
                 value={f.window}
                 set={(v) => set("window", v)}
-                unit="토큰"
+                unit={tx("토큰")}
               />
             ) : group ? null : (
               <>
                 {type === "ngram" && (
                   <Pick
-                    label="연속 토큰 수"
+                    label={tx("연속 토큰 수")}
                     items={["2", "3", "4", "5", "6", "7", "8"]}
                     value={f.ngram}
                     set={(v) => set("ngram", v)}
                   />
                 )}
                 <Field
-                  label="포함할 문자열"
-                  placeholder="전체"
+                  label={tx("포함할 문자열")}
+                  placeholder={tx("전체")}
                   value={pattern}
                   set={filter}
                 />
@@ -364,10 +360,10 @@ export default function Corpus() {
               <Field
                 label={
                   coll
-                    ? "최소 공기 횟수"
+                    ? tx("최소 공기 횟수")
                     : group
-                      ? "최소 합산 빈도"
-                      : "최소 빈도"
+                      ? tx("최소 합산 빈도")
+                      : tx("최소 빈도")
                 }
                 value={f.count}
                 set={(v) => set("count", v)}
@@ -375,30 +371,26 @@ export default function Corpus() {
             )}
             {!stat && (
               <Pick
-                label="결과 행 한도"
+                label={tx("결과 행 한도")}
                 value={f.limit}
                 items={["500", "5000", "15000", "30000"]}
                 set={(v) => set("limit", v)}
               />
             )}
           </Panel>
-          <Method title="토큰 구분과 경계">
+          <Method title={tx("토큰 구분과 경계")}>
             <p>
-              한국어 어절은 공백에서 나누고 양끝의 문장부호를 뺍니다. 조사와
-              어미도 포함합니다. 형태소 경계는 미리 분절한 자료를 ‘공백 분할’로
-              읽으세요.
+              {tx("한국어 어절은 공백에서 나누고 양끝의 문장부호를 뺍니다. 조사와 어미도 포함합니다. 형태소 경계는 미리 분절한 자료를 ‘공백 분할’로 읽으세요.")}
             </p>
             <p>
-              언어별 단어 경계는 WebView2의 Intl.Segmenter를 사용합니다. 재현할
-              때 같은 실행 환경과 설정을 사용하세요. 줄 경계를 넘는 검색은 하지
-              않습니다.
+              {tx("언어별 단어 경계는 WebView2의 Intl.Segmenter를 사용합니다. 재현할 때 같은 실행 환경과 설정을 사용하세요. 줄 경계를 넘는 검색은 하지 않습니다.")}
             </p>
           </Method>
         </>
       }
     >
       <Panel className="corpus-top">
-        <Seg label="말뭉치 분석" items={tasks} value={type} set={change} />
+        <Seg label={tx("말뭉치 분석")} items={tasks.map(([k,v]) => [k,tx(v)] as const)} value={type} set={change} />
       </Panel>
       {error ? (
         <InfoBox error>{error}</InfoBox>
@@ -408,18 +400,12 @@ export default function Corpus() {
           <Panel
             title={name}
             sub={
-              "문서 " +
-              r.docs.toLocaleString() +
-              "개 / 토큰 " +
-              r.words.toLocaleString() +
-              "개 / 어형 " +
-              r.types.toLocaleString() +
-              "개"
+              tx("문서 {0}개 / 토큰 {1}개 / 어형 {2}개", r.docs.toLocaleString(scholarLocale()), r.words.toLocaleString(scholarLocale()), r.types.toLocaleString(scholarLocale()))
             }
             actions={
               <>
                 <ToStats
-                  title={name || "말뭉치"}
+                  title={name || tx("말뭉치")}
                   head={r.headers}
                   rows={r.rows}
                   detail={r.meta}
@@ -455,15 +441,15 @@ export default function Corpus() {
                     )
                   }
                 >
-                  조건 저장
+                  {tx("조건 저장")}
                 </Btn>
               </>
             }
           >
             {r.total > r.rows.length && (
               <InfoBox>
-                전체 {r.total.toLocaleString()}행 중 상위{" "}
-                {r.rows.length.toLocaleString()}행까지 표시하고 내보냅니다.
+                {tx("전체 {0}행 중 상위 {1}행까지 표시하고 내보냅니다.",
+                  r.total.toLocaleString(scholarLocale()), r.rows.length.toLocaleString(scholarLocale()))}
               </InfoBox>
             )}
             {kw ? (
@@ -473,10 +459,10 @@ export default function Corpus() {
                 {!stat && (
                   <Row className="between">
                     <Seg
-                      label="결과 보기"
+                      label={tx("결과 보기")}
                       items={[
-                        ["table", "표"],
-                        ["chart", "그래프"],
+                        ["table", tx("표")],
+                        ["chart", tx("그래프")],
                       ]}
                       value={mode}
                       set={see}
@@ -516,7 +502,7 @@ export default function Corpus() {
                       );
                     })}
                     <small>
-                      상위 18개 / {group ? "G²" : coll ? f.sort : "빈도"}
+                      {tx("상위 18개 /")} {group ? "G²" : coll ? f.sort : tx("빈도")}
                     </small>
                   </div>
                 ) : (
@@ -533,13 +519,13 @@ export default function Corpus() {
               </>
             )}
           </Panel>
-          <Method title="집계 기준" open>
+          <Method title={tx("집계 기준")} open>
             {r.meta}
           </Method>
         </>
       ) : (
         <div aria-busy="true">
-          <Empty>분석 중</Empty>
+          <Empty>{tx("분석 중")}</Empty>
         </div>
       )}
     </Split>

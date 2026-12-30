@@ -1,4 +1,4 @@
-import { useState, Suspense } from "react";
+import { Suspense, useEffect, useRef, useState, type Ref } from "react";
 import { CalendarRange, ChartNoAxesColumn, Heart, Images, Wind } from "lucide-react";
 import { t } from "./i18n";
 import { usePlanner } from "./usePlanner";
@@ -24,50 +24,76 @@ const paths = [
   ["breath", "호흡 타이머", Wind],
 ] as const;
 type Open = { today: string; close: () => void; kind: Action; initial?: string };
+const frames = {
+  today: "day-log", photos: "day-log photo-log", life: "garden-metrics",
+  week: "week-log", breath: "calm-log",
+} as const;
+
+type Journal = Exclude<Action, "breath">;
+const sections = { today: LifeEntry, photos: LifeEntry, week: WeekLog, life: Balance };
+function JournalPage({ today, initial, action, select, close, guard }: Omit<Open, "kind"> & {
+  action: Journal; select: (next: Journal) => void; guard: Ref<() => boolean>;
+}) {
+  const { plan, actions } = usePlanner(today, false, initial && initial <= today ? initial : today);
+  const [requested, request] = useState<string>();
+  useEffect(() => {
+    // Fetch the view code while the journal is being read.
+    void sections[action].prepare().catch(() => {});
+  }, [action]);
+  useEffect(() => {
+    if (requested && plan?.day === requested) request(undefined);
+  }, [requested, plan?.day]);
+  if (!plan || (requested && requested !== plan.day)) {
+    return <div className="garden-pending"><PlanLoading actions={actions} /></div>;
+  }
+  if (action === "life") return (
+    <Balance plan={plan} openDay={day => {
+      if (day !== plan.day) {
+        request(day);
+        actions.read(day);
+      }
+      select("today");
+    }} />
+  );
+  const props = { plan, actions, close, guard };
+  return action === "week" ? <WeekLog key={plan.day} {...props} /> :
+    <LifeEntry key={plan.day} {...props} photo={action === "photos"} />;
+}
+
 export function GardenHub({ today, close, kind, initial }: Open) {
   const [action, select] = useState(kind);
-  const { plan, actions } = usePlanner(
-    today,
-    false,
-    initial && initial <= today ? initial : today,
-  );
+  const guard = useRef<(() => boolean) | null>(null);
   const closeAll = () => {
     close();
-    requestAnimationFrame(() => window.dispatchEvent(new Event("calix:quick-logged")));
+    if (action !== "life" && action !== "breath")
+      requestAnimationFrame(() => window.dispatchEvent(new Event("calix:quick-logged")));
   };
-  const pending = (
-    <Modal title={t(paths.find(([key]) => key === action)?.[1] || "플래너")}
-      className="garden-world garden-pending" onClose={close}>
-      <PlanLoading actions={actions} />
-    </Modal>
-  );
+  const header = action === "life" ? (
+    <button type="button" className="garden-breathe" onClick={() => select("breath")}>
+      <Wind size={15} />
+      {t("호흡 타이머")}
+    </button>
+  ) : action === "today" || action === "photos" ? (
+    <div className="garden-segment">
+      {(["today", "photos"] as const).map(id => (
+        <button type="button" key={id} aria-pressed={action === id} onClick={() => select(id)}>
+          {t(id === "today" ? "하루 기록" : "사진 일기")}
+        </button>
+      ))}
+    </div>
+  ) : undefined;
+  // Loading, switching dates and retrying all share one native dialog and
+  // one focus trap. Only the editor within it owns the unsaved draft.
   return (
-    <Suspense fallback={pending}>
-      {action === "breath" ? <Breathing close={closeAll} /> :
-        !plan ? pending :
-        action === "life" ? (
-          <Balance
-            plan={plan}
-            close={closeAll}
-            breathe={() => select("breath")}
-            openDay={(day) => {
-              if (day !== plan.day) actions.read(day);
-              select("today");
-            }}
-          />
-        ) : action === "week" ? (
-          <WeekLog key={plan.day} plan={plan} actions={actions} close={closeAll} />
-        ) : (
-          <LifeEntry
-            key={plan.day}
-            plan={plan}
-            actions={actions}
-            close={closeAll}
-            photo={action === "photos"}
-            setPhoto={(yes) => select(yes ? "photos" : "today")}
-          />
-        )}
-    </Suspense>
+    <Modal title={t(paths.find(([key]) => key === action)?.[1] || "플래너")}
+      className={"garden-world " + frames[action]} headerActions={header}
+      onClose={closeAll} beforeClose={() => guard.current?.() ?? true}>
+      <Suspense fallback={<div className="garden-pending" role="status" aria-label={t("불러오는 중")}/>}>
+        {action === "breath" ? <Breathing close={close} /> :
+          <JournalPage today={today} initial={initial} action={action}
+            select={select} close={closeAll} guard={guard} />}
+      </Suspense>
+    </Modal>
   );
 }
 export function GardenTools({

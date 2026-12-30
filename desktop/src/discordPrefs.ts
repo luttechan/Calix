@@ -9,13 +9,14 @@ export type Message = typeof messages[number];
 export type Preference = {
   enabled: boolean;
   picture: Picture;
-  message: Message;
+  message: Message | "custom";
+  custom?: string;
   showTime: boolean;
   showLevel: boolean;
   showSubject: boolean;
 };
 type Kind = Exclude<FocusState["study_kind"], "" | undefined>;
-export type Card = Pick<Preference, "picture" | "message"> & {
+export type Card = Pick<Preference, "picture" | "message" | "custom"> & {
   session: "focus" | "pomodoro" | null;
   language: Language;
   kind?: Kind;
@@ -29,12 +30,35 @@ export const defaults: Preference = {
   showTime: true, showLevel: true, showSubject: false,
 };
 
+export const customByteLimit = 128;
+export type CaptionProblem = "short" | "long" | "content";
+const encoder = new TextEncoder();
+const protectedCaptions = new Set(Object.values(activity).map(page => page.gana.toLowerCase()));
+protectedCaptions.add("coding away at lutein studio ♡");
+
+// Plain, user-written text only. No interpolation from the current task.
+// Keep this in sync with Card::custom_details in the Windows sender.
+export function checkCaption(raw: string) {
+  const text = raw.normalize("NFC").trim().replace(/ {2,}/g, " ");
+  const bytes = encoder.encode(text).length;
+  let problem: CaptionProblem | undefined;
+  if (bytes > customByteLimit) problem = "long";
+  else if (Array.from(text).length < 2) problem = "short";
+  else if (/[\p{Cc}\p{Cs}\u061c\u180e\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\ufeff@\\]|:\/\/|www\.|discord\.gg/iu.test(raw)
+    || /[<>]/u.test(text.replaceAll("<3", "")) || !/[^\s\u200c\u200d\ufe0e\ufe0f]/u.test(text)
+    || protectedCaptions.has(text.toLowerCase())) problem = "content";
+  return {text, bytes, problem};
+}
+
 export function parsePreference(raw: string | null): Preference {
   try {
     const item = JSON.parse(raw ?? "null");
-    if (typeof item?.enabled === "boolean" && pictures.includes(item.picture) && messages.includes(item.message)) {
+    if (typeof item?.enabled === "boolean" && pictures.includes(item.picture)) {
+      const custom = item.message === "custom" && typeof item.custom === "string"
+        ? checkCaption(item.custom) : null;
+      if (custom ? custom.problem : !messages.includes(item.message)) return defaults;
       return {
-        enabled:item.enabled, picture:item.picture, message:item.message,
+        enabled:item.enabled, picture:item.picture, message:item.message, ...(custom ? {custom:custom.text} : {}),
         showTime: item.showTime === true, showLevel: item.showLevel === true, showSubject: item.showSubject === true,
       };
     }
@@ -77,7 +101,6 @@ function shortSubject(value?: string) {
   const clean = value.normalize("NFC").trim().replace(/\s+/g, " ");
   if (!clean) return;
   let result = "";
-  const encoder = new TextEncoder();
   for (const c of clean) {
     if (encoder.encode(result+c).length > 45) return result.trimEnd() + "…";
     result += c;
@@ -87,8 +110,13 @@ function shortSubject(value?: string) {
 
 export function cardFor(pref: Preference, grant: boolean, timer: Timer | null, language: Language,
   growth?: Growth | null, since?: number, privateMode = false): Card {
-  const {picture, message} = visible(pref, grant);
+  const {picture, message, custom} = visible(pref, grant);
   const card: Card = {picture, message, session: sessionFor(timer), language};
+  if (message === "custom") {
+    const checked = checkCaption(custom ?? "");
+    if (checked.problem) card.message = "aurora";
+    else card.custom = checked.text;
+  }
   if (pref.showLevel && growth && Number.isInteger(growth.tier) && growth.tier >= 0
       && growth.tier + 1 < activity[language].ranks.length) {
     card.level = growth.tier === 0 && growth.grape ? 0 : growth.tier + 1;

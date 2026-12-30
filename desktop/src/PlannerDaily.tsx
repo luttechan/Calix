@@ -1,5 +1,7 @@
 import { useDayInk, weekdayInk } from "./calendarInk";
-import { useState, type FormEvent } from "react";
+import { memo, useState, type FormEvent } from "react";
+import { sameDailyHistory } from "./plannerRequests";
+import { currentDateEra } from "./dateEra";
 import {
   Archive,
   ArchiveRestore,
@@ -23,7 +25,7 @@ import {
 import { Modal } from "./App";
 import { MemoEditor } from "./PlannerMemos";
 import { DateField } from "./ChecklistDeadline";
-import { t, locale } from "./i18n";
+import { t, locale, useLanguage } from "./i18n";
 import {
   useWaterCount,
   ColorPicker,
@@ -85,7 +87,7 @@ function MomentPicker({ today, close }: { today: string; close: () => void }) {
             <PlanError actions={actions} />
             <fieldset className="moment-field" disabled={actions.busy}>
               <MomentChoices onPick={setTarget} addMemo={() => setMemo(true)} />
-              <AlcoholRow plan={plan} actions={actions} done={close} />
+              <AlcoholRow key={plan.day} plan={plan} actions={actions} done={close} />
             </fieldset>
           </>
         ) : (
@@ -145,7 +147,7 @@ export function HomeDaily({ plan, actions, open }: PlanView & { open: () => void
           {sleep ? t("취침") + " " + sleep.bed : minutes ? duration(minutes * 60) : t("수면 기록")}
         </strong>
         {!sleep && minutes > 0 && (
-          <small>
+          <small dir="ltr">
             {entry.bed} – {entry.wake}
           </small>
         )}
@@ -653,6 +655,20 @@ function WaterCounter({ plan, actions, edit }: PlanView & { edit: () => void }) 
   );
 }
 
+const DailyHistory = memo(function DailyHistory({ view }: {
+  view: PlanView; era: ReturnType<typeof currentDateEra>;
+}) {
+  useLanguage();
+  return <>
+    <div className="plan-life-side">
+      <Medication {...view} />
+      <Measurements {...view} />
+      <Rhythm {...view} />
+    </div>
+    <Habits {...view} />
+  </>;
+}, (a, b) => a.era === b.era && a.view.actions === b.view.actions && sameDailyHistory(a.view.plan, b.view.plan));
+
 export function Daily(view: PlanView) {
   const { plan, actions } = view;
   const [editing, setEditing] = useState<Moment>();
@@ -701,12 +717,7 @@ export function Daily(view: PlanView) {
             ))}
           </div>
         </section>
-        <div className="plan-life-side">
-          <Medication {...view} />
-          <Measurements {...view} />
-          <Rhythm {...view} />
-        </div>
-        <Habits {...view} />
+        <DailyHistory view={view} era={currentDateEra()} />
       </div>
       {editing && (
         <LogEditor

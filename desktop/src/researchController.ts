@@ -139,7 +139,7 @@ export function useWorkspace({ context, today, study, planner, visit }: DeskProp
       let params: Record<string, unknown>;
       if (id) params = id === "all" ? { all: true } : { id };
       else {
-        if (!isTauri()) throw new Error(t(single?"파일 추가는 Windows용 Calix에서 지원합니다.":"폴더 연결은 Windows용 Calix에서 지원합니다."));
+        if (!isTauri()) throw new Error(t(single?"파일 추가는 Windows용 Calix에서 지원합니다.":"폴더 연결은 Windows 앱 전용입니다."));
         const ticket = await invoke<string | null>("research_folder", { context, single });
         if (!ticket || !mounted.current) return;
         params = { ticket, single };

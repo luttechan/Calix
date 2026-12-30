@@ -1,3 +1,4 @@
+import { tx } from "../labels";
 import { ArrowRight } from "lucide-react";
 import {
   Panel,
@@ -27,37 +28,37 @@ import {
 } from "./dimensions";
 const examples = [
   {
-    label: "운동에너지",
+    get label() { return tx("운동에너지"); },
     input: "m = 350 ± 1.2 g\nv = 36 ± 0.1 km/h",
     formula: "m*v^2/2",
     unit: "J",
   },
   {
-    label: "진자의 주기",
+    get label() { return tx("진자의 주기"); },
     input: "l = 75.4 ± 0.2 cm",
     formula: "2*pi*sqrt(l/g0)",
     unit: "s",
   },
   {
-    label: "광자 에너지",
+    get label() { return tx("광자 에너지"); },
     input: "wavelength = 532 nm",
     formula: "hp*c0/wavelength",
     unit: "eV",
   },
   {
-    label: "레이놀즈 수",
+    get label() { return tx("레이놀즈 수"); },
     input: "rho = 998 kg/m^3\nv = 1.3 m/s\ndiameter = 35 mm\nmu = 1.002 mPa s",
     formula: "rho*v*diameter/mu",
     unit: "1",
   },
   {
-    label: "RC 시정수",
+    get label() { return tx("RC 시정수"); },
     input: "r = 22 ± 0.5 kΩ\ncap = 47 ± 1 uF",
     formula: "r*cap",
     unit: "ms",
   },
   {
-    label: "보의 최대 처짐",
+    get label() { return tx("보의 최대 처짐"); },
     input: "p = 150 N\nl = 0.8 m\nyoung = 210 GPa\ninertia = 5.4 cm^4",
     formula: "p*l^3/(48*young*inertia)",
     unit: "mm",
@@ -71,18 +72,18 @@ export default function Quantity() {
       controls={
         <>
           <Panel
-            title="물리량 계산"
+            title={tx("물리량 계산")}
             actions={<Reset onClick={() => change(examples[0])} />}
           >
             <Pick
-              label="예제"
+              label={tx("예제")}
               value={String(
                 examples.findIndex(
                   (t) => JSON.stringify(t) === JSON.stringify(f),
                 ),
               )}
               items={[
-                ["-1", "직접 입력"],
+                ["-1", tx("직접 입력")],
                 ...examples.map((p, i) => [String(i), p.label] as const),
               ]}
               set={(s) => {
@@ -92,29 +93,28 @@ export default function Quantity() {
             <Field
               mono
               area={7}
-              label="변수와 단위"
+              label={tx("변수와 단위")}
               value={f.input}
               set={(s) => set("input", s)}
-              help="한 줄에 변수 하나씩 입력. 표준불확도는 값 뒤에 ±로 표기"
+              help={tx("한 줄에 변수 하나씩 입력. 표준불확도는 값 뒤에 ±로 표기")}
             />
             <Field
               mono
-              label="계산식"
+              label={tx("계산식")}
               value={f.formula}
               set={(s) => set("formula", s)}
             />
             <Field
               mono
-              label="결과 단위"
+              label={tx("결과 단위")}
               value={f.unit}
-              placeholder="비우면 SI 기본 단위"
+              placeholder={tx("비우면 SI 기본 단위")}
               set={(s) => set("unit", s)}
             />
           </Panel>
-          <Method title="단위 입력" open>
+          <Method title={tx("단위 입력")} open>
             <p>
-              단위는 대소문자를 구분합니다. 곱은 공백 또는 *로, 나눗셈은 /로
-              표시하세요. 분모가 복합 단위이면 괄호로 묶습니다.
+              {tx("단위는 대소문자를 구분합니다. 곱은 공백 또는 *로, 나눗셈은 /로 표시하세요. 분모가 복합 단위이면 괄호로 묶습니다.")}
             </p>
             <p className="mono">
               kg m/s^2　 J/(mol K)　 mV
@@ -122,8 +122,7 @@ export default function Quantity() {
               MPa　 μF　 cm³　 km/h
             </p>
             <p>
-              각도는 rad 또는 deg, 온도는 K, 무차원량은 1을 사용합니다. sin과
-              cos는 라디안을 받습니다.
+              {tx("각도는 rad 또는 deg, 온도는 K, 무차원량은 1을 사용합니다. sin과 cos는 라디안을 받습니다.")}
             </p>
           </Method>
         </>
@@ -138,10 +137,10 @@ export default function Quantity() {
                 {(r) => (
                   <>
                     <Panel
-                      title="계산 결과"
+                      title={tx("계산 결과")}
                       actions={
                         <Copy
-                          label="결과와 단위 복사"
+                          label={tx("결과와 단위 복사")}
                           value={String(r.value) + " " + r.target}
                         />
                       }
@@ -154,7 +153,7 @@ export default function Quantity() {
                         <span>{r.target}</span>
                       </div>
                       <small data-record="si">
-                        SI 기본 단위　{engineering(r.si, 12)} {r.unit}
+                        {tx("SI 기본 단위")}　{engineering(r.si, 12)} {r.unit}
                       </small>
                       {items.length > 0 &&
                         items.length <= 12 &&
@@ -169,7 +168,7 @@ export default function Quantity() {
                                 icon={<ArrowRight />}
                                 onClick={() => {
                                   const q = make(
-                                    project.title.slice(0, 58) + " / 불확도",
+                                    tx("{0} / 불확도", project.title.slice(0, 58)),
                                     "physics",
                                   );
                                   q.tabs.physics = "measure";
@@ -189,17 +188,17 @@ export default function Quantity() {
                                     },
                                   };
                                   q.memo = [
-                                    "자료 출처   " + project.title,
+                                    tx("자료 출처   {0}", project.title),
                                     f.formula,
                                     f.input,
                                   ].join("\n");
                                   create(q);
                                 }}
                               >
-                                새 프로젝트에서 불확도 분석
+                                {tx("새 프로젝트에서 불확도 분석")}
                               </Btn>
                             </Row>
-                            <small>SI 기본 단위 / ± 생략 시 표준불확도 0</small>
+                            <small>{tx("SI 기본 단위 / ± 생략 시 표준불확도 0")}</small>
                           </>
                         )}
                     </Panel>
@@ -207,15 +206,15 @@ export default function Quantity() {
                 )}
               </Result>
               <DataTable
-                title="기본 단위 환산값"
+                title={tx("기본 단위 환산값")}
                 name="si-data"
                 head={[
-                  "변수",
-                  "입력",
-                  "입력 단위",
-                  "SI 값",
-                  "SI 표준불확도",
-                  "SI 단위",
+                  tx("변수"),
+                  tx("입력"),
+                  tx("입력 단위"),
+                  tx("SI 값"),
+                  tx("SI 표준불확도"),
+                  tx("SI 단위"),
                 ]}
                 rows={items.map((t) => [
                   t.name,
@@ -230,9 +229,9 @@ export default function Quantity() {
               {items.length > 0 && (
                 <>
                   <DataTable
-                    title="SI 차원행렬"
+                    title={tx("SI 차원행렬")}
                     name="dimensions"
-                    head={["기본 단위", ...items.map((i) => i.name)]}
+                    head={[tx("기본 단위"), ...items.map((i) => i.name)]}
                     rows={base.map((b, j) => [b, ...items.map((v) => v.d[j])])}
                   />
                   <Result calc={() => piGroups(items)}>
@@ -240,19 +239,19 @@ export default function Quantity() {
                       <>
                         <Metrics
                           rows={[
-                            ["변수 수", items.length],
-                            ["차원행렬 랭크", q.rank],
-                            ["독립 무차원수", q.sets.length],
+                            [tx("변수 수"), items.length],
+                            [tx("차원행렬 랭크"), q.rank],
+                            [tx("독립 무차원수"), q.sets.length],
                           ]}
                         />
                         {q.sets.length > 0 && (
                           <DataTable
                             name="pi-groups"
-                            title="버킹엄 Π 정리"
+                            title={tx("버킹엄 Π 정리")}
                             head={[
-                              "조합",
-                              "표현",
-                              "값",
+                              tx("조합"),
+                              tx("표현"),
+                              tx("값"),
                               ...items.map((v) => v.name),
                             ]}
                             rows={q.sets.map((t, j) => [
@@ -261,7 +260,7 @@ export default function Quantity() {
                               t.value,
                               ...t.alpha,
                             ])}
-                            description="변수별 지수와 무차원 조합"
+                            description={tx("변수별 지수와 무차원 조합")}
                             expand
                           />
                         )}
@@ -270,13 +269,12 @@ export default function Quantity() {
                   </Result>
                 </>
               )}
-              <Method title="차원 해석의 범위">
+              <Method title={tx("차원 해석의 범위")}>
                 <p>
-                  차원행렬에는 입력 변수만 포함합니다. 영공간의 기저는 변수 순서에 따라 달라질 수 있습니다. 실숫값이 없는 조합은 공란으로 표시합니다.
+                  {tx("차원행렬에는 입력 변수만 포함합니다. 영공간의 기저는 변수 순서에 따라 달라질 수 있습니다. 실숫값이 없는 조합은 공란으로 표시합니다.")}
                 </p>
                 <p>
-                  식에는 c0, g0, hp, kb, qe, na를 단위와 함께 반영합니다. 차원이
-                  같아도 토크와 에너지처럼 의미가 다른 물리량은 구분해야 합니다.
+                  {tx("식에는 c0, g0, hp, kb, qe, na를 단위와 함께 반영합니다. 차원이 같아도 토크와 에너지처럼 의미가 다른 물리량은 구분해야 합니다.")}
                 </p>
               </Method>
             </>

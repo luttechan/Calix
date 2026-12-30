@@ -1,3 +1,4 @@
+import { dayStamp } from "./dateEra";
 import { useState, type FormEvent } from "react";
 import {
   Archive,
@@ -643,7 +644,7 @@ export function Goals({ plan, actions }: PlanView) {
               <h3>{g.title}</h3>
               {enabled&&g.why&&<blockquote className="goal-purpose">{g.why}</blockquote>}
               <p>
-                <time>{g.start}</time> – <time>{g.end}</time>
+                <time dateTime={g.start}>{dayStamp(g.start)}</time> – <time dateTime={g.end}>{dayStamp(g.end)}</time>
               </p>
               <GoalProgress g={g} plan={plan} actions={changing} />
             </article>

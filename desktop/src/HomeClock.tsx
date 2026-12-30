@@ -2,10 +2,11 @@ import { useDayInk, type DateInk } from "./calendarInk";
 import { useEffect, useState } from "react";
 import { Check, ChevronRight, Maximize2, Palette } from "lucide-react";
 import { Modal, useCalix } from "./App";
-import { dateKey } from "./dates";
+import { useKoreanDay } from "./dayClock";
+export { useKoreanDay };
 import { formatFullDate } from "./dateEra";
 import { locale, t, useLanguage } from "./i18n";
-import { clockId, clockNames, clockParts, clockGroups, type ClockId, type ClockReading } from "./clockThemes";
+import { standardClocks, clockId, clockNames, clockParts, clockGroups, type ClockId, type ClockReading } from "./clockThemes";
 import { ClockFace } from "./ClockFace";
 import { ClockHarvest } from "./ClockLandscape";
 import { Backdrop, OrchardBackdrop } from "./ClockScenes";
@@ -19,27 +20,6 @@ import { useGlassSettings } from "./glassTheme";
 
 const previewTime = clockParts(Date.UTC(2020, 0, 1, 1, 9, 36));
 
-export function useKoreanDay() {
-  const [day, setDay] = useState(() => dateKey());
-  useEffect(() => {
-    let timer: number;
-    const check = () => {
-      clearTimeout(timer);
-      const now = Date.now();
-      setDay(dateKey(new Date(now)));
-      timer = window.setTimeout(check, 86400000 - ((now + 9 * 3600000) % 86400000) + 20);
-    };
-    check();
-    window.addEventListener("focus", check);
-    document.addEventListener("visibilitychange", check);
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener("focus", check);
-      document.removeEventListener("visibilitychange", check);
-    };
-  }, []);
-  return day;
-}
 
 type StageProps = {
   panorama?: boolean;
@@ -65,6 +45,7 @@ function Stage({
     <span
       className="clock-artwork"
       data-model={clock}
+      data-standard={harvest || Object.hasOwn(standardClocks, clock) || undefined}
       data-ink={style.ink}
       data-align={style.align}
       data-compact={mini || undefined}
@@ -166,14 +147,19 @@ function Picker({ onClose, caption, weather }: { onClose: () => void; caption: C
   );
 }
 type ClockCaption = {label:string; weekday:string; tone:DateInk | undefined};
+const weekdayNames = new Map<string, Intl.DateTimeFormat>();
 function useCaption(day: string): ClockCaption {
   useLanguage();
   const { data } = useCalix();
   const ink=useDayInk(day);
   const label=formatFullDate(day,data.preferences.date_era);
-  const weekday=new Intl.DateTimeFormat(locale(), {
-    weekday: "long", timeZone: "UTC",
-  }).format(new Date(day+"T12:00:00Z"));
+  const language = locale();
+  let format = weekdayNames.get(language);
+  if (!format) {
+    format = new Intl.DateTimeFormat(language, { weekday: "long", timeZone: "UTC" });
+    weekdayNames.set(language, format);
+  }
+  const weekday = format.format(Date.parse(day + "T12:00:00Z"));
   return {label,weekday,tone:ink(day)};
 }
 
@@ -209,7 +195,7 @@ export function HomeClock({ day, weather: manual }: { day: string; weather?: Sky
   const panorama = glass.enabled && (style.scene === "auto" || glass.scene === "orchard");
   const { photo } = useClockPhoto(style.scene === "photo" && (!panorama || mode === "expand") ? style.photoKey : "");
   return (
-    <section className="home-clock" aria-label={t("홈 시계")}>
+    <section className="home-clock" data-clock-align={style.align} aria-label={t("홈 시계")}>
       <button
         className="clock-enlarge"
         type="button"

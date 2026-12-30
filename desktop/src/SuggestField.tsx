@@ -3,6 +3,7 @@ import {
   useId,
   useImperativeHandle,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
@@ -22,6 +23,8 @@ type Props = {
   commit?: (value: string, focus?: boolean) => void;
   cancel?: () => void;
 };
+
+const key = (s: string) => s.normalize("NFC").trim().toLocaleLowerCase();
 
 // Keep focus on the text input, including while choosing a suggestion in a modal.
 export const SuggestField = forwardRef<HTMLInputElement, Props>(
@@ -46,11 +49,13 @@ export const SuggestField = forwardRef<HTMLInputElement, Props>(
     useImperativeHandle(ref, () => input.current!, []);
     const [visible, show] = useState(false);
     const [active, select] = useState(-1);
-    const key = (s: string) => s.normalize("NFC").trim().toLocaleLowerCase();
-    const query = atFocus.current === value ? "" : key(value);
-    const matches = [...new Set(items)].filter(
-      (s) => s.trim() && s.length <= maxLength && key(s).includes(query),
-    );
+    const placePopup = useRef<(() => void) | undefined>(undefined);
+    const query = visible && atFocus.current !== value ? key(value) : "";
+    const matches = useMemo(() => {
+      if (!visible) return [];
+      return [...new Set(items)].filter(s => s.trim() && s.length <= maxLength &&
+        (!query || key(s).includes(query)));
+    }, [visible, items, maxLength, query]);
     const open = visible && matches.length > 0;
     const activeId =
       open && matches[active] !== undefined ? id + "-" + active : undefined;
@@ -78,13 +83,16 @@ export const SuggestField = forwardRef<HTMLInputElement, Props>(
         field = input.current;
       if (!open || !field || !list) return;
       let last: DOMRect | undefined;
+      let lastCount = -1;
       let viewportWidth = 0, viewportHeight = 0;
       const place = () => {
         const r = field.getBoundingClientRect();
-        if (last && r.left === last.left && r.top === last.top &&
+        const count = list.childElementCount;
+        if (count === lastCount && last && r.left === last.left && r.top === last.top &&
             r.width === last.width && r.height === last.height &&
             viewportWidth === window.innerWidth && viewportHeight === window.innerHeight) return;
         last = r;
+        lastCount = count;
         viewportWidth = window.innerWidth;
         viewportHeight = window.innerHeight;
         const gutter = 10,
@@ -96,7 +104,7 @@ export const SuggestField = forwardRef<HTMLInputElement, Props>(
         const below = window.innerHeight - r.bottom - gutter - gap;
         const above = r.top - gutter - gap;
         const up =
-          below < Math.min(220, matches.length * 38 + 14) && above > below;
+          below < Math.min(220, count * 38 + 14) && above > below;
         list.style.width = width + "px";
         list.style.maxHeight =
           Math.max(0, Math.min(304, up ? above : below)) + "px";
@@ -113,20 +121,45 @@ export const SuggestField = forwardRef<HTMLInputElement, Props>(
       place();
       if (list.showPopover && !list.matches(":popover-open"))
         list.showPopover();
-      // A popover is in the top layer. Opening a modal can move its anchor
-      // without firing scroll or resize. Track only while this list is visible.
+      placePopup.current = place;
+      // Observe geometry changes, following only finite entrance transitions
+      // frame by frame. A stationary list should not keep the compositor busy.
+      const controller = new AbortController();
+      const options = { capture: true, signal: controller.signal };
+      const anchors: HTMLElement[] = [];
+      for (let el: HTMLElement | null = field; el; el = el.parentElement) anchors.push(el);
       let frame = 0;
-      const track = () => {
+      const follow = () => {
+        frame = 0;
         place();
-        frame = requestAnimationFrame(track);
+        if (anchors.some(el => el.getAnimations().some(a => a.playState === "running" &&
+          a.effect?.getTiming().iterations !== Infinity))) frame = requestAnimationFrame(follow);
       };
-      frame = requestAnimationFrame(track);
+      const track = (event?: Event) => {
+        if (!frame && event?.target !== list) frame = requestAnimationFrame(follow);
+      };
+      const observer = new ResizeObserver(() => track());
+      for (const node of anchors) {
+        observer.observe(node);
+        node.addEventListener("animationstart", event => { if (event.target === node) track(); }, options);
+        node.addEventListener("transitionrun", event => { if (event.target === node) track(); }, options);
+      }
+      window.addEventListener("scroll", track, options);
+      window.addEventListener("resize", track, options);
+      track();
       return () => {
+        placePopup.current = undefined;
+        controller.abort();
+        observer.disconnect();
         cancelAnimationFrame(frame);
         if (list.hidePopover && list.matches(":popover-open"))
           list.hidePopover();
       };
-    }, [open, matches.length]);
+    }, [open]);
+    // Changing the number of matches may flip placement but must not close
+    // the popover, replay its entrance transition or reset the active item.
+    useLayoutEffect(() => { placePopup.current?.(); }, [matches.length]);
+    useLayoutEffect(() => { if (popup.current) popup.current.scrollTop = 0; }, [query]);
     useLayoutEffect(() => {
       const list = popup.current;
       const row = list?.children[active] as HTMLElement | undefined;

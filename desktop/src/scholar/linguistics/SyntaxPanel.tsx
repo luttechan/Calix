@@ -1,3 +1,4 @@
+import { tx } from "../labels";
 import { useState, useMemo, useRef } from "react";
 import { Undo2, Download, ImageDown, CodeXml } from "lucide-react";
 import {
@@ -71,7 +72,7 @@ function Picture({
         height={fit ? undefined : height}
         style={{ maxWidth: fit ? width : undefined }}
         role="img"
-        aria-label="통사 수형도"
+        aria-label={tx("통사 수형도")}
       >
         <g
           fontFamily="Segoe UI, Malgun Gothic, sans-serif"
@@ -92,7 +93,7 @@ function Picture({
               key={i}
               tabIndex={0}
               role="button"
-              aria-label={n.label + " 마디 편집 " + (n.word || "")}
+              aria-label={tx("{0} 마디 편집 {1}", n.label, n.word || "")}
               onKeyDown={(e) => {
                 if (e.key === "Enter" || e.key === " ") edit(n, path);
               }}
@@ -194,7 +195,7 @@ export function Constituency() {
   return (
     <div className="stack">
       <Panel
-        title="분석 문장"
+        title={tx("분석 문장")}
         actions={
           <>
             <FileBtn
@@ -204,17 +205,17 @@ export function Constituency() {
                 rewrite(serialize(root));
               }}
             >
-              괄호식 열기
+              {tx("괄호식 열기")}
             </FileBtn>
             <Btn look="primary" onClick={auto}>
-              수형도 초안
+              {tx("수형도 초안")}
             </Btn>
           </>
         }
       >
         <Row className="bottom">
           <Field
-            label="문장"
+            label={tx("문장")}
             area={2}
             value={text}
             set={(s) => {
@@ -224,12 +225,12 @@ export function Constituency() {
             }}
             style={{ flex: 3 }}
           />
-          <Field label="출처" value={cite} set={ref} style={{ flex: 1 }} />
+          <Field label={tx("출처")} value={cite} set={ref} style={{ flex: 1 }} />
         </Row>
         {issue && <InfoBox error>{issue}</InfoBox>}
         {mismatch && (
           <Row>
-            <small>현재 수형도의 단어열이 입력 문장과 다릅니다.</small>
+            <small>{tx("현재 수형도의 단어열이 입력 문장과 다릅니다.")}</small>
             <Btn
               look="tone"
               onClick={() => {
@@ -238,25 +239,25 @@ export function Constituency() {
                 warn("");
               }}
             >
-              말단 단어로 문장 채우기
+              {tx("말단 단어로 문장 채우기")}
             </Btn>
           </Row>
         )}
         {dirty && !mismatch && (
-          <InfoBox>입력 문장 변경. 수형도 갱신 필요.</InfoBox>
+          <InfoBox>{tx("입력 문장 변경. 수형도 갱신 필요.")}</InfoBox>
         )}
       </Panel>
       <Panel
-        title="구성 성분 구조"
+        title={tx("구성 성분 구조")}
         sub={
           data.origin === "draft"
-            ? "규칙 기반 분석 초안. 마디 선택 시 범주와 단어 수정"
-            : "마디를 눌러 범주와 단어를 편집합니다."
+            ? tx("규칙 기반 분석 초안. 마디 선택 시 범주와 단어 수정")
+            : tx("마디를 눌러 범주와 단어를 편집합니다.")
         }
         actions={
           <>
-            <Check label="말단 정렬" checked={align} set={toggle} />
-            <Check label="폭 맞춤" checked={fit} set={change} />
+            <Check label={tx("말단 정렬")} checked={align} set={toggle} />
+            <Check label={tx("폭 맞춤")} checked={fit} set={change} />
             <Btn
               disabled={!tree.ok}
               icon={<ImageDown />}
@@ -297,12 +298,12 @@ export function Constituency() {
         )}
       </Panel>
       <Panel
-        title="괄호식"
+        title={tx("괄호식")}
         actions={
           <>
             <IconBtn
               disabled={!saved.length}
-              label="이전 편집으로"
+              label={tx("이전 편집으로")}
               onClick={undo}
             >
               <Undo2 />
@@ -311,7 +312,7 @@ export function Constituency() {
               disabled={!tree.ok}
               onClick={() => tree.ok && rewrite(serialize(tree.value))}
             >
-              들여쓰기
+              {tx("들여쓰기")}
             </Btn>
             <Copy value={data.raw} />
             <Btn
@@ -324,36 +325,35 @@ export function Constituency() {
         }
       >
         <Field
-          label="구조 편집"
+          label={tx("구조 편집")}
           area={5}
           mono
           value={data.raw}
           set={rewrite}
-          help="(범주 단어) 또는 (범주 (하위 범주 단어) …) 형식입니다. 괄호가 들어간 단어는 큰따옴표로 묶으세요."
+          help={tx("(범주 단어) 또는 (범주 (하위 범주 단어) …) 형식입니다. 괄호가 들어간 단어는 큰따옴표로 묶으세요.")}
         />
         <small data-record="tree">
-          {(mismatch ? "수형도 말단 단어 (원문 확인)" : "수형도 말단 단어") +
+          {(mismatch ? tx("수형도 말단 단어 (원문 확인)") : tx("수형도 말단 단어")) +
             " = " +
             leafText}
-          {data.origin === "draft" ? " / 미교정 초안" : ""}
+          {data.origin === "draft" ? (" " + tx("/ 미교정 초안")) : ""}
         </small>
       </Panel>
-      <Method title="분석 방법">
+      <Method title={tx("분석 방법")}>
         <p>
-          영어, 한국어, 일본어 구구조 규칙으로 분석한 초안입니다. 생략, 중의성, 구 경계와 품사는 검토가 필요합니다. 괄호식에는 다른 언어의 범주명도 사용할 수 있습니다.
+          {tx("영어, 한국어, 일본어 구구조 규칙으로 분석한 초안입니다. 생략, 중의성, 구 경계와 품사는 검토가 필요합니다. 괄호식에는 다른 언어의 범주명도 사용할 수 있습니다.")}
         </p>
         <p>
-          LaTeX 조각은 forest 패키지용입니다. 한글 문서에는 한글 글꼴 설정이
-          필요합니다.
+          {tx("LaTeX 조각은 forest 패키지용입니다. 한글 문서에는 한글 글꼴 설정이 필요합니다.")}
         </p>
       </Method>
       {edit && tree.ok && (
         <Dialog
-          title="마디 편집"
+          title={tx("마디 편집")}
           close={() => mark(null)}
           actions={
             <>
-              <Btn onClick={() => mark(null)}>취소</Btn>
+              <Btn onClick={() => mark(null)}>{tx("취소")}</Btn>
               <Btn
                 look="primary"
                 disabled={
@@ -374,20 +374,20 @@ export function Constituency() {
                   mark(null);
                 }}
               >
-                적용
+                {tx("적용")}
               </Btn>
             </>
           }
         >
           <Field
-            label="범주"
+            label={tx("범주")}
             value={edit.label}
             set={(label) => mark({ ...edit, label })}
             maxLength={140}
           />
           {edit.word !== undefined && (
             <Field
-              label="말단"
+              label={tx("말단")}
               value={edit.word}
               set={(word) => mark({ ...edit, word })}
               maxLength={140}
@@ -424,7 +424,7 @@ function Arcs({
       <svg
         ref={refPic}
         role="img"
-        aria-label="의존 구조"
+        aria-label={tx("의존 구조")}
         width={width}
         height={h}
         viewBox={`0 0 ${width} ${h}`}
@@ -480,7 +480,7 @@ function Arcs({
               role="button"
               tabIndex={0}
               key={w.id}
-              aria-label={w.form + " 편집"}
+              aria-label={tx("{0} 편집", w.form)}
               style={{ cursor: "pointer" }}
               onClick={() => edit(w)}
               onKeyDown={(e) => {
@@ -537,13 +537,13 @@ function EditWord({
       close={close}
       actions={
         <>
-          <Btn onClick={close}>취소</Btn>
+          <Btn onClick={close}>{tx("취소")}</Btn>
           <Btn
             look="primary"
             disabled={cs.some((s) => !s.trim() || /[\r\n\t]/.test(s))}
             onClick={() => save(Object.fromEntries(cs.map((v, i) => [i, v])))}
           >
-            적용
+            {tx("적용")}
           </Btn>
         </>
       }
@@ -582,8 +582,7 @@ function EditWord({
         )}
       </div>
       <small>
-        지배소와 의존 관계는 함께 지정하세요. FORM을 수정한 경우 원자료의 #
-        text도 확인하세요.
+        {tx("지배소와 의존 관계는 함께 지정하세요. FORM을 수정한 경우 원자료의 # text도 확인하세요.")}
       </small>
     </Dialog>
   );
@@ -607,8 +606,8 @@ export function Dependencies() {
     return (
       <Panel title="CoNLL-U">
         <InfoBox error>{calc.error}</InfoBox>
-        <Field area={6} mono label="자료" value={raw} set={set} />
-        <Btn onClick={() => set(previous || example)}>이전본 열기</Btn>
+        <Field area={6} mono label={tx("자료")} value={raw} set={set} />
+        <Btn onClick={() => set(previous || example)}>{tx("이전본 열기")}</Btn>
       </Panel>
     );
   const list = calc.value,
@@ -630,7 +629,7 @@ export function Dependencies() {
         actions={
           <>
             <IconBtn
-              label="이전 편집으로"
+              label={tx("이전 편집으로")}
               disabled={!previous}
               onClick={() => write(previous)}
             >
@@ -646,7 +645,7 @@ export function Dependencies() {
                 find("");
               }}
             >
-              CoNLL-U 열기
+              {tx("CoNLL-U 열기")}
             </FileBtn>
             <Btn
               onClick={() =>
@@ -655,24 +654,24 @@ export function Dependencies() {
               icon={<Download />}
               disabled={!!info.skipped}
             >
-              저장
+              {tx("저장")}
             </Btn>
           </>
         }
       >
         <Row className="between">
           <input
-            aria-label="문장 찾기"
+            aria-label={tx("문장 찾기")}
             value={filter}
             style={{ maxWidth: 320 }}
-            placeholder="문장 또는 sent_id"
+            placeholder={tx("문장 또는 sent_id")}
             onChange={(e) => find(e.target.value)}
           />
           <Pager page={k} count={list.length} set={to} />
         </Row>
         {filter && (
           <Grid
-            head={["번호", "ID", "문장"]}
+            head={[tx("번호"), "ID", tx("문장")]}
             pageSize={5}
             rows={matched.map(({ q, i }) => [i + 1, q.id, q.text])}
             onRow={(i) => {
@@ -683,8 +682,8 @@ export function Dependencies() {
         )}
         {firstIssue >= 0 && (
           <Row>
-            <Btn onClick={() => to(firstIssue)}>첫 오류로</Btn>
-            <small>오류 문장 {info.skipped}개를 통계에서 제외했습니다.</small>
+            <Btn onClick={() => to(firstIssue)}>{tx("첫 오류로")}</Btn>
+            <small>{tx("오류 문장 {0}개를 통계에서 제외했습니다.", info.skipped)}</small>
           </Row>
         )}
         <div data-record="ud">
@@ -695,7 +694,7 @@ export function Dependencies() {
           ok ? (
             <Arcs sentence={s} edit={edit} refPic={pic} />
           ) : (
-            <InfoBox>140개 단어를 넘는 문장은 표로 확인하세요.</InfoBox>
+            <InfoBox>{tx("140개 단어를 넘는 문장은 표로 확인하세요.")}</InfoBox>
           )
         ) : (
           <InfoBox error>{s.errors.join(" / ")}</InfoBox>
@@ -703,7 +702,7 @@ export function Dependencies() {
         <Row className="between">
           <Row>
             <Btn onClick={() => see(!code)}>
-              {code ? "원자료 접기" : "원자료 편집"}
+              {code ? tx("원자료 접기") : tx("원자료 편집")}
             </Btn>
             <Btn
               icon={<ImageDown />}
@@ -726,7 +725,7 @@ export function Dependencies() {
         </Row>
         {code && (
           <Field
-            label="CoNLL-U 전체 원자료"
+            label={tx("CoNLL-U 전체 원자료")}
             mono
             area={9}
             value={raw}
@@ -734,7 +733,7 @@ export function Dependencies() {
           />
         )}
         <Grid
-          label="의존 관계 표"
+          label={tx("의존 관계 표")}
           head={head}
           rows={s.words.map((w) => s.rows[w.row])}
           onRow={(i) => edit(s.words[i])}
@@ -742,13 +741,13 @@ export function Dependencies() {
       </Panel>
       <Metrics
         rows={[
-          ["포함 문장", list.length - info.skipped],
-          ["의존 관계", info.n],
-          ["평균 의존 거리", info.distance ?? "—"],
+          [tx("포함 문장"), list.length - info.skipped],
+          [tx("의존 관계"), info.n],
+          [tx("평균 의존 거리"), info.distance ?? "—"],
         ]}
       />
       <Check
-        label="문장부호(PUNCT)를 의존어 집계에서 제외"
+        label={tx("문장부호(PUNCT)를 의존어 집계에서 제외")}
         checked={skip}
         set={toggle}
       />
@@ -766,22 +765,18 @@ export function Dependencies() {
         }}
       />
       <DataTable
-        title="관계별 의존 거리"
+        title={tx("관계별 의존 거리")}
         name="dependencies"
-        head={["관계", "건수", "평균 거리", "선행 의존어", "후행 의존어"]}
+        head={[tx("관계"), tx("건수"), tx("평균 거리"), tx("선행 의존어"), tx("후행 의존어")]}
         rows={info.rows}
         expand
       />
-      <Method title="주석 형식과 통계">
+      <Method title={tx("주석 형식과 통계")}>
         <p>
-          UTF-8, 탭 구분 10열 기준입니다. 기본 의존 트리의 번호, 지배소 범위,
-          단일 루트, 순환, UPOS 등을 확인합니다. 언어별 규약과 강화 의존 그래프
-          전체를 검증하지는 않습니다.
+          {tx("UTF-8, 탭 구분 10열 기준입니다. 기본 의존 트리의 번호, 지배소 범위, 단일 루트, 순환, UPOS 등을 확인합니다. 언어별 규약과 강화 의존 그래프 전체를 검증하지는 않습니다.")}
         </p>
         <p>
-          문장 주석, 다단어 토큰과 빈 노드는 저장할 때 유지합니다. 거리는 기본
-          트리의 정수 ID 차의 절댓값입니다. 문장부호를 제외해도 원래 번호는
-          유지하며 루트 간선은 세지 않습니다.
+          {tx("문장 주석, 다단어 토큰과 빈 노드는 저장할 때 유지합니다. 거리는 기본 트리의 정수 ID 차의 절댓값입니다. 문장부호를 제외해도 원래 번호는 유지하며 루트 간선은 세지 않습니다.")}
         </p>
       </Method>
       {editing && (

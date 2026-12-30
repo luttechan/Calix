@@ -1,14 +1,15 @@
 {
   "name": "calix-desktop",
-  "version": "2.0.0-beta.2",
+  "version": "2.0.0-beta.3",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
-    "dev": "vite --host 127.0.0.1",
-    "build": "tsc --noEmit && vite build",
-    "build:installer": "tsc --noEmit && vite build --mode orchard-slim && python -B tools/pack_orchard.py",
-    "test": "vitest run",
+    "prepare:companion": "python -B tools/prepare_companion.py",
+    "dev": "python -B tools/prepare_companion.py && vite --host 127.0.0.1",
+    "build": "python -B tools/prepare_companion.py && tsc --noEmit && vite build",
+    "build:installer": "python -B tools/prepare_companion.py && tsc --noEmit && vite build --mode orchard-slim && python -B tools/pack_orchard.py",
+    "test": "python -B tools/prepare_companion.py && vitest run",
     "prepare:maintenance": "python -B ../tools/aurora-installer/prepare_maintenance.py",
     "tauri": "tauri"
   },

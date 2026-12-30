@@ -832,7 +832,13 @@ export function readingPlace(raw:string|null, page:number) {
   return undefined;
 }
 
-export function mountComedy(root:HTMLElement,images:Record<string,string>,storageKey:string,t:Translate=s=>s){
+// Only the desktop reader supplies sound. The website shares the text and
+// reader without depending on the Companion package or downloading audio.
+type ReadingSound = {
+  button: HTMLButtonElement; open(): void; next(page:number, block:number): void;
+  silence(): void; close(): void;
+};
+export function mountComedy(root:HTMLElement,images:Record<string,string>,storageKey:string,t:Translate=s=>s,sound?:ReadingSound){
   const book=node("div","lr-book");
   const art=(id:Artwork)=>{
     const image=node("img","lr-art");
@@ -906,6 +912,7 @@ export function mountComedy(root:HTMLElement,images:Record<string,string>,storag
   const restart=button("lr-restart",t("처음부터"));
   restart.hidden=true;
   top.insertBefore(restart,close);
+  if(sound)top.insertBefore(sound.button,close);
   const actions=node("div","lr-modes");
   actions.append(speed,auto);
   caption.append(speaker,text,cueMark);
@@ -941,7 +948,7 @@ export function mountComedy(root:HTMLElement,images:Record<string,string>,storag
     if(!autoplay||suspended()||writing)return;
     if(index===cues.length-1||cues[index].line.kind==="notice"){stopAuto();return}
     timer=window.setTimeout(()=>{
-      if(autoplay&&!suspended())show(index+1);
+      if(autoplay&&!suspended())show(index+1,"step");
     },1400+Math.min(5300,full.length*58));
   }
   function finish(){
@@ -984,10 +991,12 @@ export function mountComedy(root:HTMLElement,images:Record<string,string>,storag
       currentArt="";
     });
   }
-  function show(i:number,fromMenu=false){
+  function show(i:number,how:"step"|"jump"|"menu"="jump"){
     const cue=cues[i];
     if(!cue)return;
     cancelAnimationFrame(frame); clearTimeout(timer);
+    if(how==="step" && i===index+1) sound?.next(cue.page,cue.block);
+    else sound?.silence();
     index=i;writing=false;body.removeAttribute("data-writing");
     const {line,page,image,cut}=cue;
     select.value=String(page);
@@ -1018,16 +1027,17 @@ export function mountComedy(root:HTMLElement,images:Record<string,string>,storag
       reveal(line.text);
     }
     markPosition();
-    if(!fromMenu&&dialog.open)body.focus({preventScroll:true});
+    if(how!=="menu"&&dialog.open)body.focus({preventScroll:true});
   }
   function advance(){
     if(writing){finish();return}
-    if(index<cues.length-1){show(index+1);return}
+    if(index<cues.length-1){show(index+1,"step");return}
     stopAuto();
     try{localStorage.removeItem(storageKey);localStorage.removeItem(positionKey)}catch{/* private */}
     dialog.close();
   }
   function clear(){
+    sound?.close();
     ++revision;currentArt="";stopAuto();
     cancelAnimationFrame(frame);writing=false;scene.replaceChildren();
     focus.replaceChildren();live.textContent="";setCaption();
@@ -1035,6 +1045,7 @@ export function mountComedy(root:HTMLElement,images:Record<string,string>,storag
   cover.onclick=()=>{
     if(document.documentElement.hasAttribute("data-public")||dialog.open)return;
     const mark=resume();
+    sound?.open();
     dialog.showModal();
     show(cueIndex(cues,mark.page,mark.at?.block??0));
   };
@@ -1056,14 +1067,14 @@ export function mountComedy(root:HTMLElement,images:Record<string,string>,storag
     if(document.getSelection()?.toString())return;
     stopAuto();advance();
   };
-  select.onchange=()=>{stopAuto();show(cueIndex(cues,Number(select.value),0),true)};
+  select.onchange=()=>{stopAuto();show(cueIndex(cues,Number(select.value),0),"menu")};
   previous.onclick=()=>{stopAuto();show(index-1)};
   next.onclick=()=>{stopAuto();advance()};
   restart.onclick=()=>{stopAuto();show(0)};
   auto.onclick=()=>{
     if(autoplay){stopAuto();return}
     autoplay=true;pressed(auto,true);
-    if(cues[index].line.kind==="notice"&&index<cues.length-1)show(index+1);
+    if(cues[index].line.kind==="notice"&&index<cues.length-1)show(index+1,"step");
     else queue();
   };
   speed.onclick=()=>{
@@ -1073,7 +1084,7 @@ export function mountComedy(root:HTMLElement,images:Record<string,string>,storag
   };
   close.onclick=()=>{markPosition();dialog.close()};
   dialog.oncancel=markPosition;dialog.onclose=()=>{if(!dialog.open)clear()};
-  const visibility=()=>{if(document.hidden)stopAuto()};
+  const visibility=()=>{if(document.hidden){stopAuto();sound?.silence()}};
   window.addEventListener("pagehide",markPosition);
   document.addEventListener("visibilitychange",visibility);
   return ()=>{

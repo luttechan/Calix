@@ -1,3 +1,4 @@
+import { trn } from "./language-ui.js";
 // Small, inert Markdown model. Never put the input into innerHTML, resolve links,
 // or fetch inline images. Unrecognised syntax is retained by the source editor.
 const fence = /^ {0,3}(`{3,}|~{3,})/;
@@ -18,7 +19,7 @@ function inline(text) {
     if (s[0]==="\\") runs.push({text:s.slice(1)});
     else if (s[0]==="["||s[0]==="!") {
       const pos=s.lastIndexOf("]("), label=s.slice(s.indexOf("[")+1,pos);
-      runs.push({text:label || (s[0]==="!"?"그림":s.slice(pos+2,-1)),link:s.slice(pos+2,-1),picture:s[0]==="!"});
+      runs.push({text:label || (s[0]==="!"?trn("그림"):s.slice(pos+2,-1)),link:s.slice(pos+2,-1),picture:s[0]==="!"});
     } else if(s[0]==="`") runs.push({text:s.slice(1,-1),code:true});
     else if(s[0]==="~") runs.push({text:s.slice(2,-2),strike:true});
     else if(s[0]===s[1]) runs.push({text:s.slice(2,-2),bold:true});
@@ -31,7 +32,7 @@ export function* markdownRows(raw) {
   let marker="";
   let skip=false, gridRow=false;
   const lines = raw.replace(/\r\n?/g,"\n").split("\n");
-  if(lines.length>250000) throw Error("문서의 줄 수가 너무 많습니다.");
+  if(lines.length>250000) throw Error(trn("문서의 줄 수가 너무 많습니다."));
   for(let i=0;i<lines.length;i++) {
     if(skip){skip=false;continue;}
     const line=lines[i],s=line.trim(),next=lines[i+1]?.trim()||"";
@@ -46,7 +47,7 @@ export function* markdownRows(raw) {
     if(s.includes("|") && (gridRow||grid.test(next))) {
       if(!gridRow)skip=true;
       const cells=cellText(s);
-      if(cells.length>128)throw Error("표의 열 수가 너무 많습니다.");
+      if(cells.length>128)throw Error(trn("표의 열 수가 너무 많습니다."));
       yield {block:"tr",header:!gridRow,cells:cells.map(inline),runs:[{text:cells.join("    ")}]};
       gridRow=true;
       continue;

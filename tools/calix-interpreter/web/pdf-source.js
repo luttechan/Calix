@@ -1,3 +1,4 @@
+import { trn } from "./language-ui.js";
 import {
   getDocument,
   GlobalWorkerOptions,
@@ -13,7 +14,7 @@ const block = 512 * 1024;
 async function bytes(start, end) {
   const buffer = await invoke("read_range", { start, end });
   const data = new Uint8Array(buffer);
-  if (data.length !== end - start) throw Error("파일을 끝까지 읽을 수 없습니다.");
+  if (data.length !== end - start) throw Error(trn("파일을 끝까지 읽을 수 없습니다."));
   return data;
 }
 
@@ -68,7 +69,7 @@ export async function openPDF(info, ask, warn) {
   if (info.length <= 2 * 1024 * 1024) config.data = await bytes(0, info.length);
   else {
     config.range = new Ranges(info.length, await bytes(0, block), async () => {
-      warn("PDF 읽기 실패. 파일을 다시 여세요.");
+      warn(trn("PDF 읽기 실패. 파일을 다시 여세요."));
       await loading?.destroy();
     });
     Object.assign(config, {
@@ -91,21 +92,21 @@ export async function openPDF(info, ask, warn) {
   try {
     const pdf = await loading.promise;
     if (!pdf.numPages || pdf.numPages > 20000)
-      throw Error("문서당 최대 20,000쪽입니다.");
+      throw Error(trn("문서당 최대 20,000쪽입니다."));
     tasks.set(pdf, loading);
     return pdf;
   } catch (e) {
     await loading.destroy().catch(() => {});
     if (cancelled) return null;
-    if (e.message.startsWith("문서당")) throw e;
-    throw Error("PDF를 열 수 없습니다. 파일이 손상됐거나 지원하지 않는 형식입니다.");
+    if (e?.message === trn("문서당 최대 20,000쪽입니다.")) throw e;
+    throw Error(trn("PDF를 열 수 없습니다. 파일이 손상됐거나 지원하지 않는 형식입니다."));
   }
 }
 
 export function dimensions(page) {
   const { width, height } = page.getViewport({ scale: 1 });
   if (![width, height].every((n) => Number.isFinite(n) && n >= 1 && n <= 100000))
-    throw Error("페이지 크기를 확인하세요.");
+    throw Error(trn("페이지 크기를 확인하세요."));
   return { width, height };
 }
 

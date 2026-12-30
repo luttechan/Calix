@@ -1,3 +1,4 @@
+import { tx } from "../labels";
 import {
   type Pt,
   number,
@@ -28,7 +29,7 @@ export function calculus(
 ) {
   const [l, r] = interval(settings.l, settings.r),
     x = scalar(settings.x, "x₀"),
-    tol = scalar(settings.tol, "허용 오차", 1e-12, 0.01);
+    tol = scalar(settings.tol, tx("허용 오차"), 1e-12, 0.01);
   const vars = { a: scalar(a), b: scalar(b) },
     node = parse(raw, ["x", "a", "b"]),
     f = fn1(raw, vars);
@@ -62,7 +63,7 @@ export function solveSystem(
     sources.length > 4 ||
     sources.length !== initial.length
   )
-    throw Error("미분식과 초기값 수를 확인하세요.");
+    throw Error(tx("미분식과 초기값 수를 확인하세요."));
   const args: Record<string, number> = { ...params, t: 0 };
   const fs = sources.map((s) =>
     expression(s, [
@@ -98,10 +99,10 @@ export function fourier(
 ) {
   integer(n, 32, 8192);
   integer(h, 1, Math.min(150, Math.floor(n / 2) - 1));
-  if (!(b > a)) throw Error("주기 범위를 확인하세요.");
+  if (!(b > a)) throw Error(tx("주기 범위를 확인하세요."));
   const f = fn1(raw),
     xs = lin(a, b, n + 1).slice(0, n),
-    ys = xs.map((x) => finite(f(x), "표본에 정의되지 않은 점이 있습니다."));
+    ys = xs.map((x) => finite(f(x), tx("표본에 정의되지 않은 점이 있습니다.")));
   const coeffs = Array.from({ length: h + 1 }, (_, k) => {
     const A = finite(
       (addAll(ys.map((y, i) => y * Math.cos((2 * Math.PI * k * i) / n))) * 2) /
@@ -144,7 +145,7 @@ export function taylor(raw: string, x0: number, degree: number, at: number) {
     coefficients.push(
       finite(
         compile(d)({ x: x0 }) / den,
-        "중심점에서 도함수가 정의되지 않습니다.",
+        tx("중심점에서 도함수가 정의되지 않습니다."),
       ),
     );
   }
@@ -169,13 +170,13 @@ export function minimize(raw: string, start: Pt, limit = 200, tol = 1e-7) {
       [0, 1],
     ];
   integer(limit, 1, 500);
-  number(tol, "수렴 문턱", 1e-11, 0.01);
+  number(tol, tx("수렴 문턱"), 1e-11, 0.01);
   const norm = (v: Pt) => Math.hypot(...v);
   const path = [{ p, z, gradient: norm(g), step: 0 }];
-  let reason = "반복 한도";
+  let reason = tx("반복 한도");
   for (let k = 0; k < limit; k++) {
     if (norm(g) <= tol) {
-      reason = "기울기 수렴";
+      reason = tx("기울기 수렴");
       break;
     }
     const q = product(inv, g);
@@ -192,7 +193,7 @@ export function minimize(raw: string, start: Pt, limit = 200, tol = 1e-7) {
       if (j === 47) fv = Infinity;
     }
     if (!Number.isFinite(fv)) {
-      reason = "하강 방향 탐색 중단";
+      reason = tx("하강 방향 탐색 중단");
       break;
     }
     const gn = vectorGradient(f, next),
@@ -218,11 +219,11 @@ export function minimize(raw: string, start: Pt, limit = 200, tol = 1e-7) {
     g = gn;
     path.push({ p, z, gradient: norm(g), step: trial });
     if (norm(s) < 1e-14 * (1 + norm(p))) {
-      reason = "이동량 한계";
+      reason = tx("이동량 한계");
       break;
     }
   }
-  if (norm(g) <= tol) reason = "기울기 수렴";
+  if (norm(g) <= tol) reason = tx("기울기 수렴");
   const hessian = attempt(() => {
     const [x, y] = p,
       h = 1e-4 * (1 + Math.abs(x)),

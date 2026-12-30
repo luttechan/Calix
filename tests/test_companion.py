@@ -24,6 +24,26 @@ def change(p, **fields):
     return cp.update(p.folder, p.store, load(p)["revision"], fields)
 
 
+def test_story_bookmarks_survive_restart_and_are_private_to_profile(profile, monkeypatch):
+    monkeypatch.setattr(cp.focus_assistant, "has_gana_patch", lambda path: False)
+    def namespace(folder):
+        context = cp.planner.context(profile.store)
+        return cp.dispatch(folder, profile.store, "companion.read", {"context": context})["storyKey"]
+
+    key = namespace(profile.folder)
+    assert len(key) == 32 and int(key, 16) > 0
+    del profile.store._planner_context
+    assert namespace(profile.folder) == key
+    assert namespace(profile.folder / "second") != key
+    profile.store.values["canvas_user_id"] = "second"
+    assert namespace(profile.folder) != key
+    del profile.store.values["canvas_user_id"]
+    assert namespace(profile.folder) == key
+    with pytest.raises(ValueError):
+        change(profile, storyKey=key)
+    assert "storyKey" not in load(profile)
+
+
 def test_default_is_not_the_equipped_pet(profile):
     profile.store.values["focus_pet_appearance"] = "1"
     assert load(profile)["buddy"] == "0"

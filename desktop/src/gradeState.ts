@@ -132,9 +132,9 @@ export function emptyGradeDrafts(sheet: GradeSheet) {
     item.category === manualDefaults.category && item.credits === manualDefaults.credits);
 }
 
-export function changedItems(sheet: GradeSheet) {
+export function gradeChanges(sheet: GradeSheet) {
   const before = new Map(sheet.base.items.map((item) => [item.id, item]));
-  return sheet.items.filter((item) => {
+  const items = sheet.items.filter((item) => {
     const base = before.get(item.id);
     return (
       !base ||
@@ -145,13 +145,12 @@ export function changedItems(sheet: GradeSheet) {
       !!item.excluded !== !!base.excluded
     );
   });
+  const count = items.length + Number(sheet.scale !== sheet.base.scale) +
+    sheet.deleted.reduce((sum, item) => sum + Number(before.has(item.id)), 0);
+  return {items, count};
 }
-export const changeCount = (sheet: GradeSheet) =>
-  changedItems(sheet).length +
-  sheet.deleted.filter((item) =>
-    sheet.base.items.some((base) => base.id === item.id),
-  ).length +
-  Number(sheet.scale !== sheet.base.scale);
+export const changedItems = (sheet: GradeSheet) => gradeChanges(sheet).items;
+export const changeCount = (sheet: GradeSheet) => gradeChanges(sheet).count;
 export function validateSheet(sheet: GradeSheet): GradeErrors {
   const errors: GradeErrors = {};
   for (const item of sheet.items) {

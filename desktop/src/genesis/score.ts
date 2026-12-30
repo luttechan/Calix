@@ -1,6 +1,8 @@
 import type { Line, Speaker } from "./script";
 import type { Fx, Music } from "./stageDirections";
 import { startRouteAudio } from "../routeScore";
+import { DialogueTrack } from "../companion/dialogueAudio";
+import { physicalCue, sequential } from "./physicalCues";
 
 const clips = import.meta.glob<string>("../assets/orchard-film-*.mp3", {
   query: "?url", eager: true, import: "default",
@@ -61,6 +63,9 @@ type Miss = () => void;
 export class ProjectionAudio {
   private readonly context: AudioContext;
   private readonly bus: GainNode;
+  private readonly props: DialogueTrack;
+  private previous?: Line;
+  private paused = false;
   private readonly buffers = new Map<string, Promise<AudioBuffer | undefined>>();
   private readonly abort = new AbortController();
   private readonly voices = new Set<Playing>();
@@ -83,6 +88,7 @@ export class ProjectionAudio {
   private constructor(ctx: AudioContext, level: number) {
     this.context = ctx;
     this.bus = ctx.createGain();
+    this.props = new DialogueTrack(ctx, this.bus);
     const safety=ctx.createDynamicsCompressor();
     safety.threshold.value=-9;
     safety.ratio.value=5;
@@ -167,6 +173,10 @@ export class ProjectionAudio {
     const epoch=++this.generation;
     if (this.disposed) return;
     this.changeSong(line.music,line.art==="dive"||line.art==="lr-descend");
+    if (!this.quiet && !this.paused && sequential(this.previous, line)) {
+      this.props.next(physicalCue(line));
+    } else this.props.silence();
+    this.previous = line;
     if (line.card==="blackout" || line.cue.some(c=>c.motion==="silence") || (line.art==="white" && line.music==="silence")) {
       for (const shot of this.voices) this.fade(shot,.22);
     }
@@ -202,15 +212,19 @@ export class ProjectionAudio {
   volume(level:number) {
     if(this.disposed) return;
     this.quiet=level===0;
+    if (this.quiet) this.props.silence();
     this.bus.gain.setTargetAtTime(level,this.context.currentTime,.022);
   }
   pause(value:boolean) {
     if (this.disposed || this.context.state==="closed") return;
+    this.paused=value;
+    if (value) this.props.silence();
     void (value ? this.context.suspend() : this.context.resume()).catch(()=>{});
   }
   stop() {
     if (this.disposed) return;
     this.disposed=true;
+    this.props.dispose();
     this.abort.abort();
     this.buffers.clear();
     this.missing=()=>{};

@@ -1,6 +1,6 @@
 //! Discord Rich Presence for the local Windows desktop client. No HTTP,
-//! account access or reading of user messages. Only the opt-in course field
-//! can contain user text. All other labels come from the bundled dictionary.
+//! account access or reading of user messages. Only an explicitly applied
+//! status and an opted-in course field can contain user text.
 use serde::Deserialize;
 use tauri::{Emitter, Manager};
 #[cfg(windows)]
@@ -44,12 +44,13 @@ enum Message {
     Lisette,
     Gana,
     Orchard,
+    Custom,
 }
 
 impl Message {
     fn key(self) -> &'static str {
         match self {
-            Self::Aurora => "aurora",
+            Self::Aurora | Self::Custom => "aurora",
             Self::Study => "study",
             Self::Read => "read",
             Self::Clone => "clone",
@@ -60,7 +61,7 @@ impl Message {
     }
 }
 
-// The preview and the native sender share a closed, bundled dictionary.
+// The preview and native sender use the same bundled presets.
 // Locale affects only the label, never the published fields.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -73,8 +74,20 @@ enum Language {
     Hans,
     #[serde(rename = "zh-Hant")]
     Hant,
+    De,
+    Es,
+    Fr,
+    #[serde(rename = "pt-BR")]
+    Pt,
+    Vi,
+    Ru,
+    Ar,
 }
 impl Language {
+    fn all() -> [Self; 12] {
+        [Self::Ko, Self::En, Self::Ja, Self::Hans, Self::Hant, Self::De,
+         Self::Es, Self::Fr, Self::Pt, Self::Vi, Self::Ru, Self::Ar]
+    }
     fn dictionary(self) -> &'static serde_json::Value {
         use std::sync::OnceLock;
         static COPY: OnceLock<serde_json::Value> = OnceLock::new();
@@ -87,6 +100,13 @@ impl Language {
             Self::Ja => "ja",
             Self::Hans => "zh-Hans",
             Self::Hant => "zh-Hant",
+            Self::De => "de",
+            Self::Es => "es",
+            Self::Fr => "fr",
+            Self::Pt => "pt-BR",
+            Self::Vi => "vi",
+            Self::Ru => "ru",
+            Self::Ar => "ar",
         };
         &copy[name]
     }
@@ -140,9 +160,37 @@ pub(crate) struct Card {
     since: Option<i64>,
     kind: Option<Study>,
     subject: Option<String>,
+    custom: Option<String>,
 }
 
 impl Card {
+    fn custom_details(&self) -> Option<&str> {
+        // A draft or an inactive value must never be used as the activity.
+        if self.message != Message::Custom {
+            return None;
+        }
+        let raw = self.custom.as_deref()?;
+        let text = raw.trim();
+        if text.len() > 128 || text.chars().nth(1).is_none()
+            || raw.chars().any(|c| c.is_control() || matches!(c,
+                '\u{061c}'|'\u{180e}'|'\u{200b}'|'\u{200e}'|'\u{200f}'|
+                '\u{2028}'..='\u{202e}'|'\u{2060}'..='\u{206f}'|'\u{feff}'))
+            || !text.chars().any(|c| !c.is_whitespace() && !matches!(c,
+                '\u{200c}'|'\u{200d}'|'\u{fe0e}'|'\u{fe0f}'))
+            || text.contains(['@','\\']) || text.replace("<3","").contains(['<','>'])
+            || text.contains("://")
+        {
+            return None;
+        }
+        let lower = text.to_lowercase();
+        if lower.contains("www.") || lower.contains("discord.gg")
+            || lower == "coding away at lutein studio ♡"
+            || Language::all().iter().any(|lang| lang.label("gana").to_lowercase() == lower)
+        {
+            return None;
+        }
+        Some(text)
+    }
     fn subject(&self) -> Option<&str> {
         // Never turn reading titles or Anki deck names into public activity.
         if self.session.is_none() || matches!(self.kind, Some(Study::Anki | Study::Reading)) {
@@ -201,7 +249,7 @@ fn activity_for(card: &Card, unlocked: bool) -> discord_rich_presence::activity:
         card.message
     };
     let mut payload = Activity::new()
-        .details(card.language.label(message.key()))
+        .details(card.custom_details().unwrap_or_else(|| card.language.label(message.key())).to_owned())
         .assets(
             Assets::new()
                 .large_image(picture.key())
@@ -249,6 +297,7 @@ mod tests {
         kind: None,
         since: None,
         subject: None,
+        custom: None,
     };
     #[test]
     fn ids_and_preferences_are_closed_sets() {
@@ -302,6 +351,13 @@ mod tests {
             Language::Ja,
             Language::Hans,
             Language::Hant,
+            Language::De,
+            Language::Es,
+            Language::Fr,
+            Language::Pt,
+            Language::Vi,
+            Language::Ru,
+            Language::Ar,
         ] {
             for k in [
                 "aurora", "study", "read", "clone", "lisette", "gana", "orchard", "pomodoro",
@@ -338,6 +394,41 @@ mod tests {
             assert_eq!(unlocked["details"], card.language.label(message.key()));
         }
     }
+    #[cfg(windows)]
+    #[test]
+    fn public_text_is_explicit_and_independent_of_session_and_picture() {
+        let mut card = Card {
+            message: Message::Custom,
+            custom: Some("한 장 더! <3".into()),
+            picture: Picture::Gana,
+            session: Some(Session::Pomodoro),
+            level: Some(2),
+            ..FIRST
+        };
+        let sent = |card: &Card| serde_json::to_value(activity_for(card, false)).unwrap();
+        assert_eq!(sent(&card)["details"], "한 장 더! <3");
+        assert_eq!(sent(&card)["assets"]["large_image"], "calix_logo");
+        assert_eq!(sent(&card)["state"], "뽀모도로 집중 세션  |  Lv. 2 바나나");
+        card.message = Message::Read;
+        assert_eq!(sent(&card)["details"], "책 읽는 중");
+        card.message = Message::Custom;
+        for language in Language::all() {
+            card.custom = Some(language.label("gana").into());
+            assert_eq!(sent(&card)["details"], Language::Ko.label("aurora"));
+        }
+        for unsafe_value in ["x", "\u{200d}\u{200d}", "날씨\n메모", "x@y", "<#1234>",
+            "www.site", "foo://test", "discord.gg/path", "abc\u{202e}XY",
+            "Coding away at Lutein Studio ♡", "Folder\\name"] {
+            card.custom = Some(unsafe_value.into());
+            assert!(card.custom_details().is_none());
+            assert_eq!(sent(&card)["details"], Language::Ko.label("aurora"));
+        }
+        card.custom = Some("共".repeat(43));
+        assert!(card.custom_details().is_none());
+        card.custom = Some("📚".repeat(32));
+        assert_eq!(card.custom_details().unwrap().len(), 128);
+    }
+
     #[test]
     fn subject_and_elapsed_require_active_study_and_level_is_independent() {
         let mut card = Card {
@@ -381,6 +472,13 @@ mod tests {
             Language::Ja,
             Language::Hans,
             Language::Hant,
+            Language::De,
+            Language::Es,
+            Language::Fr,
+            Language::Pt,
+            Language::Vi,
+            Language::Ru,
+            Language::Ar,
         ] {
             card.language = lang;
             for stage in 0..=30 {

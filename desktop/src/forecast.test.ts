@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cell, condition, currentSky, findCities, forecastUrl, getForecast, liveFor, locateOnce, readForecast } from "./forecast";
+import { cell, condition, currentSky, findCities, forecastUrl, getForecast, liveFor, locateOnce, nextForecastChange, readForecast, retryAfter } from "./forecast";
 
 const instant=Date.UTC(2026,11,27,9,30);
 const now=instant/1000;
@@ -73,6 +73,12 @@ describe("weather cells and session boundaries",()=>{
     expect(currentSky(data,instant-1)).toBeUndefined();
     expect(currentSky(data,instant+liveFor-1)).toBe(data);
     expect(currentSky(data,instant+liveFor)).toBeUndefined();
+  });
+  it("schedules only retry readiness and expiry when reopening an observation", () => {
+    expect(nextForecastChange(instant, instant - 1)).toBe(instant);
+    expect(nextForecastChange(instant, instant + 29000)).toBe(instant + retryAfter);
+    expect(nextForecastChange(instant, instant + retryAfter)).toBe(instant + liveFor);
+    expect(nextForecastChange(instant, instant + liveFor)).toBeUndefined();
   });
   it("ignores missing optional measures and rejects stale or unusable readings",()=>{
     for(const code of [45,48])expect(condition(code)).toBe("fog");

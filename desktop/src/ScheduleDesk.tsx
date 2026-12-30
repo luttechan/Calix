@@ -4,7 +4,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { X, GripVertical } from "lucide-react";
-import { t } from "./i18n";
+import { t, useLanguage } from "./i18n";
 import { motionReduced } from "./motion";
 import { nextWidth, readWidth, rowTarget, smallestDrawer, splitLayout, splitKey, type Visit } from "./scheduleRules";
 
@@ -142,19 +142,28 @@ export function useStickyFilters() {
     // wraps, slide only as far as needed. Never undo a user's list scroll.
     let view: { row: HTMLElement; top: number } | undefined;
     const release=()=>{ view=undefined; };
+    // Read the final, untransformed dimensions in one pass. The filter can
+    // still be animating at this point, so measuring its scaled rectangle as
+    // its layout height used to leave the first row under the sticky header.
     const resize=()=>{
-      const tools=Math.ceil(bar.getBoundingClientRect().height);
-      list.style.setProperty("--event-tools-height",tools+"px");
-      list.style.setProperty("--event-inset",getComputedStyle(list).paddingTop);
+      const tools=bar.offsetHeight, inset=getComputedStyle(list).paddingTop;
+      const area=list.getBoundingClientRect();
+      const stuck=bar.getBoundingClientRect().top<=area.top+1;
       const row=list.querySelector<HTMLElement>("[data-event-row][aria-current=true]");
+      let restore:number|undefined;
       if (!row) release();
       else if (document.querySelector('.event-drawer[data-dock="fixed"]:focus-within')) {
-        const y=list.scrollTop, area=list.getBoundingClientRect(), b=row.getBoundingClientRect();
+        const y=list.scrollTop, b=row.getBoundingClientRect();
         if (row!==view?.row) view={row,top:y};
         const bottom=y+b.bottom-area.bottom+3, top=y+b.top-area.top-tools-7;
-        list.scrollTop=Math.max(0,Math.min(top,Math.max(bottom,view.top)));
+        const next=Math.max(0,Math.min(top,Math.max(bottom,view.top)));
+        if (Math.abs(next-y)>.5) restore=next;
       }
-      update();
+      // These lengths affect one element each, not every row in the list.
+      list.style.scrollPaddingTop=(tools+7)+"px";
+      bar.style.top="-"+inset;
+      bar.toggleAttribute("data-stuck",stuck);
+      if (restore!==undefined) list.scrollTop=restore;
     };
     const changes=["wheel","pointerdown","keydown","touchstart"];
     for(const type of changes) list.addEventListener(type,release,{passive:true});
@@ -163,14 +172,13 @@ export function useStickyFilters() {
     observer.observe(bar);
     observer.observe(list);
     list.addEventListener("scroll",track,{passive:true});
-    resize();
     return ()=>{
       observer.disconnect();
       for(const type of changes) list.removeEventListener(type,release);
       list.removeEventListener("scroll",track);
       cancelAnimationFrame(tick);
-      list.style.removeProperty("--event-tools-height");
-      list.style.removeProperty("--event-inset");
+      list.style.removeProperty("scroll-padding-top");
+      bar.style.removeProperty("top");
     };
   },[]);
   return ref;
@@ -193,6 +201,7 @@ function measure(main: HTMLElement, requested?: number) {
 export function ScheduleDrawer({main, children, badge, onClose, beforeClose}:{
   main: HTMLElement; children: ReactNode; badge: ReactNode; onClose: Visit; beforeClose:()=>boolean;
 }) {
+  const rtl=useLanguage()==="ar";
   const panel=useRef<HTMLDialogElement>(null);
   const [startWidth] = useState(storedWidth);
   const previous=useRef(startWidth);
@@ -255,9 +264,9 @@ export function ScheduleDrawer({main, children, badge, onClose, beforeClose}:{
     if (body) body.scrollTop=scroll;
     main.scrollTop=left;
     if (!reopening && !motionReduced()) el.animate([
-      {opacity:.3,translate:"24px 0"},{opacity:1,translate:"0 0"},
+      {opacity:.3,translate:rtl?"-24px 0":"24px 0"},{opacity:1,translate:"0 0"},
     ],{duration:185,easing:"cubic-bezier(.2,.82,.28,1)"});
-  },[pinned,main]);
+  },[pinned,main,rtl]);
   const resize=(want:number|undefined)=>{
     const next=refresh(want);
     if (!next.pinned) return;
@@ -279,7 +288,7 @@ export function ScheduleDrawer({main, children, badge, onClose, beforeClose}:{
     const el=panel.current;
     if (!el || closing.current || !beforeClose()) return;
     if (motionReduced()) {onClose();return;}
-    const animation=el.animate([{opacity:1,translate:"0 0"},{opacity:.08,translate:"24px 0"}],
+    const animation=el.animate([{opacity:1,translate:"0 0"},{opacity:.08,translate:rtl?"-24px 0":"24px 0"}],
       {duration:165,easing:"ease-in",fill:"forwards"});
     closing.current=animation;
     el.dataset.motionClosing="";
@@ -307,11 +316,11 @@ export function ScheduleDrawer({main, children, badge, onClose, beforeClose}:{
         }}
         onPointerMove={e=>{
           const d=drag.current;if(!d||e.pointerId!==d.id)return;
-          d.width=refresh(d.start+d.x-e.clientX).width;
+          d.width=refresh(d.start+(d.x-e.clientX)*(rtl?-1:1)).width;
         }}
         onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag}
         onKeyDown={e=>{
-          const value=nextWidth(width,e.key,max);
+          const value=nextWidth(width,e.key,max,rtl);
           if(value!==undefined){e.preventDefault();resize(value);}
         }}><GripVertical size={16} aria-hidden/></div>}
       <header>

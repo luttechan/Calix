@@ -11,7 +11,7 @@ ASSETS = HERE.parents[1] / "asset"
 TARGET = HERE / "frontend/assets"
 TARGET.mkdir(parents=True, exist_ok=True)
 
-for source in ("icons/calix.svg", "style/CalixWordmark.woff2", "style/OFL-WantedSans.txt",
+for source in ("icons/calix.svg", "icons/aurora2.svg", "style/CalixWordmark.woff2", "style/OFL-WantedSans.txt",
                "style/Pretendard-OFL.txt"):
     copy2(ASSETS / source, TARGET / Path(source).name)
 

@@ -33,12 +33,12 @@
     box-shadow:inset 0 0 0 1.4px var(--cal-ink);
     font-weight:750;
   }
-  :root body .day-cell.outside:has([data-calendar-ink]) {opacity:1}
-  :root body .day-cell.outside:has([data-calendar-ink]) .day-heading {opacity:.8}
-  :root body .day-cell.outside:has([data-calendar-ink]) .day-events {opacity:.46}
+  :root body .day-cell.outside[data-edge-ink] {opacity:1}
+  :root body .day-cell.outside[data-edge-ink] .day-heading {opacity:.8}
+  :root body .day-cell.outside[data-edge-ink] .day-events {opacity:.46}
   :root body .deadline-calendar-days button[data-calendar-ink][data-outside=true]:not([aria-pressed=true]) {opacity:.8}
   :root body .clock-artwork .clock-caption [data-calendar-ink],
-  :root body .month-map .month-cell:has(img) [data-calendar-ink] {
+  :root body .month-map .month-cell[data-photo] [data-calendar-ink] {
     --cal-red:#ff9aa4;
     --cal-blue:#9bcaff;
     text-shadow:none;
@@ -47,7 +47,7 @@
     border-radius:.28em;
     padding-inline:.22em;
   }
-  :root body .month-map .month-cell:has(img) [data-calendar-ink] {justify-self:start}
+  :root body .month-map .month-cell[data-photo] [data-calendar-ink] {justify-self:start}
 }
 @media (forced-colors:active) {
   [data-calendar-ink]:not([data-calendar-ink=saturday]) {text-decoration:underline;}

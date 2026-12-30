@@ -21,6 +21,7 @@ import { rpc } from "./bridge";
 import {
   applyGradeSave,
   changeCount,
+  gradeChanges,
   changedItems,
   createSheet,
   emptyGradeDrafts,
@@ -217,10 +218,26 @@ export function GradesPage() {
     latest.current = next;
     setSheet(next);
   }, []);
-  const count = sheet ? changeCount(sheet) : 0;
+  const { count, changed } = useMemo(() => {
+    const result = sheet && gradeChanges(sheet);
+    return { count: result?.count ?? 0, changed: new Set(result?.items.map(row => row.id)) };
+  }, [sheet]);
   const courseStamp = useMemo(() => JSON.stringify([
     data.lastSync, data.mainTerm, data.coursesByTerm ?? data.courses,
   ]), [data.lastSync, data.mainTerm, data.coursesByTerm, data.courses]);
+  const { catalog, termsByCourse } = useMemo(() => {
+    const termsByCourse = new Map<number, string[]>();
+    const courses = data.coursesByTerm ? Object.entries(data.coursesByTerm).flatMap(([name, entries]) => {
+      if (!inProgram(data.mainTerm, name)) return [];
+      for (const entry of entries) {
+        const terms = termsByCourse.get(entry.id);
+        if (!terms) termsByCourse.set(entry.id, [name]);
+        else if (terms.at(-1) !== name) terms.push(name);
+      }
+      return entries;
+    }) : data.courses;
+    return { catalog: [...new Map(courses.map(course => [course.id, course])).values()], termsByCourse };
+  }, [data.mainTerm, data.coursesByTerm, data.courses]);
   const importChoices = useMemo(() => {
     const ids = new Set(sheet?.items.map((item) => item.id));
     const names = new Set(
@@ -228,13 +245,12 @@ export function GradesPage() {
         .filter((item) => !item.id.startsWith("course:"))
         .map((item) => item.title.trim().replace(/\s+/g, " ").toLowerCase()),
     );
-    const catalog = data.coursesByTerm ? Object.entries(data.coursesByTerm).filter(([name]) => inProgram(data.mainTerm, name)).flatMap(([,rows]) => rows) : data.courses;
-    return [...new Map(catalog.map(course => [course.id, course])).values()].filter(
+    return catalog.filter(
       (course) =>
         !ids.has(`course:${course.id}`) &&
         !names.has(course.name.trim().replace(/\s+/g, " ").toLowerCase()),
     );
-  }, [data.mainTerm, data.coursesByTerm, data.courses, sheet?.items]);
+  }, [catalog, sheet?.items]);
   const load = useCallback(
     async (term: string) => {
       const id = ++request.current;
@@ -486,26 +502,26 @@ export function GradesPage() {
     () => (sheet ? gradeOptions(sheet.scale) : []),
     [sheet?.scale],
   );
-  const changed = useMemo(
-    () => new Set(sheet ? changedItems(sheet).map((item) => item.id) : []),
-    [sheet],
-  );
   const summary = useMemo(() => (sheet ? previewGrades(sheet) : null), [sheet]);
+  const ordered = useMemo(() => {
+    const items = sheet?.items ?? [];
+    if (!order.length) return items;
+    // Newly added rows that are not in the saved sort order stay at the bottom.
+    const byId = new Map(items.map(row => [row.id, row]));
+    const sorted: typeof items = [];
+    for (const id of order) {
+      const row = byId.get(id);
+      if (!row) continue;
+      sorted.push(row);
+      byId.delete(id);
+    }
+    return sorted.concat([...byId.values()]);
+  }, [sheet?.items, order]);
   const visible = useMemo(() => {
-    if (!sheet) return [];
-    const index = new Map(order.map((id, i) => [id, i]));
-    return sheet.items
-      .filter((item) =>
-        item.id === renaming || item.title
-          .toLocaleLowerCase()
-          .includes(query.trim().toLocaleLowerCase()),
-      )
-      .sort(
-        (a, b) =>
-          (index.get(a.id) ?? Number.MAX_SAFE_INTEGER) -
-          (index.get(b.id) ?? Number.MAX_SAFE_INTEGER),
-      );
-  }, [sheet, order, query, renaming]);
+    const key = query.trim().toLocaleLowerCase();
+    return key ? ordered.filter(item => item.id === renaming ||
+      item.title.toLocaleLowerCase().includes(key)) : ordered;
+  }, [ordered, query, renaming]);
   const sortBy = (field: NonNullable<typeof sort>["field"]) => {
     if (!sheet) return;
     const desc = sort?.field === field ? !sort.desc : false;
@@ -925,9 +941,7 @@ export function GradesPage() {
                   }}
                 />
                 <span>{course.name}</span>
-                <small>{Object.entries(data.coursesByTerm ?? {}).filter(([name]) => inProgram(data.mainTerm, name))
-                  .filter(([, courses]) => courses.some(entry => entry.id === course.id))
-                  .map(([name]) => semesterName(name)).join(", ")}</small>
+                <small>{termsByCourse.get(course.id)?.map(name => semesterName(name)).join(", ")}</small>
               </label>
             ))}
           </div>

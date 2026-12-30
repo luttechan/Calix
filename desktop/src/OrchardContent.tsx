@@ -6,7 +6,7 @@ import { PageHeading } from "./PageHeading";
 import { PixelFruit } from "./PixelFruit";
 import { OrchardParade } from "./OrchardParade";
 import { equippedPet, type PetAppearance } from "./orchardPets";
-import { t } from "./i18n";
+import { t, useLanguage } from "./i18n";
 import "./orchard-content.css";
 
 type Pack = { version: string; sha256: string; size: number };
@@ -86,6 +86,8 @@ export function OrchardContentSettings({ onBackup }: { onBackup: () => void }) {
   const pack = useOrchardContent();
   const { notify } = useCalix();
   const [step, setStep] = useState(0);
+  useLanguage();
+  const removalWord = t("과수원 제거");
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [removalPet, setRemovalPet] = useState<ReturnType<typeof equippedPet>>();
@@ -106,6 +108,7 @@ export function OrchardContentSettings({ onBackup }: { onBackup: () => void }) {
     finally { setBusy(false); }
   };
   const remove = async () => {
+    if (busy || pack?.busy || step !== 2 || !removalWord || typed !== removalWord) return;
     setBusy(true);
     try {
       const result = await command("orchard.remove", { confirm: "과수원 제거" });
@@ -134,18 +137,18 @@ export function OrchardContentSettings({ onBackup }: { onBackup: () => void }) {
         </div>
         {step === 1 ? <><strong>{t("과수원 기록을 모두 삭제할까요?")}</strong>
           <p>{t("성장 기록, 포인트, 호감도, 수집품, 소꿉집 배치를 삭제합니다. 집중 시간과 학습 기록은 유지됩니다.")}</p>
-          <p>{t("제거 전 복구용 백업을 자동으로 생성합니다. 개인 백업도 가능합니다.")}</p>
+          <p>{t("제거 전에 자동으로 백업합니다. 별도 백업도 가능합니다.")}</p>
           <div className="orchard-remove-actions">
             <button type="button" onClick={onBackup}>{t("개인 자료 백업")}</button>
             <button type="button" className="danger" onClick={() => setStep(2)}>{t("계속")}</button>
           </div></> : <>
-          <p>{t("과수원 기록은 삭제 후 백업으로만 복원할 수 있습니다.")}</p>
-          <label>{t("‘과수원 제거’를 입력하세요.")}
+          <p>{t("삭제한 과수원 기록은 백업으로만 복구할 수 있습니다.")}</p>
+          <label>{t("‘과수원 제거’를 입력하세요.").replace("과수원 제거", removalWord)}
             <input autoFocus value={typed} disabled={busy} onChange={event => setTyped(event.target.value)} />
           </label>
           <div className="orchard-remove-actions">
             <button type="button" disabled={busy} onClick={() => setStep(0)}>{t("취소")}</button>
-            <button type="button" className="danger" disabled={busy || typed !== "과수원 제거"} onClick={() => void remove()}>{t("과수원 제거")}</button>
+            <button type="button" className="danger" disabled={busy || pack?.busy || typed !== removalWord} onClick={() => void remove()}>{t("과수원 제거")}</button>
           </div>
         </>}
       </div>

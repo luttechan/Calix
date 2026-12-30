@@ -2,7 +2,7 @@ export type CareAction = "water" | "feed" | "pet" | "cheek" | "walk" | "greet" |
 export type CareReaction = { action: CareAction; variant?: number; revision: number };
 
 export type CheekSide = -1 | 1;
-export type CheekPose = { side: CheekSide; pixels: number; phase: "grab" | "recoil" | "upset" | "recover" }
+export type CheekPose = { side: CheekSide; pixels: number; phase: "grab" | "recoil" | "upset" | "recover" | "rest" | "tapEnd" }
   | { side: CheekSide; deep: boolean; phase: "press" };
 
 export const RETURN_STEP = 60;
@@ -77,18 +77,29 @@ export function cheekFrame(pose: CheekPose | undefined): number | undefined {
   if (!pose) return;
   if (pose.phase === "press") return (pose.side === -1 ? 8 : 10) + Number(pose.deep);
   const rowStart = pose.side === -1 ? CHEEK_COLUMNS : 0;
-  if (pose.phase === "recover") return 15;
   if (pose.phase === "upset") return rowStart + 3;
-  if (pose.phase === "recoil") return rowStart;
+  if (pose.phase === "recoil") return 16 + rowStart;
+  if (pose.phase === "recover") return 17 + rowStart;
+  if (pose.phase === "rest") return 18 + rowStart;
+  if (pose.phase === "tapEnd") return 19 + rowStart;
   if (pose.pixels >= 10) return rowStart + 2;
   if (pose.pixels >= 6) return rowStart + 1;
   if (pose.pixels >= 2) return rowStart;
 }
 
-// Pack layout: 6 action sheets, 2 cheek sheets and a left walk with a celebration.
-export function spriteCell(index: number, cheek?: number) {
+// Sheets 4 and 5 are half height. Keep the return walk and cheek releases separate.
+export function spriteCell(index: number, cheek?: number, actor?: "gana" | "clone" | "lisette") {
+  // The artist drew each side separately. Order the taps by the player's
+  // side of the screen without flipping the costume or the eye highlights.
+  if (actor === "gana" && cheek !== undefined) {
+    if (cheek >= 8 && cheek <= 11) cheek = [10, 19, 8, 9][cheek - 8];
+    else if (cheek === 19) cheek = 11;
+  } else if (actor === "clone" && (cheek === 19 || cheek === 23)) {
+    cheek = cheek === 19 ? 23 : 19;
+  }
+  if (cheek !== undefined && cheek >= 16) return { sheet: 5, cell: cheek - 16 };
   const source = cheek !== undefined ? 48 + cheek
     : index >= RETURN_STEP ? 64 + index - RETURN_STEP
     : index >= 48 ? 60 + index - 48 : index;
-  return { sheet: Math.floor(source / 8), cell: source % 8 };
+  return { sheet: Math.floor(source / 16), cell: source % 16 };
 }

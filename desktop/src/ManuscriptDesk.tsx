@@ -326,7 +326,7 @@ function ManuscriptTree({
           beforeClose={() => !busy}
         >
           <strong>{editor.group.name}</strong>
-          <p>{t("분류만 삭제합니다. 문헌은 서재에서 계속 볼 수 있습니다.")}</p>
+          <p>{t("분류만 삭제하고 문헌은 서재에 보관합니다.")}</p>
           <div className="dialog-actions">
             <button type="button" disabled={busy} onClick={close}>
               {t("취소")}
@@ -458,8 +458,8 @@ export function ManuscriptDesk() {
             <Quote size={21} />
             <BookOpen size={21} />
           </div>
-          <h2>{t("참고문헌과 검토 중인 논문을 한눈에")}</h2>
-          <p>{t("원고를 정하고 주제별로 문헌을 분류하세요.")}</p>
+          <h2>{t("원고별 참고문헌 관리")}</h2>
+          <p>{t("원고를 선택한 뒤 문헌을 주제별로 분류하세요.")}</p>
           <button type="button" onClick={() => show("new")}>
             <FilePenLine size={16} />
             {t("원고 선택")}

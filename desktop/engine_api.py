@@ -18,7 +18,7 @@ from learning_calendar.preferences import (
     validate_theme_palette, validate_timetable_colors, write_settings,
 )
 from learning_calendar.holidays import HolidayCalendar
-from learning_calendar import clock_style, graduation, planner, practice
+from learning_calendar import clock_style, gana_reunion, graduation, graduation_album, planner, practice
 
 
 class EngineAPI:
@@ -292,6 +292,7 @@ class EngineAPI:
                 catholic=self.holidays.catholic_enabled,
                 birthday=self.holidays.birthday_enabled,
             ),
+            ganaReturn=gana_reunion.bootstrap(self),
             graduation=graduation.status(
                 self.store, self.settings.get("graduation_year"), self.settings.get("graduation_month"),
                 datetime.now(KST).date(),
@@ -580,10 +581,19 @@ class EngineAPI:
             if self.security.state()["locked"]:
                 raise ValueError("먼저 잠금을 해제하세요.")
             from learning_calendar import companion
-            return companion.dispatch(self.folder, self.store, method, p, device_folder=self.device_folder)
+            prefs = companion.dispatch(self.folder, self.store, method, p, device_folder=self.device_folder)
+            if not prefs.get("vacant"):
+                graduation_album.visit(self.store, self.settings, prefs)
+            return prefs
         if method.startswith("graduation."):
             if self.security.state()["locked"]:
                 raise ValueError("먼저 잠금을 해제하세요.")
+            if method.startswith("graduation.gana."):
+                return gana_reunion.dispatch(self, method.removeprefix("graduation.gana."), p)
+            if method in ("graduation.album", "graduation.bookmark"):
+                return graduation_album.dispatch(self, method, p)
+            if "context" in p and p["context"] != planner.context(self.store):
+                raise ValueError(planner.STALE)
             return graduation.dispatch(self.store, self.settings, method.removeprefix("graduation."), p)
         if method.startswith("grades."):
             from learning_calendar.grades import dispatch
@@ -711,8 +721,7 @@ class EngineAPI:
             if self.security.state()["locked"]:
                 raise ValueError("먼저 잠금을 해제하세요.")
             if p.get("route") in (None, "original"):
-                from learning_calendar.focus_assistant import has_gana_patch
-                if not has_gana_patch(self.device_folder):
+                if not gana_reunion.available(self.store, self.device_folder):
                     raise ValueError("설치된 어시스턴트를 확인하세요.")
             return genesis.dispatch(self.store, self.settings, self.focus, method.removeprefix("focus.genesis."), p)
         if method == "focus.home.equipment":
@@ -730,9 +739,20 @@ class EngineAPI:
                     raise ValueError(planner.STALE)
             departure_assistant = p.get("departure_assistant")
             if assistant == "gana" or departure_assistant == "gana":
-                from learning_calendar.focus_assistant import has_gana_patch
-                if not has_gana_patch(self.device_folder):
+                if not gana_reunion.available(self.store, self.device_folder):
                     raise ValueError("설치된 어시스턴트를 확인하세요.")
+            vacant = assistant == "vacant"
+            if vacant:
+                from learning_calendar import companion
+                # The vacant room can still display its furniture and the fruit.
+                if (not gana_reunion.away(self.store)
+                        or p.get("context") != planner.context(self.store)
+                        or companion.read(self.folder, self.store)["resident"] != "gana"
+                        or departure_assistant is not None
+                        or method not in ("focus.home.read", "focus.home.interact")
+                        or p.get("action") in ("world_end", "spring", "space_departure", "pin", "read_page")):
+                    raise ValueError(planner.STALE)
+                assistant = "gana"
             if method == "focus.home.memories":
                 from learning_calendar import home_memories
                 from learning_calendar.assistant_bond import ASSISTANTS
@@ -762,7 +782,7 @@ class EngineAPI:
             study_days = sum(row["seconds"] >= 600 for row in self.focus.focus_days())
             result = assistant_home.visit(self.store, assistant, level, study_days,
                                           p.get("action") if method == "focus.home.interact" else "read", p.get("item"),
-                                          growth=growth, departure_assistant=departure_assistant,
+                                          growth=growth, departure_assistant=departure_assistant, vacant=vacant,
                                           earned_progress=(rewards["earnedTier"] + 1, rewards["growth"]) if testing else None)
             if result.get("stars") is not None:
                 drops = getattr(self.focus, "drops", None)
@@ -773,13 +793,14 @@ class EngineAPI:
 
             assistant = p.get("assistant")
             if assistant == "gana":
-                from learning_calendar.focus_assistant import has_gana_patch
-                if not has_gana_patch(self.device_folder):
+                if not gana_reunion.available(self.store, self.device_folder):
                     raise ValueError("설치된 어시스턴트를 확인하세요.")
             self.focus.tick()
             if method == "focus.bond.interact":
                 return assistant_bond.interact(self.store, assistant, p.get("action"), p.get("gift"))
             return assistant_bond.bond_state(self.store, assistant)
+        if method in ("focus.assistant", "focus.assistant.art") and gana_reunion.away(self.store):
+            return None
         if method == "focus.assistant":
             from learning_calendar.focus_assistant import available_assistant
 
@@ -883,6 +904,7 @@ class EngineAPI:
             self.settings = settings
             if method == "onboarding.finish" and not self.store.get_meta("onboarding_finished_on"):
                 self.store.set_meta("onboarding_finished_on", datetime.now(KST).date().isoformat())
+            graduation_album.visit(self.store, self.settings)
             return True
         if method == "data.reset":
             if p.get("confirmation") != "초기화":
@@ -957,6 +979,7 @@ class EngineAPI:
             if type(p["completed"]) is not bool:
                 raise ValueError("완료 상태를 확인하세요.")
             self.store.complete_manual_event(e.key, p["completed"])
+            graduation_album.event_done(self.store, e, p["completed"])
             return True
         if method == "event.markLocal":
             event = self.event(p["key"])
@@ -964,6 +987,7 @@ class EngineAPI:
             if event.manual or event.kind not in ("assignment", "movie") or type(completed) is not bool:
                 raise ValueError("완료 상태를 확인하세요.")
             self.store.set_event_local_state(event.key, manually_completed=completed)
+            graduation_album.event_done(self.store, event, completed)
             return True
         if method == "event.hide":
             event = self.event(p["key"])
@@ -1285,6 +1309,7 @@ class EngineAPI:
             else:
                 write_settings(self.settings_path, settings)
             self.settings.update(settings)
+            graduation_album.visit(self.store, self.settings)
             if not developer_mode:
                 self.focus_admin.disable()
             return True

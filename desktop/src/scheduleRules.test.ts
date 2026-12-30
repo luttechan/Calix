@@ -22,6 +22,9 @@ describe("schedule split and list navigation",()=>{
     expect(nextWidth(363,"ArrowRight",560)).toBe(360);
     expect(nextWidth(492,"ArrowLeft",500)).toBe(500);
     expect(nextWidth(430,"Escape",560)).toBeUndefined();
+    expect(nextWidth(492,"ArrowLeft",560,true)).toBe(476);
+    expect(nextWidth(492,"ArrowRight",500,true)).toBe(500);
+    expect(nextWidth(492,"Home",560,true)).toBe(360);
   });
   it("returns to original, next, previous or heading, in that order",()=>{
     const order=["a","b","c","d"];

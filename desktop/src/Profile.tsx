@@ -1,10 +1,11 @@
+import { currentDateEra, displayMonth } from "./dateEra";
 import { WelcomeChoice } from "./GuideEntry";
 import { useStartGuide } from "./MenuGuide";
 import { useRealmLabel } from "./OmniumRealm";
 import { HonorTag, styleFor, useRegalia } from "./Regalia";
 import { FocusScenery, canEquipScene, inventoryScenes, readFocusInventory, type FocusScene } from "./FocusScenery";
 import { rpc } from "./bridge";
-import { locale, t, useLanguage } from "./i18n";
+import { inlineText, locale, t, useLanguage } from "./i18n";
 import { greetingEditor, greetingStorage, nicknameField, welcomeText } from "./dateLabels";
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import {
@@ -75,7 +76,11 @@ export function HomeProfilePhoto() {
 }
 
 function validAcademicProfile(department: string, year: string, month: string) {
-  return Boolean(department.trim() && /^[0-9]{4}$/.test(year) && Number(year) >= 1900 &&
+  return Boolean(department.trim()) && validGraduationMonth(year, month);
+}
+
+function validGraduationMonth(year: string, month: string) {
+  return Boolean(/^[0-9]{4}$/.test(year) && Number(year) >= 1900 &&
     Number(year) <= 2199 && /^(?:[1-9]|1[0-2])$/.test(month));
 }
 
@@ -89,7 +94,7 @@ function AcademicFields({ department, setDepartment, year, setYear, month, setMo
     <label>{t("학과")}<input required maxLength={80} disabled={disabled} value={department}
       onChange={event => setDepartment(event.target.value)} /></label>
     <fieldset className="academic-graduation-date">
-      <legend>{t("졸업 예정")}</legend>
+      <legend>{t("졸업 예정")}{currentDateEra() !== "gregorian" && " · " + t("서력")}</legend>
       <div>
         <input aria-label={t("졸업 예정 연도")} required inputMode="numeric" pattern="[0-9]{4}"
           maxLength={4} placeholder={t("연도")} disabled={disabled} value={year}
@@ -102,6 +107,8 @@ function AcademicFields({ department, setDepartment, year, setYear, month, setMo
           ))}
         </select>
       </div>
+      {currentDateEra() !== "gregorian" && validGraduationMonth(year, month) &&
+        <small><time>{displayMonth(year + "-" + month.padStart(2, "0"))}</time></small>}
     </fieldset>
   </div>;
 }
@@ -123,8 +130,8 @@ export function Onboarding({ academicOnly = false, windowBar }: { academicOnly?:
   const [cloud, setCloud] = useState(!academicOnly && !!data.accountSwitch);
   const [intro, setIntro] = useState(!academicOnly && !data.accountSwitch);
   const showGuide = useStartGuide();
-  const accountLabel = {ko:"기존 계정으로 로그인",en:"Sign in to Calix",ja:"既存のアカウントでログイン",
-    "zh-Hans":"登录已有账号","zh-Hant":"登入已有帳號"}[language];
+  const accountLabel = inlineText(language, "기존 계정으로 로그인", "Sign in to Calix",
+    "既存のアカウントでログイン", "登录已有账号", "登入已有帳號");
   useEffect(() => {
     const open = () => {
       if (!document.getElementById("calix-startup")) {
@@ -173,7 +180,7 @@ export function Onboarding({ academicOnly = false, windowBar }: { academicOnly?:
           <span aria-hidden="true"><GraduationCap size={22} /></span>
           <div>
             <h2 id="calix-setup-title">{t("학업 정보")}</h2>
-            <p>{t("학업 정보 수정은 내 프로필에서 가능합니다.")}</p>
+            <p>{t("학업 정보는 ‘내 프로필’에서 수정하세요.")}</p>
           </div>
         </header>
         <AcademicFields department={department} setDepartment={setDepartment} year={year} setYear={setYear}
@@ -310,9 +317,7 @@ export function MyPage({ qaTester, onProfile, onStudy, onOrchard }: {
     return () => { active = false; window.removeEventListener("calix:focus-rewards-changed", load); };
   }, []);
   const { nickname, department, graduation_year: year, graduation_month: month } = data.preferences;
-  const graduation = year && month ? new Intl.DateTimeFormat(locale(), {
-    year: "numeric", month: "long", timeZone: "UTC", calendar: "gregory",
-  }).format(Date.UTC(year, month - 1, 1)) : "";
+  const graduation = year && month ? displayMonth(year + "-" + String(month).padStart(2, "0")) : "";
   return <section className="learning-page my-page">
     <PageHeading title={t("마이페이지")} />
     <section className="glass my-page-profile" data-focus-scene={scene} aria-label={t("내 프로필")}>
@@ -510,11 +515,13 @@ export function ResetSettings() {
     [confirmed, setConfirmed] = useState(false),
     [confirmation, setConfirmation] = useState(""),
     [resetting, setResetting] = useState(false);
+  const resetWord = t("초기화");
   const erase = async () => {
+    if (!confirmed || resetting || !resetWord || confirmation !== resetWord) return;
     setResetting(true);
     try {
       if (isTauri()) await invoke("auth_logout");
-      await mutate("data.reset", { confirmation });
+      await mutate("data.reset", { confirmation: "초기화" });
       resetView();
       setReset(false);
     } catch (error) {
@@ -551,7 +558,7 @@ export function ResetSettings() {
             <Trash2 size={30} />
             <strong>{t("초기화한 자료는 복구할 수 없습니다.")}</strong>
             <p>{t("학습 기록과 육성 기록도 모두 삭제됩니다. 필요한 자료는 먼저 백업하세요.")}</p>
-            <p>{t("이 PC에 저장된 모든 Calix 계정 자료와 로그인 정보를 삭제합니다. 내보낸 백업 파일은 삭제 대상에서 제외합니다.")}{" "}</p>
+            <p>{t("이 PC의 모든 Calix 계정 자료와 로그인 정보를 삭제합니다. 내보낸 백업 파일은 보존합니다.")}{" "}</p>
           </div>
           <label className="reset-confirm">
             <input
@@ -561,7 +568,7 @@ export function ResetSettings() {
               onChange={(event) => setConfirmed(event.target.checked)}
             />{t("복구할 수 없음을 확인했습니다.")}{" "}</label>
           <label className="reset-confirm-field">
-            {t("삭제하려면 ‘초기화’를 입력하세요.")}
+            {t("삭제하려면 ‘초기화’를 입력하세요.").replace("초기화", resetWord)}
             <input value={confirmation} disabled={!confirmed || resetting} autoComplete="off"
               onChange={event => setConfirmation(event.target.value)} />
           </label>
@@ -570,7 +577,7 @@ export function ResetSettings() {
             <button disabled={resetting} onClick={() => setReset(false)}>{t("취소")}{" "}</button>
             <button
               className="danger-button"
-              disabled={!confirmed || confirmation !== "초기화" || resetting}
+              disabled={!confirmed || confirmation !== resetWord || resetting}
               onClick={() => void erase()}
             >
               {resetting ? t("초기화 중") : t("DB 초기화")}

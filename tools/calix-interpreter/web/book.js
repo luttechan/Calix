@@ -1,3 +1,4 @@
+import { trn } from "./language-ui.js";
 import { database, transact } from "./shelf.js";
 import {
   $,
@@ -72,14 +73,14 @@ export async function revealWord(ctx, ex) {
     try {
       await invoke("open_recent", { id: ex.id });
     } catch {
-      if (!(await ctx.dialog("원본 찾기", ex.name + " 파일의 위치를 지정하세요.", "파일 선택"))) {
+      if (!(await ctx.dialog(trn("원본 찾기"), trn("{0} 파일의 위치를 지정하세요.", ex.name), trn("파일 선택")))) {
         await record(key, () => null);
         return;
       }
       await invoke("pick_pdf");
     }
   } catch {
-    ctx.hint("원문 위치를 열지 못했습니다.");
+    ctx.hint(trn("원문 위치를 열지 못했습니다."));
   }
 }
 export async function restoreQuote(ctx) {
@@ -106,11 +107,11 @@ export function studyBook(ctx) {
   let refresh, filter;
   const add = async (s, meaning = "") => {
     if (!s?.spans?.length) {
-      hint("단어나 구절을 선택하세요.");
+      hint(trn("단어나 구절을 선택하세요."));
       return;
     }
     if (!view.shelf.initialized) {
-      hint("문서 확인 중");
+      hint(trn("문서 확인 중"));
       return;
     }
     if ($("word-dialog")) return;
@@ -119,16 +120,16 @@ export function studyBook(ctx) {
     const combined = s.spans.length > 1;
     const box = define(el("dialog"), "word-dialog"),
       form = el("form", "fields");
-    const name = define(input("단어 또는 표현", clean(s.text).slice(0, 250)), "word-head");
+    const name = define(input(trn("단어 또는 표현"), clean(s.text).slice(0, 250)), "word-head");
     const gloss = define(el("textarea"), "word-meaning");
     const quote = define(el("textarea"), "word-example");
     const location =
       cite(view, first.page, first.from) + (combined ? " – " + cite(view, last.page) : "");
     const source = el("p", "notice", info.name + "   /   " + location);
     const message = el("p", "notice");
-    const submit = define(button("저장", null, "primary", "book"), "word-save");
+    const submit = define(button(trn("저장"), null, "primary", "book"), "word-save");
     submit.type = "submit";
-    const cancel = button("취소", () => box.close(), "quiet");
+    const cancel = button(trn("취소"), () => box.close(), "quiet");
     name.maxLength = 250;
     name.required = true;
     gloss.required = true;
@@ -163,8 +164,8 @@ export function studyBook(ctx) {
       const old = match;
       match = entries.find((it) => it.key === canonical(name.value));
       if (old !== match && !typed) gloss.value = match?.meaning || meaning.slice(0, 5000);
-      submit.lastChild.textContent = match ? "예문 추가" : "저장";
-      message.textContent = match ? "단어장에 있는 단어입니다. 기존 뜻과 예문은 유지됩니다." : "";
+      submit.lastChild.textContent = match ? trn("예문 추가") : trn("저장");
+      message.textContent = match ? trn("단어장에 있는 단어입니다. 기존 뜻과 예문은 유지됩니다.") : "";
       submit.disabled = !name.value.trim() || !gloss.value.trim() || !quote.value.trim();
     }
     name.oninput = quote.oninput = inspect;
@@ -173,11 +174,11 @@ export function studyBook(ctx) {
       inspect();
     };
     form.append(
-      el("h2", "", "단어장에 추가"),
+      el("h2", "", trn("단어장에 추가")),
       source,
-      label("단어 또는 표현", name),
-      label("뜻", gloss),
-      label("원문 예문", quote),
+      label(trn("단어 또는 표현"), name),
+      label(trn("뜻"), gloss),
+      label(trn("원문 예문"), quote),
       message,
       row(cancel, submit),
     );
@@ -191,7 +192,7 @@ export function studyBook(ctx) {
       entries = itemsOf(await record(BOOK));
       inspect();
     } catch {
-      message.textContent = "단어장 조회 실패. 저장 시 다시 불러옵니다.";
+      message.textContent = trn("단어장 조회 실패. 저장 시 다시 불러옵니다.");
     }
     if (!box.open) return;
     if (meaning || s.text.length > 70) {
@@ -234,35 +235,35 @@ export function studyBook(ctx) {
         getSelection()?.removeAllRanges();
         hint(
           duplicate
-            ? "이미 저장한 예문입니다."
+            ? trn("이미 저장한 예문입니다.")
             : known
-              ? "예문 추가 완료"
-              : "단어장 저장 완료",
+              ? trn("예문 추가 완료")
+              : trn("단어장 저장 완료"),
         );
         if (desk.current === "book") await refresh?.();
       } catch {
-        message.textContent = "저장하지 못했습니다. 내용을 확인하고 다시 시도하세요.";
+        message.textContent = trn("저장하지 못했습니다. 내용을 확인하고 다시 시도하세요.");
         submit.disabled = cancel.disabled = false;
-        submit.lastChild.textContent = "저장 재시도";
+        submit.lastChild.textContent = trn("저장 재시도");
       }
     };
   };
   ctx.word = add;
   $("add-word").onclick = () => add(ctx.selection());
   $("book-open").onclick = () => desk.show("book");
-  desk.add("book", "복습", "book", (pane) => {
+  desk.add("book", trn("복습"), "book", (pane) => {
     const category = define(
       select([
-        ["current", "이 문서의 단어"],
-        ["marks", "형광펜과 메모"],
-        ["all", "전체 단어장"],
+        ["current", trn("이 문서의 단어")],
+        ["marks", trn("형광펜과 메모")],
+        ["all", trn("전체 단어장")],
       ]),
       "book-category",
     );
     filter = category;
-    const search = define(input("단어나 예문 찾기", "", "search"), "book-query");
+    const search = define(input(trn("단어나 예문 찾기"), "", "search"), "book-query");
     const count = el("span", "notice");
-    const save = define(button("Anki 내보내기", doExport, "quiet", "folder"), "anki-export");
+    const save = define(button(trn("Anki 내보내기"), doExport, "quiet", "folder"), "anki-export");
     const head = el("div", "fields"),
       list = define(el("div", "review-list"), "review-list");
     const error = el("p", "notice");
@@ -271,7 +272,7 @@ export function studyBook(ctx) {
       shown = 50,
       seq = 0;
     const more = button(
-      "더 보기",
+      trn("더 보기"),
       () => {
         shown += 50;
         paint();
@@ -285,12 +286,12 @@ export function studyBook(ctx) {
       save.disabled = true;
       try {
         const name = await saveNew(
-          (category.value === "all" ? "Calix" : stem(info.name)) + "-단어장.tsv",
+          trn("{0}-단어장.tsv", category.value === "all" ? "Calix" : stem(info.name)),
           textData(tsv(data)),
         );
-        if (name) hint(data.length + "개 단어를 저장했습니다.");
+        if (name) hint(trn("{0}개 단어를 저장했습니다.", data.length));
       } catch (e) {
-        error.textContent = reason(e, "파일을 저장하지 못했습니다.");
+        error.textContent = reason(e, trn("파일을 저장하지 못했습니다."));
       } finally {
         save.disabled = !data.length;
       }
@@ -300,9 +301,9 @@ export function studyBook(ctx) {
       const all = !example || entry.examples.length === 1;
       if (
         !(await ctx.dialog(
-          all ? "단어 삭제" : "예문 삭제",
-          all ? "‘" + word + "’의 뜻과 예문을 모두 지울까요?" : example.text,
-          "삭제",
+          all ? trn("단어 삭제") : trn("예문 삭제"),
+          all ? trn("‘{0}’의 뜻과 예문을 모두 지울까요?", word) : example.text,
+          trn("삭제"),
         ))
       )
         return;
@@ -311,7 +312,7 @@ export function studyBook(ctx) {
           const entries = itemsOf(book),
             current = entries.find((it) => it.key === entry.key);
           if (current?.updatedAt !== entry.updatedAt)
-            throw Error("다른 창에서 변경한 내용이 있습니다. 다시 확인하세요.");
+            throw Error(trn("다른 창에서 변경한 내용이 있습니다. 다시 확인하세요."));
           if (!all) {
             current.examples = current.examples.filter((e) => !same(e, example));
             current.updatedAt = Date.now();
@@ -321,7 +322,7 @@ export function studyBook(ctx) {
         await refresh();
       } catch (e) {
         await refresh();
-        error.textContent = reason(e, "삭제하지 못했습니다.");
+        error.textContent = reason(e, trn("삭제하지 못했습니다."));
       }
     }
     async function edit(entry) {
@@ -329,13 +330,13 @@ export function studyBook(ctx) {
       gloss.value = entry.meaning;
       gloss.maxLength = 5000;
       const body = fieldset();
-      body.append(label("뜻", gloss));
-      if (!(await ctx.dialog(entry.word, body, "수정")) || !gloss.value.trim()) return;
+      body.append(label(trn("뜻"), gloss));
+      if (!(await ctx.dialog(entry.word, body, trn("수정"))) || !gloss.value.trim()) return;
       try {
         await record(BOOK, (book) => {
           const current = itemsOf(book).find((it) => it.key === entry.key);
           if (current?.updatedAt !== entry.updatedAt)
-            throw Error("다른 창에서 변경한 내용이 있습니다. 다시 확인하세요.");
+            throw Error(trn("다른 창에서 변경한 내용이 있습니다. 다시 확인하세요."));
           current.meaning = gloss.value.trim();
           current.updatedAt = Date.now();
           return book;
@@ -343,7 +344,7 @@ export function studyBook(ctx) {
         await refresh();
       } catch (e) {
         await refresh();
-        error.textContent = reason(e, "수정하지 못했습니다.");
+        error.textContent = reason(e, trn("수정하지 못했습니다."));
       }
     }
     function paint() {
@@ -362,7 +363,7 @@ export function studyBook(ctx) {
             if (innerWidth < 950) desk.close();
             view.locate(mark);
           });
-          const excerpt = el("blockquote", "", mark.text || "저장한 구절");
+          const excerpt = el("blockquote", "", mark.text || trn("저장한 구절"));
           card.append(button, excerpt);
           if (mark.note) card.append(el("p", "meaning", mark.note));
           frag.append(card);
@@ -384,14 +385,14 @@ export function studyBook(ctx) {
           card.append(
             row(
               term,
-              glyph("pencil", "뜻 수정", () => edit(entry)),
-              glyph("trash", "단어 삭제", () => remove(entry)),
+              glyph("pencil", trn("뜻 수정"), () => edit(entry)),
+              glyph("trash", trn("단어 삭제"), () => remove(entry)),
             ),
           );
           const fold = el("details", "answer");
           fold.open = true;
           fold.append(
-            el("summary", "", "뜻과 예문 " + examples.length + "개"),
+            el("summary", "", trn("뜻과 예문 {0}개", examples.length)),
             el("p", "meaning", entry.meaning),
           );
           for (const example of examples) {
@@ -401,7 +402,7 @@ export function studyBook(ctx) {
             );
             const line = row(source);
             if (entry.examples.length > 1)
-              line.append(glyph("x", "이 예문만 삭제", () => remove(entry, example)));
+              line.append(glyph("x", trn("이 예문만 삭제"), () => remove(entry, example)));
             fold.append(quote, line);
           }
           card.append(fold);
@@ -414,17 +415,17 @@ export function studyBook(ctx) {
             "p",
             "notice",
             query
-              ? "일치하는 항목 없음"
+              ? trn("일치하는 항목 없음")
               : mode === "marks"
-                ? "표시한 문장 없음"
-                : "단어장에 추가할 원문을 선택하세요.",
+                ? trn("표시한 문장 없음")
+                : trn("단어장에 추가할 원문을 선택하세요."),
           ),
         );
       list.replaceChildren(frag);
       more.hidden = data.length <= shown;
       save.hidden = mode === "marks";
       save.disabled = !data.length;
-      count.textContent = data.length.toLocaleString() + "개";
+      count.textContent = trn("{0}개", data.length.toLocaleString());
     }
     function sourceLink(title, action) {
       const link = button(title, action, "quote-source", "file");
@@ -448,7 +449,7 @@ export function studyBook(ctx) {
         rows = itemsOf(source);
         paint();
       } catch {
-        error.textContent = "단어장 열기 실패. 다시 시도하세요.";
+        error.textContent = trn("단어장 열기 실패. 다시 시도하세요.");
       }
     };
     return refresh;

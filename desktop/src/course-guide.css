@@ -32,7 +32,7 @@
   letter-spacing: -0.045em;
 }
 .course-wizard > header .reg-term {
-  margin-right: auto;
+  margin-inline-end: auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -212,7 +212,7 @@
   justify-content: space-between;
   gap: 15px;
   width: 100%;
-  text-align: left;
+  text-align: start;
 }
 .reg-mismatch {
   border: 1px solid var(--line);
@@ -350,15 +350,16 @@
   box-shadow: none;
   background: none;
   color: var(--ink);
-  text-align: left;
-  padding: 6px 21px 6px 4px;
+  text-align: start;
+  padding-block: 6px;
+  padding-inline: 4px 21px;
   white-space: normal;
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
 .reg-summary > button:first-child > svg {
   position: absolute;
-  right: 0;
+  inset-inline-end: 0;
   top: 9px;
 }
 .reg-summary [aria-expanded="true"] > svg {
@@ -539,7 +540,7 @@
   flex-wrap: wrap;
 }
 .reg-win small {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .reg-preview header {
   justify-content: space-between;
@@ -571,7 +572,7 @@
   flex: 1;
 }
 .reg-actions span {
-  text-align: right;
+  text-align: end;
   color: var(--muted);
   font-weight: 560;
   font-size: 13px;

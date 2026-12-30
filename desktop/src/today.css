@@ -2,6 +2,7 @@
 .day-desk :is(button, input){font:inherit}
 .day-desk .desk-head,.desk-date,.day-desk header,.day-desk h2,.day-desk footer,.day-desk form,.desk-timer .focus-controls {display:flex;gap:9px;align-items:center}
 .day-desk .desk-head{margin-bottom:14px;flex-wrap:wrap}
+.day-desk[aria-busy=true] :is(.desk-head button,.desk-date time){cursor:progress}
 .day-desk .desk-head button,.day-desk header button,.day-desk footer button,.desk-tasks form button{min-height:31px;font-weight:600;font-size:13px;gap:6px;padding:4px 10px}
 .desk-head .desk-date button,.day-desk :is(footer,header) button,.day-desk .desk-done,.day-desk .desk-main,.day-desk .day-launch,.day-desk .desk-counter,.day-desk .desk-empty{background:transparent;border-color:transparent;box-shadow:none}
 .day-desk .desk-head .desk-add{margin-inline-start:auto}

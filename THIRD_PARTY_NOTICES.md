@@ -1,4 +1,4 @@
-# Calix Aurora 2.0.0 Beta 2 외부 구성 요소
+# Calix Aurora 2.0.0 Beta 3 외부 구성 요소
 
 각 구성 요소의 저작권은 원저작자에게 있습니다. 라이선스 원문과 저작권 표시는 앱 크레딧, Interpreter의 사용권 화면 및 아래 경로에서 확인할 수 있습니다. 이전 Calix 코드의 고지는 [LICENSES/MIT.txt](LICENSES/MIT.txt)에 별도로 보관합니다.
 
@@ -30,6 +30,13 @@
 
 - Pretendard, Pretendard JP, Noto Sans CJK, Noto Serif KR, Allura, Galmuri11, Jua, Gowun Batang, Instrument Serif, Wanted Sans, Cinzel, Charis. 각 서체의 SIL OFL 고지는 앱 크레딧과 [서체 폴더](asset/style/), [공개 고지](desktop/public/licenses/)에 있습니다.
 - [CSAT Simulator](asset/sound/korean_sat/LICENSE.txt) © 2023 알파. MIT. 기본 알림음과 부팅음은 Universfield, 바이노럴 비트는 PureBinaural 및 RadioOAF의 자료입니다. 개별 음원에 적용되는 이용 조건을 따릅니다.
+
+## 졸업식 엔딩
+
+- 졸업식 주제곡은 제작자가 제공한 “Until Tomorrow”입니다.
+- [Lutein Studio](https://lutein-studio.org/) 심벌, [Calix Aurora, Calix Companion 및 Calix Vesper](https://lutein-studio.org/brand/) 로고는 Lutein Studio의 브랜드 자료입니다. 스튜디오 서명에 쓰인 Wanted Sans의 사용권은 위 서체 항목에 수록했습니다.
+- [OpenAI](https://openai.com/brand/)의 Codex 및 ChatGPT 로고는 제작에 사용한 프로그래밍 도구를 식별합니다. 제품 표장은 각 권리자에게 귀속됩니다.
+- [구성 요소별 사용권 목록](desktop/src/ending/creditLicenses.json)은 졸업식 및 앱 크레딧에서 확인할 수 있습니다. 개별 저작권 표시와 라이선스 원문은 위의 구성 요소별 고지에 수록했습니다.
 
 ## Discord 활동 표시 구성 요소의 저작권과 사용권
 

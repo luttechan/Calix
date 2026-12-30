@@ -50,7 +50,7 @@
 .climate-outlook small,.climate-outlook span{color:var(--muted);font-weight:545;font-size:.78rem;gap:3px}
 .climate-outlook>div>svg{color:var(--accent)}
 .climate-cities{display:grid;gap:4px}
-.climate-cities button{justify-content:flex-start;text-align:left;overflow-wrap:anywhere;white-space:normal}
+.climate-cities button{justify-content:flex-start;text-align: start;overflow-wrap:anywhere;white-space:normal}
 .climate-cities button svg{flex:none}
 @media(max-width:960px){
  .home-page .page-heading .climate-trigger {min-width:32px;padding-inline:8px}
@@ -78,7 +78,7 @@
   grid-area:1/1; min-height:17px; height:17px; width:17px; margin:0;
 }
 :root dialog.modal.climate-dialog .climate-consent>span {grid-area:1/2;min-width:0}
-.climate-dialog.modal .climate-source { display:grid; text-align:left; justify-items:start; gap:4px; padding:0; border:none; background:none; }
+.climate-dialog.modal .climate-source { display:grid; text-align: start; justify-items:start; gap:4px; padding:0; border:none; background:none; }
 .climate-dialog .climate-source div { display:flex;align-items:center; gap:3px 12px;flex-wrap:wrap }
 .climate-dialog .climate-source button {font-size:inherit; color:var(--muted);text-decoration:underline; text-underline-offset:3px; padding:1px; border:0; min-height:22px; background:none;box-shadow:none}
 .climate-dialog .climate-source button:hover { color:var(--accent) }

@@ -1,32 +1,33 @@
+import { trn } from "./language-ui.js";
 // Constituent spans are [from, to). The text is always supplied by the
 // selected sentence, never by an AI-generated leaf.
 export const labels = {
-  S: "문장",
-  CP: "절",
-  NP: "명사구",
-  VP: "동사구",
-  PP: "전치사구",
-  AP: "형용사구",
-  ADVP: "부사구",
-  SBJ: "주어",
-  TOP: "주제",
-  OBJ: "목적어",
-  PRED: "서술어",
-  ADV: "부사어",
-  MOD: "관형어",
-  PART: "조사",
-  CONJ: "접속어",
-  AUX: "조동사",
-  DET: "한정사",
-  N: "명사",
-  PRON: "대명사",
-  V: "동사",
-  A: "형용사",
-  P: "전치사",
-  NUM: "수사",
-  PUNC: "문장 부호",
-  W: "어절",
-  X: "구",
+  S: trn("문장"),
+  CP: trn("절"),
+  NP: trn("명사구"),
+  VP: trn("동사구"),
+  PP: trn("전치사구"),
+  AP: trn("형용사구"),
+  ADVP: trn("부사구"),
+  SBJ: trn("주어"),
+  TOP: trn("주제"),
+  OBJ: trn("목적어"),
+  PRED: trn("서술어"),
+  ADV: trn("부사어"),
+  MOD: trn("관형어"),
+  PART: trn("조사"),
+  CONJ: trn("접속어"),
+  AUX: trn("조동사"),
+  DET: trn("한정사"),
+  N: trn("명사"),
+  PRON: trn("대명사"),
+  V: trn("동사"),
+  A: trn("형용사"),
+  P: trn("전치사"),
+  NUM: trn("수사"),
+  PUNC: trn("문장 부호"),
+  W: trn("어절"),
+  X: trn("구"),
 };
 export const mark = (t) => /^[\p{P}\p{S}]+$/u.test(t);
 const ja = /[\u3040-\u30ff]/u;
@@ -282,8 +283,8 @@ function east(tokens, lang, end, parts) {
   return { list, tags, approximate: !left };
 }
 export function treeFromGroups(tokens, groups, tags = [], strict = true) {
-  if (!tokens.length || tokens.length > 128) throw Error("한 문장당 128단어 이내로 선택하세요.");
-  if (!Array.isArray(groups) || groups.length > 280) throw Error("구문 분석 결과를 확인하세요.");
+  if (!tokens.length || tokens.length > 128) throw Error(trn("한 문장당 128단어 이내로 선택하세요."));
+  if (!Array.isArray(groups) || groups.length > 280) throw Error(trn("구문 분석 결과를 확인하세요."));
   const root = { ...span("S", 0, tokens.length), children: [] };
   const sorted = [...groups].sort((a, b) => a.from - b.from || b.to - a.to);
   let stack = [root];
@@ -297,12 +298,12 @@ export function treeFromGroups(tokens, groups, tags = [], strict = true) {
       to > tokens.length ||
       to <= from
     )
-      throw Error("선택 범위 밖의 분석 결과는 제외했습니다.");
+      throw Error(trn("선택 범위 밖의 분석 결과는 제외했습니다."));
     if (label === "S" && from === 0 && to === tokens.length) continue;
     while (stack.length > 1 && from >= stack.at(-1).to) stack.pop();
     const parent = stack.at(-1);
     if (to > parent.to || stack.length > 12) {
-      if (strict) throw Error("구문 경계가 겹칩니다. 문장을 짧게 나누어 다시 분석하세요.");
+      if (strict) throw Error(trn("구문 경계가 겹칩니다. 문장을 짧게 나누어 다시 분석하세요."));
       continue;
     }
     if (parent.label === label && parent.from === from && parent.to === to) continue;
@@ -337,10 +338,10 @@ export function treeFromGroups(tokens, groups, tags = [], strict = true) {
 export function syntax(text, ai) {
   const { tokens, lang, parts } = tokensFor(text);
   if (!tokens.length || tokens.length > 128)
-    throw Error("한 번에 한 문장, 최대 128단어까지 선택하세요.");
+    throw Error(trn("한 번에 한 문장, 최대 128단어까지 선택하세요."));
   let end = tokens.length;
   while (end > 0 && mark(tokens[end - 1])) end--;
-  if (!end) throw Error("분석할 문장을 선택하세요.");
+  if (!end) throw Error(trn("분석할 문장을 선택하세요."));
   const estimate =
     lang === "en"
       ? english(tokens, end)
@@ -349,12 +350,12 @@ export function syntax(text, ai) {
         : null;
   if (!estimate && !ai)
     throw Error(
-      "기본 분석 언어는 영어, 한국어, 일본어입니다. 그 외 언어는 로컬 모델을 선택하세요.",
+      trn("기본 분석 언어는 영어, 한국어, 일본어입니다. 그 외 언어는 로컬 모델을 선택하세요."),
     );
   let groups = estimate?.list;
   if (ai) {
     if (!Array.isArray(ai.groups) || !ai.groups.length)
-      throw Error("구조를 해석하지 못했습니다. 다시 분석하세요.");
+      throw Error(trn("구조를 해석하지 못했습니다. 다시 분석하세요."));
     groups = ai.groups
       .map((g) => {
         if (
@@ -364,11 +365,11 @@ export function syntax(text, ai) {
           g.end > tokens.length ||
           g.end < g.start
         )
-          throw Error("문장에 없는 낱말 번호입니다.");
+          throw Error(trn("문장에 없는 낱말 번호입니다."));
         return { label: g.label, from: g.start - 1, to: Math.min(g.end, end) };
       })
       .filter((g) => g.from < g.to);
-    if (!groups.length) throw Error("구조를 해석하지 못했습니다. 다시 분석하세요.");
+    if (!groups.length) throw Error(trn("구조를 해석하지 못했습니다. 다시 분석하세요."));
   }
   const tags = estimate?.tags.slice() || [];
   // A POS node returned by the model already labels its word.

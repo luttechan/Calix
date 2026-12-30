@@ -1,3 +1,4 @@
+import { dayStamp } from "./dateEra";
 import { t, useLanguage } from "./i18n";
 import { useState } from "react";
 import { useCalix } from "./App";
@@ -69,7 +70,7 @@ export function PlanningPanel({ now }: { now: Date }) {
           crowded.map(([day, items]) => (
             <details key={day}>
               <summary>
-                {day}, {items.length}{t("개")}{" "}</summary>
+                {dayStamp(day)}, {items.length}{t("개")}{" "}</summary>
               <div className="overview-items">
                 {items.map((e) => (
                   <button

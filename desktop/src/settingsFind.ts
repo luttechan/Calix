@@ -1,12 +1,12 @@
 import { Bell, CalendarDays, CalendarRange, Download, Languages, Link2, Palette, ShieldCheck,
   SlidersHorizontal, Terminal, UserRound, Sparkles } from "lucide-react";
 import { t } from "./i18n";
-import { quickFind } from "./quickFind";
+import { quickFind, searchHints } from "./quickFind";
 
 export const categories = [
   ["profile", "내 프로필", UserRound],
   ["appearance", "화면", Palette],
-  ["general", "일반 설정", Languages],
+  ["general", "언어 및 달력", Languages],
   ["alarms", "알림과 소리", Bell],
   ["calendar", "일정", CalendarDays],
   ["semester", "학기", CalendarRange],
@@ -47,7 +47,7 @@ const entries: SettingJump[] = [
   { category: "appearance", label: "글래스", target: "[data-setting=glass]", keywords: "반투명 블러" },
   { category: "appearance", label: "모션 줄이기", target: "[data-setting=motion]", keywords: "애니메이션 움직임" },
   { category: "appearance", label: "글꼴", target: "[data-setting=font]", keywords: "폰트 font" },
-  { category: "general", label: "언어", target: ".language-options", keywords: "language 한국어 영어 일본어 중국어 English 日本語 中文" },
+  { category: "general", label: "언어", target: ".language-options", keywords: "language 한국어 영어 일본어 중국어 English 日本語 中文 러시아어 베트남어 프랑스어 독일어 스페인어 포르투갈어 아랍어 Deutsch Español Français Português Brasil Tiếng Việt Русский العربية" },
   { category: "general", label: "날짜 표기", target: "[data-setting=era]", keywords: "연호" },
   { category: "alarms", label: "마감 알림", target: "[data-setting=deadline]", alarm: "rules", keywords: "기한 알람" },
   { category: "alarms", label: "알림 대상", target: "[data-setting=notify]", alarm: "rules" },
@@ -71,6 +71,7 @@ const entries: SettingJump[] = [
 ];
 
 const aliases: Partial<Record<SettingJump["category"], string>> = {
+  general: "일반 설정 General 一般 常规 常規",
   security: "보안 암호 자동잠금 잠금시간 PIN", devices: "Calix Account 계정 가입 로그인 클라우드 동기화 업로드 내려받기 Vesper 베스퍼 연결 페어링 QR", semester: "학기 설정", dev: "개발자 dev kit",
 };
 
@@ -80,7 +81,7 @@ export function findSettings(query: string, splitOrchard: boolean, legacyLabel?:
   const results: (SettingJump & { group: string; icon: typeof UserRound })[] = [];
   for (const [category, group, icon] of categories) {
     const title = t(group);
-    if (!query || matches(title, group, aliases[category] ?? "")) {
+    if (!query || matches(title, group, searchHints(aliases[category]))) {
       results.push({ category, group: title, icon, label: title });
     }
     if (!query) continue;
@@ -94,8 +95,9 @@ export function findSettings(query: string, splitOrchard: boolean, legacyLabel?:
     }
     for (const entry of fields) {
       const label = t(entry.label);
-      if (matches(label, entry.label, entry.keywords ?? "") ||
-          (query.trim().includes(" ") && matches(title + " " + label, entry.keywords ?? "") && !matches(title))) {
+      const hints = searchHints(entry.keywords);
+      if (matches(label, entry.label, hints) ||
+          (query.trim().includes(" ") && matches(title + " " + label, hints) && !matches(title))) {
         results.push({ ...entry, group: title, icon, label });
       }
     }

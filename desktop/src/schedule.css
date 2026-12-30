@@ -1,7 +1,7 @@
 /* Aurora PC schedule. The list remains the original workspace scroller. */
 .workspace > main:is([data-page="assignments"], [data-page="videos"], [data-page="calendar"]) {
-  margin-right:var(--event-pane-width,0px);
-  scroll-padding-top:calc(var(--event-tools-height,0px) + 7px);
+  margin-inline-end:var(--event-pane-width,0px);
+  scroll-padding-top:7px;
   min-width:0;
 }
 .workspace > main:is([data-page="assignments"],[data-page="videos"]) {
@@ -18,7 +18,7 @@
 /* Mask rows above the rounded top edge only when the bar has actually
    reached its sticky position. Leave a clean title gap at scroll zero. */
 :root .workspace > main > .event-filter-bar {
-  top:calc(-1 * var(--event-inset,0px));
+  top:0;
   background-color:var(--event-opaque,var(--surface));
 }
 :root .workspace > main > .event-filter-bar[data-stuck] {
@@ -59,10 +59,18 @@
 .event-row-box[data-list="desk"] button.event-row :is(.muted,.danger) {overflow-wrap:anywhere; min-width:0}
 .event-row-box[data-list="desk"][data-current] {border-radius:8px}
 .event-row-box[data-list="desk"]:last-child {border-bottom:0}
-.event-table:has(> .event-row-box[data-list="desk"]) > .event-table-head {padding-right:42px}
+.event-table[data-has-desk] > .event-table-head {padding-inline-end:42px}
 .event-row-box[data-list="desk"] {
   display:grid; grid-template-columns:minmax(0,1fr) 36px; align-items:center; gap:6px;
   position:relative; min-width:0; border-bottom:1px solid var(--line);
+}
+/* Long lists keep all rows in tab and search order. Offscreen rows initially
+   reserve the same space as the row button, then retain their measured size. */
+@media screen {
+  .event-row-box[data-list="desk"]:not([data-current],:focus-within) {
+    content-visibility:auto;
+    contain-intrinsic-block-size:auto 60px;
+  }
 }
 .event-row-box[data-list="desk"] button.event-row {
   min-height:60px; border:0; margin:0; background:none; gap:12px;
@@ -85,7 +93,7 @@
 :root .event-row-box[data-list="desk"] .event-row-more:hover {color:var(--ink);background:var(--ui-hover)}
 .event-drawer[open] {
   box-sizing:border-box; position:fixed;
-  inset:var(--event-top) 0 auto auto; width:var(--event-width); height:var(--event-height);
+  inset:var(--event-top) auto auto; inset-inline-end:0; width:var(--event-width); height:var(--event-height);
   max-width:100vw; max-height:100dvh; margin:0; padding:0; border-radius:0;
   display:grid; grid-template-rows:auto minmax(0,1fr); grid-template-columns:minmax(0,1fr);
   background:var(--surface); color:var(--ink); border:none; border-inline-start:1px solid var(--ui-border);
@@ -101,13 +109,13 @@
 .event-drawer[data-dock="modal"]::backdrop {background:#0c0b194d}
 .event-drawer[data-motion-closing] {pointer-events:none}
 .event-drawer > header {
-  display:flex; align-items:center; gap:10px; padding:15px 16px 15px 24px;
+  display:flex; align-items:center; gap:10px; padding-block:15px; padding-inline:24px 16px;
   border-bottom:1px solid var(--line);min-width:0;
 }
 .event-drawer > header h2 {font-size:17px; margin:0; white-space:nowrap}
 .event-drawer > header h2:focus {outline:none}
 .event-drawer > header .type-badge {max-width:44%; white-space:nowrap; overflow:hidden;text-overflow:ellipsis}
-.event-drawer > header button {margin-left:auto;flex-shrink:0}
+.event-drawer > header button {margin-inline-start:auto;flex-shrink:0}
 .event-drawer > form {display:grid;grid-template-rows:minmax(0,1fr) auto;gap:0;min-width:0;min-height:0;margin:0}
 .event-desk-body,.event-missing {
   min-height:0; overflow:auto; overscroll-behavior:contain; padding:20px 22px 22px 24px;
@@ -141,13 +149,13 @@
   padding:7px 11px; font-size:12px; min-height:37px;
   max-width:100%; white-space:normal; line-height:1.35;
 }
-.event-drawer form > .dialog-actions .primary {min-width:69px; margin-left:auto}
+.event-drawer form > .dialog-actions .primary {min-width:69px; margin-inline-start:auto}
 .event-drawer form > .dialog-actions > .danger[role=alert] {flex:1 1 100%;font-size:13px}
 .event-drawer .event-grip {
-  position:absolute;inset:0 auto 0 0;width:14px;display:grid;place-items:center;
+  position:absolute;inset:0 auto;inset-inline-start:0;width:14px;display:grid;place-items:center;
   cursor:col-resize;user-select:none;touch-action:none;color:var(--muted);
 }
-.event-drawer .event-grip::before {content:"";position:absolute;inset:0 auto 0 0;width:3px}
+.event-drawer .event-grip::before {content:"";position:absolute;inset:0 auto;inset-inline-start:0;width:3px}
 .event-grip:is(:hover,:focus-visible,:active) {color:var(--ui-focus);outline:none}
 .event-grip:is(:hover,:focus-visible,:active)::before {background:var(--ui-focus)}
 .event-drawer .event-grip svg {pointer-events:none}
@@ -295,7 +303,7 @@
 .app-shell .header-extras .action-popover:popover-open .workspace-action-hint::after {
   pointer-events:none;z-index:1;inset:0 6px 0 44px;border:0;visibility:visible;opacity:1;
   display:flex;align-items:center;margin:0;background:none;box-shadow:none;backdrop-filter:none;
-  line-height:1.5;font-size:12px;text-align:left;white-space:normal;padding:0;max-width:none;
+  line-height:1.5;font-size:12px;text-align:start;white-space:normal;padding:0;max-width:none;
   width:auto;color:var(--ink);user-select:none
 }
 .app-shell .topbar .header-extras .action-popover:popover-open .workspace-action-hint:has(button:disabled)::after {color:var(--muted)}
@@ -306,13 +314,13 @@
   background:var(--ui-hover)
 }
 :root .app-shell .topbar .top-actions .school-indicator > button {color:var(--phase-color)}
-.app-shell .topbar:has(.header-extras:not([data-inline])) .workspace-add span {display:none}
-.app-shell .topbar:has(.header-extras:not([data-inline])) .workspace-add {
+.app-shell .topbar[data-compact-tools] .workspace-add span {display:none}
+.app-shell .topbar[data-compact-tools] .workspace-add {
   min-height:34px;height:34px;min-width:36px;padding:0 9px
 }
-.app-shell .topbar:has(.header-extras:not([data-inline])) .workspace-search-trigger kbd {display:none}
-.app-shell .topbar:has(.header-extras:not([data-inline])) .focus-sound-transport {max-width:102px}
-.app-shell .topbar:has(.header-extras:not([data-inline])) .focus-sound-track {display:none}
+.app-shell .topbar[data-compact-tools] .workspace-search-trigger kbd {display:none}
+.app-shell .topbar[data-compact-tools] .focus-sound-transport {max-width:102px}
+.app-shell .topbar[data-compact-tools] .focus-sound-track {display:none}
 @media (max-width:1024px) {
   .app-shell .workspace > .topbar {gap:8px}
   .app-shell .workspace > .topbar .top-actions {gap:4px}

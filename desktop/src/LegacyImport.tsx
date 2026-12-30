@@ -152,13 +152,13 @@ export default function LegacyImport({ info, finish, close, windowBar }: {
     : entering ? "1.x 앱 잠금 해제"
     : transfer ? "1.x 기록을 2.0으로 옮길까요?" : "이 PC에서 Calix 1.x 기록을 찾았습니다";
   const description = opening ? "다시 시작하면 선택한 기록이 열립니다."
-    : warning ? "이관은 완료됐습니다. 2.0 기록과 복구본은 모두 안전합니다."
+    : warning ? "이관 완료. 2.0 기록과 복구본을 모두 저장했습니다."
     : unavailable ? "폴더와 잠금 설정을 확인한 뒤 설정에서 다시 시도하세요."
     : recoveryView ? "복구본에는 이관 시점의 1.x 기록이 들어 있습니다."
-    : switching ? "두 기록은 따로 보관하며 설정에서 전환할 수 있습니다."
+    : switching ? "두 기록은 별도로 보관합니다. 설정에서 전환하세요."
     : entering ? (pin ? "2.0에서도 같은 PIN으로 잠금을 풉니다." : "2.0에서도 같은 비밀번호로 잠금을 풉니다.")
-    : transfer ? "2.0에 기록과 복구본 한 벌을 저장합니다. 검증이 끝나면 1.x에서 원본을 삭제하고 Calix를 다시 시작합니다."
-    : "학습 기록과 설정을 별도 공간에 복사합니다. 학교와 클라우드에는 다시 로그인해 주세요.";
+    : transfer ? "2.0에 기록과 복구본 1개를 저장합니다. 검증 후 1.x 원본을 삭제하고 Calix를 다시 시작합니다."
+    : "학습 기록과 설정을 별도로 복사합니다. 학교와 클라우드에는 다시 로그인하세요.";
   const canCount = (step.state === "copying" || step.state === "sealing") && !!step.total;
   const value = canCount ? (step.done ?? 0) / (step.total || 1) : undefined;
   const showCredential = entering && !progress && !opening;
@@ -198,8 +198,8 @@ export default function LegacyImport({ info, finish, close, windowBar }: {
           <p className="legacy-description">{t(description)}</p>
           {!warning && info.cleanupPending && <p className="legacy-fine">{t("1.x 기록을 일부 정리하지 못했습니다")}</p>}
           {!unavailable && !switching && !entering && transfer && <>
-            <p className="legacy-fine">{info.locked && <>{t("앱 잠금은 그대로 유지됩니다.")} </>}{t("학교와 CalixCloud는 다시 로그인해야 합니다.")}</p>
-            {data.preferences.onboarding_complete && <p className="legacy-fine">{t("두 기록은 따로 보관하며 설정에서 전환할 수 있습니다.")}</p>}
+            <p className="legacy-fine">{info.locked && <>{t("앱 잠금은 유지합니다.")} </>}{t("학교와 CalixCloud에는 다시 로그인하세요.")}</p>
+            {data.preferences.onboarding_complete && <p className="legacy-fine">{t("두 기록은 별도로 보관합니다. 설정에서 전환하세요.")}</p>}
           </>}
           {showCredential && <CredentialPrompt label={pin ? "1.x 앱 잠금 PIN" : "1.x 앱 잠금 비밀번호"}
             mode={info.credential || "legacy"} nextLabel={action} pending={busy}

@@ -1,3 +1,4 @@
+import { dayStamp } from "./dateEra";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   Bird,
@@ -81,7 +82,7 @@ function Cover({ color, title, book, preview }: CoverProps) {
 }
 
 async function readCover(file: File) {
-  if (file.size > 12 * 1024 * 1024) throw new Error("표지 파일은 12MB 이하만 가능합니다.");
+  if (file.size > 12 * 1024 * 1024) throw new Error("표지 파일은 12MB 이하여야 합니다.");
   if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) throw new Error();
   const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
   try {
@@ -158,7 +159,7 @@ function BookEditor({ dialog, plan, actions, close, after }: DialogProps) {
       setPhoto(await readCover(file));
     } catch {
       setPhotoError(file.size > 12 * 1024 * 1024
-        ? "표지 파일은 12MB 이하만 가능합니다." : "JPG, PNG, WebP 이미지를 선택하세요.");
+        ? "표지 파일은 12MB 이하여야 합니다." : "JPG, PNG, WebP 이미지를 선택하세요.");
     } finally {
       setPreparing(false);
     }
@@ -309,7 +310,7 @@ function BookEditor({ dialog, plan, actions, close, after }: DialogProps) {
         ) : !book && newPage > 0 ? (
           <small className="plan-hint">{t("등록 후 읽은 쪽수만 집계")}</small>
         ) : book && newPage < book.page ? (
-          <small className="plan-hint">{t("읽은 위치를 앞당기면 최근 독서량에서 해당 쪽수만큼 차감합니다.")}</small>
+          <small className="plan-hint">{t("읽은 위치를 이전 쪽으로 바꾸면 그만큼 최근 독서량에서 차감합니다.")}</small>
         ) : null}
         <SaveRow
           actions={actions}
@@ -641,7 +642,7 @@ function BookDetails({
             <li key={q.id}>
               <blockquote>{q.text}</blockquote>
               <footer>
-                <time>{q.day}</time>
+                <time dateTime={q.day}>{dayStamp(q.day)}</time>
                 {!!q.page && <small>{bookPage(q.page)}</small>}
                 <button
                   type="button"

@@ -1,5 +1,5 @@
 import { rpc } from "./bridge";
-import type { CheckIn, Planner } from "./plannerData";
+import { checkIn, type Alcohol, type CheckIn, type Planner } from "./plannerData";
 
 type Patch = Pick<Planner, "day" | "today" | "rev" | "changed" | "created"> & {
   partial: "planner-v1";
@@ -95,15 +95,34 @@ export function samePlan(previous: Planner, next: Planner) {
   return sameValue(before, after);
 }
 
+// Medicine, measurements, sleep charts and habits do not consume the two
+// tap counters. A journal patch preserves all the other dates by identity.
+export function sameDailyHistory(previous: Planner, next: Planner) {
+  if (previous === next) return true;
+  if (previous.day !== next.day || previous.today !== next.today ||
+      previous.habits !== next.habits || previous.medicines !== next.medicines ||
+      previous.rev.slice(0, 32) !== next.rev.slice(0, 32)) return false;
+  if (previous.journal === next.journal) return true;
+  const day = next.day;
+  for (const key in previous.journal)
+    if (key !== day && previous.journal[key] !== next.journal[key]) return false;
+  for (const key in next.journal)
+    if (key !== day && !(key in previous.journal)) return false;
+  const { alcohol: _a, water: _w, ...before } = checkIn(previous);
+  const { alcohol: _b, water: _v, ...after } = checkIn(next);
+  return sameValue(before, after);
+}
+
 // One stream per visible day. Flush the first tap immediately, coalesce
 // changes in flight, and send only the fields that still differ, with the
 // last acknowledged revision. Never replay edits against another profile.
-type Target = { value: number; checks: string[] };
+type Target = { value: number; checks: string[]; alcohol?: Alcohol };
 export type CheckInBatch = Target & { done: Promise<void>; failed?: Error };
 
-function matches(plan: Planner, { value, checks }: Target) {
+function matches(plan: Planner, { value, checks, alcohol }: Target) {
   const row = plan.journal[plan.day];
-  return (row?.water ?? 0) === value && sameValue(row?.checks ?? [], checks);
+  return (row?.water ?? 0) === value && sameValue(row?.checks ?? [], checks) &&
+    (alcohol === undefined || (row?.alcohol ?? "") === alcohol);
 }
 
 export function writeCheckIn(
@@ -115,7 +134,7 @@ export function writeCheckIn(
     let confirmed = base;
     try {
       while (!matches(confirmed, batch)) {
-        const { value, checks } = batch;
+        const { value, checks, alcohol } = batch;
         const row = confirmed.journal[base.day];
         const next = await updatePlanner(confirmed, "planner.save", {
           kind: "day",
@@ -123,10 +142,11 @@ export function writeCheckIn(
             id: base.day,
             ...((row?.water ?? 0) !== value ? { water: value } : {}),
             ...(!sameValue(row?.checks ?? [], checks) ? { checks } : {}),
+            ...(alcohol !== undefined && (row?.alcohol ?? "") !== alcohol ? { alcohol } : {}),
           },
         });
         if (next.day !== base.day || next.rev === confirmed.rev ||
-            next.rev.slice(0, 32) !== base.rev.slice(0, 32) || !matches(next, { value, checks }))
+            next.rev.slice(0, 32) !== base.rev.slice(0, 32) || !matches(next, { value, checks, alcohol }))
           throw new Error("생활 기록을 확인하지 못했습니다.");
         confirmed = next;
       }

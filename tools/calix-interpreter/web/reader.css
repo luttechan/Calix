@@ -1,3 +1,10 @@
+@import url("./tool-intro.css");
+@font-face {
+  font-family:"Calix Wordmark";
+  src:url("./CalixWordmark.woff2") format("woff2");
+  font-weight:400 1000;
+  font-display:block;
+}
 @font-face {
   font-family: Calix;
   src: url(./CalixVariable.woff2) format("woff2");

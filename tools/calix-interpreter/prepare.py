@@ -97,7 +97,10 @@ def assets():
     for item in (READER / "web").iterdir():
         if item.is_file():
             shutil.copyfile(item, WEB / item.name)
-    shutil.copyfile(ROOT / "asset/icons/calix.svg", WEB / "calix.svg")
+    shutil.copyfile(ROOT / "asset/icons/interpreter.svg", WEB / "calix.svg")
+    shutil.copyfile(DESKTOP / "src/tool-intro.css", WEB / "tool-intro.css")
+    for name in ("CalixWordmark.woff2", "OFL-WantedSans.txt"):
+        shutil.copyfile(ROOT / "asset/style" / name, WEB / name)
     version = json.loads((DESKTOP / "package.json").read_text(encoding="utf-8"))["version"]
     (WEB / "Calix-source.txt").write_text(
         f"Calix Aurora {version} / AGPL-3.0-only\n"

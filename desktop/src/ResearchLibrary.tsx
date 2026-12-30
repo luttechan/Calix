@@ -1,3 +1,4 @@
+import { dayStamp, datePrinter } from "./dateEra";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUpRight,
@@ -37,13 +38,14 @@ import { ArxivDialog, ArxivLink } from "./ArxivDialog";
 import { quickFind } from "./quickFind";
 import { InlineError } from "./InlineError";
 import { PagePicker } from "./PagePicker";
-import { t, locale } from "./i18n";
+import { t } from "./i18n";
 import { useDesk, message } from "./researchController";
 import {
   cite,
   cleanFilters,
   counts,
   matching,
+  attachmentCandidates,
   shortlist,
   relations,
   relationText,
@@ -83,13 +85,13 @@ const order: Record<Sort, string> = {
 };
 const filesLabel = "PDF / Markdown / TXT / DOCX / EPUB / DOC / HWP / HWPX / DJVU";
 const dateTime = (date: string) =>
-  new Date(date).toLocaleString(locale(), {
+  datePrinter({
     year: "numeric",
     month: "short",
     day: "numeric",
     hour: "2-digit",
     minute: "2-digit",
-  });
+  }).format(new Date(date));
 const source = (p: Paper) =>
   [p.author, p.year, p.venue].filter(Boolean).join(" / ") || p.file?.locations[0]?.name || t("서지만 등록");
 const isPDF = (p: Paper) => p.file?.locations.some((f) => f.name.toLowerCase().endsWith(".pdf"));
@@ -130,7 +132,7 @@ export function FolderManager() {
         <span className="lab-flex" />
         <small>{stack.folders.length} / 24</small>
       </div>
-      <p className="muted">{t("하위 폴더 포함. 논문 파일과 경로는 이 PC에만 저장합니다.")}</p>
+      <p className="muted">{t("하위 폴더 포함. 논문 파일과 경로는 이 PC에만 보관합니다.")}</p>
       <small>{filesLabel}</small>
       <ScanStatus />
       <InlineError message={scanError} />
@@ -161,7 +163,7 @@ export function FolderManager() {
           onClose={() => setUnlink(undefined)}
         >
           <strong className="lab-break">{unlink.name}</strong>
-          <p>{t("폴더 연결만 해제합니다. 원본 파일, 수정한 서지와 메모, 열람 기록은 유지됩니다.")}</p>
+          <p>{t("폴더 연결만 해제합니다. 원본 파일, 수정한 서지와 메모, 열람 기록은 보존합니다.")}</p>
           <div className="dialog-actions">
             <button onClick={() => setUnlink(undefined)}>{t("취소")}</button>
             <button
@@ -298,26 +300,12 @@ function AttachFile({
     else {setError(t("이미 서지가 연결된 파일입니다."));}
     setSelectedFile("");
   },[selectedFile,query,all]);
+  const candidates = useMemo(() => attachmentCandidates(all, item.title), [all,item.title]);
   const options = useMemo(() => {
-    const norm = (x: string) =>
-      x
-        .normalize("NFKC")
-        .toLowerCase()
-        .replace(/[^\p{L}\p{N}]/gu, "");
-    const key = norm(item.title);
+    if (!query) return candidates;
     const test = quickFind(query);
-    const score = (p: Paper) => {
-      const title = norm(p.title);
-      if (key && title === key) return 2;
-      return Number(key.length > 4 && title.length > 4 && (key.includes(title) || title.includes(key)));
-    };
-    return all
-      .filter(
-        (p) =>
-          !!p.file && !p.rev && (!query || test(p.title, p.author, ...p.file.locations.map((l) => l.name))),
-      )
-      .sort((a, b) => score(b) - score(a) || a.title.localeCompare(b.title, undefined, { numeric: true }));
-  }, [query, item.title, all]);
+    return candidates.filter(p => test(p.title, p.author, ...p.file!.locations.map(l => l.name)));
+  }, [query, candidates]);
   const pages = Math.max(1, Math.ceil(options.length / 8)),
     page = Math.min(pages, index);
   const submit = async () => {
@@ -587,7 +575,7 @@ function Details({
           {notes.slice(0, 4).map((p) => (
             <button key={p.id} className="lab-relation" onClick={() => jump(p)}>
               <span>{p.title}</span>
-              <small>{p.day}</small>
+              <small>{dayStamp(p.day)}</small>
             </button>
           ))}
         </>
@@ -857,7 +845,7 @@ export function Library() {
           <Empty
             art
             title={stack.folders.length ? "연결된 폴더에 논문 없음" : "등록한 논문 없음"}
-            hint="하위 폴더 포함. 논문 파일과 경로는 이 PC에만 저장합니다."
+            hint="하위 폴더 포함. 논문 파일과 경로는 이 PC에만 보관합니다."
           >
             <button type="button" disabled={!!scanning} onClick={()=>void scan(undefined,true)}>
               <FilePlus2 size={17}/>{t("파일 추가")}

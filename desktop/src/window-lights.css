@@ -96,8 +96,8 @@
   opacity:0;
 }
 .calix-lights > button[data-light] > svg {display:none}
-.calix-lights:is(:hover,:has(:focus-visible),:has([aria-expanded=true])) > button[data-light] > .light-glyph,
-.calix-lights.reader-controls:is(:hover,:has(:focus-visible),:has([aria-expanded=true])) > button[data-light]::after {opacity:1}
+.calix-lights:is(:hover,:has(:focus-visible),[data-menu-visible]) > button[data-light] > .light-glyph,
+.calix-lights.reader-controls:is(:hover,:has(:focus-visible),[data-menu-visible]) > button[data-light]::after {opacity:1}
 .calix-lights > button[data-light]:active::before {background:color-mix(in srgb,var(--dot) 81%,#111)}
 .calix-lights > button[data-light]:focus-visible {outline:2px solid var(--accent);outline-offset:-1px}
 @media (prefers-reduced-motion:no-preference) {

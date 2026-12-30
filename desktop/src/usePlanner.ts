@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { readPlanner, samePlan, updatePlanner, writeCheckIn, type CheckInBatch } from "./plannerRequests";
 import { checkIn } from "./plannerData";
 import { t } from "./i18n";
 import { useCalix } from "./App";
-import type { Kind, Planner, PlanActions, WeeklyReview } from "./plannerData";
+import type { Alcohol, Kind, Planner, PlanActions, WeeklyReview } from "./plannerData";
 
-export function usePlanner(today: string, refreshOn = true, initialDay?: string, seed?: Planner) {
+export function usePlanner(today: string, refreshOn: boolean | "selected-day" = true, initialDay?: string, seed?: Planner) {
   const { data, notify } = useCalix();
   const [plan, setPlan] = useState<Planner | undefined>(() =>
     seed && data.plannerContext && seed.rev.startsWith(data.plannerContext) && seed.day === today
@@ -25,11 +25,12 @@ export function usePlanner(today: string, refreshOn = true, initialDay?: string,
   const request = useRef(0);
   const active = useRef(true);
   const workspace = data.plannerContext;
-  const attach = (value: Planner) => {
+  const shownDay = plan?.day;
+  const attach = useCallback((value: Planner) => {
     if (workspace && !value.rev.startsWith(workspace)) return;
     current.current = value;
     setPlan(value);
-  };
+  }, [workspace]);
   const read = useCallback(
     async (day?: string, quiet = false) => {
       if (writing.current || (quiet && (readInFlight.current || quick.current))) return;
@@ -66,33 +67,66 @@ export function usePlanner(today: string, refreshOn = true, initialDay?: string,
         }
       }
     },
-    [clearError, workspace, today],
+    [attach, clearError, workspace, today],
   );
 
   useEffect(() => {
     active.current = true;
     const state = current.current;
     const followToday = state?.day === state?.today;
-    const selected = !state ? initialDay : followToday ? today : state.day;
+    const selected = refreshOn === "selected-day" || !state ? initialDay : followToday ? today : state.day;
+    if (refreshOn === "selected-day" && !selected) {
+      // Today's view shares the home widgets' read and event subscriptions.
+      if (state) {
+        current.current = undefined;
+        setPlan(undefined);
+      }
+      clearError();
+      setBusy(false);
+      return;
+    }
     // Keep the entry date stable while an editor is open across midnight.
     if (!seeded.current && (!state || !document.querySelector("dialog[open]"))) void read(selected);
     seeded.current = false;
+    const stop = () => {
+      active.current = false;
+      request.current++;
+      readInFlight.current = false;
+    };
+    if (!refreshOn) return stop;
     // A timer can finish while the user is changing days or editing a record.
     // Wait for that operation and refresh the selected day, not the previous one.
     let pending = false;
     let retry: number | undefined;
+    let dialogWatch: MutationObserver | undefined;
     const refresh = () => {
-      if (!refreshOn || document.hidden) return;
+      if (!active.current || document.hidden) return;
       // Fullscreen exams and quick entry close after the completion event.
       // A detached dialog doesn't bubble its close event to the document.
-      if (writing.current || quick.current || readInFlight.current || document.querySelector("dialog[open]")) {
+      const dialog = document.querySelector("dialog[open]");
+      if (dialog) {
+        // A long editing session should not wake the planner four times a second.
+        if (pending && !dialogWatch) {
+          dialogWatch = new MutationObserver(() => {
+            if (dialog.isConnected && dialog.hasAttribute("open")) return;
+            dialogWatch?.disconnect();
+            dialogWatch = undefined;
+            if (pending) refresh();
+          });
+          dialogWatch.observe(dialog, {attributes: true, attributeFilter: ["open"]});
+          for (let p = dialog.parentNode; p; p = p.parentNode) dialogWatch.observe(p, {childList: true});
+        }
+        return;
+      }
+      if (writing.current || quick.current || readInFlight.current) {
         if (pending && retry === undefined)
           retry = window.setTimeout(() => { retry = undefined; if (pending) refresh(); }, 250);
         return;
       }
       pending = false;
       const visible = current.current;
-      void read(visible ? (visible.day === visible.today ? today : visible.day) : failedDay.current, true);
+      void read(refreshOn === "selected-day" ? selected :
+        visible ? (visible.day === visible.today ? today : visible.day) : failedDay.current, true);
     };
     const afterLog = () => { pending = true; refresh(); };
     const resume = () => { if (pending) refresh(); };
@@ -102,8 +136,8 @@ export function usePlanner(today: string, refreshOn = true, initialDay?: string,
     window.addEventListener("calix:focus-rewards-changed", afterLog);
     document.addEventListener("visibilitychange", resume);
     return () => {
-      active.current = false;
-      request.current++;
+      stop();
+      dialogWatch?.disconnect();
       window.clearInterval(timer);
       window.removeEventListener("focus", refresh);
       window.clearTimeout(retry);
@@ -111,12 +145,12 @@ export function usePlanner(today: string, refreshOn = true, initialDay?: string,
       window.removeEventListener("calix:focus-rewards-changed", afterLog);
       document.removeEventListener("visibilitychange", resume);
     };
-  }, [read, today, refreshOn, initialDay]);
-  async function change(
+  }, [read, today, refreshOn, initialDay, clearError]);
+  const change = useCallback(async (
     kind: Kind,
     payload: { id: string } | { item: object } | { items: object[] } | { monday: string; reflection: WeeklyReview; items: object[] } | { origin: string; wake: string },
-  ) {
-    if (writing.current || !plan || busy) return null;
+  ) => {
+    if (writing.current || !shownDay || busy) return null;
     writing.current = true;
     readInFlight.current = false;
     request.current++;
@@ -129,7 +163,7 @@ export function usePlanner(today: string, refreshOn = true, initialDay?: string,
         if (prior.failed) throw prior.failed;
       }
       const base = current.current;
-      if (!base || base.day !== plan.day || !active.current) return null;
+      if (!base || base.day !== shownDay || !active.current) return null;
       const next = await updatePlanner(base,
         "origin" in payload
           ? "planner.wake"
@@ -152,13 +186,16 @@ export function usePlanner(today: string, refreshOn = true, initialDay?: string,
       writing.current = false;
       if (active.current) setBusy(false);
     }
-  }
-  function tap(change: { habit: string } | { delta: 1 | -1 }) {
+  }, [attach, busy, clearError, shownDay]);
+  const tap = useCallback((change: { habit: string } | { delta: 1 | -1 } | { alcohol: Alcohol }) => {
     const base = current.current;
-    if (writing.current || busy || !base || base.day !== plan?.day || base.day > base.today) return;
+    if (writing.current || busy || !base || base.day !== shownDay || base.day > base.today) return;
     const row = checkIn(base);
     const value = (quick.current?.value ?? row.water) + ("delta" in change ? change.delta : 0);
     if (value < 0 || value > 99) return;
+    const pending = quick.current?.alcohol ?? row.alcohol;
+    if ("alcohol" in change && pending === change.alcohol) return quick.current;
+    const alcohol = "alcohol" in change ? change.alcohol : quick.current?.alcohol;
     let checks = quick.current?.checks ?? row.checks;
     if ("habit" in change) {
       const id = change.habit;
@@ -170,11 +207,12 @@ export function usePlanner(today: string, refreshOn = true, initialDay?: string,
     if (quick.current) {
       quick.current.value = value;
       quick.current.checks = checks;
+      quick.current.alcohol = alcohol;
     } else {
       request.current++;
       readInFlight.current = false;
       clearError();
-      quick.current = writeCheckIn(base, { value, checks }, (confirmed, failure) => {
+      quick.current = writeCheckIn(base, { value, checks, alcohol }, (confirmed, failure) => {
         quick.current = undefined;
         if (!active.current) return;
         attach(confirmed);
@@ -186,10 +224,12 @@ export function usePlanner(today: string, refreshOn = true, initialDay?: string,
       });
     }
     return quick.current;
-  }
+  }, [attach, busy, clearError, notify, shownDay]);
 
-  const actions: PlanActions = {
+  // Handlers read the latest confirmed revision through current.current.
+  const actions = useMemo<PlanActions>(() => ({
     read,
+    setAlcohol: alcohol => tap({ alcohol }),
     water: delta => tap({ delta }),
     toggleHabit: habit => { tap({ habit }); },
     wake: (origin, wake) => change("day", { origin, wake }),
@@ -201,6 +241,6 @@ export function usePlanner(today: string, refreshOn = true, initialDay?: string,
     error,
     clear: clearError,
     retry: () => read(failedDay.current),
-  };
+  }), [read, tap, change, busy, error, clearError]);
   return { plan, actions };
 }

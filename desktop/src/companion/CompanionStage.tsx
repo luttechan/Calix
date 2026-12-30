@@ -19,6 +19,7 @@ import { picture, lisetteArtwork, lisetteAlbums, type PlayerForm } from "../gene
 import { StoryEntry, storyClosed } from "../genesis/storyEntry";
 import type { Plate } from "../genesis/stageDirections";
 import { residents, type Destination, type Resident } from "./policy";
+import { StoryButton } from "./episodes/StoryButton";
 import { useHost, useOriginalStory } from "./host";
 import { Face, nick, SceneChoice, PublicButton } from "./Buddy";
 import cloneStars from "../assets/orchard-companion-clone-stars.png";
@@ -29,6 +30,8 @@ import ganaStars from "../assets/orchard-companion-gana-stars.png";
 import ganaLamp from "../assets/orchard-companion-gana-lamp.png";
 import cockpit from "../assets/orchard-companion-sky.png";
 import { artwork, mountComedy } from "./comedyBook";
+import { diaryEffects } from "./diaryEffects";
+import { MenuVolume } from "./MenuSound";
 import "./stage.css";
 import "./comedy.css";
 
@@ -61,10 +64,10 @@ function Title({label,children}:{label:string;children?:React.ReactNode}){
   return <header className="co-title"><h1>{t(label)}</h1>{children}</header>;
 }
 function Switch(){
-  const {prefs,change,ganaUnlocked}=useHost();
+  const {prefs,change,ganaUnlocked,vacant}=useHost();
   return <div className="co-choice" role="group" aria-label={t("동료")}>
-    {residents(ganaUnlocked).map(id=><button key={id} type="button" aria-label={nick(id)} aria-pressed={prefs.resident===id}
-      onClick={()=>change({resident:id})}><Face actor={id}/>{nick(id)}</button>)}
+    {residents(ganaUnlocked).map(id=><button key={id} type="button" aria-label={nick(id)} aria-pressed={!vacant&&prefs.resident===id}
+      data-co-cue={!vacant&&prefs.resident===id?"silent":id} onClick={()=>change({resident:id})}><Face actor={id}/>{nick(id)}</button>)}
   </div>;
 }
 function Portrait({id}:{id:Resident}){
@@ -83,7 +86,7 @@ function ChapterLink({record,data}:View){
   const after=ganaUnlocked&&next===sections.length&&(record.after==="home"||record.after==="goodnight")?record.after:null;
   const chapter=after?(after==="home"?12:13):mark?.chapter??sections[Math.min(next,sections.length-1)][0];
   const label=after||mark?"이어 보기":next===sections.length?"다시 보기":"스토리";
-  return <><button type="button" className="co-ticket" onClick={()=>after?setTail(after):open("story")}>
+  return <><button type="button" className="co-ticket" data-co-cue={after?"launch":"story"} onClick={()=>after?setTail(after):open("story")}>
     <img src={ganaUnlocked?cockpit:picture("lr-radio")} alt=""/>
     <div><small><BookOpen size={15}/>{t(label)}</small>
       <strong>{route?chapterCode(chapter)+"  "+t(chapterTitle(chapter,ganaUnlocked)):t("첫 출항")}</strong>
@@ -114,21 +117,22 @@ function Lounge({state,bondOnly}:{state:View;bondOnly:boolean}){
           {record&&<div className="co-bondline"><Heart size={16} fill="currentColor"/>{t(rankNames[record.rank-1])}</div>}
         </div>
         <div className="co-mode">
-          <button type="button" onClick={()=>open(bondOnly?"home":"bond")}><Heart size={16}/>{t(bondOnly?"동료":"호감도")}</button>
-          <button type="button" onClick={()=>open("orchard")}><Sprout size={16}/>{t("별빛 과수원")}</button>
-          <button type="button" onClick={()=>open("room")}><RoomIcon size={16}/>{t("소꿉집")}</button>
+          <StoryButton assistant={id}/>
+          <button type="button" data-co-cue={bondOnly?"home":"bond"} onClick={()=>open(bondOnly?"home":"bond")}><Heart size={16}/>{t(bondOnly?"동료":"호감도")}</button>
+          <button type="button" data-co-cue="orchard" onClick={()=>open("orchard")}><Sprout size={16}/>{t("별빛 과수원")}</button>
+          <button type="button" data-co-cue="room" onClick={()=>open("room")}><RoomIcon size={16}/>{t("소꿉집")}</button>
         </div>
       </div>
     </section>
     {bondOnly?<div className="co-bondcard"><AssistantBond assistant={id} name={nick(id)} bond={bond}/></div>:
     <div className="co-lounge-foot">
       <ChapterLink {...state}/>
-      <button className="co-special" type="button" onClick={()=>open("comedy")}>
+      <button className="co-special" type="button" data-co-cue="diary" onClick={()=>open("comedy")}>
         <Laugh/><div><small>EP. 01</small><strong>{t("리제트의 업무일지")}</strong></div><ChevronRight size={18}/>
       </button>
-      <button onClick={()=>open("archive")}><Archive/><div><small>{t("기록 보관소")}</small>
+      <button data-co-cue="archive" onClick={()=>open("archive")}><Archive/><div><small>{t("기록 보관소")}</small>
         <strong>{t("추억 서랍")}{unseen&&<em aria-label={t("새 소식")}/>}</strong></div><ChevronRight size={18}/></button>
-      <button onClick={()=>open("gallery")}><GalleryHorizontal/><div><small>{t("갤러리")}</small>
+      <button data-co-cue="gallery" onClick={()=>open("gallery")}><GalleryHorizontal/><div><small>{t("갤러리")}</small>
         <strong>{t("일러스트")}</strong></div><ChevronRight size={18}/></button>
     </div>}
   </div>;
@@ -148,7 +152,7 @@ function Gallery({data,record}:View){
   return <section className="co-section">
     <Title label="갤러리"><small>{String(photos.length).padStart(2,"0")}</small></Title>
     <div className="co-thumbs">
-      {photos.map(({url,title},i)=><button type="button" key={url} onClick={()=>set(i)}>
+      {photos.map(({url,title},i)=><button type="button" key={url} data-co-cue="photo" onClick={()=>set(i)}>
         <img src={url} loading="lazy" decoding="async" alt=""/><span>{title}<Expand size={13}/></span>
       </button>)}
     </div>
@@ -157,9 +161,9 @@ function Gallery({data,record}:View){
         if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();shift(e.key==="ArrowLeft"?-1:1)}
       }}>
         <img src={current.url} alt={current.title} draggable="false"/>
-        <footer><button type="button" aria-label={t("이전")} onClick={()=>shift(-1)}><ChevronLeft size={18}/></button>
+        <footer><button type="button" aria-label={t("이전")} data-co-cue="prevPhoto" onClick={()=>shift(-1)}><ChevronLeft size={18}/></button>
           <span>{(index??0)+1} / {photos.length}</span>
-          <button autoFocus type="button" aria-label={t("다음")} onClick={()=>shift(1)}><ChevronRight size={18}/></button>
+          <button autoFocus type="button" aria-label={t("다음")} data-co-cue="nextPhoto" onClick={()=>shift(1)}><ChevronRight size={18}/></button>
         </footer>
       </div>
     </Modal>}
@@ -199,14 +203,15 @@ function TheatreSchedule({data,record,write}:Session){
   return <section className="co-section co-stories">
     <Title label="스토리"><Switch/></Title>
     <nav className="co-sectors" aria-label={t("항로 선택")}>
-      <button type="button" onClick={()=>open("comedy")}><Laugh size={16}/>{t("리제트의 업무일지")}</button>
-      {departure&&<button type="button" onClick={()=>setLaunch(true)}><Radio size={16}/>
+      <StoryButton assistant={prefs.resident}/>
+      <button type="button" data-co-cue="diary" onClick={()=>open("comedy")}><Laugh size={16}/>{t("리제트의 업무일지")}</button>
+      {departure&&<button type="button" data-co-cue="launch" onClick={()=>setLaunch(true)}><Radio size={16}/>
         {t(data.space.departureWatched?"첫 출항 다시 보기":"첫 출항")}</button>}
       {access.map(w=><button key={w.id} className={"route-tab "+w.color} aria-pressed={world?.id===w.id}
         type="button" onClick={()=>show(Math.min(w.first+w.count-1,route?.done??w.first))}>{t(w.name)}</button>)}
       {ganaUnlocked&&route?.done===8&&record.after&&<>
-        <button onClick={()=>replay("home")}><Play size={14}/>{t(chapterNames[12])}</button>
-        {(record.after!=="home"||ended)&&<button onClick={()=>replay("goodnight")}><Play size={14}/>{t(chapterNames[13])}</button>}
+        <button data-co-cue="launch" onClick={()=>replay("home")}><Play size={14}/>{t(chapterNames[12])}</button>
+        {(record.after!=="home"||ended)&&<button data-co-cue="launch" onClick={()=>replay("goodnight")}><Play size={14}/>{t(chapterNames[13])}</button>}
       </>}
     </nav>
     {route&&world?<FinalRouteMap key={world.id} world={world} route={route} initialStage={active}
@@ -216,7 +221,7 @@ function TheatreSchedule({data,record,write}:Session){
         <img src={ganaUnlocked?cockpit:picture("lr-radio")} alt=""/>
         <div><Telescope size={30}/><h2>{t("별의 항로")}</h2>
           <span><LockKeyhole size={14}/>{t("적색종말")}　Lv. 30</span>
-          <button type="button" onClick={()=>open("archive")}>{t("추억 서랍")}<ArrowRight size={16}/></button>
+          <button type="button" data-co-cue="archive" onClick={()=>open("archive")}>{t("추억 서랍")}<ArrowRight size={16}/></button>
         </div>
       </div>}
     {launch&&<Modal title={t("첫 출항")} wide className="home-departure-dialog" onClose={()=>{if(!saving)setLaunch(false)}}>
@@ -240,32 +245,33 @@ function ArchiveView({data,write}:Session){
   };
   return <section className="co-section co-archive">
     <Title label="기록 보관소"><Switch/></Title>
-    {snapshot.graduation&&<div className="co-sectors co-events"><button type="button" onClick={()=>open("graduation")}><GraduationCap size={16}/>{t(snapshot.graduation.state==="completed"?"졸업 엔딩 다시 보기":"졸업 기록")}</button></div>}
+    {snapshot.graduation&&<div className="co-sectors co-events"><button type="button" data-co-cue="launch" onClick={()=>open("graduation")}><GraduationCap size={16}/>{t(snapshot.graduation.state==="completed"?"졸업 엔딩 다시 보기":"졸업 기록")}</button></div>}
     <div className="glass"><MemoryDrawer data={data.memories} cast={{id:prefs.resident}} busy={busy} write={act}/></div>
   </section>;
 }
 function Preferences(){
-  const {link,change,error,retry,back}=useHost();
+  const {link,change,error,retry,back,version}=useHost();
   return <section className="co-section co-settings">
     <Title label="설정"/>
     <div className="glass">
       <div><h2>{t("동료")}</h2><Switch/></div>
       <div><h2>{t("배경 테마")}</h2><SceneChoice companion/></div>
+      <MenuVolume/>
       <div><h2>{t("공공장소 모드")}</h2><PublicButton long/></div>
       <div><h2>Calix</h2><div className="co-tools">
         {link==="verified"&&<small><Check size={14}/>{t("연결됨")}</small>}
-        <button type="button" onClick={back}><ArrowLeft size={15}/>{t("Calix로 돌아가기")}</button>
-        <button type="button" onClick={()=>change({disconnected:true})}>{t("연동 해제")}</button></div>
+        <button type="button" data-co-cue="back" onClick={back}><ArrowLeft size={15}/>{t("Calix로 돌아가기")}</button>
+        <button type="button" data-co-cue="silent" onClick={()=>change({disconnected:true})}>{t("연동 해제")}</button></div>
       </div>
-      {error&&<p role="alert">{t("이 기기의 어시스턴트 설정을 확인하세요.")}<button type="button" onClick={retry}>{t("다시 확인")}</button></p>}
-      <small>Calix Companion　1.0.2</small>
+      {error&&<p role="alert">{t("이 기기의 어시스턴트 설정을 확인하세요.")}<button type="button" data-co-cue="sync" onClick={retry}>{t("다시 확인")}</button></p>}
+      <small>Calix Companion{version && <>　<bdi>{version}</bdi></>}</small>
     </div>
   </section>;
 }
 function Library({route}:{route:Destination}){
-  const {prefs}=useHost();
+  const {prefs,vacant}=useHost();
   const {data}=useCalix();
-  const resident=prefs.resident;
+  const resident=vacant?"vacant":prefs.resident;
   const storyRoute=useOriginalStory()?"original":"lisette";
   const [view,read]=useState<View>();
   const [failed,setFailed]=useState(false);
@@ -282,7 +288,7 @@ function Library({route}:{route:Destination}){
     const seq=++current.current;
     setFailed(false);
     void Promise.all([
-      rpc<Home>("focus.home.read",{assistant:resident}),
+      rpc<Home>("focus.home.read",{assistant:resident,context:data.plannerContext}),
       rpc<Reading>("focus.genesis.library",{route:storyRoute}),
     ]).then(([home,record])=>{
       if(!live||current.current!==seq)return;
@@ -297,7 +303,7 @@ function Library({route}:{route:Destination}){
     if(current.current===seq)read(v=>v&&({...v,data:next}));
   },[resident,data.plannerContext]);
   if(failed)return <div className="co-gate" role="alert">{t("기록을 불러오지 못했습니다.")}
-    <button type="button" onClick={()=>retry(i=>i+1)}>{t("다시 시도")}</button></div>;
+    <button type="button" data-co-cue="sync" onClick={()=>retry(i=>i+1)}>{t("다시 시도")}</button></div>;
   if(!view)return <span className="co-busy" role="status"><Star size={19}/>{t("불러오는 중")}</span>;
   if(route==="story"||worlds.some(w=>w.id===route))return <TheatreSchedule {...view} write={write}/>;
   if(route==="archive"||route==="graduation")return <ArchiveView {...view} write={write}/>;
@@ -311,18 +317,38 @@ function Comedy(){
   const {data}=useCalix();
   useEffect(()=>{
     if(!ref.current)return;
-    return mountComedy(ref.current,comicPlates,"calix.comedy.1."+data.plannerContext,t);
+    return mountComedy(ref.current,comicPlates,"calix.comedy.1."+data.plannerContext,t,diaryEffects(t));
   },[language,data.plannerContext]);
   return <section className="lr-library"><h1>{t("리제트의 업무일지")}</h1><div ref={ref}/></section>;
 }
+function Crew(){
+  const {open,change}=useHost();
+  const {data}=useCalix();
+  return <section className="co-section">
+    <Title label="동료"/>
+    <div className="co-roster">
+      {residents(false).map(id=><button key={id} type="button" className="glass" data-co-cue={id}
+        onClick={()=>{change({resident:id});open("home")}}>
+        <Portrait id={id}/><strong>{nick(id)}</strong>
+      </button>)}
+    </div>
+    <div className="co-sectors co-events">
+      <button type="button" onClick={()=>open("orchard")}>{t("별빛 과수원")}</button>
+      <button type="button" onClick={()=>open("room")}>{t("소꿉집")}</button>
+      {data.graduation && data.graduation.state!=="available" && <button type="button" data-co-cue="photo"
+        onClick={()=>open("graduation")}>{t("졸업 앨범")}</button>}
+    </div>
+  </section>;
+}
 export default function CompanionStage({route}:{route:Destination}){
   useLanguage();
-  const {open}=useHost();
+  const {open,vacant}=useHost();
   if(route==="settings")return <Preferences/>;
   if(route==="comedy")return <Comedy/>;
   if(route==="orchard")return <OrchardContentGate title={t("별빛 과수원")}><OrchardPage onOpenMap={()=>open("map")}/></OrchardContentGate>;
   if(route==="room"||route==="map")return <OrchardContentGate title={t("소꿉집")}>
      <OrchardHomePage initialView={route} onOpenOrchard={()=>open("orchard")}/>
   </OrchardContentGate>;
+  if(vacant && route!=="gallery")return <Crew/>;
   return <Library route={route}/>;
 }

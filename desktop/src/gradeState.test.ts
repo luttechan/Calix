@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import {
   applyGradeSave,
   changeCount,
+  gradeChanges,
   createSheet,
   emptyGradeDrafts,
   newManualGrade,
@@ -10,6 +11,15 @@ import {
   validateSheet,
   type GradeData,
 } from "./gradeState";
+test("deleted drafts do not inflate the dirty count after multiple removals", () => {
+  const sheet = createSheet(data);
+  const row = sheet.items[0];
+  const removed = { ...sheet, items: [], deleted: [row, { ...row, id:"new-row" }] };
+  expect(gradeChanges(removed)).toEqual({ items:[], count:1 });
+  expect(gradeChanges({...removed,scale:"4.3"}).count).toBe(2);
+  expect(gradeChanges({...sheet,items:[{...row,title:"renamed"}]}).items).toHaveLength(1);
+});
+
 const data: GradeData = {
   semester: "2026학년도 2학기",
   scale: "4.5",

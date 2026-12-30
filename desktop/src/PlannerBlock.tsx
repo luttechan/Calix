@@ -213,7 +213,7 @@ export function BlockEditor({ initial, plan, actions, close, onSaved,projects }:
           </div>
         ) : null}
         {item.done && day > plan.today && (
-          <p className="plan-hint">{t("계획 이동 시 완료 표시가 해제됩니다.")}</p>
+          <p className="plan-hint">{t("계획을 옮기면 완료 표시가 해제됩니다.")}</p>
         )}
         {!item.id && category !== "exam" && (
           <div className="plan-label block-reviews">

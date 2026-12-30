@@ -1,3 +1,4 @@
+import { tx } from "../labels";
 import type { Pt } from "../math/numeric";
 import { fmt } from "../math/numeric";
 import { projection, type View } from "./geometry";
@@ -21,10 +22,10 @@ export function fromCalculator(saved: unknown, input: string, degrees: boolean) 
   const one = prior.items.length === 1 && blank(prior.items[0]);
   const sheet = one ? { ...prior, prefs: { ...prior.prefs, degrees } } : prior;
   if (!input.trim()) return sheet;
-  if (input.length > 600) throw Error("수식당 최대 600자");
+  if (input.length > 600) throw Error(tx("수식당 최대 600자"));
   const slot = sheet.items.find(blank);
   if (slot) return changed(sheet, slot.id, { text: input });
-  if (sheet.items.length >= maxRows) throw Error("최대 " + maxRows + "개");
+  if (sheet.items.length >= maxRows) throw Error(tx("최대 {0}개", maxRows));
   return { ...sheet, items: sheet.items.concat(emptyRow(sheet, "expression", input)) };
 }
 
@@ -33,7 +34,7 @@ export function changed(s: Sheet, id: string, patch: Partial<Row>) {
 }
 export function insert(s: Sheet, after: string, rows: Row[]) {
   const items = s.items.slice();
-  if (rows.length + items.length > maxRows) throw Error("최대 " + maxRows + "개");
+  if (rows.length + items.length > maxRows) throw Error(tx("최대 {0}개", maxRows));
   const idx = items.findIndex((r) => r.id === after);
   items.splice(idx < 0 ? items.length : idx + 1, 0, ...rows);
   return { ...s, items };
@@ -117,7 +118,7 @@ export function animateValue(knob: Knob, seconds: number, speed: number, bounce:
   return stepped(s, Number(value.toFixed(decimals)));
 }
 export function framePoints(data: Pt[], view: View): WindowBox {
-  if (!data.length) throw Error("표에 표시할 좌표가 없습니다.");
+  if (!data.length) throw Error(tx("표에 표시할 좌표가 없습니다."));
   const xs = data.map((v) => v[0]),
     ys = data.map((v) => v[1]);
   const a = Math.min(...xs),
@@ -128,7 +129,7 @@ export function framePoints(data: Pt[], view: View): WindowBox {
   const mx = (b - a || Math.max(1, dx * 20)) * 0.18,
     my = (d - c || Math.max(1, dy * 20)) * 0.18;
   const box = { left: a - mx, right: b + mx, bottom: c - my, top: d + my };
-  if (!usable(box)) throw Error("표의 좌표 범위가 너무 큽니다.");
+  if (!usable(box)) throw Error(tx("표의 좌표 범위가 너무 큽니다."));
   return box;
 }
 export function series(sheet: Sheet, table: Row) {
@@ -143,7 +144,7 @@ export function series(sheet: Sheet, table: Row) {
           reserved,
         ),
     );
-  if (names.length < 2) throw Error("사용 가능한 회귀계수 없음");
+  if (names.length < 2) throw Error(tx("사용 가능한 회귀계수 없음"));
   return "y_" + table.index + " ~ " + names[0] + " x_" + table.index + " + " + names[1];
 }
 export function unitTable(eq: string, start = -4, end = 4) {

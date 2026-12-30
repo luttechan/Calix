@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="Calix Scholar">
+  <defs>
+    <linearGradient id="tile" x1=".04" y1=".03" x2=".92" y2=".98">
+      <stop stop-color="#302667"/><stop offset=".5" stop-color="#7053c3"/><stop offset="1" stop-color="#bd87f5"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="64" fill="url(#tile)"/>
+  <rect x="9" y="9" width="238" height="238" rx="63" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width="2"/>
+  <path d="M139 59A70 70 0 1 0 166 187" stroke="#fff" stroke-width="22" stroke-linecap="round" fill="none"/>
+  <path d="M120 129L155 144Q159 146 163 144L198 129V148Q193 162 159 165Q126 162 120 148Z" fill="#ffeca3"/>
+  <path d="M99 104L155 79Q159 77 163 79L220 104Q225 107 220 111L163 135Q159 137 155 135L99 111Q93 108 99 104Z" fill="white"/>
+  <path d="M213 110V147" stroke="#fff" stroke-width="9" stroke-linecap="round"/>
+</svg>

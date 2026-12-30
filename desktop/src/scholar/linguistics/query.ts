@@ -1,3 +1,4 @@
+import { tx } from "../labels";
 import { type Sentence } from "./conllu";
 
 export const allRelations = {
@@ -28,12 +29,12 @@ export function queryEdges(
   const distance = (v: string, def: number) => {
     if (v.trim() === "") return def;
     if (!/^[1-9]\d*$/.test(v.trim()) || !Number.isSafeInteger(+v))
-      throw Error("거리에는 1 이상의 정수를 입력하세요.");
+      throw Error(tx("거리에는 1 이상의 정수를 입력하세요."));
     return +v;
   };
   const lo = distance(q.min, 1),
     hi = distance(q.max, Infinity);
-  if (hi < lo) throw Error("최대 거리가 최소 거리보다 작습니다.");
+  if (hi < lo) throw Error(tx("최대 거리가 최소 거리보다 작습니다."));
   const table: (string | number)[][] = [];
   let count = 0,
     total = 0,
@@ -84,7 +85,7 @@ export function queryEdges(
         h.form,
         h.pos,
         d,
-        signed < 0 ? "선행" : "후행",
+        signed < 0 ? tx("선행") : tx("후행"),
         w.id,
         h.id,
         dep[2],

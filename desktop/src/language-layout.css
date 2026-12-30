@@ -1,0 +1,38 @@
+/* The language picker is a fixed map, even after the writing direction changes. */
+.language-options {
+  direction: ltr;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.25rem), 1fr));
+}
+.language-option > span[lang] { line-height: 1.25; overflow-wrap: anywhere; text-wrap: balance; }
+.language-option > [lang="ar"] { direction: rtl; font-size: 1.06em; }
+.language-option > [lang="pt-BR"] { font-size: .95em; }
+.language-option > input { margin: 0; }
+.language-option:has(> input:checked) { font-weight: 700; }
+.language-options + .setting-row { margin-block-start: 14px; }
+
+/* Preserve platform caption buttons and keyboard shortcuts in their native order. */
+:root[dir="rtl"] :is(.brand-lockup, .app-shell .workspace > .topbar, .calix-lights,
+  .window-controls, .brand-version, kbd, code, samp,
+  input[type="email"], input[type="url"], input[type="date"], input[type="time"],
+  input[type="number"], input[inputmode="numeric"], input[autocomplete="one-time-code"]) {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+:root[dir="rtl"] .app-shell .topbar :is(.calix-finder, .header-timer-host, .workspace-action-hint, .action-popup, .header-extras) {
+  direction: rtl;
+}
+:root[dir="rtl"] .rail-switch > svg { scale: -1 1; }
+:root[dir="rtl"] :is(.lucide-chevron-left,.lucide-chevron-right,.lucide-chevrons-left,
+  .lucide-chevrons-right,.lucide-arrow-left,.lucide-arrow-right,
+  .lucide-arrow-up-right,.lucide-corner-down-left,.lucide-arrow-left-to-line,.lucide-arrow-right-to-line) {
+  scale: -1 1;
+}
+:root[dir="rtl"] :is(kbd, code, .window-controls) svg { scale: none; }
+:root[dir="rtl"] :is(h1,h2,h3,h4,h5,button,input,label,textarea,small,span,p,strong,li,td,th) {
+  letter-spacing: normal;
+  word-break: normal;
+}
+:root[dir="rtl"] :is(input[type="search"],input[type="text"],textarea):not([dir]) {
+  unicode-bidi: plaintext;
+}
+:root[dir="rtl"] :is(.focus-pixel-fruit, .focus-assistant-sprite, .orchard-parade, .clock-face) { direction: ltr; }

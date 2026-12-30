@@ -23,6 +23,13 @@ export type Forecast = {
 };
 export const liveFor = 30 * 60 * 1000;
 export const retryAfter = 30_000;
+// The two labels in the weather panel change only on these boundaries.
+export function nextForecastChange(received: number, now: number) {
+  if (now < received) return Math.min(received, now + liveFor);
+  if (now < received + retryAfter) return received + retryAfter;
+  if (now < received + liveFor) return received + liveFor;
+  return undefined;
+}
 export const currentSky = (sample?: Forecast, at = Date.now()) =>
   sample && at >= sample.received && at - sample.received < liveFor ? sample : undefined;
 const base = "https://api.open-meteo.com/v1/forecast";

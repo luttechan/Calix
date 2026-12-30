@@ -1,3 +1,4 @@
+import { tx, txSuffix } from "../labels";
 import { useState, type KeyboardEvent as RKey, type CSSProperties } from "react";
 import {
   Check,
@@ -67,7 +68,7 @@ function Limits({ row, edit, polar }: { row: Row; edit: Props["edit"]; polar: bo
   return (
     <div className="gd-limits">
       <input
-        aria-label="매개변수 시작"
+        aria-label={tx("매개변수 시작")}
         maxLength={42}
         placeholder="0"
         value={row.start}
@@ -75,9 +76,9 @@ function Limits({ row, edit, polar }: { row: Row; edit: Props["edit"]; polar: bo
       />
       <span>≤ {polar ? "θ" : "t"} ≤</span>
       <input
-        aria-label="매개변수 끝"
+        aria-label={tx("매개변수 끝")}
         maxLength={42}
-        placeholder="자동"
+        placeholder={tx("자동")}
         value={row.end}
         onChange={(e) => edit({ end: e.target.value }, "right")}
       />
@@ -97,13 +98,13 @@ function SliderLine({ knob, props }: { knob: Knob; props: Props }) {
         <button
           disabled={!scale}
           className="gd-play"
-          aria-label={name + (playing ? " 일시정지" : " 재생")}
+          aria-label={name + (playing ? (" " + tx("일시정지")) : (" " + tx("재생")))}
           onClick={play}
         >
           {playing ? <Pause /> : <Play />}
         </button>
         <input
-          aria-label={name + " 슬라이더"}
+          aria-label={tx("{0} 슬라이더", name)}
           type="range"
           disabled={!scale}
           min={scale?.min ?? -10}
@@ -113,8 +114,8 @@ function SliderLine({ knob, props }: { knob: Knob; props: Props }) {
           onChange={(e) => edit({ text: knobText(knob, +e.target.value) }, "slider")}
         />
         <button
-          aria-label={name + " 슬라이더 설정"}
-          title="범위와 속도"
+          aria-label={tx("{0} 슬라이더 설정", name)}
+          title={tx("범위와 속도")}
           onClick={() => expand(config ? "" : "slider")}
           aria-expanded={config}
         >
@@ -126,19 +127,19 @@ function SliderLine({ knob, props }: { knob: Knob; props: Props }) {
         <div className="gd-parameters">
           {(["min", "max", "step"] as const).map((id, i) => (
             <label key={id}>
-              {["최솟값", "최댓값", "간격"][i]}
+              {[tx("최솟값"), tx("최댓값"), tx("간격")][i]}
               <input
-                aria-label={name + " " + ["최솟값", "최댓값", "간격"][i]}
+                aria-label={name + " " + [tx("최솟값"), tx("최댓값"), tx("간격")][i]}
                 maxLength={42}
                 value={slider[id]}
-                placeholder="자동"
+                placeholder={tx("자동")}
                 onChange={(e) => update({ [id]: e.target.value })}
               />
             </label>
           ))}
           <div className="gd-between">
             <select
-              aria-label="재생 속도"
+              aria-label={tx("재생 속도")}
               value={slider.speed}
               onChange={(e) => update({ speed: +e.target.value })}
             >
@@ -150,10 +151,10 @@ function SliderLine({ knob, props }: { knob: Knob; props: Props }) {
             </select>
             <Segment
               list={[
-                ["yes", "왕복"],
-                ["no", "반복"],
+                ["yes", tx("왕복")],
+                ["no", tx("반복")],
               ]}
-              label="재생 방식"
+              label={tx("재생 방식")}
               value={slider.bounce ? "yes" : "no"}
               onChange={(v) => update({ bounce: v === "yes" })}
             />
@@ -179,8 +180,8 @@ function PointTable({ props }: { props: Props }) {
   return (
     <div className="gd-table-wrap">
       <button className="gd-table-title" aria-expanded={open} onClick={() => show(!open)}>
-        <Table2 /> 표 {index}
-        <small>{count}쌍</small>
+        <Table2 /> {tx("표")} {index}
+        <small>{count}{txSuffix("쌍")}</small>
         {open ? <ChevronDown /> : <ChevronRight />}
       </button>
       {open && (
@@ -205,7 +206,7 @@ function PointTable({ props }: { props: Props }) {
                     <input
                       key={j}
                       data-cell={i * 2 + j}
-                      aria-label={(j ? "y" : "x") + "_" + index + " " + (i + 1) + "행"}
+                      aria-label={tx("{0}_{1} {2}행", j ? "y" : "x", index, i + 1)}
                       spellCheck={false}
                       value={cell}
                       maxLength={100}
@@ -217,13 +218,13 @@ function PointTable({ props }: { props: Props }) {
                         e.preventDefault();
                         try {
                           const block = cellsOf(raw);
-                          if (block.length + i > maxPairs) throw Error("표당 최대 1,000행");
+                          if (block.length + i > maxPairs) throw Error(tx("표당 최대 1,000행"));
                           const two = raw
                             .split(/\r?\n/)
                             .some(
                               (s) => s.includes("\t") || s.includes(",") || /\S\s+\S/.test(s),
                             );
-                          if (two && j) throw Error("두 열은 x 열에서 붙여넣으세요.");
+                          if (two && j) throw Error(tx("두 열은 x 열에서 붙여넣으세요."));
                           const pairs = points.slice();
                           block.forEach((v, k) => {
                             const entry: Cell = pairs[i + k] ? [...pairs[i + k]] : ["", ""];
@@ -261,8 +262,8 @@ function PointTable({ props }: { props: Props }) {
                   );
                 })}
                 <button
-                  title="행 삭제"
-                  aria-label={i + 1 + "행 삭제"}
+                  title={tx("행 삭제")}
+                  aria-label={tx("{0}행 삭제", i + 1)}
                   onClick={() =>
                     edit({
                       points:
@@ -277,8 +278,8 @@ function PointTable({ props }: { props: Props }) {
           </div>
           <div className="gd-table-tools">
             <button
-              aria-label="행 추가"
-              title="행 추가"
+              aria-label={tx("행 추가")}
+              title={tx("행 추가")}
               disabled={points.length >= maxPairs}
               onClick={(e) => {
                 const parent = e.currentTarget.closest(".gd-table-wrap");
@@ -293,16 +294,16 @@ function PointTable({ props }: { props: Props }) {
               <Plus />
             </button>
             <button
-              title="점 잇기"
-              aria-label="점 잇기"
+              title={tx("점 잇기")}
+              aria-label={tx("점 잇기")}
               aria-pressed={row.link}
               onClick={() => edit({ link: !row.link })}
             >
               <Spline />
             </button>
             <button
-              title="범위 맞춤"
-              aria-label="범위 맞춤"
+              title={tx("범위 맞춤")}
+              aria-label={tx("범위 맞춤")}
               disabled={count < 1}
               onClick={() => action("fit")}
             >
@@ -310,11 +311,11 @@ function PointTable({ props }: { props: Props }) {
             </button>
             <button disabled={count < 2} onClick={() => action("regression")}>
               <ChartNoAxesCombined />
-              선형 회귀
+              {tx("선형 회귀")}
             </button>
           </div>
           {!!badCells?.length && (
-            <small className="gd-error">좌표 오류 {badCells.length}칸</small>
+            <small className="gd-error">{tx("좌표 오류")} {badCells.length}{txSuffix("칸")}</small>
           )}
         </>
       )}
@@ -335,13 +336,13 @@ function StylePanel({ props }: { props: Props }) {
     <div className="gd-style">
       {!isNote && (
         <>
-          <div className="gd-palette" role="group" aria-label="그래프 색상">
+          <div className="gd-palette" role="group" aria-label={tx("그래프 색상")}>
             {themes.map((_, i) => (
               <button
                 key={i}
                 style={{ background: ink(i, dark) }}
                 aria-label={
-                  ["빨강", "파랑", "녹색", "보라", "주황", "무채색", "분홍", "청록"][i]
+                  [tx("빨강"), tx("파랑"), tx("녹색"), tx("보라"), tx("주황"), tx("무채색"), tx("분홍"), tx("청록")][i]
                 }
                 aria-pressed={row.color === i}
                 onClick={() => edit({ color: i })}
@@ -351,17 +352,17 @@ function StylePanel({ props }: { props: Props }) {
             ))}
           </div>
           <Segment
-            label="선 모양"
+            label={tx("선 모양")}
             list={[
-              ["solid", "실선"],
-              ["dash", "파선"],
-              ["dot", "점선"],
+              ["solid", tx("실선")],
+              ["dash", tx("파선")],
+              ["dot", tx("점선")],
             ]}
             value={row.dash}
             onChange={(v) => edit({ dash: v as Row["dash"] })}
           />
           <label>
-            굵기
+            {tx("굵기")}
             <input
               min=".5"
               max="8"
@@ -373,7 +374,7 @@ function StylePanel({ props }: { props: Props }) {
           </label>
           {props.item.paths[0]?.fill && (
             <label>
-              채우기
+              {tx("채우기")}
               <input
                 min="0"
                 max="1"
@@ -386,8 +387,8 @@ function StylePanel({ props }: { props: Props }) {
           )}
           <input
             type="text"
-            aria-label="그래프 이름"
-            placeholder="그래프 이름"
+            aria-label={tx("그래프 이름")}
+            placeholder={tx("그래프 이름")}
             value={row.label}
             maxLength={80}
             onChange={(e) => edit({ label: e.target.value }, "label")}
@@ -395,32 +396,32 @@ function StylePanel({ props }: { props: Props }) {
           {row.kind === "expression" && !!unitTable(row.text).length && (
             <button onClick={() => action("values")}>
               <Table2 />
-              함숫값 표
+              {tx("함숫값 표")}
             </button>
           )}
         </>
       )}
       <div className="gd-line-tools">
-        <button title="위로" aria-label="위로" disabled={!n} onClick={() => action("up")}>
+        <button title={tx("위로")} aria-label={tx("위로")} disabled={!n} onClick={() => action("up")}>
           <ChevronUp />
         </button>
         <button
-          title="아래로"
-          aria-label="아래로"
+          title={tx("아래로")}
+          aria-label={tx("아래로")}
           disabled={n === count - 1}
           onClick={() => action("down")}
         >
           <ChevronDown />
         </button>
-        <button title="복제" aria-label="복제" onClick={() => action("clone")}>
+        <button title={tx("복제")} aria-label={tx("복제")} onClick={() => action("clone")}>
           <Copy />
         </button>
         {row.kind === "table" && (
-          <button aria-label="표 CSV" title="표 CSV" onClick={() => action("csv")}>
+          <button aria-label={tx("표 CSV")} title={tx("표 CSV")} onClick={() => action("csv")}>
             CSV
           </button>
         )}
-        <button title="삭제" aria-label="삭제" onClick={() => action("delete")}>
+        <button title={tx("삭제")} aria-label={tx("삭제")} onClick={() => action("delete")}>
           <Trash2 />
         </button>
       </div>
@@ -443,7 +444,7 @@ export default function GraphLine(props: Props) {
       data-hidden={!row.visible}
       data-error={!!error}
       style={{ "--row-ink": col } as CSSProperties}
-      aria-label={"항목 " + (n + 1)}
+      aria-label={tx("항목 {0}", n + 1)}
       onPointerDown={() => select()}
       onFocus={select}
     >
@@ -452,8 +453,8 @@ export default function GraphLine(props: Props) {
           draggable
           type="button"
           className="gd-sort"
-          title="순서 변경"
-          aria-label={"항목 " + (n + 1) + " 순서 변경"}
+          title={tx("순서 변경")}
+          aria-label={tx("항목 {0} 순서 변경", n + 1)}
           onDragStart={(e) => {
             e.dataTransfer.setData("application/x-calix-row", row.id);
             e.dataTransfer.effectAllowed = "move";
@@ -467,9 +468,9 @@ export default function GraphLine(props: Props) {
         {!note && (
           <button
             className="gd-color"
-            aria-label={n + 1 + "번 그래프 표시"}
+            aria-label={tx("{0}번 그래프 표시", n + 1)}
             aria-pressed={row.visible}
-            title={row.visible ? "숨기기" : "표시"}
+            title={row.visible ? tx("숨기기") : tx("표시")}
             onClick={() => edit({ visible: !row.visible })}
           >
             {row.visible ? <ChartSpline /> : <EyeOff />}
@@ -486,7 +487,7 @@ export default function GraphLine(props: Props) {
               autoCorrect="off"
               autoComplete="off"
               spellCheck={false}
-              aria-label={"수식 " + (n + 1)}
+              aria-label={tx("수식 {0}", n + 1)}
               aria-invalid={!!error}
               placeholder={n ? "" : "y = x²"}
               value={row.text}
@@ -512,8 +513,8 @@ export default function GraphLine(props: Props) {
             value={row.text}
             rows={Math.min(12, Math.max(2, row.text.split("\n").length + 1))}
             maxLength={3000}
-            placeholder="메모"
-            aria-label={"메모 " + (n + 1)}
+            placeholder={tx("메모")}
+            aria-label={tx("메모 {0}", n + 1)}
             onChange={(e) => edit({ text: e.target.value }, "text")}
           />
         ) : (
@@ -535,22 +536,22 @@ export default function GraphLine(props: Props) {
           ) : (
             <div className="gd-missing">
               <button onClick={() => action("variables")}>
-                <Plus /> {missing.join(", ")} 슬라이더
+                <Plus /> {missing.join(", ")} {tx("슬라이더")}
               </button>
             </div>
           ))}
       </div>
       <div className="gd-row-buttons">
         <button
-          aria-label={n + 1 + "번 항목 삭제"}
-          title="삭제"
+          aria-label={tx("{0}번 항목 삭제", n + 1)}
+          title={tx("삭제")}
           onClick={() => action("delete")}
         >
           <X />
         </button>
         <button
-          aria-label={n + 1 + "번 항목 설정"}
-          title="항목 설정"
+          aria-label={tx("{0}번 항목 설정", n + 1)}
+          title={tx("항목 설정")}
           aria-expanded={expanded === "style"}
           onClick={() => expand(expanded === "style" ? "" : "style")}
         >

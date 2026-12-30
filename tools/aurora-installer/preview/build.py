@@ -116,7 +116,7 @@ def maintenance(work: Path, group: str, settings: dict, qa: bool, executable_has
     (shell / "frontend/index.html").write_text(setup_html(settings["version"]), encoding="utf-8")
     for file in ("setup.css", "aurora.svg"):
         shutil.copyfile(HERE / file, shell / "frontend" / file)
-    shutil.copyfile(ROOT / "asset/icons/calix.ico", shell / "calix.ico")
+    shutil.copyfile(ROOT / "asset/icons/aurora2.ico", shell / "calix.ico")
     binary = "calix-preview-maintenance" + ("-qa" if qa else "")
     toml = (SETUP / "Cargo.toml").read_text(encoding="utf-8")
     toml = toml.replace("[package]", "[package]\nautobins = false", 1)

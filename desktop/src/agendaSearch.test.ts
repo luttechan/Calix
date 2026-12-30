@@ -1,11 +1,41 @@
-import { describe, expect, it } from "vitest";
+import { setLanguage } from "./i18n";
+import { afterEach, describe, expect, it } from "vitest";
 import type { EventItem } from "./types";
 import { agendaQuery, latestMenus } from "./agendaSearch";
 const current="2026-12-27"; // Sunday
 function due(due_at:string|null,kind="assignment",title="보고서",completed=false):EventItem{
   return {due_at,kind,title,completed,course_name:"일본어",type_name:""} as EventItem;
 }
+afterEach(() => setLanguage("ko"));
 describe("search scopes",()=>{
+  const searches = [
+    ["de","Morgen Aufgaben offen","übermorgen","nächste Woche","Videos erledigt","überfällig"],
+    ["fr","demain devoirs à terminer","après-demain","semaine prochaine","vidéos terminées","en retard"],
+    ["es","mañana tareas pendientes","pasado mañana","próxima semana","vídeos completados","vencidas"],
+    ["pt-BR","amanhã tarefas pendentes","depois de amanhã","semana que vem","vídeos concluídos","em atraso"],
+    ["vi","ngay mai bai tap chua xong","ngày kia","tuần sau","video đã hoàn thành","quá hạn"],
+    ["ru","завтра задания не завершены","послезавтра","следующая неделя","видео готово","просрочено"],
+    ["ar","غدًا واجبات غير مكتملة","بعد غد","الأسبوع القادم","الفيديو مكتمل","متأخرة"],
+  ] as const;
+  it.each(searches)("resolves %s date phrases, types, literal titles and status", (lang,next,two,week,video,late) => {
+    setLanguage(lang);
+    const q=agendaQuery(next,current);
+    expect(q.scope).toBe("2026-12-28");
+    expect(q.select(due(current))).toBe(false);
+    expect(q.select(due("2026-12-28"))).toBe(true);
+    expect(q.select(due("2026-12-28","movie"))).toBe(false);
+    expect(q.select(due("2026-12-28","assignment","z",true))).toBe(false);
+    expect(agendaQuery(two,current).scope).toBe("2026-12-29");
+    expect(agendaQuery(week,current).scope).toBe("2026-12-28 – 2027-01-03");
+    expect(agendaQuery(week,current,"sunday").scope).toBe("2027-01-03 – 2027-01-09");
+    expect(agendaQuery(video,current).select(due(current,"movie","Lecture",true))).toBe(true);
+    expect(agendaQuery(video,current).select(due(current,"movie"))).toBe(false);
+    expect(agendaQuery(late,current).select(due("2026-12-26"))).toBe(true);
+    expect(agendaQuery(late,current).select(due(current))).toBe(false);
+    expect(agendaQuery('"'+two+'"',current).select(due(null,"assignment",two))).toBe(true);
+    setLanguage("ko");
+    expect(agendaQuery(two,current).scope).toBe("");
+  });
   it("uses Korean midnight and supports narrowing by type, text and status",()=>{
     const {select}=agendaQuery("내일 과제 ㅇㅂㅇ",current);
     expect(select(due("2026-12-27T14:59:59Z"))).toBe(false);

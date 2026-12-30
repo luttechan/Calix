@@ -1,3 +1,4 @@
+import { currentDateEra, dayStamp, dateFieldLabel, displayMonth } from "./dateEra";
 import { useWeekStart } from "./WeekBeginning";
 import { weekOrders } from "./weekOrder";
 import { useDayInk, weekdayInk } from "./calendarInk";
@@ -99,7 +100,7 @@ export function DateField({
   const dateInk=useDayInk(selected?.slice(0,10) ?? "");
   const close = () => setOpen(false);
   const displayed = selected
-    ? selected.slice(0, 10).split("-").map(Number).join(". ") +
+    ? dateFieldLabel(selected) +
       (withTime ? ` ${selected.slice(11, 16)}` : "")
     : withTime
       ? t("기한 없음")
@@ -190,7 +191,7 @@ function DateEditor({
             <ChevronLeft size={18} />
           </button>
           <strong aria-live="polite">
-            {monthTitle(year, number)}</strong>
+            {valid && date.startsWith(month) ? displayMonth(date) : monthTitle(year, number)}</strong>
           <button
             type="button"
             className="icon-button"
@@ -209,7 +210,7 @@ function DateEditor({
             <button
               type="button"
               key={day}
-              aria-label={day}
+              aria-label={dayStamp(day)}
               aria-pressed={date === day}
               data-calendar-ink={dateInk(day)}
               data-today={today === day}
@@ -224,7 +225,7 @@ function DateEditor({
         <div
           className={`deadline-editor-fields${withTime ? "" : " date-only"}`}
         >
-          <label>{t("날짜")}{" "}<input
+          <label>{t("날짜")}{currentDateEra() !== "gregorian" && " · " + t("서력")}{" "}<input
               aria-label={withTime ? t("기한 날짜") : t("날짜 입력")}
               placeholder="YYYY-MM-DD"
               autoComplete="off"

@@ -3,7 +3,7 @@ import lisetteMark from "./assets/orchard-companion-lisette-facesalpha.webp";
 import ganaMark from "./assets/orchard-genesis-gana-a.png";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { mountLocalized, setLanguage, t } from "./i18n";
+import { mountLocalized, prepareLanguage, setLanguage, t } from "./i18n";
 import { activityIcons, activityLabel, type ActivityKind } from "./focusActivity";
 import { timerText } from "./focusState";
 import { paintStudyPet } from "./transcendencePreview";
@@ -178,9 +178,23 @@ const close = () => void invoke("focus_widget_action", { action: "hide" }).catch
 dismiss.onclick = close;
 window.addEventListener("keydown", event => { if (event.key === "Escape") close(); });
 mountLocalized(() => {
-  void listen<Snapshot>("focus-widget:update", event => render(event.payload)).then(async () => {
+  let revision = 0;
+  let pending: Promise<void> | undefined;
+  const receive = (value: Snapshot) => {
+    const ticket = ++revision;
+    const ready = prepareLanguage(value.language);
+    const apply = () => { if (ticket === revision) render(value); };
+    if (!ready) { pending = undefined; apply(); }
+    else pending = ready.then(apply, apply);
+  };
+  void listen<Snapshot>("focus-widget:update", event => receive(event.payload)).then(async () => {
     const initial = await invoke<Snapshot | null>("focus_widget_payload");
-    if (initial && !snapshot) render(initial);
+    if (initial && !revision) receive(initial);
+    while (pending) {
+      const latest = pending;
+      await latest;
+      if (latest === pending) break;
+    }
     if (snapshot) await invoke("focus_widget_ready");
   }).catch(() => {});
 });

@@ -90,6 +90,7 @@ function LockedResetDialog({ onClose }: { onClose: () => void }) {
   useLanguage();
   const { mutate, notify } = useCalix();
   const [confirmation, setConfirmation] = useState("");
+  const resetWord = t("초기화");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const close = () => { if (!pending) onClose(); };
@@ -98,15 +99,17 @@ function LockedResetDialog({ onClose }: { onClose: () => void }) {
       <TriangleAlert size={19} aria-hidden="true" />
       <div><strong>{t("삭제한 데이터는 복구할 수 없습니다.")}</strong><p>{t("일정, 시간표, 학점, 일기와 비밀번호가 삭제됩니다.")}</p></div>
     </div>
-    <label className="lock-reset-field">{t("삭제하려면 ‘초기화’를 입력하세요.")}{" "}<input autoFocus aria-label={t("초기화 확인 문구")} aria-describedby="lock-reset-warning" autoComplete="off" maxLength={32} value={confirmation} disabled={pending} onChange={event => setConfirmation(event.target.value)} />
+    <label className="lock-reset-field">{t("삭제하려면 ‘초기화’를 입력하세요.").replace("초기화", resetWord)}{" "}<input autoFocus aria-label={t("초기화 확인 문구")} aria-describedby="lock-reset-warning" autoComplete="off" maxLength={32} value={confirmation} disabled={pending} onChange={event => setConfirmation(event.target.value)} />
     </label>
     <InlineError message={error && t(error)} />
     <div className="dialog-actions lock-reset-actions">
       <button type="button" disabled={pending} onClick={close}>{t("취소")}</button>
-      <button type="button" className="danger-button" disabled={confirmation !== "초기화" || pending} onClick={() => {
+      <button type="button" className="danger-button" disabled={confirmation !== resetWord || pending} onClick={() => {
+        if (pending || !resetWord || confirmation !== resetWord) return;
         setPending(true);
         setError("");
-        void mutate("data.reset", { confirmation }).then(() => { onClose(); notify("초기화됨"); })
+        // Only a matching, explicitly typed phrase may become the engine's fixed confirmation.
+        void mutate("data.reset", { confirmation: "초기화" }).then(() => { onClose(); notify("초기화됨"); })
           .catch((reason: Error) => setError(reason.message)).finally(() => setPending(false));
       }}>{pending ? t("초기화 중") : t("초기화")}</button>
     </div>

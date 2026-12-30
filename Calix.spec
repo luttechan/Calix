@@ -71,5 +71,6 @@ pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name=product,
           debug=False, bootloader_ignore_signals=False, strip=False, upx=False,
           console=True, disable_windowed_traceback=False,
-          icon=str(root / 'asset' / 'icons' / 'calix.ico'),version=str(root/'version_info.txt'))
+          icon=str(root / 'asset' / 'icons' / ('aurora2.ico' if os.environ.get('CALIX_DESKTOP_PREVIEW') == '1' else 'calix.ico')),
+          version=str(root / 'version_info.txt'))
 coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name=product)

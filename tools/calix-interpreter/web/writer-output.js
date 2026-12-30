@@ -1,3 +1,4 @@
+import { trn } from "./language-ui.js";
 // No document relationships, markup, URLs or macros are imported from the source package.
 import { zipSync } from "./fflate.js";
 import { textData } from "./files.js";
@@ -156,5 +157,5 @@ export function makeFile(doc,format,title,source) {
   if(format==="epub")return asBook(doc,title);
   if(format==="md")return textData(source??markdown(doc));
   if(format==="txt")return textData(plain(doc));
-  throw Error("저장 형식을 선택하세요.");
+  throw Error(trn("저장 형식을 선택하세요."));
 }

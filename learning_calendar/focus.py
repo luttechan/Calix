@@ -540,6 +540,13 @@ class FocusClock:
                             from .semester_archive import tag_session
 
                             tag_session(store.db, self.key + day, 0 if self.anki_deck is not None else self.course_id)
+                            from .graduation_album import study
+
+                            study(store, day, "anki" if self.anki_deck is not None else self.mode, end, self.key)
+                        elif start.hour < 23 <= end.hour:
+                            from .graduation_album import capture
+
+                            capture(store, day, "night")
                         self.drops.track(store, whole)
             if self.mode == "pomodoro" and self.phase == "focus" and self.elapsed >= limit:
                 self.drops.finish(self.store())
@@ -1387,6 +1394,10 @@ class FocusClock:
                 store.set_meta("focus_admin_tier_anchor", "", _commit=False)
             if grape:
                 store.set_meta("focus_grape", "1", _commit=False)
+            if unlocked > state["earnedTier"]:
+                from .graduation_album import capture
+
+                capture(store, today.isoformat(), "harvest")
         return self.rewards()
 
     def close(self):

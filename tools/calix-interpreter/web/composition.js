@@ -1,3 +1,4 @@
+import { trn } from "./language-ui.js";
 import { bounds, cropBounds } from "./page-ink.js";
 // Local PDF recipes. Read from immutable sources, build a new PDF and validate
 // its bytes with a second parser before offering the native save dialog.
@@ -32,7 +33,7 @@ const key = PDFName.of;
 const factor = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 const cleanNumber = (value) => Number(value.toFixed(3)).toString();
 const safeError =
-  "암호화된 문서이거나 원본 구조를 읽지 못했습니다. 이미지 PDF로 저장할 수 있습니다.";
+  trn("암호화된 문서이거나 원본 구조를 읽지 못했습니다. 이미지 PDF로 저장할 수 있습니다.");
 export const marksFor = (item) =>
   (item.source.shelf?.marks || []).filter((m) => m.page === item.n && m.from >= 0);
 
@@ -186,7 +187,7 @@ async function addFixedNotes(doc, p, marks) {
       }
       lines.push(line);
       if (lines.length > 170)
-        throw Error("해당 쪽의 메모가 너무 깁니다. 편집 가능한 주석을 선택하세요.");
+        throw Error(trn("해당 쪽의 메모가 너무 깁니다. 편집 가능한 주석을 선택하세요."));
     }
   }
   canvas.height = lines.length * 37 + 55;
@@ -228,7 +229,7 @@ async function labelFont(doc, items, signal) {
   await import("./fontkit.js");
   if (!fontBytes) {
     const response = await fetch(new URL("./CalixSans-Medium.ttf", import.meta.url), { signal });
-    if (!response.ok) throw Error("문구에 사용할 글꼴을 열 수 없습니다.");
+    if (!response.ok) throw Error(trn("문구에 사용할 글꼴을 열 수 없습니다."));
     fontBytes = new Uint8Array(await response.arrayBuffer());
   }
   signal?.throwIfAborted();
@@ -322,7 +323,7 @@ async function drawEdits(doc, page, item, signal, labels) {
 }
 
 async function buildPDF(items, options, signal, report) {
-  if (!items.length) throw Error("저장할 쪽을 선택하세요.");
+  if (!items.length) throw Error(trn("저장할 쪽을 선택하세요."));
   const result = await PDFDocument.create();
   result.setProducer("Calix Interpreter");
   result.setCreator("Calix Interpreter");
@@ -355,10 +356,10 @@ async function buildPDF(items, options, signal, report) {
   for (const [idx, item] of items.entries()) {
     signal?.throwIfAborted();
     const { n, source, angle } = item;
-    report("사본 만드는 중  " + (idx + 1) + " / " + items.length);
+    report(trn("사본 만드는 중  {0} / {1}", idx + 1, items.length));
     const notes = options.marks === "none" ? [] : marksFor(item);
     if (notes.some((m) => !m.rects?.length))
-      throw Error("이전 버전의 주석이 있습니다. 해당 쪽을 열어 위치를 확인한 뒤 다시 시도하세요.");
+      throw Error(trn("이전 버전의 주석이 있습니다. 해당 쪽을 열어 위치를 확인한 뒤 다시 시도하세요."));
     let p;
     if (options.compress) {
       const opts = await raster(
@@ -395,7 +396,7 @@ async function buildPDF(items, options, signal, report) {
     updateFieldAppearances: false,
   });
   await checkPDF(bytes, items.length, signal, (n) =>
-    report("읽기 확인  " + n + " / " + items.length),
+    report(trn("읽기 확인  {0} / {1}", n, items.length)),
   );
   return bytes;
 }
@@ -474,7 +475,7 @@ export async function originalImages(item) {
           ext,
           width,
           height,
-          type: "원본 " + ext.toUpperCase(),
+          type: trn("원본 {0}", ext.toUpperCase()),
           data: async () => obj.getContents().slice(),
         });
       } else {
@@ -482,7 +483,7 @@ export async function originalImages(item) {
           ext: "png",
           width,
           height,
-          type: "원본 화소 PNG",
+          type: trn("원본 화소 PNG"),
           data: async () => {
             try {
               const c = decodeRGB(obj);
@@ -492,7 +493,7 @@ export async function originalImages(item) {
                 return bytes;
               }
             } catch {}
-            throw Error("원본 추출을 지원하지 않는 색상 형식입니다. 영역 캡처를 이용하세요.");
+            throw Error(trn("원본 추출을 지원하지 않는 색상 형식입니다. 영역 캡처를 이용하세요."));
           },
         });
       }

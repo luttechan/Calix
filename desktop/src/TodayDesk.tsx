@@ -1,9 +1,9 @@
 import { useDayInk } from "./calendarInk";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowRight, CalendarDays, Check, ChevronLeft, ChevronRight, Circle, Clock3, Flag, ListChecks, Play, Plus, Timer } from "lucide-react";
 import { useCalix } from "./App";
 import { t, useLanguage } from "./i18n";
-import { dateKey, deadlineDay } from "./dates";
+import { dateKey, deadlineDay, nextDeskRows } from "./dates";
 import { addDays, formatDate, weekday, type Planner, type PlanActions } from "./plannerData";
 import { ActivityBadge, useFocus, useFocusClock, beginActivity, type QuickStudy } from "./Study";
 import { hasFocusSession, plannedActivity, timerText, type FocusSource } from "./focusState";
@@ -93,12 +93,14 @@ export function HomeTimer({study}:{study:()=>void}){
 }
 
 export type DeskProps={
+  changing?:boolean;
   drafts:Readonly<Record<string,string>>;updateDraft:(day:string,text:string)=>void;
   today:string;plan?:Planner;actions:PlanActions;study:()=>void;agenda:(day:string)=>void;
   add:(day:string)=>void;checklist:(task?:Task)=>void;timetable:()=>void;calendar:(day:string)=>void;onDate:(day:string)=>void;
 };
 export function timeRows(data:Snapshot,day:string,showEvent:(key:string)=>void,timetable:()=>void):Row[]{
   const rows:Row[]=[];
+  const courses = new Set(data.courses.map(c=>c.id));
   for(const ev of data.events){
     const from=ev.start_at&&dateKey(ev.start_at);
     const end=deadlineDay(ev);
@@ -106,29 +108,29 @@ export function timeRows(data:Snapshot,day:string,showEvent:(key:string)=>void,t
     const time=from===day?ev.start_at:end===day?ev.due_at:undefined;
     if(time&&!Number.isFinite(Date.parse(time)))continue;
     rows.push({key:"event"+ev.key,source:ev.kind==="assignment"?"assignment":"calendar",id:ev.key,title:ev.title,stamp:time?cleanTime(time):"",done:ev.completed,
-      details:ev.course_name||ev.kind==="assignment"?{subject:ev.course_name||"",courseId:data.courses.find(c=>c.id===ev.course_id)?.id}:undefined,
+      details:ev.course_name||ev.kind==="assignment"?{subject:ev.course_name||"",courseId:courses.has(ev.course_id) ? ev.course_id : undefined}:undefined,
       tag:ev.course_name||ev.type_name||t("일정"),visit:()=>showEvent(ev.key)});
   }
-  if(!data.security?.policy.timetable&&!data.offDays.includes(weekday(day))&&!data.holidays[day]){
+  const dayOfWeek = weekday(day);
+  if(!data.security?.policy.timetable&&!data.offDays.includes(dayOfWeek)&&!data.holidays[day]){
     for(const s of data.sessions){
-      if(s.day!==weekday(day)||s.semester!==data.mainTerm||!s.start_time)continue;
+      if(s.day!==dayOfWeek||s.semester!==data.mainTerm||!s.start_time)continue;
       rows.push({key:"class"+s.id,source:"timetable",id:String(s.id),stamp:s.start_time,end:s.end_time,title:s.title,details:{subject:s.title},tag:s.room||t("수업"),visit:timetable});
     }
   }
   return rows.sort((a,b)=>a.stamp.localeCompare(b.stamp));
 }
-export function TodayDesk({today,plan,actions,drafts,updateDraft,study,agenda,checklist,add,timetable,calendar,onDate}:DeskProps){
-  useLanguage();
+export function TodayDesk({today,plan,actions,changing,drafts,updateDraft,study,agenda,checklist,add,timetable,calendar,onDate}:DeskProps){
+  const language = useLanguage();
   const {data,mutate,openEvent}=useCalix();
   const date=plan?.day||today;
   const draft=drafts[date]??"";
   const input=(text:string)=>updateDraft(date,text);
   const [waiting,setWaiting]=useState(false);
   const [more,all]=useState(false);
-  const [now,at]=useState(Date.now);
+  const [tick,advance]=useState(0);
   const lock=useRef(false);
   const box=useRef<HTMLInputElement>(null);
-  useEffect(()=>{const id=setInterval(()=>at(Date.now()),30000);return()=>clearInterval(id)},[]);
   useEffect(()=>{all(false)},[date]);
   const send=async()=>{
     const title=draft.trim();
@@ -144,41 +146,53 @@ export function TodayDesk({today,plan,actions,drafts,updateDraft,study,agenda,ch
     }catch{/* Keep the unsaved task visible. */}
     finally{lock.current=false;setWaiting(false)}
   };
-  const items=timeRows(data,date,openEvent,timetable);
-  const future:Row[]=[], earlier:Row[]=[];
-  if(date===today) for(const row of items){
-    if(row.stamp&&!row.done&&Date.parse(date+"T"+row.stamp.slice(0,5)+":00+09:00")>=now)future.push(row);
-    else earlier.push(row);
-  }
-  const tasks:Row[]=data.tasks.filter(x=>activeDayTask(x,date,today)).map(x=>taskDayRow(x,date,()=>checklist(x),
-    checked=>void mutate("checklist.toggle",{id:x.id,checked}).catch(()=>{})));
-  if(plan)for(const b of plan.blocks.filter(b=>b.day===date)){
-    const {source,source_id}=plannedActivity(b);
-    tasks.push({key:"p"+b.id,source,id:source_id,title:b.title,details:{subject:b.subject,category:b.category},stamp:b.at,tag:b.subject||t("공부 계획"),done:b.done,priority:b.priority,
-      visit:()=>agenda(date),toggle:done=>{if(!actions.busy)void actions.save("block",{id:b.id,done})}});
-  }
-  tasks.sort((a,b)=>Number(!!a.done)-Number(!!b.done)||Number(!!b.priority)-Number(!!a.priority)||
-    Number(!!b.late)-Number(!!a.late)||(a.stamp||"99").localeCompare(b.stamp||"99"));
+  const items = useMemo(() => timeRows(data,date,openEvent,timetable), [data,date,openEvent,timetable,language]);
+  const { ordered, next } = useMemo(() => date === today
+    ? nextDeskRows(items, date, Date.now())
+    : { ordered: items, next: undefined }, [items, date, today, tick]);
+  useEffect(() => {
+    if (date !== today || !items.length) return;
+    const update = () => { if (!document.hidden) advance(n => n + 1); };
+    const id = next !== undefined ? window.setTimeout(update, Math.max(1, next - Date.now() + 1)) : undefined;
+    document.addEventListener("visibilitychange", update);
+    window.addEventListener("focus", update);
+    return () => {
+      window.clearTimeout(id);
+      document.removeEventListener("visibilitychange", update);
+      window.removeEventListener("focus", update);
+    };
+  }, [date, today, items, next, tick]);
+  const { tasks, counts } = useMemo(() => {
+    const tasks:Row[]=data.tasks.filter(x=>activeDayTask(x,date,today)).map(x=>taskDayRow(x,date,()=>checklist(x),
+      checked=>void mutate("checklist.toggle",{id:x.id,checked}).catch(()=>{})));
+    if(plan)for(const b of plan.blocks.filter(b=>b.day===date)){
+      const {source,source_id}=plannedActivity(b);
+      tasks.push({key:"p"+b.id,source,id:source_id,title:b.title,details:{subject:b.subject,category:b.category},stamp:b.at,tag:b.subject||t("공부 계획"),done:b.done,priority:b.priority,
+        visit:()=>agenda(date),toggle:done=>{if(!actions.busy)void actions.save("block",{id:b.id,done})}});
+    }
+    tasks.sort((a,b)=>Number(!!a.done)-Number(!!b.done)||Number(!!b.priority)-Number(!!a.priority)||
+      Number(!!b.late)-Number(!!a.late)||(a.stamp||"99").localeCompare(b.stamp||"99"));
+    return { tasks, counts: tasks.reduce((n,r)=>n+Number(!!r.done),0) };
+  }, [data.tasks,date,today,checklist,mutate,plan,actions,agenda,language]);
   const dateInk=useDayInk(date);
-  const counts=tasks.filter(r=>r.done).length;
-  const move=(value:string)=>{if(!actions.busy&&!waiting)onDate(value)};
-  return <div className="day-desk">
+  const move=(value:string)=>{if(!actions.busy&&!changing&&!waiting)onDate(value)};
+  return <div className="day-desk" aria-busy={changing}>
     <div className="desk-head">
       <div className="desk-date">
-        <button type="button" className="icon-button" aria-label={t("이전 날짜")} disabled={waiting||actions.busy||date<="1900-01-01"} onClick={()=>move(addDays(date,-1))}><ChevronLeft size={16}/></button>
+        <button type="button" className="icon-button" aria-label={t("이전 날짜")} aria-disabled={changing} disabled={waiting||(!changing&&actions.busy)||date<="1900-01-01"} onClick={()=>move(addDays(date,-1))}><ChevronLeft size={16}/></button>
         <time dateTime={date} data-calendar-ink={dateInk(date)}>{date===today?t("오늘"):formatDate(date,"long")}</time>
-        <button type="button" className="icon-button" aria-label={t("다음 날짜")} disabled={waiting||actions.busy||date>="2199-12-31"} onClick={()=>move(addDays(date,1))}><ChevronRight size={16}/></button>
+        <button type="button" className="icon-button" aria-label={t("다음 날짜")} aria-disabled={changing} disabled={waiting||(!changing&&actions.busy)||date>="2199-12-31"} onClick={()=>move(addDays(date,1))}><ChevronRight size={16}/></button>
       </div>
-      {date!==today&&<button type="button" className="desk-now" onClick={()=>move(today)} disabled={actions.busy||waiting}>{t("오늘")}</button>}
-      {items.length>0&&<button type="button" className="desk-add" onClick={()=>add(date)}><Plus size={15}/>{t("일정 추가")}</button>}
+      {date!==today&&<button type="button" className="desk-now" onClick={()=>move(today)} aria-disabled={changing} disabled={(!changing&&actions.busy)||waiting}>{t("오늘")}</button>}
+      {items.length>0&&<button type="button" className="desk-add" disabled={changing} onClick={()=>add(date)}><Plus size={15}/>{t("일정 추가")}</button>}
     </div>
-      <div className="desk-stack">
+      <div className="desk-stack" inert={changing}>
         <section aria-label={t("다음 일정")} className="glass desk-schedule">
           <header>
             <h2><CalendarDays size={17}/>{t(date===today?"다음 일정":"일정")}</h2>
             <button type="button" onClick={()=>calendar(date)}>{t("달력")}<ArrowRight size={14}/></button>
           </header>
-          <DayRows rows={date!==today?items:[...future,...earlier]} onTimer={study} empty={<button type="button" className="desk-empty" onClick={()=>add(date)}><Plus size={15}/>{t("일정 추가")}</button>}/>
+          <DayRows rows={ordered} onTimer={study} empty={<button type="button" className="desk-empty" onClick={()=>add(date)}><Plus size={15}/>{t("일정 추가")}</button>}/>
         </section>
         <section className="glass desk-tasks" aria-label={t(date===today?"오늘 할 일":"할 일")}>
           <header>

@@ -1,3 +1,4 @@
+import { tx } from "../labels";
 import {
   type Pt,
   type Fx,
@@ -68,7 +69,7 @@ export function surface(raw: string, xr: Extent, yr: Extent, n: number) {
     ys = lin(...yr, n);
   const values = ys.map((y) => xs.map((x) => f({ x, y })));
   const finite = values.flat().filter(Number.isFinite);
-  if (!finite.length) throw Error("이 구간에서 정의된 점을 찾지 못했습니다.");
+  if (!finite.length) throw Error(tx("이 구간에서 정의된 점을 찾지 못했습니다."));
   const lo = Math.min(...finite),
     hi = Math.max(...finite);
   return { xs, ys, values, lo, hi, count: finite.length };
@@ -153,11 +154,11 @@ export function contour(
         line(cuts[2], cuts[3]);
       }
       if (segments.length > 18000)
-        throw Error("등고선이 너무 촘촘합니다. 범위를 좁히세요.");
+        throw Error(tx("등고선이 너무 촘촘합니다. 범위를 좁히세요."));
     }
   if (!data.length)
     throw Error(
-      "이 영역에서 등고선을 찾지 못했습니다. 구간과 등위값을 확인하세요.",
+      tx("이 영역에서 등고선을 찾지 못했습니다. 구간과 등위값을 확인하세요."),
     );
   return { data, segments };
 }

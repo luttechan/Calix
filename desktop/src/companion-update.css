@@ -1,0 +1,22 @@
+.companion-release {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr) auto;
+  gap:10px 12px;
+  align-items:center;
+  margin:12px 0;
+  padding:15px 2px;
+  border-block-start:1px solid var(--line);
+  text-align:start;
+  container-type:inline-size;
+}
+.companion-release img { border-radius:10px; }
+.companion-release strong { font-size:14px; }
+.companion-release .muted { display:flex; align-items:baseline; gap:2px 8px; flex-wrap:wrap; margin-top:4px; font-size:12px; }
+.companion-release bdi { font-variant-numeric:tabular-nums; }
+.companion-release > svg { margin-inline-end:6px; color:var(--accent); }
+.companion-release > progress { grid-column:1/-1; width:100%; height:5px; accent-color:var(--accent); }
+.companion-release > button { max-inline-size:160px; white-space:normal; }
+@container (max-width:375px) {
+  .companion-release > div { grid-column: 2/-1; }
+  .companion-release > button, .companion-release > svg { grid-column:2/-1; justify-self:start; max-inline-size:100%; }
+}

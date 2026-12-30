@@ -3,7 +3,7 @@ import { usePresentationScreen } from "./usePresentationScreen";
 import { rpc } from "./bridge";
 import { invalidateMenuReads } from "./menuReads";
 import { type Paper, type Run, type RunResponse, type Action, type Attempt, revision } from "./practiceModel";
-import { type Clip, type Schedule, schedule, elapsedAt, phaseAt, dueCue } from "./practiceTime";
+import { type Clip, type Schedule, schedule, elapsedAt, phaseAt, dueCue, cueAfter, nextExamTick } from "./practiceTime";
 import {
   type SoundPrefs,
   ExamPlayer,
@@ -78,8 +78,8 @@ export function usePracticeTimer(context: string, finished: (a: Attempt) => void
       const cue = dueCue(h.clock, h.last, elapsed);
       h.last = Math.max(h.last, elapsed);
       if (cue) play(cue.clip);
-      const next = h.clock.cues.find((c) => c.at > elapsed);
-      if (next && next.at !== h.next && next.at - elapsed < 30000) {
+      const next = h.clock.cues[cueAfter(h.clock.cues, elapsed)];
+      if (next && next.at !== h.next && next.at - elapsed <= 30000) {
         h.next = next.at;
         player.current?.prime(next.clip);
       }
@@ -207,11 +207,19 @@ export function usePracticeTimer(context: string, finished: (a: Attempt) => void
   latest.current = send;
   useEffect(() => {
     if (!run?.since) return;
+    let id: number | undefined;
     const check = () => {
+      window.clearTimeout(id);
       const h = head.current;
-      if (!h || h.run !== run || action.current) return;
+      if (!h || h.run !== run) return;
+      if (action.current) {
+        id = window.setTimeout(check, 175);
+        return;
+      }
       const at = Date.now(),
         ms = elapsedAt(h.run, at);
+      // Recompute against the wall clock after sleep, focus changes and lag.
+      id = window.setTimeout(check, nextExamTick(h.clock, ms));
       pump(h, at);
       if (ms >= h.clock.end && at >= retry.current) {
         retry.current = at + 500;
@@ -220,11 +228,10 @@ export function usePracticeTimer(context: string, finished: (a: Attempt) => void
       tick((prev) => (Math.floor(elapsedAt(run, prev) / 1000) !== Math.floor(ms / 1000) ? at : prev));
     };
     check();
-    const id = window.setInterval(check, 175);
     window.addEventListener("focus", check);
     document.addEventListener("visibilitychange", check);
     return () => {
-      window.clearInterval(id);
+      window.clearTimeout(id);
       window.removeEventListener("focus", check);
       document.removeEventListener("visibilitychange", check);
     };

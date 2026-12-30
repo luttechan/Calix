@@ -1,3 +1,4 @@
+import { tx } from "../labels";
 import { integer, number } from "../math/numeric";
 export interface Span {
   a: number;
@@ -20,8 +21,8 @@ export function blankGrid(duration: number, offset = 0): TimeGrid {
     min: offset,
     max: duration + offset,
     tiers: [
-      { name: "발화", point: false, items: [] },
-      { name: "분절음", point: false, items: [] },
+      { name: tx("발화"), point: false, items: [] },
+      { name: tx("분절음"), point: false, items: [] },
     ],
   };
 }
@@ -69,14 +70,14 @@ export function updateSpan(
   replace = -1,
 ) {
   const t = g.tiers[idx];
-  if (!t) throw Error("주석 층을 선택하세요.");
+  if (!t) throw Error(tx("주석 층을 선택하세요."));
   if (
     input.a < g.min ||
     input.b > g.max ||
     !Number.isFinite(input.a + input.b) ||
     (!t.point && input.b <= input.a)
   )
-    throw Error("주석 시간이 범위를 벗어났습니다.");
+    throw Error(tx("주석 시간이 범위를 벗어났습니다."));
   const item = {
     a: input.a,
     b: t.point ? input.a : input.b,
@@ -105,14 +106,14 @@ export function updateSpan(
         : i.a < item.b - tol && item.a < i.b - tol
     )
       throw Error(
-        "같은 층의 다른 주석과 겹칩니다. 기존 주석을 편집하거나 새 층을 추가하세요.",
+        tx("같은 층의 다른 주석과 겹칩니다. 기존 주석을 편집하거나 새 층을 추가하세요."),
       );
   const items = [...rows, item].sort((a, b) => a.a - b.a);
   const grid = {
     ...g,
     tiers: g.tiers.map((u, i) => (i === idx ? { ...u, items } : u)),
   };
-  if (!validGrid(grid)) throw Error("주석 시간 또는 전체 개수를 확인하세요.");
+  if (!validGrid(grid)) throw Error(tx("주석 시간 또는 전체 개수를 확인하세요."));
   return grid;
 }
 function fullTier(g: TimeGrid, t: Tier) {
@@ -134,7 +135,7 @@ function fullTier(g: TimeGrid, t: Tier) {
 }
 const quote = (s: string) => '"' + s.replaceAll('"', '""') + '"';
 export function serializeGrid(g: TimeGrid) {
-  if (!validGrid(g)) throw Error("주석 층과 시간 범위를 확인하세요.");
+  if (!validGrid(g)) throw Error(tx("주석 층과 시간 범위를 확인하세요."));
   const lines = [
     'File type = "ooTextFile"',
     'Object class = "TextGrid"',
@@ -183,14 +184,14 @@ function tokens(text: string) {
   while (i < s.length) {
     re.lastIndex = i;
     const m = re.exec(s);
-    if (!m) throw Error("TextGrid에서 닫히지 않은 인용 부호를 발견했습니다.");
+    if (!m) throw Error(tx("TextGrid에서 닫히지 않은 인용 부호를 발견했습니다."));
     const v = m[0];
     if (v.startsWith('"'))
       vals.push({ v: v.slice(1, -1).replaceAll('""', '"'), quoted: true });
     else if (/^(?:<[^>]+>|[+-]?(?:\d+\.?\d*|\.\d+)(?:[Ee][+-]?\d+)?)$/u.test(v))
       vals.push({ v, quoted: false });
     i += v.length;
-    if (vals.length > 380000) throw Error("너무 많은 TextGrid 항목입니다.");
+    if (vals.length > 380000) throw Error(tx("너무 많은 TextGrid 항목입니다."));
   }
   return vals;
 }
@@ -199,34 +200,34 @@ export function parseGrid(text: string) {
   let i = 0;
   const read = (quoted: boolean) => {
     if (!ts[i] || ts[i].quoted !== quoted)
-      throw Error("TextGrid " + (i + 1) + "번째 값 형식이 잘못되었습니다.");
+      throw Error(tx("TextGrid {0}번째 값 형식이 잘못되었습니다.", i + 1));
     return ts[i++].v;
   };
   const str = () => read(true),
-    num = () => number(read(false), "TextGrid 시간");
+    num = () => number(read(false), tx("TextGrid 시간"));
   if (
     !["ooTextFile", "ooTextFile short"].includes(str()) ||
     str() !== "TextGrid"
   )
-    throw Error("Praat TextGrid 텍스트 파일을 선택하세요.");
+    throw Error(tx("Praat TextGrid 텍스트 파일을 선택하세요."));
   const min = num(),
     max = num();
   if (!(max > min) || read(false) !== "<exists>")
-    throw Error("시간 또는 주석 층을 확인하세요.");
+    throw Error(tx("시간 또는 주석 층을 확인하세요."));
   const n = integer(num(), 1, 96),
     tiers: Tier[] = [];
   for (let j = 0; j < n; j++) {
     const type = str(),
       point = type === "TextTier";
     if (!point && type !== "IntervalTier")
-      throw Error("IntervalTier와 TextTier만 지원합니다.");
+      throw Error(tx("IntervalTier와 TextTier만 지원합니다."));
     const name = str(),
       a = num(),
       b = num(),
       size = integer(num(), 0, 120001);
     if (Math.abs(a - min) > tol || Math.abs(b - max) > tol)
       throw Error(
-        "층마다 시간 범위가 다른 파일입니다. Praat에서 먼저 범위를 맞추세요.",
+        tx("층마다 시간 범위가 다른 파일입니다. Praat에서 먼저 범위를 맞추세요."),
       );
     const items: Span[] = [];
     let end = min;
@@ -235,22 +236,22 @@ export function parseGrid(text: string) {
         r = point ? l : num(),
         label = str();
       if (!point && (Math.abs(l - end) > tol || r <= l))
-        throw Error("겹치거나 끊어진 구간이 있습니다. " + name);
+        throw Error(tx("겹치거나 끊어진 구간이 있습니다. {0}", name));
       // Preserve even empty annotated boundaries. Empty filler is emitted only on export.
       items.push({ a: l, b: r, label });
       end = r;
     }
     if (!point && Math.abs(end - max) > tol)
-      throw Error("마지막 구간을 확인하세요. " + name);
+      throw Error(tx("마지막 구간을 확인하세요. {0}", name));
     tiers.push({ name, point, items });
   }
   const g = { min, max, tiers };
   if (i !== ts.length || !validGrid(g))
-    throw Error("시간 순서나 항목 수가 맞지 않습니다.");
+    throw Error(tx("시간 순서나 항목 수가 맞지 않습니다."));
   return g;
 }
 export async function readGridFile(file: File) {
-  if (file.size > 12 * 1048576) throw Error("TextGrid는 12 MiB까지 읽습니다.");
+  if (file.size > 12 * 1048576) throw Error(tx("TextGrid는 12 MiB까지 읽습니다."));
   const d = new Uint8Array(await file.arrayBuffer());
   const encoding =
     d[0] === 255 && d[1] === 254
@@ -262,7 +263,7 @@ export async function readGridFile(file: File) {
 }
 export function captions(g: TimeGrid, i: number) {
   if (!g.tiers[i] || g.tiers[i].point)
-    throw Error("자막에는 구간 층을 선택하세요.");
+    throw Error(tx("자막에는 구간 층을 선택하세요."));
   function fmt(ms: number) {
     const two = (s: number) => String(s).padStart(2, "0");
     return (
@@ -276,12 +277,12 @@ export function captions(g: TimeGrid, i: number) {
     );
   }
   const list = g.tiers[i].items.filter((i) => i.label.trim());
-  if (!list.length) throw Error("자막으로 내보낼 내용이 없습니다.");
+  if (!list.length) throw Error(tx("자막으로 내보낼 내용이 없습니다."));
   return list
     .map((q, k) => {
       const start = Math.round((q.a - g.min) * 1000),
         end = Math.round((q.b - g.min) * 1000);
-      if (!(end > start)) throw Error("1 ms보다 짧은 자막을 확인하세요.");
+      if (!(end > start)) throw Error(tx("1 ms보다 짧은 자막을 확인하세요."));
       return (
         k +
         1 +

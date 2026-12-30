@@ -22,7 +22,7 @@
 .co-bar .co-return,.co-gate button:not(.primary){border-color:var(--co-edge)}
 .co-brand {font-size:19px;letter-spacing:-.7px;gap:6px;margin-right:10px}
 .co-brand img{width:30px;height:30px}
-.co-bar .co-public,.co-bar .window-controls button {width:34px;height:34px;min-height:0;padding:0;justify-content:center}
+.co-bar .co-public,.co-bar .co-audio-key,.co-bar .window-controls button {width:34px;height:34px;min-height:0;padding:0;justify-content:center}
 .co-bar .window-controls{display:flex;gap:1px;position:static}
 .co-bar .window-controls button:last-child:hover{background:#a3274f}
 .co-bar .co-gap{min-width:0;flex:1}.co-bar nav+.co-gap{display:none}
@@ -32,7 +32,11 @@ main.co-viewport{position:relative;display:block;min-width:0;min-height:0;width:
 .co-busy svg{color:var(--co-spot)}
 .co-gate .co-link{--muted:var(--co-sub);--ink:var(--co-type);--line:var(--co-edge);display:grid;justify-items:center;gap:24px;max-width:430px;padding:32px 10px;margin-bottom:10px;text-align:left}
 .co-gate .co-tools{justify-content:center}
-@media(max-width:1100px){.co-bar{gap:8px;padding-inline:9px}.co-bar button{padding-inline:9px}.co-brand b{display:none}}
-@media(max-width:930px){.co-bar nav button svg,.co-brand,.co-return span{display:none}.co-bar{min-height:50px}}
-@media(max-width:735px){.co-bar nav button svg{display:block}.co-bar nav button span,.co-bar .window-controls{display:none}.co-bar{gap:4px;padding-inline:6px}.co-bar nav{gap:0}}
 @media(forced-colors:active){.co-frame button[aria-current],.co-frame button[aria-pressed=true]{outline:2px solid Highlight}}
+.co-bar .co-audio-key[aria-pressed=true]{background:transparent;color:var(--co-sub)}
+.co-bar .co-audio-key[aria-pressed=false]{color:var(--co-spot);background:color-mix(in srgb,var(--co-brand) 15%,transparent)}
+.co-bar .co-audio-key:hover,.co-bar .co-audio-key:focus-visible{background:#fbfbff1f;color:var(--co-type)}
+@media(max-width:1200px){.co-bar{gap:7px;padding-inline:9px}.co-bar button{padding-inline:9px}.co-brand b{display:none}}
+@media(max-width:980px){.co-bar{min-height:50px}.co-brand,.co-return span{display:none}.co-bar nav button svg{display:none}}
+@media(max-width:790px){.co-bar{gap:4px;padding-inline:6px}.co-bar nav{gap:0}.co-bar nav button svg{display:block}.co-bar nav button span,.co-bar .window-controls{display:none}}
+@media(max-width:450px){.co-bar{gap:2px;padding-inline:3px}.co-bar button,.co-bar .co-public,.co-bar .co-audio-key{width:clamp(30px,10vw,39px);padding-inline:0;justify-content:center}}

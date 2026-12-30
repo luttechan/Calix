@@ -81,7 +81,7 @@ export function FinishLoot({data,won,open}:{data:Interior;won:string[];open:(pie
   </section>
 }
 
-export function RoomFinish({data,view,place,wallpaper}:{data?:Interior;room:string;view:ReactNode;place?:string;wallpaper?:string}){
+export function RoomFinish({data,view,place,wallpaper}:{data?:Pick<Interior, "selected"> & {building?: Pick<Building,"selected">};room:string;view:ReactNode;place?:string;wallpaper?:string}){
   const {structure,paper,surface}=data?.selected??{};
   const layout=data?.building?.selected;
   if(layout)return <>

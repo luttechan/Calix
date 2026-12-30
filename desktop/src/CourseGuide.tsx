@@ -2,6 +2,7 @@ import { weekdayInk } from "./calendarInk";
 import {
   useCallback,
   useDeferredValue,
+  useLayoutEffect,
   useEffect,
   useMemo,
   useRef,
@@ -37,7 +38,7 @@ import {
 import { Modal, useCalix } from "./App";
 import { rpc } from "./bridge";
 import { programOf, sortedTerms } from "./academicProgram";
-import { semesterName, t } from "./i18n";
+import { semesterName, t, useLanguage } from "./i18n";
 import { weekdays } from "./dates";
 import { fields, fieldName, type AreaKey } from "./bufsModel";
 import {
@@ -65,7 +66,7 @@ import {
   type SourceCourse,
 } from "./catalogPlan";
 import "./course-guide.css";
-import { courseArea, courseSearchText, courseTokens, matchingView, offeringTopic, savedCatalog, topicLabel } from "./catalogDesk";
+import { courseArea, courseSearchText, courseTokens, matchingView, visibleCatalog, offeringTopic, savedCatalog, topicLabel } from "./catalogDesk";
 import { CatalogDesk } from "./CourseDesk";
 import { AreaStamp, CourseTimes } from "./CourseLabels";
 import { SuggestField } from "./SuggestField";
@@ -298,6 +299,7 @@ export function CourseGuide({
   const [manualStart, setManual] = useState(false);
   const [section, setSection] = useState("");
   const [day, setDay] = useState("");
+  const language = useLanguage();
   const [query, find] = useState("");
   const needle = useDeferredValue(query);
   const [dept, department] = useState("");
@@ -333,7 +335,7 @@ export function CourseGuide({
     fail("");
     checkExit(false);
   }, [page]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     more(40);
     body.current?.querySelector(".reg-list")?.scrollTo(0, 0);
   }, [dept, year, part, section, day, needle]);
@@ -402,30 +404,23 @@ export function CourseGuide({
       years: uniq(all.map((r) => r.grade)),
       parts: uniq(all.flatMap((r) => r.areas)),
     };
-  }, [source]);
+  }, [source, language]);
   const partialDept = !!dept && !catalog?.depts.includes(dept);
-  const shownGroups = useMemo(() => {
-    if (!catalog || !source) return [];
+  const {shownGroups, matches, sectionsFound} = useMemo(() => {
+    if (!catalog || !source) return { shownGroups: [], matches: [], sectionsFound: 0 };
     const tokens = courseTokens(needle);
-    return [...catalog.index].flatMap(([key, indices]) => {
-      const visible = indices.filter((i) => {
-        const r = source.candidates[i];
-        return (
-          (!section || r.section === section) &&
-          (!day || (day === "online" ? r.mode === "online" : r.slots.some(s=>s.day===Number(day)))) &&
-          matchingView(r, dept, part, partialDept) >= 0 &&
-          (!year || year === r.grade) &&
-          tokens.every((k) => catalog.text[i].includes(k))
-        );
-      });
-      return visible.length ? [{ key, indices: visible }] : [];
+    const dayIndex = Number(day);
+    return visibleCatalog(catalog.index, source.candidates, (i) => {
+      const r = source.candidates[i];
+      return (
+        (!section || r.section === section) &&
+        (!year || year === r.grade) &&
+        (!day || (day === "online" ? r.mode === "online" : r.slots.some(s=>s.day===dayIndex))) &&
+        matchingView(r, dept, part, partialDept) >= 0 &&
+        tokens.every((k) => catalog.text[i].includes(k))
+      );
     });
   }, [catalog, source, needle, dept, year, part, section, day, partialDept]);
-  const matches = useMemo(() => shownGroups.flatMap(g => g.indices), [shownGroups]);
-  const sectionsFound = useMemo(() => new Set(matches.map(i => {
-    const c=source!.candidates[i];
-    return JSON.stringify([courseKey(c), c.section]);
-  })).size,[matches,source]);
   const picker = (
     key: string,
     pin: number | null,
@@ -677,7 +672,7 @@ export function CourseGuide({
                   value={raw}
                   rows={4}
                   onChange={(e) => pasteText(e.target.value)}
-                  placeholder={t("제목 행과 수업 목록을 함께 붙여넣으세요.")}
+                  placeholder={t("제목 행을 포함해 수업 목록을 붙여넣으세요.")}
                 />
                 <button
                   type="button"
@@ -1151,7 +1146,7 @@ export function CourseGuide({
               </header>
               {week([...current.rows, ...plan.additional], current.kept)}
               <small>
-                {t("계획표에만 저장됩니다. 수강신청은 학교에서 별도로 진행하세요.")}
+                {t("계획표에만 저장합니다. 수강신청은 학교 시스템에서 별도로 하세요.")}
               </small>
             </div>
           </div>

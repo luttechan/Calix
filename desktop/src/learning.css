@@ -1210,8 +1210,6 @@ dialog.focus-ending {
 }
 @keyframes hyper-scenery-drift { to { transform: translate(5%, -3%); opacity: .58; } }
 
-.focus-game > header:has(.focus-inventory-trigger) { gap: 8px; }
-.focus-game > header:has(.focus-inventory-trigger) h2 { margin-inline-end: auto; }
 dialog.focus-inventory-dialog { width: min(698px, calc(100vw - 32px)); }
 .focus-inventory-body { padding: 0 var(--dialog-gutter) var(--dialog-gutter); }
 .focus-inventory-body > p { color: var(--muted); font-size: 13px; margin: 12px 0 0; }
@@ -1573,7 +1571,9 @@ dialog.focus-inventory-dialog { width: min(698px, calc(100vw - 32px)); }
 .study-progress progress::-webkit-progress-value { background: var(--accent); border-radius: inherit; }
 .study-progress progress::-moz-progress-bar { background: var(--accent); border-radius: inherit; }
 .orchard-rewards h2 { margin-bottom: 16px; }
-.orchard-oath-header, .focus-goal-header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+.orchard-oath-header, .focus-goal-header { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.orchard-oath-header { flex-wrap:wrap; }
+.focus-goal-header h2 { min-width:0; overflow-wrap:anywhere; text-wrap:balance; }
 .orchard-oath-header h2, .focus-goal-header h2 { display:flex; align-items:center; gap:8px; margin:0; font-size:16px; }
 .orchard-oath ol { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px),1fr)); margin: 14px 0 0; }
 .orchard-oath li { gap: 13px; padding: 14px; align-content: start; }
@@ -1582,7 +1582,7 @@ dialog.focus-inventory-dialog { width: min(698px, calc(100vw - 32px)); }
 .orchard-oath li > header svg { flex: none; color: var(--accent); }
 .focus-goal { display:grid; gap: 10px; padding: 14px 18px; }
 .focus-goal-header h2 svg { color:var(--accent); flex:none; }
-.focus-goal-header > button { width:32px; height:32px; padding:0; }
+.focus-goal-header > button { flex:none; width:32px; height:32px; padding:0; }
 .focus-goal-actions { padding: 6px var(--dialog-gutter) var(--dialog-gutter); gap: 12px; }
 .focus-goal-fields { grid-template-columns:minmax(0, 1fr) minmax(72px, .7fr); }
 .focus-goal-fields input, .focus-goal-fields select { min-width: 0; width: 100%; }
@@ -1728,6 +1728,23 @@ dialog.focus-inventory-dialog { width: min(698px, calc(100vw - 32px)); }
     padding: 4px 6px;
   }
   .study-page .focus-weekly-days li time { justify-self: start; }
+  .study-page .focus-weekly-days:is(:lang(vi), :lang(ar)) li {
+    grid-template-columns: max-content minmax(0, 1fr) 15px;
+  }
+  .study-page .focus-weekly-days:is(:lang(vi), :lang(ar)) li time { white-space: nowrap; }
+}
+@container weekly (max-width: 268px) {
+  .study-page .focus-weekly-days:is(:lang(vi), :lang(ar)) li[data-recorded] {
+    grid-template-columns: minmax(0, 1fr) 15px;
+  }
+  .study-page .focus-weekly-days:is(:lang(vi), :lang(ar)) li[data-recorded] > span {
+    grid-column: 1;
+    justify-self: start;
+  }
+  .study-page .focus-weekly-days:is(:lang(vi), :lang(ar)) li[data-recorded] > svg {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
 }
 @container weekly (min-width: 348px) and (max-width: 389px) {
   .study-page .focus-weekly-days li span { font-size: 10.5px; }

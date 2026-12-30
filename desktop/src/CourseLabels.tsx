@@ -24,7 +24,7 @@ export function Classroom({ room }: { room: string }) {
   return (
     <span className="cd-location" title={t("강의실") + " " + room}>
       <MapPin aria-hidden size={13} strokeWidth={2.1} />
-      <span>{room}</span>
+      <span dir="auto">{room}</span>
     </span>
   );
 }
@@ -58,7 +58,7 @@ export function CourseTimes({
         <span key={i} className="cd-time">
           <span>
             <Clock3 aria-hidden size={13} />
-            {t(weekdays[s.day])} {s.start}–{s.end}
+            {t(weekdays[s.day])} <bdi dir="ltr">{s.start}–{s.end}</bdi>
           </span>
           <Classroom room={s.room} />
         </span>

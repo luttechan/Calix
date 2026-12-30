@@ -143,12 +143,30 @@ export function savedCatalog(sheet: Sheet, term: string): Catalog {
   };
 }
 
+// Each key already denotes one course. Count equal section numbers once
+// within that key even when a course has several department listings.
+export function visibleCatalog(index: ReadonlyMap<string, number[]>, rows: readonly SourceCourse[],
+  accepts: (i:number) => boolean) {
+  const shownGroups: {key:string; indices:number[]}[] = [];
+  const matches: number[] = [];
+  let sectionsFound = 0;
+  for (const [key, indices] of index) {
+    const visible = indices.filter(accepts);
+    if (!visible.length) continue;
+    shownGroups.push({ key, indices: visible });
+    for (const i of visible) matches.push(i);
+    sectionsFound += visible.length === 1 ? 1 : new Set(visible.map(i => rows[i].section)).size;
+  }
+  return { shownGroups, matches, sectionsFound };
+}
+
 export function matchingView(
   c: SourceCourse,
   dept: string,
   part: string,
   partial = false,
 ) {
+  if (!part && !dept) return c.views.length ? 0 : -1;
   return c.views.findIndex(
     (v) =>
       (!dept ||

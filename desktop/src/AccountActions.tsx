@@ -1,5 +1,5 @@
 import { ArrowRight, CloudDownload, Files, ShieldCheck, UserRoundCheck } from "lucide-react";
-import { useLanguage } from "./i18n";
+import { inlineText, useLanguage } from "./i18n";
 
 export type AccountTool = "connect" | "import";
 export type AccountPreview = {
@@ -27,7 +27,7 @@ export function AccountActions({email, tool, review, switching, restarting, busy
                                 close, act, apply, restart}: Props) {
   const language = useLanguage();
   const t = (ko:string,en:string,ja:string,cn:string,tw:string) =>
-    ({ko,en,ja,"zh-Hans":cn,"zh-Hant":tw})[language];
+    inlineText(language, ko, en, ja, cn, tw);
   const cancel = t("취소","Cancel","キャンセル","取消","取消");
   const merge = t("다른 계정의 기록 합치기","Import from another account","ほかのアカウントの記録を統合","合并其他账号记录","合併其他帳號紀錄");
   const connect = t("Calix 계정 확인","Verify Calix account","Calix アカウントの確認","验证 Calix 账号","驗證 Calix 帳號");
@@ -36,7 +36,7 @@ export function AccountActions({email, tool, review, switching, restarting, busy
       <strong><UserRoundCheck size={18}/>{t("계정 전환","Switch account","アカウント切替","切换账号","切換帳號")}</strong>
       <span>{restarting ?
         t("다시 시작하면 선택한 계정이 열립니다.","Restart to open the selected account.","再起動すると選択したアカウントが開きます。","重启后将打开所选账号。","重新啟動後將開啟所選帳號。") :
-        t("이 PC의 기존 기록은 이전 계정에 따로 보관합니다. 전환하면 Calix가 다시 시작됩니다.",
+        t("기존 기록은 이전 계정에 보관합니다. 계정을 전환하면 Calix가 다시 시작됩니다.",
           "Records stay with the previous account on this PC. Calix will restart.",
           "このPCの記録は元のアカウントに保管されます。Calix を再起動します。",
           "原记录保留在这台电脑的原账号下。切换后将重启 Calix。","原紀錄保存在此電腦原帳號下。切換後將重新啟動 Calix。")}</span>
@@ -76,7 +76,7 @@ export function AccountActions({email, tool, review, switching, restarting, busy
           {(["before","incoming","after"] as const).map(col=><td key={col}>{review[col][field].toLocaleString(language)}</td>)}
         </tr>)}</tbody>
       </table>
-      <span>{t("마지막 동기화 기록을 합치기 전에 이 PC에 백업합니다. 가져올 계정의 원본과 현재 화면 설정은 유지합니다.",
+      <span>{t("병합 전 마지막 동기화 기록을 이 PC에 백업합니다. 가져올 계정의 원본과 현재 화면 설정은 유지합니다.",
         "Uses the last sync of each account. A backup is saved here. The source account and current display preferences stay unchanged.",
         "各アカウントの最終同期時点の記録です。統合前にこのPCにバックアップし、取込元と現在の表示設定は変更しません。",
         "以各账号最近同步的记录为准。合并前在本机备份，保留来源账号和当前显示设置。",
@@ -101,7 +101,7 @@ export function AccountActions({email, tool, review, switching, restarting, busy
       else act("connectAccount",{password});
     }}>
       <strong><ShieldCheck size={18}/>{merging ? merge : connect}</strong>
-      {merging && <span>{t("두 계정을 확인한 뒤 병합할 기록을 미리 봅니다.","Verify both accounts to preview changes.",
+      {merging && <span>{t("두 계정을 인증한 뒤 병합할 기록을 확인하세요.","Verify both accounts to preview changes.",
         "両方のアカウントを確認して、変更をプレビューします。","验证两个账号后预览合并结果。","驗證兩個帳號後預覽合併結果。")}</span>}
       <label>{t("현재 계정 비밀번호","Current account password","現在のパスワード","当前账号密码","目前帳號密碼")} ({email})
         <input name="password" type="password" autoComplete="section-current current-password" required maxLength={512} disabled={busy}/></label>

@@ -86,6 +86,7 @@ export function deskMotion(pane:HTMLElement,key:string,area:DOMRect,backward:boo
   const cap=slim?3:inside?5:8;
   function gather(parts:readonly Part[]){
     for(const [selector,kind,limit=cap] of parts){
+      if (found.length>=cap) return;
       let accepted=0;
       for(const el of pane.querySelectorAll<HTMLElement>(selector)){
         if (found.length>=cap) return;
@@ -93,6 +94,9 @@ export function deskMotion(pane:HTMLElement,key:string,area:DOMRect,backward:boo
         if (el.closest(still)||el.contains(inside??null)||el.contains(document.activeElement)||
           found.some(f=>f.el.contains(el)||el.contains(f.el)))continue;
         const r=el.getBoundingClientRect();
+        // Schedule rows are in document order. Reading the rest forces
+        // layout for the content-visibility skipped part of long lists.
+        if (parts === schedule && kind==="line" && r.top>=area.bottom && r.height>0) break;
         if (!r.width || !r.height || r.width<50 || r.height<24 ||
             r.top>=area.bottom-6 || r.bottom<=area.top+6 || r.right<=area.left || r.left>=area.right) continue;
         if (r.height>area.height*1.6)continue;

@@ -69,6 +69,20 @@ fn verified_exe() -> io::Result<PathBuf> {
     Ok(exe)
 }
 
+// The QA channel and uninstall path must never enter 1.x cleanup. Check the
+// registered 2.0 path, marker, and payload hash again on every retry.
+pub fn finish() -> &'static str {
+    if PRODUCT != TARGET { return "none"; }
+    let Ok(exe) = verified_exe() else { return "unverified"; };
+    let result = std::thread::Builder::new().name("previous-launcher".into())
+        .spawn(move || super::legacy::run(&exe));
+    match result.map(|thread| thread.join()) {
+        Ok(Ok(Ok(true))) => "retired",
+        Ok(Ok(Ok(false))) => "none",
+        _ => "pending",
+    }
+}
+
 fn signal() -> io::Result<(String, OwnedHandle)> {
     let random = || RandomState::new().build_hasher().finish();
     let nonce = format!("{:016x}{:016x}", random(), random());
@@ -123,6 +137,13 @@ mod tests {
         ] {
             let options = Options::parse(Default::default(), args.split_whitespace().map(Into::into));
             assert_eq!(should_open(&options), expected, "{args}");
+        }
+    }
+
+    #[test]
+    fn qa_setup_cannot_retire_a_launcher() {
+        if PRODUCT != TARGET {
+            assert_eq!(finish(), "none");
         }
     }
 

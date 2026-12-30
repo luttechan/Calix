@@ -1,3 +1,4 @@
+import { tx } from "../labels";
 import { finite, integer, lin, number, pos, rk4 } from "../math/numeric";
 import { constants } from "../math/expressions";
 
@@ -25,23 +26,23 @@ export function flight({
   wind,
   step,
 }: Trajectory) {
-  number(speed, "초속력", 0, 1000);
-  number(angle, "각도", -90, 90);
-  number(start, "높이", 0, 10000);
+  number(speed, tx("초속력"), 0, 1000);
+  number(angle, tx("각도"), -90, 90);
+  number(start, tx("높이"), 0, 10000);
   pos(g);
   pos(mass);
   pos(step);
   const k =
-    (number(drag, "저항계수", 0) *
-      number(density, "밀도", 0) *
-      number(area, "단면적", 0)) /
+    (number(drag, tx("저항계수"), 0) *
+      number(density, tx("밀도"), 0) *
+      number(area, tx("단면적"), 0)) /
     2 /
     mass;
   const rad = (angle * Math.PI) / 180;
   const u = speed * Math.cos(rad),
     w = speed * Math.sin(rad);
   if (start === 0 && w <= 0)
-    throw Error("출발 높이나 위쪽 초기 속도가 양수여야 합니다.");
+    throw Error(tx("출발 높이나 위쪽 초기 속도가 양수여야 합니다."));
   const duration =
     w >= 0
       ? (w + Math.sqrt(w * w + 2 * g * start)) / g
@@ -70,7 +71,7 @@ export function flight({
   for (let i = 0; i < 25000; i++) {
     const { t, v } = path[i];
     if (dt * k * Math.hypot(v[2] - wind, v[3]) > 0.25)
-      throw Error("저항에 비해 계산 간격이 큽니다. 시간 간격을 줄이세요.");
+      throw Error(tx("저항에 비해 계산 간격이 큽니다. 시간 간격을 줄이세요."));
     const y = at(v, dt);
     if (v[3] > 0 && y[3] <= 0) {
       const peak = crossing(v, dt, 3);
@@ -99,7 +100,7 @@ export function flight({
     path.push({ t: t + dt, v: y });
   }
   throw Error(
-    "25,000 스텝 안에 지면에 도달하지 못했습니다. 간격과 초기 조건을 조정하세요.",
+    tx("25,000 스텝 안에 지면에 도달하지 못했습니다. 간격과 초기 조건을 조정하세요."),
   );
 }
 
@@ -118,9 +119,9 @@ export function oscillation(o: OscParams) {
   const { mass: m, k, b, drive: A, freq: f, x0, v0, duration, steps } = o;
   pos(m);
   pos(k);
-  number(b, "감쇠계수", 0);
-  number(f, "주파수", 0);
-  number(A, "힘 진폭", 0);
+  number(b, tx("감쇠계수"), 0);
+  number(f, tx("주파수"), 0);
+  number(A, tx("힘 진폭"), 0);
   pos(duration);
   integer(steps, 100, 24000);
   const w0 = Math.sqrt(k / m),
@@ -134,7 +135,7 @@ export function oscillation(o: OscParams) {
   const response = driveResponse(w);
   if ((Math.max(A ? w : 0, w0, 2 * damp) * duration) / steps > 0.25)
     throw Error(
-      "진동 주기에 비해 간격이 큽니다. 스텝 수를 늘리거나 시간을 줄이세요.",
+      tx("진동 주기에 비해 간격이 큽니다. 스텝 수를 늘리거나 시간을 줄이세요."),
     );
   const time = rk4(
     (t, [x, v]) => [v, (A * Math.cos(w * t) - b * v - k * x) / m],
@@ -197,12 +198,12 @@ export function slits({
   pos(L);
   pos(bound);
   integer(N, 1, 100);
-  if (N > 1 && width > spacing) throw Error("슬릿 폭이 중심 간격을 넘습니다.");
+  if (N > 1 && width > spacing) throw Error(tx("슬릿 폭이 중심 간격을 넘습니다."));
   const D = width + (N - 1) * spacing;
   const cycles = (2 * D * bound) / (Math.hypot(L, bound) * lambda);
   const n = 2 * Math.max(800, Math.ceil((10 * D * bound) / (L * lambda))) + 1;
   if (n > 24001 || cycles > 1800)
-    throw Error("광점이 너무 많습니다. 관측 폭을 줄이세요.");
+    throw Error(tx("광점이 너무 많습니다. 관측 폭을 줄이세요."));
   const sinc = (x: number) => (Math.abs(x) < 1e-8 ? 1 : Math.sin(x) / x);
   const data = lin(-bound, bound, n).map((y) => {
     const sin = y / Math.hypot(y, L);
@@ -243,12 +244,12 @@ export type Cycle = {
 // the gas and work done by the gas are positive.
 export function cycle({ n, gamma, Tc, Th, ratio, volume, kind }: Cycle) {
   pos(n);
-  number(gamma, "비열비", 1.02, 2);
+  number(gamma, tx("비열비"), 1.02, 2);
   pos(Tc);
   pos(Th);
   pos(volume);
-  number(ratio, "부피비", 1.000001, 1000);
-  if (Th <= Tc) throw Error("고온부 온도는 저온부보다 높아야 합니다.");
+  number(ratio, tx("부피비"), 1.000001, 1000);
+  if (Th <= Tc) throw Error(tx("고온부 온도는 저온부보다 높아야 합니다."));
   const R = constants.kb * constants.na,
     Cv = (n * R) / (gamma - 1),
     V = volume,
@@ -257,7 +258,7 @@ export function cycle({ n, gamma, Tc, Th, ratio, volume, kind }: Cycle) {
   const expand = car ? (Th / Tc) ** (1 / (gamma - 1)) : r;
   if (!car && Th <= Tc * expand ** (gamma - 1))
     throw Error(
-      "압축 후 온도가 최고 온도 이상입니다. 최고 온도를 높이거나 압축비를 낮추세요.",
+      tx("압축 후 온도가 최고 온도 이상입니다. 최고 온도를 높이거나 압축비를 낮추세요."),
     );
   const Tv = car
     ? [
@@ -304,7 +305,7 @@ export function cycle({ n, gamma, Tc, Th, ratio, volume, kind }: Cycle) {
       );
     });
     return {
-      kind: isochoric ? "등적" : isothermal ? "등온" : "단열",
+      kind: isochoric ? tx("등적") : isothermal ? tx("등온") : tx("단열"),
       Q,
       W,
       dU,

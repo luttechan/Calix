@@ -68,9 +68,11 @@ select:not([multiple]) option:focus-visible,
     inline-size: 7px;
     block-size: 7px;
     align-self: center;
-    margin: -3px 4px 0 auto;
-    border-inline-end: 1.5px solid currentColor;
-    border-block-end: 1.5px solid currentColor;
+    margin-block: -3px 0;
+    margin-inline: auto 4px;
+    /* The indicator points down in both writing directions. */
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
     color: var(--muted);
     rotate: 45deg;
     flex: none;
@@ -134,6 +136,13 @@ select:not([multiple]) option:focus-visible,
   gap: 6px;
 }
 .calendar-jump select { font-weight: 630; }
+.calendar-jump[data-era] {
+  grid-template-columns: min(15em, 41vw) minmax(68px, auto);
+}
+.calendar-jump[data-era]:is(:lang(ko), :lang(ja), :lang(zh), [data-era="japanese"]) {
+  grid-template-columns: min(10.75em, 40vw) minmax(68px, auto);
+}
+.calendar-jump[data-era] select:first-child { inline-size: 100%; min-inline-size: 0; }
 
 .checklist-table .inline-status {
   min-block-size: 34px;

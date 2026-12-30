@@ -1,3 +1,4 @@
+import { tx } from "../labels";
 import { Matrix } from "ml-matrix";
 import { factor, finiteMatrix } from "../math/algebra";
 import { addAll, mean, sd, finite, clamp } from "../math/numeric";
@@ -10,7 +11,7 @@ export function standardize(x: number[][], scale = true) {
     k = x[0]?.length;
   if (!k || n < 2 || k > 30 || n > 30000 || n * k > 420000)
     throw Error(
-      "설명변수는 1 ~ 30개, 자료는 2 ~ 30,000행과 42만 칸 이내로 선택하세요.",
+      tx("설명변수는 1 ~ 30개, 자료는 2 ~ 30,000행과 42만 칸 이내로 선택하세요."),
     );
   if (
     x.some(
@@ -19,7 +20,7 @@ export function standardize(x: number[][], scale = true) {
         r.some((v) => !Number.isFinite(v) || Math.abs(v) > 1e70),
     )
   )
-    throw Error("입력 행렬에 누락되거나 잘못된 값이 있습니다.");
+    throw Error(tx("입력 행렬에 누락되거나 잘못된 값이 있습니다."));
   const cols = Array.from({ length: k }, (_, j) => x.map((r) => r[j]));
   const center = cols.map(mean);
   const sds = cols.map((v) => sd(v));
@@ -27,7 +28,7 @@ export function standardize(x: number[][], scale = true) {
     (v, i) => !(v > 0) || cols[i].every((t) => t === cols[i][0]),
   );
   if (zero !== -1)
-    throw Error(zero + 1 + "번째 변수의 분산이 0입니다. 상수열을 제외하세요.");
+    throw Error(tx("{0}번째 변수의 분산이 0입니다. 상수열을 제외하세요.", zero + 1));
   const units = scale ? sds : sds.map(() => 1);
   return {
     n,
@@ -44,19 +45,19 @@ export function ols(x: number[][], y: number[], hc3 = false, level = 0.95) {
     df = n - p;
   if (df < 1 || y.length !== n || y.some((v) => !Number.isFinite(v)))
     throw Error(
-      "반응변수를 포함한 완전한 행이 설명변수 수보다 2개 이상 많아야 합니다.",
+      tx("반응변수를 포함한 완전한 행이 설명변수 수보다 2개 이상 많아야 합니다."),
     );
   const z = new Matrix(data.map((r) => [1, ...r]));
   const { rank, condition, solve, scaled, U } = factor(z);
   if (rank < p)
     throw Error(
-      "설명변수들이 선형종속입니다. 중복 열이나 더미 변수의 기준 범주를 한 개 제외하세요.",
+      tx("설명변수들이 선형종속입니다. 중복 열이나 더미 변수의 기준 범주를 한 개 제외하세요."),
     );
   const ybar = mean(y),
     yc = y.map((v) => v - ybar);
   const sst = addAll(yc.map((v) => v * v));
   if (!(sst > 0) || y.every((v) => v === y[0]))
-    throw Error("반응변수의 분산이 0입니다.");
+    throw Error(tx("반응변수의 분산이 0입니다."));
   const b = solve(Matrix.columnVector(yc));
   const fit = z.mmul(b).to1DArray(),
     fitted = fit.map((v) => v + ybar);
@@ -78,7 +79,7 @@ export function ols(x: number[][], y: number[], hc3 = false, level = 0.95) {
   const bread = scaled.mmul(scaled.transpose());
   const vif = units.map((_, j) => bread.get(j + 1, j + 1) * (n - 1));
   if (hc3 && lev.some((h) => 1 - h < 1e-10))
-    throw Error("레버리지가 1인 행이 있어 HC3를 계산할 수 없습니다.");
+    throw Error(tx("레버리지가 1인 행이 있어 HC3를 계산할 수 없습니다."));
   let variance: Matrix;
   if (hc3) {
     const hats = z.mmul(bread);
@@ -142,7 +143,7 @@ export function ols(x: number[][], y: number[], hc3 = false, level = 0.95) {
 export function pca(x: number[][], scale = true) {
   const { n, k, center, units, data } = standardize(x, scale);
   if (k < 2 || n < 3)
-    throw Error("주성분 분석에는 변수 두 개와 관측값 세 개 이상이 필요합니다.");
+    throw Error(tx("주성분 분석에는 변수 두 개와 관측값 세 개 이상이 필요합니다."));
   const a = new Matrix(data);
   const { s, V, rank } = factor(a);
   const m = Math.min(n - 1, k);

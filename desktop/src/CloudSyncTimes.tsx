@@ -1,14 +1,15 @@
+import { datePrinter } from "./dateEra";
 import { Clock3, Cloud } from "lucide-react";
-import { t, useLanguage, type Language } from "./i18n";
+import { inlineText, t, useLanguage, type Language } from "./i18n";
 
 export function localCloudTime(value: string | undefined, language: Language) {
   if (!value) return "";
   const instant = new Date(value);
   if (!Number.isFinite(instant.getTime())) return "";
-  return instant.toLocaleString(language, {
+  return datePrinter({
     year: "numeric", month: "2-digit", day: "2-digit",
     hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
-  });
+  }, language === "ar" ? "ar-u-nu-latn" : language).format(instant);
 }
 
 export type SyncTimes = { syncedAt?: string; savedAt?: string };
@@ -17,10 +18,7 @@ export function CloudSyncTimes({ syncedAt, savedAt }: SyncTimes) {
   const language = useLanguage();
   const local = localCloudTime(syncedAt, language);
   const remote = localCloudTime(savedAt, language);
-  const cloudLabel = {
-    ko: "클라우드 저장", en: "Cloud save", ja: "クラウド保存",
-    "zh-Hans": "云端保存", "zh-Hant": "雲端儲存",
-  }[language];
+  const cloudLabel = inlineText(language, "클라우드 저장", "Cloud save", "クラウド保存", "云端保存", "雲端儲存");
 
   return <dl className="cloud-sync-times">
     <div>

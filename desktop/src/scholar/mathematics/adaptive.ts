@@ -1,3 +1,4 @@
+import { tx } from "../labels";
 import { type VectorField, clamp, integer, number } from "../math/numeric";
 
 // Dormand–Prince 5(4) pair. Use the accepted fifth-order value and a
@@ -31,14 +32,14 @@ export function rk45(
   { rel, abs }: Tolerance,
 ) {
   integer(subdivisions, 2, 10000);
-  number(rel, "상대 허용 오차", 1e-12, 0.01);
-  number(abs, "절대 허용 오차", 1e-16, 1e4);
+  number(rel, tx("상대 허용 오차"), 1e-12, 0.01);
+  number(abs, tx("절대 허용 오차"), 1e-16, 1e4);
   if (
     !(b > a) ||
     !Number.isFinite(b - a) ||
     y0.some((x) => !Number.isFinite(x))
   )
-    throw Error("시간 범위와 초깃값을 확인하세요.");
+    throw Error(tx("시간 범위와 초깃값을 확인하세요."));
   const points = [{ t: a, v: y0.slice(), error: 0 }];
   const maxStep = (b - a) / subdivisions;
   let x = a,
@@ -51,16 +52,16 @@ export function rk45(
   let first = f(x, y);
   let calls = 1;
   if (first.length !== y.length || first.some((v) => !Number.isFinite(v)))
-    throw Error("초기 상태에서 미분식이 정의되지 않습니다.");
+    throw Error(tx("초기 상태에서 미분식이 정의되지 않습니다."));
   while (x < b) {
     if (++attempts > 35000 || points.length > 25000)
       throw Error(
-        "계산 간격이 너무 작습니다. 시간 범위를 줄이거나 강성 여부를 확인하세요.",
+        tx("계산 간격이 너무 작습니다. 시간 범위를 줄이거나 강성 여부를 확인하세요."),
       );
     const last = b - x <= h * (1 + 1e-12);
     if (last) h = b - x;
     if (x + h === x || h < 1e-300)
-      throw Error("시간 간격이 너무 작습니다. 단위와 발산 여부를 확인하세요.");
+      throw Error(tx("시간 간격이 너무 작습니다. 단위와 발산 여부를 확인하세요."));
     const k = [first];
     let next = y;
     for (let i = 1; i < C.length; i++) {

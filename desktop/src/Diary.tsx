@@ -1,3 +1,4 @@
+import { dayStamp } from "./dateEra";
 import { EmptyDesk } from "./DeskReadouts";
 import { t, useLanguage } from "./i18n";
 import { PageHeading } from "./PageHeading";
@@ -388,7 +389,7 @@ export function DiaryPage({ active = true }: { active?: boolean }) {
                   className={id === entry.id ? "selected" : ""}
                   onClick={() => void open(entry.id)}
                 >
-                  <small>{entry.date.replaceAll("-", ". ")}</small>
+                  <small>{dayStamp(entry.date, ". ")}</small>
                   <strong>{entry.title}</strong>
                 </button>
               ))}

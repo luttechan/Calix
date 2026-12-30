@@ -1,4 +1,4 @@
-import { dateKey } from "./dates";
+import { deadlineDay } from "./dates";
 
 export const fraction=(value:number|null,total:number) =>
   value===null || !Number.isFinite(value) || !Number.isFinite(total) || total<=0 ? 0 :
@@ -13,8 +13,7 @@ export function weekLoad(items:readonly {due_at?:string|null}[],today:string) {
   const byDate=new Map(week.map(item=>[item.key,item]));
   let total=0;
   for(const item of items) {
-    if(!item.due_at || !Number.isFinite(Date.parse(item.due_at)))continue;
-    const slot=byDate.get(dateKey(item.due_at));
+    const slot=byDate.get(deadlineDay(item));
     if(slot){slot.count++;total++}
   }
   return {week,total,peak:Math.max(1,...week.map(s=>s.count))};

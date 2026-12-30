@@ -10,15 +10,19 @@ fn main() {
         let stage = std::path::Path::new("../../desktop/.build/interpreter-ui");
         assert!(stage.join("calix-light.js").is_file(), "Prepare Interpreter assets before release.");
         for (original, copy) in [
+            ("../../asset/icons/interpreter.svg", "calix.svg"),
+            ("../../desktop/src/tool-intro.css", "tool-intro.css"),
+            ("../../asset/style/CalixWordmark.woff2", "CalixWordmark.woff2"),
+            ("../../asset/style/OFL-WantedSans.txt", "OFL-WantedSans.txt"),
             ("../../LICENSE", "Calix-AGPL-3.0-only.txt"),
             ("../../LICENSES/MIT.txt", "Calix-earlier-MIT.txt"),
             ("../../THIRD_PARTY_NOTICES.md", "Calix-components.txt"),
         ] {
             println!("cargo:rerun-if-changed={original}");
             assert_eq!(
-                std::fs::read(stage.join(copy)).expect("Prepare Interpreter notices"),
+                std::fs::read(stage.join(copy)).expect("Prepare Interpreter assets"),
                 std::fs::read(original).expect("Missing license source"),
-                "Refresh Interpreter notices with prepare.py --assets-only"
+                "Refresh Interpreter assets with prepare.py --assets-only"
             );
         }
         println!("cargo:rerun-if-changed=../../docs/licensing.md");

@@ -1,3 +1,5 @@
+import { tx } from "../labels";
+import { mathInput } from "./localNumber";
 // Small expression language used by graphs and solvers. Parse only arithmetic,
 // never JavaScript. A compiled curve reuses the same evaluator at every pixel.
 export type Node =
@@ -80,9 +82,9 @@ const call = (key: string, ...args: Node[]): Node => ({
 });
 const name = (key: string): Node => ({ op: "name", key });
 export function parse(raw: string, variables: string[] = ["x"], functions: readonly string[] = []): Node {
-  if (!raw.trim()) throw Error("수식을 입력하세요.");
-  if (raw.length > 600) throw Error("수식은 600자 이내로 입력하세요.");
-  const src = raw
+  if (!raw.trim()) throw Error(tx("수식을 입력하세요."));
+  if (raw.length > 600) throw Error(tx("수식은 600자 이내로 입력하세요."));
+  const src = mathInput(raw)
     .toLowerCase()
     .replace(/[×·⋅]/g, "*")
     .replaceAll("÷", "/")
@@ -103,11 +105,11 @@ export function parse(raw: string, variables: string[] = ["x"], functions: reado
   while (at < src.length) {
     rx.lastIndex = at;
     const token = rx.exec(src);
-    if (!token) err("지원하지 않는 기호입니다. " + src[at]);
+    if (!token) err(tx("지원하지 않는 기호입니다. {0}", src[at]));
     if (token![0].trim()) toks.push(token![0]);
     at = rx.lastIndex;
   }
-  if (toks.length > 220) err("수식을 나누어 입력하세요.");
+  if (toks.length > 220) err(tx("수식을 나누어 입력하세요."));
   let i = 0;
   const next = () => toks[i] || "";
   const take = (s: string) => {
@@ -116,10 +118,10 @@ export function parse(raw: string, variables: string[] = ["x"], functions: reado
     return true;
   };
   const end = () => {
-    if (!take(")")) err("닫는 괄호가 필요합니다.");
+    if (!take(")")) err(tx("닫는 괄호가 필요합니다."));
   };
   function expr(min: number, depth = 0): Node {
-    if (depth > 40) err("괄호와 지수의 중첩이 너무 깊습니다.");
+    if (depth > 40) err(tx("괄호와 지수의 중첩이 너무 깊습니다."));
     let lhs: Node;
     const first = next();
     if (take("-")) lhs = call("neg", expr(29, depth + 1));
@@ -130,24 +132,24 @@ export function parse(raw: string, variables: string[] = ["x"], functions: reado
     } else if (/^[\d.]/.test(first)) {
       i++;
       lhs = value(Number(first));
-      if (!Number.isFinite(Number(first))) err("숫자 범위를 넘었습니다.");
+      if (!Number.isFinite(Number(first))) err(tx("숫자 범위를 넘었습니다."));
     } else if (/^[a-z]/.test(first)) {
       i++;
       if (isFunc(first) || (functions.includes(first) && next() === "(")) {
-        if (!take("(")) err(first + " 뒤에 괄호를 넣으세요.");
+        if (!take("(")) err(tx("{0} 뒤에 괄호를 넣으세요.", first));
         const args = [expr(0, depth + 1)];
         if (take(",")) args.push(expr(0, depth + 1));
         end();
         if (!(args.length === 1 ? unary : binary).includes(first) && !(args.length === 1 && functions.includes(first)))
-          err(first + "의 인수 개수를 확인하세요.");
+          err(tx("{0}의 인수 개수를 확인하세요.", first));
         lhs = call(first, ...args);
       } else if (Object.hasOwn(constants, first) || variables.includes(first))
         lhs = name(first);
       else if ([...first].every((x) => variables.includes(x))) {
         lhs = [...first].map(name).reduce((a, b) => call("*", a, b));
-      } else return err("알 수 없는 이름입니다. " + first);
+      } else return err(tx("알 수 없는 이름입니다. {0}", first));
     } else
-      return err("값이나 변수가 필요합니다." + (first ? "  " + first : ""));
+      return err(tx("값이나 변수가 필요합니다.{0}", first ? "  " + first : ""));
     for (;;) {
       const t = next();
       if (t === "!" || t === "%") {
@@ -157,7 +159,7 @@ export function parse(raw: string, variables: string[] = ["x"], functions: reado
       }
       const implicit = /^[a-z(0-9.]/.test(t);
       if (implicit && /^[0-9.]/.test(t) && /^[0-9.]/.test(toks[i - 1] || ""))
-        err("연속된 숫자 사이에 연산자를 넣으세요.");
+        err(tx("연속된 숫자 사이에 연산자를 넣으세요."));
       const op = implicit ? "*" : t;
       const p =
         op === "+" || op === "-"
@@ -175,7 +177,7 @@ export function parse(raw: string, variables: string[] = ["x"], functions: reado
     return lhs;
   }
   const tree = expr(0);
-  if (i < toks.length) err("예상하지 못한 기호입니다. " + next());
+  if (i < toks.length) err(tx("예상하지 못한 기호입니다. {0}", next()));
   return tree;
 }
 
@@ -298,7 +300,7 @@ export function realOp(k: string, a: number, b: number, deg = false): number {
         ].includes(k)
       )
         return (Math[k as keyof Math] as (x: number) => number)(a);
-      throw Error("실수식에서 사용할 수 없는 함수입니다. " + k);
+      throw Error(tx("실수식에서 사용할 수 없는 함수입니다. {0}", k));
   }
 }
 export function compile(tree: Node, deg = false): (s: Scope) => number {
@@ -376,7 +378,7 @@ export function derive(t: Node, v = "x"): Node {
   let budget = 300;
   const num = (x: Node, c: number) => x.op === "value" && x.x === c;
   function make(k: string, a: Node, b?: Node) {
-    if (--budget < 0) throw Error("기호 미분식이 너무 깁니다.");
+    if (--budget < 0) throw Error(tx("기호 미분식이 너무 깁니다."));
     if (k === "*" && (num(a, 0) || (b && num(b, 0)))) return value(0);
     if (
       b &&
@@ -426,7 +428,7 @@ export function derive(t: Node, v = "x"): Node {
       case "log":
       case "log10":
       case "log2":
-        if (b) throw Error("일반 로그는 ln(x)/ln(b)로 입력하세요.");
+        if (b) throw Error(tx("일반 로그는 ln(x)/ln(b)로 입력하세요."));
         return div(u, mul(a, make("ln", value(k === "log2" ? 2 : 10))));
       case "exp":
         return mul(n, u);
@@ -455,7 +457,7 @@ export function derive(t: Node, v = "x"): Node {
       case "pct":
         return div(u, value(100));
       default:
-        throw Error(k + "의 기호 미분은 지원하지 않습니다.");
+        throw Error(tx("{0}의 기호 미분은 지원하지 않습니다.", k));
     }
   }
   return d(t);

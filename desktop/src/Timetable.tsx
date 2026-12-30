@@ -7,7 +7,7 @@ import { courseArea, linkedCourse } from "./catalogDesk";
 import { courseText } from "./catalogPlan";
 import type { PlanRead, Sheet } from "./enrollment";
 import { rpc } from "./bridge";
-import { semesterName, t, useLanguage } from "./i18n";
+import { isolateLtr, semesterName, t, useLanguage } from "./i18n";
 import { PageHeading } from "./PageHeading";
 import { SetMainSemester } from "./SemesterSettings";
 import { ColorField } from "./ColorField";
@@ -26,7 +26,7 @@ import { TimeField } from "./TimeField";
 import { ChangedNumber } from "./ChangedNumber";
 import { TimetableThemePicker } from "./TimetableThemePicker";
 import type { Session, TimetableAppearance, TimetableColors } from "./types";
-import { automaticTimetableAppearance, defaultTimetableColors, matchingTimetableTheme, timetableCourseColor, timetableCourseKey, timetablePalette, timetableThemes } from "./timetableThemes";
+import { automaticTimetableAppearance, defaultTimetableColors, recommendedTimetableTheme, timetableCourseColor, timetableCourseKey, timetablePalette, timetableThemes } from "./timetableThemes";
 
 const minute = (value: string) => {
   const [h, m] = value.split(":").map(Number);
@@ -153,7 +153,8 @@ function TimetableBoard({ onOpenHome, viewState, plan }: TimetableProps & {plan:
   const [densityDialog, setDensityDialog] = useState(false);
   const [mode, setMode] = useState<"view" | "edit">("view");
   const [seed, setSeed] = useState<TimetableSeed>();
-  const {enabled:beta}=useGlassSettings();
+  const glass = useGlassSettings();
+  const beta = glass.enabled;
   const today=useKoreanDay();
   const weekday=(new Date(today+"T00:00:00Z").getUTCDay()+6)%7;
   const [semester, setSemester] = useState(previousView?.semester ?? data.mainTerm);
@@ -185,7 +186,7 @@ function TimetableBoard({ onOpenHome, viewState, plan }: TimetableProps & {plan:
     return map;
   }, [sessions,planData,planKey,term.name]);
   const colors = data.preferences.timetable_colors ?? defaultTimetableColors;
-  const recommendation = matchingTimetableTheme[data.preferences.theme] ?? 0;
+  const recommendation = recommendedTimetableTheme(data.preferences.theme, glass);
   const appearance = colors.terms[term.name] ?? colors.base;
   const selectedPreset = useMemo(() => {
     if (appearance.mode !== "custom") return "";
@@ -252,7 +253,17 @@ function TimetableBoard({ onOpenHome, viewState, plan }: TimetableProps & {plan:
     const element = panel.current;
     if (!element) return;
     const sameSemester = saved?.mainTerm === data.mainTerm && saved.semester === term.name;
-    element.scrollTo({ left: sameSemester ? saved.scrollLeft : 0, top: sameSemester ? saved.scrollTop : 0, behavior: "instant" });
+    // A new panel starts at zero. Read the saved offset now, then restore it
+    // after the first fitted row sizes, before the scrollport is painted.
+    const left = sameSemester ? saved.scrollLeft : 0;
+    const top = sameSemester ? saved.scrollTop : 0;
+    const observer = new ResizeObserver(() => {
+      observer.disconnect();
+      if (left || top || element.scrollLeft || element.scrollTop)
+        element.scrollTo({ left, top, behavior: "instant" });
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
   }, [data.mainTerm, data.timetableConfigured, panel, term.name, viewState]);
   useLayoutEffect(() => {
     if (!data.timetableConfigured) return;
@@ -453,12 +464,12 @@ function TimetableBoard({ onOpenHome, viewState, plan }: TimetableProps & {plan:
                           <button
                             key={s.id}
                             className={`session-card ${size < 90 ? "compact" : ""} ${size < 68 ? "short" : ""} ${size < 44 ? "tiny" : ""}`}
-                            title={`${name(s)} / ${s.start_time}–${s.end_time} / ${[s.professor, s.room].filter(Boolean).join(" / ")}`}
+                            title={`${name(s)} / ${isolateLtr(s.start_time + "–" + s.end_time)} / ${[s.professor, s.room].filter(Boolean).join(" / ")}`}
                             style={{
                               top: ((minute(s.start_time) - start) / 60) * unit,
                               height: Math.max(minimumCardHeight, size - 4),
-                              left: `calc(${(lanes.get(s.id)?.lane || 0) * 100 / (lanes.get(s.id)?.count || 1)}% + 3px)`,
-                              right: "auto",
+                              insetInlineStart: `calc(${(lanes.get(s.id)?.lane || 0) * 100 / (lanes.get(s.id)?.count || 1)}% + 3px)`,
+                              insetInlineEnd: "auto",
                               width: `calc(${100 / (lanes.get(s.id)?.count || 1)}% - 6px)`,
                               "--course-color": sessionColor(s),
                             } as CSSProperties}
@@ -467,7 +478,7 @@ function TimetableBoard({ onOpenHome, viewState, plan }: TimetableProps & {plan:
                             <strong>{name(s)}</strong>
                             {size>=68 && linked.get(s.id)?.department && <small className="cd-department">{linked.get(s.id)?.department}</small>}
                             <small className="session-time">
-                              <span>{s.start_time}–{s.end_time}</span>
+                              <span dir="ltr">{s.start_time}–{s.end_time}</span>
                               {s.room && <Classroom room={s.room} />}
                             </small>
                             {(s.professor || (size >= 120 && linked.has(s.id))) && (

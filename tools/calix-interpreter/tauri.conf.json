@@ -20,7 +20,7 @@
         "resizable": true,
         "decorations": false,
         "dragDropEnabled": true,
-        "backgroundColor": "#f6f7fb",
+        "backgroundColor": "#ffffff",
         "zoomHotkeysEnabled": false
       }
     ],
@@ -31,7 +31,7 @@
   "bundle": {
     "active": false,
     "icon": [
-      "../../asset/icons/calix.ico"
+      "../../asset/icons/interpreter.ico"
     ],
     "publisher": "Lutein Studio",
     "shortDescription": "Calix Interpreter"

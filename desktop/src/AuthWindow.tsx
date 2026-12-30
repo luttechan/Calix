@@ -3,7 +3,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ArrowUpRight, Check, LoaderCircle, RefreshCw, X } from "lucide-react";
-import { setLanguage, t, useLanguage } from "./i18n";
+import { prepareLanguage, setLanguage, t, useLanguage } from "./i18n";
 import { dragWindow } from "./windowDrag";
 import { useWindowLights, WindowControls } from "./WindowControls";
 import { defaultTheme } from "./ThemePicker";
@@ -21,7 +21,16 @@ export function AuthWindow() {
   }, [error]);
   useEffect(() => {
     const params = new URLSearchParams(location.search);
-    if (params.has("language")) setLanguage(params.get("language"));
+    let request = 0;
+    const changeLanguage = (language: string) => {
+      const generation = ++request;
+      const finish = () => { if (generation === request) setLanguage(language); };
+      const ready = prepareLanguage(language);
+      if (ready) void ready.then(finish, finish);
+      else finish();
+    };
+    const initial = params.get("language");
+    if (initial) changeLanguage(initial);
     windowBase(params.get("theme") || defaultTheme, true);
     document.documentElement.dataset.font = params.get("font") || "pretendard";
     if (!isTauri()) {
@@ -43,7 +52,7 @@ export function AuthWindow() {
       [
         "auth:theme",
         (value: { theme: string; font: string; language: string }) => {
-          setLanguage(value.language);
+          changeLanguage(value.language);
           if (value.theme) windowBase(value.theme, true);
           if (value.font) document.documentElement.dataset.font = value.font;
         },
@@ -73,6 +82,7 @@ export function AuthWindow() {
     window.addEventListener("resize", resize);
     resize();
     return () => {
+      ++request;
       active = false;
       cancelAnimationFrame(frame);
       observer.disconnect();

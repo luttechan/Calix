@@ -6,6 +6,7 @@ import {
   fromOffering,
   linkedCourse,
   matchingView,
+  visibleCatalog,
   offeringTopic,
   proposeCourse,
   savedCatalog,
@@ -65,6 +66,15 @@ const current: Registered = {
 const added = proposeCourse(empty, "A", row, [], term).sheet;
 
 describe("course desk", () => {
+  it("counts a section once per course while keeping cross-listing and display order", () => {
+    const index = new Map([["ast",[0,2,3]],["calc",[1]]]);
+    const rows = [lecture, {...lecture, code:"MA"}, lecture, {...lecture, section:"02"}];
+    expect(visibleCatalog(index,rows,()=>true)).toEqual({
+      shownGroups:[{key:"ast",indices:[0,2,3]},{key:"calc",indices:[1]}],
+      matches:[0,2,3,1],sectionsFound:3,
+    });
+    expect(visibleCatalog(index,rows,i=>i===3).sectionsFound).toBe(1);
+  });
   it("matches combined keywords including classroom and the end of a range", () => {
     const search = courseSearchText(lecture);
     for (const q of [

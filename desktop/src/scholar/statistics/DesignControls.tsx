@@ -1,3 +1,4 @@
+import { tx, scholarLocale } from "../labels";
 import { useMemo, useState } from "react";
 import { download, report } from "../io";
 import { type SourceFit, modelPacket } from "./audit";
@@ -16,6 +17,7 @@ import { useCols } from "./shared";
 import { type Data } from "./stats";
 import {
   levels,
+  interceptHeader,
   type Factor,
   type Spec,
   type Design,
@@ -80,19 +82,18 @@ export function useDesign(
       <>
         {numeric.length > 0 && (
           <>
-            <b>수치 설명변수</b>
+            <b>{tx("수치 설명변수")}</b>
             {choices.controls}
           </>
         )}
         {options.length > 0 && (
           <Method
             title={
-              "범주형 설명변수" +
-              (factors.length ? " (" + factors.length + ")" : "")
+              tx("범주형 설명변수{0}", factors.length ? " (" + factors.length + ")" : "")
             }
           >
             <small>
-              수준이 2~16개인 열을 선택하세요. 숫자로 표기한 집단도 범주형으로 처리합니다.
+              {tx("수준이 2~16개인 열을 선택하세요. 숫자로 표기한 집단도 범주형으로 처리합니다.")}
             </small>
             <div
               className="stack"
@@ -103,7 +104,7 @@ export function useDesign(
                 return (
                   <Check
                     key={v.name}
-                    label={"범주 " + v.name + " (" + v.levels + ")"}
+                    label={tx("범주 {0} ({1})", v.name, v.levels)}
                     checked={used}
                     disabled={factors.length >= 6 && !used}
                     set={(yes) =>
@@ -128,11 +129,11 @@ export function useDesign(
               <div className="stack" key={t.name}>
                 <b>{t.name}</b>
                 <Seg
-                  label={t.name + " 대비"}
+                  label={tx("{0} 대비", t.name)}
                   value={t.coding}
                   items={[
-                    ["reference", "기준 대비"],
-                    ["sum", "합대비"],
+                    ["reference", tx("기준 대비")],
+                    ["sum", tx("합대비")],
                   ]}
                   set={(s) =>
                     update(t, { coding: s === "sum" ? "sum" : "reference" })
@@ -140,7 +141,7 @@ export function useDesign(
                 />
                 <Pick
                   label={
-                    t.name + (t.coding === "sum" ? " 생략 수준" : " 기준 수준")
+                    t.name + (t.coding === "sum" ? (" " + tx("생략 수준")) : (" " + tx("기준 수준")))
                   }
                   value={t.reference}
                   items={levelsByName.get(t.name) ?? []}
@@ -149,22 +150,18 @@ export function useDesign(
               </div>
             ))}
             <small>
-              기준 대비에서는 기준 수준을 모두 0으로 둡니다. 합대비에서는 생략
-              수준을 모두 −1로 둡니다. 두 방식 모두 나머지 수준에 각 열을
-              배정합니다.
+              {tx("기준 대비에서는 기준 수준을 모두 0으로 둡니다. 합대비에서는 생략 수준을 모두 −1로 둡니다. 두 방식 모두 나머지 수준에 각 열을 배정합니다.")}
             </small>
           </Method>
         )}
         {combinations.length > 0 && (
           <Method
             title={
-              "두 변수의 상호작용" +
-              (selected.length ? " (" + selected.length + ")" : "")
+              tx("두 변수의 상호작용{0}", selected.length ? " (" + selected.length + ")" : "")
             }
           >
             <small>
-              주효과는 유지합니다. 상호작용이 있으면 다른 변수가 0이거나 기준
-              수준일 때의 계수를 확인하세요.
+              {tx("주효과는 유지합니다. 상호작용이 있으면 다른 변수가 0이거나 기준 수준일 때의 계수를 확인하세요.")}
             </small>
             <div
               className="stack"
@@ -229,14 +226,16 @@ export function DesignSummary({
             <br />
           </>
         )}
-        {d.response.column}
-        {d.response.event !== undefined ? " = " + d.response.event : ""}
-        {" ~ 절편"}
-        {d.labels.length ? " + " + d.labels.join(" + ") : ""}
+        <bdi dir="ltr" data-model-expression="">
+          <bdi>{d.response.column}</bdi>
+          {d.response.event !== undefined && <> = <bdi>{d.response.event}</bdi></>}
+          {" " + tx("~ 절편")}
+          {d.labels.map((name, index) => <span key={index}> + <bdi>{name}</bdi></span>)}
+        </bdi>
         {d.g.length > 0 && result.type === "mixed" && (
           <>
             <br />
-            임의 절편 /{" "}
+            {tx("임의 절편 /")}{" "}
             {[d.response.cluster, d.response.cluster2]
               .filter(Boolean)
               .join(", ")}
@@ -246,26 +245,26 @@ export function DesignSummary({
         {d.response.offset && (
           <>
             <br />
-            노출량 / {d.response.offset}
+            {tx("노출량 /")} {d.response.offset}
           </>
         )}
       </small>
       <CSV
         name="design"
         title={
-          d.g.length ? "원래 개체 식별자가 포함된 CSV 저장" : "설계행렬 저장"
+          d.g.length ? tx("원래 개체 식별자가 포함된 CSV 저장") : tx("설계행렬 저장")
         }
         rows={[
           [
-            "레코드",
-            "반응",
+            tx("레코드"),
+            tx("반응"),
             ...(d.g2.length
               ? [d.response.cluster!, d.response.cluster2!]
               : d.g.length
-                ? ["개체"]
+                ? [tx("개체")]
                 : []),
-            ...(d.exposure ? ["노출량"] : []),
-            "절편",
+            ...(d.exposure ? [tx("노출량")] : []),
+            interceptHeader(d.labels),
             ...d.labels,
           ],
           ...d.matrix.map((x, i) => [
@@ -279,40 +278,37 @@ export function DesignSummary({
           ]),
         ]}
       >
-        설계행렬 CSV
+        {tx("설계행렬 CSV")}
       </CSV>
       <Btn look="tone" onClick={() => set(true)}>
-        재현 자료
+        {tx("재현 자료")}
       </Btn>
       {show && (
         <Dialog
-          title="회귀모형 재현 자료"
+          title={tx("회귀모형 재현 자료")}
           close={() => set(false)}
           actions={
             <>
-              <Btn onClick={() => set(false)}>취소</Btn>
+              <Btn onClick={() => set(false)}>{tx("취소")}</Btn>
               <Btn look="primary" onClick={save}>
-                JSON 저장
+                {tx("JSON 저장")}
               </Btn>
             </>
           }
         >
           <b>
-            {d.response.column} / 분석 {d.rows.n.toLocaleString()}행 / 절편 포함{" "}
-            {d.labels.length + 1}개 계수
+            {tx("{0} / 분석 {1}행 / 절편 포함 {2}개 계수", d.response.column,
+              d.rows.n.toLocaleString(scholarLocale()), d.labels.length + 1)}
           </b>
           <p>
-            자료에 포함된 열 이름, 수준 이름, 원래 행 번호, 설계행렬과 반응값,
-            추정 조건, 계수와 표준오차를 저장합니다. 교차검증 예측은 검증 표본
-            예측 표에서 별도로 내보낼 수 있습니다.
+            {tx("자료에 포함된 열 이름, 수준 이름, 원래 행 번호, 설계행렬과 반응값, 추정 조건, 계수와 표준오차를 저장합니다. 교차검증 예측은 검증 표본 예측 표에서 별도로 내보낼 수 있습니다.")}
           </p>
           {d.g.length > 0 && (
             <p>
-              각 식별자는 열마다 등장 순서대로 번호를 부여합니다. 범주 이름이나
-              다른 열에 개인 정보가 있는지 확인하세요.
+              {tx("각 식별자는 열마다 등장 순서대로 번호를 부여합니다. 범주 이름이나 다른 열에 개인 정보가 있는지 확인하세요.")}
             </p>
           )}
-          <small>statsmodels 검증 파일　reproduce.py</small>
+          <small>{tx("statsmodels 검증 파일　reproduce.py")}</small>
         </Dialog>
       )}
     </Row>

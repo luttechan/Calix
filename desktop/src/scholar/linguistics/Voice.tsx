@@ -1,3 +1,4 @@
+import { scholarLocale, tx } from "../labels";
 import { useMemo, useState, useRef, useEffect } from "react";
 import {
   Plus,
@@ -87,12 +88,12 @@ function example() {
     hash: "demo-v1",
     sr,
     channels: [channel],
-    name: "합성음 150 ~ 322 Hz",
+    name: tx("합성음 150 ~ 322 Hz"),
     native: true,
   };
 }
 async function decode(file: File): Promise<AudioFile> {
-  if (file.size > 96 * 1024 * 1024) throw Error("한 파일은 최대 96 MiB입니다.");
+  if (file.size > 96 * 1024 * 1024) throw Error(tx("한 파일은 최대 96 MiB입니다."));
   const buf = await file.arrayBuffer(),
     hash = await digest(buf);
   const wav = parsePCM(buf);
@@ -112,7 +113,7 @@ async function decode(file: File): Promise<AudioFile> {
     };
   } catch {
     throw Error(
-      "오디오를 해독할 수 없거나 표본 수가 너무 많습니다. PCM WAV로 짧게 나눈 파일을 사용하세요.",
+      tx("오디오를 해독할 수 없거나 표본 수가 너무 많습니다. PCM WAV로 짧게 나눈 파일을 사용하세요."),
     );
   }
 }
@@ -135,38 +136,42 @@ function Player({
     [vol, volume] = useState(0.35);
   const gain = useRef<GainNode | null>(null),
     frame = useRef(0);
-  function stop() {
+  const playback = useRef<AudioBufferSourceNode | null>(null);
+  const revision = useRef(0);
+  function release() {
+    revision.current++;
+    if (playback.current) playback.current.onended = null;
+    playback.current = null;
     const old = ctx.current;
     ctx.current = null;
     gain.current = null;
     cancelAnimationFrame(frame.current);
-    if (old && old.state !== "closed") void old.close();
+    if (old && old.state !== "closed") void old.close().catch(() => {});
+  }
+  function stop() {
+    release();
     set(false);
     cursor(null);
   }
   useEffect(() => {
     stop();
-  }, [signal, range?.[0], range?.[1]]);
-  useEffect(
-    () => () => {
-      cancelAnimationFrame(frame.current);
-      if (ctx.current) void ctx.current.close();
-    },
-    [],
-  );
+    return release;
+  }, [signal, base, range?.[0], range?.[1]]);
   async function play() {
     if (!range) return;
     stop();
+    const ticket = revision.current;
     try {
       const start = Math.round((range[0] - base) * file.sr);
       const len = Math.round((range[1] - base) * file.sr) - start;
-      if (len <= 0) throw Error("재생할 구간을 지정하세요.");
+      if (len <= 0) throw Error(tx("재생할 구간을 지정하세요."));
       const c = new AudioContext();
       ctx.current = c;
       const buffer = c.createBuffer(1, len, file.sr);
       buffer.getChannelData(0).set(signal.subarray(start, start + len));
       const source = c.createBufferSource(),
         level = c.createGain();
+      playback.current = source;
       source.buffer = buffer;
       gain.current = level;
       level.gain.value = vol;
@@ -187,6 +192,7 @@ function Player({
       set(true);
       tick();
     } catch (e) {
+      if (ticket !== revision.current) return;
       stop();
       report(e);
     }
@@ -199,12 +205,12 @@ function Player({
         onClick={playing ? stop : play}
         icon={playing ? <Square /> : <Play />}
       >
-        {playing ? "정지" : "구간 듣기"}
+        {playing ? tx("정지") : tx("구간 듣기")}
       </Btn>
       <input
         type="range"
-        aria-label="재생 음량"
-        title="재생 음량"
+        aria-label={tx("재생 음량")}
+        title={tx("재생 음량")}
         min={0}
         max={1}
         value={vol}
@@ -241,8 +247,8 @@ function SessionEditor({
   const [label, name] = useState(""),
     [editing, edit] = useState(-1),
     [issue, fail] = useState("");
-  const [channel, select] = useState("0"),
-    [clock, cursor] = useState<number | null>(null);
+  const [channel, select] = useState("0");
+  const playhead = useRef<((t: number | null) => void) | null>(null);
   const [modal, open] = useState(""),
     [newName, title] = useState(""),
     [point, setPoint] = useState(false);
@@ -257,8 +263,8 @@ function SessionEditor({
     return s;
   }, [file, channel]);
   const parsed = attempt(() => {
-    const a = number(state.start, "시작", g.min - 1e-8, g.max + 1e-8),
-      b = number(state.end, "끝", a, g.max + 1e-8);
+    const a = number(state.start, tx("시작"), g.min - 1e-8, g.max + 1e-8),
+      b = number(state.end, tx("끝"), a, g.max + 1e-8);
     return [clamp(a, g.min, g.max), clamp(b, g.min, g.max)] as Extent;
   });
   const range = parsed.ok ? parsed.value : null;
@@ -282,7 +288,7 @@ function SessionEditor({
   }
   function update(next: TimeGrid) {
     if (!validGrid(next)) {
-      fail("잘못된 주석 데이터입니다.");
+      fail(tx("잘못된 주석 데이터입니다."));
       return;
     }
     stash(g);
@@ -318,25 +324,27 @@ function SessionEditor({
     <div className="stack">
       <Panel
         title={session.name}
-        sub={`${fmt(g.max - g.min)} s / ${session.rate.toLocaleString()} Hz${file ? ` / ${file.channels.length}채널${file.native ? "" : " / WebView2에서 디코딩"}` : " / 원음 연결 필요"}`}
+        sub={tx("{0} s / {1} Hz{2}", fmt(g.max - g.min), session.rate.toLocaleString(scholarLocale()), " / " +
+          (file ? tx("채널 수 {0}", file.channels.length) + (file.native ? "" : " / " + tx("WebView2에서 디코딩"))
+            : tx("원음 연결 필요")))}
         actions={
           <>
             {file && file.channels.length > 1 && (
               <Pick
                 compact
-                label="오디오 채널"
+                label={tx("오디오 채널")}
                 items={[
                   ...file.channels.map(
-                    (_, j) => [String(j), j + 1 + "채널"] as const,
+                    (_, j) => [String(j), tx("{0}채널", j + 1)] as const,
                   ),
-                  ["mix", "채널 평균"],
+                  ["mix", tx("채널 평균")],
                 ]}
                 value={channel}
                 set={select}
               />
             )}
             <IconBtn
-              label="이전 주석으로"
+              label={tx("이전 주석으로")}
               disabled={!prev}
               onClick={() => {
                 if (prev) {
@@ -356,11 +364,11 @@ function SessionEditor({
                   Math.abs(result.max - result.min - (g.max - g.min)) >
                   1.01 / session.rate
                 )
-                  throw Error("원음과 주석 파일의 길이가 다릅니다.");
+                  throw Error(tx("원음과 주석 파일의 길이가 다릅니다."));
                 read(result);
               }}
             >
-              TextGrid 열기
+              {tx("TextGrid 열기")}
             </FileBtn>
             <Btn
               icon={<Download />}
@@ -384,21 +392,22 @@ function SessionEditor({
               reset();
               setRange(r);
             }}
-            playTime={clock}
+            key={g.min}
+            playhead={playhead}
           />
         ) : (
-          <InfoBox>원본 음성 파일 미연결</InfoBox>
+          <InfoBox>{tx("원본 음성 파일 미연결")}</InfoBox>
         )}
         <Row className="bottom">
           <Field
-            label="시작"
+            label={tx("시작")}
             value={state.start}
             set={(v) => set({ ...state, start: v })}
             mono
             unit="s"
           />
           <Field
-            label="끝"
+            label={tx("끝")}
             value={state.end}
             set={(v) => set({ ...state, end: v })}
             mono
@@ -410,7 +419,7 @@ function SessionEditor({
               setRange([g.min, g.max]);
             }}
           >
-            전체 구간
+            {tx("전체 구간")}
           </Btn>
           {sig && file && (
             <Player
@@ -418,13 +427,13 @@ function SessionEditor({
               signal={sig}
               range={range}
               base={g.min}
-              cursor={cursor}
+              cursor={t => playhead.current?.(t)}
             />
           )}
           {sig && (
             <Btn
               icon={<ArrowDownToLine />}
-              title="선택 채널 16비트 모노 WAV"
+              title={tx("선택 채널 16비트 모노 WAV")}
               disabled={emptyRange}
               onClick={() => {
                 try {
@@ -447,18 +456,18 @@ function SessionEditor({
         ) : (
           <Row className="between">
             <small data-record="selection">
-              {session.name} / {state.start} – {state.end} s /{" "}
-              {fmt(parsed.value[1] - parsed.value[0])} s / {tier.name}
+              <bdi>{session.name}</bdi> / <bdi dir="ltr">{state.start} – {state.end} s</bdi> /{" "}
+              <bdi dir="ltr">{fmt(parsed.value[1] - parsed.value[0])} s</bdi> / <bdi>{tier.name}</bdi>
             </small>
-            <small>WAV 내보내기 16비트 모노</small>
+            <small>{tx("WAV 내보내기 16비트 모노")}</small>
           </Row>
         )}
         <Seg
-          label="음성 작업"
+          label={tx("음성 작업")}
           items={[
-            ["analyse", "음향 분석"],
-            ["tiers", "구간과 시점 주석"],
-            ["batch", "일괄 측정"],
+            ["analyse", tx("음향 분석")],
+            ["tiers", tx("구간과 시점 주석")],
+            ["batch", tx("일괄 측정")],
           ]}
           value={file ? shown : "tiers"}
           set={view}
@@ -489,7 +498,7 @@ function SessionEditor({
       ) : (
         <>
           <Panel
-            title="주석 층"
+            title={tx("주석 층")}
             actions={
               <>
                 <Btn
@@ -501,10 +510,10 @@ function SessionEditor({
                   disabled={g.tiers.length >= 96}
                   icon={<Plus />}
                 >
-                  층 추가
+                  {tx("층 추가")}
                 </Btn>
                 <IconBtn
-                  label="층 이름 변경"
+                  label={tx("층 이름 변경")}
                   onClick={() => {
                     title(tier.name);
                     open("rename");
@@ -513,7 +522,7 @@ function SessionEditor({
                   <PenLine />
                 </IconBtn>
                 <IconBtn
-                  label="층 삭제"
+                  label={tx("층 삭제")}
                   disabled={g.tiers.length < 2}
                   onClick={() => open("remove")}
                 >
@@ -523,19 +532,19 @@ function SessionEditor({
             }
           >
             <Pick
-              label="주석 층 선택"
+              label={tx("주석 층 선택")}
               value={String(i)}
               set={(v) => switchTier(+v)}
               items={g.tiers.map((t, i) => [
                 String(i),
-                t.name + (t.point ? " (시점)" : " (구간)"),
+                t.name + (t.point ? (" " + tx("(시점)")) : (" " + tx("(구간)"))),
               ])}
             />
             <Field
               label={
-                (tier.point ? "시점 (시작 위치)" : "구간") +
-                " 이름" +
-                (editing < 0 ? "" : " 수정")
+                (tier.point ? tx("시점 (시작 위치)") : tx("구간")) +
+                (" " + tx("이름")) +
+                (editing < 0 ? "" : (" " + tx("수정")))
               }
               value={label}
               set={name}
@@ -549,11 +558,11 @@ function SessionEditor({
                 }
                 onClick={saveSpan}
               >
-                {editing < 0 ? "주석 추가" : "수정 저장"}
+                {editing < 0 ? tx("주석 추가") : tx("수정 저장")}
               </Btn>
               {editing >= 0 && (
                 <>
-                  <Btn onClick={reset}>취소</Btn>
+                  <Btn onClick={reset}>{tx("취소")}</Btn>
                   <Btn
                     look="danger"
                     onClick={() =>
@@ -563,17 +572,17 @@ function SessionEditor({
                       })
                     }
                   >
-                    주석 삭제
+                    {tx("주석 삭제")}
                   </Btn>
                 </>
               )}
               <div className="spacer" />
-              <Check label="빈 구간 숨기기" checked={hide} set={toggle} />
+              <Check label={tx("빈 구간 숨기기")} checked={hide} set={toggle} />
             </Row>
             {issue && <InfoBox error>{issue}</InfoBox>}
             <Grid
-              label="구간 주석"
-              head={["시작 (s)", "끝 (s)", "길이 (s)", "이름"]}
+              label={tx("구간 주석")}
+              head={[tx("시작 (s)"), tx("끝 (s)"), tx("길이 (s)"), tx("이름")]}
               rows={spans.map(({ t }) => [t.a, t.b, t.b - t.a, t.label])}
               onRow={(k) => {
                 const { t, index } = spans[k];
@@ -587,7 +596,7 @@ function SessionEditor({
               <CSV
                 name="tiers"
                 rows={[
-                  ["층", "유형", "시작 (s)", "끝 (s)", "이름"],
+                  [tx("층"), tx("유형"), tx("시작 (s)"), tx("끝 (s)"), tx("이름")],
                   ...g.tiers.flatMap((s) =>
                     s.items.map((t) => [
                       s.name,
@@ -599,7 +608,7 @@ function SessionEditor({
                   ),
                 ]}
               >
-                전체 층 CSV
+                {tx("전체 층 CSV")}
               </CSV>
               <Btn
                 disabled={tier.point}
@@ -612,27 +621,24 @@ function SessionEditor({
                   }
                 }}
               >
-                이 층 자막
+                {tx("이 층 자막")}
               </Btn>
             </Row>
           </Panel>
-          <Method title="주석과 파일">
+          <Method title={tx("주석과 파일")}>
             <p>
-              같은 층에서는 구간을 겹칠 수 없습니다. 말소리와 단어처럼 다른
-              단위는 새 층으로 구분하세요. TextGrid는 Praat의 긴 형식과 짧은
-              형식 텍스트를 읽고 긴 형식으로 씁니다. 시간 원점이 0이 아닌 경우
-              자막은 파일 시작을 0으로 맞춥니다.
+              {tx("같은 층에서는 구간을 겹칠 수 없습니다. 말소리와 단어처럼 다른 단위는 새 층으로 구분하세요. TextGrid는 Praat의 긴 형식과 짧은 형식 텍스트를 읽고 긴 형식으로 씁니다. 시간 원점이 0이 아닌 경우 자막은 파일 시작을 0으로 맞춥니다.")}
             </p>
           </Method>
         </>
       )}
       {incoming && (
         <Dialog
-          title="주석을 바꿀까요?"
+          title={tx("주석을 바꿀까요?")}
           close={() => read(null)}
           actions={
             <>
-              <Btn onClick={() => read(null)}>취소</Btn>
+              <Btn onClick={() => read(null)}>{tx("취소")}</Btn>
               <Btn
                 look="primary"
                 onClick={() => {
@@ -646,14 +652,13 @@ function SessionEditor({
                   read(null);
                 }}
               >
-                교체
+                {tx("교체")}
               </Btn>
             </>
           }
         >
           <p>
-            현재 {g.tiers.length}개 층을 불러온 {incoming.tiers.length}개 층으로
-            바꿉니다. 원음은 그대로 유지됩니다.
+            {tx("현재 {0}개 층을 불러온 {1}개 층으로 바꿉니다. 원음은 그대로 유지됩니다.", g.tiers.length, incoming.tiers.length)}
           </p>
         </Dialog>
       )}
@@ -661,15 +666,15 @@ function SessionEditor({
         <Dialog
           title={
             modal === "remove"
-              ? "층을 삭제할까요?"
+              ? tx("층을 삭제할까요?")
               : modal === "new"
-                ? "주석 층 만들기"
-                : "층 이름 변경"
+                ? tx("주석 층 만들기")
+                : tx("층 이름 변경")
           }
           close={() => open("")}
           actions={
             <>
-              <Btn onClick={() => open("")}>취소</Btn>
+              <Btn onClick={() => open("")}>{tx("취소")}</Btn>
               {modal === "remove" ? (
                 <Btn
                   look="danger"
@@ -679,7 +684,7 @@ function SessionEditor({
                     open("");
                   }}
                 >
-                  삭제
+                  {tx("삭제")}
                 </Btn>
               ) : (
                 <Btn
@@ -690,7 +695,7 @@ function SessionEditor({
                     g.tiers.some((q) => q.name === newName.trim())
                   }
                 >
-                  저장
+                  {tx("저장")}
                 </Btn>
               )}
             </>
@@ -698,14 +703,14 @@ function SessionEditor({
         >
           {modal === "remove" ? (
             <p>
-              {tier.name}의 주석 {tier.items.length}개가 함께 삭제됩니다.
+              {tx("{0}의 주석 {1}개가 함께 삭제됩니다.", tier.name, tier.items.length)}
             </p>
           ) : (
             <>
-              <Field label="층 이름" value={newName} set={title} />
+              <Field label={tx("층 이름")} value={newName} set={title} />
               {modal === "new" && (
                 <Check
-                  label="시점만 기록하는 층"
+                  label={tx("시점만 기록하는 층")}
                   checked={point}
                   set={setPoint}
                 />
@@ -739,7 +744,7 @@ export default function Voice() {
     if (!mounted.current) return;
     if (!sessions.some((s) => s.hash === f.hash)) {
       if (sessions.length >= 160)
-        throw Error("한 프로젝트에는 오디오 주석을 160개까지 둡니다.");
+        throw Error(tx("한 프로젝트에는 오디오 주석을 160개까지 둡니다."));
       update((s) => [
         ...s,
         {
@@ -802,27 +807,27 @@ export default function Voice() {
                 }
               }}
             >
-              원음 열기
+              {tx("원음 열기")}
             </FileBtn>
             <Btn disabled={waiting} onClick={() => activate(sample)}>
-              합성음 예제
+              {tx("합성음 예제")}
             </Btn>
           </Row>
           {session && (
             <Row className="tight">
               <Pick
                 compact
-                label="저장한 주석"
+                label={tx("저장한 주석")}
                 items={sessions.map((q) => [
                   q.hash,
-                  q.name + " / " + q.grid.tiers.length + "층",
+                  tx("{0} / {1}층", q.name, q.grid.tiers.length),
                 ])}
                 value={session.hash}
                 set={choose}
               />
               <IconBtn
                 disabled={waiting}
-                label="음성 주석 삭제"
+                label={tx("음성 주석 삭제")}
                 onClick={() => askDelete(true)}
               >
                 <Trash2 />
@@ -832,25 +837,24 @@ export default function Voice() {
         </Row>
         {session && deleting && (
           <Dialog
-            title="음성 주석을 삭제할까요?"
+            title={tx("음성 주석을 삭제할까요?")}
             close={() => askDelete(false)}
             actions={
               <>
-                <Btn onClick={() => askDelete(false)}>취소</Btn>
+                <Btn onClick={() => askDelete(false)}>{tx("취소")}</Btn>
                 <Btn look="danger" onClick={forget}>
-                  삭제
+                  {tx("삭제")}
                 </Btn>
               </>
             }
           >
             <b>{session.name}</b>
             <p>
-              이 프로젝트에서 선택한 음성의 주석 {session.grid.tiers.length}개
-              층을 지웁니다. 원음 파일과 기존 연구 기록은 유지됩니다.
+              {tx("이 프로젝트에서 선택한 음성의 주석 {0}개 층을 지웁니다. 원음 파일과 기존 연구 기록은 유지됩니다.", session.grid.tiers.length)}
             </p>
           </Dialog>
         )}
-        <small>PCM WAV는 원본 주파수, 그 외 형식은 48 kHz. 원음 저장 안 함.</small>
+        <small>{tx("PCM WAV는 원본 주파수, 그 외 형식은 48 kHz. 원음 저장 안 함.")}</small>
       </Panel>
       {session ? (
         <SessionEditor
@@ -864,9 +868,9 @@ export default function Voice() {
           }
         />
       ) : (
-        <Panel title="음성 자료">
-          <Empty><AudioLines size={42} /><p>불러온 음성 없음</p></Empty>
-          <small>96 MiB / 전체 채널 합계 3,200만 표본 이하</small>
+        <Panel title={tx("음성 자료")}>
+          <Empty><AudioLines size={42} /><p>{tx("불러온 음성 없음")}</p></Empty>
+          <small>{tx("96 MiB / 전체 채널 합계 3,200만 표본 이하")}</small>
         </Panel>
       )}
     </div>

@@ -1850,7 +1850,7 @@ label.lab-search:focus-within {
   white-space: nowrap;
   text-overflow: ellipsis;
   display: block;
-  text-align: left;
+  text-align: start;
   border-radius: 4px;
   padding-inline: 4px;
 }

@@ -260,6 +260,8 @@
     .journal-paper textarea,
     .clock-editor input,
     .workspace-search-field input,
+    .day-desk form input,
+    .plan-quick input,
     .checklist-table input,
     .calix-finder input,
     [hidden]
@@ -270,6 +272,8 @@
 :root[data-glass-look]
   :is(input:not([type="checkbox"], [type="range"], [type="radio"]), select, textarea):focus:not(
     .pin-reader input,
+    .day-desk form input,
+    .plan-quick input,
     .journal-paper textarea
   ) {
   border-color: var(--accent);
@@ -429,13 +433,7 @@
 }
 :root[data-glass-look]
   .workspace
-  :is(
-    .week-headers,
-    .checklist-table th,
-    .grade-table-head,
-    .event-list th,
-    .attendance-table th
-  ) {
+  :is(.week-headers,.event-list th) {
   background-color: color-mix(in srgb, var(--surface) 82%, transparent);
   color: var(--muted);
   backdrop-filter: var(--lens-frost);

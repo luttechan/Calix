@@ -250,12 +250,13 @@ dependencies = [
 
 [[package]]
 name = "calix-aurora-setup"
-version = "2.0.0-beta.2"
+version = "2.0.0-beta.3"
 dependencies = [
  "dirs",
  "sha2 0.11.1",
  "tauri",
  "tauri-build",
+ "windows",
  "windows-sys 0.61.2",
 ]
 

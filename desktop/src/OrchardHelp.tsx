@@ -273,10 +273,10 @@ export function OrchardHelp({ earnedTier }: { earnedTier: number }) {
       {renderPage()}
     </div>
     <nav className="orchard-help-pagination" aria-label={t("도움말 페이지")}>
-      <button className="icon-button" type="button" aria-label={t("이전 페이지")} disabled={page === 0}
+      <button data-co-cue="previous" className="icon-button" type="button" aria-label={t("이전 페이지")} disabled={page === 0}
         onClick={() => goTo(page - 1)}><ChevronLeft size={18} aria-hidden="true" /></button>
       <span aria-live="polite">{page + 1} / {topics.length}</span>
-      <button className="icon-button" type="button" aria-label={t("다음 페이지")} disabled={page + 1 === topics.length}
+      <button data-co-cue="forward" className="icon-button" type="button" aria-label={t("다음 페이지")} disabled={page + 1 === topics.length}
         onClick={() => goTo(page + 1)}><ChevronRight size={18} aria-hidden="true" /></button>
     </nav>
   </>;

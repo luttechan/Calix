@@ -1,3 +1,4 @@
+import { trn } from "./language-ui.js";
 import { View } from "./view.js";
 import { $, button, el } from "./ui.js";
 
@@ -38,7 +39,7 @@ export class Flow extends View {
     return this.chapter(n);
   }
   label(n, from) {
-    return n + "장" + (from >= 0 ? " " + (paragraph(this.chapter(n), from) + 1) + "문단" : "");
+    return trn("{0}장", n) + (from >= 0 ? " " + trn("{0}문단", paragraph(this.chapter(n), from) + 1) : "");
   }
   location(n, from) {
     const ch = this.chapter(n),
@@ -82,7 +83,7 @@ export class Flow extends View {
     node.append(head, text, layer);
     if (n < this.length) {
       const nav = el("div", "book-next");
-      nav.append(button("다음 장", () => this.go(n + 1), "quiet", "right"));
+      nav.append(button(trn("다음 장"), () => this.go(n + 1), "quiet", "right"));
       node.append(nav);
     }
     this.strip.append(node);

@@ -1,7 +1,7 @@
 import { DeadlineStrip, EmptyDesk } from "./DeskReadouts";
 import { weekLoad } from "./deskData";
 import { useGlassSettings } from "./glassTheme";
-import { dateKey } from "./dates";
+import { dateKey, deadlineDay, deadlineTime } from "./dates";
 import { locale, t, useLanguage } from "./i18n";
 import { useMemo, useRef, useState } from "react";
 import { TypeBadge, useCalix } from "./App";
@@ -9,7 +9,7 @@ import { quickFind } from "./quickFind";
 import { SemesterArchiveButton } from "./SemesterArchive";
 import { ChevronRight, FileText, ListFilter, Search, Video } from "lucide-react";
 import type { EventItem } from "./types";
-import { groupDeadlines, indexCourses, orderByDeadline } from "./overviewState";
+import { courseProgress, groupDeadlines, indexCourses, orderByDeadline } from "./overviewState";
 import "./overview.css";
 import { ChangedNumber } from "./ChangedNumber";
 import { PlanningPanel } from "./Planning";
@@ -20,12 +20,14 @@ function Items({ items }: { items: EventItem[] }) {
   const [limit, setLimit] = useState(batch);
   const list = useRef<HTMLDivElement>(null);
   const clock = useMemo(() => new Intl.DateTimeFormat(locale(), {
-    month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit",
+    timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit",
   }), [language]);
   return (
     <div className="overview-items" ref={list}>
       {items.length ? (
-        items.slice(0, limit).map((item) => (
+        items.slice(0, limit).map((item) => {
+          const due = deadlineTime(item);
+          return (
           <button
             className="overview-event"
             key={item.key}
@@ -36,16 +38,8 @@ function Items({ items }: { items: EventItem[] }) {
               <strong title={item.title}>{item.title}</strong>
               <small>{item.course_name}</small>
             </span>
-            <time
-              dateTime={
-                item.due_at && Number.isFinite(Date.parse(item.due_at))
-                  ? item.due_at
-                  : undefined
-              }
-            >
-              {item.due_at && Number.isFinite(Date.parse(item.due_at))
-                ? clock.format(new Date(item.due_at))
-                : t("기한 없음")}
+            <time dateTime={due === undefined ? undefined : item.due_at ?? undefined}>
+              {due === undefined ? t("기한 없음") : clock.format(due)}
             </time>
             <ChevronRight
               size={15}
@@ -53,7 +47,8 @@ function Items({ items }: { items: EventItem[] }) {
               aria-hidden="true"
             />
           </button>
-        ))
+          );
+        })
       ) : (
         <p className="empty">{t("일정 없음")}</p>
       )}
@@ -88,21 +83,15 @@ export function DeadlinePage() {
     [planning, setPlanning] = useState(false),
     [planningOpened, setPlanningOpened] = useState(false);
   const find = useMemo(() => quickFind(query), [query]);
-  const pending = useMemo(
-    () =>
-      orderByDeadline(
-        data.events.filter(
-          (e) =>
-            !e.completed &&
-            (kind === "all" || e.kind === kind) &&
-            find(e.title, e.course_name ?? ""),
-        ),
-      ),
-    [data.events, kind, find],
-  );
+  // Search and type filters preserve deadline order. Sorting on each
+  // keystroke was needlessly expensive after importing a whole semester.
+  const incomplete = useMemo(() =>
+    orderByDeadline(data.events.filter(item => !item.completed)), [data.events]);
+  const pending = useMemo(() => incomplete.filter(e =>
+    (kind === "all" || e.kind === kind) && find(e.title, e.course_name ?? "")), [incomplete, kind, find]);
   const load=useMemo(()=>beta?weekLoad(pending,today):undefined,[beta,pending,today]);
   const chosen=load?.week.some(s=>s.key===day) ? day : "";
-  const items=chosen ? pending.filter(e=>e.due_at&&Number.isFinite(Date.parse(e.due_at))&&dateKey(e.due_at)===chosen) : pending;
+  const items=useMemo(() => chosen ? pending.filter(e => deadlineDay(e) === chosen) : pending, [pending, chosen]);
   const groups = groupDeadlines(items, now);
   return (
     <>
@@ -183,7 +172,8 @@ export function CourseOverviewPage() {
   const [query, setQuery] = useState(""),
     [onlyPending, setOnlyPending] = useState(false);
   const personal = t("개인 일정");
-  const index = useMemo(() => indexCourses(data.courses, data.events, personal), [data.courses, data.events, personal]);
+  const index = useMemo(() => indexCourses(data.courses, data.events, personal)
+    .map(course => ({ ...course, progress: courseProgress(course.items) })), [data.courses, data.events, personal]);
   const groups = useMemo(() => {
     const find = quickFind(query);
     return index.filter(c => find(c.name) && (!onlyPending || c.pending.length > 0));
@@ -214,17 +204,13 @@ export function CourseOverviewPage() {
             percent = course.items.length
               ? Math.round((done / course.items.length) * 100)
               : 0;
-          const progress = (kind: EventItem["kind"]) => {
-            const items = course.items.filter(item => item.kind === kind);
-            return `${items.filter(item => item.completed).length}/${items.length}`;
-          };
           return (
             <article className="overview-card" key={course.id}>
               <h2>{course.name}</h2>
               <div className="course-counts">
-                <span className="type-badge assignment">{t("과제")}{" "}<ChangedNumber value={progress("assignment")} />
+                <span className="type-badge assignment">{t("과제")}{" "}<ChangedNumber value={course.progress.assignments} />
                 </span>
-                <span className="type-badge movie">{t("영상")}{" "}<ChangedNumber value={progress("movie")} />
+                <span className="type-badge movie">{t("영상")}{" "}<ChangedNumber value={course.progress.videos} />
                 </span>
                 <span>{t("전체 완료")}{" "}<ChangedNumber value={`${done}/${course.items.length}`} />
                 </span>

@@ -1,31 +1,42 @@
 import type { EventItem } from "./types";
-import { dateKey } from "./dates";
-export function deadlineGroup(event: EventItem, now: Date): string {
+import { dateKey, deadlineDay, deadlineTime } from "./dates";
+
+const titles = new Intl.Collator("ko");
+export function deadlineGroup(event: EventItem, now: Date, today = dateKey(now)): string {
   if (event.completed) return "completed";
-  const due = event.due_at ? new Date(event.due_at) : null;
-  if (!due || !Number.isFinite(due.getTime())) return "undated";
-  if (due <= now) return "overdue";
-  if (dateKey(due) === dateKey(now)) return "today";
-  return due.getTime() - now.getTime() <= 7 * 86_400_000 ? "week" : "later";
+  const due = deadlineTime(event);
+  if (due === undefined) return "undated";
+  if (due <= now.getTime()) return "overdue";
+  if (deadlineDay(event) === today) return "today";
+  return due - now.getTime() <= 7 * 86_400_000 ? "week" : "later";
 }
 export function orderByDeadline(events: EventItem[]) {
-  // Parse once per item. Large imported timetables can have thousands of rows.
-  return events.map(item => {
-    const time = Date.parse(item.due_at || "");
-    return { item, time: Number.isFinite(time) ? time : Infinity };
-  }).sort((a, b) => a.time - b.time || a.item.title.localeCompare(b.item.title, "ko"))
-    .map(({ item }) => item);
+  return [...events].sort((a, b) =>
+    (deadlineTime(a) ?? Infinity) - (deadlineTime(b) ?? Infinity) || titles.compare(a.title, b.title));
 }
 
 export function groupDeadlines(events: EventItem[], now: Date) {
   const groups = new Map<string, EventItem[]>();
+  const today = dateKey(now);
   for (const event of events) {
-    const key = deadlineGroup(event, now);
+    const key = deadlineGroup(event, now, today);
     const group = groups.get(key);
     if (group) group.push(event);
     else groups.set(key, [event]);
   }
   return groups;
+}
+
+export function courseProgress(items: readonly EventItem[]) {
+  const counts = { assignment: { done: 0, total: 0 }, movie: { done: 0, total: 0 } };
+  for (const item of items) {
+    if (item.kind !== "assignment" && item.kind !== "movie") continue;
+    const count = counts[item.kind];
+    count.total++;
+    if (item.completed) count.done++;
+  }
+  const label = (value: typeof counts.movie) => value.done + "/" + value.total;
+  return { assignments: label(counts.assignment), videos: label(counts.movie) };
 }
 
 export function indexCourses(courses: {id: number; name: string}[], events: EventItem[], fallback: string) {
@@ -42,5 +53,5 @@ export function indexCourses(courses: {id: number; name: string}[], events: Even
     group.items.push(event);
     if (!event.completed) group.pending.push(event);
   }
-  return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name, "ko"));
+  return [...groups.values()].sort((a, b) => titles.compare(a.name, b.name));
 }

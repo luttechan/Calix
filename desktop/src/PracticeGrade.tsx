@@ -1,3 +1,4 @@
+import { datePrinter } from "./dateEra";
 import { useRef, useState } from "react";
 import {
   BookOpenCheck,
@@ -11,7 +12,7 @@ import {
 } from "lucide-react";
 import { Modal } from "./App";
 import { rpc } from "./bridge";
-import { t, locale } from "./i18n";
+import { t } from "./i18n";
 import { duration } from "./plannerData";
 import {
   type Paper,
@@ -29,7 +30,7 @@ import { errorText, type ExamController } from "./usePracticeTimer";
 const korea = 9 * 60 * minute;
 const when = (s: number) => new Date(s + korea).toISOString().slice(0, 16);
 export const stampText = (stamp: number) =>
-  new Intl.DateTimeFormat(locale(), {
+  datePrinter({
     month: "short",
     day: "numeric",
     year: "numeric",

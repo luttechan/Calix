@@ -1,0 +1,52 @@
+dialog.support-request {
+  width:min(460px,calc(100vw - 36px));max-height:calc(100vh - 38px);margin:auto;padding:22px 25px 24px;
+  border:1px solid var(--border,#67738c55);border-radius:22px;box-shadow:0 24px 76px #020e253a;
+  background:var(--panel,#17243b);color:var(--text,#f3f6ff);overflow:auto;outline:none;
+  animation:coReceive .26s cubic-bezier(.2,.8,.3,1) both;
+}
+.support-request::backdrop{background:#02061785}
+.support-request .reminder-brand{display:flex;align-items:center;justify-content:space-between;gap:.8rem;margin:0 0 18px}
+.support-request .calix-wordmark{font-size:20px;color:var(--accent);font-weight:800}
+.support-request h2{margin:0 0 18px;font-size:17.5px;letter-spacing:-.045em;line-height:1.55;text-wrap:balance;word-break:keep-all}
+.support-request dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:10px 20px;
+  font-size:14px;padding:16px;border-radius:14px;background:#929db71a;line-height:1.6;word-break:keep-all;margin:0}
+.support-request dt{opacity:.72}
+.support-request dd{margin:0;font-weight:650}
+.support-request article{font-size:14px;line-height:1.8;word-break:keep-all}
+.support-request article p{margin:0 0 11px}
+.support-request article p:last-child{text-align:end}
+.support-request footer,.return-retry{display:flex;gap:.6rem;justify-content:flex-end;align-items:center;margin-top:22px}
+.support-request footer button{min-width:90px}
+dialog.reunion-screen{animation:coDim .48s ease both}
+.reunion-fade{position:fixed;inset:0;background:#000}
+.reunion .film-plates{transition:opacity .4s ease;}
+.reunion .film-plates .film-image {display:block;overflow:hidden;position:relative}
+.reunion .film-plates .film-image>span{display:block;position:absolute;inset:-.5%;background-repeat:no-repeat}
+.reunion[data-face=found] .film-plates{justify-items:end;align-items:end}
+.reunion[data-face=found] .film-plates .film-image{width:min(70cqw,111cqh);align-self:end;mask-image:radial-gradient(ellipse 66% 67% at 55% 58%,#000 38%,transparent 100%)}
+.reunion[data-face=look] .film-plates{animation:coLook 3.2s ease-in-out both}
+.reunion[data-face=wipe] .film-plates .film-in{animation:coWipe 1.4s ease-out both;filter:brightness(.75) saturate(.88)}
+.reunion .film-speech{position:absolute;inset:auto 0 0;padding:14cqh 8cqw 4.5cqh;
+  background:linear-gradient(transparent,#060712b8 49%,#050812ed);color:#fff}
+.reunion[data-face=voice] .film-speech{inset:0;align-items:center;justify-content:center;background:#000;padding:0}
+.reunion[data-face=voice] .film-said{min-height:0;text-align:center}
+.reunion .film-speech .icon-button{color:var(--cast);background:transparent;border:0}
+.reunion[data-face=voice] .film-speech .icon-button {position:absolute;right:8cqw;bottom:8cqh;opacity:0}
+.reunion[data-face=voice] .film-speech .icon-button:focus-visible{opacity:1}
+.reunion-last{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:end;
+  text-align:center;padding:5cqh 4cqw 8cqh;gap:1cqh;background:linear-gradient(transparent 26%,#080a17a8 59%,#040410f5);
+  text-shadow:0 1px 12px #060714;cursor:auto}
+.reunion-last>*{margin:0;animation:coReceive .95s ease both;animation-delay:.62s;}
+.reunion-last p:first-child {color:#ffcad4;font-weight:680;font-size:clamp(16px,2.6cqh,28px)}
+.reunion-last p:nth-child(2) {font-size:clamp(16px,2.4cqh,30px);animation-delay:1.6s}
+.reunion-last strong{font:500 clamp(28px,5.3cqh,72px)/1.2 Georgia,serif;letter-spacing:.24em;margin:3.5cqh 0 2cqh .24em;animation-delay:2.95s}
+.reunion-last .btn {animation-delay:4.45s;background:#ffdee4;color:#171223;border:0;padding:11px 28px;border-radius:100px;text-shadow:none}
+.reunion-last .btn:enabled:hover{background:white}
+.reunion-screen .return-retry{position:absolute;inset:auto 50% 46% auto;transform:translateX(50%);background:#17192b;
+  color:white;padding:13px 18px;border-radius:16px;box-shadow:0 18px 65px #0009;z-index:8;white-space:nowrap}
+@keyframes coReceive{from{opacity:0;transform:translateY(10px);visibility:hidden}to{opacity:1;transform:none;visibility:visible}}
+@keyframes coDim{from{opacity:0}to{opacity:1}}
+@keyframes coLook{0%{opacity:.34;transform:scale(.8) translate(11%,6%)}60%{opacity:1;transform:scale(1.025) translateX(-1%)}100%{opacity:1;transform:none}}
+@keyframes coWipe{from{opacity:0;transform:translateY(3%)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){dialog.support-request,dialog.reunion-screen,.reunion .film-plates,.reunion .film-in,.reunion-last>*{animation:none!important}}
+[data-reduce-motion] :is(.support-request,.reunion-screen,.reunion .film-plates,.reunion .film-in,.reunion-last>*){animation:none!important}

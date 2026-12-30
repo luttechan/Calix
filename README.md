@@ -8,8 +8,8 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/code-AGPL--3.0--only-42549e" alt="Code license AGPL-3.0-only"></a>
 </p>
 
-**2.0.0 Beta 2**의 자체 코드는 [GNU AGPL 버전 3](LICENSE)을 따릅니다.
-[적용 범위와 이전 배포분](docs/licensing.md)　/　[2.0 베타 빌드](tools/aurora-installer/preview/README.md)　/　[해당 버전 소스](https://github.com/luttechan/Calix/archive/refs/tags/v2.0.0-beta.2.zip)　/　[외부 구성 요소](THIRD_PARTY_NOTICES.md)
+**2.0.0 Beta 3**의 자체 코드는 [GNU AGPL 버전 3](LICENSE)을 따릅니다.
+[적용 범위와 이전 배포분](docs/licensing.md)　/　[2.0 베타 빌드](tools/aurora-installer/preview/README.md)　/　[해당 버전 소스](https://github.com/luttechan/Calix/archive/refs/tags/v2.0.0-beta.3.zip)　/　[외부 구성 요소](THIRD_PARTY_NOTICES.md)
 
 <p align="center"><strong>부산외대 수강 계획부터 논문 집필까지</strong><br>시간표, 학점, 연구 자료를 관리하는 Windows 스터디 플래너</p>
 
@@ -19,13 +19,17 @@
   <a href="https://luttechan.github.io/calix/guide/">사용 설명서</a>
 </p>
 
-## [2.0.0 Beta 2](https://github.com/luttechan/Calix/releases/tag/v2.0.0-beta.2)
+## [2.0.0 Beta 3](https://github.com/luttechan/Calix/releases/tag/v2.0.0-beta.3)
 
-[Full Pack](https://github.com/luttechan/Calix/releases/download/v2.0.0-beta.2/Calix-2.0.0-beta.2-Setup-x64.exe)　/　[Light Pack](https://github.com/luttechan/Calix/releases/download/v2.0.0-beta.2/Calix-2.0.0-beta.2-Lite-Setup-x64.exe)　/　[첫 사용과 기록 이관](docs/AURORA_2_BETA2.md)
+[Full Pack](https://github.com/luttechan/Calix/releases/download/v2.0.0-beta.3/Calix-2.0.0-beta.3-Setup-x64.exe)　/　[Light Pack](https://github.com/luttechan/Calix/releases/download/v2.0.0-beta.3/Calix-2.0.0-beta.3-Lite-Setup-x64.exe)　/　[첫 사용과 기록 이관](docs/AURORA_2_BETA2.md)
 
-설치와 업데이트를 마치면 **Calix Aurora 2.0 Beta**가 열립니다. Beta 1에서 쓰던 기록과 설정은 그대로 이어집니다.
+설치와 업데이트를 마치면 **Calix Aurora 2.0 Beta**가 열립니다. Beta 1과 2의 기록과 설정을 이어서 사용합니다.
 
-홈에서 물 섭취량과 습관을 연달아 기록할 수 있습니다. 메뉴별 첫 안내는 **F1**로 다시 보고 **Esc**로 건너뛸 수 있습니다.
+[Calix Companion 1.0.3](https://github.com/luttechan/Calix-Companion/releases/tag/v1.0.3)은 별도로 배포합니다. 설치한 경우 **업데이트 확인**에서 Aurora와 Companion의 버전을 함께 확인할 수 있습니다.
+
+- 어시스턴트 세 명의 동작 240컷과 메뉴·대화 효과음
+- 졸업식, 개인별 크레딧과 후일담
+- 언어 및 달력, 플래너, 학습 도구와 빠른 실행 개선
 
 > 1.x에서 **이관 시작**을 선택하면 2.0에 복구본 한 벌을 보관합니다. 검증이 끝나면 이관한 원본을 1.x 폴더에서 삭제합니다.
 
@@ -61,7 +65,7 @@ Aurora는 단독으로 사용할 수 있습니다. 클로네를 표시하려면 
 <details>
 <summary>Companion 빌드</summary>
 
-저장소 루트에서 `build_desktop.bat` 실행 후 `desktop/.build/packages/`의 설치 파일을 사용합니다. Aurora와 Companion은 같은 빌드에서 만든 파일 목록과 해시를 공유합니다. [빌드 절차](desktop/README.md)
+[Companion 전용 저장소와 빌드 절차](https://github.com/luttechan/Calix-Companion). Aurora의 개발용 미디어는 [고정된 버전](desktop/tools/companion-media.json)으로 복원합니다. [Aurora 빌드 절차](desktop/README.md)
 
 </details>
 

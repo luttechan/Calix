@@ -1,10 +1,11 @@
+import { trn } from "./language-ui.js";
 import { readSelected } from "./files.js";
 import { markdownRows, plainRuns, prefixFor } from "./writer-markdown.js";
 const fail = (message) => {
   throw Error(message);
 };
-const damaged = "문서의 본문을 읽을 수 없습니다. 파일이 손상되었거나 지원하지 않는 형식입니다.";
-const blank = "읽을 수 있는 본문이 없습니다.";
+const damaged = trn("문서의 본문을 읽을 수 없습니다. 파일이 손상되었거나 지원하지 않는 형식입니다.");
+const blank = trn("읽을 수 있는 본문이 없습니다.");
 const idle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 export function contents(kind, bytes) {
@@ -45,7 +46,7 @@ function decode(bytes, plain = false) {
     try {
       value = new TextDecoder("euc-kr", { fatal: true }).decode(bytes);
     } catch {
-      fail("문자 인코딩을 읽을 수 없습니다. UTF-8로 저장해 다시 여세요.");
+      fail(trn("문자 인코딩을 읽을 수 없습니다. UTF-8로 저장해 다시 여세요."));
     }
   }
   if (/[\u0000-\u0008\u000B\u000E-\u001A\u001C-\u001F]/u.test(value)) fail(damaged);
@@ -125,8 +126,10 @@ function builder() {
     if (!current) start("");
     let from = 0;
     while (from < text.length) {
-      if (current.items.length >= 450 || current.chars >= 56000)
-        start(current.title ? current.title.replace(/  \(계속\)$/, "") + "  (계속)" : "");
+      if (current.items.length >= 450 || current.chars >= 56000) {
+        const suffix = "  " + trn("(계속)");
+        start(current.title && !current.title.endsWith(suffix) ? current.title + suffix : current.title || "");
+      }
       let to = Math.min(from + 6200, text.length);
       if (to < text.length) {
         const split = text.lastIndexOf(" ", to);
@@ -141,7 +144,7 @@ function builder() {
       total += str.length;
       count++;
       if (total > 12500000 || count > 180000 || chapters.length > 9000)
-        fail("본문이 너무 깁니다. 문서를 나눠서 여세요.");
+        fail(trn("본문이 너무 깁니다. 문서를 나눠서 여세요."));
       current.items.push({ str, hasEOL: true, from: current.chars, level, block });
       current.chars += str.length;
       from = to;
@@ -155,7 +158,7 @@ function builder() {
   return { chapters, start, add, section };
 }
 function plain(doc, text) {
-  if (text.length > 14000000) fail("본문이 너무 깁니다. 문서를 나눠서 여세요.");
+  if (text.length > 14000000) fail(trn("본문이 너무 깁니다. 문서를 나눠서 여세요."));
   for (const line of text.matchAll(/[^\n\f]+|\f/g)) {
     if (line[0] === "\f") {
       doc.start("");
@@ -307,7 +310,7 @@ export async function openBook(info) {
   let source;
   if (kind === "txt" || kind === "md") {
     source = decode(bytes, true).replace(/\r\n?/g,"\n");
-    if (source.length > 14000000) fail("본문이 너무 깁니다. 문서를 나눠서 여세요.");
+    if (source.length > 14000000) fail(trn("본문이 너무 깁니다. 문서를 나눠서 여세요."));
     if (kind === "md") markdown(doc, source);
     else plain(doc, source);
     if (!doc.chapters.length && source.trim()) plain(doc, source);

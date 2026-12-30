@@ -161,6 +161,13 @@ input[type="password"]:not(.pin-reader input):focus,
 }
 
 .sidebar nav {
+  /* This is a size container. Give it a real height before the first route
+     loads so hovering a deferred menu cannot move the target under the mouse. */
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
   align-content: start;
   padding: 2px 3px;
   scrollbar-gutter: stable;
@@ -431,6 +438,9 @@ input[type="password"]:not(.pin-reader input):focus,
   translate: var(--tooltip-x) -4px;
   transition: opacity 130ms ease, translate 170ms var(--motion-ease);
 }
+:where([dir="rtl"]) .timetable-tools .icon-button[data-tooltip]::after {
+  --tooltip-x: 50%;
+}
 .timetable-tools:last-child .icon-button[data-tooltip]::after {
   --tooltip-x: 0%;
   inset-inline: auto 0;
@@ -504,7 +514,11 @@ input[type="password"]:not(.pin-reader input):focus,
   grid-template-columns: var(--week-axis) repeat(var(--week-days), minmax(var(--week-day-min), 1fr));
   min-width: 0;
 }
+.timetable-panel .session-card strong { overflow-wrap: anywhere; }
 .timetable-panel .week-headers {
+  position: sticky;
+  top: 0;
+  z-index: 4;
   align-items: stretch;
   height: var(--week-header-size);
   margin: 0;
@@ -824,7 +838,7 @@ body:has(.auth-shell),
 .app-shell .sidebar nav button.active { border-color: transparent; font-weight: 650; }
 .app-shell .sidebar nav button.active::before { inset-block: 8px; }
 .app-shell .sidebar nav small { margin-inline-start: auto; color: var(--ink); text-align: center; }
-.app-shell .sidebar-bottom { gap: 5px; padding-top: 7px; border-top: 1px solid var(--ui-border); }
+.app-shell .sidebar-bottom { flex: none; gap: 5px; padding-top: 7px; border-top: 1px solid var(--ui-border); }
 .workspace-system-actions { display: flex; justify-content: space-between; gap: 3px; }
 .workspace-action-hint { position: relative; display: inline-flex; min-width: 0; }
 .workspace-action-hint::after {
@@ -1091,8 +1105,24 @@ body:has(.auth-shell),
 
 /* Keep the first content panel on the title's left edge on wider displays. */
 .app-shell .workspace main :is(.overview-page, .grades-page, .grade-password-required) { margin-inline: 0 auto; }
-.app-shell .workspace .settings-categories [role="tab"] { font-size: 13px; line-height: 1.35; }
-.app-shell .workspace .settings-categories [role="tab"] span { overflow-wrap: normal; }
+.app-shell .workspace .settings-categories [role="tab"] {
+  font-size: 13px;
+  line-height: 1.22;
+  padding-block: 4px;
+  padding-inline: clamp(6px, .85cqi, 13px);
+}
+.app-shell .workspace .settings-categories [role="tab"] span {
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  text-wrap: balance;
+}
+/* Reserve two complete lines per category, including longer translations. */
+@container settings (780px < width <= 930px) {
+  .settings-categories { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@container settings (520px < width <= 620px) {
+  .settings-categories { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 
 .app-shell .sidebar-bottom .creator[aria-current="page"] { background: var(--accent-soft); border-color: var(--ui-border); }
 .my-page > :is(.my-page-profile, .my-page-links) { width: min(100%, 1120px); }

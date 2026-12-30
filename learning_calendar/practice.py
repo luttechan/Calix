@@ -376,6 +376,14 @@ def dispatch(store, method, p, *, study_site=None):
             db.execute("BEGIN IMMEDIATE")
             current = _current(db, "active", p)
             result = dict(_control(db, p, now), now=now)
+            if result.get("finished") and result["finished"]["spent"] > 0:
+                from datetime import datetime
+                from .models import KST
+                from .graduation_album import capture
+
+                day = datetime.fromtimestamp(now / 1000, KST).date().isoformat()
+                capture(store, day, "practice")
+                capture(store, day, "exam")
             if result.get("finished") and current.get("study_site"):
                 # Spent excludes preparation, breaks and skipped sections. A
                 # manually entered score never goes through this path.

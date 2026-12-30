@@ -254,21 +254,53 @@ const byLast = (a: Paper, b: Paper) => ((b.file ?? b.history)?.last || "").local
 const byHits = (a: Paper, b: Paper) => ((b.file ?? b.history)?.hits || 0) - ((a.file ?? a.history)?.hits || 0);
 const byRecent = (a: Paper, b: Paper) => ((b.file ?? b.history)?.recentHits || 0) - ((a.file ?? a.history)?.recentHits || 0);
 const byPin = (a: Paper, b: Paper) => Number(b.pinned) - Number(a.pinned);
+// The calendar is ordered by ISO date, time and title. Skip past rows
+// without filtering the entire history on every day change.
+export function nextResearchDates(sorted: readonly Entry[], day: string) {
+  let low = 0, high = sorted.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (sorted[mid].day <= day) low = mid + 1;
+    else high = mid;
+  }
+  const result: Entry[] = [];
+  for (let i = low; i < sorted.length && result.length < 4; i++) {
+    if (sorted[i].status !== "done") result.push(sorted[i]);
+  }
+  return result;
+}
+
 export function shortlist(all: Paper[], shelf: "frequent" | "recent" | "pinned") {
   const list = all.filter((p) => !p.archived && (shelf === "pinned" ? p.pinned : !!(p.file ?? p.history)?.hits));
   if (shelf === "frequent") return list.sort((a, b) => byRecent(a, b) || byHits(a, b) || byLast(a, b));
   return list.sort((a, b) => byLast(a, b) || b.updated.localeCompare(a.updated));
 }
+const comparePaperTitles = new Intl.Collator(undefined, { numeric: true }).compare;
+const titleKey = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+
+// Rank just once when the library or the title changes. Searches only narrow
+// this ordering. File paths still come from the verified local scan.
+export function attachmentCandidates(all: Paper[], title: string) {
+  const key = titleKey(title);
+  return all.filter(p => p.file && !p.rev).map(p => {
+    const candidate = titleKey(p.title);
+    const score = key && key === candidate ? 2 :
+      Number(key.length > 4 && candidate.length > 4 && (key.includes(candidate) || candidate.includes(key)));
+    return {p,score};
+  }).sort((a,b) => b.score - a.score || comparePaperTitles(a.p.title, b.p.title)).map(row => row.p);
+}
+
 export function matching(all: Paper[], filters: Criteria, projects: Map<string, Entry>) {
   const { shelf, folder, project, tag, year, q } = filters;
   const search = quickFind(q);
+  const byStatus = phases.some(k => shelf === k);
   const list = all.filter((p) => {
     if (p.archived !== (shelf === "archive")) return false;
     if ((shelf === "pinned" && !p.pinned) || ((shelf === "frequent" || shelf === "recent") && !(p.file ?? p.history)?.hits))
       return false;
     if ((shelf === "missing" && p.file) || (shelf === "duplicates" && (p.file?.locations.length || 0) < 2))
       return false;
-    if (phases.some((k) => shelf === k) && p.status !== shelf) return false;
+    if (byStatus && p.status !== shelf) return false;
     if (
       (folder && !p.file?.locations.some((loc) => loc.root === folder)) ||
       (project && project !== p.project) ||
@@ -301,7 +333,7 @@ export function matching(all: Paper[], filters: Criteria, projects: Map<string, 
     );
   });
   return list.sort((a, b) => {
-    const alphabetical = () => a.title.localeCompare(b.title, undefined, { numeric: true });
+    const alphabetical = () => comparePaperTitles(a.title, b.title);
     switch (filters.sort) {
       case "title":
         return alphabetical();

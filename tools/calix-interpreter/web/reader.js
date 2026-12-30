@@ -1,3 +1,4 @@
+import { trn, setUpLabels, pageDigits } from "./language-ui.js";
 import { icon, icons } from "./icons.js";
 import { connectAppearance, minimizeReader, readerLight } from "./appearance.js";
 import { Shelf, prepareStorage } from "./shelf.js";
@@ -20,6 +21,7 @@ import { setupOCR } from "./ocr.js";
 import { recent } from "./recent.js";
 import { readingLink } from "./progress.js";
 
+setUpLabels();
 const {
   core: { invoke },
   event: { listen },
@@ -45,7 +47,8 @@ let saveTimer,
   toastTimer,
   outlining = false,
   popup,
-  selectTimer;
+  selectTimer,
+  selectionFrame = 0;
 function hint(text, wait = 2750) {
   clearTimeout(toastTimer);
   $("toast").textContent = text;
@@ -55,14 +58,14 @@ function hint(text, wait = 2750) {
 function theme(dark) {
   document.documentElement.classList.toggle("dark", dark);
   icon($("theme"), dark ? "sun" : "moon");
-  $("theme").title = dark ? "밝은 화면" : "어두운 화면";
+  $("theme").title = dark ? trn("밝은 화면") : trn("어두운 화면");
   $("theme").setAttribute("aria-label", $("theme").title);
 }
 function sizeIcon() {
   win.isMaximized().then((full) => {
     icon($("max"), full ? "restore" : "max");
     $("max").dataset.light = full ? "restore" : "zoom";
-    $("max").title = full ? "이전 크기로" : "최대화";
+    $("max").title = full ? trn("이전 크기로") : trn("최대화");
     $("max").setAttribute("aria-label", $("max").title);
   });
 }
@@ -70,13 +73,15 @@ async function fullscreen() {
   const full = !(await win.isFullscreen());
   await win.setFullscreen(full);
   icon($("full"), full ? "collapse" : "expand");
-  $("full").title = full ? "전체 화면 종료  F11" : "전체 화면  F11";
+  $("full").title = full ? trn("전체 화면 종료  F11") : trn("전체 화면  F11");
 }
 async function save() {
   clearTimeout(saveTimer);
-  if (view?.layout.length) {
-    const pos = view.state();
-    if (await view.shelf.save(pos)) await ctx?.progress?.save(pos);
+  const documentView = view;
+  if (documentView?.layout.length) {
+    const pos = documentView.state();
+    if (await documentView.shelf.save(pos) && documentView === view)
+      await ctx?.progress?.save(pos);
   }
 }
 let ctx, noteTools, translatePanel;
@@ -96,9 +101,9 @@ async function quit() {
       if (view.shelf.failed || view.shelf.dirty) {
         if (
           !(await dialog(
-            "저장하지 못한 변경 사항",
-            "지금 닫으면 미저장 주석과 읽기 위치가 삭제됩니다. 다시 저장하려면 취소를 선택하세요.",
-            "저장하지 않고 닫기",
+            trn("저장하지 못한 변경 사항"),
+            trn("지금 닫으면 미저장 주석과 읽기 위치가 삭제됩니다. 다시 저장하려면 취소를 선택하세요."),
+            trn("저장하지 않고 닫기"),
           ))
         )
           return;
@@ -122,14 +127,14 @@ async function quit() {
     if (exit)
       await win.destroy().catch(() => {
         closing = false;
-        hint("창을 닫지 못했습니다.");
+        hint(trn("창을 닫지 못했습니다."));
       });
-    else hint("저장 상태를 확인한 뒤 다시 닫으세요.");
+    else hint(trn("저장 상태를 확인한 뒤 다시 닫으세요."));
   } finally {
     if (!exit) closing = false;
   }
 }
-function dialog(title, body, ok = "확인", cancel = true) {
+function dialog(title, body, ok = trn("확인"), cancel = true) {
   const el = $("dialog");
   if (el.open) return Promise.resolve(false);
   el.querySelector("h2").textContent = title;
@@ -161,12 +166,12 @@ async function askPassword(retry) {
   input.type = "password";
   input.autocomplete = "off";
   input.required = true;
-  input.setAttribute("aria-label", "문서 비밀번호");
+  input.setAttribute("aria-label", trn("문서 비밀번호"));
   div.append(
-    retry ? "비밀번호가 일치하지 않습니다. 다시 입력하세요." : "문서 비밀번호를 입력하세요.",
+    retry ? trn("비밀번호가 일치하지 않습니다. 다시 입력하세요.") : trn("문서 비밀번호를 입력하세요."),
     input,
   );
-  const ok = await dialog("잠긴 PDF", div, "열기");
+  const ok = await dialog(trn("잠긴 PDF"), div, trn("열기"));
   const value = ok ? input.value : null;
   input.value = "";
   return value;
@@ -176,22 +181,22 @@ function status() {
   const shelf = view.shelf;
   const scan = view.tiles.get(view.current)?.node.dataset.text === "no";
   $("scan-ocr").hidden = !scan || !shelf.initialized;
-  $("scan-ocr").onclick = () => ctx.desk.show("ocr");
   $("retry").hidden = !shelf.failed;
-  $("status").textContent = shelf.failed
-    ? "저장 실패. 변경 내용 임시 보관 중"
+  const text = shelf.failed
+    ? trn("저장 실패. 변경 내용 임시 보관 중")
     : !shelf.initialized
-      ? "문서 확인 중"
+      ? trn("문서 확인 중")
       : scan
-        ? "선택할 본문이 없습니다. 먼저 문자를 인식하세요."
+        ? trn("선택할 본문이 없습니다. 먼저 문자를 인식하세요.")
         : "";
-  $("status").classList.toggle("warning", shelf.failed);
+  if ($("status").textContent !== text) $("status").textContent = text;
+  $("status").classList.toggle("warning", !!shelf.failed);
 }
 window.addEventListener("reader-save", status);
 on("retry", async () => {
   if (view && (await view.shelf.retry())) {
     changedMarks();
-    hint("저장했습니다.");
+    hint(trn("저장했습니다."));
   }
   status();
 });
@@ -206,7 +211,7 @@ async function writeDocument(empty = false) {
     const { openWriter } = await import("./writer.js");
     await openWriter(empty ? null : ctx, state);
   } catch (error) {
-    hint(reason(error, "본문 편집기를 열 수 없습니다."));
+    hint(reason(error, trn("본문 편집기를 열 수 없습니다.")));
   } finally {
     if (writerOpen === state) writerOpen = null;
   }
@@ -248,16 +253,16 @@ async function open(command, args = {}, expected = "") {
     if (!identity) shelf.initialized = true;
     document.body.toggleAttribute("data-flow", flowing);
     $("pages-edit").hidden = flowing;
-    $("writer").title = (flowing ? "본문 편집" : "현재 쪽 본문으로 문서 작성") + "   Ctrl E";
+    $("writer").title = (flowing ? trn("본문 편집") : trn("현재 쪽 본문으로 문서 작성")) + "   Ctrl E";
     if (flowing) {
-      $("page").ariaLabel = "장 이동";
-      $("page").title = "장 이동   Ctrl G";
-      $("previous").title = "이전 장";
-      $("next").title = "다음 장";
-      $("extract").textContent = "본문 내보내기";
+      $("page").ariaLabel = trn("장 이동");
+      $("page").title = trn("장 이동   Ctrl G");
+      $("previous").title = trn("이전 장");
+      $("next").title = trn("다음 장");
+      $("extract").textContent = trn("본문 내보내기");
       const contents = document.querySelector('[data-tab="pages"]');
-      contents.title = "장 목록";
-      contents.lastChild.textContent = "장 목록";
+      contents.title = trn("장 목록");
+      contents.lastChild.textContent = trn("장 목록");
       if (pos.tab === "outline") pos.tab = "pages";
     }
     view = new (flowing ? Flow : View)(pdf, shelf, pos, update, hint);
@@ -300,7 +305,7 @@ async function open(command, args = {}, expected = "") {
     readerLight(document.querySelector(".tools"), "document");
     if (identity) {
       doc.id = await identity;
-      if (!doc.id) throw Error("문서 확인 실패. 파일을 다시 여세요.");
+      if (!doc.id) throw Error(trn("문서 확인 실패. 파일을 다시 여세요."));
       const restored = await shelf.load();
       if (closing) return;
       if (restored && motion === before) {
@@ -318,13 +323,13 @@ async function open(command, args = {}, expected = "") {
     await ctx.progress?.begin(motion === before);
     await restoreQuote(ctx);
     if (expected && expected !== doc.id)
-      hint("내용이 다른 문서입니다. 기존 주석은 원본 문서에만 표시됩니다.", 5500);
-    void invoke("remember_document").catch(() => hint("최근 문서 목록 저장 실패"));
+      hint(trn("내용이 다른 문서입니다. 기존 주석은 원본 문서에만 표시됩니다."), 5500);
+    void invoke("remember_document").catch(() => hint(trn("최근 문서 목록 저장 실패")));
     status();
     claimed = false;
   } catch (e) {
     if (command === "open_recent" && !claimed) return true;
-    const text = reason(e, "문서를 열 수 없습니다. 파일과 읽기 권한을 확인하세요.");
+    const text = reason(e, trn("문서를 열 수 없습니다. 파일과 읽기 권한을 확인하세요."));
     if (view && !claimed) hint(text);
     else {
       view?.dispose();
@@ -336,7 +341,7 @@ async function open(command, args = {}, expected = "") {
   } finally {
     if (claimed) await invoke("forget_handle").catch(() => {});
     if (!view) phase("home");
-    $("loading-name").textContent = "문서를 여는 중";
+    $("loading-name").textContent = trn("문서를 여는 중");
     loading = false;
   }
 }
@@ -347,22 +352,30 @@ function schedule() {
 function update() {
   if (!view) return;
   const v = view;
+  schedule();
   status();
+  // Keep saving the scroll offset. Toolbar labels depend only on these
+  // values, so scrolling within one paragraph need not rewrite them.
+  const paragraph = v.flow ? v.last?.anchor?.paragraph : undefined;
+  const zoom = Math.round(v.magnification() * 100);
+  const state = [v.current, paragraph, v.back.length > 0, v.forward.length > 0,
+    zoom, v.fit, v.shelf.marks];
+  if (v.toolbar && state.every((field, i) => field === v.toolbar[i])) return;
+  v.toolbar = state;
   if (document.activeElement !== $("page")) $("page").value = v.current;
   $("position").textContent = v.flow
-    ? v.label(v.current, v.chapter().items[v.last?.anchor?.paragraph]?.from)
+    ? v.label(v.current, v.chapter().items[paragraph]?.from)
     : v.current.toLocaleString() + " / " + v.length.toLocaleString();
   $("back").disabled = v.back.length === 0;
   document.querySelector('[data-target="back"]').disabled = !v.back.length;
   $("forward").disabled = !v.forward.length;
   $("previous").disabled = v.current === 1;
   $("next").disabled = v.current === v.length;
-  $("scale").textContent = Math.round(v.magnification() * 100) + "%";
+  $("scale").textContent = zoom + "%";
   active("width", v.fit === "width");
   active("fit", v.fit === "page");
   active("star", v.shelf.has({ page: v.current, from: -1, to: 0 }));
   $("line").firstElementChild.style.width = (v.current / v.length) * 100 + "%";
-  schedule();
 }
 function compactDesk() {
   if (innerWidth <= 960 && view?.panel) panel("");
@@ -420,9 +433,9 @@ async function star() {
     if (view.flow) m.anchor = view.anchor().anchor;
     await view.shelf.edit(m, add);
     changedMarks();
-    hint(cite(view, m.page) + " 책갈피 " + (add ? "추가" : "해제"));
+    hint(trn(add ? "{0}에 책갈피 추가" : "{0} 책갈피 해제", cite(view, m.page)));
   } catch (e) {
-    hint(e.message);
+    hint(reason(e));
   }
 }
 function highlight() {
@@ -441,9 +454,9 @@ async function copy(source = false) {
   const value = s.text + (source ? "\n\n" + info.name + ", " + ending : "");
   try {
     await navigator.clipboard.writeText(value);
-    hint(source ? "원문과 출처 복사 완료" : "복사 완료");
+    hint(source ? trn("원문과 출처 복사 완료") : trn("복사 완료"));
   } catch {
-    hint("복사를 허용한 뒤 다시 시도하세요.");
+    hint(trn("복사를 허용한 뒤 다시 시도하세요."));
   }
 }
 function selected() {
@@ -490,7 +503,7 @@ function menu(id, trigger) {
   node.hidden = false;
   const r = button.getBoundingClientRect();
   node.style.left =
-    Math.min(innerWidth - node.offsetWidth - 10, Math.max(8, r.right - node.offsetWidth)) + "px";
+    Math.max(8, Math.min(innerWidth - node.offsetWidth - 10, document.documentElement.dir === "rtl" ? r.left : r.right - node.offsetWidth)) + "px";
   node.style.top = r.bottom + 6 + "px";
   button.setAttribute("aria-expanded", true);
   popup = { node, trigger: button };
@@ -515,12 +528,12 @@ function highlightPractice() {
     parent.append(node);
     return node;
   }
-  make("summary", "형광펜 따라 해보기");
-  const instruction = make("p", "강조할 예문을 고르세요.");
+  make("summary", trn("형광펜 따라 해보기"));
+  const instruction = make("p", trn("강조할 예문을 고르세요."));
   instruction.setAttribute("role", "status");
   const lines = make("div", "");
   const palette = make("div", "");
-  palette.setAttribute("aria-label", "형광펜 색");
+  palette.setAttribute("aria-label", trn("형광펜 색"));
   palette.setAttribute("role", "group");
   palette.hidden = true;
   const note = make("p", "");
@@ -540,7 +553,7 @@ function highlightPractice() {
       }
       active = line;
       line.setAttribute("aria-pressed", "true");
-      instruction.textContent = "형광펜 색을 고르세요.";
+      instruction.textContent = trn("형광펜 색을 고르세요.");
       palette.hidden = false;
       note.hidden = true;
       reset.hidden = false;
@@ -550,12 +563,12 @@ function highlightPractice() {
     line.lang = "en";
     line.setAttribute("aria-pressed", "false");
   }
-  for (const [name, tint] of [["노란색", "sun"], ["초록색", "leaf"], ["분홍색", "rose"]]) {
+  for (const [name, tint] of [[trn("노란색"), "sun"], [trn("초록색"), "leaf"], [trn("분홍색"), "rose"]]) {
     const color = button(name, palette, () => {
       if (!active) return;
       active.dataset.tint = tint;
-      instruction.textContent = "주석 목록에 추가했습니다.";
-      note.textContent = "주석  1쪽　" + active.textContent;
+      instruction.textContent = trn("주석 목록에 추가했습니다.");
+      note.textContent = trn("주석  1쪽　{0}", active.textContent);
       note.hidden = false;
       palette.hidden = true;
       reset.focus({preventScroll:true});
@@ -563,12 +576,12 @@ function highlightPractice() {
     });
     color.dataset.tint = tint;
   }
-  const reset = button("다시 연습하기", demo, () => {
+  const reset = button(trn("다시 연습하기"), demo, () => {
     active?.setAttribute("aria-pressed", "false");
     active?.removeAttribute("data-tint");
     active = undefined;
     note.hidden = palette.hidden = reset.hidden = true;
-    instruction.textContent = "강조할 예문을 고르세요.";
+    instruction.textContent = trn("강조할 예문을 고르세요.");
     lines.firstElementChild.focus({preventScroll:true});
     demo.scrollIntoView({block:"nearest"});
   });
@@ -579,24 +592,24 @@ function shortcuts() {
   const list = document.createElement("div");
   list.append(highlightPractice());
   for (const [title, key] of [
-    ["열기", "Ctrl O"],
-    ["새 문서", "Ctrl N"],
-    ["본문 편집", "Ctrl E"],
-    ["본문 검색", "Ctrl F"],
-    ["다음 / 이전 검색 결과", "F3 / Shift F3"],
-    [view?.flow ? "장 이동" : "쪽 이동", "Ctrl G"],
-    ["이전 / 다음 위치", "Alt ← / Alt →"],
-    ["폭 / 한 쪽에 맞춤", "Ctrl 0 / Ctrl 9"],
-    ["확대 / 축소", "Ctrl + / Ctrl −"],
-    ["회전", "Ctrl R"],
-    ["책갈피", "Ctrl D"],
-    ["형광펜", "Ctrl H"],
-    ["출처와 함께 복사", "Ctrl Shift C"],
-    ["사이드바", "F4"],
-    ["전체 화면", "F11"],
-    ["번역", "Ctrl Shift T"],
-    ["삭제 취소", "Ctrl Z"],
-    ["인쇄", "Ctrl P"],
+    [trn("열기"), "Ctrl O"],
+    [trn("새 문서"), "Ctrl N"],
+    [trn("본문 편집"), "Ctrl E"],
+    [trn("본문 검색"), "Ctrl F"],
+    [trn("다음 / 이전 검색 결과"), "F3 / Shift F3"],
+    [view?.flow ? trn("장 이동") : trn("쪽 이동"), "Ctrl G"],
+    [trn("이전 / 다음 위치"), "Alt ← / Alt →"],
+    [trn("폭 / 한 쪽에 맞춤"), "Ctrl 0 / Ctrl 9"],
+    [trn("확대 / 축소"), "Ctrl + / Ctrl −"],
+    [trn("회전"), "Ctrl R"],
+    [trn("책갈피"), "Ctrl D"],
+    [trn("형광펜"), "Ctrl H"],
+    [trn("출처와 함께 복사"), "Ctrl Shift C"],
+    [trn("사이드바"), "F4"],
+    [trn("전체 화면"), "F11"],
+    [trn("번역"), "Ctrl Shift T"],
+    [trn("삭제 취소"), "Ctrl Z"],
+    [trn("인쇄"), "Ctrl P"],
   ]) {
     if (view?.flow && ["Ctrl R", "Ctrl 0 / Ctrl 9", "Ctrl P"].includes(key)) continue;
     const row = document.createElement("div"),
@@ -606,7 +619,7 @@ function shortcuts() {
     row.append(title, keycap);
     list.append(row);
   }
-  dialog("단축키", list, "닫기", false);
+  dialog(trn("단축키"), list, trn("닫기"), false);
 }
 async function licenses() {
   const pre = document.createElement("pre");
@@ -647,21 +660,21 @@ async function licenses() {
     }),
   );
   pre.textContent = "Mozilla PDF.js 6.5.438\nPretendard\n\n" + content.filter(Boolean).join("\n\n");
-  dialog("오픈소스 라이선스", pre, "닫기", false);
+  dialog(trn("오픈소스 라이선스"), pre, trn("닫기"), false);
 }
 function goInput() {
-  const n = Number($("page").value);
+  const n = Number(pageDigits($("page").value));
   if (Number.isInteger(n) && n >= 1 && n <= view.length) view.go(n);
-  else hint(cite(view, 1) + "부터 " + cite(view, view.length) + "까지 이동할 수 있습니다.");
+  else hint(trn("이동 범위는 {0}~{1}입니다.", cite(view, 1), cite(view, view.length)));
   $("scroll").focus();
   $("page").value = view.current;
 }
 async function erase() {
   if (
     !(await dialog(
-      "읽기 기록 삭제",
-      "이 PC에서 이 문서의 책갈피, 형광펜, 밑줄, 메모와 읽기 위치를 삭제합니다. 원본, 단어장, 문자 인식 결과는 보존합니다.",
-      "삭제",
+      trn("읽기 기록 삭제"),
+      trn("이 PC에서 이 문서의 책갈피, 형광펜, 밑줄, 메모와 읽기 위치를 삭제합니다. 원본, 단어장, 문자 인식 결과는 보존합니다."),
+      trn("삭제"),
     ))
   )
     return;
@@ -670,9 +683,9 @@ async function erase() {
     await ctx.progress?.forget();
     noteTools.forget();
     changedMarks();
-    hint("읽기 기록 삭제 완료");
+    hint(trn("읽기 기록 삭제 완료"));
   } catch {
-    hint("기록 삭제 실패");
+    hint(trn("기록 삭제 실패"));
   }
 }
 function stepHit(step) {
@@ -754,8 +767,8 @@ function keys(e) {
     else if (key === "f11") act = fullscreen;
     else if (!input && !popup)
       act = {
-        arrowleft: () => view.go(view.current - 1),
-        arrowright: () => view.go(view.current + 1),
+        arrowleft: () => { if (view.current > 1) view.go(view.current - 1); },
+        arrowright: () => { if (view.current < view.length) view.go(view.current + 1); },
         home: () => view.go(1),
         end: () => view.go(view.length),
         pageup: () => view.scroll.scrollBy(0, -0.91 * view.h),
@@ -866,6 +879,7 @@ function bind() {
   on("full", fullscreen);
   on("print", print);
   on("ocr", () => ctx.desk.show("ocr"));
+  on("scan-ocr", () => ctx.desk.show("ocr"));
   on("pen", highlight);
   on("underline", () => noteTools.mark("underline", selection()));
   on("note", () => noteTools.mark("note", selection()));
@@ -908,7 +922,11 @@ function bind() {
     finder.queue();
     $("query").focus();
   });
-  $("query").oncompositionstart = () => finder.reset();
+  $("query").oncompositionstart = () => {
+    if (!finder) return;
+    finder.reset();
+    finder.message();
+  };
   $("query").oncompositionend = () => {
     if (view?.panel === "search") finder.queue();
   };
@@ -935,7 +953,12 @@ function bind() {
   $("scroll").addEventListener(
     "scroll",
     () => {
-      if (!$("copy-tools").hidden) selected();
+      if (!$("copy-tools").hidden && !selectionFrame) {
+        selectionFrame = requestAnimationFrame(() => {
+          selectionFrame = 0;
+          if (!$("copy-tools").hidden) selected();
+        });
+      }
     },
     { passive: true },
   );
@@ -970,7 +993,7 @@ async function start() {
     if (await prepareStorage()) return;
   } catch {
     if (globalThis.__TAURI_INTERNALS__ && await invoke("reader_migration_failed").catch(() => false)) return;
-    hint("기존 학습 기록을 확인하지 못했습니다. 문서를 열 때 다시 시도합니다.");
+    hint(trn("기존 학습 기록을 확인하지 못했습니다. 문서를 열 때 다시 시도합니다."));
   }
   // Scale the initial window to the usable desktop on smaller laptop displays.
   if (
@@ -997,5 +1020,5 @@ async function start() {
 start().catch((e) => {
   console.error("Reader initialization failed");
   phase("home");
-  $("last-error").textContent = "열람기를 시작하지 못했습니다.";
+  $("last-error").textContent = trn("열람기를 시작하지 못했습니다.");
 });

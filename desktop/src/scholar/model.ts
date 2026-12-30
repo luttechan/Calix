@@ -1,3 +1,4 @@
+import { tx } from "./labels";
 export const names = [
   "graph",
   "calculator",
@@ -40,7 +41,7 @@ export interface Workspace {
 }
 export const uid = () => crypto.randomUUID();
 export const stamp = () => new Date().toISOString();
-export function make(title = "첫 연구 노트", tool: Id = "graph"): Project {
+export function make(title = tx("첫 연구 노트"), tool: Id = "graph"): Project {
   return {
     id: uid(),
     title,
@@ -143,7 +144,7 @@ export function decode(s: string): Workspace {
     new Set(x.projects.map((p) => p.id)).size !== x.projects.length ||
     !x.projects.some((p) => p.id === x.current)
   )
-    throw Error("저장 형식이나 버전이 다릅니다.");
+    throw Error(tx("저장 형식이나 버전이 다릅니다."));
   x.projects = x.projects.map(unpack);
   return x as unknown as Workspace;
 }
@@ -155,7 +156,7 @@ export function readProject(s: string): Project {
     !safeGraph(x) ||
     !project(x.project)
   )
-    throw Error("Scholar 프로젝트 파일을 선택하세요.");
+    throw Error(tx("Scholar 프로젝트 파일을 선택하세요."));
   return { ...unpack(x.project), id: uid(), updated: stamp() };
 }
 // Each captured input is immutable. Reuse unchanged datasets within the same
@@ -201,12 +202,12 @@ export function pack(p: Project) {
 }
 function unpack(p: Project) {
   if (new Set(p.notes.map((n) => n.id)).size !== p.notes.length)
-    throw Error("기록 식별자가 중복되었습니다.");
+    throw Error(tx("기록 식별자가 중복되었습니다."));
   const inputs = [p.data];
   const notes = p.notes.map((n) => {
     const { inputRefs, ...note } = n as Note & { inputRefs?: unknown };
     if (inputRefs !== undefined) {
-      if (!bag(inputRefs)) throw Error("기록의 입력 자료가 올바르지 않습니다.");
+      if (!bag(inputRefs)) throw Error(tx("기록의 입력 자료가 올바르지 않습니다."));
       for (const [field, i] of Object.entries(inputRefs)) {
         if (
           !field.startsWith(note.tool + ".") ||
@@ -217,7 +218,7 @@ function unpack(p: Project) {
           Object.hasOwn(note.input, field) ||
           !Object.hasOwn(inputs[i], field)
         )
-          throw Error("기록의 원본 자료를 찾을 수 없습니다.");
+          throw Error(tx("기록의 원본 자료를 찾을 수 없습니다."));
         note.input[field] = inputs[i][field];
       }
     }
@@ -277,7 +278,7 @@ export function restore(p: Project, note: Note): Project {
     id: uid(),
     created: stamp(),
     updated: stamp(),
-    title: p.title.slice(0, 85) + " 복원본",
+    title: tx("{0} 복원본", p.title.slice(0, 85)),
     tool: note.tool,
     tabs: { ...p.tabs, [note.tool]: note.tab },
     data: { ...data, ...input },
@@ -306,7 +307,7 @@ export function workspaceText(w: Workspace) {
   const packed = { ...w, projects: w.projects.map(pack) };
   if (!safeGraph(packed) || !packed.projects.every(project))
     throw Error(
-      "입력 자료가 저장 범위를 벗어났습니다. 프로젝트를 내보낸 뒤 크기와 형식을 확인하세요.",
+      tx("입력 자료가 저장 범위를 벗어났습니다. 프로젝트를 내보낸 뒤 크기와 형식을 확인하세요."),
     );
   return JSON.stringify(packed);
 }

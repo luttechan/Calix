@@ -1,3 +1,4 @@
+import { datePrinter, currentDateEra } from "./dateEra";
 import type { Nutrition } from "./nutrition";
 import { locale, t } from "./i18n";
 
@@ -194,6 +195,7 @@ export type PlannerEntities = {
 export type Kind = keyof PlannerEntities;
 export type PlanActions = {
   toggleHabit: (id: string) => void;
+  setAlcohol: (value: Alcohol) => { done: Promise<void>; failed?: Error } | undefined;
   water: (delta: 1 | -1) => { value: number; done: Promise<void> } | undefined;
   read: (day?: string) => void;
   retry: () => void;
@@ -218,13 +220,21 @@ export function dayDiff(from: string, to: string) {
   return Math.round((dateFrom(to).getTime() - dateFrom(from).getTime()) / 86400000);
 }
 export const weekday = (day: string) => (dateFrom(day).getUTCDay() + 6) % 7;
+const dateFormats = new Map<string, ReturnType<typeof datePrinter>>();
 export function formatDate(day: string, detail: "long" | "small" | "short" = "short") {
-  return new Intl.DateTimeFormat(locale(), {
-    month: detail === "small" ? "numeric" : "short",
-    day: "numeric",
-    timeZone: "UTC",
-    ...(detail === "long" ? { year: "numeric", weekday: "short" } : {}),
-  }).format(dateFrom(day));
+  const language = locale();
+  const key = language + "/" + detail + (detail === "long" ? currentDateEra() : "");
+  let format = dateFormats.get(key);
+  if (!format) {
+    format = datePrinter({
+      month: detail === "small" ? "numeric" : "short",
+      day: "numeric",
+      timeZone: "UTC",
+      ...(detail === "long" ? { year: "numeric", weekday: "short" } : {}),
+    }, language, detail === "long" ? currentDateEra() : "gregorian");
+    dateFormats.set(key,format);
+  }
+  return format.format(dateFrom(day));
 }
 export function endOfMonth(month: string) {
   const [year, n] = month.split("-").map(Number);

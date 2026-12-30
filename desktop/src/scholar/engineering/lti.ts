@@ -1,3 +1,4 @@
+import { tx } from "../labels";
 import { Matrix } from "ml-matrix";
 import {
   finite,
@@ -34,19 +35,19 @@ function transfer(
   const n = trim(a),
     d = trim(b);
   if (!d[0] || d.length === 1 || n.length > d.length || d.length > 10)
-    throw Error("분모 차수는 1 ~ 9차이고 분자 차수 이상이어야 합니다.");
-  if (!n[0]) throw Error("분자의 모든 계수가 0입니다.");
+    throw Error(tx("분모 차수는 1 ~ 9차이고 분자 차수 이상이어야 합니다."));
+  if (!n[0]) throw Error(tx("분자의 모든 계수가 0입니다."));
   const u = new Array<number>(d.length - n.length)
     .fill(0)
     .concat(n.map((x) => finite(x * gain)));
   const v = d.map((x, i) => x + (closed ? u[i] : 0));
   if (Math.abs(v[0]) < Math.max(Math.abs(d[0]), Math.abs(u[0])) * 1e-14)
-    throw Error("직달항으로 인해 폐루프 분모의 최고차항이 소거됩니다.");
+    throw Error(tx("직달항으로 인해 폐루프 분모의 최고차항이 소거됩니다."));
   const den = v.map((t) => finite(t / v[0])),
     num = u.map((t) => finite(t / v[0]));
   if ([...den, ...num].some((t) => Math.abs(t) > 1e28))
     throw Error(
-      "계수 크기 차이가 너무 큽니다. 시간 단위 또는 차수를 조정하세요.",
+      tx("계수 크기 차이가 너무 큽니다. 시간 단위 또는 차수를 조정하세요."),
     );
   return { num, den };
 }
@@ -146,7 +147,7 @@ export function transition(a: Matrix, h: number) {
   const k = Math.max(0, Math.ceil(Math.log2(4 * norm)));
   if (k > 48 || !Number.isFinite(norm))
     throw Error(
-      "모형의 시간 척도 차이가 큽니다. 관측 시간을 줄이거나 계수를 정규화하세요.",
+      tx("모형의 시간 척도 차이가 큽니다. 관측 시간을 줄이거나 계수를 정규화하세요."),
     );
   const scaled = a.clone().mul(h / 2 ** k);
   let sum = Matrix.eye(n),
@@ -176,10 +177,10 @@ export function stepResponse(f: Transfer, points: number, duration: number) {
   for (let j = 0; j <= points; j++) {
     const y = finite(
       D + addAll(C.map((c, i) => c * x[i])),
-      "계단 응답이 발산합니다. 관측 시간을 줄이세요.",
+      tx("계단 응답이 발산합니다. 관측 시간을 줄이세요."),
     );
     if (Math.abs(y) > 1e45)
-      throw Error("응답이 표시 범위를 벗어났습니다. 관측 시간을 줄이세요.");
+      throw Error(tx("응답이 표시 범위를 벗어났습니다. 관측 시간을 줄이세요."));
     path.push([(duration * j) / points, y]);
     if (j < points)
       x = M.map((row) => addAll(x.map((v, i) => row[i] * v)) + row[n]);
@@ -188,9 +189,9 @@ export function stepResponse(f: Transfer, points: number, duration: number) {
 }
 export function control(a: number[], b: number[], plan: TestPlan) {
   const { lo, hi, duration, points, gain, closed } = plan;
-  number(lo, "최소 각주파수", 1e-12, 1e12);
-  number(hi, "최대 각주파수", 1e-12, 1e12);
-  pos(gain, "비례 이득");
+  number(lo, tx("최소 각주파수"), 1e-12, 1e12);
+  number(hi, tx("최대 각주파수"), 1e-12, 1e12);
+  pos(gain, tx("비례 이득"));
   const f = transfer(a, b, gain, closed),
     o = transfer(a, b, gain, false);
   const p = poles(f.den),

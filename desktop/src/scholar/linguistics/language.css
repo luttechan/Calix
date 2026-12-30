@@ -25,6 +25,7 @@
 }
 .kwic-rows td,
 .kwic-rows th {
+  white-space: normal;
   padding-inline: 8px;
   overflow-wrap: anywhere;
   min-width: 0;

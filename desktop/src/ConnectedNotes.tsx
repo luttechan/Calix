@@ -1,3 +1,4 @@
+import { dayStamp } from "./dateEra";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft, ArrowRight, BookText, CalendarDays, ChevronRight, CirclePlus, Download, FileText,
@@ -246,7 +247,7 @@ export default function ConnectedNotes(){
             <article>
               <h2>{row.title}</h2>
               <div className="kn-byline">
-                {(row.day||row.updated)&&<time>{row.day||row.updated.slice(0,10)}</time>}
+                {(row.day||row.updated)&&<time>{dayStamp(row.day||row.updated.slice(0,10))}</time>}
                 {row.author&&<span>{row.author}</span>}
                 {(row.kind==="note"||row.kind==="meeting") && <button type="button" onClick={()=>edit({original:row})}>
                   <NotebookPen size={14}/>{t("노트 편집")}</button>}
@@ -277,7 +278,7 @@ export default function ConnectedNotes(){
           {unresolved.slice(0,32).map(link=><button type="button" key={link.start} onClick={()=>follow(link)}>
             <Link2 size={14}/><span>{link.name}</span></button>)}
         </section>}
-        {!lines.length&&!incoming.length&&!outgoing.length&&!unresolved.length&&<p>{t("아직 연결이 없습니다.")}</p>}
+        {!lines.length&&!incoming.length&&!outgoing.length&&!unresolved.length&&<p>{t("연결된 노트 없음")}</p>}
         <section>
           <button type="button" className="kn-scan" aria-expanded={suggest} onClick={()=>reveal(!suggest)}>
             <Search size={15}/>{t("본문에서 언급 찾기")}</button>
@@ -291,7 +292,7 @@ export default function ConnectedNotes(){
     {resolve&&<Modal title={t("문서 선택")} className="kn-disambiguate" onClose={()=>ask(undefined)}>
       {resolve.matches.map(id=>data.rows.get(id)).filter((c):c is Card=>!!c).map(c=>
         <button type="button" key={c.row.id} onClick={()=>show(c.row.id,resolve.heading)}>
-          <span>{kindName(c.row)} / {c.row.title}</span><small>{c.row.day} {excerpt(c)}</small></button>)}
+          <span>{kindName(c.row)} / {c.row.title}</span><small>{dayStamp(c.row.day)} {excerpt(c)}</small></button>)}
     </Modal>}
   </section>;
 }

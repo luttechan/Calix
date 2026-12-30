@@ -5,7 +5,7 @@ export const routes=["home","story","gallery","archive","settings","room","bond"
 export type Destination=typeof routes[number];
 export const routeOf=(key?:string)=>routes.find(v=>v===key);
 export type Link = "unknown"|"unavailable"|"outdated"|"verified"|"missing"|"unlinked";
-export type Probe = {state:Exclude<Link,"unlinked">;generation:string};
+export type Probe = {state:Exclude<Link,"unlinked">;generation:string;version?:string};
 export type Preferences={
   revision:number;assistant:Assistant;buddy:string;followPet?:boolean;resident:Resident;
   theme:Scene;companionTheme:Scene|"";publicMode:boolean;autoTime:boolean;external:boolean;
@@ -19,7 +19,7 @@ export const defaults:Preferences={
   migrated:false,destination:"",
 };
 export type Patch=Partial<Omit<Preferences,"revision">>;
-export type DevicePreferences = Preferences & {ganaUnlocked?:boolean};
+export type DevicePreferences = Preferences & {ganaUnlocked?:boolean;vacant?:boolean;storyKey?:string};
 export const residents = (unlocked:boolean):readonly Resident[] => unlocked ? ["clone","gana","lisette"] : ["clone","lisette"];
 export function visiblePreferences(p:Preferences, unlocked:boolean):Preferences {
   if(unlocked || (p.resident!=="gana" && p.assistant!=="gana"))return p;

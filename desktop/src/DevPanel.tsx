@@ -365,7 +365,7 @@ export function DevPanel({ active }: { active: boolean }) {
           </p>
           {operation !== "integrity" && (
             <p className="dev-warning">
-              {t("작업 전 복구용 사본을 저장합니다. 완료 전에는 Calix를 종료하지 마세요.")}
+              {t("먼저 복구용 사본을 저장합니다. 작업이 끝날 때까지 Calix를 종료하지 마세요.")}
             </p>
           )}
           <div className="dialog-actions">

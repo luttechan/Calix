@@ -1,5 +1,7 @@
 //! Optional Calix Companion content. Never trust a launch URL, a registry key or
-//! the presence of a directory. The app pins all installed bytes at build time.
+//! the presence of a directory. Legacy builds are pinned. New media are signed.
+#[path = "companion_media.rs"]
+mod media;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::{
@@ -104,15 +106,19 @@ fn file(folder: &Path, key: &str, manifest: &Index) -> Option<Vec<u8>> {
 pub struct Probe {
     state: &'static str,
     generation: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    version: Option<String>,
 }
 fn verify(directory: &Path, manifest: &Index) -> Probe {
     let failed = || Probe {
         state: "unavailable",
         generation: String::new(),
+        version: None,
     };
     let missing = || Probe {
         state: "missing",
         generation: String::new(),
+        version: None,
     };
     match fs::symlink_metadata(directory) {
         Err(e) if e.kind() == ErrorKind::NotFound => return missing(),
@@ -152,6 +158,20 @@ fn verify(directory: &Path, manifest: &Index) -> Probe {
             _ => failed(),
         };
     };
+    if fs::symlink_metadata(directory.join("content")).is_ok() {
+        let Some(doc) = media::receipt(directory) else { return failed() };
+        if !doc.supports(directory, index())
+            || read_id().as_deref() != Some(&generation)
+            || directory.join("updating").exists() || directory.join("removed").exists()
+            || !media::receipt(directory).is_some_and(|last| Arc::ptr_eq(&last, &doc)) {
+            return failed();
+        }
+        return Probe {
+            state: "verified",
+            generation,
+            version: Some(doc.version.clone()),
+        };
+    }
     const RECEIPT: &str = "companion.json";
     if !manifest.contains_key(RECEIPT) {
         return failed();
@@ -175,6 +195,7 @@ fn verify(directory: &Path, manifest: &Index) -> Probe {
             return Probe {
                 state: "outdated",
                 generation: String::new(),
+                version: None,
             };
         }
         return failed();
@@ -191,6 +212,7 @@ fn verify(directory: &Path, manifest: &Index) -> Probe {
     Probe {
         state: "verified",
         generation,
+        version: Some("1.0.2".into()),
     }
 }
 #[tauri::command]
@@ -248,6 +270,10 @@ impl<R: Runtime> Assets<R> for Linked<R> {
             let (size,hash)=index().get(name)?;
             if name=="companion.json" || path.join("updating").exists() || path.join("removed").exists() {
                 return None;
+            }
+            if fs::symlink_metadata(path.join("content")).is_ok() {
+                if !path.join("install.id").is_file() { return None; }
+                return media::receipt(&path)?.read(&path, name).map(Cow::Owned);
             }
             if let Some(content)=file(&path, name, index()) {
                 return Some(Cow::Owned(content));

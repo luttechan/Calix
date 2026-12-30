@@ -524,7 +524,7 @@
     color-mix(in srgb, var(--bud) 9%, var(--lens-stripe))
   );
   border: 1px solid color-mix(in srgb, var(--bud) 24%, var(--lens-floor));
-  text-align: left;
+  text-align: start;
   overflow: hidden;
   isolation: isolate;
   box-shadow: var(--lens-inset);
@@ -565,6 +565,7 @@
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
+  white-space: normal;
   max-width: 100%;
   font-size: 14px;
   line-height: 1.23;

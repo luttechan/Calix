@@ -80,7 +80,7 @@ function GlassEditor({ close, current }: { close: () => void; current: GlassSett
       if (id === token.current) {
         setLoading(false);
         setError(
-          t("사진을 열 수 없습니다. JPG, PNG, WebP 형식으로 16MB 이내의 사진을 선택하세요."),
+          t("사진을 열지 못했습니다. 16MB 이하의 JPG, PNG, WebP 파일을 선택하세요."),
         );
       }
     }

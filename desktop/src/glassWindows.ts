@@ -1,3 +1,4 @@
+import type { DateEra } from "./dateEra";
 import { useEffect, useRef } from "react";
 import { listenForLight } from "./glassScenes";
 import { invoke, isTauri } from "@tauri-apps/api/core";
@@ -11,6 +12,7 @@ import {
   type GlassSettings,
 } from "./glassTheme";
 import { performanceMode, type PerformanceMode } from "./performanceMode";
+import type { Language } from "./i18n";
 import type { ThemeId } from "./types";
 
 type Appearance = Pick<
@@ -43,19 +45,19 @@ export function windowAppearance(
   };
 }
 
-export function useWindowAppearance(mode: PerformanceMode, reduced?: boolean) {
+export function useWindowAppearance(mode: PerformanceMode, reduced?: boolean, language?: Language, dateEra: DateEra = "gregorian") {
   const settings = useGlassSettings();
   const last = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!isTauri() || reduced === undefined) return;
     const value = windowAppearance(settings, mode, reduced);
-    const key = JSON.stringify(value);
+    const key = JSON.stringify([value, language, dateEra]);
     if (last.current === key) return;
     last.current = key;
-    void invoke("set_window_theme", { value }).catch(() => {
+    void invoke("set_window_theme", { value, language: language ?? "ko", dateEra }).catch(() => {
       if (last.current === key) last.current = undefined;
     });
-  }, [settings, mode, reduced]);
+  }, [settings, mode, reduced, language, dateEra]);
 }
 
 let legacy = { theme: "aurora" as ThemeId, glass: true };

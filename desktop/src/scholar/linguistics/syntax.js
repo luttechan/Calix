@@ -1,3 +1,4 @@
+import { tx } from "../labels";
 // Constituent spans are [from, to). The text is always supplied by the
 // selected sentence, never by an AI-generated leaf.
 export const labels = {
@@ -282,8 +283,8 @@ function east(tokens, lang, end, parts) {
   return { list, tags, approximate: !left };
 }
 export function treeFromGroups(tokens, groups, tags = [], strict = true) {
-  if (!tokens.length || tokens.length > 128) throw Error("문장을 128개 낱말 이내로 선택하세요.");
-  if (!Array.isArray(groups) || groups.length > 280) throw Error("구문 분석 결과를 확인하세요.");
+  if (!tokens.length || tokens.length > 128) throw Error(tx("문장을 128개 낱말 이내로 선택하세요."));
+  if (!Array.isArray(groups) || groups.length > 280) throw Error(tx("구문 분석 결과를 확인하세요."));
   const root = { ...span("S", 0, tokens.length), children: [] };
   const sorted = [...groups].sort((a, b) => a.from - b.from || b.to - a.to);
   let stack = [root];
@@ -297,12 +298,12 @@ export function treeFromGroups(tokens, groups, tags = [], strict = true) {
       to > tokens.length ||
       to <= from
     )
-      throw Error("선택 문장 밖의 분석 결과를 제외했습니다.");
+      throw Error(tx("선택 문장 밖의 분석 결과를 제외했습니다."));
     if (label === "S" && from === 0 && to === tokens.length) continue;
     while (stack.length > 1 && from >= stack.at(-1).to) stack.pop();
     const parent = stack.at(-1);
     if (to > parent.to || stack.length > 12) {
-      if (strict) throw Error("구문 경계가 겹칩니다. 문장을 짧게 나누어 다시 분석하세요.");
+      if (strict) throw Error(tx("구문 경계가 겹칩니다. 문장을 짧게 나누어 다시 분석하세요."));
       continue;
     }
     if (parent.label === label && parent.from === from && parent.to === to) continue;
@@ -337,10 +338,10 @@ export function treeFromGroups(tokens, groups, tags = [], strict = true) {
 export function syntax(text, ai) {
   const { tokens, lang, parts } = tokensFor(text);
   if (!tokens.length || tokens.length > 128)
-    throw Error("한 번에 한 문장, 최대 128단어까지 선택하세요.");
+    throw Error(tx("한 번에 한 문장, 최대 128단어까지 선택하세요."));
   let end = tokens.length;
   while (end > 0 && mark(tokens[end - 1])) end--;
-  if (!end) throw Error("분석할 문장을 선택하세요.");
+  if (!end) throw Error(tx("분석할 문장을 선택하세요."));
   const estimate =
     lang === "en"
       ? english(tokens, end)
@@ -349,12 +350,12 @@ export function syntax(text, ai) {
         : null;
   if (!estimate && !ai)
     throw Error(
-      "기본 구문 분석은 영어, 한국어, 일본어를 지원합니다. 그 밖의 언어는 로컬 모델을 선택하세요.",
+      tx("기본 구문 분석은 영어, 한국어, 일본어를 지원합니다. 그 밖의 언어는 로컬 모델을 선택하세요."),
     );
   let groups = estimate?.list;
   if (ai) {
     if (!Array.isArray(ai.groups) || !ai.groups.length)
-      throw Error("구조를 해석하지 못했습니다. 다시 분석하세요.");
+      throw Error(tx("구조를 해석하지 못했습니다. 다시 분석하세요."));
     groups = ai.groups
       .map((g) => {
         if (
@@ -364,11 +365,11 @@ export function syntax(text, ai) {
           g.end > tokens.length ||
           g.end < g.start
         )
-          throw Error("문장에 없는 낱말 번호입니다.");
+          throw Error(tx("문장에 없는 낱말 번호입니다."));
         return { label: g.label, from: g.start - 1, to: Math.min(g.end, end) };
       })
       .filter((g) => g.from < g.to);
-    if (!groups.length) throw Error("구조를 해석하지 못했습니다. 다시 분석하세요.");
+    if (!groups.length) throw Error(tx("구조를 해석하지 못했습니다. 다시 분석하세요."));
   }
   const tags = estimate?.tags.slice() || [];
   // A POS node returned by the model already labels its word.

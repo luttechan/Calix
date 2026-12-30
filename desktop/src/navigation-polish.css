@@ -88,21 +88,20 @@
 /* Account for optional attendance and both label and icon-only layouts.
    Larger type still scrolls rather than reducing the hit areas further. */
 .app-shell .sidebar nav {container:calix-nav / size}
-@container calix-nav (max-height:830px) {
- .app-shell .sidebar nav .navigation-group {gap:0}
- .app-shell .sidebar nav .navigation-group+.navigation-group {margin-top:3px}
- .app-shell .sidebar nav .nav-label {padding-block:2px 1px;line-height:16px}
- .app-shell .sidebar nav button {min-height:clamp(24px,calc((100cqh - 86px) / var(--nav-items)),38px);padding-block:2px}
+/* Grow the whitespace only after every button fits. Never switch to a
+   smaller desktop row when a taller viewport crosses a breakpoint. */
+@container calix-nav (min-height:0px) {
+ .app-shell .sidebar nav .navigation-group {gap:clamp(0px, calc(1cqh - 7.4px), 1px)}
+ .app-shell .sidebar nav .navigation-group+.navigation-group {margin-top:clamp(3px,calc(4cqh - 26.6px),7px)}
+ .app-shell .sidebar nav .nav-label {
+   padding-block:clamp(1px,calc(1cqh - 4.7px),5px) clamp(1px,calc(2cqh - 13.8px),3px);
+   line-height:16px
+ }
+ .app-shell .sidebar nav button {min-height:clamp(28px,calc((100cqh - 86px) / var(--nav-items)),38px);padding-block:2px}
 }
-@container calix-nav (max-height:500px) {
- .app-shell .sidebar nav .nav-label {padding-block:0;line-height:14px}
- .app-shell .sidebar nav .navigation-group+.navigation-group {margin-top:2px}
- .app-shell .sidebar nav button {min-height:clamp(24px,calc((100cqh - 63px) / var(--nav-items)),30px);padding-block:1px}
- .app-shell .sidebar nav button.active::before {inset-block:5px}
-}
-@container calix-nav (max-width:90px) and (max-height:830px) {
+@container calix-nav (max-width:90px) {
  .app-shell .sidebar nav .navigation-group+.navigation-group {padding-top:2px;margin-top:2px}
- .app-shell .sidebar nav button {min-height:clamp(24px,calc((100cqh - 16px) / var(--nav-items)),36px);padding-block:0}
+ .app-shell .sidebar nav button {min-height:clamp(32px,calc((100cqh - 16px) / var(--nav-items)),36px);padding-block:0}
 }
 @media(max-height:685px) {
  .app-shell[data-compact-nav]>.sidebar .brand {min-height:35px;padding-bottom:2px}
@@ -110,7 +109,6 @@
  .app-shell[data-compact-nav]>.sidebar .workspace-system-actions button {height:30px;min-height:30px}
 }
 @media(max-height:685px) and (max-width:900px) {
- .app-shell>.sidebar .workspace-system-actions button {height:32px;min-height:32px}
  .app-shell>.sidebar {gap:4px;padding-block:9px}
  .app-shell>.sidebar .brand {min-height:35px;padding-bottom:1px}
  .app-shell>.sidebar .brand-lockup {display:none}

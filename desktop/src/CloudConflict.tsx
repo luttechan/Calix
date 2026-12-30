@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ArrowDownToLine, ArrowUpFromLine, Cloud, Monitor, RefreshCw } from "lucide-react";
-import { useLanguage } from "./i18n";
+import { inlineText, useLanguage } from "./i18n";
 import { CloudSyncTimes, type SyncTimes } from "./CloudSyncTimes";
 
 type Counts = {
@@ -26,7 +26,7 @@ export function CloudConflict({ choice, busy, syncedAt, savedAt, cancel, retry, 
   const [direction, select] = useState<Direction | null>(null);
   const language = useLanguage();
   const t = (ko: string, en: string, ja: string, cn: string, tw: string) =>
-    ({ ko, en, ja, "zh-Hans": cn, "zh-Hant": tw })[language];
+    inlineText(language, ko, en, ja, cn, tw);
   const download = t("CalixCloud에서 내려받기", "Download from CalixCloud", "CalixCloudからダウンロード",
     "从 CalixCloud 下载", "從 CalixCloud 下載");
   const upload = t("CalixCloud로 업로드 하기", "Upload to CalixCloud", "CalixCloudにアップロード",
@@ -74,11 +74,11 @@ export function CloudConflict({ choice, busy, syncedAt, savedAt, cancel, retry, 
       : t("충돌한 항목은 이 PC의 기록을 우선할까요?", "Use this PC’s version for conflicting items?",
         "競合した項目はこのPCの内容を優先しますか？", "有冲突的项目以此电脑的记录为准？", "有衝突的項目以這台電腦的紀錄為準？");
   const notice = comparable
-    ? t("나머지 기록은 합칩니다. 병합 전 양쪽 기록을 이 PC에 백업합니다.",
+    ? t("나머지 기록은 병합합니다. 병합 전 양쪽 기록을 이 PC에 백업합니다.",
       "Other records will be merged. Both copies are backed up on this PC first.",
       "他の記録は統合します。統合前に両方の記録をこのPCにバックアップします。",
       "其他记录将合并。合并前会在此电脑上备份两份记录。", "其他紀錄將合併。合併前會在這台電腦備份雙方紀錄。")
-    : t("구버전 기록은 합칠 수 없습니다. 교체 전 이 PC에 백업합니다.",
+    : t("구버전 기록은 병합할 수 없습니다. 교체 전 이 PC에 백업합니다.",
       "This earlier copy cannot be merged. A backup will be saved on this PC first.",
       "旧版の記録は統合できません。置き換え前にこのPCにバックアップします。",
       "旧版记录无法合并。替换前将自动在此电脑备份。", "舊版紀錄無法合併。取代前會自動在此電腦備份。");

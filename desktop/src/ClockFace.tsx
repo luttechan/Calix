@@ -43,13 +43,47 @@ const wires = [
   "M 0 -1 C -14 -6 -14 -27 0 -27 C 14 -27 14 -6 0 -1 C -17 6 -16 27 0 27 C 16 27 17 6 0 -1",
   "M -10 25 Q 11 17 12 -9 C 13 -33 -12 -32 -12 -10 C -12 9 9 8 12 -7",
 ];
+const DialMarks = memo(function DialMarks({ clock, ink }: { clock: ClockId; ink: string }) {
+  const index = clock === "index", arabic = clock === "numerals", fine = clock === "fine";
+  const radius = 54;
+  const angle = (n: number) => "rotate(" + n + ")";
+  return <>
+    {range(60).map((i) =>
+      i % 5 && index ? null : (
+        <path
+          key={i}
+          transform={angle(i * 6)}
+          d={"M0 -" + radius + "v" + (i % 5 ? 2 : arabic ? 3 : index ? 10 : i % 15 ? 5 : 9)}
+          stroke={ink}
+          strokeWidth={i % 5 ? 0.7 : arabic ? 1 : index ? 4 : fine ? 1.3 : 2.4}
+          opacity={i % 5 ? 0.44 : 1}
+        />
+      ),
+    )}
+    {range(12).map((i) =>
+      arabic || (clock === "dial" && i % 3 === 0) ? (
+        <text
+          key={i}
+          x={Math.sin((i * Math.PI) / 6) * (arabic ? 42 : 37)}
+          y={-Math.cos((i * Math.PI) / 6) * (arabic ? 42 : 37) + 4}
+          fontSize={arabic ? 13 : 12}
+          fontWeight="635"
+          textAnchor="middle"
+          fill={ink}
+        >
+          {i || 12}
+        </text>
+      ) : null,
+    )}
+  </>;
+});
+
 function BasicDial({ time, clock }: { time: Face; clock: ClockId }) {
   const dual = clock === "duo",
     fine = clock === "fine",
     arabic = clock === "numerals",
     index = clock === "index";
   const ink = index ? "#edf7f5" : "#172633";
-  const radius = 54;
   const angle = (n: number) => "rotate(" + n + ")";
   return (
     <g>
@@ -70,33 +104,7 @@ function BasicDial({ time, clock }: { time: Face; clock: ClockId }) {
           stroke="#fffaec"
           strokeWidth={index ? "1.4" : ".5"}
         />
-        {range(60).map((i) =>
-          i % 5 && index ? null : (
-            <path
-              key={i}
-              transform={angle(i * 6)}
-              d={"M0 -" + radius + "v" + (i % 5 ? 2 : arabic ? 3 : index ? 10 : i % 15 ? 5 : 9)}
-              stroke={ink}
-              strokeWidth={i % 5 ? 0.7 : arabic ? 1 : index ? 4 : fine ? 1.3 : 2.4}
-              opacity={i % 5 ? 0.44 : 1}
-            />
-          ),
-        )}
-        {range(12).map((i) =>
-          arabic || (clock === "dial" && i % 3 === 0) ? (
-            <text
-              key={i}
-              x={Math.sin((i * Math.PI) / 6) * (arabic ? 42 : 37)}
-              y={-Math.cos((i * Math.PI) / 6) * (arabic ? 42 : 37) + 4}
-              fontSize={arabic ? 13 : 12}
-              fontWeight="635"
-              textAnchor="middle"
-              fill={ink}
-            >
-              {i || 12}
-            </text>
-          ) : null,
-        )}
+        <DialMarks clock={clock} ink={ink} />
         <g stroke={ink} strokeLinecap="round">
           <path
             d="M0 5V-27"
@@ -323,6 +331,27 @@ const matrix = [
   "0e11110e11110e",
   "0e11110f01010c",
 ];
+const DotGlyph = memo(function DotGlyph({ n, i }: { n: string; i: number }) {
+  return (
+    <g transform={"translate(" + [0, 48, 96, 112, 160, 208, 224, 272][i] + " 0)"}>
+      {n === ":" ? (
+        <>
+          <circle cx="8" cy="20" r="3" />
+          <circle cx="8" cy="36" r="3" />
+        </>
+      ) : (
+        range(7).map((y) =>
+          range(5).map((x) =>
+            parseInt(matrix[+n].slice(2 * y, 2 * y + 2), 16) & (16 >> x) ? (
+              <circle key={y * 5 + x} cx={8 * x + 8} cy={8 * y + 4} r="3" />
+            ) : null,
+          ),
+        )
+      )}
+    </g>
+  );
+});
+
 function Matrix(time: Face) {
   const id = time.uid;
   return (
@@ -338,24 +367,7 @@ function Matrix(time: Face) {
       <rect x="12" y="15" width="336" height="104" fill={"url(#" + id + "dot)"} />
       <g transform="translate(20 40)">
         <g id={id + "lit"} fill="#b4f26a">
-          {Array.from(time.time, (n, i) => (
-            <g key={i} transform={"translate(" + [0, 48, 96, 112, 160, 208, 224, 272][i] + " 0)"}>
-              {n === ":" ? (
-                <>
-                  <circle cx="8" cy="20" r="3" />
-                  <circle cx="8" cy="36" r="3" />
-                </>
-              ) : (
-                range(7).map((y) =>
-                  range(5).map((x) =>
-                    parseInt(matrix[+n].slice(2 * y, 2 * y + 2), 16) & (16 >> x) ? (
-                      <circle key={y * 5 + x} cx={8 * x + 8} cy={8 * y + 4} r="3" />
-                    ) : null,
-                  ),
-                )
-              )}
-            </g>
-          ))}
+          {Array.from(time.time, (n, i) => <DotGlyph key={i} n={n} i={i} />)}
         </g>
         <use href={"#" + id + "lit"} filter={"url(#" + id + "b)"} opacity=".45" />
       </g>
@@ -399,50 +411,58 @@ function Flip(time: Face) {
   );
 }
 
+const AnalogMarks = memo(function AnalogMarks({ classic, orbit, main }: {
+  classic: boolean; orbit: boolean; main: string;
+}) {
+  return <>
+    {range(60).map((i) => (
+      <path
+        key={i}
+        transform={"rotate(" + i * 6 + ")"}
+        d={"M0 -55v" + (i % 5 === 0 ? (classic ? 5 : 10) : 3)}
+        stroke={main}
+        strokeWidth={i % 5 === 0 ? (classic ? 1.4 : 3.5) : 0.95}
+        opacity={orbit ? 0.76 : 1}
+      />
+    ))}
+    {classic &&
+      range(12).map((i) => (
+        <text
+          key={i}
+          x={Math.sin((i * Math.PI) / 6) * 42}
+          y={-Math.cos((i * Math.PI) / 6) * 42 + 4}
+          fontSize="12.6"
+          fill={main}
+          fontWeight={600}
+          fontFamily="Georgia, serif"
+          textAnchor="middle"
+        >
+          {i || 12}
+        </text>
+      ))}
+    {orbit ? (
+      <path d="M0 -33L3 -25H-3Z" fill={main} />
+    ) : (
+      <text
+        y={classic ? 20 : 29}
+        fill={main}
+        fontSize="6"
+        fontWeight="750"
+        letterSpacing="1"
+        textAnchor="middle"
+      >
+        CALIX
+      </text>
+    )}
+  </>;
+});
+
 function Hands({ time, classic = false, orbit = false }: { time: Face; classic?: boolean; orbit?: boolean }) {
   const main = classic ? "#493d34" : orbit ? "#fffaf0" : "#20292e";
   const accent = orbit ? "#95dfef" : "#d74136";
   return (
     <g transform="translate(180 68)">
-      {range(60).map((i) => (
-        <path
-          key={i}
-          transform={"rotate(" + i * 6 + ")"}
-          d={"M0 -55v" + (i % 5 === 0 ? (classic ? 5 : 10) : 3)}
-          stroke={main}
-          strokeWidth={i % 5 === 0 ? (classic ? 1.4 : 3.5) : 0.95}
-          opacity={orbit ? 0.76 : 1}
-        />
-      ))}
-      {classic &&
-        range(12).map((i) => (
-          <text
-            key={i}
-            x={Math.sin((i * Math.PI) / 6) * 42}
-            y={-Math.cos((i * Math.PI) / 6) * 42 + 4}
-            fontSize="12.6"
-            fill={main}
-            fontWeight={600}
-            fontFamily="Georgia, serif"
-            textAnchor="middle"
-          >
-            {i || 12}
-          </text>
-        ))}
-      {orbit ? (
-        <path d="M0 -33L3 -25H-3Z" fill={main} />
-      ) : (
-        <text
-          y={classic ? 20 : 29}
-          fill={main}
-          fontSize="6"
-          fontWeight="750"
-          letterSpacing="1"
-          textAnchor="middle"
-        >
-          CALIX
-        </text>
-      )}
+      <AnalogMarks classic={classic} orbit={orbit} main={main} />
       <g stroke={main}>
         <path
           d="M0 7V-32"
@@ -463,7 +483,7 @@ function Hands({ time, classic = false, orbit = false }: { time: Face; classic?:
     </g>
   );
 }
-function Starfield({ count = 36 }: { count?: number }) {
+const Starfield = memo(function Starfield({ count = 36 }: { count?: number }) {
   return (
     <g fill="#ffffff">
       {range(count).map((i) => (
@@ -478,7 +498,7 @@ function Starfield({ count = 36 }: { count?: number }) {
       <path d="m52 31 1.4 5.6 5.6 1.4-5.6 1.4-1.4 5.6-1.4-5.6-5.6-1.4 5.6-1.4Z M313 92l1 4 4 1-4 1-1 4-1-4-4-1 4-1Z" />
     </g>
   );
-}
+});
 function Analog({ time, clock }: { time: Face; clock: ClockId }) {
   const orbit = clock === "orbit",
     classic = clock === "classic";

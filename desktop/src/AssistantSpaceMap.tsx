@@ -5,7 +5,7 @@ import { landscapes } from "./RouteCinematic";
 import type { RouteCompanion } from "./RouteReunion";
 import type { CSSProperties, ReactNode } from "react";
 import { Orbit, Play } from "lucide-react";
-import { t, useLanguage } from "./i18n";
+import { catalogName, t, useLanguage } from "./i18n";
 import { mapArtwork, MapLocation } from "./AssistantHomeMap";
 
 export type Destination = { id: string; name: string; title: string; points: number; cell: number; chapter: number };
@@ -21,7 +21,7 @@ export type SpaceChart = {
   chapters: { name: string; destinations: Destination[] }[];
 };
 const artworks = import.meta.glob<string>("./assets/space-scenes/*.webp", { eager: true, query: "?url", import: "default" });
-export const destinationName = (item: Destination, language: string) => language === "ko" ? item.name : item.title;
+export const destinationName = (item: Destination, language: string) => catalogName(language, item.name, item.title);
 const constellations = [
   [[16, 69], [35, 47], [24, 23], [51, 30], [62, 69], [82, 47]],
   [[15, 60], [32, 72], [36, 39], [55, 53], [67, 22], [83, 41]],
@@ -68,7 +68,7 @@ function Constellation({ destinations, selected, current, onSelect }: {
         d={`M${lastX * 10} ${lastY * 7}Q${lastX * 10 + 120} ${lastY * 7 - 90} 1010 125`} />}
     </svg>
     <div className="home-star-north" aria-hidden="true" />
-    {stars.map(({ entry, position: [x, y] }) => <button key={entry.id} type="button" aria-pressed={selected === entry.id}
+    {stars.map(({ entry, position: [x, y] }) => <button data-co-cue="station" key={entry.id} type="button" aria-pressed={selected === entry.id}
       data-current={current === entry.id || undefined} onClick={() => onSelect(entry.id)}
       style={{ "--star-x": x + "%", "--star-y": y + "%" } as CSSProperties}>
       <i aria-hidden="true" />
@@ -86,11 +86,11 @@ export function AssistantSpaceMap({ memory, chart, selection, inactive, details,
   const language = useLanguage();
   const theatre=useTheatre();
   const host=useHost();
-  const unlockedWorlds = worlds.filter(world=>chart.finalRoute && chart.finalRoute.done>=world.first);
+  const unlockedWorlds = host.vacant ? [] : worlds.filter(world=>chart.finalRoute && chart.finalRoute.done>=world.first);
   const finalMap = theatre?unlockedWorlds.find(world=>world.id===selection):undefined;
   const all = chart.chapters.flatMap(chapter => chapter.destinations);
   const item = all.find(entry => entry.id === selection) ?? all.find(entry => entry.id === chart.current) ?? all.at(-1);
-  const replay = (chart.departureWatched||chart.departurePending) && <button type="button" className="home-space-replay" onClick={onReplay} disabled={inactive}>
+  const replay = (chart.departureWatched||chart.departurePending) && <button data-co-cue="launch" type="button" className="home-space-replay" onClick={onReplay} disabled={inactive}>
     <Play size={15} aria-hidden="true" />{t(chart.departureWatched?"첫 출항 다시 보기":"첫 출항")}
   </button>;
   if (!item && !chart.worldEndAvailable) return <div className="home-space-gate" role="region" aria-label={t("별의 항로")}>
@@ -102,11 +102,11 @@ export function AssistantSpaceMap({ memory, chart, selection, inactive, details,
 
   const group = chart.chapters.find(chapter => chapter.destinations[0].chapter === item?.chapter);
   const current = chart.current === item?.id;
-  return <section className="home-map-section" aria-label={t("별의 항로")}>
+  return <section className="home-map-section" data-final={!!finalMap && !!chart.finalRoute || undefined} aria-label={t("별의 항로")}>
     <header className="home-map-heading studio-star-heading">
       <h3><Orbit size={18} aria-hidden="true" />{t("별의 항로")}</h3>
       <div className="home-space-chapters" role="group" aria-label={t("항로 선택")}>
-      {chart.chapters.map(chapter => <button key={chapter.name} type="button" aria-pressed={!finalMap && group === chapter}
+      {chart.chapters.map(chapter => <button data-co-cue="sector" key={chapter.name} type="button" aria-pressed={!finalMap && group === chapter}
         onClick={() => onSelect(chapter.destinations.find(entry => entry.id === chart.current)?.id ?? chapter.destinations[0].id)}>
         {t(chapter.name)}
       </button>)}
@@ -119,7 +119,7 @@ export function AssistantSpaceMap({ memory, chart, selection, inactive, details,
     {finalMap && chart.finalRoute ? <FinalRouteMap initialStage={memory} key={selection} world={finalMap} route={chart.finalRoute} destinations={all} finish={onFinish} cast={cast} cryingFruit={cryingFruit} companion={companion} onOpenOrchard={onOpenOrchard}/> : item && <div className="home-map">
       <Constellation destinations={group?.destinations ?? [item]} selected={item.id} current={chart.current} onSelect={onSelect} />
       <MapLocation picture={<SpacePicture item={item} />} name={destinationName(item, language)}
-        subtitle={language === "ko" ? item.title : undefined} current={current} details={details(item.id)}
+        subtitle={destinationName(item, language) === item.title ? undefined : item.title} current={current} details={details(item.id)}
         disabled={inactive} onMove={() => onMove(item.id)} />
     </div>}
 

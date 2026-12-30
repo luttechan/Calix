@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 from tempfile import NamedTemporaryFile
 
-from . import focus_assistant, planner
+from . import focus_assistant, gana_reunion, planner
 
 
 DEFAULTS = {
@@ -81,7 +81,7 @@ def update(folder, store, revision, fields, *, device_folder=None):
     if "buddy" in fields and "followPet" not in fields:
         fields = {**fields, "followPet": False}
     if fields.get("assistant") == "gana" or fields.get("resident") == "gana":
-        if not focus_assistant.has_gana_patch(device_folder or folder):
+        if not gana_reunion.available(store, device_folder or folder):
             raise ValueError("설치된 어시스턴트를 확인하세요.")
     if all(current[key] == value for key, value in fields.items()):
         return current
@@ -114,21 +114,32 @@ def dispatch(folder, store, method, request, *, device_folder=None):
     else:
         raise ValueError(ERROR)
     # A different device may still have this resident selected. Keep that choice on disk.
-    unlocked = focus_assistant.has_gana_patch(device_folder or folder)
-    visible = {**saved, "ganaUnlocked": unlocked}
-    if not unlocked:
+    vacant = gana_reunion.away(store)
+    unlocked = not vacant and focus_assistant.has_gana_patch(device_folder or folder)
+    # A new planner context is issued on every launch. Namespace local story
+    # bookmarks by the same profile/account boundary as device preferences.
+    namespace = os.path.normcase(os.path.abspath(_path(folder, store)))
+    story_key = sha256(("episodes-v1\0" + namespace).encode("utf8")).hexdigest()[:32]
+    visible = {**saved, "ganaUnlocked": unlocked, "storyKey": story_key}
+    if vacant:
+        # The room is still hers. Do not assign another resident or change
+        # the saved assistant when returning the non-interactive view.
+        if saved["assistant"] == "gana":
+            visible["assistant"] = "off"
+        if saved["resident"] == "gana":
+            visible["resident"] = "clone"
+            visible["vacant"] = True
+    elif not unlocked:
         for key in ("assistant", "resident"):
             if saved[key] == "gana":
                 visible[key] = "lisette"
     return visible
 
 
-def installed():
-    """Check Companion installation only. This never grants a private assistant."""
-    import sys
+def installation_folder():
     base = os.environ.get("LOCALAPPDATA")
     if not base or os.name != "nt":
-        return False
+        return None
     folder = Path(base) / "Programs" / "Calix Companion"
     original = Path(os.environ.get("CALIX_V1_LOCAL", ""))
     preview = original / "LutteLaurent" / "Calix-2-Local"
@@ -137,32 +148,71 @@ def installed():
         shared = original / "Programs" / "Calix Companion"
         if shared.is_dir():
             folder = shared
-    bundle = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1] / "desktop" / ".build"))
-    return _registered(folder, bundle / "companion-index.json")
+    return folder
+
+
+def installation_index():
+    import sys
+    root = getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1] / "desktop" / ".build")
+    return Path(root) / "companion-index.json"
+
+
+def installed():
+    """Check the local installation only. This never grants a private assistant."""
+    folder = installation_folder()
+    return folder is not None and _registered(folder, installation_index())
 
 
 def _registered(folder, index):
+    return bool(registered_version(folder, index))
+
+
+def registered_version(folder=None, index=None, *, include_outdated=False):
+    """Identify a local receipt. Unusable historic versions are update hints only."""
+    from .companion_protocol import verify
+    folder = folder if folder is not None else installation_folder()
+    if folder is None:
+        return ""
     try:
         marker = folder / "install.id"
-        if (folder / "updating").exists() or (folder / "removed").exists() or folder.is_symlink():
-            return False
+        if ((folder / "updating").exists() or (folder / "removed").exists() or folder.is_symlink()
+                or (hasattr(folder, "is_junction") and folder.is_junction())):
+            return ""
         if marker.is_symlink() or not marker.is_file() or marker.stat().st_size > 80:
-            return False
+            return ""
         token = re.sub(r"[{}-]", "", marker.read_text(encoding="ascii").strip())
         if not re.fullmatch(r"[A-Fa-f0-9]{32}", token):
-            return False
+            return ""
+        content = folder / "content"
+        if content.is_symlink() or (hasattr(content, "is_junction") and content.is_junction()):
+            return ""
+        if content.exists():
+            receipt = content / "companion.json"
+            if receipt.is_symlink() or not receipt.is_file():
+                return ""
+            with receipt.open("rb") as src:
+                return verify(src.read(131073), "content")["version"]
+
         target = folder / "companion.json"
-        size, expected = json.loads(index.read_text(encoding="utf-8"))[target.name]
-        if not 0 < size <= 65536 or target.is_symlink() or not target.is_file() or target.stat().st_size > 65536:
-            return False
+        if target.is_symlink() or not target.is_file() or target.stat().st_size > 65536:
+            return ""
         raw = target.read_bytes()
-        # Aurora carries the delta for the supported 1.0.2 builds. Its
-        # native host verifies every installed asset against that exact index.
-        return (len(raw), sha256(raw).hexdigest()) in (
-            (size, expected),
+        stamp = (len(raw), sha256(raw).hexdigest())
+        if include_outdated and stamp in (
+            (125, "e0aaf83cc650f151779df3aba2ae844d02e3ce42b7eee09e999a2582c26d7e8d"),
+            (125, "fc5d95a4c8945ff69b737f3cdaaafb38a56b8da2380b9468ce50d6f8b502ca62"),
+        ):
+            return json.loads(raw)["version"]
+        if stamp in (
             (125, "2f874f8d6472da3149880336ed3349f9c808cf3c86e66cfa8d576234438dc10e"),
             (125, "0399d70641d55f0164320c2b88d3b810f785d616786011cfaa5d6a6f22f50e67"),
             (125, "91206931494b73d75cc9c495de86428b6d69eaf0008d6f1bcc665dd5b7538c53"),
-        )
-    except (KeyError, TypeError, ValueError, OSError):
-        return False
+        ):
+            return "1.0.2"
+        size, expected = json.loads((index or installation_index()).read_text(encoding="utf-8"))[target.name]
+        if stamp == (size, expected):
+            doc = json.loads(raw)
+            return doc.get("version") or "1.0.2"
+    except (KeyError, TypeError, ValueError, AttributeError, OSError):
+        pass
+    return ""

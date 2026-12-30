@@ -2,6 +2,8 @@
 
 #[cfg(feature = "preview")]
 mod preview_launch;
+#[cfg(feature = "preview")]
+mod legacy;
 
 use sha2::{Digest, Sha256};
 use std::{
@@ -253,7 +255,13 @@ fn run_package(options: &Options, foreground: bool, report: impl Fn(&str)) -> io
     if !options.raw.is_empty() {
         command.raw_arg(&options.raw);
     }
-    watch_package(command.spawn()?, &status_path, report)
+    let result = watch_package(command.spawn()?, &status_path, report)?;
+    #[cfg(feature = "preview")]
+    if result.success() && !options.removing && !preview_launch::automatic(options) {
+        // Passive deployments have no interactive session to wait for.
+        preview_launch::finish();
+    }
+    Ok(result)
 }
 
 fn watch_package(mut installer: process::Child, status_path: &Path, report: impl Fn(&str)) -> io::Result<ExitStatus> {
@@ -446,19 +454,24 @@ async fn perform_setup(app: tauri::AppHandle, window: tauri::WebviewWindow) -> R
 }
 
 #[tauri::command]
-async fn launch_installed(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Result<(), String> {
+async fn launch_installed(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Result<&'static str, String> {
     check_origin(&window)?;
     #[cfg(feature = "preview")]
     {
         let setup = app.state::<Setup>();
-        if !preview_launch::automatic(&setup.options) ||
-            setup.exit_code.load(Ordering::Acquire) != 0 ||
-            setup.stage.compare_exchange(2, 3, Ordering::AcqRel, Ordering::Acquire).is_err() {
+        if !preview_launch::automatic(&setup.options) || setup.exit_code.load(Ordering::Acquire) != 0 {
             return Err("설치 상태를 확인하세요.".into());
         }
-        let result = tauri::async_runtime::spawn_blocking(preview_launch::launch).await
-            .unwrap_or_else(|_| Err("Calix 실행 상태를 확인하지 못했습니다.".into()));
-        setup.stage.store(if result.is_ok() { 4 } else { 2 }, Ordering::Release);
+        // Stage 2 waits for the app. Stage 5 retries only the old launcher cleanup.
+        let before = setup.stage.try_update(Ordering::AcqRel, Ordering::Acquire,
+            |stage| matches!(stage, 2 | 5).then_some(3))
+            .map_err(|_| "설치 상태를 확인하세요.")?;
+        let result = tauri::async_runtime::spawn_blocking(move || {
+            if before == 2 { preview_launch::launch()?; }
+            Ok(preview_launch::finish())
+        }).await.unwrap_or_else(|_| Err("Calix 실행 상태를 확인하지 못했습니다.".into()));
+        let next = match result { Ok("pending") => 5, Ok(_) => 4, Err(_) => before };
+        setup.stage.store(next, Ordering::Release);
         result
     }
     #[cfg(not(feature = "preview"))]
@@ -468,7 +481,7 @@ async fn launch_installed(app: tauri::AppHandle, window: tauri::WebviewWindow) -
 #[tauri::command]
 fn close_setup(app: tauri::AppHandle) {
     let setup = app.state::<Setup>();
-    if setup.stage.load(Ordering::Acquire) != 1 {
+    if !matches!(setup.stage.load(Ordering::Acquire), 1 | 3) {
         app.exit(setup.exit_code.load(Ordering::Acquire));
     }
 }
@@ -514,7 +527,7 @@ fn main() {
         .manage(Setup { options, stage: AtomicU8::new(0), exit_code: AtomicI32::new(0) })
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
-                if window.state::<Setup>().stage.load(Ordering::Acquire) == 1 {
+                if matches!(window.state::<Setup>().stage.load(Ordering::Acquire), 1 | 3) {
                     api.prevent_close();
                 }
             }
@@ -554,7 +567,10 @@ fn main() {
                 Ok(status) if status.success() => {
                     #[cfg(feature = "preview")]
                     if preview_launch::automatic(&options) {
-                        if let Err(message) = preview_launch::launch() { show_error(&message); }
+                        match preview_launch::launch() {
+                            Ok(()) => { preview_launch::finish(); }
+                            Err(message) => show_error(&message),
+                        }
                     }
                 }
                 _ => {

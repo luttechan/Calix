@@ -1,4 +1,5 @@
 import type { EventItem } from "./types";
+import { deadlineTime } from "./dates";
 export type EventFilter = "all" | "pending" | "done" | "overdue";
 export function matchesEventFilter(
   event: EventItem,
@@ -10,7 +11,6 @@ export function matchesEventFilter(
   if (filter === "pending") return !event.completed;
   return (
     !event.completed &&
-    !!event.due_at &&
-    new Date(event.due_at).getTime() <= now
+    (deadlineTime(event) ?? Infinity) <= now
   );
 }

@@ -4,7 +4,7 @@ export const glassMessages: Readonly<
   "Discord 활동 상태 표시": ["Show activity on Discord","Discord にアクティビティを表示","在 Discord 上显示活动状态","在 Discord 上顯示活動狀態"],
   "공개 안 함": ["Private","非公開","不公开","不公開"],
   "Master Kit 우선 표시": ["Master Kit has priority","Master Kit を優先表示","优先显示 Master Kit","優先顯示 Master Kit"],
-  "Master Kit를 끄면 이 설정으로 돌아옵니다.": ["These settings resume when Master Kit stops sharing.","Master Kit での表示を止めると、この設定に戻ります。","停止显示 Master Kit 活动后恢复此设置。","停止顯示 Master Kit 活動後恢復此設定。"],
+  "Master Kit 종료 시 이 설정을 다시 적용합니다.": ["These settings resume when Master Kit stops sharing.","Master Kit での表示を止めると、この設定に戻ります。","停止显示 Master Kit 活动后恢复此设置。","停止顯示 Master Kit 活動後恢復此設定。"],
   "Discord 연결 중": ["Connecting to Discord","Discord に接続中","正在连接 Discord","正在連接 Discord"],
   "Discord 실행 대기": ["Waiting for Discord","Discord の起動待ち","等待 Discord 启动","等待 Discord 啟動"],
   "Discord 연결됨": ["Connected to Discord","Discord に接続済み","已连接 Discord","已連接 Discord"],
@@ -13,13 +13,13 @@ export const glassMessages: Readonly<
   "활동 문구": ["Activity text","表示メッセージ","活动文字","活動文字"],
   "과수원 등급": ["Orchard level","果樹園レベル","果园等级","果園等級"],
   "공개 항목": ["Shared details","表示項目","公开内容","公開項目"],
-  "학습 종류와 시간, 과목명은 집중 중에만 표시됩니다.": ["Study type, time and subject only appear during focus.","学習の種類、時間、科目名は集中中のみ表示します。","仅在专注时显示学习类型、时长和科目。","僅在專注時顯示學習類型、時長和科目。"],
+  "집중 중에만 학습 종류, 경과 시간, 과목명을 표시합니다.": ["Study type, time and subject only appear during focus.","学習の種類、時間、科目名は集中中のみ表示します。","仅在专注时显示学习类型、时长和科目。","僅在專注時顯示學習類型、時長和科目。"],
   "공공장소 모드에서는 과목명을 숨깁니다.": ["Public mode hides your subject.","公共の場モードでは科目名を非表示にします。","公共场所模式下隐藏科目名称。","公共場所模式下隱藏科目名稱。"],
   "과제명, 메모, 책 제목, Anki 덱 이름은 공개하지 않습니다.": ["Assignment titles, notes, book titles and Anki deck names stay private.","課題名、メモ、書名、Ankiのデッキ名は非公開です。","不公开作业标题、笔记、书名或 Anki 牌组名。","不公開作業標題、筆記、書名或 Anki 牌組名稱。"],
   "이 PC에 공개 설정을 저장하지 못했습니다.": ["Couldn’t save sharing settings on this PC.","この PC に公開設定を保存できませんでした。","无法在此电脑上保存公开设置。","無法在這台電腦儲存公開設定。"],
-  "Calix 계획표에만 저장됩니다.": ["Saved to your Calix plan only.","Calixの履修計画にのみ保存されます。","只保存到 Calix 选课计划。","僅儲存至 Calix 選課計畫。"],
+  "Calix 계획표에만 저장": ["Saved to your Calix plan only.","Calixの履修計画にのみ保存されます。","只保存到 Calix 选课计划。","僅儲存至 Calix 選課計畫。"],
   "{0}안에 등록했습니다.": ["Added to plan {0}.","プラン{0}に登録しました。","已加入方案 {0}。","已加入方案 {0}。"],
-  "{0}안에서 철회했습니다. 수강 후보에 보관됩니다.": ["Removed from plan {0}. Still in your shortlist.","プラン{0}から外しました。候補から選び直せます。","已从方案 {0} 移除，仍在备选列表中。","已從方案 {0} 移除，仍在候選清單中。"],
+  "{0}안에서 철회했습니다. 과목은 수강 후보에 보관합니다.": ["Removed from plan {0}. Still in your shortlist.","プラン{0}から外しました。候補から選び直せます。","已从方案 {0} 移除，仍在备选列表中。","已從方案 {0} 移除，仍在候選清單中。"],
   "{0}학년": ["Year {0}","{0}年次","{0}年级","{0}年級"],
   "강의명, 교수, 학수번호, 시간, 비고": ["Course, instructor, code, time, notes","科目名、教員、コード、時間、備考","课程、教师、编号、时间、备注","課名、教師、代碼、時間、備註"],
   "개설 학과 및 이수 구분": ["Department and course type","開講学科と科目区分","开课院系及课程类别","開課系所及課程類別"],
@@ -30,7 +30,7 @@ export const glassMessages: Readonly<
   "기존 {0}과목": ["Already in plan: {0}","登録済み {0}科目","已有 {0} 门","已有 {0} 門"],
   "등록 시 {0}학점": ["{0} credits if added","登録後 {0}単位","添加后 {0} 学分","加入後 {0} 學分"],
   "빈 계획": ["Empty plan","空のプラン","空方案","空白方案"],
-  "빈칸을 두 번 누르면 수업 시간을 지정할 수 있습니다.": ["Double-click an empty slot to set a class time.","空き枠をダブルクリックして授業時間を指定します。","双击空白格设置上课时间。","按兩下空白格設定上課時間。"],
+  "빈칸을 두 번 눌러 수업 시간을 지정하세요.": ["Double-click an empty slot to set a class time.","空き枠をダブルクリックして授業時間を指定します。","双击空白格设置上课时间。","按兩下空白格設定上課時間。"],
   "상한 {0}학점": ["Limit {0}","上限 {0}単位","上限 {0} 学分","上限 {0} 學分"],
   "선택한 학기로 계속": ["Use selected term","選択した学期で続行","使用所选学期","使用所選學期"],
   "세부 구분": ["Subcategories","詳細区分","细分类别","細項"],
@@ -83,7 +83,7 @@ export const glassMessages: Readonly<
   "주간 회고": ["Weekly review", "週間ふりかえり", "每周回顾", "每週回顧"],
   "습관 관리": ["Edit habits", "習慣の管理", "管理习惯", "管理習慣"],
   "연속 {0}회": ["{0} in a row", "{0}回連続", "连续 {0} 次", "連續 {0} 次"],
-  "오늘의 습관을 모두 마쳤어요.": [
+  "오늘의 습관 모두 완료": [
     "All habits complete for today.",
     "今日の習慣をすべて達成しました。",
     "今日习惯全部完成。",
@@ -348,7 +348,7 @@ export const glassMessages: Readonly<
     "選擇其他檔案",
   ],
   "표 붙여넣기": ["Paste table", "表を貼り付け", "粘贴表格", "貼上表格"],
-  "제목 행과 수업 목록을 함께 붙여넣으세요.": [
+  "제목 행을 포함해 수업 목록을 붙여넣으세요.": [
     "Include the header row and course list.",
     "見出し行と授業一覧を貼り付けてください。",
     "请粘贴表头和课程列表。",
@@ -478,7 +478,7 @@ export const glassMessages: Readonly<
     "候选较多，仅比较了部分组合。",
     "候選較多，僅比較了部分組合。",
   ],
-  "계획표에만 저장됩니다. 수강신청은 학교에서 별도로 진행하세요.": [
+  "계획표에만 저장합니다. 수강신청은 학교 시스템에서 별도로 하세요.": [
     "Saves a plan only. Register through your university.",
     "計画への保存のみです。履修登録は大学で行ってください。",
     "仅保存计划，正式选课需通过学校办理。",
@@ -542,13 +542,13 @@ export const glassMessages: Readonly<
     "请检查上课时间及无课日。",
     "請檢查上課時間及無課日。",
   ],
-  "다른 분반도 허용해 보세요.": [
+  "허용 분반을 추가하세요.": [
     "Try allowing other sections.",
     "他のクラスも候補に入れてみてください。",
     "可尝试允许其他教学班。",
     "可嘗試允許其他班別。",
   ],
-  "후보가 많습니다. 원하는 분반을 지정하세요.": [
+  "후보가 많습니다. 분반을 지정하세요.": [
     "Too many options. Pick a section.",
     "候補が多いため、クラスを指定してください。",
     "候选较多，请指定教学班。",

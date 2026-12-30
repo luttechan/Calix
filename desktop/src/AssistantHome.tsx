@@ -25,7 +25,7 @@ import type { SpaceFindShape } from "./SpaceFindArt";
 import type { FurnishingDesign } from "./HomeFurnitureArt";
 import { rpc } from "./bridge";
 import { invalidateMenuReads } from "./menuReads";
-import { t, useLanguage } from "./i18n";
+import { catalogName, t, useLanguage } from "./i18n";
 import berrybowRoom from "./assets/orchard-room-berrybow.webp";
 import lemonRoom from "./assets/orchard-companion-lisette-attic.webp";
 import cocoaRoom from "./assets/orchard-room-cocoa.webp";
@@ -135,7 +135,7 @@ function bounds(slot: DecorSlot, x: number, y: number): Offset {
 const roomStyle = ([x, y]: Offset) => ({ "--furniture-x": x + "cqw", "--furniture-y": y * .75 + "cqw" } as CSSProperties);
 const leafSize = 4;
 const pageSize = leafSize * 2;
-function itemName(item: HomeItem, language: string) { return item.condition === "craft" || item.id.startsWith("gear-") ? t(item.name) : language === "ko" ? item.name : item.en; }
+function itemName(item: HomeItem, language: string) { return item.condition === "craft" || item.id.startsWith("gear-") ? t(item.name) : catalogName(language, item.name, item.en); }
 
 export function HomeItemArt({ item, laidFlat = false }: { item: HomeItem; laidFlat?: boolean }) {
   return <PixelItem id={item.id} flat={laidFlat} />;
@@ -264,9 +264,9 @@ function PrizeList({items,show}:{items:HomeItem[];show:(item:HomeItem)=>void}) {
     <header>
       <h4>{t("획득한 수집품 {0}개",[items.length])}</h4>
       {total>1 && <div>
-        <button type="button" disabled={page===0} aria-label={t("이전")} onClick={()=>turn(page-1)}><ChevronLeft size={14}/></button>
+        <button data-co-cue="previous" type="button" disabled={page===0} aria-label={t("이전")} onClick={()=>turn(page-1)}><ChevronLeft size={14}/></button>
         <small aria-live="polite">{page+1} / {total}</small>
-        <button type="button" disabled={page+1===total} aria-label={t("다음")} onClick={()=>turn(page+1)}><ChevronRight size={14}/></button>
+        <button data-co-cue="forward" type="button" disabled={page+1===total} aria-label={t("다음")} onClick={()=>turn(page+1)}><ChevronRight size={14}/></button>
       </div>}
     </header>
     {group.length>1 && <div className="prize-tabs" role="group" aria-label={t("등급")}>
@@ -353,7 +353,7 @@ function HomeChest({ data, reward, opening, pending, onOpen, onCollection, onFin
       </div>}
       {(available || opening) && data?.fusion && <div className="home-treasure-buttons">
         {reviewing?<><strong role="status">{t("남은 상자 {0}개를 모두 열까요?",[data.boxes.toLocaleString(language)])}</strong>
-          <button type="button" className="home-treasure-open-all" disabled={pending}
+          <button data-co-cue="cancel" type="button" className="home-treasure-open-all" disabled={pending}
             onClick={()=>setReview(undefined)}>{t("취소")}</button>
           <button type="button" className="home-treasure-open" disabled={pending || !available}
             onClick={()=>{setReview(undefined);onOpen("open_all")}}>{t("모두 열기")}</button>
@@ -362,7 +362,7 @@ function HomeChest({ data, reward, opening, pending, onOpen, onCollection, onFin
             onClick={() => onOpen("open")}><Sparkles size={15} aria-hidden="true" />{t(opening ? "여는 중" : reward ? "다음 상자" : "상자 열기")}</button>
           {data.boxes>=10 && <button type="button" className="home-treasure-open-all" disabled={pending}
             onClick={()=>onOpen("open_ten")}>{t("{0}개 열기",[10])}</button>}
-          {data.boxes>1 && data.boxes!==10 && <button className="home-treasure-open-all" type="button" disabled={pending}
+          {data.boxes>1 && data.boxes!==10 && <button data-co-cue="open" className="home-treasure-open-all" type="button" disabled={pending}
             onClick={() => {if(revision!==undefined)setReview({boxes:data.boxes,revision})}}>
             <Layers2 size={15} aria-hidden="true" />{t("모두 열기")}</button>}
         </>}
@@ -387,7 +387,7 @@ function HomeChest({ data, reward, opening, pending, onOpen, onCollection, onFin
       {data.item_until!=null && <p>{t("미수집품이 있을 때 1P가 {0}회 연속 나오면 다음 상자에서 새 수집품 확정",[data.item_cap-1])}</p>}
       <p>{t(data.star_until==null?"지역 이동 후에도 누적 횟수 유지":"별사탕을 획득할 수 있는 지역에서만 집계")}</p>
     </details>}
-    {draw && !bulk && <button type="button" className="home-draw-collection" onClick={() => onCollection(draw)}>
+    {draw && !bulk && <button data-co-cue="collection" type="button" className="home-draw-collection" onClick={() => onCollection(draw)}>
       {t("도감에서 보기")}<ChevronRight size={14}/></button>}
     {building&&<section className="finish-loot rb-loot">
       <header><strong>{t("개조 부품")}</strong><span>{building.owned.length} / {building.total}</span></header>
@@ -426,21 +426,21 @@ function RoomPresets({data,actor,busy,execute}:{
         <span>0{slot}</span>
         {pending ? <>
           <strong role="status">{t(confirm[pending.action])}</strong>
-          <button type="button" disabled={busy} onClick={()=>setDecision(undefined)}>{t("취소")}</button>
+          <button data-co-cue="cancel" type="button" disabled={busy} onClick={()=>setDecision(undefined)}>{t("취소")}</button>
           <button type="button" className="primary" disabled={busy}
             onClick={()=>void submit(pending.action,slot)}>{t(names[pending.action])}</button>
         </> : template ? <>
           <span className="studio-mini-room" aria-hidden>{art?.map(item=><span key={item.id}><HomeItemArt item={item}/></span>)}</span>
           <div><strong>{t(finish?.paper?finishNames[finish.paper]:wallpapers[template.wallpaper as Wallpaper][actor])}</strong><small>{data.interior?.building?.presets[slot]?partName(data.interior.building.presets[slot].plan):t(lightingModes[template.lighting])}</small></div>
-          <button type="button" disabled={busy||active} title={t("불러오기")} aria-label={t("배치 {0} 불러오기",[slot])}
+          <button data-co-cue="open" type="button" disabled={busy||active} title={t("불러오기")} aria-label={t("배치 {0} 불러오기",[slot])}
             onClick={()=>setDecision({slot,action:"apply_preset"})}>{active?<Check size={16}/>:<FolderOpen size={16}/>}</button>
-          <button type="button" disabled={busy||active} title={t("덮어쓰기")} aria-label={t("배치 {0} 덮어쓰기",[slot])}
+          <button data-co-cue="open" type="button" disabled={busy||active} title={t("덮어쓰기")} aria-label={t("배치 {0} 덮어쓰기",[slot])}
             onClick={()=>setDecision({slot,action:"save_preset"})}><Save size={16}/></button>
-          <button type="button" disabled={busy} title={t("삭제")} aria-label={t("배치 {0} 삭제",[slot])}
+          <button data-co-cue="open" type="button" disabled={busy} title={t("삭제")} aria-label={t("배치 {0} 삭제",[slot])}
             onClick={()=>setDecision({slot,action:"remove_preset"})}><Trash2 size={15}/></button>
         </> : <>
           <strong>{t("빈칸")}</strong>
-          <button type="button" disabled={busy} aria-label={t("배치 {0} 저장",[slot])}
+          <button data-co-cue="apply" type="button" disabled={busy} aria-label={t("배치 {0} 저장",[slot])}
             onClick={()=>void submit("save_preset",slot)}><Plus size={14}/>{t("현재 배치 저장")}</button>
         </>}
       </div>;
@@ -504,7 +504,8 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
   const [nameError, setNameError] = useState("");
   const [nameDraft, setNameDraft] = useState("");
   const host=useHost();
-  const theatre=useTheatre();
+  const theatre=useTheatre() && !host.vacant;
+  const roomKey=host.vacant?"vacant":room;
   const [decodedRoom, setDecodedRoom] = useState("");
   const baseRoomArt = room === "gana" ? cocoaRoom : room === "lisette" ? lemonRoom : berrybowRoom;
   const building = data?.interior?.building?.selected;
@@ -567,14 +568,14 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
   const refreshAfterSave = useRef(false);
   const refresh = useCallback((keepError = false) => {
     const token = ++seq.current;
-    return rpc<Home>("focus.home.read", { assistant: room }).then(next => {
+    return rpc<Home>("focus.home.read", { assistant: roomKey, context:host.scope }).then(next => {
       if (!active.current || token !== seq.current) return;
       if (!keepError) setFailed("");
       setData(next);
     }).catch(error => {
       if (active.current && token === seq.current) setFailed(error instanceof Error ? error.message : String(error));
     });
-  }, [room]);
+  }, [roomKey, host.scope]);
   useEffect(() => {
     const onRewardsChanged = (event?: Event) => {
       if (event instanceof CustomEvent && event.detail === saving) return;
@@ -601,7 +602,7 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
     ++seq.current;
     try {
       const [next] = await Promise.all([
-        rpc<Home>("focus.home.interact", { assistant: room, action, item }),
+        rpc<Home>("focus.home.interact", { assistant: roomKey, context:host.scope, action, item }),
         (openingChest || action === "fuse" || action === "star_up") && !motionReduced()
           ? new Promise(resolve=>setTimeout(resolve,action === "fuse" ? 1260 : 480)) : undefined,
       ]);
@@ -729,7 +730,7 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
     return <div className="home-map-finds">
       <div>
         <strong>{t("지역 수집품")}</strong><span>{t("{0}개 발견", [finds.length])}</span>
-        {id === (data?.space.current || data?.region) && <button type="button"
+        {id === (data?.space.current || data?.region) && <button data-co-cue="chest" type="button"
           onClick={() => { switchPanel("box"); setView("room"); }}><Gift size={15}/>{t("달빛 상자")}</button>}
         {!!finds.length && <button type="button" onClick={() => { browse("recent", id); setView("room"); }}>
           {t("도감에서 보기")}</button>}
@@ -767,7 +768,7 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
   const bonus = data?.roomGrowth;
   const roomBonus = bonus?.rooms[room];
   const errorPanel = failed && <div className="home-error" role="alert">
-    {t(failed)} <button type="button" disabled={pending} onClick={() => void refresh()}>{t("다시 시도")}</button>
+    {t(failed)} <button data-co-cue="sync" type="button" disabled={pending} onClick={() => void refresh()}>{t("다시 시도")}</button>
   </div>;
   const destination = data?.space.chapters.flatMap(chapter => chapter.destinations).find(item => item.id === data.space.current);
   const replayDestination = destination ?? data?.space.chapters[0]?.destinations[0] ?? { id: "rima-caeli" };
@@ -787,7 +788,7 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
   const address = data && (data.space.current || data.region);
   const roomHeader = <div className="home-room-tabs">
     <div className="home-room-name"><OrchardIcon name="house" size={30}/><strong>{data?.name ?? realmLabel("소꿉집")}</strong></div>
-    {data && !mapOpen && <button type="button" className="icon-button focus-tooltip"
+    {data && !mapOpen && <button data-co-cue="note" type="button" className="icon-button focus-tooltip"
       aria-label={realmLabel(data.name ? "소꿉집 이름 변경" : "소꿉집 이름 정하기")}
       data-tooltip={realmLabel(data.name ? "소꿉집 이름 변경" : "소꿉집 이름 정하기")}
       onClick={() => { setNameError(""); setNameDraft(data.name ?? ""); setEditingName(true); }}><Pencil size={15} aria-hidden="true" /></button>}
@@ -812,10 +813,10 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
     {departure}
     {errorPanel}
     {canSwitchMap && <div className="home-map-switch" role="group" aria-label={t("지도 종류")}>
-      <button type="button" aria-pressed={map === "ground"} onClick={() => setMapSection("ground")}>
+      <button data-co-cue={map === "ground" ? "silent" : "map"} type="button" aria-pressed={map === "ground"} onClick={() => setMapSection("ground")}>
         <OrchardIcon name="map"/>{t("과수원 지도")}
       </button>
-      <button type="button" aria-pressed={map === "space"} onClick={() => setMapSection("space")}>
+      <button data-co-cue={map === "space" ? "silent" : "space"} type="button" aria-pressed={map === "space"} onClick={() => setMapSection("space")}>
         <OrchardIcon name="orbit"/>{t("별의 항로")}
       </button>
     </div>}
@@ -824,7 +825,7 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
       onOpenOrchard={onOpenOrchard} companion={{id:room,atlasBytes}}
       cast={<><div className="route-actor">{actor}</div><div className="route-pet">{fruit(fruitGear(data.equipment.fruit))}</div></>}
       cryingFruit={<div className="route-pet">{fruit(fruitGear(data.equipment.fruit), true)}</div>} onFinish={async (stage, stops) => {
-        const next = await rpc<Home>("focus.home.interact", { assistant: room, action: "world_end", item: { stage, stops } });
+        const next = await rpc<Home>("focus.home.interact", { assistant: roomKey, context:host.scope, action: "world_end", item: { stage, stops } });
         // The Orchard may be unmounted during the ceremony. Retire its cached chapter before navigation.
         invalidateMenuReads("focus.achievements");
         if (active.current) setData(next);
@@ -839,15 +840,15 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
         onPlace={async(slot, offset) => {await act("layout", { slot, offset });}} />
         : <div className="home-scene home-scene-loading" aria-busy="true">{loading}</div>;
   const lighting = <div className="studio-light" role="group" aria-label={t("방 조명")}>
-        <button type="button" className="icon-button toggle-room-cast"
+        {!host.vacant && <button data-co-cue="toggle" type="button" className="icon-button toggle-room-cast"
           aria-pressed={showActors} aria-label={t("캐릭터 표시")}
           title={t(showActors ? "캐릭터 숨기기" : "캐릭터 표시")}
           onClick={() => setShowActors(value => !value)}>
           {showActors ? <Eye size={16}/> : <EyeOff size={16}/>}
-        </button>
+        </button>}
         <strong>{t("방 조명")}</strong>
         {(Object.keys(lightingModes) as Lighting[]).map(mode => {
-          return <button key={mode} type="button" disabled={!data || pending} aria-pressed={data?.lighting === mode}
+          return <button data-co-cue={data?.lighting === mode ? "silent" : mode === "day" ? "sun" : mode} key={mode} type="button" disabled={!data || pending} aria-pressed={data?.lighting === mode}
             onClick={() => void act("lighting", mode)}><OrchardIcon name={mode} size={21}/>{t(lightingModes[mode])}</button>;
         })}
       </div>;
@@ -859,7 +860,7 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
       {data.name && <small>{t("이름 변경권 {0}장", [data.rename_tickets])}</small>}
       {nameError && <small role="alert">{t(nameError)}</small>}
       <div className="dialog-actions">
-        <button type="button" disabled={pending} onClick={() => { setEditingName(false); setDismissedName(true); }}>{t("취소")}</button>
+        <button data-co-cue="cancel" type="button" disabled={pending} onClick={() => { setEditingName(false); setDismissedName(true); }}>{t("취소")}</button>
         <button type="submit" className="primary" disabled={pending || !nameDraft.trim() || nameDraft.trim() === data.name || Boolean(data.name && !data.rename_tickets)}>{t("저장")}</button>
       </div>
     </form>
@@ -888,15 +889,15 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
             <Sparkles size={14}/>{t("별빛 강화")} <StarMark level={data.stars.levels[preview.id]}/>
           </button>}
         </div>
-        <button className="primary" type="button" disabled={pending} onClick={() => void act(slots[preview.slot]?.id === preview.id ? "clear" : "equip", preview.id)}>
+        <button data-co-cue="wear" className="primary" type="button" disabled={pending} onClick={() => void act(slots[preview.slot]?.id === preview.id ? "clear" : "equip", preview.id)}>
             {t(slots[preview.slot]?.id === preview.id ? "해제" : (decorSlots as readonly string[]).includes(preview.slot) ? "배치" : "장착")}
         </button>
-        <button className="icon-button" type="button" aria-label={t("미리보기 닫기")} onClick={() => setPreview(undefined)}><X size={15} aria-hidden="true" /></button>
+        <button data-co-cue="close" className="icon-button" type="button" aria-label={t("미리보기 닫기")} onClick={() => setPreview(undefined)}><X size={15} aria-hidden="true" /></button>
       </div>}
     </div>
     <div className="home-collection-column" data-panel={panel}>
       <nav ref={panelTabs} className="studio-tabs" aria-label={realmLabel("소꿉집")}>
-        {panels.map(({id, name, short}) => id === "stars" && !data?.stars ? null : <button type="button" key={id} title={t(name)}
+        {panels.map(({id, name, short}) => (id === "stars" && !data?.stars) || (id === "drawer" && host.vacant) ? null : <button type="button" key={id} title={t(name)}
           aria-label={t(name)} data-panel={id} disabled={pending} aria-pressed={panel === id}
           onClick={() => { if (id === panel) return; if (id === "stars") openStars(); else switchPanel(id); }}>
           <span className="studio-tab-icon"><OrchardIcon name={id} size={32} />
@@ -934,7 +935,7 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
         {studioPage === "layouts" && data?.memories && <RoomPresets data={data} actor={room} busy={pending} execute={act}/>}
         {studioPage === "furniture" && <div className="studio-arrange">
           <header><h3>{t("배치한 가구")} <span>{proposal ? Object.keys(proposal.items).length : roomBonus?.slots ?? 0} / 4</span></h3>
-            <button type="button" disabled={!data || pending || !!proposal || !canResetLayout}
+            <button data-co-cue="cancel" type="button" disabled={!data || pending || !!proposal || !canResetLayout}
               onClick={() => void act("layout_reset")}><RotateCcw size={14} />{t("가구 위치 초기화")}</button>
           </header>
           <div className="studio-slots">
@@ -955,13 +956,13 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
           <div className="studio-suggest">
             {proposal && roomBonus ? <>
               <strong role="status">{proposal.series || proposal.percent > roomBonus.percent ? t("이 방") + " +" + roomBonus.percent + "% → +" + proposal.percent + "%" : t("현재 배치의 보너스가 최대입니다.")}</strong>
-              <button type="button" disabled={pending} onClick={() => setProposal(undefined)}>{t("취소")}</button>
+              <button data-co-cue="cancel" type="button" disabled={pending} onClick={() => setProposal(undefined)}>{t("취소")}</button>
               {(proposal.series || proposal.percent > roomBonus.percent) && <button type="button" className="primary" disabled={pending}
                 onClick={() => void act("arrange", proposal.items)}><Check size={15}/>{t("적용")}</button>}
             </> : <>
-              <button type="button" disabled={pending || !discoveries.some(item => (decorSlots as readonly string[]).includes(item.slot))}
+              <button data-co-cue="edit" type="button" disabled={pending || !discoveries.some(item => (decorSlots as readonly string[]).includes(item.slot))}
                 onClick={() => void act("suggest")}><Sparkles size={15}/>{t("추천 배치")}</button>
-              {undo && <button type="button" disabled={pending} onClick={() => void act("arrange", undo)}>
+              {undo && <button data-co-cue="previous" type="button" disabled={pending} onClick={() => void act("arrange", undo)}>
                 <RotateCcw size={14}/>{t("이전 배치로")}</button>}
               {!!roomBonus?.slots && <small><Crosshair size={14}/>{t("드래그 또는 방향키로 가구 이동")}</small>}
             </>}
@@ -1058,7 +1059,7 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
         <div className="studio-first">
           <BookOpen size={34} aria-hidden="true"/>
           <strong>{t("집중 {0}분마다 상자 1개", [data.roll_seconds / 60])}</strong>
-          <button type="button" onClick={() => switchPanel("box")}><Gift size={16}/>{t("달빛 상자")}</button>
+          <button data-co-cue="chest" type="button" onClick={() => switchPanel("box")}><Gift size={16}/>{t("달빛 상자")}</button>
         </div>
       ) : items.length === 0 ? <p className="home-collection-empty">
         <Gem size={21} aria-hidden="true" />{t(hasFilters ? "검색 결과 없음" : "발견한 수집품 없음")}

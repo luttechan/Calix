@@ -14,7 +14,7 @@ export function OrchardHelpButton({ earnedTier = 0 }: { earnedTier?: number }) {
   const [open, setOpen] = useState(false);
   const label = useRealmLabel()("과수원 도움말");
   return <>
-    <button className="icon-button focus-tooltip" type="button" aria-label={label} data-tooltip={label}
+    <button data-co-cue="help" className="icon-button focus-tooltip" type="button" aria-label={label} data-tooltip={label}
       onPointerEnter={warmHelp} onFocus={warmHelp} onClick={() => setOpen(true)}>
       <OrchardIcon name="help" size={26} />
     </button>

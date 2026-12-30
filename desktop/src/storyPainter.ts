@@ -1,3 +1,4 @@
+import { currentDateEra, displayYear, displayMonth } from "./dateEra";
 import { weekOrders } from "./weekOrder";
 import {
   formats,
@@ -54,6 +55,12 @@ function hairline(c: Pen, x: number, y: number, endX: number, ink: string, dashe
   c.restore();
 }
 function dateRange(start: string, end: string) {
+  if (currentDateEra() !== "gregorian") {
+    const first = displayYear(start);
+    const last = displayYear(end);
+    const text = first + " " + start.slice(5).replace("-", ".");
+    return start === end ? text : text + "  —  " + (first === last ? "" : last + " ") + end.slice(5).replace("-", ".");
+  }
   const fmt = (d: string) => d.replaceAll("-", ".");
   return start === end
     ? fmt(start)
@@ -185,9 +192,12 @@ function totalTime(
       ? ["시간", "분", "초"]
       : lang === "ja"
         ? ["時間", "分", "秒"]
-        : lang === "zh"
-          ? ["h", "min", "s"]
-          : ["h", "m", "s"];
+        : lang === "ru" ? ["ч", "мин", "с"]
+        : lang === "ar" ? ["س", "د", "ث"]
+        : lang === "vi" ? ["giờ", "phút", "giây"]
+        : lang === "de" ? ["Std.", "Min.", "Sek."]
+        : lang === "en" ? ["h", "m", "s"]
+        : ["h", "min", "s"];
   const parts =
     total < 60 && total > 0
       ? [[total, second] as const]
@@ -284,9 +294,9 @@ function chart(c: Pen, s: StoryContent, top: number, base: number) {
         stride === 1 && n <= 7
           ? daysShort(bin.start)
           : stride > 365
-            ? bin.start.slice(0, 4)
+            ? displayYear(bin.start, currentDateEra() !== "gregorian")
             : stride >= 21
-              ? bin.start.slice(2, 7).replace("-", "/")
+              ? currentDateEra() === "gregorian" ? bin.start.slice(2, 7).replace("-", "/") : displayYear(bin.start, false) + "/" + bin.start.slice(5, 7)
               : bin.start.slice(5).replace("-", "/");
       lettering(
         c,
@@ -454,7 +464,7 @@ function calendar(c: Pen, s: StoryContent) {
     s,
     top,
     s.title && metric === "seconds" ? subject : t("스터디 캘린더"),
-    month.replace("-", "."),
+    currentDateEra() === "gregorian" ? month.replace("-", ".") : displayMonth(month),
   );
   const titleY = top + h * 0.142;
   if (s.title) {

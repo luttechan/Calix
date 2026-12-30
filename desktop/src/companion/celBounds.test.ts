@@ -1,13 +1,16 @@
 import { expect, it } from "vitest";
-import { actorFrame, ACTOR_WIDTH, ACTOR_HEIGHT, sheets, SOLE, STANDING } from "./celBounds";
+import { actorFrame, ACTOR_WIDTH, ACTOR_HEIGHT, readRegistration, SOLE, STANDING } from "./celBounds";
 
-it.each(["clone", "lisette", "gana"] as const)("%s keeps all 72 cels and props inside the canvas", role => {
-  const poses = new Set([18, 43, 47, 69, 70]);
+import bounds from "../assets/orchard-companion-poses.json";
+const sheets = readRegistration(bounds);
+
+it.each(["clone", "lisette", "gana"] as const)("%s keeps all 80 cels and props inside the canvas", role => {
+  const poses = new Set([18, 69, 70]);
   let seen = 0;
   for (const [s, [w, h, cells]] of sheets[role].entries()) {
     for (const [c, box] of cells.entries()) {
-      const i = 8 * s + c;
-      const frame = actorFrame(role, s, c);
+      const i = 16 * s + c;
+      const frame = actorFrame(sheets, role, s, c);
       const [x, y, width, height] = frame.source;
       expect(x).toBeGreaterThanOrEqual(0);
       expect(y).toBeGreaterThanOrEqual(0);
@@ -26,5 +29,15 @@ it.each(["clone", "lisette", "gana"] as const)("%s keeps all 72 cels and props i
       seen++;
     }
   }
-  expect(seen).toBe(72);
+  expect(seen).toBe(80);
+});
+
+it("rejects a different or truncated installation before cropping a neighbouring sprite", () => {
+  expect(() => readRegistration({})).toThrow();
+  const short = structuredClone(bounds);
+  (short.gana[1][2] as number[][]).pop();
+  expect(() => readRegistration(short)).toThrow();
+  const drift = structuredClone(bounds);
+  (drift.clone[0][2] as number[][])[1][4] = 1_000;
+  expect(() => readRegistration(drift)).toThrow();
 });

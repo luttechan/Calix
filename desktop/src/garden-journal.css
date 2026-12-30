@@ -178,8 +178,18 @@
   color: var(--ink);
   background: var(--lens-floor);
 }
-.garden-pending .plan-placeholder {
-  height: min(65vh, 480px);
+/* Match the destination before either the data or the lazy view arrives. */
+.garden-pending {
+  display: grid;
+  place-content: center;
+  height: min(calc(94dvh - 63px), var(--journal-height, 644px));
+}
+.day-log .garden-pending { --journal-height: 735px; }
+.photo-log .garden-pending { --journal-height: 582px; }
+.week-log .garden-pending { --journal-height: calc(clamp(300px, 46dvh, 425px) + 206px); }
+.calm-log .garden-pending { --journal-height: calc(clamp(138px, 94dvh - 339px, 309px) + 260px); }
+@media (max-height: 700px) {
+  .week-log .garden-pending { --journal-height: calc(min(320px, 48dvh) + 194px); }
 }
 .life-pages {
   display: grid;
@@ -274,8 +284,12 @@
 .moon-dial:active {
   cursor: grabbing;
 }
+.moon-dial:focus:not(:focus-visible) {
+  outline: none;
+}
 .moon-dial:focus-visible {
   outline: 2px solid var(--accent);
+  outline-offset: 3px;
 }
 .lunar-edit {
   display: grid;

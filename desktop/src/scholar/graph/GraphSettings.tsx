@@ -1,3 +1,4 @@
+import { tx } from "../labels";
 import { useState } from "react";
 import { X } from "lucide-react";
 import { scalar } from "../math/input";
@@ -6,19 +7,29 @@ import { Segment } from "./GraphLine";
 import { type GraphPrefs, type WindowBox, usable, homeBounds } from "./sheetData";
 
 function Limits({ box, apply }: { box: WindowBox; apply: (v: WindowBox) => void }) {
-  const [values, set] = useState(() => ({
+  const initial = () => ({
     left: String(box.left),
     right: String(box.right),
     bottom: String(box.bottom),
     top: String(box.top),
-  }));
+  });
+  const boxId = [box.left, box.right, box.bottom, box.top].join(":");
+  const [source, setSource] = useState(boxId);
+  const [values, set] = useState(initial);
   const [focused, select] = useState("");
   const display = (text: string) =>
     text.length > 9 && Number.isFinite(Number(text)) ? fmt(Number(text), 6) : text;
   const [error, warn] = useState("");
+  // Replace the draft when the viewport changes without remounting a focused field or button.
+  if (source !== boxId) {
+    setSource(boxId);
+    set(initial());
+    warn("");
+  }
   const fields = (["left", "right", "bottom", "top"] as const).map((name, i) => (
     <input
       key={name}
+      dir="ltr"
       value={focused === name ? values[name] : display(values[name])}
       maxLength={60}
       spellCheck={false}
@@ -29,7 +40,7 @@ function Limits({ box, apply }: { box: WindowBox; apply: (v: WindowBox) => void 
         set({ ...values, [name]: e.target.value });
         warn("");
       }}
-      aria-label={["x 최솟값", "x 최댓값", "y 최솟값", "y 최댓값"][i]}
+      aria-label={[tx("x 최솟값"), tx("x 최댓값"), tx("y 최솟값"), tx("y 최댓값")][i]}
     />
   ));
   return (
@@ -39,16 +50,16 @@ function Limits({ box, apply }: { box: WindowBox; apply: (v: WindowBox) => void 
         e.preventDefault();
         try {
           const b = {
-            left: scalar(values.left, "x 최솟값"),
-            right: scalar(values.right, "x 최댓값"),
-            bottom: scalar(values.bottom, "y 최솟값"),
-            top: scalar(values.top, "y 최댓값"),
+            left: scalar(values.left, tx("x 최솟값")),
+            right: scalar(values.right, tx("x 최댓값")),
+            bottom: scalar(values.bottom, tx("y 최솟값")),
+            top: scalar(values.top, tx("y 최댓값")),
           };
-          if (!usable(b)) throw Error("각 축의 최솟값과 최댓값을 확인하세요.");
+          if (!usable(b)) throw Error(tx("각 축의 최솟값과 최댓값을 확인하세요."));
           apply(b);
           warn("");
         } catch (e) {
-          warn(e instanceof Error ? e.message : "범위 오류");
+          warn(e instanceof Error ? e.message : tx("범위 오류"));
         }
       }}
     >
@@ -68,7 +79,7 @@ function Limits({ box, apply }: { box: WindowBox; apply: (v: WindowBox) => void 
         </div>
       )}
       <button className="gd-apply" type="submit">
-        범위 적용
+        {tx("범위 적용")}
       </button>
     </form>
   );
@@ -85,41 +96,41 @@ export default function GraphSettings({
   update: (v: Partial<GraphPrefs>, key?: string) => void;
 }) {
   return (
-    <div className="gd-pop gd-prefs" role="region" aria-label="좌표평면 설정">
+    <div className="gd-pop gd-prefs" role="region" aria-label={tx("좌표평면 설정")}>
       <div className="gd-between">
-        <strong>좌표평면</strong>
-        <button aria-label="설정 닫기" onClick={close}>
+        <strong>{tx("좌표평면")}</strong>
+        <button aria-label={tx("설정 닫기")} onClick={close}>
           <X />
         </button>
       </div>
       <Segment
-        label="눈금"
+        label={tx("눈금")}
         value={p.grid}
         list={[
-          ["square", "직교"],
-          ["polar", "극좌표"],
-          ["none", "없음"],
+          ["square", tx("직교")],
+          ["polar", tx("극좌표")],
+          ["none", tx("없음")],
         ]}
         onChange={(v) => update({ grid: v as GraphPrefs["grid"] })}
       />
       <Segment
-        label="각도"
+        label={tx("각도")}
         value={p.degrees ? "deg" : "rad"}
         list={[
-          ["rad", "라디안"],
-          ["deg", "도"],
+          ["rad", tx("라디안")],
+          ["deg", tx("도")],
         ]}
         onChange={(v) => update({ degrees: v === "deg" })}
       />
       <div className="gd-flags">
         {(
           [
-            ["xAxis", "x축"],
-            ["yAxis", "y축"],
-            ["numbers", "눈금값"],
-            ["minor", "보조 눈금"],
-            ["showPOI", "주요 점"],
-            ["equal", "축 비율 1:1"],
+            ["xAxis", tx("x축")],
+            ["yAxis", tx("y축")],
+            ["numbers", tx("눈금값")],
+            ["minor", tx("보조 눈금")],
+            ["showPOI", tx("주요 점")],
+            ["equal", tx("축 비율 1:1")],
           ] as const
         ).map(([k, t]) => (
           <label key={k}>
@@ -137,27 +148,26 @@ export default function GraphSettings({
       </div>
       <div className="gd-axis">
         <input
-          aria-label="x축 이름"
+          aria-label={tx("x축 이름")}
           value={p.xlabel}
           maxLength={26}
-          placeholder="x축 이름"
+          placeholder={tx("x축 이름")}
           onChange={(e) => update({ xlabel: e.target.value }, "xlabel")}
         />
         <input
-          aria-label="y축 이름"
+          aria-label={tx("y축 이름")}
           value={p.ylabel}
           maxLength={26}
-          placeholder="y축 이름"
+          placeholder={tx("y축 이름")}
           onChange={(e) => update({ ylabel: e.target.value }, "ylabel")}
         />
       </div>
       <Limits
         box={box}
-        key={Object.values(box).join(":")}
         apply={(bounds) => update({ bounds })}
       />
       <button onClick={() => update({ bounds: homeBounds, equal: true })}>
-        기본 범위로 복원
+        {tx("기본 범위로 복원")}
       </button>
     </div>
   );
@@ -238,15 +248,15 @@ export function MathPad({ press, close }: { press: (key: string) => void; close:
     >
       <div className="gd-between">
         <Segment
-          label="입력 자판"
+          label={tx("입력 자판")}
           value={tab}
           onChange={switchTo}
           list={[
-            ["main", "기본"],
-            ["fx", "함수"],
+            ["main", tx("기본")],
+            ["fx", tx("함수")],
           ]}
         />
-        <button aria-label="자판 닫기" onClick={close}>
+        <button aria-label={tx("자판 닫기")} onClick={close}>
           <X />
         </button>
       </div>

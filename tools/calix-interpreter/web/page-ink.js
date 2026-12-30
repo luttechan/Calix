@@ -1,3 +1,4 @@
+import { trn } from "./language-ui.js";
 // Each mark is in normalized display coordinates at creation time. A later
 // page rotation turns the ink and the source together, even for /Rotate PDFs.
 const turn = (a) => (a + 360) % 360;
@@ -41,7 +42,7 @@ export function fitTextMark(m, w, h) {
   const px = (m.size * Math.min(w, h)) / 595;
   const width = ((ctx.measureText(m.text).width / 100 + 0.12) * px) / w;
   const height = (px * 1.25) / h;
-  if (width > 1 || height > 1) throw Error("문구가 너무 깁니다. 글자 크기를 줄이세요.");
+  if (width > 1 || height > 1) throw Error(trn("문구가 너무 깁니다. 글자 크기를 줄이세요."));
   return translate({ ...m, width, height }, 0, 0);
 }
 export function drawMarks(canvas, marks, angle, selected = -1) {

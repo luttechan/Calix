@@ -81,6 +81,37 @@ describe("Discord profile privacy", () => {
       }
     }
   });
+  it("publishes only applied text and preserves the live status", () => {
+    const parsed = parsePreference(JSON.stringify({...defaults,enabled:true,message:"custom",custom:"  한 장   더!  <3 "}));
+    expect(parsed.custom).toBe("한 장 더! <3");
+    const card = cardFor(parsed, false, {...focus,anki:true,study_subject:"Private",activity:"Private"} as typeof focus, "ko", {tier:29,grape:false},1800000000);
+    expect(card.custom).toBe(parsed.custom);
+    expect(card.subject).toBeUndefined();
+    expect(statusLine(card)).toBe("Anki  |  Lv. 30 Calix Omnium");
+    expect(cardFor({...parsed,message:"gana",picture:"gana"},false,null,"en"))
+      .toEqual({picture:"calix_logo", message:"aurora", session:null, language:"en"});
+    expect(cardFor({...parsed,message:"read"},true,null,"en")).not.toHaveProperty("custom");
+    expect(parsePreference(JSON.stringify({...parsed,message:"read"}))).not.toHaveProperty("custom");
+    expect(cardFor(parsed,false,null,"ar").custom).toBe(parsed.custom);
+    expect(JSON.stringify(card)).not.toContain("Private");
+  });
+  it("never turns invalid text, stale drafts or private captions into activity", () => {
+    for (const custom of [undefined, {}, "", 45, "a", "   ", "a\nB", "abcd\u202Ehi", "not@here",
+      "https://test", "WWW.EXAMPLE", "Discord.gg/path", "<#123>", "A\\B", "가".repeat(43),
+      "Coding away at Lutein Studio ♡", ...Object.values(activity).map(a => a.gana)]) {
+      const pref = {...defaults,enabled:true,message:"custom",custom};
+      expect(parsePreference(JSON.stringify(pref))).toEqual(defaults);
+      if (typeof custom === "string") {
+        const safe = cardFor({...pref, message:"custom", custom}, false, null, "ko");
+        expect(safe.message).toBe("aurora");
+        expect(safe).not.toHaveProperty("custom");
+      }
+    }
+    for (const custom of ["📚".repeat(32), "공부 중 👩‍🎓", "المكتبة", "Văn học", "il y a 3 jours", "C++ <3"]) {
+      const pref = {...defaults,message:"custom",custom};
+      expect(parsePreference(JSON.stringify(pref))).toEqual(pref);
+    }
+  });
   it("always uses complete local labels, with no external links",()=>{
     for (const page of Object.values(activity)) {
       for (const key of [...messages,"pomodoro","focus"] as const) {

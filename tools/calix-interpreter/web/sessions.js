@@ -1,3 +1,4 @@
+import { trn } from "./language-ui.js";
 import { $, invoke, reason } from "./ui.js";
 const fmt = (seconds) => {
   const fill = (n) => String(n).padStart(2, "0");
@@ -16,21 +17,21 @@ export function sessions(ctx) {
   function draw() {
     btn.classList.toggle("linked", !!current);
     if (!current) {
-      btn.title = "Aurora 타이머로 문서 학습 시작";
-      readout.textContent = "학습 시작";
+      btn.title = trn("Aurora 타이머로 문서 학습 시작");
+      readout.textContent = trn("학습 시작");
     } else {
       const name =
         current.status === "locked"
-          ? "잠김"
+          ? trn("잠김")
           : current.status === "paused"
-            ? "일시정지"
+            ? trn("일시정지")
             : current.owned
-              ? "학습"
+              ? trn("학습")
               : current.mode === "pomodoro"
-                ? "뽀모도로"
-                : "개인 학습";
-      const action = current.owned ? "학습 종료" : "연결 해제";
-      btn.title = action + (current.owned ? "" : "   Aurora 타이머 유지");
+                ? trn("뽀모도로")
+                : trn("개인 학습");
+      const action = current.owned ? trn("학습 종료") : trn("연결 해제");
+      btn.title = action + (current.owned ? "" : "   " + trn("Aurora 타이머 유지"));
       readout.textContent = name + "  " + fmt(current.elapsed) + "   " + action;
     }
   }
@@ -45,7 +46,7 @@ export function sessions(ctx) {
         return { ...data, sessions: [record, ...sessions].slice(0, 1000) };
       });
     } catch {
-      ctx.hint("문서 연동 실패. 학습 시간은 Aurora에서 확인하세요.");
+      ctx.hint(trn("문서 연동 실패. 학습 시간은 Aurora에서 확인하세요."));
     }
   }
   async function execute(action) {
@@ -60,9 +61,9 @@ export function sessions(ctx) {
       if (!["running", "paused", "ended"].includes(response.status)) {
         throw Error(
           {
-            busy: "진행 중인 휴식이나 시험을 마치거나 일시정지한 타이머를 재개하세요.",
-            locked: "Calix와 Windows 잠금을 해제하세요.",
-          }[response.status] || "Aurora 타이머를 확인하세요.",
+            busy: trn("진행 중인 휴식이나 시험을 마치거나 일시정지한 타이머를 재개하세요."),
+            locked: trn("Calix와 Windows 잠금을 해제하세요."),
+          }[response.status] || trn("Aurora 타이머를 확인하세요."),
         );
       }
       const ended = action === "stop" || response.status === "ended";
@@ -72,7 +73,7 @@ export function sessions(ctx) {
         current = null;
         await saveLink(true);
         link = null;
-        if (!closing) ctx.hint("문서 학습 종료");
+        if (!closing) ctx.hint(trn("문서 학습 종료"));
       } else {
         current = response;
         if (!link) {
@@ -86,8 +87,8 @@ export function sessions(ctx) {
           await saveLink();
           ctx.hint(
             response.owned
-              ? "문서 학습 시작"
-              : "Aurora 타이머 연동 완료",
+              ? trn("문서 학습 시작")
+              : trn("Aurora 타이머 연동 완료"),
           );
         } else if (Date.now() - link.lastWrite > 20000 || !link.lastWrite) {
           link.lastWrite = Date.now();
@@ -98,7 +99,7 @@ export function sessions(ctx) {
       current = null;
       if (link) await saveLink(true);
       link = null;
-      if (!closing) ctx.hint(reason(e, "Calix Aurora를 실행한 뒤 다시 시도하세요."), 4500);
+      if (!closing) ctx.hint(reason(e, trn("Calix Aurora를 실행한 뒤 다시 시도하세요.")), 4500);
     } finally {
       pending = null;
       draw();
@@ -114,7 +115,7 @@ export function sessions(ctx) {
   }
   btn.onclick = () => {
     if (!shelf.initialized) {
-      ctx.hint("문서 확인 중");
+      ctx.hint(trn("문서 확인 중"));
       return;
     }
     if (!closing) void run(current ? "stop" : "start");

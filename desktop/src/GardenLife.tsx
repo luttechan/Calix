@@ -2,7 +2,13 @@ import { useWeekStart } from "./WeekBeginning";
 import { weekColumn, weekOrders } from "./weekOrder";
 import { useDayInk, weekdayInk } from "./calendarInk";
 import {
+  memo,
+  useCallback,
   useId,
+  useLayoutEffect,
+  useMemo,
+  useImperativeHandle,
+  type Ref,
   useRef,
   useState,
   type FormEvent,
@@ -23,8 +29,7 @@ import {
   Heart,
   BatteryMedium,
 } from "lucide-react";
-import { Modal } from "./App";
-import { t } from "./i18n";
+import { t, useLanguage } from "./i18n";
 import { lookBack, monthName, neighborMonth, weekdayName } from "./gardenDates";
 import {
   checkIn,
@@ -44,7 +49,7 @@ import { PhotoTray, useStudyAlbum } from "./StudyAlbum";
 
 const moodTone = ["", "sky", "iris", "mint", "amber", "rose"];
 
-function MoodMonth({
+const MoodMonth = memo(function MoodMonth({
   day,
   today,
   rows,
@@ -59,6 +64,7 @@ function MoodMonth({
   disabled: boolean;
   current: number;
 }) {
+  useLanguage();
   const month = day.slice(0, 7),
     first = month + "-01",
     next = neighborMonth(day, 1);
@@ -124,7 +130,7 @@ function MoodMonth({
       </div>
     </section>
   );
-}
+});
 
 export const dialAngle = (x: number, y: number) =>
   Math.atan2(Math.max(0, 137 - y), 150 - x) / Math.PI;
@@ -132,49 +138,130 @@ const arc = (v: number) => [
   150 - 116 * Math.cos(Math.PI * v),
   137 - 116 * Math.sin(Math.PI * v),
 ];
-function MoonDial({
-  journal,
-  day,
-  entry,
-  set,
-}: {
+const tickMarks = Array.from({ length: 25 }, (_, i) => {
+  const [a, b] = arc(i / 24);
+  return (
+    <circle
+      key={i}
+      cx={150 + (a - 150) * 0.878}
+      cy={137 + (b - 137) * 0.878}
+      r={i % 6 === 0 ? 1.65 : 0.83}
+      fill="#f2e8fd"
+      opacity=".6"
+    />
+  );
+});
+
+type SleepTimes = Pick<CheckIn, "bed" | "wake">;
+type Drag = {
+  id: number;
+  opening?: Animation;
+  anchor: SleepTimes;
+  inverse: DOMMatrix;
+  x: number;
+  y: number;
+  minutes: number;
+};
+
+export function sleepWindow(anchor: SleepTimes, span: number): SleepTimes {
+  if (anchor.bed && !anchor.wake) {
+    return { bed: anchor.bed, wake: clockTime((minutes(anchor.bed) + span) % 1440) };
+  }
+  const wake = anchor.wake || "07:00";
+  return { wake, bed: clockTime((minutes(wake) + 1440 - span) % 1440) };
+}
+
+const MoonDial = memo(function MoonDial({ journal, day, bed, wake, set }: SleepTimes & {
   journal: Record<string, CheckIn>;
   day: string;
-  entry: CheckIn;
-  set: (patch: Partial<CheckIn>) => void;
+  set: (patch: Partial<SleepTimes>) => void;
 }) {
-  const dateInk=useDayInk(day);
+  const dateInk = useDayInk(day);
+  const lang = useLanguage();
   const ink = useId();
-  const track = useRef<SVGSVGElement>(null);
-  const value = sleepMinutes(entry);
+  const gesture = useRef<Drag | undefined>(undefined);
+  const value = sleepMinutes({ bed, wake });
   const length = 12 * 60,
     ratio = Math.min(1, value / length),
     [x, y] = arc(ratio);
+  const week = useMemo(() => lookBack(day).map(d => ({
+    date: d, weekday: weekdayName(d), title: formatDate(d),
+    past: sleepMinutes(journal[d] ?? { bed: "", wake: "" }),
+  })), [day, journal, lang]);
+
   function choose(n: number) {
-    const span = Math.min(length, Math.max(15, Math.round(n)));
-    if (!entry.wake && entry.bed) set({ wake: clockTime((minutes(entry.bed) + span) % 1440) });
-    else {
-      const wake = entry.wake || "07:00";
-      set({ wake, bed: clockTime((minutes(wake) + 1440 - span) % 1440) });
+    const span = Math.min(Math.max(value, length), Math.max(15, Math.round(n)));
+    if (value !== span) set(sleepWindow({ bed, wake }, span));
+  }
+  function point({ x, y, inverse }: Drag) {
+    return new DOMPoint(x, y).matrixTransform(inverse);
+  }
+  function sample(state: Drag) {
+    if (state.opening) {
+      const inverse = track.current?.getScreenCTM()?.inverse();
+      if (inverse && Number.isFinite(inverse.a)) state.inverse = inverse;
+      if (state.opening.playState !== "running") state.opening = undefined;
     }
+    const p = point(state);
+    const n = Math.max(15, Math.round(dialAngle(p.x, p.y) * length / 15) * 15);
+    if (state.minutes === n) return;
+    state.minutes = n;
+    set(sleepWindow(state.anchor, n));
+  }
+  function start(e: PointerEvent<SVGSVGElement>) {
+    if (e.button !== 0 || !e.isPrimary || gesture.current) return;
+    const svg = e.currentTarget;
+    const inverse = svg.getScreenCTM()?.inverse();
+    if (!inverse || !Number.isFinite(inverse.a)) return;
+    const state: Drag = {
+      opening: svg.closest("dialog")?.getAnimations().find(a => a.id === "calix:open"),
+      id: e.pointerId, anchor: { bed, wake }, minutes: value, inverse, x: e.clientX, y: e.clientY,
+    };
+    const p = point(state);
+    if (Math.hypot(p.x - 150, p.y - 137) < 68) return;
+    svg.setPointerCapture(state.id);
+    svg.focus({ preventScroll: true });
+    gesture.current = state;
+    sample(state);
   }
   function drag(e: PointerEvent<SVGSVGElement>) {
-    const svg = track.current;
-    if (!svg) return;
-    const pt = svg.createSVGPoint();
-    pt.x = e.clientX;
-    pt.y = e.clientY;
-    const m = svg.getScreenCTM();
-    if (!m) return;
-    const p = pt.matrixTransform(m.inverse());
-    if (e.type === "pointerdown") {
-      if (e.button !== 0 || !e.isPrimary || Math.hypot(p.x - 150, p.y - 137) < 68) return;
-      svg.setPointerCapture(e.pointerId);
-      svg.focus();
-    }
-    if (svg.hasPointerCapture(e.pointerId))
-      choose(Math.round((dialAngle(p.x, p.y) * length) / 15) * 15);
+    const state = gesture.current;
+    if (state?.id !== e.pointerId) return;
+    state.x = e.clientX;
+    state.y = e.clientY;
+    sample(state);
   }
+  function finish(e: PointerEvent<SVGSVGElement>) {
+    const state = gesture.current;
+    if (state?.id !== e.pointerId) return;
+    if (e.type === "pointerup") {
+      state.x = e.clientX;
+      state.y = e.clientY;
+    }
+    sample(state);
+    gesture.current = undefined;
+  }
+  const track = useRef<SVGSVGElement>(null);
+  useLayoutEffect(() => {
+    // After opening, movement never forces layout. Refresh geometry only
+    // after moving or resizing the panel.
+    function sync() {
+      const state = gesture.current;
+      if (!state) return;
+      const inverse = track.current?.getScreenCTM()?.inverse();
+      if (inverse && Number.isFinite(inverse.a)) state.inverse = inverse;
+    }
+    const observer = new ResizeObserver(sync);
+    if (track.current) observer.observe(track.current);
+    window.addEventListener("scroll", sync, true);
+    window.addEventListener("resize", sync);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", sync, true);
+      window.removeEventListener("resize", sync);
+      gesture.current = undefined;
+    };
+  }, []);
   const key = (e: KeyboardEvent<SVGSVGElement>) => {
     const amount: Record<string, number> = {
       Home: 15,
@@ -230,8 +317,11 @@ function MoonDial({
           aria-valuemax={Math.max(value, length)}
           aria-valuenow={value}
           aria-valuetext={displayed}
-          onPointerDown={drag}
+          onPointerDown={start}
           onPointerMove={drag}
+          onPointerUp={finish}
+          onPointerCancel={finish}
+          onLostPointerCapture={finish}
           onKeyDown={key}
         >
           <defs>
@@ -245,19 +335,7 @@ function MoonDial({
               <stop offset="1" stopColor="#ffd9eb" stopOpacity="0" />
             </radialGradient>
           </defs>
-          {Array.from({ length: 25 }, (_, i) => {
-            const [a, b] = arc(i / 24);
-            return (
-              <circle
-                key={i}
-                cx={150 + (a - 150) * 0.878}
-                cy={137 + (b - 137) * 0.878}
-                r={i % 6 === 0 ? 1.65 : 0.83}
-                fill="#f2e8fd"
-                opacity=".6"
-              />
-            );
-          })}
+          {tickMarks}
           <path
             d="M34 137A116 116 0 0 1 266 137"
             fill="none"
@@ -302,7 +380,7 @@ function MoonDial({
           <input
             type="time"
             aria-label={t("취침")}
-            value={entry.bed}
+            value={bed}
             onChange={(e) => set({ bed: e.target.value })}
           />
         </label>
@@ -314,30 +392,30 @@ function MoonDial({
           <input
             type="time"
             aria-label={t("기상")}
-            value={entry.wake}
+            value={wake}
             onChange={(e) => set({ wake: e.target.value })}
           />
         </label>
       </div>
       <div className="moon-week" aria-label={t("최근 7일")}>
-        {lookBack(day).map((d) => {
-          const span = sleepMinutes(d === day ? entry : (journal[d] ?? { bed: "", wake: "" }));
+        {week.map(({ date: d, weekday, title, past }) => {
+          const span = d === day ? value : past;
           return (
             <div
               key={d}
-              title={formatDate(d) + " / " + (span ? duration(span * 60) : t("미기록"))}
+              title={title + " / " + (span ? duration(span * 60) : t("미기록"))}
             >
               <i>
                 <b style={{ height: Math.min((span / length) * 100, 100) + "%" }} />
               </i>
-              <small data-calendar-ink={dateInk(d)}>{weekdayName(d)}</small>
+              <small data-calendar-ink={dateInk(d)}>{weekday}</small>
             </div>
           );
         })}
       </div>
     </section>
   );
-}
+});
 
 type Log = Pick<CheckIn, "mood" | "energy" | "bed" | "wake" | "gratitude" | "win" | "oneLine">;
 function prepare(entry: CheckIn): Log {
@@ -351,28 +429,106 @@ function prepare(entry: CheckIn): Log {
     gratitude: [0, 1, 2].map((i) => entry.gratitude?.[i] || ""),
   };
 }
+const DailyNotes = memo(function DailyNotes({ patch, ...draft }: Pick<Log, "mood" | "energy" | "gratitude" | "oneLine"> & {
+  patch: (entry: Partial<Log>) => void;
+}) {
+  useLanguage();
+  return (
+    <section className="day-moods">
+      <h3>
+        <Heart size={17} />
+        {t("오늘의 기분")}
+      </h3>
+      <div className="mood-faces">
+        {moods.map((Face, i) => (
+          <button
+            type="button"
+            key={i}
+            data-color={moodTone[i + 1]}
+            aria-pressed={draft.mood === i + 1}
+            onClick={() => patch({ mood: draft.mood === i + 1 ? 0 : i + 1 })}
+          >
+            <Face size={24} />
+            <span>{t(moodLabels[i])}</span>
+          </button>
+        ))}
+      </div>
+      <div className="log-energy">
+        <label>
+          <BatteryMedium size={15} />
+          {t("활력")}
+          <input
+            type="range"
+            min="0"
+            max="5"
+            value={draft.energy}
+            aria-valuetext={draft.energy ? draft.energy + " / 5" : t("미기록")}
+            onChange={(e) => patch({ energy: +e.target.value })}
+          />
+        </label>
+        <small>{draft.energy ? draft.energy + " / 5" : t("미기록")}</small>
+      </div>
+      <h3>
+        <Sparkles size={17} />
+        {t("좋았던 일 세 가지")}
+      </h3>
+      {draft.gratitude?.map((s, i) => (
+        <label className="life-favor" key={i}>
+          <span>0{i + 1}</span>
+          <input
+            type="text"
+            aria-label={t("좋았던 일 {0}", [i + 1])}
+            value={s}
+            maxLength={120}
+            onChange={(e) =>
+              patch({
+                gratitude: draft.gratitude!.map((a, j) =>
+                  j === i ? e.target.value : a,
+                ),
+              })
+            }
+          />
+        </label>
+      ))}
+      <label className="log-field">
+        <span>
+          <Feather size={16} />
+          {t("오늘의 한 줄")}
+        </span>
+        <input
+          type="text"
+          value={draft.oneLine}
+          maxLength={80}
+          onChange={(e) => patch({ oneLine: e.target.value })}
+        />
+      </label>
+    </section>
+  );
+});
+
 export function LifeEntry({
   plan,
   actions,
   close,
   photo,
-  setPhoto,
-}: PlanView & { close: () => void; photo: boolean; setPhoto: (active: boolean) => void }) {
+  guard,
+}: PlanView & { close: () => void; photo: boolean; guard: Ref<() => boolean> }) {
   const original = checkIn(plan),
     [draft, change] = useState(() => prepare(original));
   const [switchTo, request] = useState("");
-  const album = useStudyAlbum(plan.rev.slice(0, 32), plan.day.slice(0, 7));
+  const album = useStudyAlbum(plan.rev.slice(0, 32), plan.day.slice(0, 7), photo);
   const busy = actions.busy || album.pending,
     valid = !draft.bed || draft.bed !== draft.wake;
   const dirty = JSON.stringify(draft) !== JSON.stringify(prepare(original));
   const exit = usePlannerDraft(close, busy, [draft]);
+  useImperativeHandle(guard, () => exit.beforeClose);
   const { day, today } = plan;
-  const patch = (update: Partial<Log>) => change((old) => ({ ...old, ...update }));
-  const move = (to: string) => {
+  const patch = useCallback((update: Partial<Log>) => change(old => ({ ...old, ...update })), []);
+  const move = useCallback((to: string) => {
     if (busy || to === day) return;
     if (dirty) request(to);
     else actions.read(to);
-  };
+  }, [busy, day, dirty, actions.read]);
   async function save(e: FormEvent) {
     e.preventDefault();
     if (!valid || busy) return;
@@ -382,7 +538,7 @@ export function LifeEntry({
     }
   }
   const todayMonth = day.slice(0, 7);
-  const days = Array.from(
+  const days = useMemo(() => !photo ? [] : Array.from(
     new Set([...Object.keys(plan.journal), ...Object.keys(album.photos || {})]),
   )
     .filter(
@@ -394,28 +550,9 @@ export function LifeEntry({
           plan.journal[d]?.gratitude?.some(Boolean)),
     )
     .sort()
-    .reverse();
+    .reverse(), [photo, plan.journal, album.photos, todayMonth]);
   return (
-    <Modal
-      title={t(photo ? "사진 일기" : "하루 기록")}
-      className="garden-world day-log"
-      onClose={close}
-      beforeClose={exit.beforeClose}
-      headerActions={
-        <div className="garden-segment">
-          {(["하루 기록", "사진 일기"] as const).map((key, i) => (
-            <button
-              type="button"
-              key={key}
-              aria-pressed={photo === (i === 1)}
-              onClick={() => setPhoto(i === 1)}
-            >
-              {t(key)}
-            </button>
-          ))}
-        </div>
-      }
-    >
+    <>
       <form onSubmit={save}>
         <div className="garden-dayline">
           <button
@@ -445,80 +582,14 @@ export function LifeEntry({
           {!photo ? (
             <>
               <MoonDial
-                entry={{ ...original, ...draft }}
+                bed={draft.bed}
+                wake={draft.wake}
                 journal={plan.journal}
                 day={day}
                 set={patch}
               />
-              <section className="day-moods">
-                <h3>
-                  <Heart size={17} />
-                  {t("오늘의 기분")}
-                </h3>
-                <div className="mood-faces">
-                  {moods.map((Face, i) => (
-                    <button
-                      type="button"
-                      key={i}
-                      data-color={moodTone[i + 1]}
-                      aria-pressed={draft.mood === i + 1}
-                      onClick={() => patch({ mood: draft.mood === i + 1 ? 0 : i + 1 })}
-                    >
-                      <Face size={24} />
-                      <span>{t(moodLabels[i])}</span>
-                    </button>
-                  ))}
-                </div>
-                <div className="log-energy">
-                  <label>
-                    <BatteryMedium size={15} />
-                    {t("활력")}
-                    <input
-                      type="range"
-                      min="0"
-                      max="5"
-                      value={draft.energy}
-                      aria-valuetext={draft.energy ? draft.energy + " / 5" : t("미기록")}
-                      onChange={(e) => patch({ energy: +e.target.value })}
-                    />
-                  </label>
-                  <small>{draft.energy ? draft.energy + " / 5" : t("미기록")}</small>
-                </div>
-                <h3>
-                  <Sparkles size={17} />
-                  {t("좋았던 일 세 가지")}
-                </h3>
-                {draft.gratitude?.map((s, i) => (
-                  <label className="life-favor" key={i}>
-                    <span>0{i + 1}</span>
-                    <input
-                      type="text"
-                      aria-label={t("좋았던 일 {0}", [i + 1])}
-                      value={s}
-                      maxLength={120}
-                      onChange={(e) =>
-                        patch({
-                          gratitude: draft.gratitude!.map((a, j) =>
-                            j === i ? e.target.value : a,
-                          ),
-                        })
-                      }
-                    />
-                  </label>
-                ))}
-                <label className="log-field">
-                  <span>
-                    <Feather size={16} />
-                    {t("오늘의 한 줄")}
-                  </span>
-                  <input
-                    type="text"
-                    value={draft.oneLine}
-                    maxLength={80}
-                    onChange={(e) => patch({ oneLine: e.target.value })}
-                  />
-                </label>
-              </section>
+              <DailyNotes patch={patch} mood={draft.mood} energy={draft.energy}
+                gratitude={draft.gratitude} oneLine={draft.oneLine} />
             </>
           ) : (
             <>
@@ -626,6 +697,6 @@ export function LifeEntry({
         </footer>
       </form>
       {exit.confirmation}
-    </Modal>
+    </>
   );
 }

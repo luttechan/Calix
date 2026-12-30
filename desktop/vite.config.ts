@@ -26,8 +26,7 @@ const startup = {
 // Keys are checked by the native Companion asset provider before being served.
 // URL-only shared chunks stay in Aurora, without the artwork they refer to.
 const companionAsset = (path: string) =>
-  /(?:^|[/\\])(?:orchard-(?:companion-|genesis-|film-|memo-|clone-|pack-|departure-|route-reunion-)|graduation-(?:clone|yelin))[^/\\]*\.(?:png|webp|bin|mp3)$/.test(path);
-const companionChunk = /^(?:Reader|CompanionStage|Graduation)$/;
+  /(?:^|[/\\])(?:orchard-(?:companion-|genesis-|film-|memo-|clone-|pack-|departure-|route-reunion-)|graduation-(?:clone|yelin))[^/\\]*\.(?:png|webp|bin|mp3|json)$/.test(path);
 const orchardAsset = (path: string) =>
   !/orchard-(?:launch-campus|starlight|parade)\.(?:png|webp)$/.test(path) &&
   /(?:[/\\]orchard-[^/\\]+\.(?:png|webp|bin|mp3)$|[/\\]orchard-maps[/\\][^/\\]+\.(?:png|webp)$|[/\\]space-scenes[/\\][^/\\]+\.webp$|[/\\]ending-titles[/\\][^/\\]+\.svg$|[/\\]transcendence[/\\][^/\\]+\.(?:png|webp)$)/.test("/" + path);
@@ -59,6 +58,10 @@ export default defineConfig(({ mode }) => ({
     fs: {
       allow: [
         "./",
+        "../asset/icons/calix.svg",
+        "../asset/icons/companion.svg",
+        "../asset/icons/scholar.svg",
+        "../asset/icons/interpreter.svg",
         "../asset/style/growth/Jua-Regular.woff2",
         "../asset/style/growth/GowunBatang-Bold.woff2",
         "../asset/style/stories/WantedSansVariable.woff2",
@@ -79,12 +82,11 @@ export default defineConfig(({ mode }) => ({
     assetsInlineLimit: name => mode === "orchard-slim" && companionAsset(name) ? false : undefined,
     rolldownOptions: {
       output: {
-        chunkFileNames: (chunk) => mode === "orchard-slim" && companionChunk.test(chunk.name)
-          ? "companion/[name]-[hash].js" : "assets/[name]-[hash].js",
+        // Companion contains media only. All executable code belongs to this host.
+        chunkFileNames: "assets/[name]-[hash].js",
         assetFileNames: (asset) => {
           if (mode === "orchard-slim") {
-            if (asset.originalFileNames.some(companionAsset) ||
-                asset.names.some(name=>/^(?:Reader|CompanionStage|Graduation)\.css$/.test(name))) {
+            if (asset.originalFileNames.some(companionAsset)) {
               return "companion/[name]-[hash][extname]";
             }
             if (asset.originalFileNames.some(orchardAsset)) return "orchard-content/[name]-[hash][extname]";

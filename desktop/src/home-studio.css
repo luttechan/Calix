@@ -188,7 +188,7 @@
 .home-layout .home-map-finds > div { justify-content: flex-start; align-items: center; flex-wrap: wrap; gap: 7px; font-size: 14px; }
 .home-layout .home-map-finds > div span { margin-inline-end: auto; }
 .home-layout .home-map-finds button { font-size: 12px; min-height: 32px; padding: 5px 8px; gap: 5px; }
-.home-layout .home-map-finds li button { width: 100%; justify-content: start; text-align: left; font-size: 12px; padding: 3px; white-space: normal; overflow-wrap: anywhere; }
+.home-layout .home-map-finds li button { width: 100%; justify-content: start; text-align: start; font-size: 12px; padding: 3px; white-space: normal; overflow-wrap: anywhere; }
 .home-layout .home-map-finds .home-item-thumb { flex: none; width: 34px; }
 .home-layout .home-space-chapters > button.route-tab:not([aria-pressed=true]) { color: var(--ink); }
 @media (min-width: 1100px) {

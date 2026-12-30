@@ -1,3 +1,4 @@
+import { scholarLocale, tx, txSuffix } from "../labels";
 import { useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import {
@@ -61,9 +62,9 @@ export function EdgeSearch({
     q.head,
     q.headpos,
     q.dir,
-    q.min && "최소 " + q.min,
-    q.max && "최대 " + q.max,
-    skip ? "PUNCT 제외" : "PUNCT 포함",
+    q.min && tx("최소 {0}", q.min),
+    q.max && tx("최대 {0}", q.max),
+    skip ? tx("PUNCT 제외") : tx("PUNCT 포함"),
   ]
     .filter(Boolean)
     .join(" / ");
@@ -76,21 +77,21 @@ export function EdgeSearch({
           aria-expanded={shown}
           onClick={() => show(!shown)}
         >
-          {shown ? "관계 검색 닫기" : "의존 관계 검색"}
+          {shown ? tx("관계 검색 닫기") : tx("의존 관계 검색")}
         </Btn>
       </Row>
       {shown && (
         <Panel
-          title="의존 관계 검색"
-          sub="전체 문장의 기본 의존 관계"
+          title={tx("의존 관계 검색")}
+          sub={tx("전체 문장의 기본 의존 관계")}
           actions={
             <>
               <Reset onClick={() => patch(allRelations)} />
               {res?.ok && res.value.table.length > 0 && (
                 <>
                   <ToStats
-                    title="의존 관계 검색"
-                    head={head}
+                    title={tx("의존 관계 검색")}
+                    head={head.map(k => tx(k))}
                     rows={res.value.table}
                     detail={desc}
                   />
@@ -105,90 +106,89 @@ export function EdgeSearch({
         >
           <div className="edge-fields">
             <Field
-              label="의존어 또는 기본형"
-              placeholder="책|book"
+              label={tx("의존어 또는 기본형")}
+              placeholder={tx("책|book")}
               value={q.word}
               set={(v) => set("word", v)}
             />
             <Pick
-              label="의존어 품사"
-              items={parts}
+              label={tx("의존어 품사")}
+              items={parts.map(([k, v]) => [k, tx(v)] as const)}
               value={q.pos}
               set={(v) => set("pos", v)}
             />
             <Field
-              label="의존어 자질"
+              label={tx("의존어 자질")}
               placeholder="Number=Plur"
               value={q.feature}
               set={(v) => set("feature", v)}
             />
             <Field
-              label="지배소 또는 기본형"
-              placeholder="보다|read"
+              label={tx("지배소 또는 기본형")}
+              placeholder={tx("보다|read")}
               value={q.head}
               set={(v) => set("head", v)}
             />
             <Pick
-              label="지배소 품사"
-              items={parts}
+              label={tx("지배소 품사")}
+              items={parts.map(([k, v]) => [k, tx(v)] as const)}
               value={q.headpos}
               set={(v) => set("headpos", v)}
             />
             <Field
-              label="관계"
+              label={tx("관계")}
               placeholder="nsubj|obj"
               value={q.rel}
               set={(v) => set("rel", v)}
             />
             <Pick
-              label="의존어 위치"
+              label={tx("의존어 위치")}
               items={[
-                ["", "전체"],
-                ["left", "지배소 앞"],
-                ["right", "지배소 뒤"],
+                ["", tx("전체")],
+                ["left", tx("지배소 앞")],
+                ["right", tx("지배소 뒤")],
               ]}
               value={q.dir}
               set={(v) => set("dir", v)}
             />
             <Field
-              label="최소 거리"
+              label={tx("최소 거리")}
               placeholder="1"
               value={q.min}
               set={(v) => set("min", v)}
             />
             <Field
-              label="최대 거리"
-              placeholder="제한 없음"
+              label={tx("최대 거리")}
+              placeholder={tx("제한 없음")}
               value={q.max}
               set={(v) => set("max", v)}
             />
           </div>
           <small>
-            단어와 관계는 |로 구분한 값 중 하나를 찾습니다. 자질은 | 양쪽을 모두
-            충족해야 합니다. nsubj를 입력하면 nsubj:pass도 포함합니다.
+            {tx("단어와 관계는 |로 구분한 값 중 하나를 찾습니다. 자질은 | 양쪽을 모두 충족해야 합니다. nsubj를 입력하면 nsubj:pass도 포함합니다.")}
           </small>
           {res?.ok ? (
             <>
               <Metrics
                 rows={[
-                  ["문장 수", res.value.count],
-                  ["일치 관계", res.value.table.length],
-                  ["평균 거리", res.value.distance ?? "—"],
-                  ["선행 의존어", res.value.left],
+                  [tx("문장 수"), res.value.count],
+                  [tx("일치 관계"), res.value.table.length],
+                  [tx("평균 거리"), res.value.distance ?? "—"],
+                  [tx("선행 의존어"), res.value.left],
                 ]}
               />
               <small data-record="ud-filter">
-                {desc} / {res.value.table.length.toLocaleString()}건
+                {desc} / {res.value.table.length.toLocaleString(scholarLocale())}{txSuffix("건")}
               </small>
               <Grid
                 key={signature + skip}
-                label="관계 검색 결과"
+                label={tx("관계 검색 결과")}
                 pageSize={8}
                 rows={res.value.table}
-                head={head}
+                head={head.map(k => tx(k))}
                 onRow={(i) => go(Number(res.value.table[i][0]) - 1)}
               />
-              <small>sent_id 최대 256자</small>
+              <small>{tx("sent_id 최대 256자")}</small>
             </>
           ) : (
             res && <InfoBox error>{res.error}</InfoBox>

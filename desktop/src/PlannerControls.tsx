@@ -18,13 +18,22 @@ import {
 // its focus and interactive state while the engine persists the check-in.
 export function useWaterCount({ plan, actions }: PlanView) {
   const [pending, show] = useState<{ day: string; value: number }>();
+  const waitingFor = useRef<Promise<void> | undefined>(undefined);
   const value = pending?.day === plan.day ? pending.value : plan.journal[plan.day]?.water ?? 0;
   const step = (delta: 1 | -1) => {
     const batch = actions.water(delta);
     if (!batch) return;
     const hint = { day: plan.day, value: batch.value };
     show(hint);
-    void batch.done.then(() => show(current => current === hint ? undefined : current));
+    // A burst of taps shares one save. Release the preview once per batch.
+    if (waitingFor.current !== batch.done) {
+      waitingFor.current = batch.done;
+      void batch.done.then(() => {
+        if (waitingFor.current !== batch.done) return;
+        waitingFor.current = undefined;
+        show(undefined);
+      });
+    }
   };
   return { value, step };
 }

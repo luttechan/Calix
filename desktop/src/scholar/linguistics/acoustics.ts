@@ -1,3 +1,4 @@
+import { tx } from "../labels";
 import { integer, number, clamp, mean, quartile } from "../math/numeric";
 import {
   powerOf2,
@@ -63,7 +64,7 @@ export function pitch(
 ) {
   const start = Math.max(2, Math.floor(fs / max)),
     end = Math.min(Math.ceil(fs / floor), Math.floor((frame.length - 1) / 2));
-  if (end <= start) throw Error("기본 주파수 분석창을 늘리세요.");
+  if (end <= start) throw Error(tx("기본 주파수 분석창을 늘리세요."));
   let dc = 0;
   for (const a of frame) dc += a;
   dc /= frame.length;
@@ -112,7 +113,7 @@ export function pitch(
 // envelope maxima, not tracked or hand-corrected phonological formants.
 export function burg(frame: Samples, order: number) {
   const n = frame.length;
-  if (n <= order + 1) throw Error("LPC 차수에 비해 표본이 부족합니다.");
+  if (n <= order + 1) throw Error(tx("LPC 차수에 비해 표본이 부족합니다."));
   let a = new Float64Array(order + 1);
   a[0] = 1;
   const ef = Float64Array.from(frame),
@@ -178,15 +179,15 @@ export function envelopePeaks(frame: Samples, fs: number, order: number) {
 export function checkVoice(rate: number, o: VoiceOptions) {
   const { floor, max, ceiling, step, window, order, threshold } = o;
   integer(rate, 3000, 192000);
-  number(floor, "F0 하한", 40, 600);
-  number(max, "F0 상한", floor + 5, 1500);
-  number(step, "프레임 간격", 4, 100);
-  number(ceiling, "주파수 상한", 1500, Math.min(rate / 2, 10000));
-  number(window, "분석창", 5, 100);
+  number(floor, tx("F0 하한"), 40, 600);
+  number(max, tx("F0 상한"), floor + 5, 1500);
+  number(step, tx("프레임 간격"), 4, 100);
+  number(ceiling, tx("주파수 상한"), 1500, Math.min(rate / 2, 10000));
+  number(window, tx("분석창"), 5, 100);
   integer(order, 4, 30);
-  number(threshold, "주기성 기준", 0.1, 0.99);
+  number(threshold, tx("주기성 기준"), 0.1, 0.99);
   if (max > Math.round(ceiling * 2) / 3)
-    throw Error("F0 상한을 낮추거나 표시 주파수를 높이세요.");
+    throw Error(tx("F0 상한을 낮추거나 표시 주파수를 높이세요."));
 }
 export function analyse(
   samples: Float32Array,
@@ -198,7 +199,7 @@ export function analyse(
   checkVoice(rate, o);
   const { floor, max, ceiling, step, window, order, threshold } = o;
   if (!samples.length || samples.length / rate > 60.0001)
-    throw Error("한 번에 60초까지 분석합니다.");
+    throw Error(tx("한 번에 60초까지 분석합니다."));
   const fs = Math.round(ceiling * 2);
   const x = resampleBandlimited(samples, rate, fs);
   const win = Math.round(window * 0.001 * fs),
@@ -206,13 +207,11 @@ export function analyse(
     hop = Math.max(1, Math.round(step * 0.001 * fs));
   if (x.length < pitchN)
     throw Error(
-      "선택 구간이 너무 짧습니다. " +
-        Math.ceil((pitchN / fs) * 1000) +
-        " ms 이상 선택하세요.",
+      tx("선택 구간이 너무 짧습니다. {0} ms 이상 선택하세요.", Math.ceil((pitchN / fs) * 1000)),
     );
   const total = 1 + Math.floor((x.length - pitchN) / hop);
   if (total > 6000)
-    throw Error("프레임 수가 6,000개를 넘습니다. 분석 간격을 늘리세요.");
+    throw Error(tx("프레임 수가 6,000개를 넘습니다. 분석 간격을 늘리세요."));
   const m = powerOf2(Math.max(512, win)),
     bins = m / 2 + 1,
     skip = Math.ceil(total / 1500),

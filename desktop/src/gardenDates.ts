@@ -1,3 +1,4 @@
+import { displayMonth } from "./dateEra";
 import { locale } from "./i18n";
 import { addDays, dateFrom } from "./plannerData";
 
@@ -6,7 +7,6 @@ function makeFormats(language: string) {
   return {
     language,
     weekday: new Intl.DateTimeFormat(language, { weekday: "short", timeZone: "UTC" }),
-    month: new Intl.DateTimeFormat(language, { year: "numeric", month: "long", timeZone: "UTC" }),
   };
 }
 
@@ -17,7 +17,7 @@ function current() {
 }
 
 export const weekdayName = (day: string) => current().weekday.format(dateFrom(day));
-export const monthName = (day: string) => current().month.format(dateFrom(day));
+export const monthName = displayMonth;
 
 export function neighborMonth(day: string, direction: number) {
   const d = dateFrom(day);

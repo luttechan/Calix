@@ -1,3 +1,5 @@
+import { tx } from "../labels";
+import { mathInput } from "../math/localNumber";
 import { parse, realOp, tex, type Node, constants } from "../math/expressions";
 import { fmt, slope, type Pt, type Fx } from "../math/numeric";
 import { scalar } from "../math/input";
@@ -42,7 +44,7 @@ type Decl = {
   resolving?: boolean;
 };
 const finite = (n: number) => {
-  if (!Number.isFinite(n)) throw Error("정의되지 않는 값");
+  if (!Number.isFinite(n)) throw Error(tx("정의되지 않는 값"));
   return n;
 };
 const single = /^[a-z]\d{0,3}$/;
@@ -50,10 +52,10 @@ const axes = new Set(["x", "y", "t"]);
 const literal = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/;
 export const coord = (p: Pt) => "(" + fmt(p[0], 9) + ", " + fmt(p[1], 9) + ")";
 const symbol = (k: string) => k.replace(/(\d+)/, "_{$1}");
-const textOf = (e: unknown) => (e instanceof Error ? e.message : "식을 확인하세요.");
+const textOf = (e: unknown) => (e instanceof Error ? e.message : tx("식을 확인하세요."));
 const subscript = "₀₁₂₃₄₅₆₇₈₉";
 function basic(s: string) {
-  return s
+  return mathInput(s)
     .trim()
     .toLowerCase()
     .replace(/−|–/g, "-")
@@ -116,7 +118,7 @@ function outside(s: string, pattern: RegExp) {
     const c = s[i];
     if (c === "(" || c === "{" || c === "[") depth++;
     else if (c === ")" || c === "}" || c === "]") depth--;
-    if (depth < 0) throw Error("여는 괄호 누락");
+    if (depth < 0) throw Error(tx("여는 괄호 누락"));
     if (!depth && pattern.test(c)) {
       out.push(s.slice(start, i).trim());
       if ((c === "<" || c === ">") && s[i + 1] === "=") {
@@ -126,7 +128,7 @@ function outside(s: string, pattern: RegExp) {
       start = i + 1;
     }
   }
-  if (depth) throw Error("닫는 괄호 누락");
+  if (depth) throw Error(tx("닫는 괄호 누락"));
   out.push(s.slice(start).trim());
   return out;
 }
@@ -141,7 +143,7 @@ function splitRestrictions(raw: string) {
     if (raw[i] === "{") {
       if (depth++ === 0) start = i;
     } else if (raw[i] === "}") {
-      if (--depth < 0) throw Error("여는 중괄호 누락");
+      if (--depth < 0) throw Error(tx("여는 중괄호 누락"));
       if (depth === 0 && start > 0 && !raw.slice(start, i).includes(":")) {
         limits.push(raw.slice(start + 1, i));
         raw = raw.slice(0, start) + raw.slice(i + 1);
@@ -149,8 +151,8 @@ function splitRestrictions(raw: string) {
       }
     }
   }
-  if (depth) throw Error("닫는 중괄호 누락");
-  if (limits.length > 12) throw Error("범위 조건이 너무 많습니다.");
+  if (depth) throw Error(tx("닫는 중괄호 누락"));
+  if (limits.length > 12) throw Error(tx("범위 조건이 너무 많습니다."));
   return { body: raw.trim(), limits };
 }
 function comparison(k: string, a: number, b: number) {
@@ -172,7 +174,7 @@ const ident = (n: string) => single.test(n) && !axes.has(n) && !Object.hasOwn(co
 const join = (units: Unit[]) => new Set(units.flatMap((u) => [...u.axes]));
 const weight = (units: Unit[]) => units.reduce((n, u) => n + u.cost, 0);
 export function lineFit(data: Pt[]): Fit {
-  if (data.length < 2) throw Error("회귀에 필요한 관측값은 2쌍 이상입니다.");
+  if (data.length < 2) throw Error(tx("회귀에 필요한 관측값은 2쌍 이상입니다."));
   let a = 0,
     b = 0,
     xx = 0,
@@ -188,7 +190,7 @@ export function lineFit(data: Pt[]): Fit {
     xy += dx * (y - b);
     yy += dy * (y - b);
   }
-  if (xx <= 0) throw Error("서로 다른 x값이 필요합니다.");
+  if (xx <= 0) throw Error(tx("서로 다른 x값이 필요합니다."));
   const m = finite(xy / xx);
   return {
     m,
@@ -203,7 +205,7 @@ function slider(input: Row, key: string, value: number): Knob {
       name: key,
       value,
       scale,
-      warning: value < scale.min || value > scale.max ? "슬라이더 범위 밖" : undefined,
+      warning: value < scale.min || value > scale.max ? tx("슬라이더 범위 밖") : undefined,
     };
   } catch (e) {
     return { name: key, value, scale: null, warning: textOf(e) };
@@ -220,7 +222,7 @@ function evaluate(u: Unit, x = 0, y = 0, t = 0) {
   return finite(u.calc(x, y, t));
 }
 function constant(u: Unit) {
-  if (u.axes.size) throw Error("상수식이 필요합니다.");
+  if (u.axes.size) throw Error(tx("상수식이 필요합니다."));
   return evaluate(u);
 }
 function regression(s: string) {
@@ -237,8 +239,8 @@ export function relations(items: Row[], degrees = false): PlotRow[] {
   const reserve = (decl: Decl) => {
     const old = decls.get(decl.key);
     if (old) {
-      bad.set(old.row.id, decl.key + " 중복 정의");
-      bad.set(decl.row.id, decl.key + " 중복 정의");
+      bad.set(old.row.id, tx("{0} 중복 정의", decl.key));
+      bad.set(decl.row.id, tx("{0} 중복 정의", decl.key));
       return;
     }
     decls.set(decl.key, decl);
@@ -262,19 +264,19 @@ export function relations(items: Row[], degrees = false): PlotRow[] {
   function resolve(d: Decl): Unit {
     if (bad.has(d.row.id)) throw Error(bad.get(d.row.id));
     if (d.data) return d.data;
-    if (d.resolving) throw Error("순환 참조: " + d.key);
+    if (d.resolving) throw Error(tx("순환 참조: {0}", d.key));
     d.resolving = true;
     try {
       const node = restricted(d.raw, d.arg);
       if (!d.arg) return (d.data = { ...asConst(constant(node)), latex: node.latex });
-      if (!only(node, "x")) throw Error("함수의 매개변수를 확인하세요.");
+      if (!only(node, "x")) throw Error(tx("함수의 매개변수를 확인하세요."));
       return (d.data = node);
     } finally {
       d.resolving = false;
     }
   }
   function math(raw: string, arg?: string): Unit {
-    if (!raw.trim()) throw Error("식 미완성");
+    if (!raw.trim()) throw Error(tx("식 미완성"));
     const normalized = normalize(raw, decls);
     const tree = parse(normalized, variables, fn);
     let cost = 0;
@@ -302,7 +304,7 @@ export function relations(items: Row[], degrees = false): PlotRow[] {
           missing.add(k);
           return () => NaN;
         }
-        if (d.arg) throw Error(k + "의 인수 누락");
+        if (d.arg) throw Error(tx("{0}의 인수 누락", k));
         const v = constant(resolve(d));
         return () => v;
       }
@@ -335,8 +337,8 @@ export function relations(items: Row[], degrees = false): PlotRow[] {
       };
     };
     const calc = compile(tree);
-    if (missing.size) throw Error("미정 계수");
-    if (cost > 840) throw Error("수식의 계산 범위를 줄이세요.");
+    if (missing.size) throw Error(tx("미정 계수"));
+    if (cost > 840) throw Error(tx("수식의 계산 범위를 줄이세요."));
     return {
       calc,
       cost,
@@ -348,7 +350,7 @@ export function relations(items: Row[], degrees = false): PlotRow[] {
   }
   function test(raw: string, arg?: string) {
     const parts = outside(raw, /[=<>]/);
-    if (parts.length < 3) throw Error("범위에 비교식이 필요합니다.");
+    if (parts.length < 3) throw Error(tx("범위에 비교식이 필요합니다."));
     const u = parts.filter((_, i) => !(i % 2)).map((s) => math(s, arg));
     const ops = parts.filter((_, i) => i % 2 === 1);
     const yes: Test = (x, y, t) => {
@@ -374,7 +376,7 @@ export function relations(items: Row[], degrees = false): PlotRow[] {
           : { value: math(result, arg), cond: test(cond, arg) };
       });
       if (!cases.length || cases.slice(0, -1).some((c) => !c.cond))
-        throw Error("구간 조건을 확인하세요.");
+        throw Error(tx("구간 조건을 확인하세요."));
       const nodes = cases.flatMap((c) => [c.value, ...(c.cond?.u || [])]);
       u = {
         axes: join(nodes),
@@ -410,7 +412,7 @@ export function relations(items: Row[], degrees = false): PlotRow[] {
       index: number[] = [],
       invalid: string[] = [];
     if (columns.has(row.index)) {
-      bad.set(row.id, "중복된 표 번호");
+      bad.set(row.id, tx("중복된 표 번호"));
       continue;
     }
     row.points.forEach(([x, y], i) => {
@@ -439,11 +441,11 @@ export function relations(items: Row[], degrees = false): PlotRow[] {
     if (!m) return;
     try {
       const table = columns.get(+m[1]);
-      if (!table) throw Error("표 x_" + m[1] + ", y_" + m[1] + " 없음");
+      if (!table) throw Error(tx("표 x_{0}, y_{1} 없음", m[1], m[1]));
       if (!ident(m[2]) || !ident(m[3]) || m[2] === m[3])
-        throw Error("회귀계수 이름이 올바르지 않습니다.");
+        throw Error(tx("회귀계수 이름이 올바르지 않습니다."));
       const fit = lineFit(table.points);
-      if (decls.has(m[2]) || decls.has(m[3])) throw Error("이미 정의한 회귀계수입니다.");
+      if (decls.has(m[2]) || decls.has(m[3])) throw Error(tx("이미 정의한 회귀계수입니다."));
       reserve({ row, key: m[2], raw: "", data: asConst(fit.m) });
       reserve({ row, key: m[3], raw: "", data: asConst(fit.b) });
       fits.set(row.id, fit);
@@ -520,9 +522,9 @@ export function relations(items: Row[], degrees = false): PlotRow[] {
           else lo = constant(u[i + 1]);
         }
       }
-      if (row.start.trim()) lo = scalar(row.start, "t 시작");
-      if (row.end.trim()) hi = scalar(row.end, "t 끝");
-      if (!(lo < hi)) throw Error("시작값 < 끝값");
+      if (row.start.trim()) lo = scalar(row.start, tx("t 시작"));
+      if (row.end.trim()) hi = scalar(row.end, tx("t 끝"));
+      if (!(lo < hi)) throw Error(tx("시작값 < 끝값"));
       return [lo, hi];
     };
     function yEquals(u: Unit) {
@@ -530,7 +532,7 @@ export function relations(items: Row[], degrees = false): PlotRow[] {
     }
     if (body.startsWith("r") && /^r\s*=/.test(body)) {
       const u = restricted(body.slice(body.indexOf("=") + 1));
-      if (!only(u, "t")) throw Error("극각은 θ 또는 t");
+      if (!only(u, "t")) throw Error(tx("극각은 θ 또는 t"));
       const [lo, hi] = tRange();
       const deg = degrees ? Math.PI / 180 : 1;
       paths.push({
@@ -558,7 +560,7 @@ export function relations(items: Row[], degrees = false): PlotRow[] {
       }
       if (parts.length === 2) {
         const [a, b] = parts.map((s) => restricted(s));
-        if (!only(a, "t") || !only(b, "t")) throw Error("매개변수는 t");
+        if (!only(a, "t") || !only(b, "t")) throw Error(tx("매개변수는 t"));
         const cost = a.cost + b.cost + extraCost;
         if (a.axes.has("t") || b.axes.has("t")) {
           const [lo, hi] = tRange();
@@ -594,7 +596,7 @@ export function relations(items: Row[], degrees = false): PlotRow[] {
         result.value = fmt(constant(u), 12);
         return result;
       }
-      if (!only(u, "x")) throw Error("등호 또는 부등호가 필요합니다.");
+      if (!only(u, "x")) throw Error(tx("등호 또는 부등호가 필요합니다."));
       yEquals(u);
       return result;
     }
@@ -603,9 +605,9 @@ export function relations(items: Row[], degrees = false): PlotRow[] {
     function testRelation(parts: string[]) {
       const units = parts.filter((_, i) => !(i % 2)).map((s) => restricted(s));
       if (units.some((x) => x.axes.has("t")))
-        throw Error("매개변수 t는 (x(t), y(t))에 사용합니다.");
+        throw Error(tx("매개변수 t는 (x(t), y(t))에 사용합니다."));
       if (parts.length > 9 || (parts.length > 3 && parts.includes("=")))
-        throw Error("비교식을 나누어 입력하세요.");
+        throw Error(tx("비교식을 나누어 입력하세요."));
       return {
         units,
         latex: units.map((v, i) => v.latex + operator(parts[2 * i + 1] || "")).join(""),
@@ -632,7 +634,7 @@ export function relations(items: Row[], degrees = false): PlotRow[] {
       }
     }
     const total = weight(cond.units) + extraCost;
-    if (total > 800) throw Error("음함수의 식이 너무 복잡합니다.");
+    if (total > 800) throw Error(tx("음함수의 식이 너무 복잡합니다."));
     const equals = parts[1] === "=";
     const residual: Formula = (x, y, t) => {
       let previous = cond.units[0].calc(x, y, t),

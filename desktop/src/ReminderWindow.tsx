@@ -4,7 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { ArrowRight, Bell, BellRing, ClipboardList, Pill, Play, Timer, Volume2, X } from "lucide-react";
 import type { ReminderPayload } from "./types";
 import { acceptReminder } from "./reminderState";
-import { locale, setLanguage, t, useLanguage } from "./i18n";
+import { locale, prepareLanguage, setLanguage, t, useLanguage } from "./i18n";
 import { dragWindow } from "./windowDrag";
 import { windowBase } from "./glassWindows";
 function useSound(sound: string, volume: number, signal: unknown) {
@@ -181,10 +181,14 @@ export function ReminderWindow() {
   useEffect(() => {
     let active = true;
     let stop: (() => void) | undefined;
-    const receive = (value: {
+    const receive = async (value: {
       revision: number;
       payload: ReminderPayload | null;
     }) => {
+      if (value.payload) {
+        const ready = prepareLanguage(value.payload.language);
+        if (ready) await ready.catch(() => {});
+      }
       if (active)
         setState((current) => {
           const next = acceptReminder(current, value);

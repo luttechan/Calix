@@ -1,3 +1,4 @@
+import { tx } from "../labels";
 import { uid, bag } from "../model";
 import type { Pt } from "../math/numeric";
 import { fmt } from "../math/numeric";
@@ -206,12 +207,12 @@ export function slide(box: WindowBox, x: number, y: number) {
 }
 export type Scale = { min: number; max: number; step: number };
 export function scaleOf(s: Slider): Scale {
-  const min = scalar(s.min, "최솟값"),
-    max = scalar(s.max, "최댓값"),
-    step = s.step.trim() ? scalar(s.step, "간격") : 0;
+  const min = scalar(s.min, tx("최솟값")),
+    max = scalar(s.max, tx("최댓값")),
+    step = s.step.trim() ? scalar(s.step, tx("간격")) : 0;
   if (max <= min || Math.max(Math.abs(min), Math.abs(max)) > 1e9)
-    throw Error("최솟값 < 최댓값");
-  if ((s.step.trim() && step <= 0) || step > max - min) throw Error("간격 범위를 확인하세요.");
+    throw Error(tx("최솟값 < 최댓값"));
+  if ((s.step.trim() && step <= 0) || step > max - min) throw Error(tx("간격 범위를 확인하세요."));
   return { min, max, step };
 }
 export function stepped(s: Scale, n: number) {
@@ -229,7 +230,7 @@ export function stepped(s: Scale, n: number) {
 export function cellsOf(text: string): Cell[] {
   // Blank cells must stay on the same spreadsheet row and axis.
   const rows = text.replace(/\r\n?/g, "\n").replace(/\n+$/, "").split("\n");
-  if (rows.length > maxPairs) throw Error("표당 최대 1,000행");
+  if (rows.length > maxPairs) throw Error(tx("표당 최대 1,000행"));
   return rows.map((raw) => {
     const cells = raw.includes("\t")
       ? raw.split("\t")
@@ -237,7 +238,7 @@ export function cellsOf(text: string): Cell[] {
         ? raw.split(",")
         : raw.trim().split(/\s+/);
     if (cells.length > 2 || cells.some((x) => x.length > 100))
-      throw Error("두 열, 칸당 최대 100자");
+      throw Error(tx("두 열, 칸당 최대 100자"));
     return [cells[0].trim(), cells[1]?.trim() ?? ""];
   });
 }

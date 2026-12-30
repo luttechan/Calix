@@ -290,7 +290,7 @@ export function recommend(
         Number(b.pick.required) - Number(a.pick.required) || a.rows.length - b.rows.length,
     );
   const blocked = groups.find((g) => !g.rows.length && g.pick.required);
-  if (blocked) return empty(blocked.reason || "다른 분반도 허용해 보세요.");
+  if (blocked) return empty(blocked.reason || "허용 분반을 추가하세요.");
   // A bounded beam keeps a large timetable responsive. For each partial plan
   // retain both compact and low-load branches, then revalidate the final plans.
   let frontier: Option[] = [
@@ -306,7 +306,7 @@ export function recommend(
     const next: Option[] = pick.required ? [] : frontier.slice();
     for (const state of frontier) {
       for (const row of rows) {
-        if (++tries > 180000) return empty("후보가 많습니다. 원하는 분반을 지정하세요.", true);
+        if (++tries > 180000) return empty("후보가 많습니다. 분반을 지정하세요.", true);
         const points = rounded(state.points + row.credits);
         if (
           points > limit ||
@@ -323,7 +323,7 @@ export function recommend(
     if (!next.length)
       return empty(
         trimmed
-          ? "다른 분반도 허용해 보세요."
+          ? "허용 분반을 추가하세요."
           : "필수 과목의 수업 시간이 겹치거나 학점 상한을 초과합니다.",
         trimmed,
       );

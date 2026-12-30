@@ -12,7 +12,7 @@ import { weekdayInk } from "./calendarInk";
 import { courseArea, type CourseTopic } from "./catalogDesk";
 import { weekdays } from "./dates";
 import { slotAt, type TimetableSeed } from "./deskData";
-import { t } from "./i18n";
+import { isolateLtr, t } from "./i18n";
 import { sessionLanes } from "./planningState";
 import {
   norm,
@@ -184,7 +184,7 @@ export function CourseWeek({
                 b.title,
                 b.row?.section && t("{0}분반", [b.row.section]),
                 t(weekdays[b.day]),
-                range,
+                isolateLtr(range),
                 b.professor,
                 b.room,
                 b.row?.memo,
@@ -203,7 +203,7 @@ export function CourseWeek({
                   onMouseEnter={() => point(b.id)}
                   onMouseLeave={() => point(undefined)}
                   style={{
-                    left: pos * 100 + "%",
+                    insetInlineStart: pos * 100 + "%",
                     width: width * 100 + "%",
                     top:
                       ((minutes(b.start_time) - 60 * start) / (60 * span)) *
@@ -233,7 +233,7 @@ export function CourseWeek({
                           {courseText(b.row).department}
                         </span>
                       )}
-                    {duration >= 70 && <span className="cd-hour">{range}</span>}
+                    {duration >= 70 && <span className="cd-hour" dir="ltr">{range}</span>}
                     {duration >= 105 &&
                       (b.room ? (
                         <Classroom room={b.room} />
@@ -248,7 +248,7 @@ export function CourseWeek({
                     >
                       <span>
                         <Clock3 aria-hidden size={13} />
-                        {t(weekdays[b.day])} {range}
+                        {t(weekdays[b.day])} <bdi dir="ltr">{range}</bdi>
                       </span>
                       <Classroom room={b.room} />
                     </span>

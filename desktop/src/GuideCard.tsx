@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { t, useLanguage } from "./i18n";
 import { markSeen, setGuideEnabled } from "./guideProgress";
 import { clipRect, placeGuide, type Rect } from "./guidePlacement";
-import { menuSteps, phrase, type GuideId, type GuideStep } from "./guideSteps";
+import { archiveSteps, menuSteps, phrase, type GuideId, type GuideStep } from "./guideSteps";
 
 type Props = {id: GuideId; scope: string; manual: boolean; exit:()=>void; examples:()=>void};
 type Target = { node: HTMLElement; host: HTMLElement; step: GuideStep; title: string };
@@ -27,7 +27,8 @@ const searchTip: GuideStep = {
 
 // Resolve only live controls after the active section has loaded. Do not point
 // through a lock screen, confirmation dialog or another workspace.
-function locate(id: GuideId, index: number, step: GuideStep, search: boolean): Target | undefined {
+type Followed = "search" | "archive" | undefined;
+function locate(id: GuideId, index: number, step: GuideStep, followed: Followed): Target | undefined {
   if (document.getElementById("calix-startup") || document.hidden) return;
   const dialogs = activeDialog();
   const modal = dialogs[dialogs.length-1];
@@ -39,7 +40,7 @@ function locate(id: GuideId, index: number, step: GuideStep, search: boolean): T
     if (!modal?.matches(".scholar-frame")) return;
     root = modal.querySelector(".scholar-slot")?.shadowRoot ?? null;
     if (root?.querySelector("dialog[open]")) return;
-  } else if (id === "home" && index === 1 && search) {
+  } else if (id === "home" && index === 1 && followed === "search") {
     if (!modal?.matches(".workspace-search-dialog")) return;
     root = modal;
   } else {
@@ -47,6 +48,9 @@ function locate(id: GuideId, index: number, step: GuideStep, search: boolean): T
     if (id === "home") {
       root = document;
       if (index === 1) step = searchTip;
+    } else if (id === "orchard") {
+      if (root?.querySelector(".orchard-rebuilding")) step = archiveSteps[index];
+      else if (followed === "archive") step = menuSteps.orchard[0];
     }
   }
   if (!root) return;
@@ -65,7 +69,7 @@ export default function GuideCard(props: Props) {
   const {scope, id, manual} = props;
   const [index, setIndex] = useState(0);
   const [active, setActive] = useState<Target>();
-  const [search, setSearch] = useState(false);
+  const [followed, setFollowed] = useState<Followed>();
   const language = useLanguage();
   const hint = useId();
   const panel = useRef<HTMLDivElement>(null);
@@ -82,6 +86,7 @@ export default function GuideCard(props: Props) {
     setActive(undefined);
     let done = false;
     let retry = 0;
+    let queued = false;
     let timeout = 0;
     const clear = () => {
       done = true;
@@ -90,6 +95,7 @@ export default function GuideCard(props: Props) {
       document.removeEventListener("visibilitychange", schedule);
     };
     const attempt = () => {
+      queued = false;
       if (done) return;
       // Do not spend the timeout while a user is reading a first-run
       // consent dialog, or while the window is in the background.
@@ -109,7 +115,7 @@ export default function GuideCard(props: Props) {
         if (manual && index === 0 && !activeDialog().length) latest.current.examples();
         latest.current.exit();
       }, manual || index ? 3500 : 16000);
-      const target = locate(id, index, steps[index], search);
+      const target = locate(id, index, steps[index], followed);
       if (target) {
         clear();
         setActive(target);
@@ -118,7 +124,9 @@ export default function GuideCard(props: Props) {
       retry = window.setTimeout(attempt, 300);
     };
     function schedule() {
-      if (done) return;
+      // A busy progress feed must not push the next lookup back indefinitely.
+      if (done || queued) return;
+      queued = true;
       clearTimeout(retry);
       retry = window.setTimeout(attempt, 60);
     }
@@ -131,13 +139,16 @@ export default function GuideCard(props: Props) {
     };
     retry = window.setTimeout(start, index ? 90 : manual ? 20 : 440);
     return clear;
-  }, [id,index,manual,language,search,steps]);
+  }, [id,index,manual,language,followed,steps]);
 
   const advance = (clicked: boolean) => {
     if (last) { latest.current.exit(); return; }
     moveFocus.current = !clicked;
     setActive(undefined);
-    if (id === "home") setSearch(clicked);
+    if (clicked) {
+      if (id === "home") setFollowed("search");
+      if (active?.step === archiveSteps[0]) setFollowed("archive");
+    }
     setIndex(index + 1);
   };
   useLayoutEffect(() => {
@@ -148,6 +159,7 @@ export default function GuideCard(props: Props) {
     const stop = () => latest.current.exit();
     const scopeRoot = node.getRootNode();
     const modal = host !== document.body;
+    const rail = modal ? null : document.querySelector(".sidebar");
     if (modal && layer.showPopover) layer.showPopover();
     const controller = new AbortController();
     const options = { capture:true, signal: controller.signal };
@@ -168,7 +180,8 @@ export default function GuideCard(props: Props) {
         rect = clipRect(rect, el.getBoundingClientRect(), x, y);
       }
       if (!rect) return stop();
-      const layout = placeGuide(rect, {width:box.offsetWidth,height:box.offsetHeight}, view, id === "cloud");
+      const layout = placeGuide(rect, {width:box.offsetWidth,height:box.offsetHeight}, view, id === "cloud",
+        rail?.getBoundingClientRect().right ?? 0);
       box.style.left = layout.left+"px";
       box.style.top = layout.top+"px";
       box.dataset.side = layout.side;
@@ -181,7 +194,7 @@ export default function GuideCard(props: Props) {
         shown = true;
         layer.dataset.ready = "";
         markSeen(scope,id);
-        if (moveFocus.current && !search && !node.contains(document.activeElement)) {
+        if (moveFocus.current && !followed && !node.contains(document.activeElement)) {
           box.querySelector<HTMLButtonElement>(".coach-advance")?.focus({preventScroll:true});
         }
       }
@@ -236,9 +249,9 @@ export default function GuideCard(props: Props) {
       }
       if (modal && layer.matches(":popover-open")) layer.hidePopover();
     };
-  }, [active, id, scope, hint, index, manual, search]);
+  }, [active, id, scope, hint, index, manual, followed]);
   if (!active) return null;
-  const previous = index > 0 && !search;
+  const previous = index > 0 && !followed;
   return createPortal(<div key={index} ref={mask} className="menu-coach"
     popover={active.host === document.body ? undefined : "manual"} data-guide-id={id} data-step={index+1}>
     <div className="coach-ring" aria-hidden="true"/>

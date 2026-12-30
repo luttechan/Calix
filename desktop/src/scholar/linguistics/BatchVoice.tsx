@@ -1,3 +1,4 @@
+import { tx, txSuffix, primeWorker } from "../labels";
 import { useEffect, useRef, useState } from "react";
 import { FileDown, AudioLines, Square } from "lucide-react";
 import {
@@ -106,6 +107,7 @@ export function BatchVoice({
         new URL("./intervals.worker.ts", import.meta.url),
         { type: "module" },
       );
+      primeWorker(worker);
       ref.current = worker;
       worker.onmessage = ({ data }) => {
         if (ref.current !== worker) return;
@@ -121,7 +123,7 @@ export function BatchVoice({
         if (ref.current === worker) {
           stop();
           warn(
-            "측정 중 오류가 발생했습니다. 분석할 구간 수를 줄여 다시 시도하세요.",
+            tx("측정 중 오류가 발생했습니다. 분석할 구간 수를 줄여 다시 시도하세요."),
           );
         }
       };
@@ -136,44 +138,29 @@ export function BatchVoice({
   if (!sets.length)
     return (
       <InfoBox>
-        구간 주석 층을 추가하세요. 시점 주석에는 길이가 없습니다.
+        {tx("구간 주석 층을 추가하세요. 시점 주석에는 길이가 없습니다.")}
       </InfoBox>
     );
   const rate = Math.round(Number(f.ceiling) * 2);
   const ctx =
     file.name +
     " / " +
-    (channel === "mix" ? "채널 평균" : +channel + 1 + "채널") +
+    (channel === "mix" ? tx("채널 평균") : tx("{0}채널", +channel + 1)) +
     " / " +
     current.name +
     (group ? " / " + group.name : "");
   const detail =
-    ctx +
-    " / F0 " +
-    f.floor +
-    " ~ " +
-    f.max +
-    " Hz / 창 " +
-    f.window +
-    " ms / 간격 " +
-    f.step +
-    " ms / 기준 " +
-    f.threshold +
-    " / LPC " +
-    f.order +
-    "차 / " +
-    rate +
-    " Hz";
+    tx("{0} / F0 {1} ~ {2} Hz / 창 {3} ms / 간격 {4} ms / 기준 {5} / LPC {6}차 / {7} Hz", ctx, f.floor, f.max, f.window, f.step, f.threshold, f.order, rate);
   const rows = results ? intervalRows(results) : [];
   return (
     <div className="stack" aria-busy={progress !== null}>
       <Panel
-        title="주석별 일괄 측정"
-        sub="이름이 있는 구간만 측정합니다. 한 번에 최대 1,000개, 합계 300초까지"
+        title={tx("주석별 일괄 측정")}
+        sub={tx("이름이 있는 구간만 측정합니다. 한 번에 최대 1,000개, 합계 300초까지")}
         actions={
           progress !== null ? (
             <Btn onClick={stop} icon={<Square />}>
-              측정 중지
+              {tx("측정 중지")}
             </Btn>
           ) : (
             <Btn
@@ -182,14 +169,14 @@ export function BatchVoice({
               onClick={run}
               disabled={!filtered}
             >
-              구간별 측정
+              {tx("구간별 측정")}
             </Btn>
           )
         }
       >
         <div className="edge-fields">
           <Pick
-            label="분석할 층"
+            label={tx("분석할 층")}
             items={sets}
             value={String(at)}
             set={(v) => {
@@ -198,33 +185,33 @@ export function BatchVoice({
             }}
           />
           <Pick
-            label="상위 층"
+            label={tx("상위 층")}
             items={[
-              ["", "사용 안 함"],
+              ["", tx("사용 안 함")],
               ...sets.filter(([s]) => Number(s) !== at),
             ]}
             value={other}
             set={(s) => change("group", s)}
           />
           <Field
-            label="구간 이름"
+            label={tx("구간 이름")}
             value={state.filter}
             set={(s) => change("filter", s)}
-            placeholder="전체"
+            placeholder={tx("전체")}
           />
           <Field
-            label="시작 순번"
+            label={tx("시작 순번")}
             value={state.start}
             set={(s) => change("start", s)}
           />
           <Field
-            label="구간 수"
+            label={tx("구간 수")}
             value={state.count}
             set={(s) => change("count", s)}
           />
         </div>
         <Row className="between">
-          <small>조건에 맞는 구간 {filtered}개</small>
+          <small>{tx("조건에 맞는 구간")} {filtered}{txSuffix("개")}</small>
           {progress !== null && (
             <span role="status">
               {progress} / {total}
@@ -233,23 +220,23 @@ export function BatchVoice({
         </Row>
         {!filtered && (
           <InfoBox>
-            이름을 확인하거나 ‘구간과 시점 주석’에서 구간을 지정하세요.
+            {tx("이름을 확인하거나 ‘구간과 시점 주석’에서 구간을 지정하세요.")}
           </InfoBox>
         )}
         <details className="audio-advanced">
-          <summary>음향 분석과 공유하는 측정 설정</summary>
+          <summary>{tx("음향 분석과 공유하는 측정 설정")}</summary>
           <Fields
             set={set}
             fields={f}
             columns={3}
             items={[
-              ["floor", "F0 하한", "Hz"],
-              ["max", "F0 상한", "Hz"],
-              ["ceiling", "주파수 상한", "Hz"],
-              ["step", "시간 간격", "ms"],
-              ["window", "Hann 창", "ms"],
-              ["threshold", "최소 주기성"],
-              ["order", "LPC 차수"],
+              ["floor", tx("F0 하한"), "Hz"],
+              ["max", tx("F0 상한"), "Hz"],
+              ["ceiling", tx("주파수 상한"), "Hz"],
+              ["step", tx("시간 간격"), "ms"],
+              ["window", tx("Hann 창"), "ms"],
+              ["threshold", tx("최소 주기성")],
+              ["order", tx("LPC 차수")],
             ]}
           />
           <Row className="end">
@@ -262,23 +249,23 @@ export function BatchVoice({
         <>
           <Metrics
             rows={[
-              ["주석 구간", results.length],
-              ["F0 측정", results.filter((r) => r.f0 !== null).length],
+              [tx("주석 구간"), results.length],
+              [tx("F0 측정"), results.filter((r) => r.f0 !== null).length],
               [
-                "주석 길이 합계",
+                tx("주석 길이 합계"),
                 fmt(results.reduce((v, r) => v + r.duration, 0) / 1000),
                 "s",
               ],
             ]}
           />
           <Panel
-            title="구간별 측정값"
+            title={tx("구간별 측정값")}
             sub={detail}
             actions={
               <>
                 <ToStats
-                  title="구간별 측정값"
-                  head={intervalHead}
+                  title={tx("구간별 측정값")}
+                  head={intervalHead.map(k => tx(k))}
                   rows={rows}
                   detail={detail}
                 />
@@ -305,16 +292,16 @@ export function BatchVoice({
                     ).catch(report)
                   }
                 >
-                  측정 조건 JSON
+                  {tx("측정 조건 JSON")}
                 </Btn>
               </>
             }
           >
             <small data-record="measure-batch">{ctx}</small>
             <Grid
-              head={intervalHead}
+              head={intervalHead.map(k => tx(k))}
               rows={rows}
-              label="구간별 측정값"
+              label={tx("구간별 측정값")}
               pageSize={12}
               onRow={(i) => {
                 locate([results[i].a, results[i].b]);
@@ -326,21 +313,15 @@ export function BatchVoice({
           </Panel>
         </>
       )}
-      <Method title="결측치와 집계 기준">
+      <Method title={tx("결측치와 집계 기준")}>
         <p>
-          상위 층에서는 분석 구간의 중점을 포함하는 이름을 가져옵니다. 시작은
-          포함하고 끝은 제외합니다. 시작 순번과 구간 수는 필터를 적용한 뒤의
-          순서입니다.
+          {tx("상위 층에서는 분석 구간의 중점을 포함하는 이름을 가져옵니다. 시작은 포함하고 끝은 제외합니다. 시작 순번과 구간 수는 필터를 적용한 뒤의 순서입니다.")}
         </p>
         <p>
-          측정값은 선택한 채널과 주석 경계 안의 표본만 사용합니다. F0와 LPC는
-          유효 프레임의 중앙값입니다. LPC 봉우리를 포먼트로 확정하지 않습니다.
-          무음이나 짧은 구간은 행을 유지하고 계산할 수 없는 값을 비웁니다.
-          60초가 넘으면 비고에 사유를 적습니다.
+          {tx("측정값은 선택한 채널과 주석 경계 안의 표본만 사용합니다. F0와 LPC는 유효 프레임의 중앙값입니다. LPC 봉우리를 포먼트로 확정하지 않습니다. 무음이나 짧은 구간은 행을 유지하고 계산할 수 없는 값을 비웁니다. 60초가 넘으면 비고에 사유를 적습니다.")}
         </p>
         <p>
-          JSON의 표본 번호는 0부터 시작하며 first 이상 last 미만입니다. 주석
-          층을 수정하면 재측정하세요.
+          {tx("JSON의 표본 번호는 0부터 시작하며 first 이상 last 미만입니다. 주석 층을 수정하면 재측정하세요.")}
         </p>
       </Method>
     </div>

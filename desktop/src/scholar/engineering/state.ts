@@ -1,3 +1,4 @@
+import { tx } from "../labels";
 import { Matrix } from "ml-matrix";
 import { eigen, factor, checkMatrix, finiteMatrix } from "../math/algebra";
 import { matrix, scalar, list } from "../math/input";
@@ -7,7 +8,7 @@ import { transition } from "./lti";
 
 export const controls = [
   {
-    name: "질량 용수철 감쇠기",
+    get name() { return tx("질량 용수철 감쇠기"); },
     a: "0 1\n-4 -0.6",
     b: "0\n1",
     c: "1 0\n0 1",
@@ -20,7 +21,7 @@ export const controls = [
     domain: "ct",
   },
   {
-    name: "두 입력과 두 출력",
+    get name() { return tx("두 입력과 두 출력"); },
     a: "-1 .4\n-.1 -2",
     b: "1 .1\n.2 1",
     c: "1 0\n0 1",
@@ -33,7 +34,7 @@ export const controls = [
     domain: "ct",
   },
   {
-    name: "이중 적분기",
+    get name() { return tx("이중 적분기"); },
     a: "0 1\n0 0",
     b: "0\n1",
     c: "1 0",
@@ -46,7 +47,7 @@ export const controls = [
     domain: "ct",
   },
   {
-    name: "이산 회전계",
+    get name() { return tx("이산 회전계"); },
     a: ".95 -.2\n.2 .95",
     b: "1\n.5",
     c: "1 0\n0 1",
@@ -72,9 +73,9 @@ function blockRank(A: Matrix, B: Matrix, relative: number) {
 }
 function shape(a: Matrix, rows: number, cols: number, key: string) {
   if (a.rows !== rows || a.columns !== cols)
-    throw Error(key + " 행렬은 " + rows + "행 " + cols + "열이어야 합니다.");
+    throw Error(tx("{0} 행렬은 {1}행 {2}열이어야 합니다.", key, rows, cols));
   if (a.to1DArray().some((x) => Math.abs(x) > 1e8))
-    throw Error(key + " 행렬의 계수를 정규화하세요.");
+    throw Error(tx("{0} 행렬의 계수를 정규화하세요.", key));
 }
 export function simulate(f: StateInput, feedback = false, rel = "1e-10") {
   const A = checkMatrix(matrix(f.a, 10)),
@@ -84,29 +85,29 @@ export function simulate(f: StateInput, feedback = false, rel = "1e-10") {
   const n = A.rows,
     m = B.columns,
     r = C.rows;
-  if (m > 5 || r > 5) throw Error("입력과 출력은 각각 최대 5개입니다.");
+  if (m > 5 || r > 5) throw Error(tx("입력과 출력은 각각 최대 5개입니다."));
   shape(A, n, n, "A");
   shape(B, n, m, "B");
   shape(C, r, n, "C");
   shape(D, r, m, "D");
   const K = feedback ? checkMatrix(matrix(f.k, 10)) : Matrix.zeros(m, n);
   shape(K, m, n, "K");
-  const dt = scalar(f.sample, "표본 간격", 1e-10, 1e7),
-    steps = integer(scalar(f.steps, "분할 수"), 2, 5000);
+  const dt = scalar(f.sample, tx("표본 간격"), 1e-10, 1e7),
+    steps = integer(scalar(f.steps, tx("분할 수")), 2, 5000);
   const formulas = f.u
     .trim()
-    .split(/[\n;]+/)
+    .split(/[\n;؛]+/)
     .map((v) => v.trim())
     .filter(Boolean);
   if (formulas.length !== m)
-    throw Error("기준 입력을 행마다 한 식씩 " + m + "개 넣으세요.");
+    throw Error(tx("기준 입력을 행마다 한 식씩 {0}개 넣으세요.", m));
   const input = formulas.map((v) => expression(v, ["t", "n"]));
   const x0 = list(f.init, 10);
-  if (x0.length !== n) throw Error("상태 초깃값은 " + n + "개입니다.");
+  if (x0.length !== n) throw Error(tx("상태 초깃값은 {0}개입니다.", n));
   const continuous = f.domain === "ct";
   const F = finiteMatrix(Matrix.sub(A, B.mmul(K))),
     G = finiteMatrix(Matrix.sub(C, D.mmul(K)));
-  const tol = scalar(rel, "상대 문턱", 1e-15, 0.01);
+  const tol = scalar(rel, tx("상대 문턱"), 1e-15, 0.01);
   const reachable = blockRank(F, B, tol),
     observable = blockRank(F.transpose(), G.transpose(), tol);
   observable.matrix = new Matrix(observable.matrix).transpose().to2DArray();
@@ -121,7 +122,7 @@ export function simulate(f: StateInput, feedback = false, rel = "1e-10") {
     1e-9 * Math.max(1, ...poles.map((p) => p.mag)) +
     Math.max(...poles.map((p) => p.error));
   const stability =
-    edge > uncertain ? "불안정" : edge < -uncertain ? "점근 안정" : "경계 근처";
+    edge > uncertain ? tx("불안정") : edge < -uncertain ? tx("점근 안정") : tx("경계 근처");
   let state = F,
     control = B;
   if (continuous) {
@@ -141,7 +142,7 @@ export function simulate(f: StateInput, feedback = false, rel = "1e-10") {
       input.map((fn) =>
         finite(
           fn({ t, n: i }),
-          "입력식의 " + i + "번째 값이 정의되지 않습니다.",
+          tx("입력식의 {0}번째 값이 정의되지 않습니다.", i),
         ),
       ),
     );
@@ -165,7 +166,7 @@ export function simulate(f: StateInput, feedback = false, rel = "1e-10") {
     trace.push(point);
     if (i < steps) x = Matrix.add(state.mmul(x), control.mmul(target));
   }
-  if (!trace.length) throw Error("첫 관측이 수치 범위를 벗어났습니다.");
+  if (!trace.length) throw Error(tx("첫 관측이 수치 범위를 벗어났습니다."));
   return {
     n,
     m,

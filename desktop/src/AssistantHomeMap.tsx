@@ -43,7 +43,7 @@ export function MapLocation({ picture, name, subtitle, current, details, disable
     <div className="home-map-detail-body">
       <div className="home-map-title"><h3>{name}</h3>{current && <span>{t("현재 지역")}</span>}</div>
       <div className="home-map-detail-notes">{subtitle && <p>{subtitle}</p>}{details}</div>
-      <button type="button" className="primary" disabled={disabled || current} data-hidden={current || undefined} onClick={onMove}>
+      <button data-co-cue="launch" type="button" className="primary" disabled={disabled || current} data-hidden={current || undefined} onClick={onMove}>
         <House size={16} aria-hidden="true" />{t("이곳으로 이사")}
       </button>
     </div>
@@ -78,7 +78,7 @@ export function HomeMap({ initial, current, resident = true, regions, level, spa
         <div className="home-map-pins">
           {regionIds.map(id => {
             const { name, x, y } = homeRegions[id];
-            return <button key={id} type="button" style={{ "--pin-x": x + "%", "--pin-y": y + "%" } as CSSProperties}
+            return <button data-co-cue="station" key={id} type="button" style={{ "--pin-x": x + "%", "--pin-y": y + "%" } as CSSProperties}
               aria-pressed={region === id} data-locked={level < regions[id] || undefined} data-current={(resident && current === id) || undefined}
               onClick={() => setPreview(id)}>
               <span>{level < regions[id] ? <LockKeyhole size={15} aria-hidden="true" /> : <OrchardIcon name={regionEmblems[id]} size={26}/>}</span>

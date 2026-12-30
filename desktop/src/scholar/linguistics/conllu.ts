@@ -1,3 +1,4 @@
+import { tx } from "../labels";
 export const upos =
   "ADJ ADP ADV AUX CCONJ DET INTJ NOUN NUM PART PRON PROPN PUNCT SCONJ SYM VERB X".split(
     " ",
@@ -32,15 +33,15 @@ export type Sentence = {
 };
 export function parseConllu(raw: string): Sentence[] {
   if (raw.length > 6_000_000)
-    throw Error("한 번에 600만 자까지 읽을 수 있습니다.");
+    throw Error(tx("1회 입력 한도는 600만 자입니다."));
   const s = raw
     .replace(/^\ufeff/, "")
     .replace(/\r\n?/g, "\n")
     .replace(/^\n+|\n+$/g, "");
-  if (!s.trim()) throw Error("CoNLL-U 문장을 입력하세요.");
+  if (!s.trim()) throw Error(tx("CoNLL-U 문장을 입력하세요."));
   const entries = s.split(/\n[ \t]*\n+/);
   if (entries.length > 12000)
-    throw Error("한 번에 문장 12,000개까지 읽을 수 있습니다.");
+    throw Error(tx("1회 입력 한도는 문장 12,000개입니다."));
   return entries.map((block, i) => {
     const rows = block
       .split("\n")
@@ -58,19 +59,19 @@ export function parseConllu(raw: string): Sentence[] {
     for (let j = 0; j < rows.length; j++) {
       const cells = rows[j],
         a = cells[0],
-        where = j + 1 + "행 ";
+        where = (tx("{0}행", j + 1) + " ");
       if (a.startsWith("#")) {
-        if (words.length) fail(where + "주석은 문장 앞에 둡니다.");
+        if (words.length) fail(tx("{0}주석은 문장 앞에 둡니다.", where));
         if (/^#\s*sent_id\s*=/.test(a)) id = a.slice(a.indexOf("=") + 1).trim();
         if (/^#\s*text\s*=/.test(a)) text = a.slice(a.indexOf("=") + 1).trim();
         continue;
       }
       if (cells.length !== 10) {
-        fail(where + "탭으로 구분한 10개 열이 필요합니다.");
+        fail(tx("{0}탭으로 구분한 10개 열이 필요합니다.", where));
         continue;
       }
       if (cells.some((c) => !c.trim()))
-        fail(where + "빈칸에는 _를 입력하세요.");
+        fail(tx("{0}빈칸에는 _를 입력하세요.", where));
       const [, form, , pos, , , h, rel, deps] = cells;
       if (/^[1-9]\d*-[1-9]\d*$/.test(a)) {
         const [l, r] = a.split("-").map(Number);
@@ -81,7 +82,7 @@ export function parseConllu(raw: string): Sentence[] {
           [2, 3, 4, 6, 7, 8].some((j) => cells[j] !== "_") ||
           !["_", "Typo=Yes"].includes(cells[5])
         )
-          fail(where + "다단어 토큰 범위 또는 빈 열을 확인하세요.");
+          fail(tx("{0}다단어 토큰 범위 또는 빈 열을 확인하세요.", where));
         last = r;
         continue;
       }
@@ -94,30 +95,30 @@ export function parseConllu(raw: string): Sentence[] {
           rel !== "_" ||
           deps === "_"
         )
-          fail(where + "빈 노드의 순번 또는 DEPS를 확인하세요.");
+          fail(tx("{0}빈 노드의 순번 또는 DEPS를 확인하세요.", where));
         continue;
       }
       if (!/^[1-9]\d*$/.test(a) || +a !== next)
-        fail(where + "단어 ID는 1부터 순서대로 입력합니다.");
+        fail(tx("{0}단어 ID는 1부터 순서대로 입력합니다.", where));
       next++;
       empty = 0;
-      if (!upos.includes(pos)) fail(where + "UPOS를 확인하세요.");
+      if (!upos.includes(pos)) fail(tx("{0}UPOS를 확인하세요.", where));
       if (!/^(?:0|[1-9]\d*)$/.test(h) || a === h)
-        fail(where + "지배소 번호를 확인하세요.");
+        fail(tx("{0}지배소 번호를 확인하세요.", where));
       if (
         !/^[a-z]+(?::[a-z][a-z0-9_]*)?$/.test(rel) ||
         (h === "0") !== (rel === "root")
       )
-        fail(where + "HEAD와 DEPREL이 맞지 않습니다.");
+        fail(tx("{0}HEAD와 DEPREL이 맞지 않습니다.", where));
       words.push({ id: +a, form, pos, head: +h, rel, row: j });
     }
     if (!words.length || words.length > 1500)
-      fail("문장당 1 ~ 1,500개 단어를 지원합니다.");
-    if (last > words.length) fail("다단어 토큰이 문장 범위를 벗어납니다.");
+      fail(tx("문장당 1 ~ 1,500개 단어를 지원합니다."));
+    if (last > words.length) fail(tx("다단어 토큰이 문장 범위를 벗어납니다."));
     if (words.filter((w) => w.head === 0).length !== 1)
-      fail("루트가 하나여야 합니다.");
+      fail(tx("루트가 하나여야 합니다."));
     if (words.some((w) => w.head > words.length))
-      fail("문장 밖을 가리키는 지배소가 있습니다.");
+      fail(tx("문장 밖을 가리키는 지배소가 있습니다."));
     if (!errors.length) {
       const done = new Set<number>([0]);
       for (const w of words) {
@@ -125,7 +126,7 @@ export function parseConllu(raw: string): Sentence[] {
         let cur = w.id;
         while (!done.has(cur)) {
           if (seen.has(cur)) {
-            fail("순환 의존 관계가 있습니다. ID " + cur);
+            fail(tx("순환 의존 관계가 있습니다. ID {0}", cur));
             break;
           }
           seen.add(cur);
@@ -161,7 +162,7 @@ export function updateUD(
       i === row ? r.map((c, k) => changes[k] ?? c) : r,
     );
   if (Object.values(changes).some((v) => !v.trim() || /[\t\r\n]/.test(v)))
-    throw Error("탭 또는 빈 값은 입력할 수 없습니다.");
+    throw Error(tx("탭 또는 빈 값은 입력할 수 없습니다."));
   return serializeUD(ss.map((z, i) => (i === index ? { ...s, rows } : z)));
 }
 export function dependencySummary(ss: Sentence[], skipPunct = true) {

@@ -1,3 +1,4 @@
+import { trn } from "./language-ui.js";
 import {
   $,
   button,
@@ -23,7 +24,7 @@ const compact = (s) => s.replace(/\s+/gu, " ").trim();
 const signature = (s) => s?.spans?.map((r) => [r.page, r.from, r.to].join("/")).join(":");
 const cancelled = () => new DOMException("Canceled", "AbortError");
 const yieldUI = () => new Promise((r) => setTimeout(r, 0));
-const labels = { syntax: "통사 분석", summary: "요약", quiz: "예상 문제" };
+const labels = { syntax: trn("통사 분석"), summary: trn("요약"), quiz: trn("예상 문제") };
 
 export function analysis(ctx) {
   const { info, view, desk, dialog, hint } = ctx;
@@ -37,7 +38,7 @@ export function analysis(ctx) {
     if (task.ticket) void invoke("cancel_language", { ticket: task.ticket }).catch(() => {});
     if (ui) {
       ui.lock(false);
-      ui.status.textContent = "분석 중단";
+      ui.status.textContent = trn("분석 중단");
     }
   };
   ctx.closeAnalysis = stop;
@@ -74,46 +75,46 @@ export function analysis(ctx) {
     ctx.choosePassage(ctx.selection());
     desk.show("analysis");
   };
-  desk.add("analysis", "분석", "branch", (pane) => {
+  desk.add("analysis", trn("분석"), "branch", (pane) => {
     const settings = fieldset();
     const kind = define(select(Object.entries(labels)), "analysis-kind");
     const scope = define(
       select(
         [
-          ["selection", "선택한 구절"],
-          ["current", view.flow ? "현재 장" : "현재 쪽"],
-          ["range", "범위 지정"],
-          ["all", "문서 전체"],
+          ["selection", trn("선택한 구절")],
+          ["current", view.flow ? trn("현재 장") : trn("현재 쪽")],
+          ["range", trn("범위 지정")],
+          ["all", trn("문서 전체")],
         ],
         selection ? "selection" : "current",
       ),
       "analysis-scope",
     );
     const range = define(input("1, 3-5", String(view.current)), "analysis-pages");
-    const selector = label(view.flow ? "장 범위" : "쪽 범위", range);
+    const selector = label(view.flow ? trn("장 범위") : trn("쪽 범위"), range);
     const quote = el("blockquote", "analysis-input");
     const method = define(
       select([
-        ["basic", "기본 분석  오프라인"],
-        ["model", "Ollama  이 PC"],
+        ["basic", trn("기본 분석  오프라인")],
+        ["model", trn("Ollama  이 PC")],
       ]),
       "analysis-method",
     );
-    const model = define(input("설치된 모델 이름", modelName()), "analysis-model");
-    const modelLabel = label("로컬 모델", model);
+    const model = define(input(trn("설치된 모델 이름"), modelName()), "analysis-model");
+    const modelLabel = label(trn("로컬 모델"), model);
     const note = el("p", "notice");
     const status = define(el("p", "notice"), "analysis-status");
     status.role = "status";
     const runButton = define(
-      button("분석 시작", () => run(), "primary", "branch"),
+      button(trn("분석 시작"), () => run(), "primary", "branch"),
       "analyze",
     );
-    const cancel = define(button("중단", stop, "quiet"), "analysis-stop");
+    const cancel = define(button(trn("중단"), stop, "quiet"), "analysis-stop");
     cancel.hidden = true;
     const result = define(el("div", "analysis-result"), "analysis-result");
     const config = fieldset();
     config.append(
-      row(label("작업", kind), label("대상", scope)),
+      row(label(trn("작업"), kind), label(trn("대상"), scope)),
       selector,
       quote,
       method,
@@ -133,19 +134,19 @@ export function analysis(ctx) {
       modelLabel.hidden = !ai;
       runButton.lastChild.textContent =
         job === "syntax"
-          ? "수형도 보기"
+          ? trn("수형도 보기")
           : job === "summary"
             ? ai
-              ? "요약하기"
-              : "핵심 구절 찾기"
-            : "문제 만들기";
+              ? trn("요약하기")
+              : trn("핵심 구절 찾기")
+            : trn("문제 만들기");
       note.textContent = ai
-        ? "지정한 본문만 이 PC의 Ollama로 전송"
+        ? trn("지정한 본문만 이 PC의 Ollama로 전송")
         : job === "syntax"
-          ? "영어, 한국어, 일본어 구문 분석"
+          ? trn("영어, 한국어, 일본어 구문 분석")
           : job === "quiz"
-            ? "주요 단어로 빈칸 문제 출제"
-            : "본문에서 핵심 문장을 추립니다.";
+            ? trn("주요 단어로 빈칸 문제 출제")
+            : trn("본문에서 핵심 문장을 추립니다.");
     };
     const clear = () => {
       result.replaceChildren();
@@ -166,7 +167,7 @@ export function analysis(ctx) {
       const name = cite(view, excerpt.page, excerpt.from);
       const block = el("div", "evidence");
       const link = button(
-        "원문   " + name,
+        trn("원문   {0}", name),
         () => {
           if (innerWidth < 960) desk.close();
           view.locate({ ...excerpt, kind: "quote" });
@@ -193,14 +194,14 @@ export function analysis(ctx) {
       const title = el(
         "div",
         "answer-index",
-        (ai ? "AI 생성" : "원문 학습") + "   /   " + String(idx + 1).padStart(2, "0"),
+        (ai ? trn("AI 생성") : trn("원문 학습")) + "   /   " + String(idx + 1).padStart(2, "0"),
       );
       block.append(title);
       if (question) {
         const solution = el("details", "answer");
         const answerKey = el("strong", "correct", answer);
         solution.append(
-          el("summary", "", "정답과 해설"),
+          el("summary", "", trn("정답과 해설")),
           answerKey,
           el("p", "reason", explanation),
           origin(source),
@@ -217,8 +218,8 @@ export function analysis(ctx) {
         token = 0;
       const panel = el("section", "sentence-list");
       const count = el("strong");
-      const back = glyph("left", "이전 문장", () => show(index - 1)),
-        next = glyph("right", "다음 문장", () => show(index + 1));
+      const back = glyph("left", trn("이전 문장"), () => show(index - 1)),
+        next = glyph("right", trn("다음 문장"), () => show(index + 1));
       const current = el("div", "current-sentence");
       const cache = new Map();
       panel.append(row(back, count, next), current);
@@ -230,7 +231,7 @@ export function analysis(ctx) {
         const previous = ++token;
         index = num;
         const excerpt = rows[num];
-        count.textContent = num + 1 + " / " + rows.length + " 문장";
+        count.textContent = trn("{0} / {1} 문장", num + 1, rows.length);
         back.disabled = num === 0;
         next.disabled = num === rows.length - 1;
         const evidence = origin(excerpt);
@@ -242,8 +243,8 @@ export function analysis(ctx) {
           if (!tree) {
             const { tokens } = tokensFor(excerpt.text);
             if (!tokens.length || tokens.length > 128)
-              throw Error("한 문장당 128단어 이내로 선택하세요.");
-            if (ai) status.textContent = "문장 구조를 분석하는 중";
+              throw Error(trn("한 문장당 128단어 이내로 선택하세요."));
+            if (ai) status.textContent = trn("문장 구조를 분석하는 중");
             const response = ai ? await generate(task, "syntax", tokens) : null;
             tree = syntax(excerpt.text, response);
             tree.sentence = excerpt.text;
@@ -253,10 +254,10 @@ export function analysis(ctx) {
           if (previous !== token || running !== task) return;
           const place = cite(view, excerpt.page, excerpt.from);
           const sourceLabel = ai
-            ? "AI 생성"
+            ? trn("AI 생성")
             : tree.approximate
-              ? "기본 분석  구조 확인 필요"
-              : "기본 분석  추정";
+              ? trn("기본 분석  구조 확인 필요")
+              : trn("기본 분석  추정");
           current.append(el("p", "answer-index", sourceLabel), diagramPreview(ctx, tree, place));
           status.textContent = "";
           if (expand) {
@@ -265,7 +266,7 @@ export function analysis(ctx) {
           }
         } catch (e) {
           if (running === task) {
-            status.textContent = reason(e, "구조를 분석하지 못했습니다.");
+            status.textContent = reason(e, trn("구조를 분석하지 못했습니다."));
           }
         } finally {
           if (running === task) {
@@ -278,7 +279,7 @@ export function analysis(ctx) {
     }
     async function run(quick = false) {
       if (!info.id || !view.shelf.initialized) {
-        hint("문서 확인 중");
+        hint(trn("문서 확인 중"));
         return;
       }
       stop();
@@ -288,11 +289,11 @@ export function analysis(ctx) {
         scopeKey = scope.value,
         selected = selection;
       if (scopeKey === "selection" && !selected) {
-        status.textContent = "구절을 선택하세요.";
+        status.textContent = trn("구절을 선택하세요.");
         return;
       }
       if (ai && !model.value.trim()) {
-        status.textContent = "설치된 모델 이름을 입력하세요.";
+        status.textContent = trn("설치된 모델 이름을 입력하세요.");
         model.focus();
         return;
       }
@@ -309,8 +310,8 @@ export function analysis(ctx) {
                 : [{ page: view.current }];
         if (ai && target.length === view.length && scopeKey !== "selection") {
           const question =
-            "문서 전체에서 추출한 본문을 이 PC의 Ollama로 보냅니다. 파일과 경로는 전송하지 않습니다.";
-          if (!(await dialog("문서 전체를 분석할까요?", question, "전체 분석")) || running !== task)
+            trn("문서 전체에서 추출한 본문을 이 PC의 Ollama로 보냅니다. 파일과 경로는 전송하지 않습니다.");
+          if (!(await dialog(trn("문서 전체를 분석할까요?"), question, trn("전체 분석"))) || running !== task)
             return;
         }
         if (ai) rememberModel(model.value);
@@ -319,7 +320,7 @@ export function analysis(ctx) {
         for (const [i, span] of target.entries()) {
           if (running !== task) throw cancelled();
           const n = span.page;
-          status.textContent = "본문 확인 중  " + (i + 1) + " / " + target.length;
+          status.textContent = trn("본문 확인 중  {0} / {1}", i + 1, target.length);
           const content = await view.content(n);
           const entries = sourceSentences(content.items, n, scopeKey === "selection" ? span : null);
           const body =
@@ -329,15 +330,15 @@ export function analysis(ctx) {
             chunks.push(e);
           }
           if (size > 6000000 || chunks.length > 95000)
-            throw Error("분석 분량 초과. 범위를 나누세요.");
+            throw Error(trn("분석 분량 초과. 범위를 나누세요."));
           if (i % 10 === 0) await yieldUI();
         }
         if (running !== task) throw cancelled();
         if (!chunks.length)
           throw Error(
             view.flow
-              ? "이 범위에 본문이 없습니다."
-              : "추출할 본문이 없습니다. 스캔본은 문자 인식 후 분석하세요.",
+              ? trn("이 범위에 본문이 없습니다.")
+              : trn("추출할 본문이 없습니다. 스캔본은 문자 인식 후 분석하세요."),
           );
         if (job === "syntax") {
           running = null;
@@ -348,13 +349,13 @@ export function analysis(ctx) {
         let rows = [];
         if (!ai) {
           rows = studyLocally(chunks, job, Math.min(15, Math.max(3, target.length)));
-          if (!rows.length) throw Error("조금 더 긴 문장을 선택하세요.");
+          if (!rows.length) throw Error(trn("조금 더 긴 문장을 선택하세요."));
           for (const [index, entry] of rows.entries()) result.append(card(entry, index, false));
         } else {
           const groups = groupsOf(chunks);
           for (const [i, group] of groups.entries()) {
             if (running !== task) throw cancelled();
-            status.textContent = "분석 중  " + (i + 1) + " / " + groups.length;
+            status.textContent = trn("분석 중  {0} / {1}", i + 1, groups.length);
             const reply = await generate(
               task,
               job,
@@ -367,10 +368,10 @@ export function analysis(ctx) {
             }
           }
         }
-        status.textContent = (job === "quiz" ? "예상 문제 " : "핵심 내용 ") + rows.length + "개";
+        status.textContent = trn(job === "quiz" ? "예상 문제 {0}개" : "핵심 내용 {0}개", rows.length);
         if (running === task) result.firstElementChild?.scrollIntoView({ block: "nearest" });
       } catch (e) {
-        if (running === task) status.textContent = reason(e, "분석을 완료하지 못했습니다.");
+        if (running === task) status.textContent = reason(e, trn("분석을 완료하지 못했습니다."));
       } finally {
         if (running === task) {
           running = null;

@@ -1,12 +1,13 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useKoreanDay } from "./dayClock";
 import { Cloud, CloudFog, CloudLightning, CloudMoon, CloudRain, CloudSun, Droplet, LocateFixed, MapPin, Moon, RefreshCw, Search, Snowflake, Sun, Thermometer, Wind } from "lucide-react";
 import { Modal } from "./App";
 import { rpc } from "./bridge";
 import { dateKey } from "./dates";
-import { locale, t } from "./i18n";
+import { locale, t, useLanguage } from "./i18n";
 import { skies, type Sky } from "./plannerData";
-import { currentSky, findCities, getForecast, liveFor, locateOnce, retryAfter, type Forecast, type Place } from "./forecast";
+import { currentSky, findCities, getForecast, liveFor, locateOnce, nextForecastChange, retryAfter, type Forecast, type Place } from "./forecast";
 import "./weather.css";
 
 type Session = { sample?: Forecast; allowed: boolean };
@@ -22,7 +23,7 @@ function Glyph({sky,night,size=17}:{sky: Sky; night?:boolean;size?: number}) {
 // remounted on lock/profile changes. Nothing here requests permission on mount.
 export function WeatherSession({children}:{children:ReactNode}) {
   const [value,set]=useState<Session>({allowed:false});
-  const [,tick]=useState(0);
+  const [version,tick]=useState(0);
   useEffect(()=>{
     if(!value.sample)return;
     const expire=() => tick(n=>n+1);
@@ -30,7 +31,8 @@ export function WeatherSession({children}:{children:ReactNode}) {
     window.addEventListener("focus",expire);
     return ()=>{window.clearTimeout(id);window.removeEventListener("focus",expire)};
   },[value.sample]);
-  return <ChannelContext.Provider value={{value,set}}>{children}</ChannelContext.Provider>;
+  const channel = useMemo(() => ({ value, set }), [value, version]);
+  return <ChannelContext.Provider value={channel}>{children}</ChannelContext.Provider>;
 }
 export const useCurrentWeather=()=>currentSky(useContext(ChannelContext).value.sample);
 
@@ -51,13 +53,17 @@ export function WeatherButton({apply}:{apply?:(v:Result)=>void}) {
   </>;
 }
 
-function localTime(at:number, zone:string|undefined) {
-  return new Date(at).toLocaleTimeString(locale(),{
-    timeZone:zone||"Asia/Seoul",hour:"2-digit",minute:"2-digit",hourCycle:"h23",
+function timeFormat(language: string, zone?: string) {
+  return new Intl.DateTimeFormat(language, {
+    timeZone: zone || "Asia/Seoul", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
   });
 }
 
-function OutlookStrip({sample}:{sample: Forecast}) {
+const OutlookStrip = memo(function OutlookStrip({sample}:{sample: Forecast}) {
+  useLanguage();
+  const language = locale();
+  const clock = useMemo(() => timeFormat(language, sample.zone), [language, sample.zone]);
+  const date = useMemo(() => new Intl.DateTimeFormat(language, {timeZone:"UTC",month:"numeric",day:"numeric"}), [language]);
   const [hourly,showHourly]=useState(false);
   const byHour=sample.hours.length>0 && (hourly||!sample.outlook.length);
   if (!sample.outlook.length && !sample.hours.length) return null;
@@ -72,13 +78,13 @@ function OutlookStrip({sample}:{sample: Forecast}) {
       </div>}
     <div className="climate-outlook" data-hourly={byHour||undefined}>
       {byHour ? sample.hours.map(h=><div key={h.at}>
-        <time dateTime={new Date(h.at).toISOString()}>{localTime(h.at,sample.zone)}</time>
+        <time dateTime={new Date(h.at).toISOString()}>{clock.format(h.at)}</time>
         <Glyph sky={h.sky} night={h.night} size={22}/>
         <small>{t(skies[h.sky])}</small>
         <div>{h.temperature}°</div>
         {h.rain!==null&&<small aria-label={t("강수 확률")+" "+h.rain+"%"}><Droplet size={11}/>{h.rain}%</small>}
       </div>):sample.outlook.map(row=><div key={row.day}>
-        <time dateTime={row.day}>{new Date(row.day+"T12:00:00Z").toLocaleDateString(locale(),{timeZone:"UTC",month:"numeric",day:"numeric"})}</time>
+        <time dateTime={row.day}>{date.format(new Date(row.day+"T12:00:00Z"))}</time>
         <Glyph sky={row.sky} size={22}/>
         <small>{t(skies[row.sky])}</small>
         <div><span>{Math.round(row.min)}°</span> {Math.round(row.max)}°</div>
@@ -86,7 +92,7 @@ function OutlookStrip({sample}:{sample: Forecast}) {
       </div>)}
     </div>
   </section>;
-}
+});
 
 function WeatherSource(){
   const [failed,problem]=useState(false);
@@ -117,12 +123,21 @@ function WeatherPanel({dismiss,apply}:{dismiss:()=>void;apply?:(v: Result)=>void
   const op=useRef<AbortController | null>(null);
   const [time,at]=useState(Date.now);
   const sample=value.sample;
-  const fresh=currentSky(sample,time);
-  useEffect(()=>{
-    if(!sample)return;
-    const id=window.setInterval(()=>at(Date.now()),5000);
-    return ()=>window.clearInterval(id);
-  },[sample]);
+  const today = useKoreanDay();
+  const language = locale();
+  const clock = useMemo(() => timeFormat(language, sample?.zone), [language, sample?.zone]);
+  const fresh = apply && sample && dateKey(new Date(sample.received)) !== today ? undefined : currentSky(sample, time);
+  useEffect(() => {
+    if (!sample) return;
+    const update = () => at(Date.now());
+    const next = nextForecastChange(sample.received, time);
+    const id = next === undefined ? undefined : window.setTimeout(update, Math.max(1, next - Date.now() + 1));
+    window.addEventListener("focus", update);
+    return () => {
+      window.clearTimeout(id);
+      window.removeEventListener("focus", update);
+    };
+  }, [sample, time]);
   useEffect(()=>()=>op.current?.abort(),[]);
   function stop(){
     const old=op.current;
@@ -177,7 +192,7 @@ function WeatherPanel({dismiss,apply}:{dismiss:()=>void;apply?:(v: Result)=>void
         set(value.sample?.source==="device"?{allowed:false}:{...value,allowed:false});allow(false);choose(true);
       }
       fail(reason==="denied"?"위치 권한이 꺼져 있습니다. 지역을 검색하거나 Windows 위치 설정을 확인하세요."
-        :reason==="location"||reason==="cancel"?"위치를 확인하지 못했습니다. 지역을 검색해 보세요."
+        :reason==="location"||reason==="cancel"?"위치를 확인하지 못했습니다. 지역명을 검색하세요."
         :reason==="rate"?"요청이 많습니다. 잠시 후 다시 시도하세요.":"날씨 정보를 가져오지 못했습니다. 다시 시도하세요.");
     }finally{
       window.clearTimeout(timer);
@@ -196,7 +211,7 @@ function WeatherPanel({dismiss,apply}:{dismiss:()=>void;apply?:(v: Result)=>void
       {sample && !choosing && <>
         <section className="climate-observation" data-sky={sample.sky} data-night={sample.night||undefined}>
           <div className="climate-location"><MapPin size={15} aria-hidden/><strong>{city}</strong>
-            <time dateTime={new Date(sample.at).toISOString()}>{localTime(sample.at,sample.zone)} {sample.zone&&sample.zone!=="Asia/Seoul"?t("현지 시각"):"KST"}</time>
+            <time dateTime={new Date(sample.at).toISOString()}>{clock.format(sample.at)} {sample.zone&&sample.zone!=="Asia/Seoul"?t("현지 시각"):"KST"}</time>
           </div>
           <div className="climate-data">
             <strong>{sample.temperature}°</strong>
@@ -208,7 +223,7 @@ function WeatherPanel({dismiss,apply}:{dismiss:()=>void;apply?:(v: Result)=>void
             {sample.wind!==null&&<span><Wind size={15}/>{sample.wind} m/s</span>}
           </div>
         </section>
-        {!fresh && <span className="climate-note">{t("이전 날씨입니다. 새로고침하세요.")}</span>}
+        {!fresh && <span className="climate-note">{t("이전 날씨 정보입니다. 새로고침하세요.")}</span>}
         <OutlookStrip sample={sample}/>
         <div className="climate-actions">
           <button type="button" disabled={busy} onClick={()=>{choose(true);fail("")}}><MapPin size={15}/>{t("지역 변경")}</button>
@@ -217,7 +232,7 @@ function WeatherPanel({dismiss,apply}:{dismiss:()=>void;apply?:(v: Result)=>void
             <RefreshCw size={15}/>{t("새로고침")}</button>
           {apply && fresh && <button type="button" className="primary" disabled={busy}
             onClick={()=>{
-              if(!currentSky(sample)||dateKey()!==dateKey(new Date(sample.received))){at(Date.now());fail("이전 날씨입니다. 새로고침하세요.");return}
+              if(!currentSky(sample)||dateKey()!==dateKey(new Date(sample.received))){at(Date.now());fail("이전 날씨 정보입니다. 새로고침하세요.");return}
               apply({sky:fresh.sky,temperature:fresh.temperature});dismiss();
             }}>{t("기온과 날씨 적용")}</button>}
         </div>

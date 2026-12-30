@@ -74,17 +74,28 @@ type WorkspaceProps = {
   open: (tab: PlannerTab, day?: string) => void;
 };
 
-type TaskDeskProps = Omit<DeskProps, "drafts" | "updateDraft">;
+type TaskDeskProps = Omit<DeskProps, "drafts" | "updateDraft" | "onDate">;
 
-function TaskDesk(props: TaskDeskProps) {
+function TaskDesk({ plan, actions, ...props }: TaskDeskProps) {
   const inputs = useDrafts("task");
-  return <TodayDesk {...props} {...inputs} />;
-}
-
-function OtherDayDesk({day,...props}:Omit<TaskDeskProps,"plan"|"actions">&{day:string}){
-  const {plan,actions}=usePlanner(props.today,true,day);
-  if(!plan)return <PlanLoading actions={actions}/>;
-  return <><TaskDesk {...props} plan={plan} actions={actions}/><PlanError actions={actions}/></>;
+  const [selected, select] = useState<string>();
+  const requested = selected === props.today ? undefined : selected;
+  useLayoutEffect(() => {
+    if (selected === props.today) select(undefined);
+  }, [props.today, selected]);
+  // Keep the last complete day in place while fetching a different date.
+  // The clock and widgets above always use today's independent snapshot.
+  const other = usePlanner(props.today, "selected-day", requested);
+  const shown = requested && other.plan ? other : { plan, actions };
+  const changing = !!requested && shown.plan?.day !== requested && !other.actions.error;
+  const onDate = (day: string) => {
+    if (day === requested && other.actions.error) void other.actions.retry();
+    else select(day === props.today ? undefined : day);
+  };
+  return <>
+    <TodayDesk {...props} {...inputs} {...shown} changing={changing} onDate={onDate}/>
+    {requested && <PlanError actions={other.actions}/>}
+  </>;
 }
 
 function useDrafts(scope: "task" | "plan") {
@@ -95,13 +106,14 @@ function useDrafts(scope: "task" | "plan") {
 
 export function HomeBoard({ children, today, open, study,seed,...links }: WorkspaceProps &
   Pick<DeskProps,"add"|"checklist"|"timetable"|"calendar">&{ children:ReactNode; seed?: Planner }) {
-  const [other,select]=useState<string>();
   const [garden,present]=useState<GardenAction>();
-  const desk={...links,today,study:()=>study(),agenda:(day:string)=>open("agenda",day),
-    onDate:(day:string)=>select(day===today?undefined:day)};
+  const desk={...links,today,study:()=>study(),agenda:(day:string)=>open("agenda",day)};
   const { data } = useCalix();
   const { plan, actions } = usePlanner(today, true, undefined, seed);
   const anki = data.preferences.anki_sync;
+  // The workspace already masks this first frame until the day is ready.
+  // Avoid creating a clock, schedule and task list only to replace them.
+  if (!plan && !actions.error) return <div className="home-start"><PlanLoading actions={actions} /></div>;
   return (
     <>
       <Garden plan={plan} actions={actions} custom={!!data.clockStyle && data.clockStyle.scene!=="auto"}
@@ -131,8 +143,7 @@ export function HomeBoard({ children, today, open, study,seed,...links }: Worksp
           </div>
         </>
       )}
-      {other&&other!==today?<OtherDayDesk key={other} day={other} {...desk}/>:
-        <TaskDesk {...desk} plan={plan} actions={actions}/>}
+      <TaskDesk {...desk} plan={plan} actions={actions}/>
     </>
   );
 }
@@ -184,7 +195,7 @@ export function PlannerPage({ today, tab, open, study, initialDay }: WorkspacePr
   const [selection, remember] = useState(initialDay);
   useGuideSection("planner", tab === "agenda" ? undefined : tab);
   return (
-    <section className="planner-page">
+    <section className="planner-page" data-tab={tab}>
       <PageHeading title={t("플래너")}>
         <div className="plan-tabs" role="group" aria-label={t("플래너")}>
           {plannerTabs.map((id) => {

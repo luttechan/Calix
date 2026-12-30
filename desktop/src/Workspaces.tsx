@@ -11,7 +11,7 @@ import { PageHeading } from "./PageHeading";
 import { PagePicker, usePagedList } from "./PagePicker";
 import { quickFind } from "./quickFind";
 import { ColorField } from "./ColorField";
-import { dateEras, type DateEra } from "./dateEra";
+import { dateEras, dayStamp, formatFullDate, type DateEra } from "./dateEra";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { appLinks, categories, type SettingJump } from "./settingsFind";
 import { legacyLabel } from "./legacyLabel";
@@ -43,6 +43,7 @@ import { SecuritySettings } from "./Security";
 import { SemesterSettings } from "./SemesterSettings";
 import { dateKey, dueText, status, weekdays } from "./dates";
 import type { Task } from "./types";
+import { groupTasks, taskCounts } from "./checklistIndex";
 import { ThemePicker } from "./ThemePicker";
 import { GlassControl } from "./GlassControl";
 import { useGlassSettings } from "./glassTheme";
@@ -162,14 +163,8 @@ export function ChecklistPage({jump,onStudy,onCalendar}:{jump?:{id:string};onStu
   const find = useMemo(() => quickFind(search), [search]);
   const category=useMemo(()=>data.tasks.filter(x=>(allSections||x.section_id===section)&&
     find(x.title,x.category??"",x.role??"",x.professor??"",x.note??"")),[allSections,data.tasks,section,find]);
-  const groups=useMemo(()=>({
-    all:category,
-    today:category.filter(x=>dueDay(x)===today),
-    late:category.filter(x=>x.status_kind==="open"&&dueDay(x)&&dueDay(x)<today),
-    later:category.filter(x=>dueDay(x)>today),
-    blank:category.filter(x=>!x.due_at),
-  }),[today,category]);
-  const done=category.filter(x=>x.status_kind==="done").length;
+  const { groups, done, openCounts } = useMemo(() => groupTasks(category, today), [category,today]);
+  const sectionCounts = useMemo(() => taskCounts(data.tasks), [data.tasks]);
   const rows = useMemo(
     () =>
       groups[scope].filter(row=>!pending||row.status_kind==="open")
@@ -250,7 +245,7 @@ export function ChecklistPage({jump,onStudy,onCalendar}:{jump?:{id:string};onStu
             >
               <span title={sectionName(s.id)}>{sectionName(s.id)}</span>
               <small>
-                {data.tasks.filter((t) => t.section_id === s.id).length}
+                {sectionCounts.get(s.id) ?? 0}
               </small>
             </button>
           ))}
@@ -279,7 +274,7 @@ export function ChecklistPage({jump,onStudy,onCalendar}:{jump?:{id:string};onStu
           <div role="group" aria-label={t("기한")}>
             {([["all","전체"],["today","오늘"],["late","기한 지남"],["later","예정"],["blank","기한 없음"]] as const).map(([id,label])=>
               <button key={id} type="button" aria-pressed={scope===id} onClick={()=>{filter(id);setListPage(0);setReveal(null)}}>
-                {t(label)}<small>{pending?groups[id].filter(x=>x.status_kind==="open").length:groups[id].length}</small>
+                {t(label)}<small>{pending ? openCounts[id] : groups[id].length}</small>
               </button>)}
           </div>
           <div><span>{t("완료")} <b>{done} / {category.length}</b></span>
@@ -383,10 +378,10 @@ export function ChecklistPage({jump,onStudy,onCalendar}:{jump?:{id:string};onStu
                       {task.source_key&&data.events.some(x=>x.key===task.source_key)&&<button className="icon-button"
                         type="button" aria-label={t("일정")+" "+task.title} title={t("일정")} onClick={()=>openEvent(task.source_key!)}>
                         <ArrowUpRight size={14}/></button>}
-                      {task.status_kind==="open"&&!task.due_at&&<button type="button" title={today}
+                      {task.status_kind==="open"&&!task.due_at&&<button type="button" title={dayStamp(today)}
                         onClick={()=>save(task,"due_at",today+"T23:59:00+09:00")}>{t("오늘")}</button>}
                       {task.status_kind==="open"&&activeDayTask(task,today,today)&&<button type="button"
-                        title={addDays(today,1)} onClick={()=>save(task,"due_at",addDays(today,1)+"T23:59:00+09:00")}>{t("내일")}</button>}
+                        title={dayStamp(addDays(today,1))} onClick={()=>save(task,"due_at",addDays(today,1)+"T23:59:00+09:00")}>{t("내일")}</button>}
                     </div>
                   </td>
                   <td>
@@ -576,15 +571,21 @@ function BatchImport({ onClose, onImported }: { onClose: () => void; onImported:
     [saving, setSaving] = useState(false);
   const [selectedOnly, setSelectedOnly] = useState(false);
   const [error, setError] = useState("");
-  const imported = new Set(data.tasks.map((t) => t.source_key));
-  const available = data.events.filter(e => !e.manual && !imported.has(e.key));
-  const selected = available.filter(e => keys.has(e.key));
+  const available = useMemo(() => {
+    const imported = new Set(data.tasks.map(t => t.source_key));
+    return data.events.filter(e => !e.manual && !imported.has(e.key));
+  }, [data.tasks,data.events]);
+  const selected = useMemo(() => available.filter(e => keys.has(e.key)), [available,keys]);
   const reviewing = selectedOnly && selected.length > 0;
-  const find = quickFind(query);
-  const rows = reviewing ? selected : available.filter(e =>
-    (kind === "all" || e.kind === kind) && find(e.title, e.course_name ?? ""),
-  );
-  const checked = rows.filter(e => keys.has(e.key)).length;
+  const matches = useMemo(() => {
+    if (!query.trim() && kind === "all") return available;
+    const find = quickFind(query);
+    return available.filter(e =>
+      (kind === "all" || e.kind === kind) && find(e.title, e.course_name ?? ""));
+  }, [available,query,kind]);
+  const rows = reviewing ? selected : matches;
+  const checked = useMemo(() => reviewing ? rows.length :
+    rows.reduce((n,e) => n + Number(keys.has(e.key)), 0), [rows,keys,reviewing]);
   const filtered = kind !== "all" || query.trim() !== "";
   const allChecked = rows.length > 0 && checked === rows.length;
   const toggleResults = () => {
@@ -694,7 +695,7 @@ function BatchImport({ onClose, onImported }: { onClose: () => void; onImported:
   );
 }
 export function SettingsPage({ jump, onSearch }: { jump?: SettingJump; onSearch: () => void }) {
-  useLanguage();
+  const rtl = useLanguage() === "ar";
   const { data, mutate, notify, requestInstall, requestRestart, openCredits, openLegacy } =
       useCalix(),
     [type, setType] = useState(false),
@@ -747,7 +748,7 @@ export function SettingsPage({ jump, onSearch }: { jump?: SettingJump; onSearch:
   };
   const requestFile = async (mode: string) => {
     if (!isTauri()) {
-      notify("파일 선택은 Windows 앱에서만 가능합니다.");
+      notify("파일 선택은 Windows 앱에서만 지원합니다.");
       return;
     }
     setFileBusy(true);
@@ -800,7 +801,7 @@ export function SettingsPage({ jump, onSearch }: { jump?: SettingJump; onSearch:
                     ? 0
                     : event.key === "End"
                       ? categories.length - 1
-                      : (index + step + categories.length) % categories.length;
+                      : (index + (rtl ? -step : step) + categories.length) % categories.length;
                 selectCategory(categories[next][0]);
                 document
                   .getElementById(`settings-tab-${categories[next][0]}`)
@@ -1009,7 +1010,10 @@ export function SettingsPage({ jump, onSearch }: { jump?: SettingJump; onSearch:
             ))}
           </fieldset>
           <div className="setting-row" data-setting="era">
-            <strong>{t("날짜 표기")}</strong>
+            <div>
+              <strong>{t("날짜 표기")}</strong>
+              <small><time>{formatFullDate(dateKey(), dateEraSaving ?? data.preferences.date_era)}</time></small>
+            </div>
             <select aria-label={t("날짜 표기")} value={dateEraSaving ?? data.preferences.date_era ?? "gregorian"}
               disabled={dateEraSaving !== null} onChange={event => {
                 const date_era = event.target.value as DateEra;
@@ -1132,7 +1136,7 @@ export function SettingsPage({ jump, onSearch }: { jump?: SettingJump; onSearch:
           {data.preferences.anki_sync && <label className="menu-option" data-setting="anki-focus">
             <span>
               <strong>{t("Anki 학습 자동 기록")}</strong>
-              <small>{t("첫 카드부터 ‘Anki / 덱 이름’으로 기록합니다. 학습 화면을 벗어나거나 Anki를 종료하면 기록이 중단됩니다.")}</small>
+              <small>{t("첫 카드부터 ‘Anki / 덱 이름’으로 기록합니다. 학습 화면을 벗어나거나 Anki를 닫으면 기록을 중단합니다.")}</small>
             </span>
             <input type="checkbox" role="switch" aria-label={t("Anki 학습 자동 기록")}
               checked={ankiFocus ?? data.preferences.anki_auto_focus !== false}
@@ -1234,7 +1238,7 @@ export function SettingsPage({ jump, onSearch }: { jump?: SettingJump; onSearch:
           title={t("백업을 복원할까요?")}
           onClose={() => setRestore(null)}
         >
-          <p className="muted">{t("현재 자료를 백업에 저장된 내용으로 덮어씁니다.")}</p>
+          <p className="muted">{t("현재 자료를 백업 내용으로 덮어씁니다.")}</p>
           <label>{t("백업 비밀번호")}<input type="password" autoComplete="current-password" placeholder={t("암호화된 백업만 입력")} value={backupPassword} onChange={event => setBackupPassword(event.target.value)} /></label>
           <div className="dialog-actions">
             <span />

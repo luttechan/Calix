@@ -1,3 +1,4 @@
+import { tx } from "../labels";
 import { Matrix } from "ml-matrix";
 import { finiteMatrix, factor } from "../math/algebra";
 import { addAll, mean, finite } from "../math/numeric";
@@ -5,7 +6,7 @@ import { standardize } from "./regression";
 import { gammaUpper, logGamma } from "./distributions";
 
 export function normalCritical(level: number) {
-  if (!(level > 0 && level < 1)) throw Error("신뢰수준을 확인하세요.");
+  if (!(level > 0 && level < 1)) throw Error(tx("신뢰수준을 확인하세요."));
   let a = 0,
     b = 14;
   for (let i = 0; i < 64; i++) {
@@ -33,13 +34,13 @@ export function preparePredictors(x: number[][], y: number[]) {
     n * p * p > 3_200_000
   )
     throw Error(
-      "관측 수가 모수 수보다 많아야 합니다. 최대 3만 행, 설명변수 18개이며 큰 표에서는 열 수를 줄이세요.",
+      tx("관측 수가 모수 수보다 많아야 합니다. 최대 3만 행, 설명변수 18개이며 큰 표에서는 열 수를 줄이세요."),
     );
   if (
     !y.every((v) => Number.isFinite(v) && Math.abs(v) < 1e65) ||
     y.every((v) => v === y[0])
   )
-    throw Error("반응변수의 범위와 분산을 확인하세요.");
+    throw Error(tx("반응변수의 범위와 분산을 확인하세요."));
   if (!k) return { n, p, z: x.map(() => [1]), R: Matrix.eye(1), logScale: 0 };
   const { center, units, data } = standardize(x);
   const R = Matrix.eye(p);
@@ -95,7 +96,7 @@ export function glm(
   level = 0.95,
 ) {
   const logit = family === "binomial";
-  if (logit && exposure) throw Error("노출량은 포아송 회귀에만 사용합니다.");
+  if (logit && exposure) throw Error(tx("노출량은 포아송 회귀에만 사용합니다."));
   if (
     logit
       ? y.some((v) => v !== 0 && v !== 1)
@@ -103,8 +104,8 @@ export function glm(
   )
     throw Error(
       logit
-        ? "이항 반응은 0 또는 1로 지정하세요."
-        : "반응변수는 10억 이하의 음이 아닌 정수여야 합니다.",
+        ? tx("이항 반응은 0 또는 1로 지정하세요.")
+        : tx("반응변수는 10억 이하의 음이 아닌 정수여야 합니다."),
     );
   const { n, p, z, R } = preparePredictors(x, y);
   if (
@@ -112,7 +113,7 @@ export function glm(
     (exposure.length !== n ||
       !exposure.every((v) => v > 0 && v <= 1e60 && v >= 1e-60))
   )
-    throw Error("관측 시간이나 총 토큰 수는 양수여야 합니다.");
+    throw Error(tx("관측 시간이나 총 토큰 수는 양수여야 합니다."));
   const off = exposure ? exposure.map((v) => Math.log(v)) : Array(n).fill(0);
   const base = logit
     ? Math.log(mean(y) / (1 - mean(y)))
@@ -147,7 +148,7 @@ export function glm(
     const m = factor(A, 1e-13);
     if (m.rank < p || m.condition > 1e12)
       throw Error(
-        logit && Math.max(...b.map(Math.abs)) > 12 ? separation : unstable,
+        logit && Math.max(...b.map(Math.abs)) > 12 ? tx(separation) : tx(unstable),
       );
     const delta = m.solve(Matrix.columnVector(score)).to1DArray();
     return { mu, eta, weights, delta, slope: dot(score, delta), factor: m };
@@ -181,18 +182,18 @@ export function glm(
     }
     if (!accepted)
       throw Error(
-        "우도 최댓값을 찾지 못했습니다. 입력값과 노출량을 확인하세요.",
+        tx("우도 최댓값을 찾지 못했습니다. 입력값과 노출량을 확인하세요."),
       );
   }
   if (iter >= 80)
     throw Error(
       logit
-        ? separation
-        : "추정이 수렴하지 않았습니다. 범주별 관측 건수와 0의 분포를 확인하세요.",
+        ? tx(separation)
+        : tx("추정이 수렴하지 않았습니다. 범주별 관측 건수와 0의 분포를 확인하세요."),
     );
   const { mu, weights, factor: f, eta } = work(b);
   if (logit && eta.every((t, i) => (y[i] ? t > 0 : t < 0)))
-    throw Error(separation);
+    throw Error(tx(separation));
   const coef = parameters(b, f.solve(Matrix.eye(p)), R, level);
   const pearson = y.map((v, i) =>
     weights[i] > 0 ? (v - mu[i]) / Math.sqrt(weights[i]) : 0,
@@ -239,16 +240,16 @@ export function randomIntercept(
 ) {
   const { n, p, z, R, logScale } = preparePredictors(x, y);
   if (n !== labels.length || labels.some((s) => !s.trim()))
-    throw Error("각 관측에 개체 식별자가 필요합니다.");
+    throw Error(tx("각 관측에 개체 식별자가 필요합니다."));
   const ids = new Map<string, number[]>();
   labels.forEach((g, i) => {
     if (!ids.has(g)) ids.set(g, []);
     ids.get(g)!.push(i);
   });
   if (ids.size < 2 || ids.size === n || n - p < 2)
-    throw Error("서로 다른 개체 2개 이상과 반복 관측이 필요합니다.");
+    throw Error(tx("서로 다른 개체 2개 이상과 반복 관측이 필요합니다."));
   if (ids.size * p * p > 360000)
-    throw Error("개체 수 초과. 설명변수 수를 줄이세요.");
+    throw Error(tx("개체 수 초과. 설명변수 수를 줄이세요."));
   const center = mean(y),
     outcome = y.map((v) => v - center);
   const width = p + 1,
@@ -267,7 +268,7 @@ export function randomIntercept(
     return { name, ix, N, means };
   });
   const total = addAll(outcome.map((u) => u * u));
-  if (!(total > 0)) throw Error("반응변수의 척도를 조정하세요.");
+  if (!(total > 0)) throw Error(tx("반응변수의 척도를 조정하세요."));
   const df = reml ? n - p : n;
   function fit(u: number) {
     const lambda = Math.expm1(u),
@@ -299,7 +300,7 @@ export function randomIntercept(
   }
   const nullFit = fit(0);
   if (!nullFit)
-    throw Error("잔차분산이 0에 가깝거나 설명변수가 선형종속입니다.");
+    throw Error(tx("잔차분산이 0에 가깝거나 설명변수가 선형종속입니다."));
   let best = nullFit;
   // Coarse sweep followed by golden-section refinement. Keep the boundary
   // solution when the random intercept adds no identifiable variance.
@@ -334,7 +335,7 @@ export function randomIntercept(
     }
   }
   if (best.u >= cap - 0.0001)
-    throw Error("잔차가 지나치게 작아 분산비를 추정할 수 없습니다.");
+    throw Error(tx("잔차가 지나치게 작아 분산비를 추정할 수 없습니다."));
   if (best.ll - nullFit.ll < 1e-10) best = nullFit;
   const { b, f, ll, sigma2, lambda } = best;
   const fixed = z.map((row) => dot(row, b) + center),

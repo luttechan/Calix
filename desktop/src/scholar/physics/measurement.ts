@@ -1,3 +1,4 @@
+import { scholarLocale, tx } from "../labels";
 import { Matrix, EigenvalueDecomposition } from "ml-matrix";
 import {
   addAll,
@@ -17,27 +18,27 @@ export function variables(raw: string): Item[] {
     .trim()
     .split(/\n/)
     .filter((s) => s.trim());
-  if (!rows.length || rows.length > 12) throw Error("변수는 1 ~ 12개입니다.");
+  if (!rows.length || rows.length > 12) throw Error(tx("변수는 1 ~ 12개입니다."));
   const used = new Set<string>();
   return rows.map((s, i) => {
     const a = s
       .trim()
       .toLowerCase()
-      .split(/[,;\s]+/);
+      .split(/[,;،؛\s]+/);
     if (
       a.length !== 3 ||
       !/^[a-z]{1,14}\d{0,2}$/.test(a[0]) ||
       Object.hasOwn(constants, a[0]) ||
       used.has(a[0])
     )
-      throw Error(i + 1 + "행의 변수 이름과 값을 확인하세요.");
+      throw Error(tx("{0}행의 변수 이름과 값을 확인하세요.", i + 1));
     used.add(a[0]);
     const word = parse(a[0], [a[0]]);
-    if (word.op !== "name") throw Error("수학 함수는 변수로 쓸 수 없습니다.");
+    if (word.op !== "name") throw Error(tx("수학 함수는 변수로 쓸 수 없습니다."));
     return {
       name: a[0],
-      value: scalar(a[1], "측정값"),
-      u: scalar(a[2], "표준불확도", 0),
+      value: scalar(a[1], tx("측정값")),
+      u: scalar(a[2], tx("표준불확도"), 0),
     };
   });
 }
@@ -50,10 +51,10 @@ export function uncertainty(
   seed = 2026,
 ) {
   const m = params.length;
-  if (!(k > 0)) throw Error("포함인자는 양수여야 합니다.");
+  if (!(k > 0)) throw Error(tx("포함인자는 양수여야 합니다."));
   const a = corr.trim() ? matrix(corr, 12) : Matrix.eye(m).to2DArray();
   if (a.length !== m || a[0].length !== m)
-    throw Error("변수 수와 상관행렬의 행, 열 수가 다릅니다.");
+    throw Error(tx("변수 수와 상관행렬의 행, 열 수가 다릅니다."));
   if (
     a.some((r, i) =>
       r.some(
@@ -64,13 +65,13 @@ export function uncertainty(
       ),
     )
   )
-    throw Error("상관행렬은 대칭이고 대각선 원소가 1이어야 합니다.");
+    throw Error(tx("상관행렬은 대칭이고 대각선 원소가 1이어야 합니다."));
   const eig = new EigenvalueDecomposition(new Matrix(a), {
       assumeSymmetric: true,
     }),
     ev = eig.realEigenvalues;
   if (ev.some((t) => t < -1e-11))
-    throw Error("상관행렬이 양의 준정부호가 아닙니다.");
+    throw Error(tx("상관행렬이 양의 준정부호가 아닙니다."));
   const L = eig.eigenvectorMatrix.clone();
   ev.forEach((t, j) => L.mulColumn(j, Math.sqrt(Math.max(t, 0))));
   const map = L.to2DArray();
@@ -83,7 +84,7 @@ export function uncertainty(
     y = finite(f(center));
   const effects = params.map((v) => {
     let sensitivity: number,
-      method = "기호";
+      method = tx("기호");
     try {
       sensitivity = finite(compile(derive(form, v.name))(center));
     } catch {
@@ -91,7 +92,7 @@ export function uncertainty(
       sensitivity = finite(
         slope((t) => f({ ...center, [v.name]: v.value + t * size }), 0) / size,
       );
-      method = "수치";
+      method = tx("수치");
     }
     return { ...v, sensitivity, method, impact: finite(sensitivity * v.u) };
   });
@@ -137,9 +138,7 @@ export function uncertainty(
   }
   if (vals.length !== N)
     throw Error(
-      "정규분포로 추출한 " +
-        (N - vals.length).toLocaleString() +
-        "건에서 수식이 정의되지 않습니다. 분포 가정을 확인하세요.",
+      tx("정규분포로 추출한 {0}건에서 수식이 정의되지 않습니다. 분포 가정을 확인하세요.", (N - vals.length).toLocaleString(scholarLocale())),
     );
   const sorted = vals.slice().sort((a, b) => a - b);
   const mc = {

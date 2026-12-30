@@ -1,3 +1,4 @@
+import { tx } from "../labels";
 import {
   useState,
   useMemo,
@@ -121,7 +122,7 @@ function useBoard() {
   const h = history.current;
   function commit(next: Sheet, group = "", continuePlaying = false) {
     if (!isSheet(next)) {
-      alertUser("입력 범위를 확인하세요.", true);
+      alertUser(tx("입력 범위를 확인하세요."), true);
       return;
     }
     if (next === base) return;
@@ -196,6 +197,10 @@ export default function GraphDesk() {
     entry(id)?.querySelector<HTMLInputElement>(
       "input[data-equation],textarea[data-note],input[data-cell]",
     );
+  const closeOptions = () => {
+    show("");
+    desk.current?.querySelector<HTMLButtonElement>("[data-graph-settings]")?.focus({ preventScroll: true });
+  };
   const closePanels = () => {
     show("");
     open({ id: "", name: "" });
@@ -332,7 +337,7 @@ export default function GraphDesk() {
         input.some((s) => s.length > 600) ||
         sheet.items.length + input.length - 1 > maxRows
       ) {
-        report(Error("최대 64개, 수식당 600자"));
+        report(Error(tx("최대 64개, 수식당 600자")));
         return;
       }
       const el = field(id);
@@ -342,7 +347,7 @@ export default function GraphDesk() {
       if (!others.length) return;
       others[others.length - 1].text += rest;
       if (first.length > 600 || others.at(-1)!.text.length > 600) {
-        report(Error("수식당 최대 600자"));
+        report(Error(tx("수식당 최대 600자")));
         return;
       }
       const items = sheet.items.slice();
@@ -370,7 +375,7 @@ export default function GraphDesk() {
         ? asSample(row.text, a === b ? [Math.max(0, a - 1), pair ? b + 1 : b] : [a, b], "")
         : asSample(row.text, [a, b], key);
     if (text.length > 600) {
-      report(Error("수식당 최대 600자"));
+      report(Error(tx("수식당 최대 600자")));
       return;
     }
     commit(changed(sheet, id, { text }), "text" + id);
@@ -415,7 +420,8 @@ export default function GraphDesk() {
     else if (ctrl && e.altKey && k === "x") add("expression");
     else if (ctrl && e.altKey && k === "o") add("note");
     else if (k === "escape") {
-      if (popup || panel.name) closePanels();
+      if (popup === "options") closeOptions();
+      else if (popup || panel.name) closePanels();
       else if (pad) togglePad(false);
       else if (zen) expand(false);
       else if (fold) setFold(false);
@@ -437,7 +443,7 @@ export default function GraphDesk() {
             x instanceof Element &&
             (x.classList.contains("gd-pop") ||
               x.classList.contains("gd-pop-trigger") ||
-              x.closest("[aria-label='그래프 설정']")),
+              x.closest("[data-graph-settings]")),
         )
       )
         show("");
@@ -449,12 +455,12 @@ export default function GraphDesk() {
     try {
       const pairs = readCSV(await readText(f, 2), undefined, maxPairs + 1);
       if (pairs[0].length !== 2 || pairs.some((d) => d.some((x) => x.length > 100)))
-        throw Error("두 열, 칸당 최대 100자");
+        throw Error(tx("두 열, 칸당 최대 100자"));
       if (/^x(_?\d+)?$/i.test(pairs[0][0].trim()) && /^y(_?\d+)?$/i.test(pairs[0][1].trim()))
         pairs.shift();
-      if (pairs.length > maxPairs || !pairs.length) throw Error("표당 1~1,000행");
+      if (pairs.length > maxPairs || !pairs.length) throw Error(tx("표당 1~1,000행"));
       if (!desk.current || latest.current !== base)
-        throw Error("변경된 수식을 저장한 후 파일을 다시 선택하세요.");
+        throw Error(tx("변경된 수식을 저장한 후 파일을 다시 선택하세요."));
       push([{ ...emptyRow(sheet, "table"), points: pairs as Cell[] }], active, true);
     } catch (error) {
       report(error);
@@ -463,16 +469,18 @@ export default function GraphDesk() {
   async function exportImage(type: "svg" | "png") {
     show("");
     if (running.length) commit(sheet, "play");
-    for (let i = 0; i < 160; i++) {
+    const deadline = performance.now() + 5000;
+    do {
       await new Promise<void>((r) => requestAnimationFrame(() => r()));
       const el = paper.current;
       if (!el) return;
-      if (!busy.current && !el.querySelector("g[transform]")) {
+      if (!busy.current && el.dataset.plotReady === "error") throw Error(tx("그래프 계산 오류"));
+      if (!busy.current && el.dataset.plotReady === "yes" && !el.querySelector("g[transform]")) {
         await saveVector(el, "Calix-Graph", type);
         return;
       }
-    }
-    throw Error("그래프를 계산 중입니다. 잠시 후 다시 시도하세요.");
+    } while (performance.now() < deadline);
+    throw Error(tx("그래프를 계산 중입니다. 잠시 후 다시 시도하세요."));
   }
   const tool = (
     title: string,
@@ -496,11 +504,11 @@ export default function GraphDesk() {
     </button>
   );
   const name = {
-    add: "항목 추가",
-    example: "예제",
-    export: "내보내기",
-    clear: "전체 지우기",
-    options: "그래프 설정",
+    add: tx("항목 추가"),
+    example: tx("예제"),
+    export: tx("내보내기"),
+    clear: tx("전체 지우기"),
+    options: tx("그래프 설정"),
     "": "",
   }[popup];
   const addRow = (mode: Row["kind"]) => add(mode, "", active, mode !== "expression");
@@ -510,25 +518,25 @@ export default function GraphDesk() {
         <div className="gd-drawer">
           <div className="gd-tools">
             {tool(
-              "항목 추가",
+              tx("항목 추가"),
               <Plus />,
               () => toggle("add"),
               sheet.items.length >= maxRows,
               "add",
-              <span>추가</span>,
+              <span>{tx("추가")}</span>,
             )}
-            {tool("실행 취소", <Undo2 />, () => travel(false), !undo && !running.length)}
-            {tool("다시 실행", <Redo2 />, () => travel(true), !redo)}
+            {tool(tx("실행 취소"), <Undo2 />, () => travel(false), !undo && !running.length)}
+            {tool(tx("다시 실행"), <Redo2 />, () => travel(true), !redo)}
             <div className="gd-space" />
             {tool(
-              "예제",
+              tx("예제"),
               <Layers />,
               () => toggle("example"),
               false,
               "example",
-              <span>예제</span>,
+              <span>{tx("예제")}</span>,
             )}
-            {tool("내보내기", <Download />, () => toggle("export"), false, "export")}
+            {tool(tx("내보내기"), <Download />, () => toggle("export"), false, "export")}
             {popup && popup !== "options" && (
               <div
                 className="gd-pop gd-actions"
@@ -541,14 +549,14 @@ export default function GraphDesk() {
                   <>
                     <button onClick={() => addRow("expression")}>
                       <SquareFunction />
-                      수식<kbd>↵</kbd>
+                      {tx("수식")}<kbd>↵</kbd>
                     </button>
                     <button onClick={() => addRow("table")}>
-                      <Table2 />표
+                      <Table2 />{tx("표")}
                     </button>
                     <button onClick={() => addRow("note")}>
                       <NotebookPen />
-                      메모
+                      {tx("메모")}
                     </button>
                     <button
                       onClick={() => {
@@ -557,25 +565,25 @@ export default function GraphDesk() {
                       }}
                     >
                       <FileSpreadsheet />
-                      CSV 불러오기
+                      {tx("CSV 불러오기")}
                     </button>
                     {!!previous.length && (
                       <button onClick={restoreRows}>
                         <Import />
-                        함수 비교에서 가져오기
+                        {tx("함수 비교에서 가져오기")}
                       </button>
                     )}
                     <button onClick={() => show("clear")}>
                       <Trash2 />
-                      전체 지우기
+                      {tx("전체 지우기")}
                     </button>
                   </>
                 )}
                 {popup === "clear" && (
                   <>
-                    <strong>모든 항목을 지울까요?</strong>
+                    <strong>{tx("모든 항목을 지울까요?")}</strong>
                     <div className="gd-between">
-                      <button onClick={() => show("")}>취소</button>
+                      <button onClick={() => show("")}>{tx("취소")}</button>
                       <button
                         className="gd-delete"
                         onClick={() => {
@@ -585,7 +593,7 @@ export default function GraphDesk() {
                           focus(fresh.items[0].id);
                         }}
                       >
-                        전체 지우기
+                        {tx("전체 지우기")}
                       </button>
                     </div>
                   </>
@@ -603,7 +611,7 @@ export default function GraphDesk() {
                       }}
                     >
                       <ChartSpline />
-                      {label}
+                      {tx(label)}
                     </button>
                   ))}
                 {popup === "export" && (
@@ -628,7 +636,7 @@ export default function GraphDesk() {
                       }}
                     >
                       <ArrowDownToLine />
-                      수식 복사
+                      {tx("수식 복사")}
                     </button>
                   </>
                 )}
@@ -648,7 +656,7 @@ export default function GraphDesk() {
           </div>
           <div
             className="gd-rows"
-            aria-label="수식 목록"
+            aria-label={tx("수식 목록")}
             ref={stack}
             onDragOver={(e) => {
               if (!e.dataTransfer.types.includes("application/x-calix-row")) return;
@@ -693,19 +701,19 @@ export default function GraphDesk() {
             <button
               className="gd-new"
               disabled={rows.length >= maxRows}
-              aria-label="마지막에 수식 추가"
+              aria-label={tx("마지막에 수식 추가")}
               onClick={() => add("expression", "", "")}
             >
               <Plus />
-              수식
+              {tx("수식")}
             </button>
           </div>
           {pad && <MathPad close={() => togglePad(false)} press={(key) => insertText(key)} />}
           <div className="gd-bottom">
             <button
               aria-pressed={pad}
-              title="수학 자판  Alt K"
-              aria-label="수학 자판"
+              title={tx("수학 자판  Alt K")}
+              aria-label={tx("수학 자판")}
               onClick={() => {
                 togglePad(!pad);
                 if (!pad && selected.row.kind === "expression") focus(active);
@@ -713,19 +721,19 @@ export default function GraphDesk() {
             >
               <Keyboard />
             </button>
-            <button title="표 추가" aria-label="표 추가" onClick={() => addRow("table")}>
+            <button title={tx("표 추가")} aria-label={tx("표 추가")} onClick={() => addRow("table")}>
               <Table2 />
             </button>
             <div className="gd-space" />
             {!!running.length && (
-              <button aria-label="모두 일시정지" onClick={() => commit(sheet, "play")}>
+              <button aria-label={tx("모두 일시정지")} onClick={() => commit(sheet, "play")}>
                 <Pause />
                 {running.length}
               </button>
             )}
             <button
-              title="각도 단위 전환"
-              aria-label="각도 단위 전환"
+              title={tx("각도 단위 전환")}
+              aria-label={tx("각도 단위 전환")}
               onClick={() => preferences({ degrees: !p.degrees })}
             >
               {p.degrees ? "DEG" : "RAD"}
@@ -756,7 +764,7 @@ export default function GraphDesk() {
         expand={() => expand(!zen)}
       />
       {popup === "options" && (
-        <GraphSettings box={view.box} p={p} close={() => show("")} update={preferences} />
+        <GraphSettings box={view.box} p={p} close={closeOptions} update={preferences} />
       )}
     </div>
   );

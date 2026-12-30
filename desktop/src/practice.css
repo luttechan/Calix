@@ -75,7 +75,7 @@
   font-variant-numeric: tabular-nums;
 }
 :is(.practice-page, .exam-dialog) select {
-  padding-right: 34px;
+  padding-inline-end: 34px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -118,7 +118,7 @@
 }
 .exam-section-heading h3 small {
   font-size: 12px;
-  padding-left: 3px;
+  padding-inline-start: 3px;
 }
 .exam-hint,
 .exam-warning {
@@ -132,7 +132,7 @@
   overflow-wrap: anywhere;
 }
 .exam-warning button {
-  margin-left: 8px;
+  margin-inline-start: 8px;
 }
 .exam-saved {
   color: var(--ex-accent);
@@ -202,6 +202,10 @@ button.exam-danger:hover {
   min-width: 0;
   padding: 7px 4px;
   gap: 5px;
+  white-space: normal;
+  text-wrap: balance;
+  height: auto;
+  overflow-wrap: anywhere;
 }
 .exam-search {
   display: flex;
@@ -210,13 +214,13 @@ button.exam-danger:hover {
 }
 .exam-search > svg {
   position: absolute;
-  left: 11px;
+  inset-inline-start: 11px;
   pointer-events: none;
   color: var(--muted);
 }
 .exam-search button.icon-button {
   position: absolute;
-  right: 4px;
+  inset-inline-end: 4px;
 }
 .practice-page .exam-search input[type="text"],
 .practice-page .exam-search input:not([type]) {
@@ -225,7 +229,7 @@ button.exam-danger:hover {
   font-size: 13px;
 }
 .practice-page .exam-search input:placeholder-shown {
-  padding-right: 8px;
+  padding-inline-end: 8px;
 }
 .exam-lib-switch {
   display: flex;
@@ -251,12 +255,12 @@ button.exam-danger:hover {
   border: none;
   font-size: 13px;
   padding-block: 3px;
-  padding-left: 1px;
+  padding-inline-start: 1px;
 }
 .exam-lib-switch > span {
   font-size: 12px;
   color: var(--ex-hint);
-  text-align: right;
+  text-align: end;
   white-space: nowrap;
 }
 .exam-families {
@@ -273,7 +277,7 @@ button.exam-danger:hover {
   --swatch: #51b8ad;
   display: grid;
   grid-template-columns: 33px minmax(0, 1fr) 16px;
-  text-align: left;
+  text-align: start;
   padding: 10px 9px;
   gap: 10px;
   background: transparent;
@@ -413,9 +417,9 @@ button.exam-danger:hover {
   font-size: 15px;
 }
 .exam-summary span:not(:last-child) {
-  margin-right: 12px;
-  padding-right: 12px;
-  border-right: 1px solid var(--line);
+  margin-inline-end: 12px;
+  padding-inline-end: 12px;
+  border-inline-end: 1px solid var(--line);
 }
 .exam-main-info input.exam-round[type="text"] {
   background: var(--ex-soft);
@@ -465,7 +469,7 @@ button.exam-danger:hover {
 }
 .exam-preview button:not(.icon-button) {
   position: absolute;
-  right: 6px;
+  inset-inline-end: 6px;
   top: 6px;
   color: white;
   background: #08142970;
@@ -491,7 +495,7 @@ button.exam-danger:hover {
   font-size: 13px;
 }
 .exam-actions button.primary.exam-begin {
-  margin-left: auto;
+  margin-inline-start: auto;
   font-size: 15px;
   padding: 9px 22px;
 }
@@ -587,9 +591,14 @@ button.exam-danger:hover {
   color: var(--ex-hint);
   text-align: center;
 }
+.exam-lines-head span {
+  min-width: 0;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}
 .exam-lines-head span:nth-child(2) {
-  text-align: left;
-  padding-left: 7px;
+  text-align: start;
+  padding-inline-start: 7px;
 }
 .exam-lines > div + div {
   border-top: 1px solid var(--ex-rule);
@@ -667,7 +676,7 @@ button.exam-danger:hover {
   color: var(--ex-accent);
 }
 .exam-extra > summary svg:last-child {
-  margin-left: auto;
+  margin-inline-start: auto;
   color: var(--ex-hint);
 }
 .exam-extra[open] > summary svg:last-child {
@@ -696,7 +705,7 @@ button.exam-danger:hover {
   font-weight: 700;
 }
 .exam-cues li small {
-  text-align: right;
+  text-align: end;
   overflow-wrap: anywhere;
 }
 .exam-field-set {
@@ -714,6 +723,12 @@ button.exam-danger:hover {
   font-size: 12px;
   color: var(--ex-hint);
   text-align: center;
+}
+.exam-field-head > span {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  hyphens: auto;
 }
 .exam-field-set .exam-field select,
 .exam-field-set .exam-field input[type="text"] {
@@ -739,7 +754,7 @@ button.exam-danger:hover {
   width: auto;
 }
 .exam-field-actions > button {
-  margin-right: auto;
+  margin-inline-end: auto;
 }
 .exam-ref-list {
   display: grid;
@@ -751,7 +766,7 @@ button.exam-danger:hover {
   overflow: hidden;
 }
 .exam-ref-list button span {
-  margin-right: auto;
+  margin-inline-end: auto;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -764,7 +779,7 @@ button.exam-danger:hover {
 .exam-current > div {
   display: grid;
   gap: 3px;
-  margin-right: auto;
+  margin-inline-end: auto;
 }
 .exam-current time {
   font-size: 26px;
@@ -871,7 +886,7 @@ button.exam-danger:hover {
 }
 .exam-foot > span,
 .exam-foot > .exam-verdict {
-  margin-right: auto;
+  margin-inline-end: auto;
 }
 .exam-foot button.primary:not(.icon-button) {
   min-height: 37px;
@@ -904,7 +919,7 @@ button.exam-danger:hover {
 }
 .exam-level output {
   font-size: 13px;
-  text-align: right;
+  text-align: end;
   width: 44px;
   flex: none;
   font-weight: 650;
@@ -965,7 +980,7 @@ button.exam-danger:hover {
   gap: 6px;
 }
 .exam-brief svg + svg {
-  margin-left: 9px;
+  margin-inline-start: 9px;
 }
 .exam-ready .exam-review {
   font-size: 14px;
@@ -990,7 +1005,7 @@ button.exam-danger:hover {
 .exam-review li small {
   white-space: nowrap;
   flex: none;
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .exam-review li b {
   font-weight: 620;
@@ -1037,7 +1052,7 @@ button.exam-danger:hover {
   flex: 1;
   min-width: 0;
   gap: 12px;
-  text-align: left;
+  text-align: start;
   white-space: normal;
   border-color: transparent;
   padding-inline: 6px;
@@ -1142,7 +1157,7 @@ button.exam-danger:hover {
   gap: 8px;
 }
 .exam-answers small {
-  text-align: right;
+  text-align: end;
 }
 .exam-answers p,
 .exam-mark-row .exam-hit {
@@ -1150,7 +1165,7 @@ button.exam-danger:hover {
   color: var(--ex-hint);
 }
 .exam-mark-row .exam-hit {
-  text-align: right;
+  text-align: end;
   color: var(--ex-accent);
 }
 .exam-answers textarea {
@@ -1165,7 +1180,7 @@ button.exam-danger:hover {
   font-size: 13px;
 }
 .exam-wrong b {
-  padding-right: 6px;
+  padding-inline-end: 6px;
 }
 .exam-wrong span {
   border-radius: 6px;
@@ -1316,7 +1331,7 @@ dialog.exam-screen[open][data-ink="black"] {
   font-size: clamp(18px, 1.55vw, 32px);
 }
 .exam-screen-time button.icon-button {
-  margin-left: 10px;
+  margin-inline-start: 10px;
   width: 38px;
   height: 38px;
 }
@@ -1412,7 +1427,7 @@ dialog.exam-screen[open][data-ink="black"] {
   justify-self: start;
   gap: 6px;
   width: clamp(174px, 18vw, 275px);
-  padding-right: 14px;
+  padding-inline-end: 14px;
 }
 .exam-screen-buttons button {
   height: clamp(40px, 5.1vh, 60px);
@@ -1658,6 +1673,33 @@ button.exam-dock:hover {
   }
   .exam-history article > .exam-group {
     grid-column: 1/-1;
+  }
+}
+
+/* Keep translated headings above their inputs even in the split view. */
+:root:is(:lang(de), :lang(es), :lang(fr), :lang(ru), :lang(pt), :lang(vi), :lang(ar)) .exam-lines[data-extra="true"] > div {
+  grid-template-columns: 48px minmax(0, 1fr) 66px 62px 80px 32px;
+}
+:root:is(:lang(de), :lang(es), :lang(fr), :lang(ru), :lang(pt), :lang(vi), :lang(ar)) .exam-lines[data-extra="false"] > div {
+  grid-template-columns: 48px minmax(0, 1fr) 70px 70px 32px;
+}
+.exam-library .exam-families button b { hyphens: auto; }
+:root[dir="rtl"] .exam-line time,
+:root[dir="rtl"] .exam-lines-intro time,
+:root[dir="rtl"] .exam-preview time {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+@container exam (min-width:666px) and (max-width:1020px) {
+  :root:is(:lang(de), :lang(es), :lang(fr), :lang(ru), :lang(pt), :lang(vi), :lang(ar)) .exam-library .exam-lib-head svg {
+    display: none;
+  }
+}
+@container exam (max-width:460px) {
+  :root .exam-lines[data-extra="true"] > div {
+    grid-template-columns: 40px minmax(0, 1fr) repeat(3, 50px) 30px;
+    gap: 3px;
+    padding-inline: 4px;
   }
 }
 

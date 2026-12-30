@@ -2,6 +2,7 @@
 //! A standalone Tauri reader. A webview can request bytes from the current
 //! handle, never submit a filesystem path for the native process to open.
 mod analysis;
+mod dialog_labels;
 mod language;
 mod output;
 mod progress;
@@ -17,6 +18,28 @@ mod study;
 fn window_theme() -> Option<glass_settings::Glass> {
     glass_settings::read()
 }
+fn interface_code(name: &str) -> Option<String> {
+    let path = glass_settings::path()?.with_file_name(name);
+    let meta = std::fs::symlink_metadata(&path).ok()?;
+    if !meta.is_file() || meta.len() > 12 { return None; }
+    std::fs::read_to_string(&path).ok()
+}
+
+fn window_language() -> Option<String> {
+    let code = interface_code("interface-language.txt")?;
+    if !matches!(code.as_str(), "ko" | "en" | "ja" | "zh-Hans" | "zh-Hant" |
+        "de" | "es" | "fr" | "pt-BR" | "vi" | "ru" | "ar") { return None; }
+    Some(code)
+}
+
+#[tauri::command]
+fn window_locale() -> (Option<String>, Option<String>) {
+    let era = interface_code("date-era.txt").filter(|s| {
+        matches!(s.as_str(), "gregorian" | "japanese" | "buddhist" | "dangi")
+    });
+    (window_language(), era)
+}
+
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::{
@@ -290,11 +313,12 @@ async fn open_pending(state: State<'_, Library>) -> Outcome<Option<Info>> {
 async fn pick_pdf(window: WebviewWindow, state: State<'_, Library>) -> Outcome<Option<Info>> {
     let reader = Arc::clone(&state);
     tauri::async_runtime::spawn_blocking(move || {
+        let labels = dialog_labels::titles();
         let selected = rfd::FileDialog::new()
             .set_parent(&window)
-            .set_title("문서 열기")
-            .add_filter("지원하는 문서", &["pdf", "epub", "txt", "docx", "md", "markdown"])
-            .add_filter("전자책과 글", &["epub", "txt", "docx", "md", "markdown"])
+            .set_title(labels.open)
+            .add_filter(labels.documents, &["pdf", "epub", "txt", "docx", "md", "markdown"])
+            .add_filter(labels.books, &["epub", "txt", "docx", "md", "markdown"])
             .add_filter("PDF", &["pdf"])
             .pick_file();
         match selected {
@@ -363,6 +387,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             window_theme,
+            window_locale,
             open_pending,
             pick_pdf,
             read_range,

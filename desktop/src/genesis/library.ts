@@ -23,7 +23,7 @@ export function picture(plate:Plate, form?:PlayerForm) {
   }
   return assets[plate] || "";
 }
-const otherArt = import.meta.glob<string>("../assets/orchard-companion-lisette-*.webp", {
+const otherArt = import.meta.glob<string>(["../assets/orchard-companion-lisette-*.webp", "!../assets/orchard-companion-lisette-cel*.webp"], {
   eager: true, query: "?url", import: "default",
 });
 for(const [file,url] of Object.entries(otherArt)){

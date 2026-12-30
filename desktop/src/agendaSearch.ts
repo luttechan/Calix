@@ -1,7 +1,8 @@
 import { weekColumn, type WeekStart } from "./weekOrder";
 import type { EventItem } from "./types";
-import { findDated } from "./quickFind";
-import { dateKey } from "./dates";
+import { findDated, searchText } from "./quickFind";
+import { currentLanguage, type Language } from "./i18n";
+import { deadlineDay } from "./dates";
 
 const dayMs = 86_400_000;
 const dates = [
@@ -17,11 +18,67 @@ const dates = [
   ["late", "기한\\s?지남|지난\\s?마감|연체|overdue|期限切れ|已逾期|逾期"],
 ] as const;
 type Period = typeof dates[number][0];
-const scopes = dates.map(([id, source])=>[id,new RegExp("(^|\\s)(?:"+source+")(?=\\s|$)","iu")] as const);
-const assignment=/(^|\s)(?:과제|assignments?|課題|作业|作業)(?=\s|$)/iu;
-const video=/(^|\s)(?:영상|동영상|videos?|動画|视频|影片)(?=\s|$)/iu;
-const pending=/(^|\s)(?:미완료|남은|unfinished|pending|未完了|未完成)(?=\s|$)/iu;
-const done=/(^|\s)(?:완료|완료한|done|completed|完了|已完成)(?=\s|$)/iu;
+// Order matches the ten date scopes, then assignment/video/open/done/event.
+// Keep existing aliases in every language. Extra words such as "morgen"
+// are reserved only in their own locale, so they can still be literal titles.
+type Filters = readonly [string,string,string,string,string,string,string,string,string,string,
+  string,string,string,string,string];
+const localized: Partial<Record<Language, Filters>> = {
+  "de": [
+    "heute", "morgen", "übermorgen", "gestern", "diese Woche",
+    "nächste Woche", "letzte Woche|vorige Woche", "dieser Monat|diesen Monat", "nächsten Monat|nächster Monat", "überfällig",
+    "Aufgabe|Aufgaben", "Video|Videos", "offen|offene", "erledigt|erledigte", "Frist|Fristen|Termin|Termine",
+  ],
+  "es": [
+    "hoy", "mañana", "pasado mañana", "ayer", "esta semana",
+    "semana siguiente|próxima semana|semana que viene", "semana pasada", "este mes", "mes siguiente|próximo mes", "vencida|vencido|vencidas|vencidos",
+    "tarea|tareas", "vídeo|vídeos", "pendiente|pendientes", "completado|completados|completada|completadas", "evento|eventos|fecha límite",
+  ],
+  "fr": [
+    "aujourd’hui", "demain", "après-demain", "hier", "cette semaine",
+    "semaine suivante|semaine prochaine", "semaine dernière", "ce mois-ci|ce mois", "mois suivant|mois prochain", "en retard",
+    "devoir|devoirs", "vidéo|vidéos", "à terminer|en attente", "terminé|terminés|terminée|terminées", "événement|événements|échéance|échéances",
+  ],
+  "pt-BR": [
+    "hoje", "amanhã", "depois de amanhã", "ontem", "esta semana",
+    "próxima semana|semana que vem", "semana passada", "este mês", "próximo mês|mês que vem", "em atraso|atrasado|atrasados|atrasada|atrasadas",
+    "tarefa|tarefas", "vídeo|vídeos", "pendente|pendentes", "concluído|concluída|concluídas|concluídos", "evento|eventos|prazo|prazos",
+  ],
+  "vi": [
+    "hôm nay", "ngày mai|mai", "ngày kia|ngày mốt", "hôm qua", "tuần này",
+    "tuần sau|tuần tới", "tuần trước", "tháng này", "tháng sau|tháng tới", "quá hạn",
+    "bài tập", "video", "chưa xong|chưa hoàn thành", "hoàn thành|đã xong|đã hoàn thành", "lịch|hạn chót",
+  ],
+  "ru": [
+    "сегодня", "завтра", "послезавтра", "вчера", "эта неделя|на этой неделе",
+    "следующая неделя|на следующей неделе", "прошлая неделя|на прошлой неделе", "этот месяц|в этом месяце", "следующий месяц|в следующем месяце", "просрочено|просроченные|просрочена",
+    "задание|задания", "видео", "не завершено|не завершены|незавершённые", "готово|готовые|выполнено|завершено", "срок|сроки|события|событие",
+  ],
+  "ar": [
+    "اليوم", "غدًا|غد", "بعد غد|بعد غدا", "أمس", "هذا الأسبوع",
+    "الأسبوع القادم|الأسبوع المقبل", "الأسبوع الماضي", "هذا الشهر", "الشهر القادم|الشهر المقبل", "متأخرة|متأخر|متأخرات",
+    "واجب|واجبات|الواجبات|الواجب", "الفيديو|فيديو|فيديوهات|الفيديوهات", "غير مكتمل|غير مكتملة|لم يكتمل", "مكتمل|مكتملة|تم", "موعد نهائي|أحداث|حدث|المواعيد",
+  ],
+};
+function compileFilters(lang: Language) {
+  const vocabulary = localized[lang];
+  const make = (source:string,index:number) => {
+    const words = vocabulary?.[index];
+    const extra = words ? "|" + searchText(words).replaceAll(" ", "\\s+") : "";
+    return new RegExp("(^|\\s)(?:" + source + extra + ")(?=\\s|$)", "iu");
+  };
+  const scopes = dates.map(([id,source],i)=> [id,make(source,i)] as const);
+  // "pasado mañana", "depois de amanhã" and "بعد غد" contain tomorrow.
+  [scopes[1],scopes[2]] = [scopes[2],scopes[1]];
+  return {
+    lang, scopes, assignment:make("과제|assignments?|課題|作业|作業",10),
+    video:make("영상|동영상|videos?|動画|视频|影片",11),
+    pending:make("미완료|남은|unfinished|pending|未完了|未完成",12),
+    done:make("완료|완료한|done|completed|完了|已完成",13),
+    deadline:make("마감|일정|deadlines?|締切|截止",14)
+  };
+}
+let filters: ReturnType<typeof compileFilters> | undefined;
 const stamp=(time:number)=>new Date(time).toISOString().slice(0,10);
 
 // Normalize to a Korean calendar key before comparing. Constructing midnight
@@ -42,7 +99,10 @@ function range(period:Period,today:string,origin:WeekStart):[string,string] {
   return [result,result];
 }
 export function agendaQuery(query:string,today:string,origin:WeekStart="monday"){
-  const text=query.trim().normalize("NFKC");
+  const lang=currentLanguage();
+  if(filters?.lang!==lang) filters=compileFilters(lang);
+  const {scopes,assignment,video,pending,done,deadline}=filters;
+  const text=searchText(query.trim());
   const literal=findDated(text);
   const period=scopes.find(([,rule])=>rule.test(text));
   const bounds=period?range(period[0],today,origin):undefined;
@@ -51,10 +111,10 @@ export function agendaQuery(query:string,today:string,origin:WeekStart="monday")
   const rest=(period?text.replace(period[1]," "):text)
     .replace(type==="movie"?video:assignment," ")
     .replace(status===true?done:pending," ")
-    .replace(/(^|\s)(?:마감|일정|deadlines?|締切|截止)(?=\s|$)/iu," ").trim();
+    .replace(deadline," ").trim();
   const match=findDated(rest);
   function select(row:EventItem){
-    const date=row.due_at?dateKey(row.due_at):"";
+    const date=deadlineDay(row);
     const fields=[row.title,row.course_name??"",row.type_name??""];
     // Preserve literal names such as "오늘" or "과제". A phrase in quotes
     // always searches the words in document titles rather than a date.
@@ -66,7 +126,7 @@ export function agendaQuery(query:string,today:string,origin:WeekStart="monday")
   const quoted=text.length>2&&text.startsWith('"')&&text.endsWith('"');
   if(quoted){
     const words=findDated(text.slice(1,-1));
-    return {select:(row:EventItem)=>words(row.due_at?dateKey(row.due_at):"",row.title,row.course_name??""),scope:"",literal:true};
+    return {select:(row:EventItem)=>words(deadlineDay(row),row.title,row.course_name??""),scope:"",literal:true};
   }
   return {select,scope:bounds?(bounds[0]===bounds[1]?bounds[0]:bounds.filter(Boolean).join(" – ")):"",literal:false};
 }

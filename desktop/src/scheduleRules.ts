@@ -24,11 +24,11 @@ export function readWidth(value: string | null): number | undefined {
   return Number.isInteger(n) && n >= smallestDrawer && n <= 560 ? n : undefined;
 }
 
-export function nextWidth(width: number, key: string, max: number) {
+export function nextWidth(width: number, key: string, max: number, rtl = false) {
   if (key === "Home") return smallestDrawer;
   if (key === "End") return max;
   if (key !== "ArrowLeft" && key !== "ArrowRight") return;
-  return Math.max(smallestDrawer, Math.min(max, width + (key === "ArrowLeft" ? 16 : -16)));
+  return Math.max(smallestDrawer, Math.min(max, width + ((key === "ArrowLeft") !== rtl ? 16 : -16)));
 }
 
 // No stripping arbitrary numerals ("A-1", "1.2", or course codes).
@@ -43,15 +43,37 @@ export function dateChip(q: string) {
   return {label:raw.trim(), rest:(q.slice(0,matches[0].index) + q.slice(matches[0].index + raw.length)).trim()};
 }
 
+export function searchSchedule(source: EventItem[], course: string, query: string, day: (row: EventItem) => string) {
+  const text = query.trim();
+  const dated = /\d/.test(text.normalize("NFKC"));
+  const find = findDated(text);
+  const searched = !text ? source :
+    source.filter(e => find(dated ? day(e) : "", e.title, e.course_name ?? ""));
+  const rows = course === "all" ? searched : searched.filter(e => String(e.course_id) === course);
+  return { rows, empty: !source.length, noMatch: !searched.length };
+}
+
+export function filterSchedule(search: ReturnType<typeof searchSchedule>, filter: EventFilter, now: number) {
+  const { rows } = search;
+  const filtered = filter === "all" ? rows : [];
+  const totals = { all: rows.length, done: 0, pending: 0, overdue: 0 };
+  for (const row of rows) {
+    const overdue = matchesEventFilter(row, "overdue", now);
+    if (row.completed) totals.done++;
+    else totals.pending++;
+    if (overdue) totals.overdue++;
+    if (filter === "overdue" ? overdue : filter === "done" ? row.completed : filter === "pending" && !row.completed)
+      filtered.push(row);
+  }
+  const reason = filtered.length ? null : search.empty ? "empty" : search.noMatch ? "query" : "filter";
+  return { rows, filtered, reason, totals };
+}
+
 export function scheduleResults(events: EventItem[], kind: string, course: string, query: string,
   filter: EventFilter, date: (s: string) => string, now: number) {
-  const find = findDated(query);
   const source = events.filter(e => e.kind === kind);
-  const searched = !query.trim() ? source :
-    source.filter(e => find(e.due_at ? date(e.due_at) : "", e.title, e.course_name ?? ""));
-  const rows = course === "all" ? searched : searched.filter(e => String(e.course_id) === course);
-  const filtered = rows.filter(e => matchesEventFilter(e,filter,now));
-  const reason = filtered.length ? null : !source.length ? "empty" : !searched.length ? "query" : "filter";
+  const search = searchSchedule(source, course, query, e => e.due_at ? date(e.due_at) : "");
+  const { rows, filtered, reason } = filterSchedule(search, filter, now);
   return { rows, filtered, reason };
 }
 

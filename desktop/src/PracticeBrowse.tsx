@@ -23,6 +23,8 @@ import {
   Trophy,
   X,
 } from "lucide-react";
+import { matches } from "./practiceSearch";
+export { matches } from "./practiceSearch";
 import { t, useLanguage } from "./i18n";
 import { Modal } from "./App";
 import { rpc } from "./bridge";
@@ -49,30 +51,6 @@ const icons = {
   it: Monitor,
   commerce: Boxes,
   national: Trophy,
-};
-const normalize = (s: string) =>
-  s
-    .normalize("NFKC")
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]/gu, "");
-const index = papers.map((p) => ({
-  p,
-  terms: [p.family, p.option, categories[p.category], p.keywords, ...p.stages.map((x) => x.name)].map(normalize).join(""),
-}));
-export const matches = (text: string, category: string) => {
-  const terms = text.split(/\s+/).map(normalize).filter(Boolean);
-  const items = new Map<string, Published[]>();
-  for (const { p, terms: value } of index) {
-    if (category && p.category !== category) continue;
-    if (terms.some(s => !value.includes(s))) {
-      const names = [t(p.family), t(p.option), t(categories[p.category]), ...p.stages.map((row) => t(row.name))].map(normalize).join("");
-      if (terms.some((s) => !value.includes(s) && !names.includes(s))) continue;
-    }
-    const group = items.get(p.family) ?? [];
-    group.push(p);
-    items.set(p.family, group);
-  }
-  return items;
 };
 export function Browse({
   selected,

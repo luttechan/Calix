@@ -1,7 +1,7 @@
 import {useState, useRef, type CSSProperties, type ComponentType} from "react";
 import {ArrowRight, ChevronLeft, ChevronRight, Check, LockKeyhole, Sparkles, Gift, Undo2, Layers, Search, X} from "lucide-react";
 import type {HomeItem} from "./AssistantHome";
-import {t,useLanguage} from "./i18n";
+import {catalogName,t,useLanguage} from "./i18n";
 import {sets, fillPatterns, consumed} from "./fusionText";
 import "./fusion.css";
 
@@ -39,7 +39,7 @@ export function FusionWorkshop({data,items,pending,onFuse,onView,onBox,onSeries,
   const lock=useRef(false);
   const heading=useRef<HTMLDivElement>(null);
   const byId=new Map(items.map(i=>[i.id,i]));
-  const name=(item:HomeItem)=>item.condition==="craft"||item.id.startsWith("gear-")?t(item.name):language==="ko"?item.name:item.en;
+  const name=(item:HomeItem)=>item.condition==="craft"||item.id.startsWith("gear-")?t(item.name):catalogName(language,item.name,item.en);
   const totals=levels.map(l=>items.reduce((n,i)=>n+(i.rarity===l?(data.stock[i.id]??0):0),0));
   const choices=items.filter(i=>i.rarity===levels[tier]&&data.stock[i.id]>0);
   const term=search.normalize("NFKC").trim().toLocaleLowerCase();
@@ -56,8 +56,8 @@ export function FusionWorkshop({data,items,pending,onFuse,onView,onBox,onSeries,
   const prize=result?.item?byId.get(result.item):undefined;
   const odds=[rule.success,rule.stay,rule.downgrade,rule.breakage];
   const costs=rule.success===100?t("도안 3장 소모"):t(tier===0
-    ?"등급 유지 시 첫 도안만 소모합니다. 파괴 시 3장 모두 소모합니다."
-    :"등급 유지 시 첫 도안만 소모합니다. 강등 시 3장을 하위 등급 도안 1장으로 교환하고, 파괴 시 3장 모두 소모합니다.");
+    ?"등급 유지 시 첫 도안 1장, 파괴 시 3장 모두 소모"
+    :"등급 유지 시 첫 도안 1장 소모. 강등 시 3장을 하위 등급 도안 1장으로 교환. 파괴 시 3장 모두 소모");
   const canFill=visible.some(i=>data.stock[i.id]>consumed(keys,i.id));
   const busy=working||pending;
   function reset(){
@@ -94,7 +94,7 @@ export function FusionWorkshop({data,items,pending,onFuse,onView,onBox,onSeries,
     <div className="fusion-series">
       {(Object.keys(slots) as Slot[]).map(key=>{
         const piece=byId.get("craft-"+family.theme+"-"+key);
-        return piece?<button type="button" key={key} disabled={busy||confirm!==undefined} onClick={()=>onView(piece)} title={name(piece)}
+        return piece?<button data-co-cue="open" type="button" key={key} disabled={busy||confirm!==undefined} onClick={()=>onView(piece)} title={name(piece)}
           aria-label={name(piece)}><Art item={piece}/></button>:
           <span key={key} data-match={slot===key||undefined}>{t(slots[key])}</span>
       })}
@@ -105,7 +105,7 @@ export function FusionWorkshop({data,items,pending,onFuse,onView,onBox,onSeries,
       {!result?<><div className="fusion-cards">
         {[0,1,2].map(i=>{
           const p=picks[i];
-          return <button type="button" key={i} disabled={busy||!p||confirm!==undefined}
+          return <button data-co-cue="cancel" type="button" key={i} disabled={busy||!p||confirm!==undefined}
             aria-label={p?t("{0} 빼기",[name(p)]):t("도안 {0}",[i+1])}
             title={p?name(p):undefined} onClick={()=>setKeys(keys.filter((_,k)=>i!==k))}>
             {p?<><Art item={p}/><X size={12}/></>:<span>+</span>}
@@ -139,8 +139,8 @@ export function FusionWorkshop({data,items,pending,onFuse,onView,onBox,onSeries,
       <small><LockKeyhole size={13}/>{t("소장품과 가구 배치 유지")}</small>
       {confirm!==data.revision&&!working&&<p role="alert">{t("도안 수량이 바뀌었습니다. 다시 선택하세요.")}</p>}
       <div className="fusion-actions">
-        <button type="button" onClick={()=>setConfirm(undefined)} disabled={busy}>{t("취소")}</button>
-        <button type="button" className="primary" onClick={()=>void submit()} disabled={!ready||confirm!==data.revision}>
+        <button data-co-cue="cancel" type="button" onClick={()=>setConfirm(undefined)} disabled={busy}>{t("취소")}</button>
+        <button data-co-cue="combine" type="button" className="primary" onClick={()=>void submit()} disabled={!ready||confirm!==data.revision}>
           <Sparkles size={16}/>{t(working?"합성 중":"합성하기")}</button>
       </div>
     </div>:<>
@@ -149,14 +149,14 @@ export function FusionWorkshop({data,items,pending,onFuse,onView,onBox,onSeries,
       <div className="fusion-search">
         <label><Search size={14}/><input type="search" aria-label={t("도안 검색")} placeholder={t("도안 검색")}
           value={search} onChange={e=>{setCursor(0);setSearch(e.target.value)}}/></label>
-        {keys.length>0&&<button type="button" title={t("선택 해제")} aria-label={t("선택 해제")} disabled={busy} onClick={()=>setKeys([])}><X size={15}/></button>}
-        <button type="button" disabled={busy||keys.length===3||totals[tier]<3||!canFill}
+        {keys.length>0&&<button data-co-cue="off" type="button" title={t("선택 해제")} aria-label={t("선택 해제")} disabled={busy} onClick={()=>setKeys([])}><X size={15}/></button>}
+        <button data-co-cue="on" type="button" disabled={busy||keys.length===3||totals[tier]<3||!canFill}
           onClick={()=>setKeys(fillPatterns(visible,data.stock,keys))}><Layers size={14}/>{t("자동 선택")}</button>
       </div>
       <div className="fusion-stock">
         {visible.slice(page*8,page*8+8).map(item=>{
           const used=consumed(keys,item.id),count=data.stock[item.id]-used;
-          return <button type="button" key={item.id} disabled={busy||count<1||keys.length===3}
+          return <button data-co-cue="place" type="button" key={item.id} disabled={busy||count<1||keys.length===3}
             data-used={used>0||undefined} title={name(item)} onClick={()=>setKeys([...keys,item.id])}>
             <Art item={item}/><small>×{count.toLocaleString()}</small><span>{name(item)}</span>
             {!!used&&<Check size={13}/>}
@@ -164,19 +164,19 @@ export function FusionWorkshop({data,items,pending,onFuse,onView,onBox,onSeries,
         })}
       </div>
       {!visible.length&&<p>{t("검색 결과 없음")}</p>}
-      {pages>1&&<div className="fusion-pages"><button type="button" aria-label={t("이전 페이지")} disabled={page===0} onClick={()=>setCursor(page-1)}><ChevronLeft size={16}/></button>
+      {pages>1&&<div className="fusion-pages"><button data-co-cue="previous" type="button" aria-label={t("이전 페이지")} disabled={page===0} onClick={()=>setCursor(page-1)}><ChevronLeft size={16}/></button>
         <small>{page+1} / {pages}</small>
-        <button type="button" aria-label={t("다음 페이지")} disabled={page+1>=pages} onClick={()=>setCursor(page+1)}><ChevronRight size={16}/></button></div>}
+        <button data-co-cue="forward" type="button" aria-label={t("다음 페이지")} disabled={page+1>=pages} onClick={()=>setCursor(page+1)}><ChevronRight size={16}/></button></div>}
       </>}
       <div className="fusion-actions">
-        {complete?<strong>{t("세트 완성")}</strong>:totals[tier]<3?<button type="button" onClick={onBox}><Gift size={16}/>{t("달빛 상자")}</button>:
-         <button type="button" className="primary" disabled={!ready} onClick={()=>{setConfirm(data.revision);centerStage()}}><Sparkles size={16}/>{t("합성 준비")} {keys.length}/3</button>}
+        {complete?<strong>{t("세트 완성")}</strong>:totals[tier]<3?<button data-co-cue="chest" type="button" onClick={onBox}><Gift size={16}/>{t("달빛 상자")}</button>:
+         <button data-co-cue="forge" type="button" className="primary" disabled={!ready} onClick={()=>{setConfirm(data.revision);centerStage()}}><Sparkles size={16}/>{t("합성 준비")} {keys.length}/3</button>}
       </div>
     </div></>}
     <details className="fusion-help" open={totals[tier]<3&&!result||undefined}>
       <summary>{t("도안과 합성 규칙")}</summary>
       <p>{t("달빛 상자에서 도안 획득. 기존 소장품은 달열매 등급까지 도안 1장씩 지급")}</p>
-      <p>{t("첫 도안과 배치 위치가 같은 미보유 가구를 우선 제작합니다. 대상이 없으면 같은 세트에서 무작위로 제작합니다.")}</p>
+      <p>{t("첫 도안과 같은 위치에 놓는 미보유 가구를 우선 제작합니다. 없으면 같은 세트에서 무작위로 고릅니다.")}</p>
       <p>{t("승급 시 3장 소모, 유지 시 첫 도안만 소모")}</p>
       <p>{t("강등 시 하위 도안 1장 획득, 파괴 시 3장 소멸")}</p>
       <p>{t("소장품과 가구 배치 유지")} {t("확정 승급까지 재료 등급별로 횟수 집계")}</p>

@@ -68,23 +68,41 @@ function closeAfterSuccess() {
   }, 1400);
 }
 
-async function openInstalled() {
+async function openInstalled(cleaning = false) {
   if (confirm.disabled) return;
   confirm.disabled = true;
   confirm.hidden = true;
-  status.textContent = "Calix 여는 중";
+  close.disabled = true;
+  status.textContent = cleaning ? "1.x 실행 파일 정리 중" : "Calix 여는 중";
   try {
-    await core.invoke("launch_installed");
-    status.textContent = "Calix를 열었습니다.";
+    const result = await core.invoke("launch_installed");
+    if (result === "pending") {
+      status.textContent = "1.x 정리 보류. 기존 Calix를 종료한 뒤 다시 시도하세요.";
+      confirm.textContent = "정리 재시도";
+      confirm.disabled = false;
+      confirm.hidden = false;
+      confirm.onclick = () => void openInstalled(true);
+      if (!rights?.open) confirm.focus();
+      return;
+    }
+    if (result === "unverified") {
+      status.textContent = "설치 파일 확인 실패. 1.x 실행 파일은 보존했습니다.";
+      return;
+    }
+    status.textContent = result === "retired"
+      ? "1.x 실행 파일과 작업 표시줄 고정을 정리했습니다. 기존 기록은 보관했습니다."
+      : "Calix를 열었습니다.";
     closeAfterSuccess();
   } catch (error) {
     // The payload already committed. Retry only the verified app launch.
     status.textContent = String(error);
-    confirm.textContent = "다시 열기";
+    confirm.textContent = cleaning ? "정리 재시도" : "다시 열기";
     confirm.disabled = false;
     confirm.hidden = false;
-    confirm.onclick = openInstalled;
+    confirm.onclick = () => void openInstalled(cleaning);
     if (!rights?.open) confirm.focus();
+  } finally {
+    close.disabled = false;
   }
 }
 
@@ -148,7 +166,7 @@ async function start() {
 }
 
 document.addEventListener("keydown", event => {
-  if (event.key === "Escape" && !rights?.open && !close.hidden) close.click();
+  if (event.key === "Escape" && !rights?.open && !close.hidden && !close.disabled) close.click();
 });
 void start().catch(() => {
   panel.setAttribute("aria-busy", "false");

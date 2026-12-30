@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Activity, ChevronRight, Droplet, History, HeartPulse, Pencil, Plus, Wine } from "lucide-react";
 import { Modal } from "./App";
 import { ConfirmRemove, SaveRow, usePlannerDraft } from "./PlannerControls";
@@ -23,10 +23,24 @@ export const readingKinds = { glucose: "혈당", pressure: "혈압" };
 const units: GlucoseUnit[] = ["mg/dL", "mmol/L"];
 
 export function AlcoholRow({ plan, actions, done }: PlanView & { done?: () => void }) {
-  const entry = checkIn(plan);
-  const choose = async (value: Alcohol) => {
-    if (value === entry.alcohol) return;
-    if (await actions.save("day", { id: entry.id, alcohol: value })) done?.();
+  const [preview, show] = useState<{ day: string; value: Alcohol }>();
+  const waiting = useRef<Promise<void> | undefined>(undefined);
+  // Leaving the quick-entry sheet must not close a different editor after a slow write.
+  useEffect(() => () => { waiting.current = undefined; }, []);
+  const selected = preview?.day === plan.day ? preview.value : (plan.journal[plan.day]?.alcohol ?? "");
+  const choose = (value: Alcohol) => {
+    if (value === selected) return;
+    const batch = actions.setAlcohol(value);
+    if (!batch) return;
+    show({ day: plan.day, value });
+    if (waiting.current === batch.done) return;
+    waiting.current = batch.done;
+    void batch.done.then(() => {
+      if (waiting.current !== batch.done) return;
+      waiting.current = undefined;
+      show(undefined);
+      if (!batch.failed) done?.();
+    });
   };
   return (
     <div className="alcohol-row">
@@ -39,9 +53,9 @@ export function AlcoholRow({ plan, actions, done }: PlanView & { done?: () => vo
           <button
             type="button"
             key={key}
-            aria-pressed={entry.alcohol === key}
+            aria-pressed={selected === key}
             disabled={actions.busy}
-            onClick={() => void choose(key)}
+            onClick={() => choose(key)}
           >
             {t(alcoholStates[key])}
           </button>

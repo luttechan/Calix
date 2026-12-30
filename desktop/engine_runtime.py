@@ -445,6 +445,7 @@ def main():
                     if method == "update.startup":
                         if not self.startup_update_checked or params.get("reopened") is True:
                             self.startup_update_checked = True
+                            self.updates.check_companion()
                             if self.updates.phase not in (
                                 "checking",
                                 "downloading",
@@ -455,7 +456,11 @@ def main():
                     elif method == "update.state":
                         result = self.updates.state
                     elif method == "update.check":
+                        self.updates.check_companion()
                         self.updates.check()
+                        result = True
+                    elif method in ("update.companion.refresh", "update.companion.check"):
+                        self.updates.check_companion(local_only=method == "update.companion.refresh")
                         result = True
                     elif method == "update.download":
                         self.updates.download()
@@ -479,7 +484,7 @@ def main():
                     from learning_calendar import __version__
 
                     links = {
-                        "companion": "https://github.com/luttechan/Calix/releases/download/companion-v1.0.2/Calix-Companion-1.0.2-Setup-x64.exe",
+                        "companion": "https://github.com/luttechan/Calix-Companion/releases/latest",
                         "ankiConnect": "https://ankiweb.net/shared/info/2055492159",
                         "ankiDesktop": "https://apps.ankiweb.net/",
                         "github": "https://github.com/luttechan/Calix",

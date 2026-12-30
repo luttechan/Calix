@@ -1,3 +1,4 @@
+import { dayStamp } from "../dateEra";
 import type { PlayerForm } from "./library";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Line } from "./script";
@@ -10,7 +11,7 @@ export type Passport = {
   route?:"original"|"lisette"; context:string; player:string; form?:PlayerForm|null; departure?:string | null; firstUse?:string|null; today:string;
   position?:{chapter:number;line:number} | null; days?:{day:string;seconds:number}[];
 };
-const dateText=(s:string) => s.replaceAll("-",". ");
+const dateText=(s:string) => dayStamp(s, ". ");
 const stamp=(s:string) => Date.parse(s+"T00:00:00Z");
 function realDay(s?:string | null) {
   return s && Number.isFinite(stamp(s)) ? s : undefined;

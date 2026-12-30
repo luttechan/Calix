@@ -42,10 +42,12 @@ export function entrance(pane:HTMLElement|null,key:string,back=false,inside?:HTM
   surfaces.get(pane)?.();
   const work = new AbortController();
   let observer:MutationObserver|undefined, expiry:number|undefined;
+  let beforePaint:ResizeObserver|undefined;
   const animations:Animation[]=[];
   const off=()=>{
     work.abort();
     observer?.disconnect();
+    beforePaint?.disconnect();
     window.clearTimeout(expiry);
     for(const a of animations)a.cancel();
     if(surfaces.get(pane)===off)surfaces.delete(pane);
@@ -79,6 +81,21 @@ export function entrance(pane:HTMLElement|null,key:string,back=false,inside?:HTM
       return;
     }
     observer?.disconnect();window.clearTimeout(expiry);
+    // The initial ResizeObserver delivery is after layout, before paint. Let
+    // the navigation commit finish before reading dozens of card rectangles.
+    if (!inside && key!=="restore" && pane.matches(".workspace > main") && typeof ResizeObserver!=="undefined") {
+      beforePaint=new ResizeObserver(()=>{
+        beforePaint?.disconnect();
+        if (work.signal.aborted || !pane.isConnected || !enabled() ||
+            pane.closest("[inert],[hidden]") || pane.dataset.page!==key) return off();
+        animate();
+      });
+      beforePaint.observe(pane);
+      return;
+    }
+    animate();
+  };
+  const animate=()=>{
     const b=viewport(pane);
     if(!b.width||!b.height)return off();
     animations.push(...deskMotion(pane,key,b,back||pane.dataset.pageFlow==="backward",balanced(),inside).map(track));
@@ -194,8 +211,11 @@ function dialogEffect(e:Event){
     openers.get(el)?.cancel();openers.delete(el);return;
   }
   if(el.matches("details[open]")){
-    for(const [i,c] of Array.from(el.querySelectorAll<HTMLElement>(":scope > :not(summary)")).slice(0,5).entries()){
-      if(c.matches("script,style,dialog,[hidden]") || !c.offsetHeight)continue;
+    // Starting the first animation invalidates layout for later siblings.
+    const children=Array.from(el.querySelectorAll<HTMLElement>(":scope > :not(summary)")).slice(0,5);
+    const visible=children.map(c=>!c.matches("script,style,dialog,[hidden]") && c.offsetHeight>0);
+    for (const [i,c] of children.entries()) {
+      if(!visible[i])continue;
       const a=c.animate([{opacity:.24,translate:"0 -8px"},{opacity:1,translate:"0 0"}],
         {duration:172,delay:i*26,fill:"backwards",easing:"cubic-bezier(.2,.78,.22,1)"});
       a.id="calix:expand";track(a);

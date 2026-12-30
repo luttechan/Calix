@@ -1,3 +1,4 @@
+import { tx } from "../labels";
 import { type Tier } from "./textgrid";
 import {
   checkVoice,
@@ -26,7 +27,7 @@ export function prepareSegments(
   start: number,
   count: number,
 ): Segment[] {
-  if (tier.point || other?.point) throw Error("구간 층을 선택하세요.");
+  if (tier.point || other?.point) throw Error(tx("구간 층을 선택하세요."));
   const spans = tier.items
     .map((t, i) => ({ ...t, i }))
     .filter(
@@ -35,11 +36,11 @@ export function prepareSegments(
         (!filter.trim() ||
           filter.trim().normalize() === t.label.trim().normalize()),
     );
-  if (!spans.length) throw Error("선택한 층에 분석할 구간이 없습니다.");
+  if (!spans.length) throw Error(tx("선택한 층에 분석할 구간이 없습니다."));
   if (start > spans.length || !Number.isInteger(start) || start < 1)
-    throw Error("시작 순번은 1 ~ " + spans.length + " 범위입니다.");
+    throw Error(tx("시작 순번은 1 ~ {0} 범위입니다.", spans.length));
   if (count < 1 || count > 1000 || !Number.isInteger(count))
-    throw Error("한 번에 1 ~ 1,000개를 분석합니다.");
+    throw Error(tx("한 번에 1 ~ 1,000개를 분석합니다."));
   const items = other?.items ?? [];
   let j = 0;
   return spans.slice(start - 1, start - 1 + count).map((t) => {
@@ -61,7 +62,7 @@ export function measureIntervals(
 ) {
   checkVoice(rate, options);
   if (!segments.length || segments.length > 1000)
-    throw Error("한 번에 1 ~ 1,000개의 주석 구간을 선택하세요.");
+    throw Error(tx("한 번에 1 ~ 1,000개의 주석 구간을 선택하세요."));
   let total = 0;
   for (const s of segments) {
     if (
@@ -72,12 +73,12 @@ export function measureIntervals(
       !Number.isInteger(s.first) ||
       !Number.isInteger(s.last)
     )
-      throw Error("시간 범위를 확인하세요.");
+      throw Error(tx("시간 범위를 확인하세요."));
     if (s.last - s.first <= rate * 60) total += s.last - s.first;
   }
   if (total > 300 * rate)
     throw Error(
-      "분석 구간의 합은 최대 300초입니다.",
+      tx("분석 구간의 합은 최대 300초입니다."),
     );
   return segments.map((s, i) => {
     const src = signal.subarray(s.first, s.last);
@@ -89,13 +90,13 @@ export function measureIntervals(
     let f1: number | null = null,
       f2: number | null = null,
       f3: number | null = null;
-    if (src.length > rate * 60) status = "60초 초과";
-    else if (!src.length) status = "표본 없음";
+    if (src.length > rate * 60) status = tx("60초 초과");
+    else if (!src.length) status = tx("표본 없음");
     else {
       let energy = 0;
       for (const v of src) energy += v * v;
       if (energy > 0) rms = 10 * Math.log10(energy / src.length);
-      if (!energy) status = "무음";
+      if (!energy) status = tx("무음");
       else
         try {
           const { points } = analyse(src, rate, options, 0, false);
@@ -113,7 +114,7 @@ export function measureIntervals(
             f1 = median("f1");
             f2 = median("f2");
             f3 = median("f3");
-          } else status = "유성 프레임 없음";
+          } else status = tx("유성 프레임 없음");
         } catch (err) {
           status = (err as Error).message;
         }

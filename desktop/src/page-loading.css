@@ -12,7 +12,7 @@
 }
 .workspace:has(> main[data-navigating],
   > main :is(.page-loading, .plan-placeholder, .orchard-loading,
-    [data-page-loading="true"], .memo-grid[aria-busy="true"]):not([hidden] *))
+    [data-page-loading="true"], .memo-grid[data-loading]):not([hidden] *))
   > .topbar .navigation-progress {
   display: block;
   animation: calix-load-in .12s .1s backwards;
@@ -55,7 +55,24 @@
 /* Let a route measure itself at its real width. Avoid a small interim card,
    a second scroll container, or an overlay that can swallow a click. */
 .app-shell > .workspace {position:relative;min-height:0}
-.app-shell > .workspace > .statusbar {padding-block:0;overflow:clip}
+.app-shell > .workspace > .statusbar {padding-block:0;overflow:visible}
+.app-shell .statusbar .connection-dot {flex:none}
+.app-shell .statusbar .connection-dot + span {
+  min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.app-shell .workspace .statusbar > .workspace-action-hint {flex:none}
+.app-shell .statusbar > .workspace-action-hint::after {
+  inset-block-end:calc(100% + 5px);inset-inline-start:0;
+}
+:root[dir=rtl] .app-shell .statusbar > .workspace-action-hint::after {
+  inset-inline:auto 0;
+}
+.app-shell .statusbar .status-update {
+  margin-inline:auto 0; flex:0 1 auto; max-inline-size:48%; white-space:nowrap;
+}
+.app-shell .statusbar .status-update button {
+  min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
 .app-shell > .workspace > .statusbar button.quiet {
   block-size:23px; max-block-size:100%; min-height:0; min-block-size:0;
   line-height:1.15; padding:0 8px;align-self:center;
@@ -70,7 +87,10 @@
     > .planner-page > .planner-content > :is(.plan-placeholder,[data-page-loading=true]),
     > .planner-page .memo-grid[data-first-load]
 ) {
-  & > :not(.focus-dock,.toast) {visibility:hidden}
+  /* Hide the single pane. A negative wildcard on descendants makes unrelated
+     attribute changes invalidate every element in a WebView. */
+  visibility:hidden;
+  & > :is(.focus-dock,.toast) {visibility:visible}
   & + .workspace-wait {display:grid;place-items:center}
 }
 .workspace > .workspace-wait .page-loading {min-height:0;min-width:0;width:auto;height:auto}

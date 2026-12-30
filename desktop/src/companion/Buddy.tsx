@@ -64,7 +64,7 @@ export function SceneChoice({companion=false}:{companion?:boolean}){
   </div>;
 }
 export function LinkControl(){
-  const {prefs,check,change,busy,link,open,failure,install,progress}=useHost();
+  const {prefs,check,change,busy,link,open,failure,install,progress,version}=useHost();
   const [problem,setProblem]=useState(false);
   const verified=link==="verified";
   const label=link==="outdated"?"Companion 업데이트 필요":link==="unlinked"?"연동 해제":link==="missing"?"미설치":verified?"연결됨":link==="unknown"?(busy?"확인 중":"미확인"):"설치 파일 확인 필요";
@@ -75,7 +75,7 @@ export function LinkControl(){
   const step=downloading?"다운로드 중":state==="checking"?"설치 파일 확인 중":state==="installing"?"설치 중":label;
   const download=()=>{setProblem(false);void rpc("app.open",{page:"companion"}).catch(()=>setProblem(true))};
   return <section className="co-link">
-    <header><img src={logo} alt=""/><div><strong>Calix Companion</strong><small role="status">{t(step)}{downloading&&!!progress?.total&&" "+Math.floor(100*progress.received/progress.total)+"%"}</small></div></header>
+    <header><img src={logo} alt=""/><div><strong>Calix Companion</strong><small role="status">{t(step)}{version && !active && <> · <bdi>{version}</bdi></>}{downloading&&!!progress?.total&&" "+Math.floor(100*progress.received/progress.total)+"%"}</small></div></header>
     <div className="co-tools">
      {verified?<button className="primary" onClick={()=>open(prefs.destination||"home")}><ExternalLink size={15}/>{t("Companion 열기")}</button>:
        link==="unlinked"?<button type="button" className="primary" onClick={()=>check(true)} disabled={busy}><Link2 size={15}/>{t("Companion 연결")}</button>:

@@ -1,3 +1,4 @@
+import { scholarLocale, tx } from "./labels";
 import {
   bag,
   decode,
@@ -19,7 +20,7 @@ export function readArchive(text: string): Archive {
   try {
     x = JSON.parse(clean);
   } catch {
-    throw Error("JSON 파일이 손상되었거나 끝까지 저장되지 않았습니다.");
+    throw Error(tx("JSON 파일이 손상되었거나 끝까지 저장되지 않았습니다."));
   }
   if (!bag(x) || x.format !== "calix.scholar.v1") {
     const project = readProject(clean);
@@ -34,7 +35,7 @@ export function readArchive(text: string): Archive {
 // a source link to a local project with a matching ID.
 export function copies(source: Archive, chosen: Set<string>) {
   const incoming = source.projects.filter((p) => chosen.has(p.id));
-  if (!incoming.length) throw Error("추가할 프로젝트를 선택하세요.");
+  if (!incoming.length) throw Error(tx("추가할 프로젝트를 선택하세요."));
   const ids = new Map(incoming.map((p) => [p.id, uid()]));
   const external = new Map<string, string>();
   const remap = (data: Bag) => {
@@ -58,11 +59,11 @@ export function appendProjects(
 ) {
   const all = new Set(w.projects.map((p) => p.id));
   for (const p of next.projects) {
-    if (all.has(p.id)) throw Error("같은 프로젝트가 이미 열려 있습니다.");
+    if (all.has(p.id)) throw Error(tx("같은 프로젝트가 이미 열려 있습니다."));
     all.add(p.id);
   }
   const active = next.projects.find((p) => p.id === next.current);
-  if (!active) throw Error("열 프로젝트를 찾을 수 없습니다.");
+  if (!active) throw Error(tx("열 프로젝트를 찾을 수 없습니다."));
   const updated = {
     ...w,
     current: next.current,
@@ -82,7 +83,7 @@ export function volume(w: Workspace) {
       ratio: bytes / limit,
       label:
         bytes < 1048576
-          ? Math.ceil(bytes / 1024).toLocaleString() + " KiB"
+          ? Math.ceil(bytes / 1024).toLocaleString(scholarLocale()) + " KiB"
           : (bytes / 1048576).toFixed(2) + " MiB",
       danger: bytes > limit * 0.8,
     };

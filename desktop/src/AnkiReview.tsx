@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDownToLine, ArrowUpRight, Check, ChevronRight, Clipboard, Gift, Layers, Link2, RefreshCw, Search, Timer } from "lucide-react";
 import { Modal, useCalix } from "./App";
 import { rpc } from "./bridge";
 import { t, useLanguage } from "./i18n";
 import { invalidateMenuReads, readMenu } from "./menuReads";
+import { deckIndex } from "./deckIndex";
 import { ChangedNumber } from "./ChangedNumber";
 import { numberOf } from "./plannerData";
 import "./anki-review.css";
@@ -17,9 +18,10 @@ type Deck=Counts&{id:number;name:string;forecast?:Forecast;chests?:number};
 type Review={decks:Deck[];totals:Counts;forecast?:Forecast;forecastError?:string};
 type Handoff={file:string;opened:boolean};
 
-export function AnkiSetup({retry}:{retry?:()=>void}){
+export function AnkiSetup({retry,onOpen}:{retry?:()=>void;onOpen?:(visible:boolean)=>void}){
   const {data,mutate,notify}=useCalix();
-  const [open,setOpen]=useState(false);
+  const [open,show]=useState(false);
+  const setOpen=(visible:boolean)=>{show(visible);onOpen?.(visible)};
   const [busy,setBusy]=useState(false);
   const [copied,setCopied]=useState(false);
   const [error,setError]=useState("");
@@ -49,8 +51,9 @@ export function AnkiSetup({retry}:{retry?:()=>void}){
   async function copy(){
     try{
       await navigator.clipboard.writeText(ANKI_CODE);
-      setCopied(true);
+      setCopied(true);setError("");
     }catch{
+      setCopied(false);
       setError("자동 복사 실패. 설치 코드를 직접 복사하세요.")
     }
   }
@@ -59,7 +62,7 @@ export function AnkiSetup({retry}:{retry?:()=>void}){
     <button type="button" className="anki-install" onClick={()=>{setOpen(true);setCopied(false);setError("")}}>
       <ArrowDownToLine size={15}/>{t("AnkiConnect 설치")}
     </button>
-    {open&&<Modal title={t("AnkiConnect 설치")} onClose={close} className="anki-install-modal">
+    {open&&<Modal title={t("AnkiConnect 설치")} onClose={close} beforeClose={()=>!busy} className="anki-install-modal">
       <div className="anki-setup-body">
         <p>{t("Anki 실행 후 ‘연결 확인’을 누르세요.")}</p>
         <button type="button" disabled={busy} className="primary" onClick={()=>void check()}><Link2 size={15}/>{t("연결 확인")}</button>
@@ -95,10 +98,10 @@ function useAnki(enabled:boolean){
     const seq=++current.current;
     fetching.current=true;
     if(force)invalidateMenuReads("anki.forecast");
-    setLoading(true);setError("");
+    setLoading(true);
     try{
       const next=await readMenu<Review>("anki.forecast");
-      if(seq===current.current)setReview(next)
+      if(seq===current.current){setReview(next);setError("")}
     }catch(e){
       if(seq===current.current){
         setReview(undefined);
@@ -149,40 +152,48 @@ export function HomeAnki({open}:{open:()=>void}){
       <Link2 size={18}/>{t(loading?"불러오는 중":error?"Anki 연결 확인":"복습 현황")}</button>}
   </section>
 }
+const noDecks: Deck[] = [];
 export function AnkiReview({expanded=false}:{expanded?:boolean}){
   useLanguage();
   const {data,mutate}=useCalix();
   const enabled=!!data.preferences.anki_sync;
-  const {review,error,loading,refresh}=useAnki(enabled);
+  // Connecting can itself enable sync. Keep the install dialog mounted until
+  // its own read succeeds; a background read would compete for the same client.
+  const [connecting, setConnecting]=useState(false);
+  const {review,error,loading,refresh}=useAnki(enabled && !connecting);
+  const [tableOpen, setTableOpen] = useState(expanded);
   const [query,setQuery]=useState("");
   const [rootsOnly,setRootsOnly]=useState(false);
   const [busy,setBusy]=useState(false);
   const [kind,setKind]=useState<"forecast"|"scheduler">("forecast");
   const [deckId,pick]=useState<number>();
-  const decks=review?.decks??[];
-  const current=decks.find(d=>d.id===deckId);
+  const decks=review?.decks??noDecks;
+  const index = useMemo(() => deckIndex(decks), [decks]);
+  const current=deckId == null ? undefined : index.byId.get(deckId);
+  const options = useMemo(() => decks.map(d =>
+    <option key={d.id} value={d.id}>{d.name.replaceAll("::"," / ")}</option>), [decks]);
   const forecast=current?.forecast??review?.forecast;
-  const rows=decks.filter(d=>(!rootsOnly||!d.name.includes("::"))&&d.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+  const rows=useMemo(() => tableOpen ? index.find(query, rootsOnly) : noDecks, [tableOpen,index,query,rootsOnly]);
   const counts=current??review?.totals;
   const showForecast=!!forecast&&kind==="forecast";
-  return <section className="glass anki-review" data-page-loading={enabled && !review && loading} aria-labelledby="anki-review-heading">
+  return <section className="glass anki-review" data-page-loading={enabled && !review && !error && loading} aria-labelledby="anki-review-heading">
     <div className="anki-review-header">
       <h2 id="anki-review-heading"><Layers size={18}/> Anki</h2>
-      {enabled?<button type="button" disabled={loading} onClick={()=>void refresh(true)}><RefreshCw size={15}/>{t(loading?"불러오는 중":"새로고침")}</button>:
+      {enabled?<button type="button" disabled={loading} onClick={()=>void refresh(true)}><RefreshCw size={15}/>{t(loading && !review && !error?"불러오는 중":"새로고침")}</button>:
         <button type="button" className="primary" disabled={busy} onClick={async()=>{
           setBusy(true);invalidateMenuReads("anki.forecast","anki.read");
           try{await mutate("preferences.save",{anki_sync:true})}catch{}finally{setBusy(false)}
         }}><Link2 size={15}/>{t("Anki 연결")}</button>}
     </div>
-    {(!enabled||error)&&<div className="anki-offline">
+    {(!enabled||error||connecting)&&<div className="anki-offline">
       <p role="status">{error?t(error):t("이 PC의 Anki 덱별 복습 일정")}</p>
-      <AnkiSetup retry={()=>void refresh()}/>
+      <AnkiSetup onOpen={setConnecting}/>
     </div>}
     {enabled&&counts&&review&&<>
       <div className="anki-select">
         <select aria-label={t("덱 선택")} value={current?.id??""} onChange={e=>pick(Number(e.target.value)||undefined)}>
           <option value="">{t("전체 덱")}</option>
-          {decks.map(d=><option key={d.id} value={d.id}>{d.name.replaceAll("::"," / ")}</option>)}
+          {options}
         </select>
         <div className="anki-small-counts">
           {standard.map(([key,label])=><span key={key}>{t(label)} <b>{numberOf(counts[key])}</b></span>)}
@@ -199,8 +210,9 @@ export function AnkiReview({expanded=false}:{expanded?:boolean}){
       </div>
       <p className="anki-note">{t("Anki의 날짜 전환 시각 기준. 학습 중인 카드, 보류한 카드, 묻어 둔 카드는 제외합니다. 일일 한도는 적용하지 않습니다.")}</p></>:
         <p className="anki-note" role="status">{t("복습 일정 조회 실패. AnkiConnect를 업데이트하세요.")}</p>}
-      {decks.length?<details className="anki-review-decks" open={expanded||undefined}>
+      {decks.length?<details className="anki-review-decks" open={tableOpen} onToggle={e => setTableOpen(e.currentTarget.open)}>
         <summary>{t("덱별 현황")} <small>{t("{0}개",[numberOf(decks.length)])}</small></summary>
+        {tableOpen && <>
         <div className="anki-deck-filters">
           <label className="plan-search"><Search size={15}/><input type="search" placeholder={t("덱 검색")} aria-label={t("덱 검색")}
             value={query} onChange={e=>setQuery(e.target.value)}/></label>
@@ -230,6 +242,7 @@ export function AnkiReview({expanded=false}:{expanded?:boolean}){
         </div>
         {!rows.length&&<p className="anki-note">{t("검색 결과 없음")}</p>}
         <p className="anki-note">{t("상위 덱 집계에 하위 덱 포함")}</p>
+        </>}
       </details>:<p className="muted">{t("집계할 덱 없음")}</p>}
     </>}
   </section>;

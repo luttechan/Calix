@@ -1,6 +1,7 @@
+import { datePrinter } from "./dateEra";
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Check, CircleAlert, Clock3, Ellipsis, Info, LoaderCircle, RefreshCw } from "lucide-react";
-import { locale, t } from "./i18n";
+import { t } from "./i18n";
 import type { SyncNoticeState } from "./syncNoticeState";
 
 /* A native popover provides light dismissal, top-layer stacking and a
@@ -94,7 +95,7 @@ export function SchoolStatus({stamp,result,busy,loggedIn,retry}:{
   const title=t(statusLabels[phase]);
   const issue=phase==="error" || phase==="warning";
   const Action=issue?CircleAlert:phase==="running"?LoaderCircle:phase==="success"?Check:Info;
-  const time=valid ? new Intl.DateTimeFormat(locale(),{timeZone:"Asia/Seoul",year:"numeric",month:"short",day:"numeric",
+  const time=valid ? datePrinter({timeZone:"Asia/Seoul",year:"numeric",month:"short",day:"numeric",
     hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(new Date(stamp)) : "";
   return <ActionPopup kind="school-indicator" label={"e-Class "+t("동기화 상세")+"  "+title} state={phase}
     trigger={<Action size={15} aria-hidden/>}>
@@ -131,6 +132,12 @@ export function HeaderExtras({children}:{children:ReactNode}){
     observer.observe(group);
     return ()=>observer.disconnect();
   },[]);
+  useLayoutEffect(() => {
+    const bar = mount.current?.closest(".topbar");
+    if (!bar || !compact) return;
+    bar.setAttribute("data-compact-tools", "");
+    return () => bar.removeAttribute("data-compact-tools");
+  }, [compact]);
   return <span className="header-extras-slot" ref={mount}>
     <ActionPopup label={t("더보기")} trigger={<Ellipsis size={18} aria-hidden/>} kind="header-extras" inline={!compact}>
       {children}

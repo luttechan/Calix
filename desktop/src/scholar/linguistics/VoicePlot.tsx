@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, useMemo, type PointerEvent } from "react";
+import { tx } from "../labels";
+import { useEffect, useImperativeHandle, type Ref, useRef, useState, useMemo, type PointerEvent } from "react";
 import { ImageDown, Maximize, Search } from "lucide-react";
 import { Row, IconBtn, Check, Panel } from "../kit";
 import { savePNG, report } from "../io";
@@ -103,7 +104,7 @@ export function Spectrogram({ run }: { run: Analysis }) {
   }, [r, latest, show, s]);
   return (
     <Panel
-      title="스펙트로그램"
+      title={tx("스펙트로그램")}
       actions={
         <>
           <Check checked={show} set={toggle} label="F0" />
@@ -115,11 +116,11 @@ export function Spectrogram({ run }: { run: Analysis }) {
             step="1"
             value={s}
             onChange={(e) => set(+e.target.value)}
-            aria-label="표시 범위 dB"
+            aria-label={tx("표시 범위 dB")}
           />
           <small>{s} dB</small>
           <IconBtn
-            label="스펙트로그램 PNG"
+            label={tx("스펙트로그램 PNG")}
             onClick={() => savePNG(ref.current!, "spectrogram").catch(report)}
           >
             <ImageDown />
@@ -131,12 +132,21 @@ export function Spectrogram({ run }: { run: Analysis }) {
         ref={ref}
         width={1600}
         height={552}
-        aria-label="시간 주파수 스펙트로그램"
+        aria-label={tx("시간 주파수 스펙트로그램")}
         style={{ display: "block", width: "100%", borderRadius: 7 }}
       />
     </Panel>
   );
 }
+type Playhead = Ref<(time: number | null) => void>;
+
+function PlaybackHead({ target, a, b }: { target: Playhead; a: number; b: number }) {
+  const [time, move] = useState<number | null>(null);
+  useImperativeHandle(target, () => move, []);
+  if (time == null || time < a || time > b || b <= a) return null;
+  return <div className="voice-head" style={{ left: ((time - a) / (b - a)) * 100 + "%" }} />;
+}
+
 export function Wave({
   samples,
   sr,
@@ -144,7 +154,7 @@ export function Wave({
   selected,
   tier,
   base,
-  playTime,
+  playhead,
 }: {
   samples: Float32Array;
   sr: number;
@@ -152,12 +162,17 @@ export function Wave({
   selected: Extent | null;
   tier: Tier;
   base: number;
-  playTime: number | null;
+  playhead: Playhead;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [view, zoom] = useState<Extent | null>(null),
     [hint, tell] = useState<Extent | null>(null);
-  const start = useRef<number | null>(null);
+  const start = useRef<{ id: number; at: number } | null>(null);
+  function cancel(e: PointerEvent<HTMLDivElement>) {
+    if (start.current?.id !== e.pointerId) return;
+    start.current = null;
+    tell(null);
+  }
   const a = view?.[0] ?? base,
     b = view?.[1] ?? base + samples.length / sr;
   const at = (t: number) => ((t - a) / (b - a)) * 100;
@@ -235,6 +250,7 @@ export function Wave({
   }, [samples, sr, a, b, tier, base]);
   function time(e: PointerEvent<HTMLDivElement>) {
     const { left, width } = e.currentTarget.getBoundingClientRect();
+    if (width <= 0) return a;
     const t = a + (b - a) * clamp((e.clientX - left) / width, 0, 1);
     return base + Math.round((t - base) * sr) / sr;
   }
@@ -244,21 +260,21 @@ export function Wave({
         <small>
           {hint
             ? hint[0].toFixed(4) + " – " + hint[1].toFixed(4) + " s"
-            : "파형을 드래그해 구간을 지정합니다."}
+            : tx("파형을 드래그해 구간을 지정합니다.")}
         </small>
         <Row className="tight">
           <IconBtn
-            label="선택 구간 확대"
+            label={tx("선택 구간 확대")}
             disabled={!selected || selected[0] >= selected[1]}
             onClick={() => zoom(selected)}
           >
             <Search />
           </IconBtn>
-          <IconBtn label="파형 전체 보기" onClick={() => zoom(null)}>
+          <IconBtn label={tx("파형 전체 보기")} onClick={() => zoom(null)}>
             <Maximize />
           </IconBtn>
           <IconBtn
-            label="파형 PNG"
+            label={tx("파형 PNG")}
             onClick={() => savePNG(ref.current!, "waveform").catch(report)}
           >
             <ImageDown />
@@ -268,33 +284,31 @@ export function Wave({
       <div
         className="voice-wave"
         onPointerDown={(e) => {
-          if (e.button !== 0) return;
+          if (e.button !== 0 || start.current) return;
           e.currentTarget.setPointerCapture(e.pointerId);
-          start.current = time(e);
+          start.current = {id: e.pointerId, at: time(e)};
         }}
         onPointerMove={(e) => {
-          const s = start.current;
-          if (s != null) {
+          if (start.current?.id === e.pointerId) {
+            const s = start.current.at;
             const t = time(e);
             tell([Math.min(s, t), Math.max(s, t)]);
           }
         }}
         onPointerUp={(e) => {
-          const s = start.current;
-          if (s === null) return;
+          if (start.current?.id !== e.pointerId) return;
+          const s = start.current.at;
           const q = time(e);
           start.current = null;
           tell(null);
           setRange([Math.min(s, q), Math.max(s, q)]);
         }}
-        onLostPointerCapture={() => {
-          start.current = null;
-          tell(null);
-        }}
+        onPointerCancel={cancel}
+        onLostPointerCapture={cancel}
       >
         <canvas
           ref={ref}
-          aria-label="음성 파형과 선택 구간"
+          aria-label={tx("음성 파형과 선택 구간")}
           width="1800"
           height="308"
         />
@@ -307,9 +321,7 @@ export function Wave({
             }}
           />
         )}
-        {playTime != null && (
-          <div className="voice-head" style={{ left: at(playTime) + "%" }} />
-        )}
+        <PlaybackHead target={playhead} a={a} b={b} />
       </div>
     </>
   );

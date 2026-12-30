@@ -1,3 +1,4 @@
+import { tx } from "../labels";
 import { syntax, type SyntaxNode } from "./syntax.js";
 export type Branch = { label: string; children: Branch[]; word?: string };
 export function surface(t: Branch): string {
@@ -34,14 +35,14 @@ export function serialize(t: Branch, depth = 0): string {
 }
 export function parseTree(s: string) {
   if (s.length > 30000)
-    throw Error("수형도당 최대 3만 자입니다.");
+    throw Error(tx("수형도당 최대 3만 자입니다."));
   const re = /\s+|[()]|"(?:[^"\\]|\\.)*"|[^\s()"]+/gy,
     ts: string[] = [];
   let pos = 0;
   while (pos < s.length) {
     re.lastIndex = pos;
     const a = re.exec(s);
-    if (!a) throw Error("따옴표를 확인하세요. " + (pos + 1) + "번째 문자");
+    if (!a) throw Error(tx("따옴표를 확인하세요. {0}번째 문자", pos + 1));
     pos = re.lastIndex;
     if (a[0].trim()) ts.push(a[0]);
   }
@@ -51,23 +52,23 @@ export function parseTree(s: string) {
   const read = () => {
     const token = ts[i++];
     if (!token || token === "(" || token === ")")
-      throw Error(i + "번째 토큰에 범주명 또는 단어가 필요합니다.");
+      throw Error(tx("{0}번째 토큰에 범주명 또는 단어가 필요합니다.", i));
     let name = token;
     if (token[0] === '"')
       try {
         name = JSON.parse(token);
       } catch {
-        throw Error("인용 기호를 확인하세요.");
+        throw Error(tx("인용 기호를 확인하세요."));
       }
     if (!name.trim() || name.length > 140 || /[\u0000-\u001F]/.test(name))
-      throw Error("범주명과 단어는 줄바꿈 없이 140자 이내입니다.");
+      throw Error(tx("범주명과 단어는 줄바꿈 없이 140자 이내입니다."));
     return name;
   };
   function readNode(depth: number): Branch {
     if (depth > 45 || ++nodes > 900)
-      throw Error("긴 문장은 나누어 분석하세요.");
+      throw Error(tx("긴 문장은 나누어 분석하세요."));
     if (ts[i++] !== "(")
-      throw Error("시작 괄호가 필요합니다. " + i + "번째 토큰");
+      throw Error(tx("시작 괄호가 필요합니다. {0}번째 토큰", i));
     const label = read(),
       children: Branch[] = [];
     let word: string | undefined;
@@ -75,18 +76,16 @@ export function parseTree(s: string) {
       while (ts[i] === "(") children.push(readNode(depth + 1));
     } else {
       word = read();
-      if (++leaves > 220) throw Error("말단 노드는 220개까지 표시합니다.");
+      if (++leaves > 220) throw Error(tx("말단 노드는 220개까지 표시합니다."));
     }
     if (ts[i++] !== ")")
       throw Error(
-        "닫는 괄호가 필요합니다. " +
-          i +
-          "번째 토큰. 띄어쓴 단어는 큰따옴표로 묶으세요.",
+        tx("닫는 괄호가 필요합니다. {0}번째 토큰. 띄어쓴 단어는 큰따옴표로 묶으세요.", i),
       );
     return { label, children, word };
   }
   const tree = readNode(0);
-  if (i !== ts.length) throw Error("최상위 마디는 하나여야 합니다.");
+  if (i !== ts.length) throw Error(tx("최상위 마디는 하나여야 합니다."));
   return tree;
 }
 export function changeTree(

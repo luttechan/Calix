@@ -38,6 +38,8 @@ export function useDiscord(scope: string) {
       volatile.delete(key);
       saved = true;
     } catch {
+      // Keep an unsaved caption in the local editor, never in the publisher.
+      if (patch.message === "custom") return false;
       // Always allow immediate opt-out, even if this profile is out of space.
       try { localStorage.removeItem(key); } catch { /* Session-only preference */ }
       volatile.set(key, value);
@@ -72,14 +74,14 @@ export function DiscordBridge({scope}: {scope: string}) {
   const {pref} = useDiscord(scope);
   const {ready} = useHost();
   const enabled = pref.enabled && ready;
-  const {picture,message,session,language,kind,subject,since,level} = useDiscordCard(pref);
+  const {picture,message,custom,session,language,kind,subject,since,level} = useDiscordCard(pref);
   const latest = useRef<Card | null>(null);
   const connected = useRef(false);
   useEffect(() => {
     if (!enabled || !isTauri()) return;
-    latest.current = {picture,message,session,language,kind,subject,since,level};
+    latest.current = {picture,message,custom,session,language,kind,subject,since,level};
     if (connected.current) publish(latest.current);
-  }, [enabled,scope,picture,message,session,language,kind,subject,since,level]);
+  }, [enabled,scope,picture,message,custom,session,language,kind,subject,since,level]);
 
   useEffect(() => {
     if (!enabled) return;

@@ -1,3 +1,4 @@
+import { trn } from "./language-ui.js";
 import { el, glyph, row, button } from "./ui.js";
 import { labels } from "./syntax.js";
 import { canvasBytes, saveNew, stem } from "./files.js";
@@ -107,7 +108,7 @@ function diagram(ctx, tree, place, expanded) {
   const scale = el("span", "syntax-scale");
   const track = el("div", "tree-track");
   track.tabIndex = 0;
-  track.setAttribute("aria-label", "수형도 스크롤");
+  track.setAttribute("aria-label", trn("수형도 스크롤"));
   const legend = el("p", "tree-legend");
   let zoom = expanded ? null : 0.88,
     model;
@@ -131,7 +132,7 @@ function diagram(ctx, tree, place, expanded) {
     resize();
   };
   const fit = button(
-    "맞춤",
+    trn("맞춤"),
     () => {
       zoom = null;
       resize();
@@ -139,16 +140,16 @@ function diagram(ctx, tree, place, expanded) {
     "quiet",
   );
   controls.append(
-    glyph("minus", "수형도 축소", () => move(-0.12)),
+    glyph("minus", trn("수형도 축소"), () => move(-0.12)),
     scale,
-    glyph("add", "수형도 확대", () => move(0.12)),
+    glyph("add", trn("수형도 확대"), () => move(0.12)),
     fit,
   );
   if (!expanded) {
-    controls.append(button("크게 보기", () => openTree(ctx, tree, place), "quiet", "expand"));
+    controls.append(button(trn("크게 보기"), () => openTree(ctx, tree, place), "quiet", "expand"));
   } else {
     const toggle = button(
-      "한글 표기",
+      trn("한글 표기"),
       () => {
         korean = !korean;
         toggle.setAttribute("aria-pressed", String(korean));
@@ -159,12 +160,12 @@ function diagram(ctx, tree, place, expanded) {
     toggle.setAttribute("aria-pressed", "false");
     controls.append(toggle);
     const copy = button(
-      "괄호식 복사",
+      trn("괄호식 복사"),
       async () => {
         const value = bracketTree(tree.root);
         try {
           await navigator.clipboard.writeText(value);
-          legend.textContent = "괄호식 복사 완료";
+          legend.textContent = trn("괄호식 복사 완료");
         } catch {
           legend.textContent = value;
         }
@@ -174,14 +175,14 @@ function diagram(ctx, tree, place, expanded) {
     controls.append(copy);
     controls.append(
       button(
-        "모두 펼치기",
+        trn("모두 펼치기"),
         () => {
           collapsed.clear();
           draw();
         },
         "quiet",
       ),
-      button("PNG 저장", download, "quiet", "folder"),
+      button(trn("PNG 저장"), download, "quiet", "folder"),
     );
   }
   board.append(controls, track, legend);
@@ -190,7 +191,7 @@ function diagram(ctx, tree, place, expanded) {
     const content = svg("svg", {
       viewBox: "0 0 " + model.width + " " + model.height,
       role: "group",
-      "aria-label": "문장 구조",
+      "aria-label": trn("문장 구조"),
     });
     for (const edge of model.edges) content.append(svg("line", edge));
     const concepts = [...new Set(model.nodes.filter((n) => n.hasKids).map((n) => n.item.label))];
@@ -200,7 +201,7 @@ function diagram(ctx, tree, place, expanded) {
             .slice(0, 10)
             .map((k) => k + " " + labels[k])
             .join("    /    ")
-        : "구를 선택해 하위 구조를 접거나 펼치세요.";
+        : trn("구를 선택해 하위 구조를 접거나 펼치세요.");
     };
     reset();
     for (const node of model.nodes) {
@@ -304,10 +305,10 @@ function diagram(ctx, tree, place, expanded) {
       }
     }
     try {
-      const done = await saveNew(stem(ctx.info.name) + "-수형도.png", await canvasBytes(canvas));
-      if (done) legend.textContent = done + " 저장 완료";
+      const done = await saveNew(trn("{0}-수형도.png", stem(ctx.info.name)), await canvasBytes(canvas));
+      if (done) legend.textContent = trn("{0} 저장 완료", done);
     } catch {
-      legend.textContent = "사본을 저장하지 못했습니다. 다른 위치를 선택하세요.";
+      legend.textContent = trn("사본을 저장하지 못했습니다. 다른 위치를 선택하세요.");
     } finally {
       canvas.width = canvas.height = 0;
     }
@@ -324,9 +325,9 @@ function diagram(ctx, tree, place, expanded) {
 export function openTree(ctx, tree, place) {
   const dialog = el("dialog", "syntax-modal");
   const heading = row(
-    el("h2", "", "통사론 수형도"),
-    el("span", "notice", place + "    /    " + (tree.description ? "AI 분석" : "기본 분석 (추정)")),
-    glyph("x", "수형도 닫기", () => dialog.close()),
+    el("h2", "", trn("통사론 수형도")),
+    el("span", "notice", place + "    /    " + (tree.description ? trn("AI 분석") : trn("기본 분석 (추정)"))),
+    glyph("x", trn("수형도 닫기"), () => dialog.close()),
   );
   const text = el("p", "example-head", tree.sentence);
   const chart = diagram(ctx, tree, place, true);

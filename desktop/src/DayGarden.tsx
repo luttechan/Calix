@@ -610,7 +610,7 @@ export function Garden({
               </div>
             ) : slots.length ? (
               <button type="button" className="garden-again" onClick={() => choose("all")}>
-                {filter === "to" ? t("오늘의 습관을 모두 마쳤어요.") : t("완료한 습관 없음")}{" "}
+                {filter === "to" ? t("오늘의 습관 모두 완료") : t("완료한 습관 없음")}{" "}
                 <ChevronRight size={15} />
               </button>
             ) : (

@@ -1,0 +1,77 @@
+:host(:not([lang="ko"])) .scholar-sheet {
+  word-break: normal;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+:host(:not([lang="ko"])) :is(.navrail nav > button, .rail-heading, .tabs button, .seg button, .graph-desk .gd-actions > button) {
+  white-space: normal;
+  line-height: 1.25;
+  text-align: start;
+  max-width: 100%;
+}
+:host(:not([lang="ko"])) .navrail nav > button {
+  min-height: 40px;
+  height: auto;
+  padding-block: 4px;
+  gap: 8px;
+}
+:host(:not([lang="ko"])) .navrail nav {
+  grid-template-columns: minmax(0, 1fr);
+}
+:host(:not([lang="ko"])) .seg button {
+  flex-shrink: 1;
+  text-align: center;
+}
+:host(:not([lang="ko"])) .current-project { min-width: 0; }
+:host(:not([lang="ko"])) :is(.tools-grid button, .page-top > div) { min-width: 0; }
+:host(:not([lang="ko"])) .metrics > div { min-width: min(136px, 100%); }
+:host(:not([lang="ko"])) :is(.btn:not(.icon), .metrics > div > *) { max-width: 100%; }
+:host(:not([lang="ko"])) .graph-desk :is(.gd-tools,.gd-bottom,.gd-line-tools) button {
+  flex-shrink: 1;
+  white-space: normal;
+}
+:host(:not([lang="ko"])) :is(.tabs, .page-head) { row-gap: 3px; }
+:host(:not([lang="ko"])) .navrail nav button > svg { flex-shrink: 0; }
+:host([dir="rtl"]) .scholar-sheet {
+  font-family: "Segoe UI", Tahoma, var(--font);
+  letter-spacing: normal;
+  hyphens: manual;
+}
+:host([dir="rtl"]) .brand,
+:host([dir="rtl"]) :is(.bit-sets,.calculator-display,.keypad,.unit-value,.quantity-answer,.equation,.katex,.katex-display,
+  .mono,code,pre,.gd-plane,.gd-pair,.gd-limits,.gd-pad,.gd-slider,.gd-write,.gd-input,.gd-value,.gd-typeset,
+  .gd-plot input, .gd-plane + .gd-coord, input[type=number], input[type=range],
+  .plot svg,.ans-line,.calc-prev,.trace svg) {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+:host([dir="rtl"]) :is(.back > svg,.gd-collapse svg) { transform: scaleX(-1); }
+:host([dir="rtl"]) .navrail { border-left: var(--hair); border-right: none; }
+:host([dir="rtl"]) .rail-heading:not(.folded *) { padding-right: 12px; padding-left: 0; }
+:host([dir="rtl"]) :is(.finder button,.open-project,.navrail nav button,th,td) { text-align: start; }
+:host([dir="rtl"]) td.quantity { direction: ltr; text-align: right; unicode-bidi: isolate; }
+:host([dir="rtl"]) .navrail nav button small { margin-right: auto; margin-left: 0; }
+:host([dir="rtl"]) .sel > svg { left: 9px; right: auto; }
+:host([dir="rtl"]) .sel select { padding-right: 9px; padding-left: 26px; }
+:host([dir="rtl"]) .wrapped-input:has(> small),
+:host([dir="rtl"]) .metrics strong[data-qty] {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+:host([dir="rtl"]) .metrics strong:is([data-qty], [dir="ltr"]),
+:host([dir="rtl"]) td[dir="ltr"] { text-align: right; }
+:host([dir="rtl"]) .calc-value > strong { direction: ltr; unicode-bidi: isolate; }
+:host([dir="rtl"]) .metrics strong small { unicode-bidi: isolate; }
+:host([dir="rtl"]) .gd-drawer { border-right: 0; border-left: 1px solid var(--g-rule); }
+:host([dir="rtl"]) .gd-row-buttons { padding-right: 0; padding-left: 5px; }
+:host([dir="rtl"]) .gd-actions { left: 7px; right: auto; }
+:host([dir="rtl"]) .gd-actions:is([data-menu="add"], [data-menu="clear"]) { right: 7px; left: auto; }
+:host([dir="rtl"]) .gd-actions kbd { margin-right: auto; margin-left: 0; direction: ltr; }
+:host([dir="rtl"]) .gd-collapse { right: 12px; left: auto; }
+:host([dir="rtl"]) .gd-zoom { left: 12px; right: auto; }
+:host([dir="rtl"]) .gd-prefs { left: 62px; right: auto; }
+:host([dir="rtl"]) .gd-prefs :is(.gd-axis input,select) { direction: rtl; }
+:host([dir="rtl"]) textarea:not(.mono) { unicode-bidi: plaintext; }
+@media (max-width: 880px) {
+  :host(:not([lang="ko"])) .titlebar > .save-status:not([data-fail="true"]) { white-space: normal; max-width: 22vw; line-height: 1.2; }
+}

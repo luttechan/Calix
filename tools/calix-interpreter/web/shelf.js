@@ -1,3 +1,4 @@
+import { trn } from "./language-ui.js";
 // Reuse the original "papers" store. The format upgrade is per record, never
 // a destructive database migration. Keep the rest of a paper when editing.
 const LIMIT = 2000;
@@ -23,7 +24,7 @@ async function updateRecord(key, change) {
     const edit = change(record ?? {});
     if (await native("save_reader_record", {key, version, edit:edit ?? null})) return edit;
   }
-  throw Error("다른 창에서 수정한 기록을 확인하세요.");
+  throw Error(trn("다른 창에서 수정한 기록을 확인하세요."));
 }
 
 function keepBoth(legacy, current, key) {
@@ -49,7 +50,7 @@ function keepBoth(legacy, current, key) {
       const name = row.id || [row.pageIndex ?? row.page - 1, row.from, row.to].join(":");
       if ((records.get(name)?.updatedAt || 0) <= (row.updatedAt || 0)) records.set(name, row);
     }
-    if (records.size > (field === "marks" ? LIMIT : 1000)) throw Error("학습 기록 한도 초과");
+    if (records.size > (field === "marks" ? LIMIT : 1000)) throw Error(trn("학습 기록 한도 초과"));
     result[field] = [...records.values()];
   }
   return result;
@@ -297,15 +298,15 @@ export class Shelf {
     return this.flush();
   }
   async editMany(entries) {
-    if (!this.key || !this.initialized) throw Error("문서 확인 후 표시 가능");
+    if (!this.key || !this.initialized) throw Error(trn("문서 확인 후 표시 가능"));
     const changes = entries.map(({ mark, add }) => {
       const value = this.clean([{ ...mark, updatedAt: Date.now() }])[0];
-      if (!value) throw Error("표시할 문장을 짧게 선택하세요.");
+      if (!value) throw Error(trn("표시할 문장을 짧게 선택하세요."));
       return { mark: value, add };
     });
     const marks = this.apply(this.marks, changes);
     if (marks.length > LIMIT && marks.length > this.marks.length)
-      throw Error("문서당 최대 2,000개까지 표시 가능합니다.");
+      throw Error(trn("표시 한도는 문서당 2,000개입니다."));
     this.erased = false;
     this.edits.push(...changes);
     this.marks = marks;
@@ -315,14 +316,15 @@ export class Shelf {
     return this.editMany([{ mark, add }]);
   }
   async saveOCR(page, value) {
-    if (!this.validPage(page) || !this.initialized) throw Error("쪽 번호를 확인하세요.");
+    if (!this.validPage(page) || !this.initialized) throw Error(trn("쪽 번호를 확인하세요."));
     this.erased = false;
     this.ocr[page - 1] = value;
     this.edits.push({ ocr: { page, value } });
     return this.flush();
   }
   has(mark) {
-    return this.marks.some((m) => idFor(m) === idFor(mark));
+    const id = idFor(mark);
+    return this.marks.some((m) => idFor(m) === id);
   }
   async erase() {
     if (!this.key || this.failed || !(await this.flush())) throw Error("storage");

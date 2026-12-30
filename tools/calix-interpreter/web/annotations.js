@@ -1,3 +1,4 @@
+import { trn } from "./language-ui.js";
 import { $, el, fieldset, button, glyph, label, row, select, reason } from "./ui.js";
 import { PALETTE } from "./shelf.js";
 
@@ -22,14 +23,14 @@ export function annotations(ctx) {
   async function erase(marks) {
     if (await edit(marks.map((mark) => ({ mark, add: false })))) {
       remembered(marks);
-      hint("표시 삭제 완료 (Ctrl+Z로 실행 취소)");
+      hint(trn("표시 삭제 완료 (Ctrl+Z로 실행 취소)"));
     }
   }
   async function undo() {
     if (!removed.length) return;
     if (await edit(removed.map((mark) => ({ mark, add: true })))) {
       remembered([]);
-      hint("표시 복원 완료");
+      hint(trn("표시 복원 완료"));
     }
   }
   restoreButton.onclick = undo;
@@ -41,7 +42,7 @@ export function annotations(ctx) {
     colors.classList.add("swatches");
     let color = first.color || PALETTE[0];
     for (const [index, token] of PALETTE.entries()) {
-      const b = glyph("check", ["노랑", "민트", "파랑", "분홍", "보라"][index], () => {
+      const b = glyph("check", [trn("노랑"), trn("민트"), trn("파랑"), trn("분홍"), trn("보라")][index], () => {
         color = token;
         for (const opt of colors.children) opt.setAttribute("aria-pressed", opt === b);
       });
@@ -52,20 +53,20 @@ export function annotations(ctx) {
     }
     note.id = "note-body";
     note.maxLength = 8000;
-    note.placeholder = "이 구절에 남길 메모";
+    note.placeholder = trn("이 구절에 남길 메모");
     note.value = first.note || "";
     const kind = select(
       [
-        ["highlight", "형광펜"],
-        ["underline", "밑줄"],
-        ["note", "메모"],
+        ["highlight", trn("형광펜")],
+        ["underline", trn("밑줄")],
+        ["note", trn("메모")],
       ],
       first.kind,
     );
     const example = el("blockquote", "", marks.map((m) => m.text || "").join("\n"));
-    form.append(example, label("표시 방식", kind), colors, label("메모", note));
+    form.append(example, label(trn("표시 방식"), kind), colors, label(trn("메모"), note));
     queueMicrotask(() => note.focus());
-    if (!(await dialog(isNew ? "메모 남기기" : "주석 편집", form, "저장"))) return;
+    if (!(await dialog(isNew ? trn("메모 남기기") : trn("주석 편집"), form, trn("저장")))) return;
     const entries = marks.map((mark) => ({
       mark: { ...mark, color, note: note.value.trim(), kind: kind.value },
       add: true,
@@ -74,15 +75,15 @@ export function annotations(ctx) {
   }
   async function mark(kind, s) {
     if (!s) {
-      hint("표시할 구절을 선택하세요.");
+      hint(trn("표시할 구절을 선택하세요."));
       return;
     }
     if (!view.shelf.initialized) {
-      hint("문서 확인 후 표시 가능");
+      hint(trn("문서 확인 후 표시 가능"));
       return;
     }
     if (s.spans.some((m) => m.to - m.from > 16384 || m.rects?.length > 2000)) {
-      hint("표시할 범위를 줄이세요.");
+      hint(trn("표시할 범위를 줄이세요."));
       return;
     }
     const old = s.spans.map((span) =>
@@ -107,7 +108,7 @@ export function annotations(ctx) {
     if (kind === "note") return editor(marks, true);
     if (await edit(marks.map((mark) => ({ mark, add: true })))) {
       window.getSelection().removeAllRanges();
-      hint(kind === "underline" ? "밑줄 표시" : "형광펜 표시");
+      hint(kind === "underline" ? trn("밑줄 표시") : trn("형광펜 표시"));
     }
   }
   const lazy = new IntersectionObserver((entries) => {
@@ -130,7 +131,7 @@ export function annotations(ctx) {
     root.replaceChildren();
     $("mark-count").textContent = marks.length.toLocaleString();
     if (!marks.length) {
-      root.append(el("p", "empty", "저장된 표시 없음"));
+      root.append(el("p", "empty", trn("저장된 표시 없음")));
       return;
     }
     const fragment = document.createDocumentFragment();
@@ -138,10 +139,10 @@ export function annotations(ctx) {
       const item = el("div", "annotation");
       item.style.setProperty("--mark", m.kind === "bookmark" ? "var(--accent)" : m.color);
       const jump = button("", () => view.locate(m), "annotation-main");
-      const name = { highlight: "형광펜", underline: "밑줄", note: "메모", bookmark: "책갈피" }[
+      const name = { highlight: trn("형광펜"), underline: trn("밑줄"), note: trn("메모"), bookmark: trn("책갈피") }[
         m.kind
       ];
-      jump.append(el("b", "", (view.label?.(m.page, m.from) || m.page + "쪽") + "   " + name));
+      jump.append(el("b", "", (view.label?.(m.page, m.from) || trn("{0}쪽", m.page)) + "   " + name));
       if (m.from >= 0) {
         const quote = el("span", "", m.text || "…");
         quote.title = m.text;
@@ -153,8 +154,8 @@ export function annotations(ctx) {
       }
       if (m.note) jump.append(el("small", "", m.note));
       const ops = el("div", "mark-actions");
-      if (m.from >= 0) ops.append(glyph("pencil", "주석 편집", () => editor([m], false)));
-      ops.append(glyph("trash", "표시 삭제", () => erase([m])));
+      if (m.from >= 0) ops.append(glyph("pencil", trn("주석 편집"), () => editor([m], false)));
+      ops.append(glyph("trash", trn("표시 삭제"), () => erase([m])));
       item.append(jump, ops);
       fragment.append(item);
     }

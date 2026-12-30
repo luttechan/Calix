@@ -200,8 +200,29 @@ export function schedule(p: Paper): Schedule {
   });
   return { phases, cues, end: elapsed, work };
 }
+// Cues are chronological, with a new paper's start after the preceding
+// end at the same timestamp. Upper bound preserves that ordering.
+export function cueAfter(cues: readonly Cue[], at: number) {
+  let low = 0, high = cues.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (cues[middle].at > at) high = middle;
+    else low = middle + 1;
+  }
+  return low;
+}
+
+export function nextExamTick(schedule: Schedule, elapsed: number) {
+  const cue = schedule.cues[cueAfter(schedule.cues, elapsed)];
+  const next = cue ? cue.at - elapsed : Infinity;
+  const preload = next > 30000 ? next - 30000 : Infinity;
+  const end = schedule.end > elapsed ? schedule.end - elapsed : Infinity;
+  return Math.max(4, Math.ceil(Math.min(1000 - elapsed % 1000, next, preload, end)));
+}
+
 export function dueCue(s: Schedule, from: number, to: number) {
   // Resume after a suspended PC without replaying the whole morning. On coincident
   // bells use the start of the new paper, not the announcement for the old one.
-  return s.cues.filter((c) => c.at > from && c.at <= to && to - c.at < 4000).at(-1);
+  const cue = s.cues[cueAfter(s.cues, to) - 1];
+  return cue && cue.at > from && to - cue.at < 4000 ? cue : undefined;
 }

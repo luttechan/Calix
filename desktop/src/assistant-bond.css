@@ -40,9 +40,3 @@
 .assistant-bond-feedback { color: var(--ink); }
 .assistant-bond-gifts { display: grid; gap: 8px; }
 .assistant-bond-gifts > button { justify-content: flex-start; gap: 10px; }
-.assistant-bond-memories { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.assistant-bond-memories > li { padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
-.assistant-bond-memories > li[data-locked="true"] { color: var(--muted); }
-.assistant-bond-memories header { display: flex; align-items: center; gap: 8px; }
-.assistant-bond-memories header small { margin-inline-start: auto; flex: none; }
-.assistant-bond-memories p { margin: 8px 0 0 24px; line-height: 1.5; }

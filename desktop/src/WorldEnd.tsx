@@ -9,6 +9,13 @@ const copy = {
   ko: ["세상이 끝나는 곳","빛을 놓아주기","첫 빛을 본 자","태초의 하늘","닫기","다시 시도","기록을 저장하지 못했습니다."],
   en: ["Where the World Ends","Release the light","Witness to First Light","The First Sky","Close","Retry","Could not save your progress."],
   ja: ["世界の果て","光を放す","最初の光を見た者","始まりの空","閉じる","再試行","記録を保存できませんでした。"],
+  de: ["Am Ende der Welt","Das Licht loslassen","Zeuge des ersten Lichts","Der erste Himmel","Schließen","Erneut versuchen","Fortschritt nicht gespeichert."],
+  es: ["Donde acaba el mundo","Liberar la luz","Testigo de la primera luz","El primer cielo","Cerrar","Reintentar","No se pudo guardar el progreso."],
+  fr: ["Au bout du monde","Libérer la lumière","Témoin de la première lueur","Le premier ciel","Fermer","Réessayer","Impossible d’enregistrer la progression."],
+  "pt-BR": ["Onde o mundo acaba","Libertar a luz","Testemunha da primeira luz","O primeiro céu","Fechar","Tentar de novo","Não foi possível salvar o progresso."],
+  vi: ["Nơi tận cùng thế giới","Để ánh sáng ra đi","Người thấy ánh sáng đầu tiên","Bầu trời nguyên sơ","Đóng","Thử lại","Không lưu được tiến độ."],
+  ru: ["На краю мира","Отпустить свет","Свидетель первого света","Первозданное небо","Закрыть","Повторить","Не удалось сохранить прогресс."],
+  ar: ["حيث ينتهي العالم","أطلِق النور","شاهد النور الأول","السماء الأولى","إغلاق","إعادة المحاولة","تعذّر حفظ التقدم."],
   "zh-Hans": ["世界尽头","放开光芒","初光见证者","太初之空","关闭","重试","未能保存记录。"],
   "zh-Hant": ["世界盡頭","放開光芒","初光見證者","太初之空","關閉","重試","未能儲存紀錄。"]
 };

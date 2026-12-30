@@ -1,3 +1,4 @@
+import { tx, primeWorker } from "../labels";
 import {
   useState,
   useRef,
@@ -72,19 +73,20 @@ const center = ({ left, right, top, bottom }: WindowBox): Pt => [
   (top + bottom) / 2,
 ];
 
-function usePlot(request: Request, flag: RefObject<boolean>) {
-  const [frame, show] = useState<Frame>();
+function usePlot(request: Request | undefined, flag: RefObject<boolean>) {
+  const [paint, show] = useState<{ frame: Frame; source: Request }>();
   const [failure, warn] = useState("");
   const send = useRef<((q: Request) => void) | null>(null);
   useLayoutEffect(() => {
     let worker: Worker;
     try {
       worker = new Worker(new URL("./sheet.worker.ts", import.meta.url), { type: "module" });
+      primeWorker(worker);
     } catch {
-      warn("그래프 계산을 시작하지 못했습니다.");
+      warn(tx("그래프 계산을 시작하지 못했습니다."));
       return;
     }
-    let running = false,
+    let running: Request | undefined,
       queued: Request | undefined,
       current = true;
     function post(req: Request) {
@@ -93,17 +95,18 @@ function usePlot(request: Request, flag: RefObject<boolean>) {
         queued = req;
         return;
       }
-      running = true;
+      running = req;
       worker.postMessage(req);
     }
     send.current = post;
     worker.onmessage = ({ data }) => {
-      if (!current) return;
-      running = false;
+      if (!current || !running) return;
+      const source = running;
+      running = undefined;
       if (data.frame) {
-        show(data.frame);
+        show({ frame: data.frame, source });
         warn("");
-      } else warn(data.error);
+      } else if (!queued) warn(data.error || tx("그래프 계산 오류"));
       if (queued) {
         const next = queued;
         queued = undefined;
@@ -111,9 +114,15 @@ function usePlot(request: Request, flag: RefObject<boolean>) {
       } else flag.current = false;
     };
     worker.onerror = () => {
-      warn("그래프 계산 오류");
-      running = false;
-      flag.current = false;
+      if (!current) return;
+      running = undefined;
+      const next = queued;
+      queued = undefined;
+      if (next) post(next);
+      else {
+        warn(tx("그래프 계산 오류"));
+        flag.current = false;
+      }
     };
     return () => {
       current = false;
@@ -123,9 +132,9 @@ function usePlot(request: Request, flag: RefObject<boolean>) {
     };
   }, [flag]);
   useLayoutEffect(() => {
-    send.current?.(request);
+    if (request) send.current?.(request);
   }, [request]);
-  return { frame, failure };
+  return { frame: paint?.frame, failure, ready: !!request && !failure && paint?.source === request };
 }
 function tickList(a: number, b: number, n: number) {
   const list = ticks(a, b, n);
@@ -300,15 +309,16 @@ function Scenery({
   v: View;
   dark: boolean;
   active: string;
-  rows: PlotRow[];
+  rows: ReadonlyMap<string, PlotRow>;
 }) {
   const { screen } = projection(v);
+  const source = projection(frame.view);
   const [x, y] = screen([frame.view.box.left, frame.view.box.top]);
   const [right, bottom] = screen([frame.view.box.right, frame.view.box.bottom]);
   const scaleX = (right - x) / frame.view.w,
     scaleY = (bottom - y) / frame.view.h;
   const liveRows = frame.curves.flatMap((curve) => {
-    const r = rows.find((r) => r.row.id === curve.id);
+    const r = rows.get(curve.id);
     if (!r?.row.visible || r.error || !r.paths.length) return [];
     return [{ g: curve, row: r.row, q: r.paths[0], color: ink(r.row.color, dark) }];
   });
@@ -368,7 +378,7 @@ function Scenery({
       {frame.active === active &&
         liveRows.some((x) => x.row.id === active) &&
         frame.marks.map((k, i) => {
-          const [cx, cy] = projection(frame.view).screen(k.p);
+          const [cx, cy] = source.screen(k.p);
           return (
             <circle
               key={i}
@@ -471,16 +481,17 @@ export function GraphView({
 }: Actions) {
   const { prefs: p, items } = sheet;
   const container = useRef<HTMLDivElement>(null);
-  const [size, resize] = useState({ w: 640, h: 480 });
+  const rowMap = useMemo(() => new Map(rows.map(r => [r.row.id, r])), [rows]);
+  const [size, resize] = useState({ w: 640, h: 480, measured: false });
   useLayoutEffect(() => {
     const el = container.current!;
-    const sync = () => {
-      const w = Math.max(32, el.clientWidth),
-        h = Math.max(32, el.clientHeight);
-      resize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
-    };
-    sync();
-    const obs = new ResizeObserver(sync);
+    // The first observation gives the actual plotting area. Don't sample
+    // a throwaway 640x480 graph or force layout during a menu transition.
+    const obs = new ResizeObserver(([entry]) => {
+      const w = Math.max(32, Math.round(entry.contentRect.width));
+      const h = Math.max(32, Math.round(entry.contentRect.height));
+      resize(prev => prev.measured && prev.w === w && prev.h === h ? prev : { w, h, measured: true });
+    });
     obs.observe(el);
     return () => obs.disconnect();
   }, []);
@@ -488,12 +499,12 @@ export function GraphView({
     () => ({ ...size, box: p.equal ? fitAxes(p.bounds, size.w, size.h) : p.bounds }),
     [size, p.bounds, p.equal],
   );
-  useLayoutEffect(() => onSize(view), [onSize, view]);
+  useLayoutEffect(() => { if (size.measured) onSize(view); }, [onSize, view, size.measured]);
   const req = useMemo(
     () => ({ items, view, active, degrees: p.degrees, low, poi: p.showPOI }),
     [items, view, active, p.degrees, low, p.showPOI],
   );
-  const { frame, failure } = usePlot(req, busy);
+  const { frame, failure, ready } = usePlot(size.measured ? req : undefined, busy);
   const pointers = useRef(new Map<number, Pt>());
   const gesture = useRef<Gesture | null>(null);
   const [grabbing, grab] = useState(false);
@@ -540,14 +551,14 @@ export function GraphView({
           match = mark;
         }
       }
-      if (match) return { id: active, p: match.p, label: match.kind };
+      if (match) return { id: active, p: match.p, label: tx(match.kind) };
     }
     const from = current.screen(world(point));
     let max = only ? Infinity : 12,
       chosen: Trace | undefined;
     for (const g of frame.curves) {
       if (only && only !== g.id) continue;
-      const r = rows.find((x) => x.row.id === g.id);
+      const r = rowMap.get(g.id);
       if (!r || !r.row.visible || r.error) continue;
       const q = r.paths[0];
       if (!q) continue;
@@ -579,7 +590,7 @@ export function GraphView({
     let grip: Grip | undefined;
     if (target) {
       const id = target.dataset.target!;
-      const r = rows.find((z) => z.row.id === id);
+      const r = rowMap.get(id);
       if (r && (r.paths[0]?.movable?.some(Boolean) || r.row.kind === "table"))
         grip = { id, index: Number(target.dataset.dot) };
     }
@@ -678,12 +689,13 @@ export function GraphView({
     else if (k === "Home" || k === "0") home();
     else if (k === "Escape" && pinned) pin(undefined);
     else if (k === "[" || k === "]") {
-      const marks = frame?.marks || [];
+      const marks = ready && frame?.active === active && p.showPOI ? frame.marks : [];
       if (!marks.length) return;
       const i = marks.findIndex((m) => pinned && distance(m.p, pinned.p) < 1e-9);
-      const m = marks[i < 0 ? 0 : (i + marks.length + (k === "]" ? 1 : -1)) % marks.length];
+      const step = k === "]" ? 1 : -1;
+      const m = marks[(i < 0 ? (step > 0 ? 0 : marks.length - 1) : (i + marks.length + step) % marks.length)];
       trace(undefined);
-      pin({ id: active, p: m.p, label: m.kind });
+      pin({ id: active, p: m.p, label: tx(m.kind) });
     } else if (k.startsWith("Arrow")) {
       const sx = dx * (e.shiftKey ? 140 : 44),
         sy = dy * (e.shiftKey ? 140 : 44);
@@ -699,7 +711,7 @@ export function GraphView({
     e.stopPropagation();
   }
   const selected = gesture.current?.grip;
-  const live = selected && rows.find((r) => r.row.id === selected.id);
+  const live = selected && rowMap.get(selected.id);
   const coordNow =
     live?.paths[0]?.dots?.[
       live.row.kind === "table" ? (live.paths[0]?.indices?.indexOf(selected!.index) ?? -1) : 0
@@ -708,10 +720,10 @@ export function GraphView({
     grabbing && live && coordNow
       ? { id: live.row.id, p: coordNow, label: live.row.label }
       : tip || pinned;
-  const [tx, ty] = t ? screen(t.p) : [-10, -10];
-  const c = ink(rows.find((r) => r.row.id === t?.id)?.row.color || 0, dark);
+  const [probeX, probeY] = t ? screen(t.p) : [-10, -10];
+  const c = ink((t && rowMap.get(t.id)?.row.color) || 0, dark);
   const btn = (label: string, icon: React.ReactNode, action: () => void, yes?: boolean) => (
-    <button type="button" aria-label={label} title={label} onClick={action} aria-pressed={yes}>
+    <button type="button" aria-label={label} title={label} data-graph-settings={action === togglePrefs ? "" : undefined} onClick={action} aria-expanded={action === togglePrefs ? yes : undefined} aria-pressed={action === togglePrefs ? undefined : yes}>
       {icon}
     </button>
   );
@@ -720,12 +732,14 @@ export function GraphView({
       <svg
         ref={paper}
         className="gd-plane"
+        aria-busy={!ready && !failure}
+        data-plot-ready={ready ? "yes" : failure ? "error" : "pending"}
         width={w}
         height={h}
         viewBox={"0 0 " + w + " " + h}
         tabIndex={0}
         role="application"
-        aria-label="좌표평면"
+        aria-label={tx("좌표평면")}
         aria-keyshortcuts="+ - Home ArrowLeft ArrowRight ArrowUp ArrowDown [ ]"
         style={{ cursor: grabbing ? "grabbing" : tip ? "crosshair" : "grab" }}
         onPointerDown={begin}
@@ -748,17 +762,17 @@ export function GraphView({
         onKeyDown={key}
       >
         <Grid v={view} dark={dark} p={p} />
-        {frame && <Plots frame={frame} v={view} dark={dark} active={active} rows={rows} />}
+        {frame && <Plots frame={frame} v={view} dark={dark} active={active} rows={rowMap} />}
       </svg>
-      {t && tx >= 0 && tx <= w && ty >= 0 && ty <= h && (
+      {t && probeX >= 0 && probeX <= w && probeY >= 0 && probeY <= h && (
         <>
-          <i className="gd-probe" style={{ left: tx, top: ty, background: c }} />
+          <i className="gd-probe" style={{ left: probeX, top: probeY, background: c }} />
           <output
             className="gd-coord"
             style={{
-              left: clamp(tx, Math.min(116, w / 2), w - Math.min(116, w / 2)),
-              top: ty > 65 ? ty - 17 : ty + 17,
-              transform: ty > 65 ? "translate(-50%, -100%)" : "translateX(-50%)",
+              left: clamp(probeX, Math.min(116, w / 2), w - Math.min(116, w / 2)),
+              top: probeY > 65 ? probeY - 17 : probeY + 17,
+              transform: probeY > 65 ? "translate(-50%, -100%)" : "translateX(-50%)",
             }}
           >
             {t.label && <strong>{t.label}</strong>}
@@ -767,19 +781,19 @@ export function GraphView({
         </>
       )}
       <div className="gd-float gd-collapse">
-        {btn(folded ? "수식 목록 열기" : "수식 목록 접기", <PanelLeft />, fold, !folded)}
+        {btn(folded ? tx("수식 목록 열기") : tx("수식 목록 접기"), <PanelLeft />, fold, !folded)}
       </div>
       <div className="gd-float gd-zoom">
-        {btn("그래프 설정", <Settings2 />, togglePrefs, prefsOpen)}
-        {btn("확대", <Plus />, () => zoom(0.72))}
-        {btn("축소", <Minus />, () => zoom(1 / 0.72))}
-        {btn("기본 범위", <House />, home)}
-        {btn("원점을 가운데로", <LocateFixed />, () => {
+        {btn(tx("그래프 설정"), <Settings2 />, togglePrefs, prefsOpen)}
+        {btn(tx("확대"), <Plus />, () => zoom(0.72))}
+        {btn(tx("축소"), <Minus />, () => zoom(1 / 0.72))}
+        {btn(tx("기본 범위"), <House />, home)}
+        {btn(tx("원점을 가운데로"), <LocateFixed />, () => {
           const [x, y] = center(box);
           setBox(slide(box, -x, -y));
         })}
         {btn(
-          zen ? "전체 화면 종료" : "그래프 전체 화면",
+          zen ? tx("전체 화면 종료") : tx("그래프 전체 화면"),
           zen ? <Minimize2 /> : <Maximize2 />,
           expand,
           zen,

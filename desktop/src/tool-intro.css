@@ -1,0 +1,72 @@
+/* Installed beside both readers. No JS timeout in either startup path. */
+.tool-intro {display:none}
+@media screen and (prefers-reduced-motion:no-preference) {
+  :root:not([data-no-motion]):not([data-reduce-motion]) .tool-intro {
+    --tile:clamp(66px,12.4vmin,118px);
+    position:fixed;
+    inset:0;
+    z-index:2147483000;
+    display:grid;
+    place-content:center;
+    background:#fff;
+    color:#10172b;
+    color-scheme:light;
+    direction:ltr;
+    text-align:left;
+    user-select:none;
+    overflow:hidden;
+    animation:tool-reveal-out 940ms linear forwards;
+  }
+  .tool-intro-pair {
+    display:flex;
+    align-items:center;
+    gap:calc(var(--tile) * .17);
+    width:max-content;
+    animation:tool-spread 525ms 185ms cubic-bezier(.26,.035,.09,1) both;
+  }
+  .tool-intro-pair > img {
+    flex:none;
+    width:var(--tile);
+    height:var(--tile);
+    display:block;
+    animation:tool-emerge 320ms cubic-bezier(.24,.74,.24,1) both;
+  }
+  .tool-intro-text {
+    display:flex;
+    align-items:baseline;
+    gap:.22em;
+    line-height:1;
+    font-family:Calix,"Segoe UI",sans-serif;
+    font-weight:550;
+    font-size:calc(var(--tile)*.50);
+    letter-spacing:-.045em;
+    padding:.09em .09em .09em 0;
+    white-space:nowrap;
+    animation:tool-unfold 450ms 245ms cubic-bezier(.32,.025,.13,1) both;
+  }
+  .tool-intro-text > b {
+    font-family:"Calix Wordmark","Segoe UI",sans-serif;
+    font-weight:880;
+    font-size:1.14em;
+    letter-spacing:-.055em;
+    line-height:1;
+  }
+}
+@keyframes tool-emerge {
+  from {opacity:.1;transform:scale(.62)}
+  62% {opacity:1;transform:scale(1.035)}
+  to {transform:none}
+}
+@keyframes tool-spread {
+  from {transform:translateX(calc((100% - var(--tile)) / 2))}
+  to {transform:none}
+}
+@keyframes tool-unfold {
+  from {clip-path:inset(0 100% 0 0);opacity:0;transform:translateX(-.15em)}
+  53% {opacity:1}
+  to {clip-path:inset(0);opacity:1;transform:none}
+}
+@keyframes tool-reveal-out {
+  0%,80% {opacity:1;visibility:visible}
+  100% {opacity:0;visibility:hidden}
+}

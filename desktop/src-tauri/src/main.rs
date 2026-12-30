@@ -87,7 +87,7 @@ async fn focus_sound_asset(app: tauri::AppHandle, webview: tauri::Webview, path:
 
 const CONSOLE_WINDOW: &str = "developer-console";
 const DEFAULT_THEME: &str = "aurora";
-const LANGUAGES: &[&str] = &["ko", "en", "ja", "zh-Hans", "zh-Hant"];
+const LANGUAGES: &[&str] = &["ko", "en", "ja", "zh-Hans", "zh-Hant", "de", "es", "fr", "pt-BR", "vi", "ru", "ar"];
 const THEMES: &[&str] = &[
     DEFAULT_THEME, "aurora-dawn", "aurora-dusk", "pink", "sky", "mint", "purple", "dark",
     "peach", "amber", "olive", "lavender",
@@ -230,6 +230,14 @@ async fn developer_export(app: tauri::AppHandle, webview: tauri::Webview, report
     }
     study_image::save(&path, &content).map_err(|_| "파일을 저장하지 못했습니다.")?;
     Ok(true)
+}
+
+static COMPANION_EXIT_GUARD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+#[tauri::command]
+fn companion_exit_guard(webview: tauri::Webview, enabled: bool) -> Result<(), String> {
+    auth::trusted(&webview, &["main"])?;
+    COMPANION_EXIT_GUARD.store(enabled, std::sync::atomic::Ordering::SeqCst);
+    Ok(())
 }
 
 #[tauri::command]
@@ -448,7 +456,7 @@ fn main() {
         .manage(auth::AuthGate(std::sync::Mutex::new(())))
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![discord::discord_presence, window_theme::set_window_theme, window_theme::window_theme, companion::companion_probe, companion::companion_launch, campus::resource_policy, scholar::read_scholar, scholar::save_scholar, scholar::export_scholar, privacy_lock, practice_broadcast, focus_sound_asset, external_media::external_media_session, focus_widget::focus_widget_update, focus_widget::focus_widget_ready, focus_widget::focus_widget_payload, focus_widget::focus_widget_action, reminder::reminder_show, reminder::reminder_payload, reminder::reminder_ready, reminder::reminder_close, reminder::reminder_snooze_today, reminder::reminder_open_event, developer_console, developer_console_publish, developer_console_action, developer_disable, developer_devtools, developer_export, study_image::save_study_image, study_image::save_references, campus::campus_identity, campus::campus_collect, campus::campus_cancel, campus::campus_debug, quit_app, restart_app, app_ready, auth::auth_open, auth::auth_mount, auth::auth_complete, auth::auth_status, auth::auth_reload, auth::auth_logout, auth::backup_file, auth::research_folder])
+        .invoke_handler(tauri::generate_handler![discord::discord_presence, window_theme::set_window_theme, window_theme::window_theme, companion::companion_probe, companion::companion_launch, campus::resource_policy, scholar::read_scholar, scholar::save_scholar, scholar::export_scholar, privacy_lock, practice_broadcast, focus_sound_asset, external_media::external_media_session, focus_widget::focus_widget_update, focus_widget::focus_widget_ready, focus_widget::focus_widget_payload, focus_widget::focus_widget_action, reminder::reminder_show, reminder::reminder_payload, reminder::reminder_ready, reminder::reminder_close, reminder::reminder_snooze_today, reminder::reminder_open_event, developer_console, developer_console_publish, developer_console_action, developer_disable, developer_devtools, developer_export, study_image::save_study_image, study_image::save_references, campus::campus_identity, campus::campus_collect, campus::campus_cancel, campus::campus_debug, companion_exit_guard, quit_app, restart_app, app_ready, auth::auth_open, auth::auth_mount, auth::auth_complete, auth::auth_status, auth::auth_reload, auth::auth_logout, auth::backup_file, auth::research_folder])
         .setup(move |app| {
             if let Some(path) = check.clone() {
                 #[cfg(windows)]
@@ -509,7 +517,16 @@ fn main() {
                 restore_developer_priority(window.app_handle());
             }
             if let WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() == "main" { api.prevent_close();let _ = window.emit("app:hidden", ());let _ = window.hide(); }
+                if window.label() == "main" {
+                    api.prevent_close();
+                    if COMPANION_EXIT_GUARD.load(std::sync::atomic::Ordering::SeqCst) {
+                        show(window.app_handle());
+                        let _ = window.emit_to("main", "app:exit-request", ());
+                    } else {
+                        let _ = window.emit("app:hidden", ());
+                        let _ = window.hide();
+                    }
+                }
                 else if window.label() == focus_widget::WINDOW {
                     api.prevent_close();
                     let app = window.app_handle().clone();

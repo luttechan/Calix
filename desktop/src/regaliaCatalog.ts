@@ -2,12 +2,12 @@ import {
   Bird, BookOpen, Castle, Cherry, Compass, Crown, Eclipse, Feather, Flame, Flower2,
   Gem, Hourglass, KeyRound, Leaf, MoonStar, Orbit, Snowflake, Sunrise, Trees, Waves, type LucideIcon,
 } from "lucide-react";
-import { currentLanguage, locale, t } from "./i18n";
+import { currentLanguage, inlineText, locale, t } from "./i18n";
 import { goals, type Metric } from "./orchardMetrics";
 
 export type Text = readonly [string, string, string, string, string];
 export function label(words: Text) {
-  return words[({ ko: 0, en: 1, ja: 2, "zh-Hans": 3, "zh-Hant": 4 } as const)[currentLanguage()]];
+  return inlineText(currentLanguage(), ...words);
 }
 
 export const wardrobeName = () => label(["꾸미기","Style","着せ替え","装扮","裝扮"]);

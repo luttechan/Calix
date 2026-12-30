@@ -1,3 +1,4 @@
+import { trn } from "./language-ui.js";
 import { button, define, el, glyph, input, label, reason, select } from "./ui.js";
 import { raster } from "./files.js";
 import { editHistory } from "./page-order.js";
@@ -14,10 +15,10 @@ import {
 export function askDiscard(message, onDiscard) {
   if (document.querySelector("#discard-edits[open]")) return Promise.resolve(false);
   const dialog = define(el("dialog"), "discard-edits");
-  dialog.ariaLabel = "편집 취소";
+  dialog.ariaLabel = trn("편집 취소");
   const body = el("div", "replace-content");
-  const stay = button("계속 편집", () => dialog.close());
-  const leave = button("버리기", () => dialog.close("discard"), "primary");
+  const stay = button(trn("계속 편집"), () => dialog.close());
+  const leave = button(trn("버리기"), () => dialog.close("discard"), "primary");
   const actions = el("div", "row");
   actions.append(stay, leave);
   body.append(el("strong", "", message), actions);
@@ -37,36 +38,36 @@ export function askDiscard(message, onDiscard) {
 
 export function editPage(item, ordinal, apply) {
   const dialog = define(el("dialog"), "page-editor");
-  dialog.ariaLabel = "페이지 수정";
-  const title = el("strong", "", ordinal + "쪽 수정");
+  dialog.ariaLabel = trn("페이지 수정");
+  const title = el("strong", "", trn("{0}쪽 수정", ordinal));
   const head = el("div", "edit-page-head");
   const tools = el("div", "edit-page-tools");
   const area = el("div", "edit-area");
   const paper = el("div", "edit-paper");
   const ink = define(el("canvas"), "edit-canvas");
   ink.tabIndex = 0;
-  ink.ariaLabel = "편집 영역";
+  ink.ariaLabel = trn("편집 영역");
   const footer = el("div", "edit-page-foot");
-  const status = define(el("span", "notice", "미리보기 준비 중"), "edit-status");
+  const status = define(el("span", "notice", trn("미리보기 준비 중")), "edit-status");
   status.role = "status";
   const controller = new AbortController();
   const history = editHistory();
-  const text = define(input("입력할 문구"), "ink-text");
+  const text = define(input(trn("입력할 문구")), "ink-text");
   text.maxLength = 240;
-  text.ariaLabel = "추가할 문구";
+  text.ariaLabel = trn("추가할 문구");
   const size = define(select([]), "ink-size");
   const color = define(input("", "#24345f", "color"), "ink-color");
   const textTools = el("div", "edit-properties");
   const zoom = define(
     select([
-      ["fit", "한 쪽 맞춤"],
-      ["width", "너비 맞춤"],
+      ["fit", trn("한 쪽 맞춤")],
+      ["width", trn("너비 맞춤")],
       ["150", "150%"],
       ["200", "200%"],
     ]),
     "edit-zoom",
   );
-  zoom.ariaLabel = "수정 화면 배율";
+  zoom.ariaLabel = trn("수정 화면 배율");
   let draft = "", draftTool = "text";
   function hasChanges() {
     const mark = marks[active];
@@ -79,13 +80,13 @@ export function editPage(item, ordinal, apply) {
   }
   function cancelEdit() {
     if (hasChanges()) {
-      askDiscard("이 쪽의 수정 내용을 버릴까요?", () => dialog.close());
+      askDiscard(trn("이 쪽의 수정 내용을 버릴까요?"), () => dialog.close());
     } else dialog.close();
   }
-  const cancel = button("취소", cancelEdit, "quiet");
+  const cancel = button(trn("취소"), cancelEdit, "quiet");
   const ok = define(
     button(
-      "수정 적용",
+      trn("수정 적용"),
       () => {
         if (gesture || !finishText()) return;
         if (marks !== initial) apply(marks);
@@ -104,13 +105,13 @@ export function editPage(item, ordinal, apply) {
     base;
   let ready = false;
   const modes = [
-    ["select", "선택", "표시를 끌어 옮기거나 Delete로 지웁니다."],
-    ["text", "텍스트", "문구를 입력하고 넣을 위치를 클릭하세요."],
-    ["correct", "문구 교정", "새 문구 입력 후 흰색으로 덮을 영역을 드래그하세요. 원문은 검색 가능합니다."],
-    ["pen", "펜", "자유롭게 필기하세요."],
-    ["highlight", "형광펜", "드래그한 영역을 강조합니다."],
-    ["box", "사각형", "드래그해 테두리를 그립니다."],
-    ["crop", "자르기", "남길 영역을 드래그하세요. 바깥 내용은 파일에서 삭제되지 않습니다."],
+    ["select", trn("선택"), trn("표시를 끌어 옮기거나 Delete로 지웁니다.")],
+    ["text", trn("텍스트"), trn("문구를 입력하고 넣을 위치를 클릭하세요.")],
+    ["correct", trn("문구 교정"), trn("새 문구를 입력하고 흰색으로 가릴 영역을 드래그하세요. 원문은 계속 검색됩니다.")],
+    ["pen", trn("펜"), trn("자유롭게 필기하세요.")],
+    ["highlight", trn("형광펜"), trn("드래그한 영역을 강조합니다.")],
+    ["box", trn("사각형"), trn("드래그해 테두리를 그립니다.")],
+    ["crop", trn("자르기"), trn("남길 영역을 드래그하세요. 바깥 내용은 파일에서 삭제되지 않습니다.")],
   ];
   const colors = { correct: "#192236", text: "#24345f", pen: "#e2494c", highlight: "#ffcb13", box: "#2561d9" };
   const sizes = { correct: 13, text: 16, pen: 2, box: 2, highlight: 1 };
@@ -128,15 +129,15 @@ export function editPage(item, ordinal, apply) {
     ),
   );
   const undo = define(
-    glyph("useturn", "수정 실행 취소", () => restore(false)),
+    glyph("useturn", trn("수정 실행 취소"), () => restore(false)),
     "ink-undo",
   );
   const redo = define(
-    glyph("useturn", "수정 다시 실행", () => restore(true)),
+    glyph("useturn", trn("수정 다시 실행"), () => restore(true)),
     "ink-redo",
   );
   const erase = define(
-    glyph("trash", "선택 표시 삭제", () => {
+    glyph("trash", trn("선택 표시 삭제"), () => {
       if (active >= 0) {
         add(marks.filter((_, i) => i !== active));
         changeTool("select");
@@ -165,8 +166,8 @@ export function editPage(item, ordinal, apply) {
     marks = previous.items;
     changeTool("select", [...previous.selected][0] ?? -1);
   }
-  const sizeLabel = label("크기", size),
-    colorLabel = label("색상", color);
+  const sizeLabel = label(trn("크기"), size),
+    colorLabel = label(trn("색상"), color);
   function changeTool(key, index = -1) {
     active = index;
     mode = key;
@@ -190,10 +191,10 @@ export function editPage(item, ordinal, apply) {
     text.value = mark?.text ?? (typing ? draft : "");
     status.textContent =
       kind === "crop" && index >= 0
-        ? "테두리를 끌어 이동하고 Delete로 자르기를 해제합니다."
+        ? trn("테두리를 끌어 이동하고 Delete로 자르기를 해제합니다.")
         : modes.find(([k]) => k === key)[2];
     if (typing && index < 0) text.focus();
-    if (mark?.correction) status.textContent = "교정 영역 아래 원본 텍스트는 검색 가능합니다.";
+    if (mark?.correction) status.textContent = trn("가려진 원본 텍스트도 검색됩니다.");
     draw();
   }
   function fit(m) {
@@ -214,7 +215,7 @@ export function editPage(item, ordinal, apply) {
     let next = { ...last, size: Number(size.value), color: color.value };
     if (last.kind === "text") {
       if (!text.value.trim()) {
-        status.textContent = "문구를 입력하세요.";
+        status.textContent = trn("문구를 입력하세요.");
         return false;
       }
       next.text = text.value;
@@ -236,7 +237,7 @@ export function editPage(item, ordinal, apply) {
     if (active >= 0 && !updateMark()) return false;
     if (draft.trim()) {
       changeTool(draftTool);
-      status.textContent = "문구를 넣을 위치를 클릭하거나 입력란을 비우세요.";
+      status.textContent = trn("문구를 넣을 위치를 클릭하거나 입력란을 비우세요.");
       return false;
     }
     return true;
@@ -276,7 +277,7 @@ export function editPage(item, ordinal, apply) {
     if (mode === "text") {
       if (!text.value.trim()) {
         text.focus();
-        status.textContent = "문구를 입력하세요.";
+        status.textContent = trn("문구를 입력하세요.");
         return;
       }
       try {
@@ -290,7 +291,7 @@ export function editPage(item, ordinal, apply) {
     }
     if (mode === "correct" && !text.value.trim()) {
       text.focus();
-      status.textContent = "교정할 문구를 입력하세요.";
+      status.textContent = trn("교정할 문구를 입력하세요.");
       return;
     }
     if (mode === "select") {
@@ -327,7 +328,7 @@ export function editPage(item, ordinal, apply) {
     if (mark.kind === "correct") {
       const [left, top, right, bottom] = bounds(mark);
       if (!next || right-left < .008 || bottom-top < .005) {
-        status.textContent = "교정 영역을 더 크게 지정하세요.";
+        status.textContent = trn("교정 영역을 더 크게 지정하세요.");
         draw();
         return;
       }
@@ -341,7 +342,7 @@ export function editPage(item, ordinal, apply) {
     } else if (next && mark.kind === "crop") {
       const [l, t, r, b] = bounds(mark);
       if (r - l < 0.04 || b - t < 0.04) {
-        status.textContent = "남길 영역이 너무 작습니다.";
+        status.textContent = trn("남길 영역이 너무 작습니다.");
         draw();
         return;
       }
@@ -403,12 +404,12 @@ export function editPage(item, ordinal, apply) {
     e.preventDefault();
     cancelEdit();
   };
-  head.append(title, zoom, glyph("x", "수정 닫기", cancelEdit));
+  head.append(title, zoom, glyph("x", trn("수정 닫기"), cancelEdit));
   tools.append(...buttons, el("span", "divider"), undo, redo, erase);
   tools.inert = true;
   textTools.append(text, sizeLabel, colorLabel);
   textTools.classList.add("inactive");
-  textTools.append(el("span", "notice", "추가한 글자와 필기는 사본에 고정됩니다."));
+  textTools.append(el("span", "notice", trn("추가한 글자와 필기는 사본에 고정됩니다.")));
   footer.append(status, cancel, ok);
   ok.disabled = true;
   area.append(paper);
@@ -436,7 +437,7 @@ export function editPage(item, ordinal, apply) {
       resize();
     })
     .catch((e) => {
-      if (dialog.open) status.textContent = reason(e, "미리보기를 불러오지 못했습니다.");
+      if (dialog.open) status.textContent = reason(e, trn("미리보기를 불러오지 못했습니다."));
     });
   return () => dialog.open && hasChanges();
 }

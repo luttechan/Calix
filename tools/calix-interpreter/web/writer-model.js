@@ -1,9 +1,10 @@
+import { trn } from "./language-ui.js";
 import { markdownRows, plainRuns } from "./writer-markdown.js";
 import { readSelected } from "./files.js";
 import { contents, xml } from "./book-source.js";
 
 export const MAX_EDIT = 1_600_000;
-const tooLong = () => Error("편집 범위를 줄이세요. 한 번에 160만 자까지 편집할 수 있습니다.");
+const tooLong = () => Object.assign(Error(trn("한 번에 160만 자까지 편집할 수 있습니다. 편집 범위를 줄이세요.")), { code: "edit-limit" });
 const textNode = (text,marks=[]) => ({ type:"text",text,...(marks.length?{marks}:{}) });
 const p = (content=[],attrs) => ({ type:"paragraph",content,attrs });
 export const empty = () => ({type:"doc",content:[p()]});
@@ -88,7 +89,7 @@ function readWordParagraph(node) {
       if(item.localName==="t"&&item.textContent)content.push(textNode(item.textContent,marks));
       if(item.localName==="tab")content.push(textNode("\t",marks));
       if(item.localName==="br"||item.localName==="cr")content.push({type:"hardBreak"});
-      if(item.localName==="drawing")content.push(textNode("[그림]"));
+      if(item.localName==="drawing")content.push(textNode(trn("[그림]")));
     }
   }
   return heading(content,level>0&&level<=6?level:0,{textAlign});
@@ -149,6 +150,6 @@ export async function readPDFPages(view,pages) {
     }
     if(row.trim())blocks.push(p(lines(row)));
   }
-  if(!blocks.length)throw Error("선택한 쪽에 본문이 없습니다. 문자 인식 후 다시 여세요.");
+  if(!blocks.length)throw Error(trn("선택한 쪽에 본문이 없습니다. 문자 인식 후 다시 여세요."));
   return {type:"doc",content:blocks};
 }

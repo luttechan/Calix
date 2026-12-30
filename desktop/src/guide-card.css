@@ -16,7 +16,7 @@
   background: transparent;
   color: var(--ink);
   visibility: hidden;
-  text-align: left;
+  text-align: start;
 }
 .menu-coach[data-ready] { visibility: visible; }
 /* A top-layer coach lives inside a native modal. Frost belongs to the
@@ -88,7 +88,7 @@
   align-items: center;
   gap: 7px;
   line-height: 1.4;
-  text-align: left;
+  text-align: start;
   color: var(--accent);
 }
 .menu-coach .coach-heading > svg { flex:none; }

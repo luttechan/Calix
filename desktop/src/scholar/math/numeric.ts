@@ -1,44 +1,42 @@
+import { tx } from "../labels";
+import { mathInput } from "./localNumber";
 export type Fx = (x: number) => number;
 export type Pt = [number, number];
 export type Extent = [number, number];
 export function finite(
   x: number,
-  message = "정의되지 않은 값입니다. 입력값과 범위를 확인하세요.",
+  message = tx("정의되지 않은 값입니다. 입력값과 범위를 확인하세요."),
 ) {
   if (!Number.isFinite(x)) throw Error(message);
   return x;
 }
 export function number(
   raw: string | number,
-  label = "입력값",
+  label = tx("입력값"),
   lo = -Infinity,
   hi = Infinity,
 ) {
-  const s = String(raw).trim().replace("−", "-");
+  const s = (typeof raw === "number" ? String(raw) : mathInput(raw).trim()).replace("−", "-");
   if (
     !/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[Ee][+-]?\d+)?$/.test(s) ||
     !Number.isFinite(Number(s))
   )
-    throw Error(label + "을 숫자로 입력하세요.");
+    throw Error(tx("{0}을 숫자로 입력하세요.", label));
   const x = Number(s);
   if (x < lo || x > hi)
     throw Error(
-      label +
-        " 범위 " +
-        (Number.isFinite(lo) ? lo : "−∞") +
-        " ~ " +
-        (Number.isFinite(hi) ? hi : "∞"),
+      tx("{0} 범위 {1} ~ {2}", label, Number.isFinite(lo) ? lo : "−∞", Number.isFinite(hi) ? hi : "∞"),
     );
   return x;
 }
-export function pos(x: number, label = "입력값") {
+export function pos(x: number, label = tx("입력값")) {
   if (!Number.isFinite(x) || x <= 0)
-    throw Error(label + "은 0보다 커야 합니다.");
+    throw Error(tx("{0}은 0보다 커야 합니다.", label));
   return x;
 }
 export function integer(x: number, lo: number, hi: number) {
   if (!Number.isInteger(x) || x < lo || x > hi)
-    throw Error(lo + " ~ " + hi + " 사이의 정수를 입력하세요.");
+    throw Error(tx("{0} ~ {1} 사이의 정수를 입력하세요.", lo, hi));
   return x;
 }
 export function sample(f: Fx, a: number, b: number, n = 401): Pt[] {
@@ -65,7 +63,7 @@ export function lin(a: number, b: number, n = 401) {
 }
 export function logSpan(lo: number, hi: number, n = 401) {
   if (lo <= 0 || hi <= lo)
-    throw Error("로그 축은 양수 구간을 오름차순으로 지정하세요.");
+    throw Error(tx("로그 축은 양수 구간을 오름차순으로 지정하세요."));
   return lin(Math.log10(lo), Math.log10(hi), n).map((x) => 10 ** x);
 }
 export function attempt<T>(
@@ -91,7 +89,7 @@ export function slope(f: Fx, x: number) {
       1e-8 * h +
       Number.EPSILON * Math.abs(y) * 16
   )
-    throw Error("좌우 기울기가 다릅니다.");
+    throw Error(tx("좌우 기울기가 다릅니다."));
   return v;
 }
 // Composite adaptive Simpson with a relative budget and a hard subdivision limit.
@@ -99,11 +97,11 @@ export function slope(f: Fx, x: number) {
 export function integrate(f: Fx, a: number, b: number, tol = 1e-8) {
   let calls = 0;
   if (!Number.isFinite(a + b) || !(tol > 0))
-    throw Error("적분 범위를 확인하세요.");
+    throw Error(tx("적분 범위를 확인하세요."));
   if (a === b) return { value: 0, error: 0, calls: 0 };
   const get = (x: number) => {
-    if (++calls > 60000) throw Error("수렴하지 않습니다. 구간을 나누세요.");
-    return finite(f(x), "적분 구간에 정의되지 않은 점이 있습니다.");
+    if (++calls > 60000) throw Error(tx("수렴하지 않습니다. 구간을 나누세요."));
+    return finite(f(x), tx("적분 구간에 정의되지 않은 점이 있습니다."));
   };
   const simp = (h: number, u: number, m: number, v: number) =>
     (h / 6) * (u + 4 * m + v);
@@ -129,7 +127,7 @@ export function integrate(f: Fx, a: number, b: number, tol = 1e-8) {
       return left + right + change;
     }
     if (depth <= 0)
-      throw Error("적분이 수렴하지 않습니다. 특이점이나 구간을 확인하세요.");
+      throw Error(tx("적분이 수렴하지 않습니다. 특이점이나 구간을 확인하세요."));
     return (
       step(l, mid, u, p, m, left, budget / 2, depth - 1) +
       step(mid, r, m, q, v, right, budget / 2, depth - 1)
@@ -154,7 +152,7 @@ export function integrate(f: Fx, a: number, b: number, tol = 1e-8) {
   error = 0;
   const value = panels(17);
   if (Math.abs(check - value) > 10 * (error + tol * (1 + Math.abs(value))))
-    throw Error("구간 분할에 따라 적분값이 달라집니다. 범위를 줄이세요.");
+    throw Error(tx("구간 분할에 따라 적분값이 달라집니다. 범위를 줄이세요."));
   return { value, error: Math.max(error, Math.abs(check - value)), calls };
 }
 export function bisect(f: Fx, a: number, b: number, tol = 1e-11) {
@@ -163,7 +161,7 @@ export function bisect(f: Fx, a: number, b: number, tol = 1e-11) {
   if (u === 0) return a;
   if (v === 0) return b;
   if (Math.sign(u) === Math.sign(v))
-    throw Error("양 끝에서 함수의 부호가 달라야 합니다.");
+    throw Error(tx("양 끝에서 함수의 부호가 달라야 합니다."));
   let best = Math.abs(u) < Math.abs(v) ? a : b,
     res = Math.min(Math.abs(u), Math.abs(v));
   const initial = res;
@@ -190,7 +188,7 @@ export function bisect(f: Fx, a: number, b: number, tol = 1e-11) {
     }
   }
   if (res > Math.max(1e-10, 1e-6 * initial) || (res >= initial && res > 1e-13))
-    throw Error("부호 변화가 불연속점일 수 있습니다.");
+    throw Error(tx("부호 변화가 불연속점일 수 있습니다."));
   return best;
 }
 function minimize(f: Fx, l: number, r: number) {
@@ -203,7 +201,7 @@ function minimize(f: Fx, l: number, r: number) {
   return (l + r) / 2;
 }
 export function roots(f: Fx, a: number, b: number, n = 1001) {
-  if (!(a < b)) throw Error("시작값보다 끝값이 커야 합니다.");
+  if (!(a < b)) throw Error(tx("시작값보다 끝값이 커야 합니다."));
   const pts = sample(f, a, b, n),
     out: number[] = [];
   const add = (x: number) => {
@@ -245,7 +243,7 @@ export function roots(f: Fx, a: number, b: number, n = 1001) {
     if (out.length >= 128) break;
   }
   if (entire)
-    throw Error("모든 표본에서 값이 0입니다. 고립된 근을 구할 수 없습니다.");
+    throw Error(tx("모든 표본에서 값이 0입니다. 고립된 근을 구할 수 없습니다."));
   return out;
 }
 export type VectorField = (t: number, v: number[]) => number[];
@@ -271,11 +269,11 @@ export function rk4(
     y = y.map((v, j) =>
       finite(
         v + (h * (a[j] + 2 * b[j] + 2 * c[j] + d[j])) / 6,
-        "수치 해가 발산합니다. 간격이나 초기값을 바꾸세요.",
+        tx("수치 해가 발산합니다. 간격이나 초기값을 바꾸세요."),
       ),
     );
     if (y.some((v) => Math.abs(v) > 1e100))
-      throw Error("해가 발산합니다. 시간 간격을 줄이세요.");
+      throw Error(tx("해가 발산합니다. 시간 간격을 줄이세요."));
     data.push({ t: i === steps - 1 ? t1 : t0 + (i + 1) * h, v: y });
   }
   return data;

@@ -478,12 +478,16 @@
   position: relative;
   margin: 25px 0 13px;
   --axis: 58px;
-  height: clamp(calc(var(--rail-hours) * 18px), 100vh - 416px, calc(var(--rail-hours) * 29px));
+  /* The clock is one continuous axis, including early sessions. Keep a
+     readable row height and let the page handle short viewports. */
+  --rail-step: clamp(33px, 3.75vh, 40px);
+  height: calc(var(--rail-hours) * var(--rail-step));
   isolation: isolate;
 }
 .rail-spine {
   position: absolute;
-  inset: 0 auto 0 var(--axis);
+  inset-block: 0;
+  inset-inline-start: var(--axis);
   width: 1px;
   background: var(--plan-rule);
 }
@@ -508,9 +512,10 @@
   grid-template-columns: calc(var(--axis) - 14px) 5px minmax(0, 1fr);
   align-items: center;
   column-gap: 12px;
-  line-height: 16px;
-  font-size: 12px;
+  line-height: 18px;
+  font-size: 12.5px;
   color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 .rail-hour > time {
   text-align: end;
@@ -686,7 +691,6 @@
 }
 @container (max-width: 940px) {
   .study-rail {
-    height: clamp(calc(var(--rail-hours) * 18px), 100vh - 454px, calc(var(--rail-hours) * 26px));
     --axis: 51px;
   }
   .rail-hour {
@@ -711,9 +715,6 @@
   .agenda-notebook > :not(.agenda-tools, .agenda-week, .agenda-list) {
     order: 1;
   }
-  .study-rail {
-    height: calc(var(--rail-hours) * 21px);
-  }
   .plan-quick button.plan-quick-detail > span {
     display: inline;
   }
@@ -734,9 +735,9 @@
     flex: 1 1 125px;
   }
 }
-/* Keep the last hour within short desktop windows without hiding sessions. */
+/* Compact the controls, not the timeline. */
 @media (max-height: 790px) {
-  .planner-page:has(.agenda-layout) > .page-heading {
+  .planner-page[data-tab="agenda"] > .page-heading {
     margin-block-end: 9px;
   }
   .planner-content:has(.agenda-layout) {
@@ -758,21 +759,12 @@
     margin-bottom: 8px;
     padding-block: 3px;
   }
-  .agenda-layout .study-rail {
-    margin: 16px 0 10px;
-    height: clamp(calc(var(--rail-hours) * 16px), 100vh - 365px, calc(var(--rail-hours) * 23px));
-  }
   .agenda-actual .rail-totals strong {
     font-size: 23px;
   }
   .agenda-actual .rail-foot {
     padding-top: 8px;
     margin-top: 16px;
-  }
-  @container (max-width: 940px) {
-    .agenda-layout .study-rail {
-      height: clamp(calc(var(--rail-hours) * 16px), 100vh - 394px, calc(var(--rail-hours) * 22px));
-    }
   }
 }
 @container (min-width: 681px) and (max-width: 758px) {
@@ -791,28 +783,6 @@
   }
 }
 
-@media (max-height: 680px) {
-  .agenda-layout .study-rail {
-    height: clamp(calc(var(--rail-hours) * 14px), 100vh - 351px, calc(var(--rail-hours) * 18px));
-  }
-  .agenda-actual .rail-hour {
-    line-height: 14px;
-  }
-  .agenda-actual .rail-hour > time {
-    font-size: 11px;
-  }
-  .agenda-actual .rail-session b {
-    font-size: 12px;
-  }
-  .agenda-actual:has(.rail-untimed) .study-rail {
-    margin-top: 11px;
-    height: clamp(calc(var(--rail-hours) * 13.5px), 100vh - 368px, calc(var(--rail-hours) * 16px));
-  }
-  .agenda-actual .rail-untimed {
-    margin-top: 1px;
-    line-height: 14px;
-  }
-}
 
 @container (max-width: 970px) {
   .rail-session .rail-short {
@@ -858,7 +828,7 @@
     margin-inline: 1px 3px;
   }
   .rail-hour[data-tone] .rail-session {
-    padding: 1px 6px;
+    padding-inline: 6px;
   }
 }
 @container (max-width: 760px) {
@@ -911,12 +881,6 @@
     background: var(--cover-bg);
   }
 }
-@media (max-height: 860px) {
-  .rail-hour[data-tone] .rail-session {
-    padding-block: 1px;
-    min-height: 0;
-  }
-}
 @media (max-height: 755px) {
   .agenda-tools {
     min-height: 112px;
@@ -925,9 +889,6 @@
   }
   .agenda-tools .date-field time {
     font-size: 26px;
-  }
-  .rail-hour[data-tone] .rail-session {
-    padding-block: 0;
   }
 }
 @media (max-height: 690px) {
@@ -938,31 +899,5 @@
   }
   .agenda-tools .date-field time {
     font-size: 24px;
-  }
-}
-
-/* Fit 00–24 in compact windows without clipping the last label. */
-@media (max-height: 740px) {
-  .agenda-layout .agenda-actual[data-early="true"] {
-    padding-block-start: 9px;
-  }
-  .agenda-layout .agenda-actual[data-early="true"] > header {
-    margin-bottom: 2px;
-  }
-  .agenda-actual[data-early="true"] .rail-totals {
-    min-height: 28px;
-  }
-  .agenda-actual[data-early="true"] .rail-totals strong {
-    font-size: 21px;
-  }
-  .agenda-actual[data-early="true"] .study-rail {
-    margin-top: 11px;
-  }
-  .agenda-actual[data-early="true"] .rail-hour {
-    line-height: 13px;
-    font-size: 11px;
-  }
-  .agenda-actual[data-early="true"] .rail-session b {
-    font-size: 11.5px;
   }
 }
