@@ -152,7 +152,7 @@ function CreditReel({cast,album,snap,elapsed,paused,audible,saveTime,next}:Props
   const prints = useRef<HTMLDivElement>(null);
   const type = useRef<HTMLDivElement>(null);
   const music = useRef<ReturnType<typeof openScore> | undefined>(undefined);
-  const remainingBlack = useRef(1250);
+  const remainingBlack = useRef(1750);
   useLayoutEffect(()=>()=>{
     music.current?.close();
     music.current=undefined;
@@ -215,9 +215,8 @@ function CreditReel({cast,album,snap,elapsed,paused,audible,saveTime,next}:Props
           {offset:(cue.dim-cue.begin)/seconds,opacity:1,easing:dissolve},
           {offset:1,opacity:0},
         ] : [
-          {transform:position(0),opacity:0},
-          {offset:1.2/LAST,transform:position(1.2),opacity:1},
-          {transform:position(LAST),opacity:1},
+          {transform:position(0)},
+          {transform:position(LAST)},
         ];
         motion=el.animate(keys,{duration:seconds*1000,fill:"both"});
         motion.currentTime=offset;
@@ -251,7 +250,6 @@ function CreditReel({cast,album,snap,elapsed,paused,audible,saveTime,next}:Props
       } else {
         if(credits.hidden)credits.hidden=false;
         if(still){
-          credits.style.opacity=String(Math.min(1,t/1.2));
           credits.style.transform=position(t);
         } else animate(credits,t,sync);
       }

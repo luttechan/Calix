@@ -703,7 +703,7 @@ function SessionEditor({
         >
           {modal === "remove" ? (
             <p>
-              {tx("{0}의 주석 {1}개가 함께 삭제됩니다.", tier.name, tier.items.length)}
+              {tx("{0}의 주석 {1}개가 함께 삭제됩니다.", tier.name, tier.items.length)} {tx("다음 편집 전까지 복원 가능 · 이전 주석으로")}
             </p>
           ) : (
             <>
@@ -850,7 +850,7 @@ export default function Voice() {
           >
             <b>{session.name}</b>
             <p>
-              {tx("이 프로젝트에서 선택한 음성의 주석 {0}개 층을 지웁니다. 원음 파일과 기존 연구 기록은 유지됩니다.", session.grid.tiers.length)}
+              {tx("이 프로젝트에서 선택한 음성의 주석 {0}개 층을 지웁니다. 원음 파일과 기존 연구 기록은 유지됩니다.", session.grid.tiers.length)} {tx("되돌릴 수 없습니다.")}
             </p>
           </Dialog>
         )}

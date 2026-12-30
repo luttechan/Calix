@@ -108,7 +108,11 @@ impl Drop for CampusVisit {
 }
 
 pub fn directory(app: &AppHandle) -> Result<std::path::PathBuf, String> {
-    app.path().app_local_data_dir().map(|p| crate::account_profile::scoped(p).join("campus-session")).map_err(|_| "학교 저장소를 준비하지 못했습니다.".into())
+    let local = match crate::account_profile::TOOL_ROOT.get() {
+        Some(web) => web.with_file_name("Local").join(&app.config().identifier),
+        None => app.path().app_local_data_dir().map_err(|_| "학교 저장소를 준비하지 못했습니다.")?,
+    };
+    Ok(crate::account_profile::scoped(local).join("campus-session"))
 }
 
 fn worker(app: &AppHandle) -> Result<WebviewWindow, String> {
@@ -512,8 +516,14 @@ pub async fn self_check(app: AppHandle) -> Result<Value, String> {
                     let request = String::from_utf8_lossy(&bytes[..count]);
                     let setting = request.starts_with("GET /set ");
                     let shared = request.lines().any(|l|l.to_ascii_lowercase().starts_with("cookie:") && l.contains("calix_probe=shared"));
-                    let body = if setting { "<!doctype html><div id='probe'>Calix offline check</div>".to_string() } else { format!("<!doctype html><script>function ready(){{if(!document.hidden&&!document.getElementById('probe'))document.body.innerHTML=\"<div id='probe' data-shared='{shared}'>Calix offline check</div>\";}}document.addEventListener('visibilitychange',ready);document.addEventListener('DOMContentLoaded',ready);</script>") };
-                    let cookie = if setting { "Set-Cookie: calix_probe=shared; Path=/; HttpOnly; SameSite=Lax\r\n" } else { "" };
+                    let body = if request.starts_with("GET /ui ") {
+                        "<!doctype html><div id='ui'>Calix</div>".to_owned()
+                    } else if setting || request.starts_with("GET /check ") { "<!doctype html><div id='probe'>Calix offline check</div>".to_string() } else { format!("<!doctype html><script>function ready(){{if(!document.hidden&&!document.getElementById('probe'))document.body.innerHTML=\"<div id='probe' data-shared='{shared}'>Calix offline check</div>\";}}document.addEventListener('visibilitychange',ready);document.addEventListener('DOMContentLoaded',ready);</script>") };
+                    let cookie = if setting {
+                        "Set-Cookie: calix_probe=shared; Path=/; HttpOnly; SameSite=Lax\r\n"
+                    } else if request.starts_with("GET /next ") {
+                        "Set-Cookie: calix_probe=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax\r\n"
+                    } else { "" };
                     let response = format!("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\n{cookie}Connection: close\r\n\r\n{body}",body.len());
                     let _ = stream.write_all(response.as_bytes());
                 },
@@ -526,12 +536,42 @@ pub async fn self_check(app: AppHandle) -> Result<Value, String> {
     let mut readings = Vec::new();
     let mut window_centered = false;
     let result = async {
-        for (label,path) in [("check-set","set"),("check-read","read")] {
+        // Reproduce login's nested WebView while the local UI browser is open.
+        // Both origins are identical, so a profile leak cannot hide behind CORS.
+        let url = |path: &str| format!("http://{address}/{path}").parse::<url::Url>().unwrap();
+        let ui = WebviewWindowBuilder::new(&app, "check-ui", WebviewUrl::External(url("ui")))
+            .inner_size(1024.0, 768.0).visible(false).focused(false).skip_taskbar(true)
+            .data_directory(folder.join("ui")).additional_browser_args(crate::reminder::UI_ARGS)
+            .build().map_err(|e| e.to_string())?;
+        views.push(ui.clone());
+        let deadline = Instant::now() + Duration::from_secs(25);
+        loop {
+            let ready = evaluate(&ui, "!!document.getElementById('ui')".into()).await?;
+            if ready == true { break; }
+            if Instant::now() > deadline { return Err("LOGIN_PARENT_TIMEOUT".to_owned()); }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        let marker = format!("calix-check-{}", std::process::id());
+        let probe = format!("localStorage.getItem('{marker}')");
+        if evaluate(&ui, format!("(localStorage.setItem('{marker}', 'app'), {probe} === 'app')")).await? != true {
+            return Err("LOGIN_PARENT_STORAGE".to_owned());
+        }
+        let school = folder.join("campus");
+        app.get_window("check-ui").ok_or("LOGIN_PARENT_CLOSED")?.add_child(
+            crate::auth::school_view("check-embedded", url("set"), school.clone()),
+            tauri::LogicalPosition::new(0.0, 48.0), tauri::LogicalSize::new(800.0, 600.0),
+        ).map_err(|e| format!("LOGIN_CHILD_FAILED: {e}"))?;
+        let deadline = Instant::now() + Duration::from_secs(25);
+        while !app.state::<CampusState>().is_loaded("check-embedded") {
+            if Instant::now() > deadline { return Err("LOGIN_CHILD_TIMEOUT".to_owned()); }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        for (label,path) in [("check-set","check"),("check-read","read")] {
             let view = WebviewWindowBuilder::new(&app,label,WebviewUrl::External(format!("http://{address}/{path}").parse().unwrap()))
-                .inner_size(1280.0,900.0).decorations(false).visible(false).focused(false).skip_taskbar(true).data_directory(folder.clone()).additional_browser_args(ARGS)
+                .inner_size(1280.0,900.0).decorations(false).visible(false).focused(false).skip_taskbar(true).data_directory(school.clone()).additional_browser_args(ARGS)
                 .build().map_err(|e|e.to_string())?;
             views.push(view.clone());
-            if path == "set" {
+            if readings.is_empty() {
                 crate::position_main_window(&view).map_err(|e| e.to_string())?;
                 if let Some(monitor) = view.current_monitor().map_err(|e| e.to_string())? {
                     let area = monitor.work_area();
@@ -567,11 +607,14 @@ pub async fn self_check(app: AppHandle) -> Result<Value, String> {
         }
         if readings[1]["shared"]!="true" || readings[1]["httpOnlyHidden"]!=true { return Err("WEBVIEW2_PROFILE_NOT_SHARED".to_string()); }
         #[cfg(windows)]
-        let targets = verify_memory_targets(&views[1]).await?;
+        let targets = verify_memory_targets(&views[2]).await?;
         #[cfg(not(windows))]
         let targets = "unsupported";
         // Exercise the same immediate poll used when switching courses.
-        let view = &views[1];
+        let view = &views[2];
+        if evaluate(view, format!("{probe} === null")).await? != true {
+            return Err("LOGIN_UI_PROFILE_SHARED".to_owned());
+        }
         navigate(view, format!("http://{address}/next").parse().unwrap()).map_err(|e| e.to_string())?;
         let deadline = Instant::now() + Duration::from_secs(15);
         loop {
@@ -583,7 +626,10 @@ pub async fn self_check(app: AppHandle) -> Result<Value, String> {
             if Instant::now() > deadline { return Err("COURSE_NAVIGATION_TIMEOUT".to_string()); }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
-        Ok(json!({"passed":true,"transport":"webview2","sameProfile":true,"httpOnlyProtected":true,"windowCentered":window_centered,"viewport":readings[1],"navigation":true,"memoryTargets":targets}))
+        if evaluate(&ui, format!("({probe} === 'app' && (localStorage.removeItem('{marker}'), true))")).await? != true {
+            return Err("LOGIN_UI_PROFILE_LOST".to_owned());
+        }
+        Ok(json!({"passed":true,"transport":"webview2","embeddedLogin":true,"uiIsolated":true,"sameProfile":true,"httpOnlyProtected":true,"windowCentered":window_centered,"viewport":readings[1],"navigation":true,"memoryTargets":targets}))
     }.await;
     for view in views { let _=view.destroy(); }
     stop.store(true,Ordering::SeqCst);

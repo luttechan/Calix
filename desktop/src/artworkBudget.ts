@@ -16,12 +16,14 @@ function runNext() {
     queue.shift()!();
   }
 }
-export async function decodeSheetImage(load: () => Promise<HTMLImageElement>) {
+export async function decodeSheetImage(load: () => Promise<HTMLImageElement>, resolution: "budget" | "original" = "budget") {
   const mode = performanceMode();
   if (mode === "standard") return { image: await load(), scaleX: 1, scaleY: 1 };
   await new Promise<void>(resolve => { queue.push(resolve); runNext(); });
   try {
     const image = await load();
+    // Registered character sheets share the queue, but retain the master pixels.
+    if (resolution === "original") return { image, scaleX: 1, scaleY: 1 };
     const w = image.naturalWidth, h = image.naturalHeight;
     const ratio = mode === "low" ? 0.5 : 0.75;
     if (w > 768 && h > 512 && typeof createImageBitmap === "function") {

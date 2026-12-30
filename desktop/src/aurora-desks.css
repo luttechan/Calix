@@ -13,7 +13,7 @@
   --af-tint: color-mix(in srgb,var(--view-light) 12%, transparent);
   --af-tint-strong: color-mix(in srgb,var(--view-light) 19%,transparent);
 }
-:root[data-glass-look] .app-shell .workspace main[data-page] :is(.grade-summary article,.attendance-total,.overview-card,.my-page-account) {
+:root[data-glass-look] .app-shell .workspace main[data-page] :is(.grade-summary article,.attendance-total,.overview-card) {
   background: var(--af-tile);
   border-color:var(--af-edge);
   border-top-color:var(--lens-rim);
@@ -294,7 +294,7 @@
 :root[data-glass-look] .app-shell .workspace .settings-categories button[aria-selected=true] > svg {color:var(--accent)}
 :root[data-glass-look] .workspace .settings-categories button:not([aria-selected=true]):hover {background-color:var(--af-tint)}
 :root[data-glass-look] .workspace main[data-page=settings] .setting-row {border-color:var(--af-edge)}
-:root[data-glass-look] .workspace .my-page-account .my-page-fruit {border-radius:18px;box-shadow:var(--lens-inset)}
+:root[data-glass-look] .workspace .my-page-profile .my-page-fruit {border-radius:18px;box-shadow:var(--lens-inset)}
 :root[data-glass-look] .workspace .my-page-links button {border-color:var(--af-edge);background:var(--af-strip);border-radius:17px}
 :root[data-glass-look] .workspace .my-page-links button:hover {background-color:var(--af-tint)}
 :root[data-glass-look] .workspace .home-page .home-summary button:focus-visible,

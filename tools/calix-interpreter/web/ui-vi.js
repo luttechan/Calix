@@ -1,5 +1,9 @@
 // Interpreter interface. User documents are never translated here.
 export default {
+  "되돌릴 수 없습니다.": "Không thể hoàn tác.",
+  "지금 닫으면 저장하지 못한 주석과 읽기 위치가 사라집니다.": "Các chú thích và vị trí đọc chưa lưu sẽ bị mất.",
+  "비밀번호가 일치하지 않습니다.": "Mật khẩu không đúng.",
+  "이 PC에서 이 문서의 책갈피·형광펜·밑줄·메모·읽기 위치를 삭제합니다. 원본·단어장·문자 인식 결과는 남습니다.": "Xóa dấu trang, phần tô sáng, gạch chân, ghi chú và vị trí đọc của tài liệu này trên máy này. Giữ lại bản gốc, sổ từ và kết quả nhận dạng văn bản.",
   "창": "Cửa sổ",
   "어두운 화면": "Giao diện tối",
   "새 문서": "Tài liệu mới",

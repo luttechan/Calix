@@ -4,7 +4,7 @@ import React, {
   useContext,
   useRef,
   useEffect,
-  useMemo,
+  useLayoutEffect,
   useState,
   type ReactNode,
   type CSSProperties,
@@ -487,24 +487,26 @@ export function TeX({
   math: string;
   inline?: boolean;
 }) {
-  const html = useMemo(
-    () =>
-      katex.renderToString(math, {
+  const target = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const node = target.current;
+    if (!node) return;
+    // Tauri's nonce policy rejects style attributes parsed from HTML strings.
+    // KaTeX's DOM renderer sets the individual layout properties directly.
+    try {
+      katex.render(math, node, {
         displayMode: !inline,
         throwOnError: false,
         trust: false,
         strict: "ignore",
         maxExpand: 300,
         maxSize: 20,
-      }),
-    [math, inline],
-  );
-  return (
-    <span
-      className={inline ? "equation inline" : "equation"}
-      dangerouslySetInnerHTML={{ __html: html }}
-    />
-  );
+      });
+    } catch {
+      node.textContent = math;
+    }
+  }, [math, inline]);
+  return <span ref={target} className={inline ? "equation inline" : "equation"} dir="ltr" />;
 }
 export function Method({
   children,

@@ -1,5 +1,8 @@
 // Localized interface text. Keys are the original Korean messages.
 const messages: Readonly<Record<string, string>> = {
+  "되돌릴 수 없습니다.": "Não é possível desfazer esta ação.",
+  "‘실행 취소’로 복원할 수 있습니다.": "Use “Desfazer” para restaurar os itens.",
+  "다음 편집 전까지 복원 가능 · 이전 주석으로": "É possível restaurar as anotações anteriores até a próxima edição.",
   "JSON 파일이 손상되었거나 끝까지 저장되지 않았습니다.": "Arquivo JSON corrompido ou incompleto.",
   "추가할 프로젝트를 선택하세요.": "Selecione os projetos a adicionar.",
   "같은 프로젝트가 이미 열려 있습니다.": "Este projeto já está aberto.",

@@ -582,6 +582,7 @@ export default function GraphDesk() {
                 {popup === "clear" && (
                   <>
                     <strong>{tx("모든 항목을 지울까요?")}</strong>
+                    <small>{tx("‘실행 취소’로 복원할 수 있습니다.")}</small>
                     <div className="gd-between">
                       <button onClick={() => show("")}>{tx("취소")}</button>
                       <button

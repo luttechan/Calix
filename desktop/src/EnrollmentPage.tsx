@@ -593,8 +593,9 @@ function PlanBody({
           onClose={close}
         >
           <p>{dialog.row.title}</p>
+          <p className="muted">{t("되돌릴 수 없습니다.")}</p>
           <div className="dialog-actions">
-            <button type="button" disabled={busy} onClick={close}>
+            <button autoFocus type="button" disabled={busy} onClick={close}>
               {t("취소")}
             </button>
             <button

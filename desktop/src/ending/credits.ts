@@ -42,7 +42,7 @@ export type Shot = { sheet: string; cell: number; size: number };
 export const residentNames = { clone:"클로네 로랑", gana:"가나", lisette:"리제트 로셰" };
 export const studioNames = { clone:"Cloné Laurent", gana:"Kana", lisette:"Lisette Rocher" };
 // The source manuscript has a 2:46 lead-in and an eleven-second final shot.
-// Retime the snapshots only. Keep the recording and the 3+5+3 closing beat intact.
+// The logo sequence begins only after the full 184-second reel.
 export const FINISH = 184;
 export const LAST = FINISH - 11;
 export const SCORE_END_MS = 8_811_528 / 48; // decoded 48 kHz stereo frames
@@ -96,16 +96,24 @@ export const photoTimes = chapters.flatMap(({start,end,left})=>left.map((_,i)=>{
 })).concat(LAST);
 
 // The two adjacent prints share one dissolve. The final print fades up from black.
-const halfDissolve = .49;
+// Short montage shots need a little more time at full opacity. Both
+// neighbours use exactly the same overlap, including on a paused frame.
+function overlap(i: number) {
+  const before = photoTimes[i] - photoTimes[i - 1];
+  const after = photoTimes[i + 1] - photoTimes[i];
+  return Math.min(1.1, .29 * Math.min(before, after));
+}
 export const photoCues = photoTimes.map((at,i)=>{
   const last = i===photoTimes.length-1;
   const exit = photoTimes[i+1];
-  if(last) return {begin:LAST, full:LAST+3, dim:FINISH-3, end:FINISH};
+  if(last) return {begin:LAST, full:LAST+4, dim:FINISH-4, end:FINISH};
+  const incoming = i === 0 ? 0 : overlap(i);
+  const outgoing = exit === LAST ? 0 : overlap(i+1);
   return {
-    begin:i===0 ? 0 : at-halfDissolve,
-    full:i===0 ? 1.2 : at+halfDissolve,
-    dim:exit===LAST ? exit-1.15 : exit-halfDissolve,
-    end:exit===LAST ? exit : exit+halfDissolve,
+    begin: at-incoming,
+    full: i===0 ? 2.1 : at+incoming,
+    dim: exit===LAST ? exit-1.6 : exit-outgoing,
+    end: exit+outgoing,
   };
 });
 export type PhotoCue = typeof photoCues[number];
@@ -191,13 +199,13 @@ export function schedule(album:Album, snap:GraduationSnapshot, cast:Resident) {
     rows.push({value,role,space,weight,license});
   };
   add("LUTEIN STUDIO","studio",0);
-  add("presents","credit",11);
-  add("CALIX AURORA COMPANION","title",19);
+  add("presents","credit",9);
+  add("CALIX AURORA COMPANION","title",17);
   add("A Lutein Studio Production","credit",14);
 
   for (const [label,...people] of billing) {
     if(label==="Calix Vesper Team") add(label,"vesper",8);
-    else add(label,"credit",9,1);
+    else add(label,"credit",8,1);
     people.forEach((name,i)=>add(name,"name",i===0?6.35:5.3));
     if (label==="Cross-Platform Development Support") {
       add("Programming Tools","credit",9,1);
@@ -213,7 +221,7 @@ export function schedule(album:Album, snap:GraduationSnapshot, cast:Resident) {
   notices.forEach(({value,license},i)=>add(value,"small",i===0?6:license?2.41:1.83,0,license));
 
   const statistic=(label:string,value:string)=>{
-    add(label,"credit",9,1.1);
+    add(label,"credit",8,1.1);
     add(value,"name",6.35);
   };
   const hours=Math.floor(snap.focus_seconds/3600), minutes=Math.floor(snap.focus_seconds/60)%60;
@@ -233,7 +241,9 @@ export function schedule(album:Album, snap:GraduationSnapshot, cast:Resident) {
 
   // Times refer to the centre of each line. Only section gaps stretch, so
   // the credits never accelerate when a transcript or a license list grows.
-  const first=2.2, last=LAST-9.65;
+  // The first mark is centred at 110% of the viewport at t=0. Even its
+  // top edge starts below the frame; retain the original scroll velocity.
+  const first=(110-STAFF_START)/STAFF_SPEED, last=LAST-9.65;
   const available=(last-first)*STAFF_SPEED;
   const fixed=rows.reduce((sum,row)=>sum+row.space,0);
   const free=Math.max(0,available-fixed)/rows.reduce((sum,row)=>sum+row.weight,0);

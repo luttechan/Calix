@@ -92,6 +92,9 @@ def test_web_choices_and_cues_are_independent_for_each_account(pair, monkeypatch
     monkeypatch.setenv("APPDATA", str(active / "Roaming"))
     new = upgrade.Upgrade.for_device(active / "Roaming" / upgrade.DATA)
     assert new and Path(os.environ["WEBVIEW2_USER_DATA_FOLDER"]) == active / "WebView"
+    monkeypatch.delenv("WEBVIEW2_USER_DATA_FOLDER")
+    new = upgrade.Upgrade.for_device(active / "Roaming" / upgrade.DATA)
+    assert new and Path(os.environ["WEBVIEW2_USER_DATA_FOLDER"]) == active / "WebView"
 
 
 @pytest.mark.parametrize("change", ["timeout", "missing-current", "during-export", "late-write",

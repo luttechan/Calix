@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, Webview, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, Webview};
 
 pub const WINDOW: &str = "focus-widget";
 const WIDTH: f64 = 306.0;
@@ -82,11 +82,10 @@ fn update(app: &AppHandle, value: Option<FocusSnapshot>) -> Result<(), String> {
     let monitor = app.get_webview_window("main")
         .and_then(|window| window.current_monitor().ok().flatten())
         .or_else(|| app.primary_monitor().ok().flatten());
-    let mut builder = WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::App("focus-widget.html".into()))
+    let mut builder = crate::ui_window(app, WINDOW, "focus-widget.html")
         .title("Calix Focus").inner_size(WIDTH, HEIGHT).decorations(false).shadow(false).resizable(false)
         .visible(false).focused(false).skip_taskbar(true).always_on_top(true)
-        .transparent(true).background_color(tauri::window::Color(0, 0, 0, 0))
-        .additional_browser_args(crate::reminder::UI_ARGS);
+        .transparent(true).background_color(tauri::window::Color(0, 0, 0, 0));
     if std::env::args().any(|arg| arg == "--reminder-check") {
         builder = builder.data_directory(std::env::temp_dir().join(format!("calix-media-check-{}", std::process::id())));
     }

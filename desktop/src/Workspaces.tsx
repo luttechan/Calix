@@ -457,13 +457,14 @@ export function ChecklistPage({jump,onStudy,onCalendar}:{jump?:{id:string};onStu
         setSearch(""); filter("all"); setPending(false); setListPage(0); setReveal(null);
       }} />}
       {remove && (
-        <Modal title={t("선택한 항목을 삭제할까요?")} onClose={() => setRemove(null)}>
-          <p className="muted">{remove.title}</p>
+        <Modal title={t("할 일을 삭제할까요?")} onClose={() => setRemove(null)}>
+          <p>{remove.title}</p>
+          <p className="muted">{t("되돌릴 수 없습니다.")}</p>
           <div className="dialog-actions">
             <span />
-            <button onClick={() => setRemove(null)}>{t("취소")}</button>
+            <button autoFocus onClick={() => setRemove(null)}>{t("취소")}</button>
             <button
-              className="primary"
+              className="danger"
               onClick={() =>
                 void mutate("checklist.delete", { id: remove.id })
                   .then(() => {
@@ -1238,7 +1239,7 @@ export function SettingsPage({ jump, onSearch }: { jump?: SettingJump; onSearch:
           title={t("백업을 복원할까요?")}
           onClose={() => setRestore(null)}
         >
-          <p className="muted">{t("현재 자료를 백업 내용으로 덮어씁니다.")}</p>
+          <p className="muted">{t("현재 자료를 자동 백업한 뒤 선택한 백업으로 교체합니다.")}</p>
           <label>{t("백업 비밀번호")}<input type="password" autoComplete="current-password" placeholder={t("암호화된 백업만 입력")} value={backupPassword} onChange={event => setBackupPassword(event.target.value)} /></label>
           <div className="dialog-actions">
             <span />

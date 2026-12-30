@@ -29,8 +29,7 @@ import { storePortrait, type Portrait } from "./lockPortrait";
 import { ThemePicker } from "./ThemePicker";
 import { PageHeading } from "./PageHeading";
 import { ProfileOrchardFruit } from "./Study";
-import qaWordmark from "./assets/calix-qa-tester-wordmark.svg";
-import { DeveloperBadge } from "./DeveloperBadge";
+import { DeveloperBadge, QaTesterBadge } from "./DeveloperBadge";
 
 export function HomeProfilePhoto() {
   useLanguage();
@@ -180,7 +179,6 @@ export function Onboarding({ academicOnly = false, windowBar }: { academicOnly?:
           <span aria-hidden="true"><GraduationCap size={22} /></span>
           <div>
             <h2 id="calix-setup-title">{t("학업 정보")}</h2>
-            <p>{t("학업 정보는 ‘내 프로필’에서 수정하세요.")}</p>
           </div>
         </header>
         <AcademicFields department={department} setDepartment={setDepartment} year={year} setYear={setYear}
@@ -323,15 +321,18 @@ export function MyPage({ qaTester, onProfile, onStudy, onOrchard }: {
     <section className="glass my-page-profile" data-focus-scene={scene} aria-label={t("내 프로필")}>
       {scene && <FocusScenery scene={scene} />}
       <div className="my-page-account">
-        <div className="my-page-identity">
-          <HomeProfilePhoto />
-          <div className="rg-profile">
-            {title && <HonorTag item={title}/>}
-            <h2 {...styleFor(plate)}>{nickname || t("사용자")}</h2>
+        <div className="my-page-heading">
+          <div className="my-page-identity">
+            <HomeProfilePhoto />
+            <div className="rg-profile">
+              {title && <HonorTag item={title}/>}
+              <h2 {...styleFor(plate)}>{nickname || t("사용자")}</h2>
+            </div>
           </div>
+          <button type="button" className="my-page-edit" onClick={onProfile}><Pencil size={15} aria-hidden="true" />{t("프로필 편집")}</button>
         </div>
         {(qaTester || developer) && <div className="calix-special-badges">
-          {qaTester && <img className="qa-wordmark" src={qaWordmark} alt="Calix QA Tester" />}
+          {qaTester && <QaTesterBadge />}
           {developer && <DeveloperBadge />}
         </div>}
         <dl className="my-page-details">
@@ -342,7 +343,6 @@ export function MyPage({ qaTester, onProfile, onStudy, onOrchard }: {
             <dt><GraduationCap size={16} aria-hidden="true" />{t("졸업 예정")}</dt><dd>{graduation}</dd>
           </div>}
         </dl>
-        <button type="button" className="my-page-edit" onClick={onProfile}><Pencil size={15} aria-hidden="true" />{t("프로필 편집")}</button>
       </div>
       <ProfileOrchardFruit />
     </section>
@@ -534,8 +534,8 @@ export function ResetSettings() {
     <>
       <section className="glass settings-panel reset-panel">
         <div>
-          <h2>{t("DB 초기화")}</h2>
-          <p>{t("일정, 체크리스트, 시간표와 일기를 삭제합니다.")}</p>
+          <h2>{t("데이터 초기화")}</h2>
+          <p>{t("이 PC에 저장된 현재 프로필의 자료를 삭제합니다.")}</p>
         </div>
         <button
           className="danger-button"
@@ -549,16 +549,14 @@ export function ResetSettings() {
       </section>
       {reset && (
         <Modal
-          title={t("앱의 모든 자료를 삭제할까요?")}
+          title={t("데이터 초기화")}
           onClose={() => {
             if (!resetting) setReset(false);
           }}
         >
           <div className="reset-warning">
-            <Trash2 size={30} />
-            <strong>{t("초기화한 자료는 복구할 수 없습니다.")}</strong>
-            <p>{t("학습 기록과 육성 기록도 모두 삭제됩니다. 필요한 자료는 먼저 백업하세요.")}</p>
-            <p>{t("이 PC의 모든 Calix 계정 자료와 로그인 정보를 삭제합니다. 내보낸 백업 파일은 보존합니다.")}{" "}</p>
+            <Trash2 size={19} aria-hidden />
+            <p>{t("현재 프로필의 모든 기록과 로그인 정보를 이 PC에서 삭제합니다. 다른 프로필과 내보낸 백업은 남습니다.")}</p>
           </div>
           <label className="reset-confirm">
             <input
@@ -566,7 +564,9 @@ export function ResetSettings() {
               checked={confirmed}
               disabled={resetting}
               onChange={(event) => setConfirmed(event.target.checked)}
-            />{t("복구할 수 없음을 확인했습니다.")}{" "}</label>
+            />
+            <span>{t("복구할 수 없음을 확인했습니다.")}</span>
+          </label>
           <label className="reset-confirm-field">
             {t("삭제하려면 ‘초기화’를 입력하세요.").replace("초기화", resetWord)}
             <input value={confirmation} disabled={!confirmed || resetting} autoComplete="off"
@@ -580,7 +580,7 @@ export function ResetSettings() {
               disabled={!confirmed || confirmation !== resetWord || resetting}
               onClick={() => void erase()}
             >
-              {resetting ? t("초기화 중") : t("DB 초기화")}
+              {resetting ? t("초기화 중") : t("초기화")}
             </button>
           </div>
         </Modal>

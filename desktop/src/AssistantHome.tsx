@@ -425,9 +425,9 @@ function RoomPresets({data,actor,busy,execute}:{
       return <div className="studio-preset" key={slot} data-phase={template?.lighting} data-match={!!active}>
         <span>0{slot}</span>
         {pending ? <>
-          <strong role="status">{t(confirm[pending.action])}</strong>
+          <strong role="status">{t(confirm[pending.action])}{pending.action !== "apply_preset" && <> {t("되돌릴 수 없습니다.")}</>}</strong>
           <button data-co-cue="cancel" type="button" disabled={busy} onClick={()=>setDecision(undefined)}>{t("취소")}</button>
-          <button type="button" className="primary" disabled={busy}
+          <button type="button" className={pending.action === "remove_preset" ? "danger" : "primary"} disabled={busy}
             onClick={()=>void submit(pending.action,slot)}>{t(names[pending.action])}</button>
         </> : template ? <>
           <span className="studio-mini-room" aria-hidden>{art?.map(item=><span key={item.id}><HomeItemArt item={item}/></span>)}</span>
@@ -855,9 +855,10 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
   return <>{roomHeader}{departure}{namePrompt && data && <Modal title={realmLabel(data.name ? "소꿉집 이름 변경" : "소꿉집 이름 정하기")}
     onClose={() => { if (!pending) { setEditingName(false); setDismissedName(true); } }}>
     <form className="home-name-form" onSubmit={event => { event.preventDefault(); void act("name", nameDraft); }}>
-      <label>{realmLabel("소꿉집 이름")}<input value={nameDraft} maxLength={28} required disabled={pending} onChange={event => { setNameError(""); setNameDraft(event.target.value); }} /></label>
-      <p>{t("이름 변경 시 이름 변경권 1장 필요 (달빛 상자에서 획득)")}</p>
-      {data.name && <small>{t("이름 변경권 {0}장", [data.rename_tickets])}</small>}
+      <input aria-label={realmLabel("소꿉집 이름")} autoFocus value={nameDraft} maxLength={28} required disabled={pending} onChange={event => { setNameError(""); setNameDraft(event.target.value); }} />
+      {data.name && <p>{data.rename_tickets
+        ? t("이름 변경권 1장 사용 · 보유 {0}장", [data.rename_tickets])
+        : t("이름 변경권 없음 · 달빛 상자에서 획득")}</p>}
       {nameError && <small role="alert">{t(nameError)}</small>}
       <div className="dialog-actions">
         <button data-co-cue="cancel" type="button" disabled={pending} onClick={() => { setEditingName(false); setDismissedName(true); }}>{t("취소")}</button>

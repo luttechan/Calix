@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { actorFrame, ACTOR_WIDTH, ACTOR_HEIGHT, readRegistration, SOLE, STANDING } from "./celBounds";
+import { actorFrame, nativeCel, ACTOR_WIDTH, ACTOR_HEIGHT, readRegistration, SOLE, STANDING } from "./celBounds";
 
 import bounds from "../assets/orchard-companion-poses.json";
 const sheets = readRegistration(bounds);
@@ -12,6 +12,16 @@ it.each(["clone", "lisette", "gana"] as const)("%s keeps all 80 cels and props i
       const i = 16 * s + c;
       const frame = actorFrame(sheets, role, s, c);
       const [x, y, width, height] = frame.source;
+      const surface = nativeCel(frame);
+      expect([surface.left, surface.top, surface.width, surface.height].every(Number.isInteger)).toBe(true);
+      expect(surface.left).toBeGreaterThanOrEqual(0);
+      expect(surface.top).toBeGreaterThanOrEqual(0);
+      expect(surface.left + width).toBeLessThanOrEqual(surface.width);
+      expect(surface.top + height).toBeLessThanOrEqual(surface.height);
+      expect(frame.width * surface.pixel).toBeCloseTo(width, 8);
+      expect(frame.height * surface.pixel).toBeCloseTo(height, 8);
+      expect(Math.abs(surface.dx)).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(surface.dy)).toBeLessThanOrEqual(0.5);
       expect(x).toBeGreaterThanOrEqual(0);
       expect(y).toBeGreaterThanOrEqual(0);
       expect(x + width).toBeLessThanOrEqual(w);

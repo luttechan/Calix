@@ -8,7 +8,6 @@ type Pair = readonly [Eye, Eye];
 type Portrait = {
   chin: number; roll: number; lean: number; nod: number;
   body: string; crown: string; collar: string;
-  ink: string; mid: string; light: string; pupil: string;
   eyes: readonly [Pair, Pair, null, Pair];
 };
 
@@ -18,7 +17,6 @@ const portraits: Record<Actor, Portrait> = {
     body: "M0 192H71L77 171L109 183L127 187H172L192 180L223 170L230 189H304V384H0Z",
     crown: "M0 0H304V176H233Q225 195 208 200Q192 213 171 220L183 196L167 191L150 192L135 190L119 197L135 221Q109 215 91 193L72 189L67 179H0Z",
     collar: "M92 163H208L182 194Q153 188 119 194Z",
-    ink: "#35111e", mid: "#bf1e35", light: "#ff5249", pupil: "#2f0b1c",
     eyes: [
       [[126.6,160.3,"M107 157Q124 157 137 158L140 161Q140 171 130 173Q112 175 107 157Z"],
        [179.6,157.5,"M166 156Q181 154 198 152Q194 169 181 170Q169 172 166 156Z"]],
@@ -34,7 +32,6 @@ const portraits: Record<Actor, Portrait> = {
     body: "M0 236H107Q116 203 136 195L142 190H163L169 194Q190 201 199 236H304V384H0Z",
     crown: "M0 0H304V240H201L193 217Q184 197 161 193L151 194L141 193Q122 195 111 221L107 237H0Z",
     collar: "M118 166H187L177 199L151 190L130 198Z",
-    ink: "#281935", mid: "#715ba8", light: "#c5a1ed", pupil: "#433062",
     eyes: [
       [[125.7,159.2,"M106 153Q123 153 139 155Q137 172 126 172Q111 172 106 153Z"],
        [181,157,"M168 153Q181 151 199 149Q195 170 181 170Q169 171 168 153Z"]],
@@ -50,7 +47,6 @@ const portraits: Record<Actor, Portrait> = {
     body: "M0 252H100L111 228L125 212L139 206H164L178 212L196 235H304V384H0Z",
     crown: "M0 0H304V249H198L181 218Q175 211 161 211H142Q125 211 119 221L103 246H0Z",
     collar: "M116 181H191L177 212L151 207L128 215Z",
-    ink: "#0b3429", mid: "#009456", light: "#68f59d", pupil: "#082b22",
     eyes: [
       [[125.3,174.1,"M103 168Q120 168 137 173Q136 184 127 187Q112 188 103 168Z"],
        [178,171,"M167 172Q184 165 199 162Q195 182 180 184Q169 185 167 172Z"]],
@@ -73,39 +69,22 @@ function outline(key: string) {
   return path;
 }
 
-function oval(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
-  ctx.beginPath();
-  ctx.ellipse(x, y, w, h, 0, 0, 2 * Math.PI);
-  ctx.fill();
-}
-
-function drawEye(ctx: CanvasRenderingContext2D, portrait: Portrait, [cx, cy, mask]: Eye, dx: number, dy: number) {
+// Sample the same hand-drawn eyes as the resting frame. Clip the source
+// and destination independently so moving the iris cannot move the lashes.
+function drawEye(ctx: CanvasRenderingContext2D, [cx, cy, mask]: Eye,
+  dx: number, dy: number, portrait: () => void) {
   ctx.save();
-  ctx.clip(outline(mask));
-  const x = cx + dx, y = cy + dy;
-  const white = ctx.createLinearGradient(0, cy - 3, 0, cy + 8);
-  white.addColorStop(0, "#c6bed0");
-  white.addColorStop(1, "#fffdfa");
-  ctx.fillStyle = white;
+  const opening = outline(mask);
+  ctx.clip(opening);
+  const shade = ctx.createLinearGradient(0, cy - 4, 0, cy + 9);
+  shade.addColorStop(0, "#d2c6d2");
+  shade.addColorStop(1, "#fffdfa");
+  ctx.fillStyle = shade;
   ctx.fillRect(cx - 26, cy - 14, 52, 34);
-  const iris = ctx.createLinearGradient(0, y - 8, 0, y + 11);
-  iris.addColorStop(0, portrait.ink);
-  iris.addColorStop(.63, portrait.mid);
-  iris.addColorStop(1, portrait.light);
-  ctx.fillStyle = iris;
-  oval(ctx, x, y, 10.3, 11.1);
-  ctx.strokeStyle = portrait.ink;
-  ctx.lineWidth = 1.7;
-  ctx.stroke();
-  ctx.fillStyle = portrait.pupil;
-  oval(ctx, x, y - .15, 2.65, 4.05);
-  ctx.fillStyle = "rgba(255,255,255,.8)";
-  oval(ctx, x - 4.9, y + .35, 1.54, 1.64);
-  ctx.fillStyle = "rgba(255,255,255,.4)";
-  oval(ctx, x + 4.4, y + 6.6, 1.1, 1.55);
-  ctx.strokeStyle = "rgba(73, 43, 59, .28)";
-  ctx.lineWidth = 1.5;
-  ctx.stroke(outline(mask));
+  ctx.translate(dx, dy);
+  ctx.clip(opening);
+  ctx.scale(4, 4);
+  portrait();
   ctx.restore();
 }
 
@@ -135,7 +114,7 @@ export function paintGaze(ctx: CanvasRenderingContext2D, actor: Actor, cell: num
   if (aperture) {
     const dx = (gaze.eyesX - .1 * gaze.headX) * 6.1;
     const dy = (gaze.eyesY - .09 * gaze.headY) * (gaze.eyesY < 0 ? 3.45 : 4.65);
-    for (const eye of aperture) drawEye(ctx, p, eye, dx, dy);
+    for (const eye of aperture) drawEye(ctx, eye, dx, dy, head);
   }
   ctx.restore();
 }

@@ -97,7 +97,7 @@ function LockedResetDialog({ onClose }: { onClose: () => void }) {
   return <Modal title={t("데이터 초기화")} className="lock-reset-dialog" onClose={close}>
     <div className="lock-reset-warning" id="lock-reset-warning">
       <TriangleAlert size={19} aria-hidden="true" />
-      <div><strong>{t("삭제한 데이터는 복구할 수 없습니다.")}</strong><p>{t("일정, 시간표, 학점, 일기와 비밀번호가 삭제됩니다.")}</p></div>
+      <div><strong>{t("되돌릴 수 없습니다.")}</strong><p>{t("현재 프로필의 모든 기록과 로그인 정보를 이 PC에서 삭제합니다. 다른 프로필과 내보낸 백업은 남습니다.")}</p></div>
     </div>
     <label className="lock-reset-field">{t("삭제하려면 ‘초기화’를 입력하세요.").replace("초기화", resetWord)}{" "}<input autoFocus aria-label={t("초기화 확인 문구")} aria-describedby="lock-reset-warning" autoComplete="off" maxLength={32} value={confirmation} disabled={pending} onChange={event => setConfirmation(event.target.value)} />
     </label>

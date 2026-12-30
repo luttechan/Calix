@@ -438,6 +438,8 @@ function Standard() {
                 <Copy label={tx("결과 복사")} value={literal(item)} />
                 <IconBtn
                   label={tx("계산 기록 삭제")}
+                  title={tx("계산 기록 삭제") + " · " + tx("되돌릴 수 없습니다.")}
+                  aria-description={tx("되돌릴 수 없습니다.")}
                   onClick={() => record((xs) => xs.filter((_, j) => j !== i))}
                 >
                   <X />

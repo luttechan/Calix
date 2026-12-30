@@ -48,6 +48,29 @@ describe("additional interface languages", () => {
       expect(t("강의 목록 {0}", ["$&"])).toContain("$&");
     }
   });
+  it("distinguishes undo, permanent deletion and backup recovery in every interface language", async () => {
+    for (const [id] of languageOptions) {
+      await prepareLanguage(id);
+      setLanguage(id);
+      const outcomes = [
+        "이 PC에 저장된 현재 프로필의 자료를 삭제합니다.",
+        "현재 프로필의 모든 기록과 로그인 정보를 이 PC에서 삭제합니다. 다른 프로필과 내보낸 백업은 남습니다.",
+        "저장 전까지 삭제를 취소할 수 있습니다.",
+        "되돌릴 수 없습니다.",
+        "삭제한 과수원 기록은 백업으로만 복구할 수 있습니다.",
+        "현재 자료를 자동 백업한 뒤 선택한 백업으로 교체합니다.",
+      ];
+      const translated = outcomes.map(key => t(key));
+      expect(new Set(translated).size).toBe(outcomes.length);
+      if (id !== "ko") {
+        expect(translated.join(" ")).not.toMatch(/[가-힣]/);
+        expect(t("학교 로그인 화면을 불러오지 못했습니다.")).not.toMatch(/[가-힣]/);
+      }
+      const cost = t("이름 변경권 1장 사용 · 보유 {0}장", [37]);
+      expect(cost).toContain("37");
+      expect(cost).not.toContain("{0}");
+    }
+  });
   it("uses local number forms without changing the number or stored ID", () => {
     for (const [id, unit, many] of [
       ["de", "1 Tag", "4 Tage"], ["es", "1 día", "4 días"],

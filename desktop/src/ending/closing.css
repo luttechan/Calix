@@ -8,20 +8,20 @@
   display:flex; flex-flow:column; align-items:center;
   font-size:min(6.3cqw, 5.15cqh);
   line-height:1; transform:translateY(-.13em);
-  animation:calixCloseOut 1.55s 10.85s ease-in-out forwards;
+  animation:calixCloseOut 2.85s 13s ease-in-out forwards;
 }
 .closing-brand {
   display:flex; align-items:center; gap:.355em; white-space:nowrap;
-  animation:calixUnfoldBrand 1.05s .78s cubic-bezier(.19,.77,.18,1) both,
-    calixRaiseBrand 1.26s 1.54s cubic-bezier(.34,.05,.13,1) both;
+  animation:calixUnfoldBrand 1.5s 1.35s cubic-bezier(.19,.77,.18,1) both,
+    calixRaiseBrand 1.65s 2.48s cubic-bezier(.34,.05,.13,1) both;
 }
 .closing-brand img {
   display:block; width:1.52em; height:1.52em; image-rendering:auto;
-  animation:calixRevealMark 1.15s cubic-bezier(.22,.78,.2,1) both;
+  animation:calixRevealMark 2.1s ease-in-out both;
 }
 .closing-brand > div {
   display:flex; align-items:baseline; gap:.245em;
-  animation:calixPrintWordmark 1.03s .85s cubic-bezier(.17,.67,.22,1) both;
+  animation:calixPrintWordmark 1.5s 1.4s cubic-bezier(.17,.67,.22,1) both;
 }
 .closing-brand span:first-child {
   font:880 1em/1.18 "Calix Wordmark", "Segoe UI", sans-serif;
@@ -41,7 +41,7 @@
   margin-top:4em; padding-inline-start:.54em;
   color:#f4e0b8; font-size:max(11px,.365em); font-weight:480;
   line-height:1.4; letter-spacing:.54em; white-space:nowrap;
-  animation:calixLastLine 1.36s 6.97s cubic-bezier(.22,.61,.36,1) both;
+  animation:calixLastLine 1.95s 8.95s ease-in-out both;
 }
 .closing-title[data-paused] * {animation-play-state:paused!important}
 .closing-title[data-still] * {animation:none!important}

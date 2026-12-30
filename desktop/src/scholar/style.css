@@ -846,8 +846,16 @@ input.mono:not([type]) {
   margin: 0.4em 0;
 }
 .katex-display > .katex {
-  width: max-content;
+  width: fit-content;
+  min-width: min-content;
   margin: auto;
+  white-space: normal;
+}
+.katex-display > .katex > .katex-html {
+  text-wrap: balance;
+}
+.katex-display .katex-html > .katex-base {
+  margin-block: .12em;
 }
 .method {
   padding: 0;

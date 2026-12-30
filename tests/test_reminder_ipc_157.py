@@ -14,7 +14,10 @@ def test_windows_reminder_commands_do_not_block_the_ipc_thread():
         assert f'pub async fn {command}' in code
     assert 'spawn_blocking(move ||prepare(' in code
     assert 'state.gate.lock().await' in code
-    assert 'WebviewUrl::App("reminder.html".into())' in code
+    assert 'crate::ui_window(app, "reminder", "reminder.html")' in code
+    windows = (ROOT / "desktop/src-tauri/src/main.rs").read_text(encoding="utf-8")
+    helper = windows.split("fn ui_window<", 1)[1].split("\n}", 1)[0]
+    assert "WebviewUrl::App(page.into())" in helper
     assert 'index.html?reminder' not in code
 
 def test_native_check_uses_real_ipc_and_checks_backup_responsiveness():

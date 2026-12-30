@@ -432,9 +432,9 @@ export default function Library() {
               d.source.slice(0, 200),
             ])}
           />
-          {!demo && (
+          {!demo && docs.length > 0 && (
             <small>
-              {tx("교체 시 기존 문서 {0}개가 프로젝트에서 삭제됩니다. 기존 용례는 보존합니다.", docs.length)}
+              {tx("교체 시 기존 문서 {0}개가 프로젝트에서 삭제됩니다. 기존 용례는 보존합니다.", docs.length)} {tx("되돌릴 수 없습니다.")}
             </small>
           )}
           {issue && <InfoBox error>{issue}</InfoBox>}
@@ -463,7 +463,7 @@ export default function Library() {
           }
         >
           <b>{removing.title}</b>
-          <p>{tx("기존 용례는 보존합니다.")}</p>
+          <p>{tx("기존 용례는 보존합니다.")} {tx("되돌릴 수 없습니다.")}</p>
         </Dialog>
       )}
       {issue && !item && !table && !fileBatch && (

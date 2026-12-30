@@ -142,17 +142,17 @@ export function ConfirmRemove({
       </button>
       {open && (
         <Modal
-          title={t("선택한 기록을 삭제할까요?")}
+          title={t("삭제할까요?")}
           className="plan-confirm"
           onClose={() => {
             if (!actions.busy) setOpen(false);
           }}
         >
           <p>{title}</p>
-          {detail && <p className="muted">{t(detail)}</p>}
+          <p className="muted">{detail && <>{t(detail)} </>}{t("되돌릴 수 없습니다.")}</p>
           <PlanError actions={actions} inline />
           <div className="dialog-actions">
-            <button type="button" onClick={() => setOpen(false)} disabled={actions.busy}>
+            <button autoFocus type="button" onClick={() => setOpen(false)} disabled={actions.busy}>
               {t("취소")}
             </button>
             <button

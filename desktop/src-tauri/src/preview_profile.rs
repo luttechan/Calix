@@ -109,25 +109,29 @@ pub fn isolate() -> io::Result<()> {
     std::env::set_var("CALIX_V1_LOCAL", &local);
     std::env::set_var("CALIX_V1_ROAMING", &old);
     std::env::set_var("CALIX_PREVIEW_ROOT", &base);
-    for (name, child) in [
-        ("APPDATA", "Roaming"),
-        ("LOCALAPPDATA", "Local"),
-        ("WEBVIEW2_USER_DATA_FOLDER", "WebView"),
-    ] {
+    for (name, child) in [("APPDATA", "Roaming"), ("LOCALAPPDATA", "Local")] {
         let dir = active.join(child);
         std::fs::create_dir_all(&dir)?;
         directory(&dir)?;
         std::env::set_var(name, dir);
     }
+
+    // WebView2 gives this process-wide override precedence over every builder.
+    // The school session must never share a browser profile with the app UI.
+    std::env::remove_var("WEBVIEW2_USER_DATA_FOLDER");
+    let web = active.join("WebView");
+    std::fs::create_dir_all(&web)?;
+    directory(&web)?;
+    crate::account_profile::TOOL_ROOT.set(web.clone()).map_err(|_| invalid())?;
+    let mut ui = web.clone();
     if active != base && active.join("view-profiles-v1").is_file() {
-        let web = active.join("WebView");
-        let _ = crate::account_profile::TOOL_ROOT.set(web.clone());
         let scoped = crate::account_profile::scoped(&web);
         if scoped != web {
             let tag = scoped.file_name().and_then(|name| name.to_str()).ok_or_else(invalid)?;
-            std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", browser_dir(&web, tag)?);
+            ui = browser_dir(&web, tag)?;
         }
     }
+    crate::UI_PROFILE.set(ui).map_err(|_| invalid())?;
     Ok(())
 }
 

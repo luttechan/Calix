@@ -147,8 +147,7 @@ export function AuthWindow() {
         </div>
         <footer className="auth-footer">
           <div role="status" className={error ? "danger" : "muted"}>
-            {(error && t(error)) ||
-              (busy ? t("로그인 확인 중") : t("학교 계정으로 로그인한 뒤 ‘로그인 완료’를 누르세요."))}
+            {error ? t(error) : busy ? t("로그인 확인 중") : null}
           </div>
           <button
             className="quiet"

@@ -3,7 +3,7 @@
 .home-room-name { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: min(50%, 430px); }
 .home-room-name > svg { color: var(--accent); flex: none; }
 .home-room-name > strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.home-name-form, .home-name-form label { display: grid; gap: 8px; }
+.home-name-form { display: grid; gap: 8px; }
 .home-name-form p { color: var(--muted); margin: 2px 0; }
 .home-name-form .dialog-actions { margin-top: 6px; }
 .home-scene.home-scene-loading { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }

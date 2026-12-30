@@ -301,6 +301,10 @@ label {
   font-weight: 500;
   margin-bottom: 20px;
 }
+label:where(:has(> input:is([type="checkbox"], [type="radio"]):first-child:not([role="switch"]))) {
+  flex-direction: row;
+  align-items: center;
+}
 label input,
 label select,
 label textarea {
@@ -2708,27 +2712,30 @@ label textarea {
   opacity: 0.4;
 }
 .reset-warning {
-  padding: 22px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 16px;
   background: color-mix(in srgb, #bc3254 8%, var(--surface));
   border: 1px solid color-mix(in srgb, #bc3254 25%, var(--line));
   border-radius: 16px;
   color: var(--ink);
 }
-.reset-warning strong {
-  display: block;
-  margin: 12px 0;
-  font-size: 19px;
+.reset-warning > svg {
+  flex: none;
+  margin-top: 1px;
 }
 .reset-warning p {
+  margin: 0;
   font-size: 13px;
-  line-height: 1.8;
-  color: var(--muted);
+  line-height: 1.6;
+  color: var(--ink);
 }
 .reset-confirm {
-  display: flex !important;
-  align-items: center;
   gap: 10px;
-  padding: 20px 0;
+  padding-block: 12px;
+  margin: 4px 0;
+  cursor: pointer;
 }
 .reset-confirm input {
   width: 18px;

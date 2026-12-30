@@ -39,7 +39,7 @@ fn read_choices(path: &Path) -> Option<Choices> {
 /// Only the app origin receives the initial values. This runs before React
 /// reads its theme. Later launches and explicit resets keep the user's changes.
 pub fn restore_script() -> Option<String> {
-    let dir = PathBuf::from(std::env::var_os("WEBVIEW2_USER_DATA_FOLDER")?);
+    let dir = crate::UI_PROFILE.get()?;
     let values = read_choices(&dir.join("display-1.x.json"))?;
     if values.is_empty() { return None; }
     Some(format!(r#"(() => {{

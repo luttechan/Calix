@@ -1,5 +1,6 @@
 """Use synthetic profiles only. Never resolve a real Windows user's folders."""
 import hashlib
+import os
 from pathlib import Path
 import sys
 import time
@@ -56,6 +57,20 @@ def run(api, password=""):
 
 def seconds(api):
     return [row[0] for row in api.store.db.execute("select seconds from focus_sessions")]
+
+
+def test_sidecar_keeps_tool_library_without_a_process_wide_browser_override(pair, monkeypatch):
+    _, base, preview, _ = pair
+    monkeypatch.delenv("WEBVIEW2_USER_DATA_FOLDER")
+    from learning_calendar import cloud_workspace
+    engine = EngineAPI(base)
+    try:
+        cloud_workspace.bind(engine)
+        assert Path(os.environ["WEBVIEW2_USER_DATA_FOLDER"]) == preview / "WebView"
+        assert engine.reader_library == preview / "WebView/CalixInterpreter/library"
+        assert engine.scholar_directory == preview / "WebView/CalixScholar/projects"
+    finally:
+        engine.close()
 
 
 def test_offer_is_scoped_to_preview_and_can_be_postponed(pair):

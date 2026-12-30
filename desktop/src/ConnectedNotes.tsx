@@ -263,7 +263,7 @@ export default function ConnectedNotes(){
       </section> : <section className="glass kn-empty">
         <div className="kn-demo" aria-hidden><span><BookText size={26}/></span><span><FileText size={23}/></span><Nodes size={42}/></div>
         <h2>{t("연결 노트")}</h2>
-        <p>{t("[[제목]]으로 노트를 연결하세요.")}</p>
+        <p>{t("[[노트 제목]]")}</p>
         <button className="primary" type="button" onClick={()=>fresh()}>{t("첫 노트 쓰기")}</button>
       </section>}
       {open&&card&&<aside className="glass kn-rail" aria-label={t("연결 정보")}>

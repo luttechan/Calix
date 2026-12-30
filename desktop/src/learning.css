@@ -756,7 +756,7 @@
   background: #182d37;
   clip-path: polygon(14% 0,86% 0,86% 30%,100% 30%,100% 70%,86% 70%,86% 100%,14% 100%,14% 70%,0 70%,0 30%,14% 30%);
 }
-/* The buffer resolution changes with the performance preset, never the layout. */
+/* Registered sprites keep this footprint at every source resolution. */
 .focus-assistant-sprite { position: relative; min-width: 0; width: 100%; aspect-ratio: 76 / 96; }
 .focus-orchard-assistant .focus-assistant-sprite canvas {
   position: absolute;
@@ -2152,7 +2152,7 @@ dialog.focus-inventory-dialog { width: min(698px, calc(100vw - 32px)); }
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px 12px;
+  gap: 8px;
   min-inline-size: 0;
   max-inline-size: 100%;
 }
@@ -2160,7 +2160,6 @@ dialog.focus-inventory-dialog { width: min(698px, calc(100vw - 32px)); }
   margin-block-end: 15px;
 }
 .orchard-qa-badge { display: flex; align-items: center; gap: 8px; min-inline-size: 0; }
-.orchard-qa-badge > img { min-inline-size: 0; }
 .orchard-qa-badge > svg { flex: none; color: var(--muted); }
 .orchard-qa-badge[data-granted="true"] > svg { color: var(--accent); }
 .qa-wordmark {
@@ -2170,7 +2169,7 @@ dialog.focus-inventory-dialog { width: min(698px, calc(100vw - 32px)); }
   height: auto;
   image-rendering: auto;
 }
-.orchard-qa-badge:not([data-granted="true"]) .qa-wordmark { opacity: .72; }
+.orchard-qa-badge:not([data-granted="true"]) .calix-qa-badge { opacity: .72; }
 
 .orchard-badge-group[data-category="hardcore"] li {
   --badge-ink: #efd298;
@@ -2191,20 +2190,32 @@ dialog.focus-inventory-dialog { width: min(698px, calc(100vw - 32px)); }
 .orchard-badge-group[data-category="hardcore"] li[data-design="3"] .orchard-medal::before { filter: hue-rotate(-35deg); }
 .orchard-badge-group[data-category="hardcore"] li[data-design="4"] .orchard-medal::before { filter: hue-rotate(92deg); }
 
-.calix-developer-badge {
+.calix-role-badge {
   display: inline-flex;
-  width: fit-content;
-  max-width: 100%;
   align-items: center;
-  gap: 8px;
-  padding: 5px 12px 5px 6px;
-  border: 1px solid #d9526f;
+  justify-content: center;
+  gap: 7px;
+  min-block-size: 34px;
+  padding: 6px 11px 6px 8px;
+  max-inline-size: 100%;
+  border: 1px solid var(--badge-edge);
   border-radius: 10px;
-  background: linear-gradient(115deg, #582033, #401b2c);
-  color: #fff3f5;
+  background: var(--badge-fill);
+  color: #fff;
+  white-space: nowrap;
   line-height: 1.2;
 }
-.calix-developer-badge img { display: block; flex: none; }
-.calix-developer-badge strong { font-size: 12px; font-weight: 720; }
-.calix-developer-badge strong span { color: #ffbfca; font-weight: 650; }
+.calix-role-badge :is(img,svg) { display: block; flex: none; color: var(--badge-ink); }
+.calix-role-badge strong { font-size: 12px; font-weight: 720; letter-spacing: -.01em; }
+.calix-role-badge strong span { color: var(--badge-ink); font-weight: 650; }
+.calix-qa-badge {
+  --badge-edge: #375c68;
+  --badge-fill: linear-gradient(115deg, #15353e, #13252f);
+  --badge-ink: #91e6d4;
+}
+.calix-developer-badge {
+  --badge-edge: #a64560;
+  --badge-fill: linear-gradient(115deg, #582033, #401b2c);
+  --badge-ink: #ffbfca;
+}
 .hyper-progress { display: grid; gap: 6px; min-width: 0; }

@@ -1,5 +1,5 @@
-import { ACTOR_HEIGHT as SPRITE_HEIGHT, ACTOR_WIDTH as SPRITE_WIDTH, actorFrame, readRegistration, type Actor as Role } from "./companion/celBounds";
-import { followPointer, newGaze, type Gaze } from "./companion/gaze";
+import { ACTOR_HEIGHT as SPRITE_HEIGHT, ACTOR_WIDTH as SPRITE_WIDTH, actorFrame, nativeCel, readRegistration, type Actor as Role } from "./companion/celBounds";
+import { followPointer, type Gaze } from "./companion/gaze";
 import { paintGaze } from "./companion/gazeArt";
 import layoutUrl from "./assets/orchard-companion-poses.json?url&no-inline";
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
@@ -202,7 +202,7 @@ async function loadTables() {
 function buildCast(role: Role) {
   const cache = new Map<number, SheetImage>();
   const pending = new Map<number, Promise<SheetImage>>();
-  const limit = { standard: 6, balanced: 5, low: 4 }[performanceMode()];
+  const limit = { standard: 6, balanced: 4, low: 3 }[performanceMode()];
   let tables: Promise<Tables> | undefined;
   function request(index: number) {
     const ready = cache.get(index);
@@ -221,16 +221,16 @@ function buildCast(role: Role) {
       image.src = src;
       await image.decode();
       return image;
-    })]).then(([layout, {image}]) => {
+    }, "original")]).then(([layout, {image}]) => {
       const [w, h] = layout[role][index];
-      if (Math.abs(sheetWidth(image) * h - sheetHeight(image) * w) > Math.max(w, h)) {
+      if (sheetWidth(image) !== w || sheetHeight(image) !== h) {
         throw new Error("Companion sprite size mismatch");
       }
       registration.set(image, layout);
       cache.set(index,image);
       for (const key of cache.keys()) {
         if (cache.size <= limit) break;
-        if (key !== 0 && key !== 3 && key !== 5) cache.delete(key);
+        if (key !== 0 && key !== index) cache.delete(key);
       }
       return image;
     }).finally(() => pending.delete(index));
@@ -271,9 +271,7 @@ export function CastPrint({role}: {role:Role}) {
   useLayoutEffect(()=>{
     let mounted = true;
     const ctx = canvas.current?.getContext("2d");
-    ctx?.setTransform(3, 0, 0, 3, 0, 0);
-    if (ctx) ctx.imageSmoothingQuality = "high";
-    ctx?.clearRect(0,0,SPRITE_WIDTH,SPRITE_HEIGHT);
+    if (ctx) ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
     void preloadCast(role).then(cast=>{
       const image=cast.cache.get(0);
       if(mounted && ctx && image) drawCel(ctx,{role,image,sheet:0,cell:0});
@@ -281,25 +279,34 @@ export function CastPrint({role}: {role:Role}) {
     return ()=>{mounted=false;releaseCast()};
   },[role]);
   return <canvas width={SPRITE_WIDTH * 3} height={SPRITE_HEIGHT * 3} ref={canvas}
-    style={{width:"100%",height:"auto",display:"block",imageRendering:"auto"}} aria-hidden/>;
+    style={{width:"100%",height:"auto",aspectRatio:SPRITE_WIDTH + " / " + SPRITE_HEIGHT,display:"block",imageRendering:"auto"}} aria-hidden/>;
 }
-
-const neutral = newGaze();
 
 function drawCel(ctx: CanvasRenderingContext2D, {role, image, sheet, cell}: DisplayCel, gaze?: Gaze) {
   const tables = registration.get(image);
   if (!tables) return;
   const frame = actorFrame(tables, role, sheet, cell);
-  const rx = sheetWidth(image) / frame.sheetWidth, ry = sheetHeight(image) / frame.sheetHeight;
-  ctx.clearRect(0, 0, SPRITE_WIDTH, SPRITE_HEIGHT);
+  const tracking = gaze && sheet === 0 && cell < 4;
+  const body = tracking && cell !== 0 ? actorFrame(tables, role, 0, 0) : frame;
+  const surface = nativeCel(body);
+  const {canvas} = ctx;
+  if (canvas.width !== surface.width) canvas.width = surface.width;
+  if (canvas.height !== surface.height) canvas.height = surface.height;
+  ctx.resetTransform();
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (!tracking) {
+    // No redraw, smoothing or fractional second crop at rest or during gestures.
+    const [x, y, w, h] = frame.source;
+    ctx.drawImage(image, x, y, w, h, surface.left, surface.top, w, h);
+    return;
+  }
+  ctx.imageSmoothingQuality = "high";
+  ctx.setTransform(surface.pixel, 0, 0, surface.pixel, surface.dx, surface.dy);
   const blit = (cel: typeof frame) => {
-    const [x, y, w, h] = cel.source;
-    ctx.drawImage(image, x*rx, y*ry, w*rx, h*ry, cel.left, cel.top, cel.width, cel.height);
+    ctx.drawImage(image, ...cel.source, cel.left, cel.top, cel.width, cel.height);
   };
-  if (gaze && sheet === 0 && cell < 4) {
-    paintGaze(ctx, role, cell, gaze,
-      () => blit(cell === 0 ? frame : actorFrame(tables, role, 0, 0)), () => blit(frame));
-  } else blit(frame);
+  paintGaze(ctx, role, cell, gaze, () => blit(body), () => blit(frame));
+  ctx.resetTransform();
 }
 
 type DisplayBeat = Beat & { image?: SheetImage };
@@ -335,28 +342,8 @@ export function OrchardAssistant({ skin, artwork, reaction, onContact, onPlaybac
   const canvas = useRef<HTMLCanvasElement>(null);
   const name = t(skin.name);
   const mode = usePerformanceMode();
-  const maxWidth = SPRITE_WIDTH * (mode === "low" ? 2 : mode === "balanced" ? 3 : 4);
-  const [artWidth, setArtWidth] = useState(maxWidth);
-  const artHeight = Math.round(artWidth * SPRITE_HEIGHT / SPRITE_WIDTH);
-  // In a compact room the actor can be less than a third of a full cel.
-  // Keep two samples per display pixel for crisp eyes and antialiased edges,
-  // up to the full artwork resolution.
-  useLayoutEffect(() => {
-    const el = canvas.current;
-    if (!el?.closest(".home-actor")) { setArtWidth(maxWidth); return; }
-    const fit = () => {
-      const width = Math.round(2 * el.clientWidth * (window.devicePixelRatio || 1));
-      if (width > 0) setArtWidth(Math.min(maxWidth, width));
-    };
-    fit();
-    const observer = new ResizeObserver(fit);
-    observer.observe(el);
-    window.addEventListener("resize", fit);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", fit);
-    };
-  }, [maxWidth]);
+  const artWidth = SPRITE_WIDTH * 4;
+  const artHeight = SPRITE_HEIGHT * 4;
   const [beat, setBeat] = useState<DisplayBeat>(still);
   const lastDrawn = useRef<DisplayCel | undefined>(undefined);
   const [cheekPose, setCheekPose] = useState<CheekPose>();
@@ -381,7 +368,7 @@ export function OrchardAssistant({ skin, artwork, reaction, onContact, onPlaybac
     const controller = followPointer(el, artwork.role, mode, gaze => {
       const cel = lastDrawn.current;
       if (cel?.role === artwork.role && cel.sheet === 0 && cel.cell < 4 && !grip.current) {
-        drawCel(ctx, cel, gaze ?? neutral);
+        drawCel(ctx, cel, gaze);
       }
     });
     look.current = controller;
@@ -494,14 +481,12 @@ export function OrchardAssistant({ skin, artwork, reaction, onContact, onPlaybac
   useLayoutEffect(() => {
     const ctx = canvas.current?.getContext("2d");
     if (!ctx) return;
-    ctx.setTransform(artWidth / SPRITE_WIDTH, 0, 0, artHeight / SPRITE_HEIGHT, 0, 0);
-    ctx.imageSmoothingQuality = "high";
     if (artwork) {
       const {sheet,cell} = spriteCell(visibleIndex, cheekCel, artwork.role);
       const image = (!playingCheek && beat.image) || artwork.cache.get(sheet);
       const show = (image: SheetImage) => {
         lastDrawn.current = { role: artwork.role, image, sheet, cell };
-        drawCel(ctx, lastDrawn.current, canLook && look.current ? look.current.current() ?? neutral : undefined);
+        drawCel(ctx, lastDrawn.current, canLook && look.current ? look.current.current() : undefined);
       };
       if (image) show(image);
       else {
@@ -517,6 +502,9 @@ export function OrchardAssistant({ skin, artwork, reaction, onContact, onPlaybac
       }
     } else {
       lastDrawn.current = undefined;
+      if (ctx.canvas.width !== artWidth) ctx.canvas.width = artWidth;
+      if (ctx.canvas.height !== artHeight) ctx.canvas.height = artHeight;
+      ctx.setTransform(4, 0, 0, 4, 0, 0);
       ctx.clearRect(0, 0, SPRITE_WIDTH, SPRITE_HEIGHT);
       ctx.save();
       ctx.translate(3, 16);

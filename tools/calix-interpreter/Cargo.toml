@@ -1,6 +1,6 @@
 [package]
 name = "calix-interpreter"
-version = "2.0.0-beta.3"
+version = "2.0.0-beta.4"
 license = "AGPL-3.0-only"
 description = "Calix Interpreter"
 authors = ["JINYEONG OH"]

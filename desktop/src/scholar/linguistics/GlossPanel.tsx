@@ -225,6 +225,7 @@ export function Glossing() {
           }
         >
           <p>{glosses[question]?.seg}</p>
+          <p>{tx("되돌릴 수 없습니다.")}</p>
         </Dialog>
       )}
     </div>

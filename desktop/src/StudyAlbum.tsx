@@ -130,7 +130,7 @@ function PhotoViewer({
       <div className="album-view-actions">
         {confirm ? (
           <>
-            <span>{t("이 사진을 삭제할까요?")}</span>
+            <span role="status">{t("이 사진을 삭제할까요?")} {t("되돌릴 수 없습니다.")}</span>
             <button type="button" disabled={pending} onClick={() => setConfirm(false)}>
               {t("취소")}
             </button>

@@ -3104,8 +3104,9 @@ function DeleteEventDialog({ event, onClose, onDeleted }: {
 }) {
   const { mutate } = useCalix();
   const [deleting, setDeleting] = useState(false);
-  return <Modal title={t("선택한 항목을 삭제할까요?")} onClose={() => { if (!deleting) onClose(); }}>
+  return <Modal title={t("일정을 삭제할까요?")} onClose={() => { if (!deleting) onClose(); }}>
     <p>{event.title}</p>
+    <p className="muted">{t("되돌릴 수 없습니다.")}</p>
     <div className="dialog-actions">
       <button autoFocus disabled={deleting} onClick={onClose}>{t("취소")}</button>
       <button className="danger" disabled={deleting} onClick={() => {

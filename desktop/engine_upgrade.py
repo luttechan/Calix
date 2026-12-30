@@ -291,7 +291,11 @@ class Upgrade:
         instance = cls(base, roaming, local, Path(folder))
         # The main WebView has a separate folder per account. The library
         # and Scholar already scope their own storage by account.
-        if instance.kind == "copy":
+        # Aurora passes an explicit browser folder to each of its windows.
+        # Keep the original library location in this sidecar and Interpreter.
+        if not os.environ.get("WEBVIEW2_USER_DATA_FOLDER"):
+            os.environ["WEBVIEW2_USER_DATA_FOLDER"] = str(Path(os.environ["APPDATA"]).with_name("WebView"))
+        elif instance.kind == "copy":
             web = base / "imports" / instance.ident / "WebView"
             scoped = Path(os.environ.get("WEBVIEW2_USER_DATA_FOLDER", ""))
             if scoped.parent == web and re.fullmatch("u-[a-f0-9]{24}", scoped.name):

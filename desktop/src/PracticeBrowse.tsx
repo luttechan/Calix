@@ -333,7 +333,7 @@ function RemoveConfirm({
     <Modal title={t("삭제할까요?")} className="exam-dialog exam-small" onClose={cancel}>
       <div className="exam-body">
         <b>{subject}</b>
-        <p className="exam-hint">{t("삭제 후에는 복구할 수 없습니다.")}</p>
+        <p className="exam-hint">{t("되돌릴 수 없습니다.")}</p>
       </div>
       <div className="exam-foot">
         <button type="button" onClick={cancel}>
@@ -380,7 +380,6 @@ export function SavedPapers(props: ListProps & { close: () => void; choose: (p: 
           <div className="exam-empty">
             <Bookmark size={26} />
             <strong>{t("저장한 시간표 없음")}</strong>
-            <p>{t("시험 시간과 쉬는 시간을 정한 뒤 ‘시간표 저장’을 누르세요.")}</p>
           </div>
         )}
         {pager}

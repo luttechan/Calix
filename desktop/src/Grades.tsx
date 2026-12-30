@@ -865,9 +865,11 @@ export function GradesPage() {
         </>
       )}
       {remove && (
-        <Modal title={t("선택한 항목을 삭제할까요?")} onClose={() => setRemove(null)}>
+        <Modal title={t("성적표에서 과목을 삭제할까요?")} onClose={() => setRemove(null)}>
+          <p>{sheet?.items.find(item => item.id === remove)?.title.trim() || t("새 과목")}</p>
+          <p className="muted">{t("저장 전까지 삭제를 취소할 수 있습니다.")}</p>
           <div className="dialog-actions">
-            <button type="button" onClick={() => setRemove(null)}>{t("취소")}{" "}</button>
+            <button autoFocus type="button" onClick={() => setRemove(null)}>{t("취소")}{" "}</button>
             <button
               type="button"
               className="danger"
@@ -988,7 +990,7 @@ export function GradesPage() {
         >
           <p>
             {reset === "all" ? t("현재 과정의 모든 학기") : semesterName(semester)}{t("에 입력한 성적과 평점 기준을 초기화합니다.")}{" "}</p>
-          <p className="muted">{t("자동 연동 과목은 성적만 초기화합니다.")}</p>
+          <p className="muted">{t("자동 연동 과목은 성적만 초기화합니다.")} {t("되돌릴 수 없습니다.")}</p>
           <div className="dialog-actions grade-confirm-actions">
             <button
               type="button"

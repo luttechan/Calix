@@ -29,6 +29,19 @@ export function actorFrame(tables: Tables, role: Actor, page: number, cell: numb
   };
 }
 
+// Keep the on-screen box and baseline fixed. Only the canvas backing store
+// follows the source's pixel density, so the browser resamples exactly once.
+export function nativeCel(frame: ReturnType<typeof actorFrame>) {
+  const pixel = 1 / frame.scale;
+  const left = Math.round(frame.left * pixel);
+  const top = Math.round(frame.top * pixel);
+  return {
+    width: Math.round(ACTOR_WIDTH * pixel), height: Math.round(ACTOR_HEIGHT * pixel),
+    left, top, pixel,
+    dx: left - frame.left * pixel, dy: top - frame.top * pixel,
+  };
+}
+
 export function readRegistration(value: unknown): Tables {
   const fail = () => { throw new Error("Invalid Companion frame layout"); };
   if (!value || typeof value !== "object") return fail();

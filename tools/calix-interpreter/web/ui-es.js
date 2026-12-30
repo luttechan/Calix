@@ -1,5 +1,9 @@
 // Interpreter interface. User documents are never translated here.
 export default {
+  "되돌릴 수 없습니다.": "No se puede deshacer.",
+  "지금 닫으면 저장하지 못한 주석과 읽기 위치가 사라집니다.": "Se perderán las anotaciones y la posición de lectura sin guardar.",
+  "비밀번호가 일치하지 않습니다.": "Contraseña incorrecta.",
+  "이 PC에서 이 문서의 책갈피·형광펜·밑줄·메모·읽기 위치를 삭제합니다. 원본·단어장·문자 인식 결과는 남습니다.": "Se borrarán los marcadores, resaltados, subrayados, notas y la posición de lectura de este documento en este equipo. Se conservarán el original, el vocabulario y el texto reconocido.",
   "창": "Ventana",
   "어두운 화면": "Modo oscuro",
   "새 문서": "Nuevo documento",

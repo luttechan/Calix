@@ -479,13 +479,14 @@ export function DiaryPage({ active = true }: { active?: boolean }) {
         </section>
       )}
       {remove && (
-        <Modal title={t("선택한 항목을 삭제할까요?")} onClose={() => setRemove(false)}>
-          <p className="muted">{title}</p>
+        <Modal title={t("일기를 삭제할까요?")} onClose={() => setRemove(false)}>
+          <p>{title}</p>
+          <p className="muted">{t("되돌릴 수 없습니다.")}</p>
           <div className="dialog-actions">
             <span />
-            <button onClick={() => setRemove(false)}>{t("취소")}</button>
+            <button autoFocus onClick={() => setRemove(false)}>{t("취소")}</button>
             <button
-              className="primary"
+              className="danger"
               disabled={busy}
               onClick={() => {
                 const request = ++accessRevision.current;

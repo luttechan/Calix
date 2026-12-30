@@ -143,15 +143,29 @@ fn close_developer_console(app: &tauri::AppHandle) {
     }
 }
 
+static UI_PROFILE: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+fn ui_window<'a>(
+    app: &'a tauri::AppHandle,
+    label: &str,
+    page: impl Into<std::path::PathBuf>,
+) -> WebviewWindowBuilder<'a, tauri::Wry, tauri::AppHandle> {
+    let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App(page.into()))
+        .additional_browser_args(reminder::UI_ARGS);
+    if let Some(profile) = UI_PROFILE.get() {
+        builder = builder.data_directory(profile.clone());
+    }
+    builder
+}
+
 pub(crate) fn create_developer_console_window(
     app: &tauri::AppHandle,
     test_profile: Option<&std::path::Path>,
 ) -> Result<tauri::WebviewWindow, String> {
-    let mut builder = WebviewWindowBuilder::new(app, CONSOLE_WINDOW, WebviewUrl::App("developer-console.html".into()))
+    let mut builder = ui_window(app, CONSOLE_WINDOW, "developer-console.html")
         .title("Calix Console")
         .inner_size(900.0, 620.0)
         .min_inner_size(580.0, 420.0)
-        .additional_browser_args(reminder::UI_ARGS)
         .always_on_top(true);
     if let Some(profile) = test_profile {
         builder = builder.visible(false).data_directory(profile.to_path_buf());
@@ -417,7 +431,13 @@ fn main() {
     for window in &mut context.config_mut().app.windows {
         if window.label == "main" {
             window.title = window_title.clone();
-            window.data_directory = account_profile::main_data();
+            if UI_PROFILE.get().is_some() {
+                // A config dataDirectory is relative. Use the validated absolute
+                // pre-upgrade/secondary path when constructing the window below.
+                window.create = false;
+            } else {
+                window.data_directory = account_profile::main_data();
+            }
         }
     }
     if check.is_some() { context.config_mut().app.windows.clear(); }
@@ -481,6 +501,14 @@ fn main() {
                     handle.exit(if passed && saved {0}else{1});
                 });
                 return Ok(());
+            }
+            if let Some(profile) = UI_PROFILE.get() {
+                let main = app.config().app.windows.iter().find(|w| w.label == "main")
+                    .ok_or_else(|| std::io::Error::other("Missing main window"))?;
+                WebviewWindowBuilder::from_config(app, main)?
+                    .data_directory(profile.clone())
+                    .additional_browser_args(reminder::UI_ARGS)
+                    .build()?;
             }
             #[cfg(windows)]
             if let Some(hwnd) = app.get_webview_window("main").and_then(|window| window.hwnd().ok()) {

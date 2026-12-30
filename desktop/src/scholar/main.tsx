@@ -897,7 +897,7 @@ function App({ initial, closeDesk, onGuide, backLabel }: { initial: Disk } & Hos
           }
         >
           <b>{w.projects.find((p) => p.id === selected)?.title}</b>
-          <p>{tx("이 프로젝트의 입력 자료와 연구 기록이 함께 삭제됩니다.")}</p>
+          <p>{tx("이 프로젝트의 입력 자료와 연구 기록이 함께 삭제됩니다.")} {tx("되돌릴 수 없습니다.")}</p>
         </Dialog>
       )}
       {popup === "tools" && (
@@ -1049,6 +1049,7 @@ function App({ initial, closeDesk, onGuide, backLabel }: { initial: Disk } & Hos
                   {tx("복원본 열기")}
                 </Btn>
                 <Btn onClick={() => void copy(n.summary)}>{tx("결과 복사")}</Btn>
+                {selected === n.id && <small role="status">{tx("되돌릴 수 없습니다.")}</small>}
                 <Btn
                   look={selected === n.id ? "danger" : "subtle"}
                   onClick={() => {

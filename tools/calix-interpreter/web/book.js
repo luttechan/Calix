@@ -302,7 +302,9 @@ export function studyBook(ctx) {
       if (
         !(await ctx.dialog(
           all ? trn("단어 삭제") : trn("예문 삭제"),
-          all ? trn("‘{0}’의 뜻과 예문을 모두 지울까요?", word) : example.text,
+          all
+            ? trn("‘{0}’의 뜻과 예문을 모두 지울까요?", word) + " " + trn("되돌릴 수 없습니다.")
+            : trn("되돌릴 수 없습니다.") + " " + example.text,
           trn("삭제"),
         ))
       )

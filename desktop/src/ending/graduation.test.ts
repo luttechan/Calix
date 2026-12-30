@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { dramaFor, initialHead, step, restore, sequence } from "./script";
-import { chapters, photoTimes, schedule, shot, photoCues, exposure, STAFF_SPEED, FINISH, SCORE_END_MS, LAST, type Album } from "./credits";
+import { chapters, photoTimes, schedule, shot, photoCues, exposure, STAFF_SPEED, STAFF_START, FINISH, SCORE_END_MS, LAST, type Album } from "./credits";
 import creditLicenses from "./creditLicenses.json";
 import { imageUrl } from "./Artwork";
 import { soundAt } from "./foley";
@@ -143,7 +143,7 @@ describe("the three graduation manuscripts",()=>{
 });
 
 describe("184-second staff roll",()=>{
-  it("fades the last print in place for three seconds, holds for five and fades for three",()=>{
+  it("fades the last print in place for four seconds, holds for three and fades for four",()=>{
     expect(chapters).toHaveLength(12);
     expect(photoTimes).toHaveLength(48);
     expect(FINISH).toBe(184);
@@ -151,8 +151,8 @@ describe("184-second staff roll",()=>{
     expect(photoTimes[47]).toBe(173);
     expect(photoTimes.every((at,i)=>!i||at-photoTimes[i-1]>=2.8)).toBe(true);
     const final = photoCues.at(-1)!;
-    expect(final).toEqual({begin:173,full:176,dim:181,end:184});
-    expect([173,174.5,176,181,182.5,184].map(t=>exposure(final,t))).toEqual([0,.5,1,1,.5,0]);
+    expect(final).toEqual({begin:173,full:177,dim:180,end:184});
+    expect([173,175,177,180,182,184].map(t=>exposure(final,t))).toEqual([0,.5,1,1,.5,0]);
   });
   it("dissolves every pair in a fixed position and keeps the last photo separate",()=>{
     expect(photoCues.length).toBe(48);
@@ -161,7 +161,9 @@ describe("184-second staff roll",()=>{
       const before=photoCues[i-1], after=photoCues[i];
       expect(before.dim).toEqual(after.begin);
       expect(before.end).toEqual(after.full);
-      expect(after.dim-after.full).toBeGreaterThan(1.9);
+      expect(after.full-after.begin).toBeGreaterThanOrEqual(1.7);
+      expect(after.full-after.begin).toBeLessThanOrEqual(2.201);
+      expect(after.dim-after.full).toBeGreaterThan(1.15);
       for (let f=0;f<=10;f++) {
         const t=before.dim+f/10*(before.end-before.dim);
         expect(exposure(before,t)+exposure(after,t)).toBeCloseTo(1,8);
@@ -239,6 +241,8 @@ describe("184-second staff roll",()=>{
     expect(speed).toBe(100/16);
     expect(speed).toBe(STAFF_SPEED);
     expect(lines[0]).toMatchObject({role:"studio",value:"LUTEIN STUDIO"});
+    // Include the half-height of the opening Lutein mark.
+    expect(STAFF_START + lines[0].time * speed - 5).toBeGreaterThan(100);
     expect(lines.at(-1)!.time).toBeCloseTo(163.35,5);
     expect(lines.at(-1)!.time+55/speed).toBeLessThan(LAST);
     for(let i=1;i<lines.length;i++){

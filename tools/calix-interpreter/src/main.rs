@@ -450,6 +450,21 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    // Aurora and Interpreter share the profile containing legacy study records.
+    // WebView2 rejects a second environment with different options (0x8007139F).
+    #[test]
+    fn packaged_webview_matches_both_aurora_profiles() {
+        fn browser_args(config: &str) -> String {
+            let config: serde_json::Value = serde_json::from_str(config).unwrap();
+            let main = config["app"]["windows"].as_array().unwrap().iter()
+                .find(|w| w["label"] == "main").unwrap();
+            main["additionalBrowserArgs"].as_str().unwrap().to_owned()
+        }
+        let reader = browser_args(include_str!("../tauri.conf.json"));
+        assert_eq!(reader, browser_args(include_str!("../../../desktop/src-tauri/tauri.conf.json")));
+        assert_eq!(reader, browser_args(include_str!("../../../desktop/preview.local.json")));
+    }
+
     fn args(a: &[&str]) -> Outcome<Option<Request>> {
         arguments(&a.iter().map(OsString::from).collect::<Vec<_>>())
     }

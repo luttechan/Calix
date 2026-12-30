@@ -135,11 +135,8 @@ export default function ResearchPage(props: DeskProps & { openScholar?: () => vo
         >
           <strong className="lab-break">{remove.title}</strong>
           <p className="muted">
-            {t(
-              remove.kind === "paper"
-                ? "서지와 메모만 삭제하고 원본 파일은 보존합니다."
-                : "삭제한 기록은 복구할 수 없습니다.",
-            )}
+            {remove.kind === "paper" && <>{t("서지와 메모만 삭제하고 원본 파일은 보존합니다.")} </>}
+            {t("되돌릴 수 없습니다.")}
           </p>
           <div className="dialog-actions">
             <button disabled={busy} onClick={() => confirmDelete(null)}>

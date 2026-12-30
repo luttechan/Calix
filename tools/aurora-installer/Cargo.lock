@@ -250,7 +250,7 @@ dependencies = [
 
 [[package]]
 name = "calix-aurora-setup"
-version = "2.0.0-beta.3"
+version = "2.0.0-beta.4"
 dependencies = [
  "dirs",
  "sha2 0.11.1",

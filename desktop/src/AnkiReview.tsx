@@ -64,16 +64,15 @@ export function AnkiSetup({retry,onOpen}:{retry?:()=>void;onOpen?:(visible:boole
     </button>
     {open&&<Modal title={t("AnkiConnect 설치")} onClose={close} beforeClose={()=>!busy} className="anki-install-modal">
       <div className="anki-setup-body">
-        <p>{t("Anki 실행 후 ‘연결 확인’을 누르세요.")}</p>
         <button type="button" disabled={busy} className="primary" onClick={()=>void check()}><Link2 size={15}/>{t("연결 확인")}</button>
         <div className="anki-package">
-          <strong>AnkiConnect</strong>
-          <p>{t("다운로드 폴더에 저장한 파일을 Anki에서 설치한 뒤 Anki를 다시 시작하세요.")}</p>
+          <strong>{t("파일로 설치")}</strong>
+          <p>{t("설치 후 Anki 재시작")}</p>
           <div>{!file&&<button type="button" disabled={busy} onClick={()=>void install()}><ArrowDownToLine size={15}/>{t("설치 파일 받기")}</button>}
             <button className="quiet" type="button" onClick={()=>link("ankiConnect")}>AnkiWeb<ArrowUpRight size={14}/></button>
           </div>
           {file&&<div className="anki-file" role="status"><strong>{file.file}</strong>
-            {t(file.opened?"Anki 재시작 후 연결을 확인하세요.":"Anki의 ‘도구 → 추가 기능 → 파일에서 설치’에서 내려받은 파일을 선택하세요.")}</div>}
+            {!file.opened && t("Anki → 도구 → 추가 기능 → 파일에서 설치")}</div>}
         </div>
         <div className="anki-code">
           <div><strong>{t("코드로 설치")}</strong><small>{t("Anki에서 도구 → 추가 기능 → 추가 기능 다운로드")}</small></div>

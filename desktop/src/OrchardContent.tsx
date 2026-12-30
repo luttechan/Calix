@@ -137,7 +137,7 @@ export function OrchardContentSettings({ onBackup }: { onBackup: () => void }) {
         </div>
         {step === 1 ? <><strong>{t("과수원 기록을 모두 삭제할까요?")}</strong>
           <p>{t("성장 기록, 포인트, 호감도, 수집품, 소꿉집 배치를 삭제합니다. 집중 시간과 학습 기록은 유지됩니다.")}</p>
-          <p>{t("제거 전에 자동으로 백업합니다. 별도 백업도 가능합니다.")}</p>
+          <p>{t("삭제 전에 자동으로 백업합니다.")}</p>
           <div className="orchard-remove-actions">
             <button type="button" onClick={onBackup}>{t("개인 자료 백업")}</button>
             <button type="button" className="danger" onClick={() => setStep(2)}>{t("계속")}</button>

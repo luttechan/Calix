@@ -15,6 +15,15 @@ function installBitmap() {
   return resize;
 }
 
+it.each(["standard", "balanced", "low"] as const)("keeps the original actor sheet in %s", async mode => {
+  const resize = installBitmap();
+  setPerformanceMode(mode);
+  const frame = await decodeSheetImage(async () => full, "original");
+  expect(frame.image).toBe(full);
+  expect([frame.scaleX, frame.scaleY]).toEqual([1, 1]);
+  expect(resize).not.toHaveBeenCalled();
+});
+
 it.each([
   ["standard", 1216, 1920, 1],
   ["balanced", 912, 1440, 0.75],

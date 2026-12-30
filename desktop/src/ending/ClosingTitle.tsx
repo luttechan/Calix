@@ -62,7 +62,7 @@ const Handwriting = memo(function Handwriting() {
         strokeLinecap="round" strokeLinejoin="round">
       {ink.map(([at,duration,width,d])=>
         <path key={at} d={d} pathLength={1} strokeWidth={width}
-          style={{animationDelay:(2580 + at * .86)+"ms",animationDuration:(duration * .86)+"ms"}}/>)}
+          style={{animationDelay:(3800 + at)+"ms",animationDuration:duration+"ms"}}/>)}
     </g>
   </svg>;
 });
@@ -71,7 +71,7 @@ const Handwriting = memo(function Handwriting() {
 // Leaving at the end of the music restarts just the signature on return.
 export function ClosingTitle({paused,next}:{paused:boolean;next:()=>void}) {
   const [reduced] = useState(motionReduced);
-  const remaining = useRef(reduced ? 6200 : 13000);
+  const remaining = useRef(reduced ? 6200 : 16600);
   const done = useRef(next);
   done.current=next;
   useLayoutEffect(()=>{

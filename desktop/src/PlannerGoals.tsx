@@ -337,7 +337,7 @@ export function GoalEditor({
         {initial?.id &&
           initial.metric !== metric &&
           (initial.metric === "count" || initial.metric === "steps") && (
-            <small role="alert">{t("기준을 변경하면 직접 입력한 진행 기록이 초기화됩니다.")}</small>
+            <small role="alert">{t("기준을 변경하면 직접 입력한 진행 기록이 초기화됩니다.")} {t("되돌릴 수 없습니다.")}</small>
           )}
         <SaveRow actions={actions} close={exit.cancel} valid={valid}>
           {initial?.id && (

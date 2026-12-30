@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { t, useLanguage } from "./i18n";
+import { locale, t, useLanguage } from "./i18n";
 import { weekdayInk } from "./calendarInk";
 import { weekdays } from "./dates";
 import {weekOrders,weekOrigin,type WeekStart} from "./weekOrder";
@@ -33,8 +33,11 @@ export function useWeekStart(){
 }
 
 export function WeekBeginning(){
-  useLanguage();
+  const language=useLanguage();
   const start=useWeekStart();
+  // The Arabic catalogue uses full weekday names. The preview is seven cells wide.
+  const narrow = language === "ar" ? new Intl.DateTimeFormat(locale(), {weekday:"narrow", timeZone:"UTC"}) : null;
+  const labels = weekdays.map((name, i) => narrow ? narrow.format(Date.UTC(2024, 0, 1+i)) : t(name));
   return <div className="setting-row cal-origin" data-setting="week-start">
     <strong>{t("주 시작 요일")}</strong>
     <div role="group" aria-label={t("주 시작 요일")} className="cal-week-options">
@@ -42,7 +45,7 @@ export function WeekBeginning(){
         <button type="button" key={id} aria-pressed={id===start} onClick={()=>choose(id)}>
           <span>{t(id==="sunday"?"일요일 시작":"월요일 시작")}</span>
           <span className="cal-week-sample" aria-hidden="true">
-            {weekOrders[id].map(i=><span key={i} data-calendar-ink={weekdayInk(i)}>{t(weekdays[i])}</span>)}
+            {weekOrders[id].map(i=><span key={i} data-calendar-ink={weekdayInk(i)}>{labels[i]}</span>)}
           </span>
         </button>)}
     </div>

@@ -102,7 +102,7 @@ async function quit() {
         if (
           !(await dialog(
             trn("저장하지 못한 변경 사항"),
-            trn("지금 닫으면 미저장 주석과 읽기 위치가 삭제됩니다. 다시 저장하려면 취소를 선택하세요."),
+            trn("지금 닫으면 저장하지 못한 주석과 읽기 위치가 사라집니다."),
             trn("저장하지 않고 닫기"),
           ))
         )
@@ -167,10 +167,9 @@ async function askPassword(retry) {
   input.autocomplete = "off";
   input.required = true;
   input.setAttribute("aria-label", trn("문서 비밀번호"));
-  div.append(
-    retry ? trn("비밀번호가 일치하지 않습니다. 다시 입력하세요.") : trn("문서 비밀번호를 입력하세요."),
-    input,
-  );
+  input.placeholder = trn("문서 비밀번호");
+  if (retry) div.append(trn("비밀번호가 일치하지 않습니다."));
+  div.append(input);
   const ok = await dialog(trn("잠긴 PDF"), div, trn("열기"));
   const value = ok ? input.value : null;
   input.value = "";
@@ -673,7 +672,7 @@ async function erase() {
   if (
     !(await dialog(
       trn("읽기 기록 삭제"),
-      trn("이 PC에서 이 문서의 책갈피, 형광펜, 밑줄, 메모와 읽기 위치를 삭제합니다. 원본, 단어장, 문자 인식 결과는 보존합니다."),
+      trn("이 PC에서 이 문서의 책갈피·형광펜·밑줄·메모·읽기 위치를 삭제합니다. 원본·단어장·문자 인식 결과는 남습니다.") + " " + trn("되돌릴 수 없습니다."),
       trn("삭제"),
     ))
   )
