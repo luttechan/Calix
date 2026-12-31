@@ -69,18 +69,59 @@ fn verified_exe() -> io::Result<PathBuf> {
     Ok(exe)
 }
 
-// The QA channel and uninstall path must never enter 1.x cleanup. Check the
-// registered 2.0 path, marker, and payload hash again on every retry.
+// Opening a new window is not proof of a successful data migration.
 pub fn finish() -> &'static str {
-    if PRODUCT != TARGET { return "none"; }
-    let Ok(exe) = verified_exe() else { return "unverified"; };
-    let result = std::thread::Builder::new().name("previous-launcher".into())
-        .spawn(move || super::legacy::run(&exe));
-    match result.map(|thread| thread.join()) {
-        Ok(Ok(Ok(true))) => "retired",
-        Ok(Ok(Ok(false))) => "none",
-        _ => "pending",
+    if PRODUCT != TARGET || verified_exe().is_ok() { "none" } else { "unverified" }
+}
+
+fn check_handoff(base: &Path, legacy: &Path, proof: &str) -> io::Result<()> {
+    check_path(base, true)?;
+    let marker = match fs::read_to_string(base.join("profile-v2")) {
+        Ok(value) => value,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(e),
+    };
+    if legacy.try_exists()? {
+        check_path(legacy, true)?;
+        for entry in fs::read_dir(legacy)? {
+            let name = entry?.file_name().to_string_lossy().to_lowercase();
+            if name.ends_with(".db") || matches!(name.as_str(),
+                "app-lock.json" | "account-active" | "settings.json") {
+                return Err(invalid_location());
+            }
+        }
     }
+    if proof == "empty" && (marker.is_empty() || marker == "fresh") { return Ok(()); }
+    let (mode, id) = proof.split_once(':').ok_or_else(invalid_location)?;
+    if proof != marker || !matches!(mode, "copy" | "local") || id.len() != 32
+        || !id.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+    { return Err(invalid_location()); }
+    let root = base.join("imports").join(id);
+    check_path(&base.join("imports"), true)?;
+    check_path(&root, true)?;
+    for file in ["verified", "view-profiles-v1"] {
+        check_path(&root.join(file), false)?;
+        if fs::read_to_string(root.join(file))? != id { return Err(invalid_location()); }
+    }
+    check_path(&root.join("recovery-1.x"), true)?;
+    check_path(&root.join("recovery-1.x/manifest.json"), false)?;
+    check_path(&root.join("Roaming/LutteLaurent/Calix"), true)?;
+    if root.join("cleanup-pending").try_exists()? { return Err(invalid_location()); }
+    Ok(())
+}
+
+pub fn handoff() -> io::Result<()> {
+    use std::io::Read;
+    if PRODUCT != TARGET || env::args_os().count() != 2 { return Err(invalid_location()); }
+    let exe = verified_exe()?;
+    if env::current_exe()? != exe.with_file_name("uninstall.exe") { return Err(invalid_location()); }
+    let mut proof = String::new();
+    io::stdin().take(64).read_to_string(&mut proof)?;
+    let base = dirs::data_local_dir().ok_or_else(invalid_location)?.join("LutteLaurent/Calix-2-Local");
+    let legacy = dirs::data_dir().ok_or_else(invalid_location)?.join("LutteLaurent/Calix");
+    check_handoff(&base, &legacy, &proof)?;
+    if !super::legacy::run(&exe)? { return Err(invalid_location()); }
+    Ok(())
 }
 
 fn signal() -> io::Result<(String, OwnedHandle)> {
@@ -145,6 +186,31 @@ mod tests {
         if PRODUCT != TARGET {
             assert_eq!(finish(), "none");
         }
+    }
+
+    #[test]
+    fn handoff_is_blocked_until_profile_and_recovery_are_present() {
+        let root = env::temp_dir().join(format!("calix-proof-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let legacy = root.join("old");
+        fs::create_dir(&legacy).unwrap();
+        assert!(check_handoff(&root,&legacy,"empty").is_ok());
+        fs::write(legacy.join("learning.db"),b"records").unwrap();
+        assert!(check_handoff(&root,&legacy,"empty").is_err());
+        fs::remove_file(legacy.join("learning.db")).unwrap();
+        let id = "a6".repeat(16);
+        let proof = format!("copy:{id}");
+        fs::write(root.join("profile-v2"), &proof).unwrap();
+        assert!(check_handoff(&root,&legacy,"empty").is_err());
+        let copy = root.join("imports").join(&id);
+        fs::create_dir_all(copy.join("Roaming/LutteLaurent/Calix")).unwrap();
+        fs::create_dir(copy.join("recovery-1.x")).unwrap();
+        for marker in ["verified", "view-profiles-v1"] { fs::write(copy.join(marker), &id).unwrap(); }
+        assert!(check_handoff(&root,&legacy,&proof).is_err());
+        fs::write(copy.join("recovery-1.x/manifest.json"), b"test").unwrap();
+        assert!(check_handoff(&root,&legacy,&proof).is_ok());
+        fs::write(copy.join("cleanup-pending"), b"1").unwrap();
+        assert!(check_handoff(&root,&legacy,&proof).is_err());
     }
 
     #[test]

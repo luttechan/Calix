@@ -227,6 +227,10 @@ export function CalixCloud({back,quick}:{back?:()=>void; quick?:QuickView} = {})
     stale: tr("기록이 바뀌었습니다. 다시 동기화하세요.","Records changed. Check again.","記録が変更されました。再確認してください。","记录已更改，请重新检查。","紀錄已變更，請重新檢查。"),
     account: tr("로그인 정보가 바뀌었습니다. 다시 로그인하세요.","Sign in again to verify the account.","もう一度ログインしてください。","请重新登录。","請重新登入。"),
     profileConflict: tr("계정과 로컬 기록의 소유자가 달라 동기화를 중단했습니다.","Account ownership could not be verified.","所有者の確認に失敗しました。","账号与本地记录不匹配。","帳號和本機紀錄不符。"),
+    financeReview: tr("가계부를 합칠 수 없습니다. 양쪽의 근무 시간, 중복 입금과 상환액을 확인하세요.",
+      "Unable to merge finances. Check shifts, duplicate deposits and repayments on both PCs.",
+      "家計簿を統合できません。両方の勤務時間、重複入金、返済額を確認してください。",
+      "账本无法合并。请检查两端的工作时段、重复收款和还款。","帳本無法合併。請檢查兩端的工作時段、重複收款和還款。"),
     inventoryConflict: tr("아이템 사용량이 보유 수량을 초과합니다.","Combined spending exceeds the balance. Both copies are intact.","合計使用数が所持数を超えています。両方の記録を保管しました。","合计使用量超出库存，已保留两端记录。","合計使用量超出庫存，已保留兩端紀錄。"),
     mobileWorkspace: tr("연결한 iPhone의 기록을 확인하세요.","Check the linked iPhone workspace.","連携済みの iPhone を確認してください。","请检查已连接的 iPhone。","請檢查連結的 iPhone。"),
     verifyAccount: tr("계정 이메일과 비밀번호를 확인하세요.","Check the email and password.","メールとパスワードを確認してください。","请核对邮箱和密码。","請核對信箱和密碼。"),
@@ -483,11 +487,11 @@ export function CalixCloud({back,quick}:{back?:()=>void; quick?:QuickView} = {})
     </div>
     {logged && available && <CloudSyncTimes syncedAt={view.syncedAt} savedAt={view.savedAt}/>}
     {!compact && !switching && !tool && !choosing && !view.review && form!=="email" && <p className="cloud-scope"><ShieldCheck size={16}/>
-      {tr("학업과 연구 기록, 일기, 과수원, 소꿉집, 화면 설정을 동기화합니다. 건강 기록은 별도 동의가 필요합니다. 사진, 음원, 문서 원본은 제외합니다.",
-        "Sync study and research records, journals, orchard, rooms and preferences. Health data requires consent. Photos, audio and source files stay on this device.",
-        "学習・研究記録、日記、果樹園、部屋、画面設定を同期します。健康記録は別途同意が必要です。写真、音声、文書ファイルは対象外です。",
-        "同步学业和研究记录、日记、果园、小屋和显示设置。健康记录需要另行授权。照片、音频和原始文件不参与同步。",
-        "同步學業與研究紀錄、日記、果園、小屋和顯示設定。健康紀錄需另行授權。照片、音訊和原始檔案不參與同步。")}
+      {tr("학업과 연구 기록, 일기, 과수원, 소꿉집, 화면 설정을 동기화합니다. 가계부와 건강 기록은 각각 동의한 경우에만 포함합니다. 사진, 음원, 문서 원본은 제외합니다.",
+        "Sync study and research records, journals, orchard, rooms and preferences. Finances and health records each require separate consent. Photos, audio and source files stay on this device.",
+        "学習・研究記録、日記、果樹園、部屋、画面設定を同期します。家計簿と健康記録には個別の同意が必要です。写真、音声、文書ファイルは対象外です。",
+        "同步学业和研究记录、日记、果园、小屋和显示设置。账本和健康记录各需单独授权。照片、音频和原始文件不参与同步。",
+        "同步學業與研究紀錄、日記、果園、小屋和顯示設定。帳本與健康紀錄各需單獨授權。照片、音訊和原始檔案不參與同步。")}
     </p>}
     {!compact && view.state!=="disabled" && !switching && !tool && !choosing && !view.review && form!=="email" && <div className="cloud-actions">
       <button className="cloud-change" disabled={busy} onClick={()=>setPrivacy(true)}>{tr("개인정보 설정","Privacy settings","プライバシー設定","隐私设置","隱私設定")}</button>

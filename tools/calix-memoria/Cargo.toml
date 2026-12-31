@@ -1,0 +1,24 @@
+[package]
+name = "calix-memoria"
+version = "2.0.0-beta.5"
+license = "AGPL-3.0-only"
+description = "Calix Memoria"
+authors = ["Lutein Studio"]
+edition = "2021"
+rust-version = "1.90"
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+tauri = { version = "2", features = ["custom-protocol"] }
+uuid = { version = "1", features = ["v4"] }
+serde_json = "1"
+rfd = { version = "0.17", default-features = false }
+percent-encoding = "2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading", "Win32_Security", "Win32_Storage_FileSystem"] }
+
+[profile.release]
+strip = true

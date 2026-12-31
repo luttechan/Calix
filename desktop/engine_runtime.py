@@ -479,6 +479,9 @@ def main():
                         raise ValueError("학교 일정 주소를 확인하세요.")
                     webbrowser.open(url)
                     result = True
+                elif method == "interpreter.defaultApps" and os.name == "nt":
+                    os.startfile("ms-settings:defaultapps?registeredAppUser=Calix%20Interpreter%202.0")
+                    result = True
                 elif method == "app.open":
                     import webbrowser
                     from learning_calendar import __version__

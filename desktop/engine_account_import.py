@@ -78,6 +78,8 @@ def combine(api, base, source, local):
         if "transfer" in value["records"]:
             value["records"]["transfer"] = dict(value["records"]["transfer"])
             value["records"]["transfer"].pop("removed", None)
+            # Ledger consent applies only to devices signed into the same account.
+            value["records"]["transfer"].pop("finance", None)
     elif "transfer" in value["records"]:
         raise CloudError("schema")
     if (api.store.get_meta("calix_import_" + source["receipt"])

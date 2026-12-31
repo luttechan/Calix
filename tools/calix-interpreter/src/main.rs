@@ -10,6 +10,9 @@ mod recent;
 mod records;
 #[path = "../../../desktop/src-tauri/src/account_profile.rs"]
 mod account_profile;
+#[cfg(windows)]
+#[path = "../../../desktop/src-tauri/src/preview_location.rs"]
+mod preview_location;
 #[path = "../../../desktop/src-tauri/src/glass_settings.rs"]
 mod glass_settings;
 mod study;
@@ -357,7 +360,41 @@ fn forget_handle(state: State<'_, Library>) -> Outcome<()> {
     Ok(())
 }
 
+// An Explorer launch does not inherit the Aurora sidecar's isolated profile.
+// Resolve the same verified copy before Tauri, WebView2 or account caches start.
+#[cfg(windows)]
+fn prepare_explorer_profile() -> std::io::Result<()> {
+    let exe = std::env::current_exe()?;
+    let channel = exe.with_file_name("aurora-preview.id");
+    match std::fs::read_to_string(channel) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e),
+        Ok(id) if id == "io.github.luttechan.calix.aurorapreview" => {},
+        Ok(_) => return Ok(()),
+    }
+    let (local, old, base, active) = preview_location::locations()?;
+    for sub in ["Local", "Roaming", "WebView"] {
+        let folder = active.join(sub);
+        std::fs::create_dir_all(&folder)?;
+        preview_location::directory(&folder)?;
+    }
+    std::env::set_var("CALIX_V1_LOCAL", local);
+    std::env::set_var("CALIX_V1_ROAMING", old);
+    std::env::set_var("CALIX_PREVIEW_ROOT", base);
+    std::env::set_var("LOCALAPPDATA", active.join("Local"));
+    std::env::set_var("APPDATA", active.join("Roaming"));
+    std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", active.join("WebView"));
+    Ok(())
+}
+
 fn main() {
+    #[cfg(windows)]
+    if prepare_explorer_profile().is_err() {
+        rfd::MessageDialog::new().set_title("Calix Interpreter")
+            .set_description("Calix 2.0 기록 폴더를 확인할 수 없습니다. Calix에서 이관 상태를 확인하세요.")
+            .set_level(rfd::MessageLevel::Error).show();
+        return;
+    }
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     let mut config = tauri::generate_context!();
     if args.len() == 1 && args[0] == "--prepare-study-records" {
@@ -472,6 +509,9 @@ mod tests {
     #[test]
     fn direct_shell_and_library_page() {
         assert!(args(&[]).unwrap().is_none());
+        let doc = args(&[r"C:\Users\공부 자료\2 학기 메모.md"]).unwrap().unwrap();
+        assert_eq!(format_of(&doc.path), Some("md"));
+        assert_eq!(doc.path, std::path::PathBuf::from(r"C:\Users\공부 자료\2 학기 메모.md"));
         assert!(args(&["논문.pdf"]).unwrap().unwrap().page.is_none());
         assert_eq!(
             args(&["--page", "328", "메모 & 원문.pdf"])

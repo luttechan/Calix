@@ -1,4 +1,13 @@
-# Calix Aurora 2.0.0 Beta 4 외부 구성 요소
+# Calix Aurora 2.0.0 Beta 5 외부 구성 요소
+
+## Calix Memoria
+
+- Calix Memoria is an independent application from Lutein Studio. It is not a release of the Anki project. The Calix Memoria icon is original.
+- [Anki 26.11](https://apps.ankiweb.net/) / Copyright Anki Software, LLC and contributors. The unmodified Python/Rust engine is distributed under AGPL-3.0-or-later, with additional attributions in the [upstream license](https://github.com/ankitects/anki/blob/3bd448040c3dd432134fa2e0284dd9a703b0b726/LICENSE) and [contributors](https://github.com/ankitects/anki/blob/3bd448040c3dd432134fa2e0284dd9a703b0b726/CONTRIBUTORS). The new profile defaults in `tools/calix-memoria/engine/profiles.py` adapt Anki's `qt/aqt/profiles.py`.
+- [Exact upstream source](https://github.com/ankitects/anki/archive/3bd448040c3dd432134fa2e0284dd9a703b0b726.zip) / [Python distribution](https://pypi.org/project/anki/26.11/) / [Memoria build instructions](tools/calix-memoria/README.md). The installed `_internal/memoria/` directory contains LICENSE.txt, Anki-LICENSE.txt, Anki-CONTRIBUTORS.txt and NOTICES.txt, including notices for Python and the pinned Python dependencies.
+- Memoria adapts the WebView and reviewer styles, the image occlusion viewer and the credits list from [Anki Desktop 26.11](https://github.com/ankitects/anki/tree/3bd448040c3dd432134fa2e0284dd9a703b0b726), under the same upstream license. The optional Memoria Link add-on is distributed with Python source in its archive. KaTeX is used to render MathML. Its MIT notice is included in NOTICES.txt.
+- AnkiWeb is accessed by the user's own official Anki desktop installation. AnkiConnect, when available, is an optional local integration. Neither Anki Desktop nor AnkiConnect is bundled.
+
 
 각 구성 요소의 저작권은 원저작자에게 있습니다. 라이선스 원문과 저작권 표시는 앱 크레딧, Interpreter의 사용권 화면 및 아래 경로에서 확인할 수 있습니다. 이전 Calix 코드의 고지는 [LICENSES/MIT.txt](LICENSES/MIT.txt)에 별도로 보관합니다.
 
@@ -25,6 +34,8 @@
 - [Requests](https://pypi.org/project/requests/) 2.34.2, [urllib3](https://pypi.org/project/urllib3/) 2.8.0, [keyring](https://pypi.org/project/keyring/) 25.7.0, [cryptography](https://pypi.org/project/cryptography/) 50.0.2, [tzdata](https://pypi.org/project/tzdata/) 2026.5, [olefile](https://pypi.org/project/olefile/) 0.47. [빌드 목록](requirements-build.txt)과 [실행 의존성](requirements.txt)을 참조하세요.
 - [SQLCipher](asset/licenses/SQLCipher-LICENSE.txt), sqlcipher3 0.6.5, [OpenSSL](asset/licenses/OpenSSL-LICENSE.txt), [Project Nayuki QR Code generator](asset/licenses/qrcodegen-MIT.txt) 1.8.0. 원문은 `asset/licenses/`와 `_internal/licenses/`에 있습니다.
 - [공휴일 데이터](asset/calendar/HOLIDAYS-MIT.txt)는 Vacanza 및 기여자의 Holidays 기반입니다. 선택 기능인 날씨와 지명 검색은 [Open-Meteo](https://open-meteo.com/) 및 [GeoNames](https://www.geonames.org/)를 이용합니다.
+- 홈 날씨의 국내 행정구역 검색과 위치 판별에는 [admdongkor ver20261001](https://github.com/vuski/admdongkor/tree/078ef4ac13b8bfeb215d2eabace49f4fdea71d5e/ver20261001)을 사용합니다. Calix에서 행정동 경계를 시군구별로 병합하고 좌표를 소수점 다섯 자리로 변환해 검색용 지명과 경계 자료를 만들었습니다. [공공누리 제1유형](https://www.kogl.or.kr/info/licenseType1.do) / [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+  - 본 데이터는 통계청 통계지리정보서비스(SGIS, https://sgis.kostat.go.kr)에서 공공누리 제1유형으로 개방한 행정동 경계를 가공한 것이며(가공: vuski/admdongkor, https://github.com/vuski/admdongkor), CC BY 4.0으로 배포됩니다.
 
 ## 서체 및 소리
 

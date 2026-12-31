@@ -10,6 +10,8 @@ type Counts = {
   events: number;
   items: number;
   boxes: number;
+  entries?: number;
+  shifts?: number;
 };
 export type SyncChoice = { reason: string; pc: Counts; cloud: Counts | null };
 type Direction = "download" | "upload";
@@ -32,6 +34,8 @@ export function CloudConflict({ choice, busy, syncedAt, savedAt, cancel, retry, 
   const upload = t("CalixCloud로 업로드 하기", "Upload to CalixCloud", "CalixCloudにアップロード",
     "上传至 CalixCloud", "上傳至 CalixCloud");
   const reason: Record<string, string> = {
+    financeConflict: t("같은 가계부 또는 근무 기록을 서로 다르게 수정했습니다.", "A finance or shift record has conflicting edits.",
+      "同じ家計簿や勤務の記録に異なる変更があります。", "同一笔账本或工作记录存在不同修改。", "同一筆帳本或工作紀錄有不同修改。"),
     overlap: t("시간표에 겹치는 수업이 있습니다.", "Some classes overlap.", "授業時間が重複しています。", "课程时间重叠。", "課程時間重疊。"),
     inventoryConflict: t("아이템 사용량이 보유 수량을 초과합니다.", "Combined spending exceeds your balance.",
       "使用数の合計が所持数を超えています。", "使用量超过了库存。", "使用量超過庫存。"),
@@ -55,6 +59,12 @@ export function CloudConflict({ choice, busy, syncedAt, savedAt, cancel, retry, 
     [t("일정", "Events", "予定", "日程", "行程"), v => v.events.toLocaleString(language)],
     [t("보유 상자", "Boxes", "所持ボックス", "持有宝箱", "持有寶箱"), v => v.boxes.toLocaleString(language)],
   ];
+  if (choice?.reason === "financeConflict") {
+    rows.unshift(
+      [t("거래 건수", "Transactions", "取引件数", "交易笔数", "交易筆數"), v => (v.entries ?? 0).toLocaleString(language)],
+      [t("근무 건수", "Shifts", "勤務件数", "班次数", "班次數"), v => (v.shifts ?? 0).toLocaleString(language)],
+    );
+  }
   const message = comparable
     ? reason[choice.reason] ?? t("동기화할 기록을 선택하세요.", "Choose the copy to use.", "使用する記録を選択してください。", "请选择要使用的记录。", "請選擇要使用的紀錄。")
     : t("구버전 기록은 해당 기록이 있는 PC에서 한 번 동기화한 뒤 내려받을 수 있습니다.",

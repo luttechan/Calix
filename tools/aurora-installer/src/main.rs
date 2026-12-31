@@ -36,7 +36,7 @@ const PRODUCT: &str = "Calix Aurora";
 const PRODUCT: &str = env!("CALIX_PREVIEW_GROUP");
 const MAIN_EXE: &str = if cfg!(feature = "preview") { "Calix.exe" } else { "calix-desktop.exe" };
 const APPLICATIONS: &[&str] = if cfg!(feature = "preview") {
-    &[MAIN_EXE, "calix-engine.exe", "Calix-Interpreter.exe"]
+    &[MAIN_EXE, "calix-engine.exe", "Calix-Interpreter.exe", "Calix-Memoria.exe", r"_internal\memoria\memoria-core.exe"]
 } else {
     &[MAIN_EXE, "calix-engine.exe"]
 };
@@ -462,16 +462,14 @@ async fn launch_installed(app: tauri::AppHandle, window: tauri::WebviewWindow) -
         if !preview_launch::automatic(&setup.options) || setup.exit_code.load(Ordering::Acquire) != 0 {
             return Err("설치 상태를 확인하세요.".into());
         }
-        // Stage 2 waits for the app. Stage 5 retries only the old launcher cleanup.
-        let before = setup.stage.try_update(Ordering::AcqRel, Ordering::Acquire,
-            |stage| matches!(stage, 2 | 5).then_some(3))
+        // The app handles legacy retirement after its own profile checks.
+        setup.stage.compare_exchange(2, 3, Ordering::AcqRel, Ordering::Acquire)
             .map_err(|_| "설치 상태를 확인하세요.")?;
         let result = tauri::async_runtime::spawn_blocking(move || {
-            if before == 2 { preview_launch::launch()?; }
+            preview_launch::launch()?;
             Ok(preview_launch::finish())
         }).await.unwrap_or_else(|_| Err("Calix 실행 상태를 확인하지 못했습니다.".into()));
-        let next = match result { Ok("pending") => 5, Ok(_) => 4, Err(_) => before };
-        setup.stage.store(next, Ordering::Release);
+        setup.stage.store(if result.is_ok() { 4 } else { 2 }, Ordering::Release);
         result
     }
     #[cfg(not(feature = "preview"))]
@@ -489,6 +487,11 @@ fn close_setup(app: tauri::AppHandle) {
 fn main() {
     #[cfg(feature = "preview")]
     preview_launch::reset_environment();
+    #[cfg(feature = "preview")]
+    if env::args_os().nth(1).is_some_and(|s| s == "/CALIX-HANDOFF-V1") {
+        // This mode never enters either the installer or the 2.0 uninstaller.
+        process::exit(if preview_launch::handoff().is_ok() { 0 } else { 17 });
+    }
     let options = Options::read();
     let entry = env::current_exe().unwrap_or_default();
     let installed = entry.file_name().is_some_and(|n| n.eq_ignore_ascii_case("uninstall.exe"));

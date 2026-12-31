@@ -1,4 +1,6 @@
 import { useRef, useState } from "react";
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import memoria from "../../asset/icons/memoria.svg";
 import { rpc } from "./bridge";
 import { enterCompanion } from "./companion/host";
 import interpreter from "../../asset/icons/interpreter.svg";
@@ -16,13 +18,14 @@ type LauncherProps = {
 const tools = [
   ["Interpreter", interpreter],
   ["Scholar", scholar],
+  ["Memoria", memoria],
   ["Companion", companion],
 ] as const;
 
 export function AppShortcuts({ scope, canLaunch, openScholar, report }: LauncherProps) {
   const inFlight = useRef(false);
   const bar = useRef<HTMLDivElement>(null);
-  const [waiting, setWaiting] = useState(false);
+  const [waiting, setWaiting] = useState<string | null>(null);
 
   async function launch(name: (typeof tools)[number][0]) {
     if (!canLaunch()) return;
@@ -30,21 +33,26 @@ export function AppShortcuts({ scope, canLaunch, openScholar, report }: Launcher
     if (name === "Companion") return enterCompanion("home");
     if (inFlight.current) return;
     inFlight.current = true;
-    setWaiting(true);
+    setWaiting(name);
     try {
-      await rpc("research.interpreter", {context: scope});
+      if (name === "Memoria") {
+        if (!isTauri()) throw new Error("Calix Memoria는 Windows 앱에서 열 수 있습니다.");
+        await invoke("memoria_open");
+      } else {
+        await rpc("research.interpreter", {context: scope});
+      }
     } catch (error) {
       if (bar.current && canLaunch()) report(error instanceof Error ? error.message :
-        "Calix Interpreter를 열 수 없습니다. 설치 파일을 확인하세요.", true);
+        typeof error === "string" ? error : `Calix ${name}를 열 수 없습니다.`, true);
     } finally {
       inFlight.current = false;
-      setWaiting(false);
+      setWaiting(null);
     }
   }
 
   return <div ref={bar} className="app-shortcuts" dir="ltr" role="group" aria-label="Calix">
     {tools.map(([name, icon]) => {
-      const busy = name === "Interpreter" && waiting;
+      const busy = waiting === name;
       return <span key={name} className="workspace-action-hint" data-label={"Calix " + name}>
         <button type="button" aria-label={"Calix " + name} aria-busy={busy} aria-disabled={busy}
           onClick={() => void launch(name)}>

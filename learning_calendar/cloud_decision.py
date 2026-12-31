@@ -1,7 +1,7 @@
 """Resolve only the competing fields, leaving independent edits to the merger."""
 from .calix_cloud_client import CloudError
 
-CHOICES = frozenset({"overlap", "inventoryConflict",
+CHOICES = frozenset({"overlap", "inventoryConflict", "financeConflict",
                      "settingsConflict", "editConflict", "semesterConflict"})
 MISSING = object()
 _META = {"updated_at", "created_at", "updated", "changed_at", "stamp"}
@@ -68,7 +68,10 @@ def summary(snapshot):
     """Counts only. Do not expose the contents of either profile to the view."""
     records = snapshot["records"]
     sessions = records["focus_sessions"]
+    finance = records.get("transfer", {}).get("finance", {})
     return {
+        "entries": sum(not e["removed"] for e in finance.get("household", {}).get("entries", [])),
+        "shifts": sum(not s["reason"] for s in finance.get("work_pay", {}).get("shifts", [])),
         "seconds": sum(item["seconds"] for item in sessions),
         "sessions": len(sessions),
         "events": len(records["schedule"]["events"]) +

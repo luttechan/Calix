@@ -7,6 +7,7 @@ export type Place = Cell & { name: string };
 export type Outlook = { day: string; sky: Sky; min: number; max: number; rain: number | null };
 export type Hour = { at: number; sky: Sky; temperature: number; rain: number | null; night: boolean };
 export type Forecast = {
+  district?: string;
   source: "device" | "city";
   place?: Place;
   received: number;
@@ -141,7 +142,8 @@ export async function findCities(term:string, lang:string, signal:AbortSignal): 
 
 // getCurrentPosition is invoked solely from an explicit button press. It
 // cannot be cancelled by WebView2, so ignore callbacks after revoke/close.
-export function locateOnce(geolocation: Geolocation | undefined, signal:AbortSignal): Promise<Cell> {
+export function locateOnce(geolocation: Geolocation | undefined, signal:AbortSignal,
+  resolveDistrict?:(latitude:number,longitude:number)=>string|undefined): Promise<Cell & {district?:string}> {
   return new Promise((resolve,reject)=>{
     if(signal.aborted || !geolocation){ reject(new Error("location")); return; }
     const cancel=()=>reject(new Error("cancel"));
@@ -150,7 +152,9 @@ export function locateOnce(geolocation: Geolocation | undefined, signal:AbortSig
       signal.removeEventListener("abort",cancel);
       if(signal.aborted)return;
       const pos=cell(coords.latitude,coords.longitude);
-      if(!pos)reject(new Error("location"));else resolve(pos);
+      if(!pos){reject(new Error("location"));return;}
+      const district=resolveDistrict?.(coords.latitude,coords.longitude);
+      resolve(district?{...pos,district}:pos);
     },err=>{
       signal.removeEventListener("abort",cancel);
       if(!signal.aborted) reject(new Error(err.code===1?"denied":"location"));

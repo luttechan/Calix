@@ -51,6 +51,9 @@ class EngineAPI:
             home = read_home(self.store)
             existing = bool(home["owned"] or home["rooms"] or home["boxes"] or home["space_background"])
         self.orchard_pack = OrchardPack(self.device_folder, existing)
+        if self.upgrade:
+            from engine_windows_handoff import launch
+            launch(self.upgrade)
 
     def _open_stores(self, *, replace_placeholder=False):
         from learning_calendar.grades import initialize
@@ -629,6 +632,15 @@ class EngineAPI:
             if method == "album.summary":
                 self.focus.tick()
             return study_photos.dispatch(self.store, method, p)
+        if method.startswith("weather."):
+            from learning_calendar import home_weather
+            return home_weather.dispatch(self.store, method, p)
+        if method.startswith("ledger."):
+            from learning_calendar import household
+            return household.dispatch(self.store, method, p)
+        if method.startswith("workPay."):
+            from learning_calendar import work_pay
+            return work_pay.dispatch(self.store, method, p)
         if method.startswith("planner."):
             if method not in ("planner.quotes", "planner.memos", "planner.cover", "planner.board"):
                 self.focus.tick()

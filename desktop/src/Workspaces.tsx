@@ -1099,6 +1099,10 @@ export function SettingsPage({ jump, onSearch }: { jump?: SettingJump; onSearch:
           >{t("사용 설명서")}{" "}<ArrowUpRight size={17} />
           </button>
 
+          {isTauri() && <button type="button" className="settings-link" data-setting="markdown-default"
+            onClick={() => void rpc("interpreter.defaultApps").catch((e) => notify(e.message, true))}>
+            {t("Markdown 기본 앱 설정")} <ArrowUpRight size={17} />
+          </button>}
           {data.legacyImport && <button type="button" className="settings-link" data-setting="legacy" onClick={openLegacy}>
             {t(legacyLabel(data.legacyImport.mode, data.legacyImport.recovery))}
             <ArrowUpRight size={17} aria-hidden="true" />

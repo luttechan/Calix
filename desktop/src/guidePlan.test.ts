@@ -5,7 +5,8 @@ import { guideMessages } from "./guideMessages";
 describe("guided exercises", () => {
   it("makes each exercise available in exactly one group", () => {
     expect(lessonOrder.slice().sort()).toEqual(Object.keys(lessons).sort());
-    expect(lessonOrder).toHaveLength(27);
+    expect(lessonOrder).toHaveLength(28);
+    expect(lessonOrder).toContain("ledger");
     expect(new Set(lessonOrder.map(key => lessons[key].title)).size).toBe(lessonOrder.length);
     expect(sections.every(section=>section.entries.length>0)).toBe(true);
   });

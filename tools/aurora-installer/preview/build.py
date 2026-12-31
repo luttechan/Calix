@@ -18,6 +18,9 @@ ROOT = SETUP.parents[1]
 APP = "Calix Aurora 2.0 Beta"
 IDENTIFIER = "io.github.luttechan.calix.aurorapreview"
 REQUIRED = {"Calix.exe", "calix-engine.exe", "Calix-Interpreter.exe", "calix-orchard.zip",
+            "Calix-Memoria.exe", "_internal/memoria/memoria-core.exe",
+            "_internal/memoria/NOTICES.txt", "_internal/memoria/LICENSE.txt",
+            "_internal/memoria/Anki-LICENSE.txt", "_internal/memoria/Anki-CONTRIBUTORS.txt",
             "LICENSE", "LICENSES/MIT.txt", "docs/licensing.md", "THIRD_PARTY_NOTICES.md",
             "Pretendard-OFL.txt", "PretendardJP-OFL.txt", "_internal/base_library.zip"}
 EXTRA = ("calix-remove-core.exe", "uninstall.exe", "aurora-preview.id")
@@ -105,7 +108,7 @@ def check_files(root: Path, manifest: Path) -> list[str]:
     return sorted(found)
 
 
-def maintenance(work: Path, group: str, settings: dict, qa: bool, executable_hash: str) -> Path:
+def maintenance(work: Path, group: str, settings: dict, qa: bool, executable_hash: str, files=()) -> Path:
     # Build a separate binary without replacing the 1.x maintenance executable.
     shell = work / "shell"
     shell.mkdir()
@@ -113,6 +116,9 @@ def maintenance(work: Path, group: str, settings: dict, qa: bool, executable_has
         shutil.copyfile(SETUP / file, shell / file)
     for folder in ["capabilities", "src", "frontend"]:
         shutil.copytree(SETUP / folder, shell / folder)
+    # The verified payload, not a directory listing from the previous installation.
+    inventory = sorted(p for p in files if p.startswith("_internal/") and not p.startswith("_internal/memoria/"))
+    (shell / "src/legacy_payload.txt").write_text("\n".join(inventory) + "\n", encoding="utf-8")
     (shell / "frontend/index.html").write_text(setup_html(settings["version"]), encoding="utf-8")
     for file in ("setup.css", "aurora.svg"):
         shutil.copyfile(HERE / file, shell / "frontend" / file)
@@ -192,7 +198,7 @@ def compile_nsis(work: Path, root: Path, files: list[str], version: str, group: 
         raise ValueError("Build maintenance shell first")
     size = sum((root / file).stat().st_size for file in files) + shell.stat().st_size
     dotted = version.replace("-beta.", ".")
-    defs = dict(PAYLOAD=root, PRODUCT=group, VERSION=version, NUMVERSION=dotted,
+    defs = dict(PAYLOAD=root, PRODUCT=group, VERSION=version, NUMVERSION=dotted, HANDOFF_SHA=digest(shell),
                 SIZE_KB=(size + 1023) // 1024, ICON=work / "shell/calix.ico",
                 ID=IDENTIFIER + (".qa" if qa else ""))
     if qa:
@@ -237,7 +243,7 @@ def main() -> None:
     if args.step != "package":
         work.mkdir(parents=True, exist_ok=False)
         subprocess.run([sys.executable, "-B", str(SETUP / "prepare_assets.py")], check=True)
-        exe = maintenance(work, group, settings, args.qa, digest(root / "Calix.exe"))
+        exe = maintenance(work, group, settings, args.qa, digest(root / "Calix.exe"), files)
         (work / "build.json").write_text(json.dumps(dict(info, shell=digest(exe))), encoding="utf-8")
         print(f"Maintenance shell: {exe}", flush=True)
         if args.step == "shell":

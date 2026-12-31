@@ -19,6 +19,33 @@ mod companion;
 #[cfg(windows)]
 mod taskbar;
 
+/// Run the independent reader outside the Aurora preview's redirected profile.
+/// No credentials, tokens, note bodies or command-line arguments cross over.
+#[tauri::command]
+fn memoria_open(webview: tauri::Webview) -> Result<(),String> {
+    auth::trusted(&webview,&["main"])?;
+    let missing = || "Calix Memoria를 찾을 수 없습니다. Beta 5 설치 파일을 확인하세요.".to_owned();
+    let app = std::env::current_exe().map_err(|_|missing())?;
+    let root = app.parent().ok_or_else(missing)?.to_path_buf();
+    #[cfg(debug_assertions)]
+    let root = if root.join("Calix-Memoria.exe").is_file() {root} else {std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("engine")};
+    let path = root.join("Calix-Memoria.exe");
+    if !path.is_file() {return Err(missing())}
+    let mut cmd=std::process::Command::new(path);
+    cmd.current_dir(root).env_remove("WEBVIEW2_USER_DATA_FOLDER")
+        .env_remove("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS")
+        .env("PYINSTALLER_RESET_ENVIRONMENT","1")
+        .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+    for (k,_) in std::env::vars_os() {
+        if k.to_string_lossy().to_ascii_uppercase().starts_with("CALIX_"){cmd.env_remove(k);}
+    }
+    for (target,source) in [("APPDATA","CALIX_V1_ROAMING"),("LOCALAPPDATA","CALIX_V1_LOCAL")] {
+        if let Some(v)=std::env::var_os(source){cmd.env(target,v);}
+    }
+    cmd.spawn().map_err(|_|"Calix Memoria를 열 수 없습니다.".to_owned())?;
+    Ok(())
+}
+
 #[derive(Default)]
 pub struct DeveloperState(pub std::sync::atomic::AtomicBool);
 
@@ -476,7 +503,7 @@ fn main() {
         .manage(auth::AuthGate(std::sync::Mutex::new(())))
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![discord::discord_presence, window_theme::set_window_theme, window_theme::window_theme, companion::companion_probe, companion::companion_launch, campus::resource_policy, scholar::read_scholar, scholar::save_scholar, scholar::export_scholar, privacy_lock, practice_broadcast, focus_sound_asset, external_media::external_media_session, focus_widget::focus_widget_update, focus_widget::focus_widget_ready, focus_widget::focus_widget_payload, focus_widget::focus_widget_action, reminder::reminder_show, reminder::reminder_payload, reminder::reminder_ready, reminder::reminder_close, reminder::reminder_snooze_today, reminder::reminder_open_event, developer_console, developer_console_publish, developer_console_action, developer_disable, developer_devtools, developer_export, study_image::save_study_image, study_image::save_references, campus::campus_identity, campus::campus_collect, campus::campus_cancel, campus::campus_debug, companion_exit_guard, quit_app, restart_app, app_ready, auth::auth_open, auth::auth_mount, auth::auth_complete, auth::auth_status, auth::auth_reload, auth::auth_logout, auth::backup_file, auth::research_folder])
+        .invoke_handler(tauri::generate_handler![memoria_open, discord::discord_presence, window_theme::set_window_theme, window_theme::window_theme, companion::companion_probe, companion::companion_launch, campus::resource_policy, scholar::read_scholar, scholar::save_scholar, scholar::export_scholar, privacy_lock, practice_broadcast, focus_sound_asset, external_media::external_media_session, focus_widget::focus_widget_update, focus_widget::focus_widget_ready, focus_widget::focus_widget_payload, focus_widget::focus_widget_action, reminder::reminder_show, reminder::reminder_payload, reminder::reminder_ready, reminder::reminder_close, reminder::reminder_snooze_today, reminder::reminder_open_event, developer_console, developer_console_publish, developer_console_action, developer_disable, developer_devtools, developer_export, study_image::save_study_image, study_image::save_references, campus::campus_identity, campus::campus_collect, campus::campus_cancel, campus::campus_debug, companion_exit_guard, quit_app, restart_app, app_ready, auth::auth_open, auth::auth_mount, auth::auth_complete, auth::auth_status, auth::auth_reload, auth::auth_logout, auth::backup_file, auth::research_folder])
         .setup(move |app| {
             if let Some(path) = check.clone() {
                 #[cfg(windows)]

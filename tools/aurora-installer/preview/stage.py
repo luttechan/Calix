@@ -18,6 +18,18 @@ def sources(binary: Path, version: str):
     yield "Calix.exe", binary
     yield "calix-engine.exe", TAURI / "binaries/calix-engine-x86_64-pc-windows-msvc.exe"
     yield "Calix-Interpreter.exe", TAURI / "engine/Calix-Interpreter.exe"
+    yield "Calix-Memoria.exe", TAURI / "engine/Calix-Memoria.exe"
+    memoria = TAURI / "engine/memoria"
+    if memoria.is_symlink() or memoria.is_junction():
+        raise ValueError("Unexpected Memoria engine link")
+    for entry in sorted(memoria.rglob("*")):
+        if entry.is_symlink() or entry.is_junction() or not entry.resolve().is_relative_to(memoria.resolve()):
+            raise ValueError("Unexpected link in Memoria")
+        if entry.is_file():
+            if (entry.suffix.lower() in {".db", ".sqlite", ".sqlite3", ".anki2", ".key", ".pdb", ".har", ".dpapi"}
+                    or entry.name.lower() in {"settings.json","preferences.json","session.json"}):
+                raise ValueError("Unexpected private file in Memoria")
+            yield "_internal/memoria/" + entry.relative_to(memoria).as_posix(), entry
     orchard = TAURI / "engine/calix-orchard.zip"
     pack = json.loads((DESKTOP / "dist/orchard-pack.json").read_text(encoding="utf-8"))
     if (pack["version"] != version or pack["sha256"] != digest(orchard)

@@ -5,6 +5,7 @@ from datetime import date, datetime
 
 from . import clock_style, research, semester_archive, cloud_deletions
 from .calix_cloud_client import CloudError, fingerprint
+from . import cloud_finance
 
 CATALOG = "cloud_paper_catalog_v1"
 IMPORTS = "cloud_account_imports_v1"
@@ -88,20 +89,24 @@ def capture(api, records):
         "moves": stored(store, MOVES, []),
         "workspace": cloud_workspace.capture(api),
     }
+    finance = cloud_finance.capture(store)
+    if finance is not None:
+        value["finance"] = finance
     cloud_deletions.capture(store, records, value)
     return value
 
 
 def has_content(records):
     value = records.get("transfer")
-    return bool(value and (value.get("removed") or any(value["semester"].values()) or value["terms"] or value["research"]
+    return bool(value and (value.get("removed") or value.get("finance")
+                           or any(value["semester"].values()) or value["terms"] or value["research"]
                            or value["catalog"] or value["reads"] or any(value["workspace"].values())))
 
 
 def validate(data, records):
     from . import cloud_workspace
     value = data.pop("transfer")
-    require(isinstance(value, dict) and set(value) - {"removed"} == {
+    require(isinstance(value, dict) and set(value) - {"removed", "finance"} == {
         "version", "semester", "terms", "research", "catalog", "reads", "imports", "moves", "workspace"
     })
     cloud_deletions.validate(value.get("removed", []), "day" in records["planner"])
@@ -132,6 +137,8 @@ def validate(data, records):
         key = (row["digest"], row["day"])
         require(key not in seen)
         seen.add(key)
+    if "finance" in value:
+        cloud_finance.validate(value["finance"])
     cloud_workspace.validate(value["workspace"])
     data["research"] = value["research"]
     data["semester_history"] = value["semester"]
@@ -140,6 +147,8 @@ def validate(data, records):
 
 def restore_db(store, value):
     # Called inside the same transaction as the regular backup restore.
+    if "finance" in value:
+        cloud_finance.restore(store, value["finance"])
     for key, name in ((CATALOG, "catalog"), (IMPORTS, "imports"), (MOVES, "moves")):
         store.set_meta(key, json.dumps(value[name], ensure_ascii=False, separators=(",", ":")), _commit=False)
     for key in TERMS:
@@ -193,7 +202,7 @@ def _notes(left, right, prior):
     return merged
 
 
-def merge(a, b, prior, sessions):
+def merge(a, b, prior, sessions, *, direction=None):
     from . import cloud_workspace
     from .cloud_merge import _fields, _rows, _both
 
@@ -212,8 +221,10 @@ def merge(a, b, prior, sessions):
 
     # Append-only event IDs let us distinguish independent rolls even if the balances are identical.
     moves = list(dict.fromkeys([*b["moves"], *a["moves"]]))[-256:]
+    finance = cloud_finance.merge(a.get("finance"), b.get("finance"), old.get("finance"), direction)
     return {
         "version": 1,
+        **({"finance": finance} if finance is not None else {}),
         "semester": {
             "links": sorted([r for r in links if r["session_id"] in available], key=lambda r: r["session_id"]),
             "archives": sorted(_rows(first["archives"], second["archives"],

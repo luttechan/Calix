@@ -163,6 +163,11 @@ def write_backup(path, store, folder, *, recovery=False):
     from . import semester_archive
 
     payload = _personal_records(store, recovery=recovery)
+    from . import household, work_pay
+    if store.get_meta(household.KEY):
+        payload["household"] = household.export_local(store)
+    if store.get_meta(work_pay.KEY):
+        payload["work_pay"] = work_pay.export_local(store)
     payload["semester_history"] = semester_archive.export_local(store)
     from . import research
     payload["research"] = research.export_local(store)
@@ -351,6 +356,12 @@ def _read_bytes(raw, owner="", password=None, *, diary_destination_key=None, clo
         if "planner" in value:
             from .planner import validate_records
             value["planner"] = validate_records(value["planner"])
+        if "household" in value:
+            from . import household
+            household.validate(value["household"])
+        if "work_pay" in value:
+            from .work_pay import validate
+            validate(value["work_pay"])
         if "enrollment" in value:
             from . import enrollment
             enrollment.validate(value["enrollment"])
@@ -746,6 +757,12 @@ def restore_backup(value, store, folder, *, cloud=False):
     if "planner" in value:
         from .planner import validate_records
         validate_records(value["planner"])
+    if not cloud and "household" in value:
+        from . import household
+        household.validate(value["household"])
+    if not cloud and "work_pay" in value:
+        from . import work_pay
+        work_pay.validate(value["work_pay"])
     schedule = value["schedule"]
     folder = Path(folder)
     preserved = (
@@ -788,6 +805,10 @@ def restore_backup(value, store, folder, *, cloud=False):
                         store.set_meta(ROSTERS, json.dumps(value["grade_canvas_rosters"], ensure_ascii=False), _commit=False)
                     if "practice" in value:
                         practice.restore_records(store, value["practice"])
+                    if not cloud and "household" in value:
+                        household.restore(store, value["household"])
+                    if not cloud and "work_pay" in value:
+                        work_pay.restore(store, value["work_pay"])
                     if "planner" in value:
                         from .planner import restore_records
                         restore_records(store, value["planner"], study_only=cloud and not value.get("include_health"))

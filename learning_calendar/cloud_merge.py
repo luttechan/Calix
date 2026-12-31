@@ -1120,7 +1120,7 @@ def merge(local, remote, common=None, *, direction=None):
     if "transfer" in a or "transfer" in b:
         from . import cloud_records
         result["transfer"] = cloud_records.merge(a.get("transfer"), b.get("transfer"),
-                                                 old.get("transfer"), result["focus_sessions"])
+                                                 old.get("transfer"), result["focus_sessions"], direction=direction)
         if records_only:
             cloud_deletions.finish(result, removed)
         cloud_records.no_media(result)

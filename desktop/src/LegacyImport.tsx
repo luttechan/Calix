@@ -157,7 +157,7 @@ export default function LegacyImport({ info, finish, close, windowBar }: {
     : recoveryView ? "복구본에는 이관 시점의 1.x 기록이 들어 있습니다."
     : switching ? "두 기록은 별도로 보관합니다. 설정에서 전환하세요."
     : entering ? (pin ? "2.0에서도 같은 PIN으로 잠금을 풉니다." : "2.0에서도 같은 비밀번호로 잠금을 풉니다.")
-    : transfer ? "2.0에 기록과 복구본 1개를 저장합니다. 검증 후 1.x 원본을 삭제하고 Calix를 다시 시작합니다."
+    : transfer ? "2.0에 기록과 복구본 1개를 저장합니다. 검증 후 1.x 원본을 삭제하고 재시작하면 1.x 프로그램도 제거합니다."
     : "학습 기록과 설정을 별도로 복사합니다. 학교와 클라우드에는 다시 로그인하세요.";
   const canCount = (step.state === "copying" || step.state === "sealing") && !!step.total;
   const value = canCount ? (step.done ?? 0) / (step.total || 1) : undefined;

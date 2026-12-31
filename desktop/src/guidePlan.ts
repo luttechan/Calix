@@ -1,4 +1,5 @@
 import type { Page } from "./types";
+import { Wallet } from "lucide-react";
 import {
   Home, CalendarDays, ListTodo, LayoutGrid, ListChecks, FileText, Video, ChartNoAxesColumn, Timer, NotebookTabs, AlarmClock, Microscope, Sprout, House, Calculator, ClipboardCheck, NotebookPen, Settings, CircleUserRound, Network, BookMarked, Utensils, Layers, CalendarPlus, ChartSpline, BookOpenText, Cloud, type LucideIcon,
 } from "lucide-react";
@@ -95,6 +96,12 @@ export const lessons = {
     landmark:".attendance-summary,.learning-toolbar",
     steps:["결석을 고르세요.","결석한 수업을 여세요."], result:"해당 수업의 날짜를 확인했습니다.",
   },
+  ledger: {
+    menu:"가계부", icon:Wallet, title:"퇴근과 연장근무 기록",
+    landmark:".ledger-tabs [data-tab=workPay]",
+    steps:["아르바이트 도우미를 여세요.","근무 완료를 누르세요.","한 시간 연장했어요. ‘예’를 고르세요."],
+    result:"시급 12,000원에 1.5배를 적용해 연장 수당 18,000원을 더했습니다.",
+  },
   "diary": {
     menu:"일기장", icon:NotebookPen, title:"일기 한 줄 쓰기",
     landmark:"main[data-page=diary] .page-heading-actions .primary,.journal-meta",
@@ -159,7 +166,7 @@ export const sections:readonly {name:string; entries:readonly LessonId[]}[]=[
   {name:"플래너",entries:["books","meal","anki"]},
   {name:"연구 도구",entries:["notes","scholar","reader"]},
   {name:"별빛 과수원",entries:["orchard","orchard-home"]},
-  {name:"기록",entries:["grades","attendance","diary"]},
+  {name:"기록",entries:["grades","attendance","diary","ledger"]},
   {name:"설정",entries:["settings","my-page","cloud"]},
 ];
 export const lessonOrder=sections.flatMap(s=>s.entries);

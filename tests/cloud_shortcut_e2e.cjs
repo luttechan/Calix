@@ -37,11 +37,13 @@ function call(method, params = {}) {
     child.stdin.write(JSON.stringify([method, params]) + "\n");
   });
 }
-// Third argument: --planner, or the directory containing the extracted Orchard.zip.
-const plannerDay = process.argv[3] === "--planner";
+// Third argument: --planner, --work-pay, --weather, --guide or the extracted Orchard directory.
+const workPay = process.argv[3] === "--work-pay";
+const weather = process.argv[3] === "--weather";
+const plannerDay = process.argv[3] === "--planner" || workPay || weather;
 const checkGuide = process.argv[3] === "--guide";
 const orchard = !plannerDay && !checkGuide && process.argv[3] && path.resolve(process.argv[3]);
-const dist = path.resolve(__dirname, "../desktop/dist"),
+const dist = path.resolve(__dirname, process.env.CALIX_QA_DIST || "../desktop/dist"),
   root = "http://localhost:41495";
 const err = [],
   failed = [],
@@ -221,7 +223,9 @@ async function syncDone() {
       return;
     }
     if (plannerDay) {
-      await require("./planner_day_e2e.cjs")({ init, call, shot, current: () => page });
+      const check = weather ? require("./weather_e2e.cjs") :
+        workPay ? require("./work_pay_e2e.cjs") : require("./planner_day_e2e.cjs");
+      await check({ init, call, shot, current: () => page });
       assert.deepEqual(failed, []);
       assert.deepEqual(err, []);
       assert.deepEqual(rejected, []);

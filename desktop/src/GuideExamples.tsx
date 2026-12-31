@@ -123,6 +123,15 @@ export function Example({id,step,answers:a,next}:Props){
   </>;
   case "orchard-home":return <LittleRoom step={step} next={next}/>;
   case "grades":return <Grades step={step} answers={a} next={next}/>;
+  case "ledger":return <>
+    <div className="gx-line"><strong>{t("가계부")}</strong>
+      {!step&&<FormButton caption="아르바이트 도우미" action={go}/>}</div>
+    {step>0&&<div className="gx-line"><strong>{t("카페")}  14:00–18:00</strong>
+      {step===1&&<FormButton caption="근무 완료" action={go}/>}</div>}
+    {step===2&&<><span>{t("오늘 연장근무 했나요?")} 18:00–19:00</span>
+      <Options name="연장근무" items={["아니요","예"]} selected="" pick={s=>{if(s==="예")go()}}/></>}
+    {step===3&&<Entry title={t("연장근무 수당")} tag="+18,000원" icon={<Check size={19}/>} accent/>}
+  </>;
   case "diary":return <>
     <div className="gx-line"><strong><NotebookPen size={17}/>{t("일반 일기")}</strong>
       {!step&&<FormButton caption="새 일기" action={go}/>}</div>

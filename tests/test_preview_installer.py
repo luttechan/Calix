@@ -30,7 +30,7 @@ def make_build(tmp_path):
 
 
 def test_agpl_text_and_old_copyright_are_both_required(tmp_path):
-    version = "2.0.0-beta.4"
+    version = "2.0.0-beta.5"
     build.check_notices(ROOT, version)
     source = build.source_link(version)
     document = build.setup_html(version)
@@ -55,7 +55,7 @@ def test_agpl_text_and_old_copyright_are_both_required(tmp_path):
 
 
 def test_preview_is_not_the_stable_release():
-    valid = {"productName": build.APP, "identifier": build.IDENTIFIER, "version": "2.0.0-beta.4"}
+    valid = {"productName": build.APP, "identifier": build.IDENTIFIER, "version": "2.0.0-beta.5"}
     build.check_configuration(valid)
     for key, value in [("productName", "Calix"), ("identifier", "io.github.luttechan.calix"),
                        ("version", "1.10.7"), ("version", "2.0.0")]:
@@ -107,7 +107,8 @@ def test_light_setup_can_repair_full_setup_without_including_optional_zip(tmp_pa
     assert not any("calix-orchard.zip" in entry for entry in parts["copy"])
     assert any('"calix-orchard.zip"' in entry for entry in parts["known"])
     assert parts["clean"].count(r'Delete "$R9\calix-orchard.zip"') == 1
-    assert any("Calix-Interpreter.exe" in entry for entry in parts["copy"])
+    for item in ("Calix-Interpreter.exe", "Calix-Memoria.exe", "memoria-core.exe", "Anki-LICENSE.txt"):
+        assert any(item in entry for entry in parts["copy"])
     assert '!insertmacro Phase "copy:100"' in parts["copy"]
     assert not any("*" in entry or "/r " in entry.lower() for entry in parts["clean"])
 
@@ -123,7 +124,7 @@ def test_preview_version_matches_every_shipped_process():
     build.check_configuration(meta)
     build.check_configuration(desktop)
     assert not desktop["bundle"]["active"]
-    for path in ("desktop/src-tauri", "tools/aurora-installer", "tools/calix-interpreter"):
+    for path in ("desktop/src-tauri", "tools/aurora-installer", "tools/calix-interpreter", "tools/calix-memoria"):
         manifest = tomllib.loads((root / path / "Cargo.toml").read_text(encoding="utf-8"))
         assert manifest["package"]["version"] == __version__
     web = json.loads((root / "desktop/package.json").read_text(encoding="utf-8"))
@@ -138,9 +139,21 @@ def test_removal_never_targets_a_user_profile_or_stable_installation():
     assert r'!include "check.nsh"' in NSIS
     assert r'!insertmacro CheckBusy "Calix-Interpreter.exe"' in NSIS
     assert r'!insertmacro CheckBusy "Calix.exe"' in NSIS
+    assert r'!insertmacro CheckBusy "Calix-Memoria.exe"' in NSIS
+    assert r'!insertmacro CheckBusy "_internal\memoria\memoria-core.exe"' in NSIS
     assert r"Calix-2-Local" not in NSIS
     assert "LutteLaurent" not in NSIS
     assert not re.search(r"(?im)^\s*(?:RMDir\s+/r|Delete\s+.*\*|(?:DeleteReg|WriteReg)\w+\s+HKLM)", NSIS)
     assert "SetOverwrite try" not in NSIS and "taskkill" not in NSIS.lower()
     assert NSIS.index('!include "copy.nsh"') < NSIS.index("WriteUninstaller")
     assert "Function un.onInit" in NSIS and ' /UNINSTALL' in NSIS
+
+
+def test_only_uninstall_deregisters_our_interpreter_and_rollback_restores_shell_digest():
+    install, uninstall = NSIS.split('Section "Uninstall"', 1)
+    assert "!insertmacro ForgetInterpreter" not in install
+    assert '!insertmacro ForgetInterpreter' in uninstall
+    assert uninstall.index('!insertmacro Fail 13') < uninstall.index('!insertmacro ForgetInterpreter')
+    assert 'HandoffSHA256' in install and 'OldHandoffSHA' in install.split("rollback:")[1]
+    assert '!insertmacro ForgetReader "md" "MD"' in install
+    assert 'UserChoice' not in NSIS

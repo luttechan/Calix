@@ -8,8 +8,8 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/code-AGPL--3.0--only-42549e" alt="Code license AGPL-3.0-only"></a>
 </p>
 
-**2.0.0 Beta 4**의 자체 코드는 [GNU AGPL 버전 3](LICENSE)을 따릅니다.
-[적용 범위와 이전 배포분](docs/licensing.md)　/　[2.0 베타 빌드](tools/aurora-installer/preview/README.md)　/　[해당 버전 소스](https://github.com/luttechan/Calix/archive/refs/tags/v2.0.0-beta.4.zip)　/　[외부 구성 요소](THIRD_PARTY_NOTICES.md)
+**2.0.0 Beta 5**의 자체 코드는 [GNU AGPL 버전 3](LICENSE)을 따릅니다.
+[적용 범위와 이전 배포분](docs/licensing.md)　/　[2.0 베타 빌드](tools/aurora-installer/preview/README.md)　/　[해당 버전 소스](https://github.com/luttechan/Calix/archive/refs/tags/v2.0.0-beta.5.zip)　/　[외부 구성 요소](THIRD_PARTY_NOTICES.md)
 
 <p align="center"><strong>부산외대 수강 계획부터 논문 집필까지</strong><br>시간표, 학점, 연구 자료를 관리하는 Windows 스터디 플래너</p>
 
@@ -19,21 +19,27 @@
   <a href="https://luttechan.github.io/calix/guide/">사용 설명서</a>
 </p>
 
-## [2.0.0 Beta 4](https://github.com/luttechan/Calix/releases/tag/v2.0.0-beta.4)
+## [2.0.0 Beta 5](https://github.com/luttechan/Calix/releases/tag/v2.0.0-beta.5)
 
-[Full Pack](https://github.com/luttechan/Calix/releases/download/v2.0.0-beta.4/Calix-2.0.0-beta.4-Setup-x64.exe)　/　[Light Pack](https://github.com/luttechan/Calix/releases/download/v2.0.0-beta.4/Calix-2.0.0-beta.4-Lite-Setup-x64.exe)　/　[첫 사용과 기록 이관](docs/AURORA_2_BETA2.md)
+[Full Pack](https://github.com/luttechan/Calix/releases/download/v2.0.0-beta.5/Calix-2.0.0-beta.5-Setup-x64.exe)　/　[Light Pack](https://github.com/luttechan/Calix/releases/download/v2.0.0-beta.5/Calix-2.0.0-beta.5-Lite-Setup-x64.exe)　/　[기록 이관](tools/aurora-installer/preview/README.md#기록-이관)
 
-설치와 업데이트를 마치면 **Calix Aurora 2.0 Beta**가 열립니다. Beta 1~3의 기록과 설정을 이어서 사용합니다.
+설치와 업데이트를 마치면 **Calix Aurora 2.0 Beta**가 열립니다. Beta 1~4의 기록과 설정을 이어서 사용합니다.
 
 [Calix Companion 1.0.3](https://github.com/luttechan/Calix-Companion/releases/tag/v1.0.3)은 별도로 배포합니다. 설치한 경우 **업데이트 확인**에서 Aurora와 Companion의 버전을 함께 확인할 수 있습니다.
 
-- **Interpreter** · Aurora 우측 하단에서 실행하면 바로 닫히던 오류 수정
-- **학교 연동** · 로그인 창과 Aurora의 브라우저 저장소 분리
-- **Scholar** · 계산기와 기호 미분의 분수·근호·지수 잘림 수정
-- **일정** · 주 시작 요일 선택지의 폭과 간격 조정
-- **Companion** · 과수원·소꿉집에 원본 동작 시트 적용, 졸업 크레딧의 시작 위치와 사진·로고 전환 조정
+- **[Calix Memoria](tools/calix-memoria/README.md)**　오른쪽 아래 Memoria 아이콘으로 엽니다. 기존 Anki 서재와 미디어를 그대로 사용하며, ‘다시 복습’에서는 다음 복습일을 바꾸지 않고 공부할 수 있습니다. [독립 실행판](https://github.com/luttechan/Calix/releases/download/v2.0.0-beta.5/Calix-Memoria-2.0.0-beta.5-Windows-x64.zip)
+- **가계부**　거래, 이체, 예산, 카드 대금, 대출, 예적금, 세금, 장학금, 등록금
+- **아르바이트 도우미**　근무, 연장, 대타, 취소 기록과 연도별 시급, 공제를 반영해 기간별 예상 실수령액과 입금 내역을 비교합니다.
+- **CalixCloud**　가계부와 근무 기록의 동기화 여부를 PC마다 선택합니다. 같은 거래를 서로 다르게 수정했다면 어느 쪽을 남길지 확인합니다.
+- **플래너**　작은 창에서도 자정까지 공부 시간을 확인할 수 있습니다. 주간 보기와 지난주 계획 복사는 유지했습니다.
+- **홈 날씨**　위치 사용에 동의하거나 지역을 선택하면 시군구 이름과 현재 기온, 최고 기온, 최저 기온, 시간별 예보를 표시합니다. 위치 동의와 지역 설정은 이 PC에만 저장합니다.
+- **Interpreter**　2.0 실행 시 Markdown 문서의 열기 명령과 아이콘을 갱신합니다. Windows에서 다른 편집기를 지정했다면 설정의 **Markdown 기본 앱 설정**에서 변경할 수 있습니다.
 
-> 1.x에서 **이관 시작**을 선택하면 2.0에 복구본 한 벌을 보관합니다. 검증이 끝나면 이관한 원본을 1.x 폴더에서 삭제합니다.
+**가계부 동기화**를 쓰려면 사용하는 PC를 모두 Beta 5 이상으로 업데이트하세요. 각 PC에서 **가계부 → CalixCloud → 가계부와 근무 기록 동기화**에 동의한 뒤 같은 계정에서 **동기화**를 누릅니다. 기본값은 꺼짐입니다. 끄면 이 PC에서 가계부를 가져오거나 변경 사항을 보내지 않습니다. 이미 클라우드에 저장한 기록은 유지됩니다. 구버전은 가계부가 포함된 저장본을 읽을 수 없습니다.
+
+[Beta 4 변경 사항](https://github.com/luttechan/Calix/releases/tag/v2.0.0-beta.4)
+
+> **1.x 사용자는 설치 전에 확인하세요.** 이관을 시작하면 2.0에 기록과 복구본 한 벌을 저장하고 검증이 끝난 원본만 삭제합니다. 재시작 후 복구본과 이관 상태를 다시 확인하면 등록된 1.x 프로그램도 제거됩니다. 1.x에 기록이 없으면 바로 정리합니다. 1.x가 실행 중이면 종료 후 2.0을 다시 열어 주세요. 별도 설치한 Companion과 개인 문서는 유지됩니다.
 
 ## Windows 10 / 11 x64
 

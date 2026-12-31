@@ -1,5 +1,4 @@
-/* Current weather is a one-shot lookup. Styles are confined to the
-   trigger and the dialog. No adjustments to clock dimensions. */
+/* Home forecast, journal lookup and location controls. */
 .page-heading .climate-trigger,.plan-form .climate-planner {
   font-size:.87rem;gap:7px;min-height:36px;padding:7px 12px;border-radius:12px;
   background:color-mix(in srgb,var(--surface) 54%,transparent);
@@ -98,3 +97,84 @@
  .climate-data{margin:10px 0 11px}
  .climate-outlook>div{gap:5px}
 }
+.weather-ribbon {
+  --sky-tint: #719df1;
+  --sky-light: #ffe0a6;
+  position:relative;
+  margin:0 0 16px;
+  border:1px solid color-mix(in srgb,var(--sky-tint) 26%,var(--line));
+  border-radius:19px;
+  background:
+    radial-gradient(ellipse 43% 175% at 0% 130%,color-mix(in srgb,var(--sky-light) 19%,transparent),transparent 72%),
+    linear-gradient(115deg,color-mix(in srgb,var(--sky-tint) 20%,transparent),transparent 66%),
+    color-mix(in srgb,var(--surface) 76%,transparent);
+  box-shadow:inset 0 1px #ffffff14;
+  container:weather / inline-size;
+  isolation:isolate;
+  min-width:0;
+}
+.weather-ribbon[data-night] {--sky-tint:#9277e2;--sky-light:#858be8}
+.weather-ribbon:is([data-sky=rain],[data-sky=storm],[data-sky=fog]){--sky-tint:#6186ac;--sky-light:#74bbd8}
+.weather-ribbon[data-sky=snow]{--sky-tint:#8ab8db;--sky-light:#e6f6ff}
+.weather-ribbon .weather-open {
+  color:var(--ink);
+  background:transparent;
+  border:0;
+  display:flex;
+  width:100%;
+  align-items:center;
+  gap:clamp(12px,1.8cqi,26px);
+  padding:14px clamp(14px,2cqi,28px);
+  border-radius:inherit;
+  min-height:84px;
+  text-align:start;
+  font-variant-numeric:tabular-nums;
+  box-shadow:none;
+  white-space:normal;
+  transition:background-color .16s ease;
+}
+.weather-ribbon .weather-open:hover {background:color-mix(in srgb,var(--sky-tint) 8%,transparent)}
+.weather-ribbon .weather-open:focus-visible {outline:2px solid var(--accent);outline-offset:3px}
+.weather-ribbon .weather-emblem {
+  position:relative;
+  width:50px;height:50px;
+  border-radius:50%;
+  display:grid;place-items:center;flex:none;
+  background:radial-gradient(circle at 33% 22%,#ffffff49,transparent 82%),color-mix(in srgb,var(--sky-light) 22%,transparent);
+  box-shadow:0 5px 16px color-mix(in srgb,var(--sky-tint) 10%,transparent),inset 0 0 0 1px #ffffff26;
+}
+.weather-emblem svg {stroke-width:1.55;filter:drop-shadow(0 2px 4px #244b7926)}
+.weather-current {font-size:clamp(1.75rem,4.2cqi,2.45rem);letter-spacing:-.045em;font-weight:680;line-height:1.2;white-space:nowrap}
+.weather-place {display:grid;min-width:0;gap:5px;flex:1}
+.weather-place>b,.weather-place>span,.weather-extremes,.weather-pick,.weather-more,.weather-hours>span>span {display:flex;align-items:center;gap:6px}
+.weather-place>b {font-size:1rem;line-height:1.3;font-weight:740;overflow-wrap:anywhere;word-break:keep-all}
+.weather-place>b>svg {color:var(--accent);flex:none}
+.weather-place>span {gap:12px;font-size:.83rem;line-height:1.4;flex-wrap:wrap;row-gap:3px;font-weight:550;color:var(--muted);word-break:keep-all;overflow-wrap:anywhere}
+.weather-extremes {gap:10px;white-space:nowrap;color:var(--ink)}
+.weather-hours {display:flex;align-items:center;justify-content:space-between;gap:clamp(14px,2.4cqi,40px);padding-inline:clamp(18px,2.6cqi,44px) 12px;border-inline-start:1px solid var(--line)}
+.weather-hours>span {display:grid;gap:7px;justify-items:center;font-size:.9rem;font-weight:680;white-space:nowrap}
+.weather-hours time,.weather-more>span {font-size:.75rem;font-weight:550;color:var(--muted)}
+.weather-hours svg {color:var(--accent)}
+.weather-pick {font-size:.84rem;line-height:1.3;font-weight:670;flex:none;max-width:36%;padding:9px 13px;border-radius:22px;border:1px solid var(--line);background:color-mix(in srgb,var(--surface) 67%,transparent)}
+.weather-more {gap:10px;flex:none;color:var(--muted)}
+.weather-more>span {font-size:.72rem}
+[dir=rtl] .weather-more svg {transform:rotate(180deg)}
+@container weather (max-width:970px) {
+  .weather-more>span {display:none}
+  .weather-hours>span:nth-child(n+5) {display:none}
+}
+@container weather (max-width:805px) {
+  .weather-hours>span:nth-child(n+4) {display:none}
+  .weather-ribbon .weather-emblem {width:44px;height:44px}
+  .weather-emblem svg {width:30px;height:30px}
+}
+@container weather (max-width:680px) {
+  .weather-hours {display:none}
+  .weather-ribbon .weather-open {padding:12px;min-height:76px}
+  .weather-place>span {gap:7px}
+}
+@container weather (max-width:410px) {
+  .weather-ribbon .weather-emblem,.weather-ribbon .weather-more {display:none}
+  .weather-pick {padding:7px 10px}
+}
+@media(prefers-reduced-motion:reduce){.weather-ribbon .weather-open{transition:none}}

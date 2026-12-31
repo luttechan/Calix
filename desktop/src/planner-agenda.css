@@ -478,11 +478,15 @@
   position: relative;
   margin: 25px 0 13px;
   --axis: 58px;
-  /* The clock is one continuous axis, including early sessions. Keep a
-     readable row height and let the page handle short viewports. */
-  --rail-step: clamp(33px, 3.75vh, 40px);
-  height: calc(var(--rail-hours) * var(--rail-step));
+  --rail-room: calc(100dvh - 360px);
+  --rail-step: clamp(24px, var(--rail-room) / var(--rail-hours), 40px);
   isolation: isolate;
+}
+.rail-part {
+  position: relative;
+  min-width: 0;
+  height: calc(var(--rail-span) * var(--rail-step));
+  container: rail-column / inline-size;
 }
 .rail-spine {
   position: absolute;
@@ -491,10 +495,10 @@
   width: 1px;
   background: var(--plan-rule);
 }
-.rail-spine i[data-tone] {
+.rail-spine > :is(i, span)[data-tone] {
   background: var(--tone);
 }
-.rail-spine i {
+.rail-spine > :is(i, span) {
   position: absolute;
   z-index: 1;
   left: -2px;
@@ -785,10 +789,10 @@
 
 
 @container (max-width: 970px) {
-  .rail-session .rail-short {
+  .rail-session .rail-short[data-brief="true"] {
     display: inline;
   }
-  .rail-session .rail-exact {
+  .rail-session .rail-exact[data-brief="true"] {
     display: none;
   }
   .agenda-tools {
@@ -899,5 +903,58 @@
   }
   .agenda-tools .date-field time {
     font-size: 24px;
+  }
+}
+
+/* Keep midnight above the window controls without compressing a full day. */
+@media (max-height: 930px) {
+  .agenda-actual .study-rail {
+    display: grid;
+    gap: 14px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    --rail-step: clamp(22px, var(--rail-room) / var(--rail-half), 41px);
+  }
+}
+@media (min-height: 931px) and (max-height: 1070px) {
+  .agenda-actual[data-early="true"] .study-rail {
+    display: grid;
+    gap: 20px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    --rail-step: 44px;
+  }
+}
+@container rail-column (max-width: 228px) {
+  .rail-hour {
+    column-gap: 7px;
+    grid-template-columns: calc(var(--axis) - 9px) 5px minmax(0, 1fr);
+    font-size: 12px;
+  }
+  .rail-hour[data-tone] .rail-session {
+    min-height: 20px;
+    padding: 1px 4px;
+    gap: 3px;
+  }
+  .rail-session .rail-exact {
+    display: none;
+  }
+  .rail-session .rail-short {
+    display: inline;
+  }
+  .rail-session time {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+@container rail-column (max-width: 159px) {
+  .rail-session b,
+  .rail-session small {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .rail-session time {
+    margin-inline: auto;
   }
 }

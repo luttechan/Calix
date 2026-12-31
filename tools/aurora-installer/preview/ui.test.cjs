@@ -16,7 +16,7 @@ async function render() {
   const errors = [];
   const reports = {};
   try {
-    for (const mode of ["install", "remove", "failure", "reduced", "finish", "notices", "open", "retry", "pending", "unverified"]) {
+    for (const mode of ["install", "remove", "failure", "reduced", "finish", "notices", "open", "retry", "unverified"]) {
       const page = await browser.newPage({ viewport: { width: 624, height: 366 },
         deviceScaleFactor: mode === "reduced" ? 1.5 : 1,
         reducedMotion: mode === "reduced" ? "reduce" : "no-preference" });
@@ -117,7 +117,7 @@ async function render() {
           assert(rights.includes("GNU AFFERO GENERAL PUBLIC LICENSE"));
           assert(rights.includes("Copyright (c) 2026 Lutté Laurent"));
           assert(rights.includes("GNU AGPLv3"));
-          assert.equal(await page.locator("#source-url").inputValue(), "https://github.com/luttechan/Calix/archive/refs/tags/v2.0.0-beta.4.zip");
+          assert.equal(await page.locator("#source-url").inputValue(), "https://github.com/luttechan/Calix/archive/refs/tags/v2.0.0-beta.5.zip");
           await capture("notices");
           await page.locator(".rights-body summary").nth(1).click();
           await page.evaluate(() => window.finish());
@@ -129,7 +129,7 @@ async function render() {
           assert.equal(await page.evaluate(() => window.done), 0);
           await page.locator("#close").click();
           await page.waitForFunction(() => window.done === 1);
-        } else if (mode === "pending" || mode === "unverified") {
+        } else if (mode === "unverified") {
           await emit("complete");
           await page.evaluate(() => window.finish(true));
           await page.waitForFunction(() => !!window.ready);
@@ -138,19 +138,8 @@ async function render() {
           await page.waitForTimeout(1500);
           assert.equal(await page.evaluate(() => window.done), 0);
           await capture(mode);
-          if (mode === "pending") {
-            assert.equal(await page.locator("#confirm").textContent(), "정리 재시도");
-            await page.locator("#confirm").click();
-            await page.waitForFunction(() => !!window.ready);
-            assert.equal(await page.locator("#status").innerText(), "1.x 실행 파일 정리 중");
-            await page.evaluate(() => window.ready("retired"));
-            await page.waitForFunction(() => window.done === 1);
-            assert.match(await page.locator("#status").innerText(), /기존 기록/);
-            assert.equal(await page.evaluate(() => window.started), 1);
-          } else {
-            assert.equal(await page.locator("#confirm").isVisible(), false);
-            assert.match(await page.locator("#status").innerText(), /1\.x 실행 파일은 보존/);
-          }
+          assert.equal(await page.locator("#confirm").isVisible(), false);
+          assert.match(await page.locator("#status").innerText(), /1\.x 실행 파일은 보존/);
         } else if (mode === "retry" || mode === "open") {
           await emit("complete");
           await page.evaluate(() => window.finish(true));
@@ -207,7 +196,7 @@ async function render() {
         }
       }
       reports[mode] = await bounds();
-      if (!["retry", "open", "pending", "unverified"].includes(mode)) assert.equal(await page.evaluate(() => window.launches), 0);
+      if (!["retry", "open", "unverified"].includes(mode)) assert.equal(await page.evaluate(() => window.launches), 0);
       assert(reports[mode].height <= 366 && reports[mode].width <= 624);
       await page.close();
     }

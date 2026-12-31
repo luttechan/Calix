@@ -1,5 +1,17 @@
 // Korean source → English, Japanese, Simplified and Traditional Chinese.
 export const guideMessages: Record<string, readonly [string,string,string,string]> = {
+  "가계부": ["Finances","家計簿","记账本","記帳本"],
+  "아르바이트 도우미": ["Part-time work","アルバイト管理","兼职助手","打工助手"],
+  "퇴근과 연장근무 기록": ["Clock out and log overtime","退勤と残業の記録","记录下班和加班时间","記錄下班和加班時間"],
+  "아르바이트 도우미를 여세요.": ["Open Part-time work.","アルバイト管理を開きます。","打开兼职助手。","開啟打工助手。"],
+  "근무 완료를 누르세요.": ["Select Finish shift.","「退勤」を押します。","点击「下班」。","點選「下班」。"],
+  "한 시간 연장했어요. ‘예’를 고르세요.": ["You worked one extra hour. Choose Yes.","1時間残業しました。「はい」を選びます。","多工作了一个小时。选择「是」。","多工作了一小時。選擇「是」。"],
+  "시급 12,000원에 1.5배를 적용해 연장 수당 18,000원을 더했습니다.": ["Added ₩18,000 in overtime pay at 1.5 times the ₩12,000 hourly rate.","時給12,000ウォンの1.5倍で残業代18,000ウォンを加算しました。","按时薪12,000韩元的1.5倍计入18,000韩元加班费。","按時薪12,000韓元的1.5倍計入18,000韓元加班費。"],
+  "카페": ["Café","カフェ","咖啡店","咖啡店"],
+  "근무 완료": ["Finish shift","退勤","下班","下班"],
+  "오늘 연장근무 했나요?": ["Did you work overtime today?","今日は残業しましたか？","今天加班了吗？","今天加班了嗎？"],
+  "연장근무": ["Overtime","残業","加班","加班"],
+  "연장근무 수당": ["Overtime pay","残業代","加班费","加班費"],
   "어느 메뉴에서든 안내 다시 보기": ["Replay tips on any page","どの画面でもガイドを再表示","随时重看当前页面指引","隨時重看目前頁面的導覽"],
   "메뉴 안내": ["Menu guide","メニューガイド","菜单指引","選單導覽"],
   "안내와 함께 시작": ["Start with tips","ガイド付きで始める","跟随指引开始","跟著導覽開始"],

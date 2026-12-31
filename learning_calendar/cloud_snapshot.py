@@ -347,6 +347,8 @@ def reconcile(store, uid, key, local, remote, rev, *, direction=None, relinked=F
             from .genesis import KEY, DEPARTURE
 
             def protect(target, other):
+                if target.get("transfer", {}).get("finance") != other.get("transfer", {}).get("finance"):
+                    return True
                 if any(target.get(key) != other.get(key) for key in (KEY, DEPARTURE)):
                     return True
                 return (needs_merge if transfers else missing_positions)(target, other)
@@ -368,8 +370,19 @@ def reconcile(store, uid, key, local, remote, rev, *, direction=None, relinked=F
         # Keep the original wire fingerprint for stale/replay checks. Drop old
         # media before the first three-way reconciliation with a legacy PC.
         remote, common = cloud_records.project(remote), cloud_records.project(common)
+        if common and marker.get("financeReset"):
+            # A device with finance off never applied this server ledger. A
+            # skipped revision is not a common ancestor after opting back in.
+            common["records"].get("transfer", {}).pop("finance", None)
     merged = cloud_merge.merge(local, remote, common, direction=direction)
     if merged == remote:
+        if transfers and "finance" in remote["records"].get("transfer", {}):
+            from .cloud_finance import enabled
+            if not enabled(store):
+                visible = dict(remote["records"]["transfer"])
+                visible.pop("finance")
+                if dict(remote, records=dict(remote["records"], transfer=visible)) == local:
+                    return "current", remote
         return "download", remote
     if merged == local:
         return "upload", local

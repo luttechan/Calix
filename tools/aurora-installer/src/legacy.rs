@@ -1,5 +1,5 @@
-//! Retire the registered 1.x launcher only after a verified 2.x install.
-//! Never run an old uninstaller, close a process, follow a link, or delete a directory.
+//! Retire only registered 1.x package files after a verified profile handoff.
+//! Never execute old binaries, close processes, follow links or delete a tree.
 use super::{
     invalid_location, wide, RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ, RRF_SUBKEY_WOW6464KEY,
 };
@@ -144,7 +144,9 @@ fn registration(get: impl Fn(&str) -> Option<String>) -> Option<Legacy> {
 }
 
 fn same_path(a: &Path, b: &Path) -> bool {
-    matches!((a.to_str(), b.to_str()), (Some(a),Some(b)) if a.eq_ignore_ascii_case(b))
+    // Payload manifests use '/', GetFinalPathNameByHandleW returns '\'.
+    matches!((a.to_str(), b.to_str()), (Some(a),Some(b))
+        if a.replace('/', "\\").eq_ignore_ascii_case(&b.replace('/', "\\")))
 }
 
 fn normal_directory(dir: &Path) -> io::Result<()> {
@@ -210,7 +212,13 @@ fn is_matching_product(path: &Path, expected: &str) -> bool {
         };
         field("CompanyName").as_deref() == Some("Lutein Studio")
             && field("ProductVersion").as_deref() == Some(expected)
-            && field("ProductName").is_some_and(|name| calix_name(&name, expected))
+            && field("ProductName").is_some_and(|name| {
+                match path.file_name().and_then(|s| s.to_str()) {
+                    Some("Calix-Interpreter.exe") => name == "Calix Interpreter",
+                    Some("uninstall.exe") => name == "Calix Aurora Setup" || name == "Calix Setup",
+                    _ => calix_name(&name, expected),
+                }
+            })
     })
 }
 
@@ -382,28 +390,87 @@ fn clear_pins(
     Ok(())
 }
 
-fn cleanup(
-    old: &Legacy,
-    new_exe: &Path,
-    pins: &Path,
-    verify: impl FnOnce(&Path, &str) -> bool,
-    remove: impl FnMut(&Path) -> io::Result<()>,
-) -> io::Result<bool> {
+fn package_files(
+    old: &Legacy, new_exe: &Path, inventory: &str,
+    verify: impl Fn(&Path, &str) -> bool,
+) -> io::Result<(Vec<File>, std::collections::BTreeSet<PathBuf>)> {
     let root = old.exe.parent().ok_or_else(invalid_location)?;
-    if same_path(root, new_exe.parent().ok_or_else(invalid_location)?) || !old.exe.try_exists()? {
-        return Ok(false);
-    }
+    let new = new_exe.parent().ok_or_else(invalid_location)?;
     normal_directory(root)?;
-    let (guard, id) = opened(&old.exe, false)?;
-    if !verify(&old.exe, &old.version) {
-        return Ok(false);
+    if same_path(root, new) || new.starts_with(root) || root.starts_with(new)
+        || root.join("aurora-preview.id").try_exists()?
+        || root.join("companion.json").try_exists()?
+    { return Err(invalid_location()); }
+    let mut binaries = Vec::new();
+    let mut files = Vec::new();
+    let mut folders = std::collections::BTreeSet::new();
+    let mut identified = false;
+    // Beta 1–4 may already have retired the launcher. Require the matching
+    // engine in that case. Keep the identifying executable until the end.
+    for path in [root.join("uninstall.exe"), root.join("Calix-Interpreter.exe"),
+                 root.join("calix-engine.exe"), old.exe.clone()] {
+        if !path.try_exists()? { continue; }
+        let (guard, id) = opened(&path, false)?;
+        if !verify(&path, &old.version) {
+            return Err(io::Error::new(io::ErrorKind::InvalidData,
+                format!("1.x 파일 버전 불일치: {:?}", path.file_name())));
+        }
+        drop(guard);
+        // A mapped executable may allow a read and even a DELETE handle.
+        // A non-truncating write probe catches it before any change to pins.
+        drop(OpenOptions::new().write(true).custom_flags(FILE_FLAG_OPEN_REPARSE_POINT.0)
+             .share_mode(7).open(&path)?);
+        identified |= same_path(&path, &old.exe) || path.ends_with("calix-engine.exe");
+        binaries.push(identified_file(&path, &id)?);
     }
-    drop(guard);
-    // An open 1.x program that does not share DELETE stops us before touching pins.
-    let owned = identified_file(&old.exe, &id)?;
-    clear_pins(&old.exe, pins, remove)?;
-    retire(owned)?;
-    Ok(true)
+    if !identified { return Err(invalid_location()); }
+    for name in ["calix-remove-core.exe", "calix-orchard.zip"] {
+        let path = root.join(name);
+        if path.try_exists()? {
+            let (mut input, id) = opened(&path, false)?;
+            let mut magic = [0u8; 2];
+            std::io::Read::read_exact(&mut input, &mut magic)?;
+            if &magic != if name.ends_with(".exe") { b"MZ" } else { b"PK" } {
+                return Err(invalid_location());
+            }
+            drop(input);
+            files.push(identified_file(&path, &id)?);
+        }
+    }
+    // Never glob or recursively clear a user's installation. Extra files stay.
+    for name in inventory.lines().filter(|s| !s.is_empty()) {
+        let rel = Path::new(name);
+        if !name.starts_with("_internal/") || name.contains([':', '\\'])
+            || !rel.components().all(|c| matches!(c,Component::Normal(_))) {
+            return Err(invalid_location());
+        }
+        let path = root.join(rel);
+        if !path.try_exists()? { continue; }
+        for parent in path.ancestors().skip(1).take_while(|d| *d != root) {
+            if !folders.insert(parent.to_owned()) { break; }
+            normal_directory(parent)?;
+        }
+        files.push(opened(&path, true)?.0);
+    }
+    files.extend(binaries);
+    Ok((files, folders))
+}
+
+fn remove_package(
+    old: &Legacy, new_exe: &Path, pins: &Path, shortcuts: &[PathBuf], inventory: &str,
+    verify: impl Fn(&Path, &str) -> bool, mut unpin_one: impl FnMut(&Path) -> io::Result<()>,
+) -> io::Result<()> {
+    let (files, folders) = package_files(old, new_exe, inventory, verify)?;
+    for target in [&old.exe, &old.exe.with_file_name("Calix-Interpreter.exe")] {
+        clear_pins(target, pins, &mut unpin_one)?;
+        for directory in shortcuts {
+            clear_pins(target, directory, |_| Ok(()))?;
+        }
+    }
+    for file in files { retire(file)?; }
+    for directory in folders.iter().rev() { let _ = fs::remove_dir(directory); }
+    if let Some(root) = old.exe.parent() { let _ = fs::remove_dir(root); }
+    Ok(())
 }
 
 pub fn run(new_exe: &Path) -> io::Result<bool> {
@@ -412,8 +479,12 @@ pub fn run(new_exe: &Path) -> io::Result<bool> {
     };
     let pins = dirs::data_dir().ok_or_else(invalid_location)?.join(PINS);
     let _com = Apartment::start()?;
-    let changed = cleanup(&old, new_exe, &pins, is_matching_product, unpin)?;
-    if changed {
+    let mut shortcuts = vec![dirs::data_dir().ok_or_else(invalid_location)?
+        .join("Microsoft/Windows/Start Menu/Programs")];
+    if let Some(desktop) = dirs::desktop_dir() { shortcuts.push(desktop); }
+    remove_package(&old, new_exe, &pins, &shortcuts, include_str!("legacy_payload.txt"),
+                   is_matching_product, unpin)?;
+    {
         // SAFETY: both paths are UTF-16 strings valid for the duration of SHChangeNotify.
         unsafe {
             SHChangeNotify(
@@ -430,7 +501,7 @@ pub fn run(new_exe: &Path) -> io::Result<bool> {
             );
         }
     }
-    Ok(changed)
+    Ok(true)
 }
 
 #[cfg(test)]

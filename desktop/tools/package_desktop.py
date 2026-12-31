@@ -57,6 +57,14 @@ def main():
             f"Calix {version}/calix-engine.exe",
         )
         z.write(desktop / "src-tauri/engine/Calix-Interpreter.exe", f"Calix {version}/Calix-Interpreter.exe")
+        z.write(desktop / "src-tauri/engine/Calix-Memoria.exe", f"Calix {version}/Calix-Memoria.exe")
+        memoria = desktop / "src-tauri/engine/memoria"
+        assert (memoria / "memoria-core.exe").is_file() and (memoria / "NOTICES.txt").is_file()
+        for file in sorted(memoria.rglob("*")):
+            if file.is_symlink() or file.is_junction():
+                raise ValueError("Unexpected link in Memoria")
+            if file.is_file():
+                z.write(file, f"Calix {version}/_internal/memoria/" + file.relative_to(memoria).as_posix())
         internal = desktop / "src-tauri/engine/_internal"
         assert not any(path.name.lower() == "qtwebengineprocess.exe" for path in internal.rglob("*.exe")), "Legacy Qt video browser is still bundled"
         for path in internal.rglob("*"):

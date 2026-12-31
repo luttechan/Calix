@@ -318,6 +318,7 @@ class Upgrade:
         self.lock_mode = ""
         self.error = False
         self.prompt = not self.kind
+        self.program_status = ""
         self.next_retry = 0.0
         intended = base / "imports" / self.ident if self.kind == "copy" else base
         if folder != intended / "Roaming" / DATA:
@@ -339,6 +340,9 @@ class Upgrade:
                 )):
                     continue
                 self.source = path
+                if (name == DATA and self.kind == "fresh"
+                        and not (base / "keep-local-v2").exists()):
+                    self.prompt = True
                 _safe(path / "account-active", optional=True)
                 _directory(path, PROFILES)
                 active = current(path)
@@ -369,6 +373,56 @@ class Upgrade:
         except (OSError, ImportFailure):
             pass
         return None
+
+    def handoff_proof(self):
+        """Prove the handoff from disk again after restart, never from a UI flag."""
+        if self.error or self.prompt and self.source or self.transferring:
+            return None
+        self._still_current()
+        directories = [_directory(self.roaming, path) for path in (DATA, PRIOR)]
+        if any(folder and next(_entries(folder), None) is not None for folder in directories):
+            return None
+        if not self.ident:
+            if self.source or self.kind not in ("", "fresh"):
+                return None
+            # A stand-alone legacy library is not evidence of an empty install.
+            if any((root := _directory(self.local, Path(old) / leaf)) and next(_entries(root), None)
+                   for old, _, leaf in TOOLS):
+                return None
+            return "empty"
+        archive = self._recovery()
+        if not archive or (archive.parent / PENDING).exists():
+            return None
+        root = archive.parent
+        for marker in ("verified", views.PROFILE_MARK):
+            _safe(root / marker)
+            if (root / marker).read_bytes() != self.ident.encode("ascii"):
+                return None
+        active = _directory(root, Path("Roaming") / DATA)
+        if not active or not next(_entries(active), None):
+            return None
+        manifest = json.loads((archive / SEAL).read_bytes())
+        if (not isinstance(manifest, dict) or manifest.get("version") != 1
+                or manifest.get("id") != self.ident or not isinstance(manifest.get("sha256"), dict)):
+            return None
+        hashes = manifest["sha256"]
+        if not hashes or not any(key.startswith("Roaming/" + DATA.as_posix() + "/") for key in hashes):
+            return None
+        # Enumerate only the verified recovery folder. A manifest cannot name
+        # another file for reading or deletion, even if it has been tampered with.
+        count = 0
+        for file in _entries(archive):
+            if file == archive / SEAL:
+                continue
+            if self.closing.is_set() or hashes.get(file.relative_to(archive).as_posix()) != _hash(file).hex():
+                return None
+            count += 1
+        self._still_current()
+        if count != len(hashes) or (root / PENDING).exists():
+            return None
+        if any(folder and next(_entries(folder), None) is not None for folder in directories):
+            return None
+        return self.kind + ":" + self.ident
 
     def _still_current(self):
         if _choice(self.base) != (self.kind, self.ident):
@@ -591,6 +645,7 @@ class Upgrade:
         if action == "fresh" and not self.ident:
             self._discard()
             secure_db.atomic_write(self.marker, b"fresh")
+            secure_db.atomic_write(self.base / "keep-local-v2", b"fresh")
             self.kind, self.prompt = "fresh", False
             return self.status()
         _guard(api)

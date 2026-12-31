@@ -234,5 +234,6 @@ export type Page =
   | "timetable"
   | "checklist"
   | "diary"
+  | "ledger"
   | "my-page"
   | "settings";

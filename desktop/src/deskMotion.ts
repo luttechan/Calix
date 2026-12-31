@@ -64,6 +64,7 @@ const recipes:Record<Page,readonly Part[]> = {
     [".learning-toolbar","tool"],[".attendance-summary > *","sheet",5],[".attendance-report","pane"],
   ],
   diary:[[".journal-sidebar,.journal-paper,.journal-empty","sheet"]],
+  ledger:[[".ledger-tabs","tool"],[".lg-board > section,.wp-summary,.wp-layout > section,.wp-intro","sheet",5]],
   settings:[[".settings-categories","tool"],[".settings-panel,.settings-group > section","pane"]],
   "my-page":[[".my-page-account,.my-page-fruit","sheet"],[".my-page-links > button,.my-page > section","pane"]],
 };

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <title>Calix Memoria</title>
+  <link rel="icon" href="memoria.svg"/>
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="CalixWordmark.woff2"/>
+  <link rel="stylesheet" href="tool-intro.css"/>
+  <link rel="stylesheet" href="window-lights.css"/>
+  <link rel="stylesheet" href="memoria.css"/>
+  <link rel="stylesheet" href="study.css"/>
+  <script src="icons.js" defer></script>
+  <script src="anki-styles.js" defer></script>
+  <script src="katex.min.js" defer></script>
+  <script src="cards.js" defer></script>
+  <script src="iris.js" defer></script>
+  <script src="exam.js" defer></script>
+  <script src="study-options.js" defer></script>
+  <script src="exchange.js" defer></script>
+  <script src="editor.js" defer></script>
+  <script src="batch.js" defer></script>
+  <script src="study-tools.js" defer></script>
+  <script src="memoria.js" defer></script>
+</head>
+<body>
+  <div class="tool-intro" aria-hidden="true">
+    <div class="tool-intro-pair">
+      <img src="memoria.svg" alt="" draggable="false"/>
+      <span class="tool-intro-text"><b>Calix</b> Memoria</span>
+    </div>
+  </div>
+  <header id="title" data-tauri-drag-region>
+    <div class="brand" data-tauri-drag-region><img src="memoria.svg" alt="" draggable="false"/><b>Calix</b> Memoria</div>
+    <div id="titleContext"></div>
+    <div class="calix-lights window-controls" aria-label="창 제어">
+      <button data-light="minimize" aria-label="최소화" title="최소화"></button>
+      <button data-light="zoom" aria-label="최대화 또는 복원" title="최대화 또는 복원"></button>
+      <button data-light="close" aria-label="닫기" title="닫기"></button>
+    </div>
+  </header>
+  <div id="meter" hidden></div>
+  <div id="shell">
+    <nav id="side" aria-label="메뉴" hidden></nav>
+    <main id="main" tabindex="-1"><div class="wait" role="status"><i></i>서재를 찾고 있습니다</div></main>
+  </div>
+  <dialog id="popup" aria-labelledby="popupHeading"></dialog>
+  <div id="message" role="status" aria-live="polite" hidden></div>
+  <div id="player" hidden></div>
+</body>
+</html>

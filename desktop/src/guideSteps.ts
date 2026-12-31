@@ -200,6 +200,18 @@ export const menuSteps = {
     tip(".diet-log .diet-row",
       "먹은 끼니를 누르고 음식과 양을 적어 보세요.", "Choose a meal to enter the food and portion.", "食事を選んで料理と量を入力できます。", "选择一餐，填写食物和分量。", "選擇一餐，填寫食物和份量。"),
   ],
+  ledger: [
+    tip(".ledger-tabs [data-tab=workPay]",
+      "근무 시간을 입력하면 수당과 공제액을 계산할 수 있어요.", "Enter shifts to estimate pay after deductions.", "勤務時間から手取り額を試算できます。", "填入工时即可估算实发工资。", "填入工時即可估算實領薪資。"),
+    tip(".ledger-tabs [data-tab=awards]",
+      "장학금 신청과 서류 마감일은 달력에도 표시됩니다.", "Scholarship deadlines also appear in the calendar.", "奨学金の締切をカレンダーでも確認できます。", "奖学金截止日期也会显示在日历中。", "獎學金截止日期也會顯示在日曆中。"),
+  ],
+  workPay: [
+    tip(".work-new-job",
+      "근무지와 급여 조건을 등록하세요. 최저시급은 근무일에 맞춰 바뀝니다.", "Add a workplace and pay terms. The minimum rate follows each shift date.", "勤務先と給与条件を登録します。最低時給は勤務日に合わせます。", "添加工作地点和薪资条件。最低时薪按工作日期计算。", "新增工作地點和薪資條件。最低時薪按工作日期計算。"),
+    tip(".work-add-shift",
+      "근무일을 추가하세요. 달력에서 날짜를 우클릭해도 됩니다.", "Add shifts here or right-click a date on the calendar.", "ここで勤務を追加するか、カレンダーの日付を右クリックします。", "在这里添加班次，也可以右键单击日历日期。", "在這裡新增班次，也可以在日曆日期上按右鍵。"),
+  ],
   insights: [
     tip(".plan-filters button:nth-child(2)",
       "‘학습 횟수’를 눌러 하루에 몇 번 공부했는지 확인하세요.", "Choose Sessions to see how often you studied each day.", "学習回数で日ごとの回数を確認できます。", "点击学习次数，查看每天学习了几次。", "點選學習次數，查看每天學習了幾次。"),

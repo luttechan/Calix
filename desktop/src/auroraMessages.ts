@@ -1,5 +1,17 @@
 // Korean keys, with English, Japanese, Simplified Chinese and Traditional Chinese.
 export const auroraMessages: Readonly<Record<string,readonly [string,string,string,string]>> = {
+  "2.0에 기록과 복구본 1개를 저장합니다. 검증 후 1.x 원본을 삭제하고 재시작하면 1.x 프로그램도 제거합니다.": ["Calix saves your data and one recovery copy in 2.0. After verification it deletes the originals, restarts, and removes Calix 1.x.","2.0 に記録と復元用のコピーを 1 つ保存します。検証後に 1.x の元データを削除し、再起動後に 1.x をアンインストールします。","将记录和一份恢复副本保存到 2.0。验证后删除 1.x 原始数据，重启后卸载 1.x。","將紀錄和一份復原副本存入 2.0。驗證後刪除 1.x 原始資料，重新啟動後移除 1.x。"],
+  "오늘의 날씨": ["Today’s weather","今日の天気","今日天气","今日天氣"],
+  "지역을 선택하면 홈에서 날씨가 자동으로 갱신됩니다.": ["Choose a location for automatic weather updates.","地域を選ぶと、ホームの天気が自動で更新されます。","选择地区后，首页会自动更新天气。","選擇地區後，首頁會自動更新天氣。"],
+  "최고 기온": ["High","最高気温","最高气温","最高氣溫"],
+  "최저 기온": ["Low","最低気温","最低气温","最低氣溫"],
+  "이번 조회에만 위치를 사용합니다.": ["Your location is used for this request only.","現在地は今回の検索にのみ使用します。","仅本次查询使用位置信息。","僅限本次查詢使用位置資訊。"],
+  "홈을 열면 현재 위치의 날씨를 자동으로 갱신합니다. 위치 동의는 이 PC에서 철회할 때까지 유지됩니다.": ["Home refreshes the weather for your current location. Your consent stays in effect on this PC until you revoke it.","ホームを開くと現在地の天気が自動更新されます。同意はこの PC で取り消すまで有効です。","打开首页时自动更新当前位置的天气。授权在这台电脑上有效，直至撤销。","開啟首頁時自動更新目前位置的天氣。授權在這台電腦上有效，直到撤銷為止。"],
+  "예보용 좌표는 Open-Meteo에 보냅니다. 국내 시군구와 일치하지 않으면 검색어도 전송합니다.": ["Forecast coordinates go to Open-Meteo. If no Korean district matches, your search text is also sent.","予報用の座標を Open-Meteo に送信します。韓国の市・郡・区に該当しない場合は検索語も送信します。","预报坐标会发送到 Open-Meteo。若找不到匹配的韩国市、郡或区，也会发送搜索词。","預報座標會傳送至 Open-Meteo。若找不到相符的韓國市、郡或區，也會傳送搜尋詞。"],
+  "이 PC에 선택한 지역을 저장하고 홈에서 날씨를 갱신합니다.": ["The selected location is saved on this PC for weather updates on Home.","選択した地域をこの PC に保存し、ホームの天気を更新します。","所选地区保存在这台电脑上，用于更新首页天气。","所選地區會儲存在這台電腦上，供首頁更新天氣。"],
+  "홈 날씨 해제": ["Turn off Home weather","ホームの天気をオフにする","关闭首页天气","關閉首頁天氣"],
+  "날씨 설정을 저장하지 못했습니다.": ["Couldn’t save weather settings.","天気の設定を保存できませんでした。","无法保存天气设置。","無法儲存天氣設定。"],
+  "Markdown 기본 앱 설정": ["Markdown / Windows default apps","Markdown / Windows の既定のアプリ","Markdown / Windows 默认应用","Markdown / Windows 預設應用程式"],
   "기존 2.0 기록으로 돌아가기": ["Return to my 2.0 data","元の 2.0 の記録に戻す","返回原有的 2.0 记录","回到原有的 2.0 紀錄"],
   "가져온 1.x 기록 열기": ["Open imported 1.x data","取り込んだ 1.x の記録を開く","打开导入的 1.x 记录","開啟已匯入的 1.x 紀錄"],
   "1.x 기록 가져오기": ["Import 1.x data","1.x の記録を取り込む","导入 1.x 记录","匯入 1.x 紀錄"],
