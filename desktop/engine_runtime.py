@@ -56,7 +56,7 @@ def main():
     )
     from engine_api import EngineAPI
     from engine_transport import StdioInput
-    from engine_windows_session import make_session_lock_check, make_sleep_clock
+    from engine_windows_session import TimerPower, make_session_lock_check, make_sleep_clock
 
     app = QCoreApplication([])
     app.setApplicationName("Calix")
@@ -103,8 +103,10 @@ def main():
         anki_chests = Signal(object)
         anv_finished = Signal(object)
 
-        def __init__(self):
+        def __init__(self, timer_power):
             super().__init__()
+            self.timer_power = timer_power
+            self.power_store = None
             self.incoming.connect(self.handle)
             self.anki_finished.connect(self.finish_anki)
             self.anv_finished.connect(self.finish_anv)
@@ -142,6 +144,10 @@ def main():
             self.focus_timer = QTimer(self)
             self.focus_timer.setInterval(1000)
             self.focus_timer.timeout.connect(self.tick_focus)
+            self.exam_deadline = QTimer(self)
+            self.exam_deadline.setSingleShot(True)
+            self.exam_deadline.timeout.connect(self.refresh_exam_power)
+            self.sync_timer_power()
             self.review_timer = QTimer(self)
             self.review_timer.setInterval(1000)
             self.review_timer.timeout.connect(self.poll_anki_review)
@@ -169,12 +175,36 @@ def main():
             if minutes is not None:
                 self.notify("focus-rest-alert", minutes=minutes)
 
+        def refresh_exam_power(self):
+            self.sync_timer_power(exam_changed=True)
+
+        def sync_timer_power(self, exam_changed=False):
+            if self.closing:
+                self.power_store = None
+                self.exam_deadline.stop()
+                self.timer_power(False)
+                return
+            # A minimized exam can finish before its webview sends "complete".
+            if exam_changed or self.power_store is not api.store:
+                from learning_calendar import practice
+                self.power_store = api.store
+                self.exam_deadline.stop()
+                try:
+                    remaining = practice.remaining_ms(api.store)
+                except Exception:
+                    logging.exception("Could not read the active exam deadline")
+                else:
+                    if remaining > 0:
+                        self.exam_deadline.start(remaining)
+            self.timer_power(api.focus.active or self.exam_deadline.isActive())
+
         def tick_focus(self):
             # History, reward and widget reads can expire a stale reviewer
             # just before this callback. Publish that stop to other views too.
             if not api.focus.active and not self.focus_timer.isActive():
                 return
             resumed = api.focus.tick() if api.focus.active else False
+            self.sync_timer_power()
             self.publish_rest_alert()
             self.publish_materials()
             if not api.focus.active:
@@ -496,7 +526,8 @@ def main():
                         "geoNames": "https://www.geonames.org/",
                         "ccBy40": "https://creativecommons.org/licenses/by/4.0/",
                         "family": "https://luttechan.github.io/lutte_family/",
-                        "guide": "https://luttechan.github.io/calix/guide/",
+                        "guide": "https://lutein-studio.org/calix/guide/",
+                        "report-bug": "https://lutein-studio.org/contact/?type=tech&product=calix",
                         "grade45": "https://www.bufs.ac.kr/bbs/board.php?bo_table=university_rules&wr_id=43",
                         "grade43": "https://rules.yonsei.ac.kr/regulations/2a85e62f-029e-46d6-92c7-edefce6432c0",
                         "grade40": "https://registrar.berkeley.edu/faculty-staff-resources/grade-definitions/",
@@ -505,6 +536,8 @@ def main():
                     if params.get("page") not in links:
                         raise ValueError("주소를 확인하세요.")
                     opened = webbrowser.open(links[params["page"]])
+                    if params["page"] == "report-bug" and not opened:
+                        raise ValueError("문의 페이지를 열지 못했습니다.")
                     result = bool(opened) if params["page"] == "sourceCode" else True
                 elif method == "quit":
                     self.install_on_exit = params.get("install") is True
@@ -565,6 +598,10 @@ def main():
                 response = dict(
                     id=request.get("id"), error="요청을 처리하지 못했습니다."
                 )
+            self.sync_timer_power(request.get("method") in (
+                "practice.active", "practice.start", "practice.control", "backup.restore",
+                "data.reset", "cloud.apply", "cloud.resolve",
+            ))
             if diagnostics.enabled and api.security.state()["locked"]:
                 diagnostics.set_enabled(False)
             if "error" in response:
@@ -655,7 +692,9 @@ def main():
                     and not api.session_locked() and not practice.has_active(api.store))
 
         def apply_anki_review(self, deck):
-            if not api.focus.observe_anki(deck):
+            changed = api.focus.observe_anki(deck)
+            self.sync_timer_power()
+            if not changed:
                 self.publish_materials()
                 return
             state = api.focus.state()
@@ -1026,6 +1065,8 @@ def main():
             if self.closing:
                 return
             self.closing = True
+            self.sync_timer_power()
+            self.focus_timer.stop()
             self.review_timer.stop()
             self.chest_timer.stop()
             self.reminder_timer.stop()
@@ -1085,11 +1126,12 @@ def main():
                 )
             QTimer.singleShot(0, app.quit)
 
-    service = Service()
+    service = Service(TimerPower())
 
     def reader_timer_changed():
         if service.closing:
             return
+        service.sync_timer_power()
         if api.focus.active:
             service.focus_timer.start()
         else:
@@ -1166,7 +1208,10 @@ def main():
             lambda message: emit(dict(id=None, error=message)),
             service,
         )
-    code = app.exec()
+    try:
+        code = app.exec()
+    finally:
+        service.timer_power(False)
     if http:
         http.shutdown()
     diagnostics.set_enabled(False)

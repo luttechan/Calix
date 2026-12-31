@@ -339,9 +339,15 @@ def has_active(store):
     return bool(store.db.execute("SELECT 1 FROM practice_items WHERE kind='active' LIMIT 1").fetchone())
 
 
-def counting(store):
+def remaining_ms(store):
     run = _get(store.db, "active")
-    return bool(run and run["since"] and elapsed(run, _now()) < total(run["paper"]))
+    if not run or not run["since"]:
+        return 0
+    return total(run["paper"]) - elapsed(run, _now())
+
+
+def counting(store):
+    return remaining_ms(store) > 0
 
 
 def dispatch(store, method, p, *, study_site=None):

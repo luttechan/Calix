@@ -1,4 +1,4 @@
-# Calix Aurora 2.0.0 Beta 5 사용권
+# Calix Aurora 2.0.0 Beta 6 사용권
 
 2026년 12월 28일 변경. 이 배포본의 자체 코드는 GNU Affero General Public License 버전 3만 적용합니다. SPDX 식별자는 `AGPL-3.0-only`입니다. 저작권은 © 2026 Lutté Laurent 및 각 기여자에게 있습니다.
 
@@ -11,9 +11,9 @@
 
 ## 이 버전의 소스
 
-[소스 ZIP 다운로드](https://github.com/luttechan/Calix/archive/refs/tags/v2.0.0-beta.5.zip)
+[소스 ZIP 다운로드](https://github.com/luttechan/Calix/archive/refs/tags/v2.0.0-beta.6.zip)
 
-[소스 트리](https://github.com/luttechan/Calix/tree/v2.0.0-beta.5)와 [Windows 빌드 절차](../tools/aurora-installer/preview/README.md)를 같은 태그에서 확인할 수 있습니다. 공개 소스를 받는 데 Calix 계정은 필요하지 않습니다. 설치 폴더의 `LICENSE`와 앱 크레딧에서도 사용권 전문을 읽을 수 있습니다.
+[소스 트리](https://github.com/luttechan/Calix/tree/v2.0.0-beta.6)와 [Windows 빌드 절차](../tools/aurora-installer/preview/README.md)를 같은 태그에서 확인할 수 있습니다. 공개 소스를 받는 데 Calix 계정은 필요하지 않습니다. 설치 폴더의 `LICENSE`와 앱 크레딧에서도 사용권 전문을 읽을 수 있습니다.
 
 수정한 버전으로 네트워크를 통해 사용자와 상호작용하는 경우에는 GNU AGPLv3 제13조에 따라 해당 사용자가 그 버전의 대응 소스를 무료로 받을 수 있는 방법을 잘 보이는 곳에 안내해야 합니다. 수정본을 배포할 때는 표시된 소스 경로도 해당 수정본의 경로로 갱신하세요.
 

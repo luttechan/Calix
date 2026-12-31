@@ -24,7 +24,7 @@ mod taskbar;
 #[tauri::command]
 fn memoria_open(webview: tauri::Webview) -> Result<(),String> {
     auth::trusted(&webview,&["main"])?;
-    let missing = || "Calix Memoria를 찾을 수 없습니다. Beta 5 설치 파일을 확인하세요.".to_owned();
+    let missing = || "Calix Memoria를 찾을 수 없습니다. Aurora 설치 파일을 확인하세요.".to_owned();
     let app = std::env::current_exe().map_err(|_|missing())?;
     let root = app.parent().ok_or_else(missing)?.to_path_buf();
     #[cfg(debug_assertions)]

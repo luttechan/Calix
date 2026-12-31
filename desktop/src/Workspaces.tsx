@@ -1089,15 +1089,12 @@ export function SettingsPage({ jump, onSearch }: { jump?: SettingJump; onSearch:
               <ArrowUpRight size={17} />
             </button>
           ))}
-          <button
-            className="settings-link" data-setting="guide"
-            onClick={() =>
-              void rpc("app.open", { page: "guide" }).catch((e) =>
-                notify(e.message, true),
-              )
-            }
-          >{t("사용 설명서")}{" "}<ArrowUpRight size={17} />
-          </button>
+          {([["guide", "사용 설명서"], ["report-bug", "버그 제보"]] as const).map(([page, label]) => (
+            <button key={page} type="button" className="settings-link" data-setting={page}
+              onClick={() => void rpc("app.open", { page }).catch((e) => notify(e.message, true))}>
+              {t(label)} <ArrowUpRight size={17} aria-hidden="true" />
+            </button>
+          ))}
 
           {isTauri() && <button type="button" className="settings-link" data-setting="markdown-default"
             onClick={() => void rpc("interpreter.defaultApps").catch((e) => notify(e.message, true))}>

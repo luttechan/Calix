@@ -1,4 +1,4 @@
-# Calix Aurora 2.0.0 Beta 5 외부 구성 요소
+# Calix Aurora 2.0.0 Beta 6 외부 구성 요소
 
 ## Calix Memoria
 

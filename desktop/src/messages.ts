@@ -1383,6 +1383,7 @@ export const messages: Readonly<Record<string, readonly [string, string]>> = {
   "비밀번호를 잊으셨나요?": ["Forgot your password?", "パスワードをお忘れですか？"],
   "비밀번호와 잠금": ["Password & lock", "パスワードとロック"],
   "뽀모도로": ["Pomodoro", "ポモドーロ"],
+  "버그 제보": ["Report a bug", "不具合を報告"],
   "사용 설명서": ["User guide", "利用ガイド"],
   "사용자": ["User", "ユーザー"],
   "사이드바에 출결 메뉴 표시": ["Show Attendance in the sidebar.", "サイドバーに出欠を表示します。"],

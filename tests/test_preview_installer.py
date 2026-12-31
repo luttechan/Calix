@@ -30,7 +30,7 @@ def make_build(tmp_path):
 
 
 def test_agpl_text_and_old_copyright_are_both_required(tmp_path):
-    version = "2.0.0-beta.5"
+    version = "2.0.0-beta.6"
     build.check_notices(ROOT, version)
     source = build.source_link(version)
     document = build.setup_html(version)
@@ -55,7 +55,7 @@ def test_agpl_text_and_old_copyright_are_both_required(tmp_path):
 
 
 def test_preview_is_not_the_stable_release():
-    valid = {"productName": build.APP, "identifier": build.IDENTIFIER, "version": "2.0.0-beta.5"}
+    valid = {"productName": build.APP, "identifier": build.IDENTIFIER, "version": "2.0.0-beta.6"}
     build.check_configuration(valid)
     for key, value in [("productName", "Calix"), ("identifier", "io.github.luttechan.calix"),
                        ("version", "1.10.7"), ("version", "2.0.0")]:

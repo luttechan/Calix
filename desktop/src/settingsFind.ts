@@ -64,6 +64,7 @@ const entries: SettingJump[] = [
   { category: "app", label: "자동 저장 주기", target: ".settings-autosave", keywords: "자동저장 간격 autosave" },
   { category: "app", label: "Anki 동기화", target: "[data-setting=anki]", keywords: "안키 AnkiConnect 설치 덱 복습 자동 기록 학습 시간 타이머" },
   { category: "app", label: "처음 여는 메뉴에 안내 표시", target: "[data-setting=menu-guide]", keywords: "도움말 메뉴 안내 건너뛰기 다시 보기 화살표 F1" },
+  { category: "app", label: "버그 제보", target: "[data-setting=report-bug]", keywords: "오류 신고 문의 기술 지원 고객지원 bug report" },
   { category: "app", label: "사용 설명서", target: "[data-setting=guide]", keywords: "도움말 매뉴얼 가이드" },
   { category: "app", label: "재시작", target: "[data-setting=restart]", keywords: "다시 시작" },
   ...appLinks.map(([mode, label]) => ({ category: "app" as const, label, target: "[data-setting=" + mode + "]",

@@ -1407,6 +1407,7 @@ const messages: Readonly<Record<string, string>> = {
   "비밀번호를 잊으셨나요?": "¿Olvidaste tu contraseña?",
   "비밀번호와 잠금": "Contraseña y bloqueo",
   "뽀모도로": "Pomodoro",
+  "버그 제보": "Informar de un error",
   "사용 설명서": "Manual",
   "사용자": "Usuario",
   "사이드바에 출결 메뉴 표시": "Mostrar asistencia en la barra lateral",
