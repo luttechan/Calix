@@ -1,3 +1,5 @@
+import { currentDateEra, displayYear, displayMonth } from "./dateEra";
+import { weekOrders } from "./weekOrder";
 import {
   formats,
   compactTime,
@@ -53,6 +55,12 @@ function hairline(c: Pen, x: number, y: number, endX: number, ink: string, dashe
   c.restore();
 }
 function dateRange(start: string, end: string) {
+  if (currentDateEra() !== "gregorian") {
+    const first = displayYear(start);
+    const last = displayYear(end);
+    const text = first + " " + start.slice(5).replace("-", ".");
+    return start === end ? text : text + "  —  " + (first === last ? "" : last + " ") + end.slice(5).replace("-", ".");
+  }
   const fmt = (d: string) => d.replaceAll("-", ".");
   return start === end
     ? fmt(start)
@@ -184,9 +192,12 @@ function totalTime(
       ? ["시간", "분", "초"]
       : lang === "ja"
         ? ["時間", "分", "秒"]
-        : lang === "zh"
-          ? ["h", "min", "s"]
-          : ["h", "m", "s"];
+        : lang === "ru" ? ["ч", "мин", "с"]
+        : lang === "ar" ? ["س", "د", "ث"]
+        : lang === "vi" ? ["giờ", "phút", "giây"]
+        : lang === "de" ? ["Std.", "Min.", "Sek."]
+        : lang === "en" ? ["h", "m", "s"]
+        : ["h", "min", "s"];
   const parts =
     total < 60 && total > 0
       ? [[total, second] as const]
@@ -283,9 +294,9 @@ function chart(c: Pen, s: StoryContent, top: number, base: number) {
         stride === 1 && n <= 7
           ? daysShort(bin.start)
           : stride > 365
-            ? bin.start.slice(0, 4)
+            ? displayYear(bin.start, currentDateEra() !== "gregorian")
             : stride >= 21
-              ? bin.start.slice(2, 7).replace("-", "/")
+              ? currentDateEra() === "gregorian" ? bin.start.slice(2, 7).replace("-", "/") : displayYear(bin.start, false) + "/" + bin.start.slice(5, 7)
               : bin.start.slice(5).replace("-", "/");
       lettering(
         c,
@@ -362,6 +373,11 @@ function singleDay(c: Pen, s: StoryContent, top: number, base: number) {
   for (let i = 0; i <= 24; i += 4)
     lettering(c, i + "h", 78 + (w * i) / 24, cy + 118, 32, a.dim, regular, 77, 530);
 }
+function calendarColor(base: string, saturday: boolean) {
+  // Match the brightness of the theme's original foreground on light/dark cards.
+  const high = parseInt(base.slice(3,5), 16) > 145;
+  return saturday ? (high ? "#90c6ff" : "#1752b3") : (high ? "#ff9faa" : "#b42342");
+}
 function monthCell(
   c: Pen,
   s: StoryContent,
@@ -398,7 +414,8 @@ function monthCell(
     c.fillRect(x, y, w, h);
     c.restore();
   }
-  const dateInk = src ? "#fff" : future ? a.dim + "88" : a.ink;
+  const tone = s.dateInk?.(day);
+  const dateInk = src ? "#fff" : tone ? calendarColor(a.ink, tone === "saturday") : future ? a.dim + "88" : a.ink;
   const dx = x + 12;
   const ty = y + numberHeight * 0.5 + pad;
   lettering(c, dayNo, dx, ty, numberHeight, dateInk, regular, w * 0.56, 580, "left");
@@ -447,7 +464,7 @@ function calendar(c: Pen, s: StoryContent) {
     s,
     top,
     s.title && metric === "seconds" ? subject : t("스터디 캘린더"),
-    month.replace("-", "."),
+    currentDateEra() === "gregorian" ? month.replace("-", ".") : displayMonth(month),
   );
   const titleY = top + h * 0.142;
   if (s.title) {
@@ -462,7 +479,8 @@ function calendar(c: Pen, s: StoryContent) {
   } else totalTime(c, s, total, 590, titleY + h * 0.033, h * 0.089, 411);
   if (s.title && metric !== "seconds")
     lettering(c, subject, 1002, titleY + h * 0.07, 30, a.dim, regular, 401, 530, "right");
-  const grid = monthGrid(month);
+  const grid = monthGrid(month,s.origin);
+  const order = weekOrders[s.origin ?? "monday"];
   const rows = grid[35].startsWith(month) ? 6 : 5;
   const daysTop = top + h * (s.title && metric !== "seconds" ? 0.26 : 0.245),
     start = daysTop + (sq ? 30 : tall ? 48 : 36);
@@ -476,7 +494,7 @@ function calendar(c: Pen, s: StoryContent) {
       78 + (i + 0.5) * stepX - gap / 2,
       daysTop,
       sq ? 28 : 31,
-      i === 6 ? a.pop : a.dim,
+      order[i] >= 5 ? calendarColor(a.ink,order[i] === 5) : a.dim,
       regular,
       114,
       580,

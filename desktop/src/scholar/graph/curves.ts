@@ -1,3 +1,4 @@
+import { tx } from "../labels";
 import {
   type Pt,
   type Fx,
@@ -6,13 +7,40 @@ import {
   lin,
   integer,
 } from "../math/numeric";
-import { expression } from "../math/expressions";
+import { expression, parse, type Scope } from "../math/expressions";
+import { bound, evalOn, integrationHints, nearEndpoint, sinePeriod } from "../math/functionInput";
+import { quadrature } from "../math/quadrature";
+import { attempt } from "../math/numeric";
+
+export function graphArea(raw:string, lower:string, upper:string, vars:Scope, deg:boolean, visible:Extent) {
+  const node=parse(raw,["x",...Object.keys(vars)]);
+  const f=evalOn(node,vars,deg);
+  const from=bound(lower,vars,deg),to=bound(upper,vars,deg);
+  const features:number[]=[];
+  const hints=integrationHints(node,vars,from,to,features);
+  const integral=quadrature(f,from,to,1e-8,{hints,period:sinePeriod(node,vars,deg),maxCalls:30000,near:nearEndpoint(node,vars,deg)});
+  const l=Math.min(from,to),r=Math.max(from,to);
+  const area=attempt(()=>quadrature(x=>Math.abs(f(x)),l,r,1e-7,{hints,maxCalls:30000,near:nearEndpoint(node,vars,deg,true)}));
+  const first=Math.max(visible[0],l),last=Math.min(visible[1],r);
+  return {integral,area,highlight:first<last ? curve(f,[first,last],501,features):[]};
+}
 // Never join across poles. Steep continuous segments pass the midpoint checks.
-export function curve(f: Fx, [a, b]: Extent, n = 961) {
+export function curve(f: Fx, [a, b]: Extent, n = 961, features: readonly number[] = []) {
   integer(n, 4, 8192);
   const data: Pt[] = [];
   let last: Pt | undefined;
-  for (const p of sample(f, a, b, n)) {
+  const samples = sample(f, a, b, n);
+  if (features.length) {
+    const seen = new Set(samples.map(p => p[0]));
+    for (const x of features) {
+      if (x > a && x < b && !seen.has(x)) {
+        samples.push([x, f(x)]);
+        seen.add(x);
+      }
+    }
+    samples.sort((u, v) => u[0] - v[0]);
+  }
+  for (const p of samples) {
     if (last && Number.isFinite(last[1] + p[1])) {
       const [l, u] = last,
         [r, v] = p,
@@ -68,7 +96,7 @@ export function surface(raw: string, xr: Extent, yr: Extent, n: number) {
     ys = lin(...yr, n);
   const values = ys.map((y) => xs.map((x) => f({ x, y })));
   const finite = values.flat().filter(Number.isFinite);
-  if (!finite.length) throw Error("이 구간에서 정의된 점을 찾지 못했습니다.");
+  if (!finite.length) throw Error(tx("이 구간에서 정의된 점을 찾지 못했습니다."));
   const lo = Math.min(...finite),
     hi = Math.max(...finite);
   return { xs, ys, values, lo, hi, count: finite.length };
@@ -153,11 +181,11 @@ export function contour(
         line(cuts[2], cuts[3]);
       }
       if (segments.length > 18000)
-        throw Error("등고선이 너무 촘촘합니다. 범위를 좁히세요.");
+        throw Error(tx("등고선이 너무 촘촘합니다. 범위를 좁히세요."));
     }
   if (!data.length)
     throw Error(
-      "이 영역에서 등고선을 찾지 못했습니다. 구간과 등위값을 확인하세요.",
+      tx("이 영역에서 등고선을 찾지 못했습니다. 구간과 등위값을 확인하세요."),
     );
   return { data, segments };
 }

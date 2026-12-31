@@ -126,3 +126,7 @@
 
 .gn .gn-face.traveller[data-model=male]{background-size:203% 206%}
 .gn .gn-face.traveller[data-model=female]{background-size:222% 222%}
+
+.gn .gn-talk[data-identity="리제트"]{--accent:#ffe08b}
+.gn .gn-talk[data-identity="섭정"]{--accent:#d2c2ff}
+.gn .gn-face.portrait.lisette {background-size:300% 300%;border-radius:15%}

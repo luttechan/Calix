@@ -150,8 +150,8 @@ def test_sync_completion_sound_preferences(engine):
         engine.dispatch("reminders.save", {"sync_track": "11"})
 
 
-@pytest.mark.parametrize("language", ["zh-Hans", "zh-Hant"])
-def test_chinese_language_preferences_are_persisted(engine, language):
+@pytest.mark.parametrize("language", ["zh-Hans", "zh-Hant", "de", "es", "fr", "pt-BR", "vi", "ru", "ar"])
+def test_language_preferences_are_persisted(engine, language):
     engine.dispatch("preferences.save", {"language": language})
     assert engine.bootstrap()["preferences"]["language"] == language
     assert read_settings(engine.settings_path)["language"] == language

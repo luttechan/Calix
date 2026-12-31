@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ArrowDownToLine, ArrowUpFromLine, Cloud, Monitor, RefreshCw } from "lucide-react";
-import { useLanguage } from "./i18n";
+import { inlineText, useLanguage } from "./i18n";
 import { CloudSyncTimes, type SyncTimes } from "./CloudSyncTimes";
 
 type Counts = {
@@ -10,6 +10,8 @@ type Counts = {
   events: number;
   items: number;
   boxes: number;
+  entries?: number;
+  shifts?: number;
 };
 export type SyncChoice = { reason: string; pc: Counts; cloud: Counts | null };
 type Direction = "download" | "upload";
@@ -26,12 +28,14 @@ export function CloudConflict({ choice, busy, syncedAt, savedAt, cancel, retry, 
   const [direction, select] = useState<Direction | null>(null);
   const language = useLanguage();
   const t = (ko: string, en: string, ja: string, cn: string, tw: string) =>
-    ({ ko, en, ja, "zh-Hans": cn, "zh-Hant": tw })[language];
+    inlineText(language, ko, en, ja, cn, tw);
   const download = t("CalixCloud에서 내려받기", "Download from CalixCloud", "CalixCloudからダウンロード",
     "从 CalixCloud 下载", "從 CalixCloud 下載");
   const upload = t("CalixCloud로 업로드 하기", "Upload to CalixCloud", "CalixCloudにアップロード",
     "上传至 CalixCloud", "上傳至 CalixCloud");
   const reason: Record<string, string> = {
+    financeConflict: t("같은 가계부 또는 근무 기록을 서로 다르게 수정했습니다.", "A finance or shift record has conflicting edits.",
+      "同じ家計簿や勤務の記録に異なる変更があります。", "同一笔账本或工作记录存在不同修改。", "同一筆帳本或工作紀錄有不同修改。"),
     overlap: t("시간표에 겹치는 수업이 있습니다.", "Some classes overlap.", "授業時間が重複しています。", "课程时间重叠。", "課程時間重疊。"),
     inventoryConflict: t("아이템 사용량이 보유 수량을 초과합니다.", "Combined spending exceeds your balance.",
       "使用数の合計が所持数を超えています。", "使用量超过了库存。", "使用量超過庫存。"),
@@ -55,6 +59,12 @@ export function CloudConflict({ choice, busy, syncedAt, savedAt, cancel, retry, 
     [t("일정", "Events", "予定", "日程", "行程"), v => v.events.toLocaleString(language)],
     [t("보유 상자", "Boxes", "所持ボックス", "持有宝箱", "持有寶箱"), v => v.boxes.toLocaleString(language)],
   ];
+  if (choice?.reason === "financeConflict") {
+    rows.unshift(
+      [t("거래 건수", "Transactions", "取引件数", "交易笔数", "交易筆數"), v => (v.entries ?? 0).toLocaleString(language)],
+      [t("근무 건수", "Shifts", "勤務件数", "班次数", "班次數"), v => (v.shifts ?? 0).toLocaleString(language)],
+    );
+  }
   const message = comparable
     ? reason[choice.reason] ?? t("동기화할 기록을 선택하세요.", "Choose the copy to use.", "使用する記録を選択してください。", "请选择要使用的记录。", "請選擇要使用的紀錄。")
     : t("구버전 기록은 해당 기록이 있는 PC에서 한 번 동기화한 뒤 내려받을 수 있습니다.",
@@ -74,11 +84,11 @@ export function CloudConflict({ choice, busy, syncedAt, savedAt, cancel, retry, 
       : t("충돌한 항목은 이 PC의 기록을 우선할까요?", "Use this PC’s version for conflicting items?",
         "競合した項目はこのPCの内容を優先しますか？", "有冲突的项目以此电脑的记录为准？", "有衝突的項目以這台電腦的紀錄為準？");
   const notice = comparable
-    ? t("나머지 기록은 합칩니다. 병합 전 양쪽 기록을 이 PC에 백업합니다.",
+    ? t("나머지 기록은 병합합니다. 병합 전 양쪽 기록을 이 PC에 백업합니다.",
       "Other records will be merged. Both copies are backed up on this PC first.",
       "他の記録は統合します。統合前に両方の記録をこのPCにバックアップします。",
       "其他记录将合并。合并前会在此电脑上备份两份记录。", "其他紀錄將合併。合併前會在這台電腦備份雙方紀錄。")
-    : t("구버전 기록은 합칠 수 없습니다. 교체 전 이 PC에 백업합니다.",
+    : t("구버전 기록은 병합할 수 없습니다. 교체 전 이 PC에 백업합니다.",
       "This earlier copy cannot be merged. A backup will be saved on this PC first.",
       "旧版の記録は統合できません。置き換え前にこのPCにバックアップします。",
       "旧版记录无法合并。替换前将自动在此电脑备份。", "舊版紀錄無法合併。取代前會自動在此電腦備份。");

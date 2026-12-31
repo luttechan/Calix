@@ -1,4 +1,7 @@
-import { useState, type FormEvent } from "react";
+import { useDayInk, weekdayInk } from "./calendarInk";
+import { memo, useState, type FormEvent } from "react";
+import { sameDailyHistory } from "./plannerRequests";
+import { currentDateEra } from "./dateEra";
 import {
   Archive,
   ArchiveRestore,
@@ -22,8 +25,9 @@ import {
 import { Modal } from "./App";
 import { MemoEditor } from "./PlannerMemos";
 import { DateField } from "./ChecklistDeadline";
-import { t, locale } from "./i18n";
+import { t, locale, useLanguage } from "./i18n";
 import {
+  useWaterCount,
   ColorPicker,
   ConfirmRemove,
   PlanDay,
@@ -83,7 +87,7 @@ function MomentPicker({ today, close }: { today: string; close: () => void }) {
             <PlanError actions={actions} />
             <fieldset className="moment-field" disabled={actions.busy}>
               <MomentChoices onPick={setTarget} addMemo={() => setMemo(true)} />
-              <AlcoholRow plan={plan} actions={actions} done={close} />
+              <AlcoholRow key={plan.day} plan={plan} actions={actions} done={close} />
             </fieldset>
           </>
         ) : (
@@ -143,7 +147,7 @@ export function HomeDaily({ plan, actions, open }: PlanView & { open: () => void
           {sleep ? t("취침") + " " + sleep.bed : minutes ? duration(minutes * 60) : t("수면 기록")}
         </strong>
         {!sleep && minutes > 0 && (
-          <small>
+          <small dir="ltr">
             {entry.bed} – {entry.wake}
           </small>
         )}
@@ -214,9 +218,9 @@ export function HomeDaily({ plan, actions, open }: PlanView & { open: () => void
   );
 }
 
-function HabitEditor({ initial, plan, actions, close }: PlanView & { initial?: Habit; close: () => void }) {
-  const [title, setTitle] = useState(initial?.title ?? "");
-  const [color, setColor] = useState<Color>(initial?.color ?? "sky");
+export function HabitEditor({ initial, plan, actions, close, preset }: PlanView & { initial?: Habit; close: () => void; preset?: Pick<Habit,"title"|"color"> }) {
+  const [title, setTitle] = useState(initial?.title ?? preset?.title ?? "");
+  const [color, setColor] = useState<Color>(initial?.color ?? preset?.color ?? "sky");
   const [start, setStart] = useState(initial?.start ?? plan.day);
   const [days, setDays] = useState(initial?.weekdays ?? [0, 1, 2, 3, 4, 5, 6]);
   const submit = async (e: FormEvent) => {
@@ -263,6 +267,7 @@ function HabitEditor({ initial, plan, actions, close }: PlanView & { initial?: H
             <button
               key={i}
               type="button"
+              data-calendar-ink={weekdayInk(i)}
               aria-pressed={days.includes(i)}
               onClick={() => setDays(days.includes(i) ? days.filter((x) => x !== i) : [...days, i])}
             >
@@ -292,6 +297,7 @@ function HabitEditor({ initial, plan, actions, close }: PlanView & { initial?: H
 }
 
 function Habits({ plan, actions }: PlanView) {
+  const dateInk=useDayInk(plan.day);
   const [editor, setEditor] = useState<Habit | null | undefined>(undefined);
   const [archived, setArchived] = useState(false);
   const dates = Array.from({ length: 7 }, (_, i) => addDays(plan.day, i - 6));
@@ -323,7 +329,7 @@ function Habits({ plan, actions }: PlanView) {
           <div className="habit-grid habit-head">
             <span>{t("최근 7일")}</span>
             {dates.map((day) => (
-              <span key={day} data-today={day === plan.today}>
+              <span key={day} data-today={day === plan.today} data-calendar-ink={dateInk(day)}>
                 {weekdayLabel(day)}
                 <b>{+day.slice(-2)}</b>
               </span>
@@ -366,12 +372,13 @@ function Habits({ plan, actions }: PlanView) {
                       aria-label={label}
                       title={label}
                       aria-pressed={checked}
-                      onClick={() =>
-                        void actions.save("day", {
+                      onClick={() => {
+                        if (day === plan.day) actions.toggleHabit(habit.id);
+                        else void actions.save("day", {
                           id: day,
                           checks: checked ? checks.filter((id) => id !== habit.id) : [...checks, habit.id],
-                        })
-                      }
+                        });
+                      }}
                     >
                       {checked ? <Check size={15} /> : <Circle size={12} />}
                     </button>
@@ -442,6 +449,7 @@ function Habits({ plan, actions }: PlanView) {
 }
 
 function Rhythm({ plan, actions }: PlanView) {
+  const dateInk=useDayInk(plan.day);
   const [period, setPeriod] = useState(7);
   const series = Array.from({ length: period }, (_, i) => {
     const day = addDays(plan.day, i + 1 - period);
@@ -520,7 +528,7 @@ function Rhythm({ plan, actions }: PlanView) {
             title={formatDate(day, "long") + "  " + (length ? entry.bed + " – " + entry.wake : t("미기록"))}
             onClick={() => actions.read(day)}
           >
-            <time dateTime={day}>{formatDate(day, "small")}</time>
+            <time dateTime={day} data-calendar-ink={dateInk(day)}>{formatDate(day, "small")}</time>
             <div className="rhythm-track">
               <i style={{ left: point(0) }} />
               {length > 0 && <b style={{ left: point(start), width: (length * 100) / (max - min) + "%" }} />}
@@ -609,6 +617,58 @@ function SleepStrip({ plan, actions, edit }: PlanView & { edit: (target: Moment)
   );
 }
 
+function WaterCounter({ plan, actions, edit }: PlanView & { edit: () => void }) {
+  const { value, step } = useWaterCount({ plan, actions });
+  return (
+    <div className="water-count">
+      <button type="button" className="plan-text" onClick={edit}>
+        <Droplet size={15} />
+        {t("물")} <b>{t("{0}잔", [value])}</b>
+      </button>
+      <div>
+        {Array.from({ length: 12 }, (_, i) => (
+          <Droplet key={i} size={14} fill={value ? "currentColor" : "none"}
+            style={{ display: i < Math.max(1, value) ? undefined : "none" }} />
+        ))}
+      </div>
+      <button
+        type="button"
+        className="icon-button"
+        disabled={actions.busy || !value}
+        aria-label={t("한 잔 빼기")}
+        title={t("한 잔 빼기")}
+        onClick={() => step(-1)}
+      >
+        <Minus size={15} />
+      </button>
+      <button
+        type="button"
+        className="icon-button"
+        disabled={actions.busy || value >= 99}
+        aria-label={t("한 잔 추가")}
+        title={t("한 잔 추가")}
+        onClick={() => step(1)}
+      >
+        <Plus size={15} />
+      </button>
+    </div>
+  );
+}
+
+const DailyHistory = memo(function DailyHistory({ view }: {
+  view: PlanView; era: ReturnType<typeof currentDateEra>;
+}) {
+  useLanguage();
+  return <>
+    <div className="plan-life-side">
+      <Medication {...view} />
+      <Measurements {...view} />
+      <Rhythm {...view} />
+    </div>
+    <Habits {...view} />
+  </>;
+}, (a, b) => a.era === b.era && a.view.actions === b.view.actions && sameDailyHistory(a.view.plan, b.view.plan));
+
 export function Daily(view: PlanView) {
   const { plan, actions } = view;
   const [editing, setEditing] = useState<Moment>();
@@ -638,37 +698,7 @@ export function Daily(view: PlanView) {
           </div>
           <SleepStrip {...view} edit={setEditing} />
           <MealLog entry={entry} edit={setEditing} />
-          <div className="water-count">
-            <button type="button" className="plan-text" onClick={() => setEditing({ part: "water" })}>
-              <Droplet size={15} />
-              {t("물")} <b>{t("{0}잔", [entry.water])}</b>
-            </button>
-            <div>
-              {Array.from({ length: Math.max(1, Math.min(12, entry.water)) }, (_, i) => (
-                <Droplet key={i} size={14} fill={entry.water ? "currentColor" : "none"} />
-              ))}
-            </div>
-            <button
-              type="button"
-              className="icon-button"
-              disabled={actions.busy || !entry.water}
-              aria-label={t("한 잔 빼기")}
-              title={t("한 잔 빼기")}
-              onClick={() => void actions.save("day", { id: plan.day, water: entry.water - 1 })}
-            >
-              <Minus size={15} />
-            </button>
-            <button
-              type="button"
-              className="icon-button"
-              disabled={actions.busy || entry.water >= 99}
-              aria-label={t("한 잔 추가")}
-              title={t("한 잔 추가")}
-              onClick={() => void actions.save("day", { id: plan.day, water: entry.water + 1 })}
-            >
-              <Plus size={15} />
-            </button>
-          </div>
+          <WaterCounter {...view} edit={() => setEditing({ part: "water" })} />
           <AlcoholRow {...view} />
           <div className="moment-notes">
             {(Object.keys(noteNames) as (keyof typeof noteNames)[]).map((key) => (
@@ -687,12 +717,7 @@ export function Daily(view: PlanView) {
             ))}
           </div>
         </section>
-        <div className="plan-life-side">
-          <Medication {...view} />
-          <Measurements {...view} />
-          <Rhythm {...view} />
-        </div>
-        <Habits {...view} />
+        <DailyHistory view={view} era={currentDateEra()} />
       </div>
       {editing && (
         <LogEditor

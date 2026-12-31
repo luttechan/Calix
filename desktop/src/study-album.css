@@ -131,7 +131,7 @@
   margin-left: 2px;
   font-size: 12px;
 }
-.month-map .month-cell:has(img) {
+.month-map .month-cell[data-photo] {
   overflow: hidden;
   isolation: isolate;
   color: white;
@@ -140,23 +140,23 @@
 .month-cell img {
   z-index: -2;
 }
-.month-cell:has(img)::before {
+.month-cell[data-photo]::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: -1;
   background: linear-gradient(to bottom, #0b102e85, transparent 53%, #0a102674);
 }
-.month-cell:has(img) span,
-.month-cell:has(img) small {
+.month-cell[data-photo] span,
+.month-cell[data-photo] small {
   color: white;
   text-shadow: 0 1px 4px #030518df;
 }
-.month-cell:has(img) i {
+.month-cell[data-photo] i {
   background: white;
   outline-color: #1417204d;
 }
-.month-cell:has(img)[aria-pressed="true"] {
+.month-cell[data-photo][aria-pressed="true"] {
   outline: 2px solid var(--plan-accent);
   outline-offset: 1px;
 }

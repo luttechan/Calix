@@ -1,5 +1,6 @@
 import type { EventItem, Session } from "./types";
 import { orderByDeadline, deadlineGroup } from "./overviewState";
+import { deadlineDay, deadlineTime, eventResolved } from "./dates";
 export function studyPlan(
   events: EventItem[],
   now: Date,
@@ -7,17 +8,19 @@ export function studyPlan(
   minutes: number,
 ) {
   return orderByDeadline(
-    events.filter((e) => !e.completed && deadlineGroup(e, now) !== "overdue"),
+    events.filter((e) => !eventResolved(e) && deadlineGroup(e, now) !== "overdue"),
   ).slice(0, Math.floor(Math.max(0, budget) / Math.max(5, minutes)));
 }
 export function busyDates(events: EventItem[], now: Date) {
   const dates = new Map<string, EventItem[]>();
   for (const e of events) {
-    if (e.completed || !e.due_at) continue;
-    const d = new Date(e.due_at);
-    if (!Number.isFinite(+d) || d < now) continue;
-    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-    dates.set(key, [...(dates.get(key) || []), e]);
+    if (eventResolved(e)) continue;
+    const time = deadlineTime(e);
+    if (time === undefined || time <= now.getTime()) continue;
+    const key = deadlineDay(e);
+    const group = dates.get(key);
+    if (group) group.push(e);
+    else dates.set(key, [e]);
   }
   return [...dates]
     .filter(([, items]) => items.length >= 3)

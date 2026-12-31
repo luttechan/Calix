@@ -1,3 +1,4 @@
+import { tx } from "../labels";
 import { useMemo } from "react";
 import {
   Panel,
@@ -46,24 +47,24 @@ function SummaryTable({
 }) {
   return (
     <DataTable
-      title="기술통계"
+      title={tx("기술통계")}
       name="descriptive"
       expand
       head={[
-        "변수 / 집단",
+        tx("변수 / 집단"),
         "n",
-        "평균",
-        "표본 SD",
+        tx("평균"),
+        tx("표본 SD"),
         "SE",
-        "평균 CI 하한",
-        "상한",
-        "중앙값",
+        tx("평균 CI 하한"),
+        tx("상한"),
+        tx("중앙값"),
         "MAD",
-        "최소",
+        tx("최소"),
         "Q1",
         "Q3",
-        "최대",
-        "왜도",
+        tx("최대"),
+        tx("왜도"),
       ]}
       rows={groups.map((g) => {
         const r = describe(g.values, level);
@@ -100,12 +101,12 @@ function Distribution({
   return (
     <>
       <Plot
-        title={label + " 분포"}
+        title={tx("{0} 분포", label)}
         labelX={label}
-        labelY="빈도"
+        labelY={tx("빈도")}
         series={[
           {
-            name: "빈도",
+            name: tx("빈도"),
             bars: true,
             data: h.map((v) => [v[2], v[3]]),
             area: 0,
@@ -115,8 +116,8 @@ function Distribution({
       />
       <DataTable
         name="histogram"
-        title="구간별 빈도"
-        head={["왼쪽", "오른쪽", "중심", "빈도", "밀도"]}
+        title={tx("구간별 빈도")}
+        head={[tx("왼쪽"), tx("오른쪽"), tx("중심"), tx("빈도"), tx("밀도")]}
         rows={h}
       />
     </>
@@ -133,24 +134,24 @@ export function Summary({ d }: { d: Data }) {
       controls={
         <>
           <Source d={d} />
-          <Panel title="분포 설정">
+          <Panel title={tx("분포 설정")}>
             <Pick
-              label="수치 변수"
+              label={tx("수치 변수")}
               items={d.num}
               value={v}
               set={(t) => set("v", t)}
             />
             <Pick
-              label="집단별 집계"
+              label={tx("집단별 집계")}
               value={g}
-              items={[["", "전체"], ...others]}
+              items={[["", tx("전체")], ...others]}
               set={(t) => set("group", t)}
             />
             <Field
-              label="구간 수"
+              label={tx("구간 수")}
               value={f.bins}
               set={(t) => set("bins", t)}
-              help="자동 구간은 0, 수동 지정은 1~120"
+              help={tx("자동 구간은 0, 수동 지정은 1~120")}
             />
             {field}
           </Panel>
@@ -167,7 +168,7 @@ export function Summary({ d }: { d: Data }) {
             ? groupsOf(rows.str(1), x)
             : [{ name: v, values: x }];
           if (groups.length > 200)
-            throw Error("집단 수는 최대 200개입니다.");
+            throw Error(tx("집단 수는 최대 200개입니다."));
           return { rows, x, r, bins, groups };
         }}
       >
@@ -176,19 +177,16 @@ export function Summary({ d }: { d: Data }) {
             <Included rows={rows} />
             <Metrics
               rows={[
-                ["평균", r.mean],
-                ["표본 표준편차", r.sd ?? "—"],
-                ["중앙값", r.median],
-                [label + " 평균 신뢰구간", range(r.low, r.high)],
+                [tx("평균"), r.mean],
+                [tx("표본 표준편차"), r.sd ?? "—"],
+                [tx("중앙값"), r.median],
+                [tx("{0} 평균 신뢰구간", label), range(r.low, r.high)],
               ]}
             />
             <SummaryTable groups={groups} level={level} />
             <Distribution x={x} label={v} count={bins} />
             <Method>
-              전체 히스토그램은 사분위 범위를 이용한 Freedman–Diaconis 규칙으로
-              구간을 정합니다. 마지막 구간만 오른쪽 경계를 포함합니다.
-              표준편차는 표본 기준, 사분위수는 선형 보간, MAD는 척도 보정 전의
-              중앙값 절대편차입니다. 평균 신뢰구간은 t 분포를 사용합니다.
+              {tx("전체 히스토그램은 사분위 범위를 이용한 Freedman–Diaconis 규칙으로 구간을 정합니다. 마지막 구간만 오른쪽 경계를 포함합니다. 표준편차는 표본 기준, 사분위수는 선형 보간, MAD는 척도 보정 전의 중앙값 절대편차입니다. 평균 신뢰구간은 t 분포를 사용합니다.")}
             </Method>
           </>
         )}
@@ -235,26 +233,26 @@ export function MeanTest({ d }: { d: Data }) {
       controls={
         <>
           <Source d={d} />
-          <Panel title="평균 비교">
+          <Panel title={tx("평균 비교")}>
             <Seg
-              label="검정"
+              label={tx("검정")}
               items={[
-                ["one", "단일 표본"],
-                ["paired", "대응표본"],
-                ["welch", "독립표본"],
+                ["one", tx("단일 표본")],
+                ["paired", tx("대응표본")],
+                ["welch", tx("독립표본")],
               ]}
               value={mode}
               set={(s) => set("method", s)}
             />
             <Pick
-              label={mode === "paired" ? "변수 A" : "측정값"}
+              label={mode === "paired" ? tx("변수 A") : tx("측정값")}
               value={v}
               items={d.num}
               set={(s) => set("v", s)}
             />
             {mode === "paired" && (
               <Pick
-                label="변수 B"
+                label={tx("변수 B")}
                 items={others}
                 value={w}
                 set={(s) => set("w", s)}
@@ -263,23 +261,23 @@ export function MeanTest({ d }: { d: Data }) {
             {mode === "welch" && (
               <>
                 <Pick
-                  label="집단 변수"
+                  label={tx("집단 변수")}
                   value={g}
                   items={cats}
                   set={(s) => set("g", s)}
                 />
                 {choices.length > 500 ? (
-                  <InfoBox error>집단이 500개를 초과합니다.</InfoBox>
+                  <InfoBox error>{tx("집단이 500개를 초과합니다.")}</InfoBox>
                 ) : (
                   <>
                     <Pick
-                      label="집단 A"
+                      label={tx("집단 A")}
                       items={choices}
                       value={a}
                       set={(s) => set("a", s)}
                     />
                     <Pick
-                      label="집단 B"
+                      label={tx("집단 B")}
                       items={choices.filter((v) => v !== a)}
                       value={b}
                       set={(s) => set("b", s)}
@@ -290,7 +288,7 @@ export function MeanTest({ d }: { d: Data }) {
             )}
             <Field
               label={
-                mode === "one" ? "귀무가설의 평균" : "귀무가설의 차이 (A − B)"
+                mode === "one" ? tx("귀무가설의 평균") : tx("귀무가설의 차이 (A − B)")
               }
               value={f.mu}
               set={(s) => set("mu", s)}
@@ -308,7 +306,7 @@ export function MeanTest({ d }: { d: Data }) {
             groups;
           if (mode === "welch") {
             if (!a || !b || a === b || choices.length > 500)
-              throw Error("서로 다른 집단 두 개를 선택하세요.");
+              throw Error(tx("서로 다른 집단 두 개를 선택하세요."));
             const r1 = columns(d, [v], [], [g, a]),
               r2 = columns(d, [v], [], [g, b]);
             rows = {
@@ -340,41 +338,41 @@ export function MeanTest({ d }: { d: Data }) {
             <Panel
               title={
                 mode === "paired"
-                  ? "대응표본 t 검정"
+                  ? tx("대응표본 t 검정")
                   : mode === "one"
-                    ? "단일 표본 t 검정"
-                    : "Welch t 검정"
+                    ? tx("단일 표본 t 검정")
+                    : tx("Welch t 검정")
               }
               sub={mode === "one" ? v : groups[0].name + " − " + groups[1].name}
             >
               <Metrics
                 rows={[
-                  [mode === "one" ? "평균" : "평균 차이", r.estimate],
-                  ["표준오차", r.se],
-                  [label + " 신뢰구간", range(r.low, r.high)],
+                  [mode === "one" ? tx("평균") : tx("평균 차이"), r.estimate],
+                  [tx("표준오차"), r.se],
+                  [tx("{0} 신뢰구간", label), range(r.low, r.high)],
                   ["t", r.t],
-                  ["자유도", r.df],
-                  ["양측 p", pval(r.p)],
+                  [tx("자유도"), r.df],
+                  [tx("양측 p"), pval(r.p)],
                   [mode === "paired" ? "Cohen’s dz" : "Cohen’s d", r.effect],
                 ]}
               />
             </Panel>
             <SummaryTable groups={groups} level={level} />
             <DataTable
-              title="검정 결과"
+              title={tx("검정 결과")}
               name="t_test"
               head={[
-                "검정",
-                "기준값",
-                "추정",
+                tx("검정"),
+                tx("기준값"),
+                tx("추정"),
                 "SE",
                 "df",
                 "t",
                 "p",
                 "CI",
-                "하한",
-                "상한",
-                "표준화 차이",
+                tx("하한"),
+                tx("상한"),
+                tx("표준화 차이"),
               ]}
               rows={[
                 [
@@ -394,12 +392,11 @@ export function MeanTest({ d }: { d: Data }) {
             />
             <Method>
               {mode === "welch"
-                ? "선택한 두 집단의 행만 집계합니다. 분산이 서로 다른 경우를 허용하며 표준화 차이는 합동 표준편차를 분모에 사용합니다."
+                ? tx("선택한 두 집단의 행만 집계합니다. 분산이 서로 다른 경우를 허용하며 표준화 차이는 합동 표준편차를 분모에 사용합니다.")
                 : mode === "paired"
-                  ? "같은 행끼리 짝을 이룹니다. 효과크기의 분모는 차이의 표준편차입니다."
-                  : "표본 표준편차를 사용합니다."}{" "}
-              효과크기에서는 추정값에서 귀무가설의 값을 뺍니다. 관측 단위의
-              독립성, 작은 표본에서의 정규성 가정을 확인하세요.
+                  ? tx("같은 행끼리 짝을 이룹니다. 효과크기의 분모는 차이의 표준편차입니다.")
+                  : tx("표본 표준편차를 사용합니다.")}{" "}
+              {tx("효과크기에서는 추정값에서 귀무가설의 값을 뺍니다. 관측 단위의 독립성, 작은 표본에서의 정규성 가정을 확인하세요.")}
             </Method>
           </>
         )}
@@ -418,15 +415,15 @@ export function Groups({ d }: { d: Data }) {
       controls={
         <>
           <Source d={d} />
-          <Panel title="일원 분산 분석">
+          <Panel title={tx("일원 분산 분석")}>
             <Pick
-              label="반응변수"
+              label={tx("반응변수")}
               items={d.num}
               value={v}
               set={(s) => set("v", s)}
             />
             <Pick
-              label="집단"
+              label={tx("집단")}
               items={others}
               value={g}
               set={(s) => set("g", s)}
@@ -456,26 +453,26 @@ export function Groups({ d }: { d: Data }) {
             <SummaryTable groups={groups} level={0.95} />
             <DataTable
               name="anova"
-              title="분산 분석표"
-              head={["변동 요인", "제곱합", "자유도", "평균제곱", "F", "p"]}
+              title={tx("분산 분석표")}
+              head={[tx("변동 요인"), tx("제곱합"), tx("자유도"), tx("평균제곱"), "F", "p"]}
               rows={[
                 [
-                  "집단 간",
+                  tx("집단 간"),
                   r.between,
                   r.df1,
                   r.between / r.df1,
                   r.F,
                   pCell(r.p),
                 ],
-                ["집단 내", r.within, r.df2, r.within / r.df2, null, null],
-                ["전체", r.within + r.between, r.n - 1, null, null, null],
+                [tx("집단 내"), r.within, r.df2, r.within / r.df2, null, null],
+                [tx("전체"), r.within + r.between, r.n - 1, null, null, null],
               ]}
               expand
             />
             <DataTable
               name="posthoc"
-              title="집단 쌍별 Welch 검정"
-              head={["A", "B", "평균 차이", "t", "df", "양측 p", "Holm 보정 p"]}
+              title={tx("집단 쌍별 Welch 검정")}
+              head={["A", "B", tx("평균 차이"), "t", "df", tx("양측 p"), tx("Holm 보정 p")]}
               rows={r.pairs.map((p) => [
                 p.a,
                 p.b,
@@ -488,10 +485,7 @@ export function Groups({ d }: { d: Data }) {
               expand
             />
             <Method>
-              전체 F 검정은 독립 표본, 정규 오차, 등분산을 가정합니다. 집단별
-              표의 평균 신뢰구간은 95%입니다. 쌍별 검정은 Welch 검정에 Holm
-              보정을 적용합니다. 두 집단의 표준오차가 모두 0이면 그 쌍은
-              빈칸으로 표시합니다.
+              {tx("전체 F 검정은 독립 표본, 정규 오차, 등분산을 가정합니다. 집단별 표의 평균 신뢰구간은 95%입니다. 쌍별 검정은 Welch 검정에 Holm 보정을 적용합니다. 두 집단의 표준오차가 모두 0이면 그 쌍은 빈칸으로 표시합니다.")}
             </Method>
           </>
         )}
@@ -510,23 +504,20 @@ export function Frequency({ d }: { d: Data }) {
       controls={
         <>
           <Source d={d} />
-          <Panel title="교차표">
+          <Panel title={tx("교차표")}>
             <Pick
-              label="행"
+              label={tx("행")}
               items={d.names}
               value={a}
               set={(s) => set("a", s)}
             />
             <Pick
-              label="열"
+              label={tx("열")}
               items={others}
               value={b}
               set={(s) => set("b", s)}
             />
           </Panel>
-          <InfoBox>
-            한 행을 한 건으로 셉니다. 두 범주의 독립성을 검정합니다.
-          </InfoBox>
         </>
       }
     >
@@ -542,24 +533,24 @@ export function Frequency({ d }: { d: Data }) {
             <Metrics
               rows={[
                 ["Pearson χ²", r.stat],
-                ["자유도", r.df],
+                [tx("자유도"), r.df],
                 ["p", pval(r.p)],
                 ["Cramér’s V", r.v],
-                ["기대빈도 5 미만", r.small, "칸"],
-                ["Fisher 양측 p", pval(r.exact)],
+                [tx("기대빈도 5 미만"), r.small, tx("칸")],
+                [tx("Fisher 양측 p"), pval(r.exact)],
               ]}
             />
             {r.small > 0 && (
               <InfoBox>
-                기대빈도가 작은 칸이 있어 χ² 근사가 부정확할 수 있습니다.
-                {r.exact !== null && " Fisher의 정확 검정 결과도 확인하세요."}
+                {tx("기대빈도가 작은 칸이 있어 χ² 근사가 부정확할 수 있습니다.")}
+                {r.exact !== null && (" " + tx("Fisher의 정확 검정 결과도 확인하세요."))}
               </InfoBox>
             )}
             {(
               [
-                ["관측 빈도", r.counts],
-                ["기대 빈도", r.expected],
-                ["Pearson 잔차", r.residual],
+                [tx("관측 빈도"), r.counts],
+                [tx("기대 빈도"), r.expected],
+                [tx("Pearson 잔차"), r.residual],
               ] as const
             ).map(([title, data]) => (
               <DataTable
@@ -568,13 +559,11 @@ export function Frequency({ d }: { d: Data }) {
                 name={title}
                 head={[a + " / " + b, ...r.B]}
                 rows={data.map((row, i) => [r.A[i], ...row])}
-                expand={title === "관측 빈도"}
+                expand={title === tx("관측 빈도")}
               />
             ))}
             <Method>
-              연속성 보정을 적용하지 않습니다. 2 × 2 표에서만 주변 합을 고정한
-              Fisher 양측 검정을 제공합니다. 관측 표의 확률 이하인 모든 표의
-              확률을 합합니다.
+              {tx("연속성 보정을 적용하지 않습니다. 2 × 2 표에서만 주변 합을 고정한 Fisher 양측 검정을 제공합니다. 관측 표의 확률 이하인 모든 표의 확률을 합합니다.")}
             </Method>
           </>
         )}
@@ -612,18 +601,18 @@ export function Boot({ d }: { d: Data }) {
       controls={
         <>
           <Source d={d} />
-          <Panel title="복원 추출">
+          <Panel title={tx("복원 추출")}>
             <Pick
-              label="수치 변수"
+              label={tx("수치 변수")}
               items={d.num}
               value={v}
               set={(s) => set("v", s)}
             />
             <Seg
-              label="통계량"
+              label={tx("통계량")}
               items={[
-                ["mean", "평균"],
-                ["median", "중앙값"],
+                ["mean", tx("평균")],
+                ["median", tx("중앙값")],
               ]}
               value={f.kind}
               set={(v) => set("kind", v)}
@@ -632,8 +621,8 @@ export function Boot({ d }: { d: Data }) {
               fields={f}
               set={set}
               items={[
-                ["n", "반복 횟수"],
-                ["seed", "난수 시드"],
+                ["n", tx("반복 횟수")],
+                ["seed", tx("난수 시드")],
               ]}
             />
             {field}
@@ -646,21 +635,21 @@ export function Boot({ d }: { d: Data }) {
           <Included rows={out.value.rows} />
           <Metrics
             rows={[
-              ["추정값", out.value.r.estimate],
-              ["편향", out.value.r.bias],
-              ["표준오차", out.value.r.se],
-              [label + " 신뢰구간", range(out.value.r.low, out.value.r.high)],
+              [tx("추정값"), out.value.r.estimate],
+              [tx("편향"), out.value.r.bias],
+              [tx("표준오차"), out.value.r.se],
+              [tx("{0} 신뢰구간", label), range(out.value.r.low, out.value.r.high)],
             ]}
           />
-          <Distribution x={out.value.r.reps} label="재표집 통계량" />
+          <Distribution x={out.value.r.reps} label={tx("재표집 통계량")} />
           <DataTable
-            title="반복별 추정값"
+            title={tx("반복별 추정값")}
             name="bootstrap"
             rows={out.value.r.reps.map((r, i) => [i + 1, r])}
-            head={["반복", f.kind]}
+            head={[tx("반복"), f.kind]}
           />
           <Method>
-            각 반복에서 원표본과 같은 크기로 복원 추출한 뒤 분위수로 신뢰구간을 계산합니다. 독립이고 동일한 분포를 따르는 표본을 가정합니다. 행 순서, 시드, 반복 횟수가 같으면 결과를 재현할 수 있습니다.
+            {tx("각 반복에서 원표본과 같은 크기로 복원 추출한 뒤 분위수로 신뢰구간을 계산합니다. 독립이고 동일한 분포를 따르는 표본을 가정합니다. 행 순서, 시드, 반복 횟수가 같으면 결과를 재현할 수 있습니다.")}
           </Method>
         </>
       ) : (

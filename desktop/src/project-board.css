@@ -1,0 +1,643 @@
+/* Project views share block IDs, day selection and timer entry points. */
+:root .modal.project-flow {
+  width: min(1240px, 96vw);
+  height: min(854px, 94dvh);
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  --flow-control: color-mix(in srgb, var(--surface) 85%, transparent);
+}
+:root .project-flow[open] {
+  display: flex;
+  flex-direction: column;
+}
+:root .flow-window {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(164px, 18%) minmax(0, 1fr);
+  flex: 1;
+}
+.project-flow :is(h3, p, strong, small) {
+  margin: 0;
+}
+.project-flow h3 {
+  font-size: 14px;
+}
+.project-flow input,
+.project-flow button {
+  font-size: 13px;
+}
+.project-flow :is(button, input, section, form, article) {
+  min-width: 0;
+}
+:root .project-flow .flow-window :is(.flow-rail, .flow-main, .flow-scroll) {
+  min-width: 0;
+  min-height: 0;
+}
+.flow-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  border-right: 1px solid var(--line);
+  padding: 18px 12px;
+  background: var(--garden-tint);
+}
+:root .flow-rail .flow-create {
+  background: var(--accent-soft);
+  border: 1px solid transparent;
+  color: var(--accent);
+  border-radius: 13px;
+  font-weight: 675;
+}
+:root .flow-rail > div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: 1;
+  overflow: auto;
+  padding: 3px;
+}
+:root .flow-rail > div > button {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  text-align: left;
+  gap: 8px;
+  padding: 8px 10px;
+  min-height: 38px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--muted);
+  flex: none;
+}
+.flow-rail b,
+.flow-dates > small,
+.flow-hours header strong,
+.grid-job .job-name :is(strong, small span) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.flow-rail button svg {
+  color: var(--accent);
+}
+.flow-rail button[data-color] svg {
+  color: color-mix(in srgb, var(--bud) 80%, var(--ink));
+  fill: color-mix(in srgb, var(--bud) 32%, transparent);
+}
+:root .flow-rail > div > button:is([aria-pressed="true"], :hover) {
+  color: var(--ink);
+  background: var(--lens-floor);
+}
+:root .flow-rail > div > button[aria-pressed="true"] {
+  border-color: var(--lens-rim);
+}
+.flow-rail footer {
+  padding: 14px 4px 6px;
+  border-top: 1px solid var(--line);
+}
+.flow-rail footer > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 9px;
+  font-size: 13px;
+}
+.flow-rail progress {
+  width: 100%;
+  height: 6px;
+  display: block;
+  accent-color: var(--accent);
+}
+.flow-rail progress::-webkit-progress-bar {
+  background: var(--lens-face);
+  border-radius: 9px;
+}
+.flow-rail progress::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: 9px;
+}
+.flow-main {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 20px;
+}
+.flow-dates,
+.flow-new > div,
+.flow-hours > header,
+.flow-groups section > header,
+.flow-matrix header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.flow-dates > strong {
+  min-width: 145px;
+  text-align: center;
+  font-size: 16px;
+}
+:root .garden-world .flow-dates > small {
+  margin-left: auto;
+  font-weight: 640;
+  font-size: 13px;
+}
+.flow-dates button {
+  padding: 6px 11px;
+  min-height: 32px;
+  border-color: transparent;
+  flex: none;
+}
+.flow-main .flow-warning {
+  background: var(--garden-tint);
+  font-size: 13px;
+  padding: 10px 13px;
+  border-radius: 10px;
+}
+.flow-new {
+  display: grid;
+  gap: 9px;
+}
+.flow-new > div {
+  border-radius: 14px;
+  padding: 5px 7px 5px 14px;
+  border: 1px solid var(--line);
+  background: var(--garden-paper);
+}
+.flow-new > div > svg {
+  color: var(--bud);
+  flex-shrink: 0;
+}
+:root .project-flow .flow-new input[aria-label]:not([type="time"]) {
+  flex: 1;
+  padding: 4px 6px;
+  min-width: 0;
+  width: 0;
+  background: none;
+  box-shadow: none;
+  border: 0;
+  font-size: 14px;
+  min-height: 33px;
+}
+.flow-new > div:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 62%, transparent);
+}
+:root .project-flow .flow-new input[type="time"],
+:root .project-flow .flow-hours input[type="time"] {
+  min-height: 33px;
+  width: 124px;
+  padding: 3px 7px;
+  font-size: 12px;
+}
+.flow-new button {
+  min-height: 32px;
+  padding: 5px 11px;
+}
+.flow-new > div:not(.flow-folder-form) > button[aria-pressed] {
+  padding: 4px 6px;
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
+.flow-new > div:not(.flow-folder-form) > button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.flow-new > div > button[aria-pressed="true"] svg {
+  fill: color-mix(in srgb, var(--accent) 32%, transparent);
+}
+.flow-new .date-field {
+  max-width: 170px;
+  height: 33px;
+  font-size: 12px;
+}
+.flow-new > div > button.primary {
+  min-width: 62px;
+}
+.flow-scroll {
+  overflow: auto;
+  flex: 1;
+  padding: 2px;
+  overscroll-behavior: contain;
+}
+.flow-matrix {
+  height: 100%;
+  min-height: 342px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 13px;
+}
+.flow-matrix > section,
+.flow-week > section,
+.flow-groups > section {
+  --tone: color-mix(in srgb, var(--bud, var(--accent)) 9%, transparent);
+  background:
+    linear-gradient(140deg, var(--tone), transparent 103%),
+    color-mix(in srgb, var(--surface) 52%, transparent);
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 11px;
+}
+.flow-matrix > section > div {
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+}
+.flow-matrix header {
+  padding-left: 4px;
+}
+.flow-matrix header > svg {
+  color: color-mix(in srgb, var(--bud) 80%, var(--ink));
+}
+.flow-matrix header button,
+.flow-groups section > header button {
+  margin-left: auto;
+}
+:root .project-flow .flow-empty {
+  width: 100%;
+  font-size: 12px;
+  background: none;
+  color: var(--muted);
+  height: auto;
+  min-height: 40px;
+  border: 1px dashed var(--lens-rim);
+  border-radius: 12px;
+}
+:root .project-flow .flow-empty:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.flow-matrix .flow-empty {
+  margin-top: 6px;
+}
+.grid-job {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 10px 9px 13px;
+  background: var(--flow-control);
+  border: 1px solid var(--line);
+  margin-bottom: 5px;
+  border-radius: 12px;
+  cursor: grab;
+}
+.grid-job::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 12px;
+  bottom: 12px;
+  background: var(--bud);
+  width: 3px;
+  border-radius: 0 6px 6px 0;
+}
+.grid-job:active {
+  cursor: grabbing;
+}
+:root .grid-job .job-name {
+  display: flex;
+  align-items: stretch;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  padding: 1px;
+  min-height: 0;
+  text-align: left;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+.grid-job .job-name small {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  font-size: 11px;
+}
+.grid-job .job-name:hover strong {
+  color: var(--accent);
+}
+.grid-job .job-name svg {
+  flex: none;
+  color: var(--accent);
+}
+.grid-job[data-done="true"] .job-name strong {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+:root .grid-job button.job-complete {
+  min-width: 19px;
+  min-height: 19px;
+  padding: 0;
+  width: 19px;
+  height: 19px;
+  border: 1px solid color-mix(in srgb, var(--ink) 42%, transparent);
+  border-radius: 7px;
+  background: none;
+}
+:root .grid-job button.job-complete[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--lens-cta);
+  border: 0;
+}
+.grid-job .job-grip {
+  color: var(--muted);
+  opacity: 0.6;
+}
+.flow-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  min-width: 752px;
+  gap: 7px;
+  min-height: 100%;
+}
+.flow-week > section {
+  border-radius: 14px;
+  padding: 6px;
+  gap: 6px;
+  align-self: stretch;
+}
+.flow-week > section[data-on] {
+  background: var(--garden-tint);
+  border-color: var(--lens-rim);
+}
+:root .project-flow button.week-pick {
+  flex-direction: column;
+  background: none;
+  border: 0;
+  gap: 2px;
+  color: var(--muted);
+}
+.flow-week button.week-pick strong {
+  font-size: 22px;
+  color: var(--ink);
+}
+.flow-week [data-today] button.week-pick strong {
+  color: var(--accent);
+}
+.flow-week .grid-job {
+  position: relative;
+  padding: 8px 6px 8px 8px;
+  gap: 4px;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.flow-week .grid-job .job-name {
+  width: 100%;
+  flex: auto;
+}
+.flow-week .grid-job .job-name strong {
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+}
+.flow-week .grid-job .job-name small {
+  font-size: 11px;
+}
+.flow-week .grid-job button.job-complete {
+  height: 17px;
+  min-height: 17px;
+  min-width: 17px;
+  width: 17px;
+}
+.flow-month {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-rows: 20px;
+  grid-auto-rows: minmax(76px, 1fr);
+  gap: 5px;
+  min-height: 100%;
+}
+.flow-month > small {
+  text-align: center;
+}
+:root .flow-month button {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  text-align: left;
+  font-size: 12px;
+  gap: 4px;
+  background: var(--garden-tint);
+  padding: 6px 7px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+:root .flow-month button[data-adjacent] {
+  background: transparent;
+  color: var(--muted);
+}
+:root .flow-month button:is(:hover, [aria-pressed="true"]) {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.flow-month button > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.flow-month [data-today] time {
+  color: var(--accent);
+  font-weight: 800;
+}
+:root .flow-month button > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  font-weight: 550;
+  line-height: 1.4;
+  background: color-mix(in srgb, var(--bud) 18%, transparent);
+  padding: 2px 5px;
+  border-radius: 5px;
+}
+.flow-month span[data-done="true"] {
+  text-decoration: line-through;
+}
+.flow-hours > header {
+  margin-bottom: 11px;
+  min-height: 35px;
+}
+.flow-hours > header strong {
+  margin-right: auto;
+}
+.flow-hours > header button {
+  min-height: 32px;
+  padding: 6px 9px;
+  flex-shrink: 0;
+}
+.flow-groups {
+  display: grid;
+  gap: 11px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+.flow-groups > section > header {
+  padding-inline-start: 4px;
+}
+.flow-groups .hour-job {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+:root .flow-groups .hour-job > button {
+  min-width: 58px;
+  min-height: 32px;
+  font-size: 11px;
+  padding: 5px 7px;
+  text-align: center;
+}
+:root .flow-groups .hour-job > button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.hour-job .grid-job {
+  flex: 1;
+}
+:root .project-flow [data-over="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  background: var(--accent-soft);
+}
+:root .block-label {
+  display: flex;
+  gap: 5px;
+  font-weight: 570;
+  font-size: 11px;
+  color: var(--muted);
+}
+.block-label b {
+  color: var(--accent);
+}
+.block-label span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  max-width: 205px;
+}
+:root .home-agenda .widget-flip {
+  flex: none;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  width: 30px;
+  min-width: 30px;
+  min-height: 28px;
+  padding: 0;
+}
+:root .home-agenda .widget-flip:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.agenda-projects {
+  gap: 6px;
+}
+@container (max-width:595px) {
+  .agenda-nav .agenda-projects span {
+    display: none;
+  }
+  .planner-page .agenda-nav > button.agenda-projects {
+    padding-inline: 7px;
+  }
+}
+@media (max-width: 1120px) {
+  .flow-main {
+    padding: 13px 14px;
+  }
+  .flow-new > div {
+    gap: 5px;
+  }
+  .flow-new .date-field {
+    max-width: 128px;
+  }
+  .flow-matrix {
+    gap: 9px;
+  }
+  .grid-job .job-grip {
+    display: none;
+  }
+  .grid-job {
+    gap: 7px;
+    padding-left: 11px;
+  }
+}
+@media (max-width: 965px) {
+  :root .flow-window {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .flow-rail {
+    flex-direction: row;
+    align-items: center;
+    padding: 9px 14px;
+    gap: 7px;
+    border: none;
+    border-bottom: 1px solid var(--line);
+  }
+  :root .flow-rail > div {
+    flex-direction: row;
+    gap: 5px;
+  }
+  :root .flow-rail > div > button {
+    grid-template-columns: 15px minmax(0, max-content) auto;
+    width: max-content;
+    max-width: 180px;
+    min-height: 31px;
+    padding: 6px 9px;
+    font-size: 12px;
+  }
+  :root .flow-rail .flow-create {
+    min-height: 31px;
+    white-space: nowrap;
+    font-size: 12px;
+  }
+  .flow-rail footer {
+    display: none;
+  }
+  .flow-main {
+    padding: 9px 11px;
+    gap: 8px;
+  }
+  .flow-matrix > section {
+    padding: 8px;
+    gap: 6px;
+  }
+  .flow-new > div {
+    gap: 4px;
+  }
+  .flow-dates {
+    gap: 4px;
+  }
+}
+@media (max-width: 785px) {
+  .project-modes button svg,
+  .flow-dates small {
+    display: none;
+  }
+  .flow-main .flow-new > div {
+    flex-wrap: wrap;
+  }
+  .flow-new input:first-of-type {
+    min-width: 120px;
+  }
+  .flow-groups,
+  .flow-matrix {
+    height: auto;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .flow-week {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    min-width: 0;
+  }
+}

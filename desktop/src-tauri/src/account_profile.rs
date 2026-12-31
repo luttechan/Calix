@@ -30,6 +30,13 @@ pub(crate) fn scoped(root: impl AsRef<Path>) -> PathBuf {
     }
 }
 
+// Tool data is already scoped by account. Only the WebView browser store itself
+// uses the secondary account's nested folder after a 1.x transfer.
+pub(crate) static TOOL_ROOT: OnceLock<PathBuf> = OnceLock::new();
+pub(crate) fn tool_root() -> Option<PathBuf> {
+    TOOL_ROOT.get().cloned().or_else(|| std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").map(PathBuf::from))
+}
+
 pub(crate) fn main_data() -> Option<PathBuf> {
     active().map(|id| PathBuf::from("io.github.luttechan.calix").join("account-profiles").join(id).join("web"))
 }

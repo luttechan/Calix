@@ -1,9 +1,16 @@
 import "./contextMenuPolicy";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { mountLocalized } from "./i18n";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { ConsoleView, emptyConsole, type ConsoleAction, type ConsoleState } from "./ConsoleView";
+
+import { followWindowAppearance } from "./glassWindows";
+import "./glass-accessories.css";
+import { restoreMotionPreference } from "./motion";
+restoreMotionPreference();
+followWindowAppearance();
 
 function ConsoleWindow() {
   const [state, setState] = useState(emptyConsole);
@@ -31,4 +38,4 @@ function ConsoleWindow() {
   return <ConsoleView state={error ? { ...state, error } : state} onAction={act} />;
 }
 
-createRoot(document.getElementById("root")!).render(<ConsoleWindow />);
+mountLocalized(() => createRoot(document.getElementById("root")!).render(<ConsoleWindow />));

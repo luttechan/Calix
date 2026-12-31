@@ -64,10 +64,10 @@ export function FocusInventory({ sceneryDays, hyperDays, hyperRank, oathRank, or
         </button>)}
       </div>
       {slot === "orchard" && <div className="focus-mode segmented orchard-background-tabs" role="group" aria-label={t("과수원 배경")}>
-        <button type="button" aria-pressed={!showSpace} onClick={() => setShowSpace(false)}>
+        <button data-co-cue={showSpace ? "orchard" : "silent"} type="button" aria-pressed={!showSpace} onClick={() => setShowSpace(false)}>
           <Sprout size={14} aria-hidden="true" />{t("기존 과수원 배경")}
         </button>
-        <button type="button" aria-pressed={showSpace} onClick={() => setShowSpace(true)}>
+        <button data-co-cue={showSpace ? "silent" : "space"} type="button" aria-pressed={showSpace} onClick={() => setShowSpace(true)}>
           <Orbit size={14} aria-hidden="true" />{t("별의 항로")}
         </button>
       </div>}

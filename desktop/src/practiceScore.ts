@@ -1,9 +1,10 @@
 import { blankMark, type Field, type Mark, type Paper, type Assessment } from "./practiceModel";
+import { mathInput } from "./scholar/math/localNumber";
 
-export const displayPoint = (n: number) => Number(n.toFixed(2)).toString();
 const round = (n: number) => Math.round((n + Number.EPSILON) * 1000) / 1000;
+export const displayPoint = (n: number) => String(round(n));
 export function tokens(text: string, count: number) {
-  const clean = text.trim().normalize("NFKC").toUpperCase();
+  const clean = mathInput(text.trim().normalize("NFKC")).toUpperCase();
   if (!clean) return [];
   const chunks = clean.split(/[\s,;|/]+/).filter(Boolean);
   // Compact answer strings are common for five-choice OMR. Split groups of
@@ -26,7 +27,7 @@ export function evaluate(f: Field, m: Mark, band = false, lower = 0) {
   const wrong: number[] = [],
     correct: number[] = [];
   if (comparison) {
-    if (answers.length !== f.count || key.length !== f.count) error = "정답 수와 제출한 답의 수가 다릅니다.";
+    if (answers.length !== f.count || key.length !== f.count) error = "정답과 제출한 답의 개수가 다릅니다.";
     else if (key.some((x) => ["-", "?", "."].includes(x))) error = "정답은 빈칸 없이 입력하세요.";
     else key.forEach((item, i) => (item === "*" || item === answers[i] ? correct : wrong).push(i + 1));
   }
@@ -37,7 +38,7 @@ export function evaluate(f: Field, m: Mark, band = false, lower = 0) {
       round(points.reduce((n, v) => n + v, 0)) !== f.full
     )
       error = "문항별 배점 수와 배점 합계를 확인하세요.";
-    else if (!comparison) error = "배점별 채점에는 정답과 내 답이 필요합니다.";
+    else if (!comparison) error = "배점별 채점에는 정답과 내 답을 모두 입력하세요.";
   }
   const hits = comparison ? (error ? null : correct.length) : m.hits;
   if (hits !== null && (!Number.isInteger(hits) || hits < 0 || hits > f.count))
@@ -70,7 +71,11 @@ export function evaluate(f: Field, m: Mark, band = false, lower = 0) {
 
 export function maximum(paper: Paper) {
   const full = paper.fields.map((x) => x.full);
-  return paper.rule === "sum" ? round(full.reduce((n, v) => n + v, 0)) : Math.max(...full);
+  if (paper.rule === "sum" || paper.rule === "mean") {
+    const total = full.reduce((n, v) => n + v, 0);
+    return round(paper.rule === "mean" ? total / full.length : total);
+  }
+  return Math.max(...full);
 }
 export const ratings = ["NL", "NM", "NH", "IL", "IM1", "IM2", "IM3", "IH", "AL"];
 export function report(p: Paper, a: Assessment) {
@@ -82,6 +87,7 @@ export function report(p: Paper, a: Assessment) {
   const any = values.some((x) => x !== null);
   const byHand = a.overall !== null;
   const hasCuts = p.fields.some((f) => f.cut > 0);
+  const target = p.rule === "separate" ? 0 : p.target;
   const max = maximum(p);
   let error = rows.find((x) => x.error)?.error ?? "";
   if (byHand && (!(a.overall! >= floor && a.overall! <= max) || round(a.overall!) !== a.overall!))
@@ -97,8 +103,8 @@ export function report(p: Paper, a: Assessment) {
   const groups = isDele && complete ? [values[0] + values[2], values[1] + values[3]] : null;
   let pass: boolean | null = null;
   if (groups) pass = groups.every((n) => n >= 30);
-  else if ((p.target || hasCuts) && complete) pass = !unmet && (!p.target || computed >= p.target);
-  else if (!hasCuts && p.target && score !== null) pass = score >= p.target;
+  else if ((target || hasCuts) && complete) pass = !unmet && (!target || computed >= target);
+  else if (!hasCuts && target && score !== null) pass = score >= target;
   else if (unmet) pass = false;
   let level = "";
   if (score != null && p.code.startsWith("history-") && score >= 60)

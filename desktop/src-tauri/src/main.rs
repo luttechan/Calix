@@ -3,9 +3,12 @@ mod reminder;
 mod study_image;
 mod scholar;
 mod focus_widget;
+mod discord;
 mod external_media;
 mod mail_return;
 mod account_profile;
+mod glass_settings;
+mod window_theme;
 use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{TrayIconBuilder, TrayIconEvent, MouseButton, MouseButtonState};
@@ -15,6 +18,33 @@ mod orchard;
 mod companion;
 #[cfg(windows)]
 mod taskbar;
+
+/// Run the independent reader outside the Aurora preview's redirected profile.
+/// No credentials, tokens, note bodies or command-line arguments cross over.
+#[tauri::command]
+fn memoria_open(webview: tauri::Webview) -> Result<(),String> {
+    auth::trusted(&webview,&["main"])?;
+    let missing = || "Calix Memoria를 찾을 수 없습니다. Aurora 설치 파일을 확인하세요.".to_owned();
+    let app = std::env::current_exe().map_err(|_|missing())?;
+    let root = app.parent().ok_or_else(missing)?.to_path_buf();
+    #[cfg(debug_assertions)]
+    let root = if root.join("Calix-Memoria.exe").is_file() {root} else {std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("engine")};
+    let path = root.join("Calix-Memoria.exe");
+    if !path.is_file() {return Err(missing())}
+    let mut cmd=std::process::Command::new(path);
+    cmd.current_dir(root).env_remove("WEBVIEW2_USER_DATA_FOLDER")
+        .env_remove("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS")
+        .env("PYINSTALLER_RESET_ENVIRONMENT","1")
+        .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+    for (k,_) in std::env::vars_os() {
+        if k.to_string_lossy().to_ascii_uppercase().starts_with("CALIX_"){cmd.env_remove(k);}
+    }
+    for (target,source) in [("APPDATA","CALIX_V1_ROAMING"),("LOCALAPPDATA","CALIX_V1_LOCAL")] {
+        if let Some(v)=std::env::var_os(source){cmd.env(target,v);}
+    }
+    cmd.spawn().map_err(|_|"Calix Memoria를 열 수 없습니다.".to_owned())?;
+    Ok(())
+}
 
 #[derive(Default)]
 pub struct DeveloperState(pub std::sync::atomic::AtomicBool);
@@ -84,7 +114,7 @@ async fn focus_sound_asset(app: tauri::AppHandle, webview: tauri::Webview, path:
 
 const CONSOLE_WINDOW: &str = "developer-console";
 const DEFAULT_THEME: &str = "aurora";
-const LANGUAGES: &[&str] = &["ko", "en", "ja", "zh-Hans", "zh-Hant"];
+const LANGUAGES: &[&str] = &["ko", "en", "ja", "zh-Hans", "zh-Hant", "de", "es", "fr", "pt-BR", "vi", "ru", "ar"];
 const THEMES: &[&str] = &[
     DEFAULT_THEME, "aurora-dawn", "aurora-dusk", "pink", "sky", "mint", "purple", "dark",
     "peach", "amber", "olive", "lavender",
@@ -140,15 +170,29 @@ fn close_developer_console(app: &tauri::AppHandle) {
     }
 }
 
+static UI_PROFILE: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+fn ui_window<'a>(
+    app: &'a tauri::AppHandle,
+    label: &str,
+    page: impl Into<std::path::PathBuf>,
+) -> WebviewWindowBuilder<'a, tauri::Wry, tauri::AppHandle> {
+    let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App(page.into()))
+        .additional_browser_args(reminder::UI_ARGS);
+    if let Some(profile) = UI_PROFILE.get() {
+        builder = builder.data_directory(profile.clone());
+    }
+    builder
+}
+
 pub(crate) fn create_developer_console_window(
     app: &tauri::AppHandle,
     test_profile: Option<&std::path::Path>,
 ) -> Result<tauri::WebviewWindow, String> {
-    let mut builder = WebviewWindowBuilder::new(app, CONSOLE_WINDOW, WebviewUrl::App("developer-console.html".into()))
+    let mut builder = ui_window(app, CONSOLE_WINDOW, "developer-console.html")
         .title("Calix Console")
         .inner_size(900.0, 620.0)
         .min_inner_size(580.0, 420.0)
-        .additional_browser_args(reminder::UI_ARGS)
         .always_on_top(true);
     if let Some(profile) = test_profile {
         builder = builder.visible(false).data_directory(profile.to_path_buf());
@@ -229,6 +273,14 @@ async fn developer_export(app: tauri::AppHandle, webview: tauri::Webview, report
     Ok(true)
 }
 
+static COMPANION_EXIT_GUARD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+#[tauri::command]
+fn companion_exit_guard(webview: tauri::Webview, enabled: bool) -> Result<(), String> {
+    auth::trusted(&webview, &["main"])?;
+    COMPANION_EXIT_GUARD.store(enabled, std::sync::atomic::Ordering::SeqCst);
+    Ok(())
+}
+
 #[tauri::command]
 fn quit_app(app: tauri::AppHandle, webview: tauri::Webview) -> Result<(), String> {
     auth::trusted(&webview, &["main"])?;
@@ -242,6 +294,7 @@ fn restart_app(app: tauri::AppHandle, webview: tauri::Webview) -> Result<(), Str
     auth::trusted(&webview, &["main"])?;
     #[cfg(windows)]
     clear_taskbar_identity(&app);
+    app.state::<discord::Service>().shutdown();
     app.restart();
 }
 // Focusing the Tauri window alone does not route keyboard input to WebView2.
@@ -267,13 +320,17 @@ fn app_ready(app: tauri::AppHandle, webview: tauri::Webview) -> Result<(), Strin
     auth::trusted(&webview, &["main"])?;
     if let Some(window) = app.get_webview_window("main") { let _ = window.set_always_on_top(false); }
     focus_active_content(&app, "main");
+    #[cfg(windows)]
+    installer_ready::painted();
     Ok(())
 }
 
 fn show(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
+        let restored = !window.is_visible().unwrap_or(true) || window.is_minimized().unwrap_or(false);
         let _ = window.unminimize(); let _ = window.show(); let _ = window.set_focus();
         focus_active_content(app, "main");
+        if restored { let _ = window.emit("app:revealed", ()); }
     }
 }
 
@@ -364,27 +421,62 @@ fn write_check_result(path: &std::path::Path, report: &serde_json::Value) -> std
     output.sync_all()
 }
 
+#[cfg(windows)]
+mod installer_ready;
+// The standalone Windows preview must never fall back to an installed profile.
+// Only this process and the children it starts inherit these directories.
+#[cfg(windows)]
+mod preview_profile;
+#[cfg(windows)]
+mod preview_display;
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let reminder_check=args.iter().any(|arg|arg=="--reminder-check");
     let check = args.iter().position(|arg| arg == "--campus-check" || arg == "--reminder-check").and_then(|index|args.get(index+1)).cloned();
     let mut context = tauri::generate_context!();
+    let preview = context.config().identifier == "io.github.luttechan.calix.aurorapreview";
+    #[cfg(windows)]
+    if preview {
+        if args.len() == 2 && args[1] == "--preview-read-display" {
+            if preview_display::read(context).is_err() { std::process::exit(1); }
+            return;
+        }
+        preview_profile::isolate().expect("Cannot isolate the Calix preview");
+        installer_ready::register(&args);
+    }
     companion::attach(&mut context, &args);
     #[cfg(windows)]
     if check.is_none() {
         register_taskbar_identity(&context.config().identifier);
     }
-    let window_title = format!("Calix ({})", env!("CARGO_PKG_VERSION"));
+    let window_title = if preview {
+        "Calix Aurora 2.0".to_owned()
+    } else {
+        format!("Calix ({})", env!("CARGO_PKG_VERSION"))
+    };
     for window in &mut context.config_mut().app.windows {
         if window.label == "main" {
             window.title = window_title.clone();
-            window.data_directory = account_profile::main_data();
+            if UI_PROFILE.get().is_some() {
+                // A config dataDirectory is relative. Use the validated absolute
+                // pre-upgrade/secondary path when constructing the window below.
+                window.create = false;
+            } else {
+                window.data_directory = account_profile::main_data();
+            }
         }
     }
     if check.is_some() { context.config_mut().app.windows.clear(); }
     let check_mode = check.is_some();
-    let builder = tauri::Builder::default()
-        .on_page_load(move |view, page| {
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = match preview.then(preview_display::restore_script).flatten() {
+        Some(script) => builder.plugin(tauri::plugin::Builder::<tauri::Wry>::new("preview-display")
+            .js_init_script(script).build()),
+        None => builder,
+    };
+    let builder = builder.on_page_load(move |view, page| {
             if check_mode || view.label() == "campus-worker" {
                 let loaded = matches!(page.event(), tauri::webview::PageLoadEvent::Finished)
                     && page.url().scheme() != "about";
@@ -407,10 +499,11 @@ fn main() {
         .manage(DeveloperState::default())
         .manage(reminder::ReminderState::default())
         .manage(focus_widget::FocusWidget::default())
+        .manage(discord::Service::new(!check_mode))
         .manage(auth::AuthGate(std::sync::Mutex::new(())))
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![companion::companion_probe, companion::companion_launch, campus::resource_policy, scholar::read_scholar, scholar::save_scholar, scholar::export_scholar, privacy_lock, practice_broadcast, focus_sound_asset, external_media::external_media_session, focus_widget::focus_widget_update, focus_widget::focus_widget_ready, focus_widget::focus_widget_payload, focus_widget::focus_widget_action, reminder::reminder_show, reminder::reminder_payload, reminder::reminder_ready, reminder::reminder_close, reminder::reminder_snooze_today, reminder::reminder_open_event, developer_console, developer_console_publish, developer_console_action, developer_disable, developer_devtools, developer_export, study_image::save_study_image, study_image::save_references, campus::campus_identity, campus::campus_collect, campus::campus_cancel, campus::campus_debug, quit_app, restart_app, app_ready, auth::auth_open, auth::auth_mount, auth::auth_complete, auth::auth_status, auth::auth_reload, auth::auth_logout, auth::backup_file, auth::research_folder])
+        .invoke_handler(tauri::generate_handler![memoria_open, discord::discord_presence, window_theme::set_window_theme, window_theme::window_theme, companion::companion_probe, companion::companion_launch, campus::resource_policy, scholar::read_scholar, scholar::save_scholar, scholar::export_scholar, privacy_lock, practice_broadcast, focus_sound_asset, external_media::external_media_session, focus_widget::focus_widget_update, focus_widget::focus_widget_ready, focus_widget::focus_widget_payload, focus_widget::focus_widget_action, reminder::reminder_show, reminder::reminder_payload, reminder::reminder_ready, reminder::reminder_close, reminder::reminder_snooze_today, reminder::reminder_open_event, developer_console, developer_console_publish, developer_console_action, developer_disable, developer_devtools, developer_export, study_image::save_study_image, study_image::save_references, campus::campus_identity, campus::campus_collect, campus::campus_cancel, campus::campus_debug, companion_exit_guard, quit_app, restart_app, app_ready, auth::auth_open, auth::auth_mount, auth::auth_complete, auth::auth_status, auth::auth_reload, auth::auth_logout, auth::backup_file, auth::research_folder])
         .setup(move |app| {
             if let Some(path) = check.clone() {
                 #[cfg(windows)]
@@ -435,6 +528,14 @@ fn main() {
                     handle.exit(if passed && saved {0}else{1});
                 });
                 return Ok(());
+            }
+            if let Some(profile) = UI_PROFILE.get() {
+                let main = app.config().app.windows.iter().find(|w| w.label == "main")
+                    .ok_or_else(|| std::io::Error::other("Missing main window"))?;
+                WebviewWindowBuilder::from_config(app, main)?
+                    .data_directory(profile.clone())
+                    .additional_browser_args(reminder::UI_ARGS)
+                    .build()?;
             }
             #[cfg(windows)]
             if let Some(hwnd) = app.get_webview_window("main").and_then(|window| window.hwnd().ok()) {
@@ -471,7 +572,16 @@ fn main() {
                 restore_developer_priority(window.app_handle());
             }
             if let WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() == "main" { api.prevent_close();let _ = window.emit("app:hidden", ());let _ = window.hide(); }
+                if window.label() == "main" {
+                    api.prevent_close();
+                    if COMPANION_EXIT_GUARD.load(std::sync::atomic::Ordering::SeqCst) {
+                        show(window.app_handle());
+                        let _ = window.emit_to("main", "app:exit-request", ());
+                    } else {
+                        let _ = window.emit("app:hidden", ());
+                        let _ = window.hide();
+                    }
+                }
                 else if window.label() == focus_widget::WINDOW {
                     api.prevent_close();
                     let app = window.app_handle().clone();
@@ -488,6 +598,8 @@ fn main() {
         ;
     let builder = if check_mode { builder } else { builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
         show(app);
+        #[cfg(windows)]
+        installer_ready::register(&args);
         if let Some(target) = companion::destination(&args) {
             let _ = app.emit_to("main", "companion:open", target);
         } else if let Some(code) = mail_return::confirmation(&args) {
@@ -506,7 +618,11 @@ fn main() {
             }
         });
     } else {
-        builder.run(context).expect("Calix failed to start");
+        builder.build(context).expect("Calix failed to start").run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                app.state::<discord::Service>().shutdown();
+            }
+        });
     }
 }
 

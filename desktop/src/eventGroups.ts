@@ -1,5 +1,7 @@
 import type { EventItem } from "./types";
 
+const courseNames = new Intl.Collator("ko", { numeric: true });
+
 export function groupByCourse(events: EventItem[]) {
   const groups = new Map<
     number,
@@ -19,6 +21,6 @@ export function groupByCourse(events: EventItem[]) {
   }
   return [...groups.values()].sort(
     (a, b) =>
-      a.name.localeCompare(b.name, "ko", { numeric: true }) || a.id - b.id,
+      courseNames.compare(a.name, b.name) || a.id - b.id,
   );
 }

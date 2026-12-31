@@ -98,7 +98,7 @@
   .clock-caption {
   top: 7%;
 }
-.clock-artwork:not(:has([data-basic])) .clock-caption {
+.clock-artwork:not([data-standard]) .clock-caption {
   top: 11%;
   left: 5%;
 }
@@ -385,7 +385,7 @@
     animation: clock-breathe 4.4s ease-in-out infinite;
   }
   :root:not([data-reduce-motion]) .clock-cloud-wisp {
-    animation: clock-drift 65s linear alternate infinite;
+    animation: clock-drift 65s steps(260, end) alternate infinite;
   }
   :root:not([data-reduce-motion]) .clock-precipitation {
     animation: clock-shower 1.6s linear infinite;

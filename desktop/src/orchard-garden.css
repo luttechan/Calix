@@ -47,11 +47,11 @@
   border-radius: 2px;
 }
 
-:lang(ko):is(.orchard-page,.orchard-home-page,.focus-game) {
+.orchard-page:lang(ko),.orchard-home-page:lang(ko),.focus-game:lang(ko) {
   --garden-letter: "Orchard Jua", Calix, sans-serif;
   --garden-weight: 400;
 }
-:lang(ko):is(.orchard-page,.orchard-home-page)[data-omnium],
+.orchard-page[data-omnium]:lang(ko),.orchard-home-page[data-omnium]:lang(ko),
 .app-shell[data-omnium] .focus-game:lang(ko) {
   --garden-letter: "Orchard Gowun", Calix, serif;
   --garden-weight: 700;

@@ -85,9 +85,11 @@ class ChecklistStore:
     def contains(self,event):
         row=self.db.execute('SELECT trashed FROM checklist_tasks WHERE source_key=?',(event.key,)).fetchone()
         return row is not None and not row['trashed']
-    def rows(self,section_id,events=(),sessions=(),trash=False):
+    def rows(self,section_id,events=(),sessions=(),trash=False,*,states=None):
         records={r['id']:dict(r) for r in self.db.execute('SELECT * FROM checklist_tasks WHERE section_id=?',(section_id,))}
-        states={s['id']:s for s in self.statuses()};result=[];professors={}
+        if states is None:
+            states = {s['id']:s for s in self.statuses()}
+        result=[];professors={}
         for session in sessions:
             value=session.get('professor','').strip()
             if value:professors.setdefault(session['course_id'],set()).add(value)

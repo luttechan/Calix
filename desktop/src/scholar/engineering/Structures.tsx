@@ -1,3 +1,4 @@
+import { tx } from "../labels";
 import { useId } from "react";
 import {
   Panel,
@@ -35,7 +36,7 @@ function BeamDrawing({ o }: { o: Beam }) {
       viewBox="0 0 580 142"
       style={{ width: "100%", maxHeight: 166 }}
       role="img"
-      aria-label="지지 조건과 하중 위치"
+      aria-label={tx("지지 조건과 하중 위치")}
     >
       <defs>
         <marker
@@ -118,7 +119,7 @@ export function BeamPanel() {
       controls={
         <>
           <Panel
-            title="보와 하중"
+            title={tx("보와 하중")}
             actions={
               <Reset
                 onClick={() => {
@@ -129,32 +130,31 @@ export function BeamPanel() {
             }
           >
             <Seg
-              label="지지 조건"
+              label={tx("지지 조건")}
               value={support}
               set={choose}
               items={[
-                ["simple", "단순 지지"],
-                ["cantilever", "외팔보"],
+                ["simple", tx("단순 지지")],
+                ["cantilever", tx("외팔보")],
               ]}
             />
             <Fields
               fields={f}
               set={set}
               items={[
-                ["length", "보 길이", "m"],
-                ["E", "탄성계수 E", "GPa"],
-                ["I", "단면 2차 모멘트", "cm⁴"],
-                ["c", "중립축 거리", "mm"],
-                ["force", "집중하중 P", "kN"],
-                ["location", "왼쪽부터 위치", "m"],
-                ["uniform", "등분포하중", "kN/m"],
+                ["length", tx("보 길이"), "m"],
+                ["E", tx("탄성계수 E"), "GPa"],
+                ["I", tx("단면 2차 모멘트"), "cm⁴"],
+                ["c", tx("중립축 거리"), "mm"],
+                ["force", tx("집중하중 P"), "kN"],
+                ["location", tx("왼쪽부터 위치"), "m"],
+                ["uniform", tx("등분포하중"), "kN/m"],
               ]}
             />
           </Panel>
-          <Method title="Euler–Bernoulli 보" open>
+          <Method title={tx("Euler–Bernoulli 보")} open>
             <TeX math={String.raw`EI\frac{d^2y}{dx^2}=M(x)`} />
-            하중은 아래쪽, 처짐은 위쪽, 모멘트는 아래로 휘는 방향을 양수로
-            둡니다. 선형 탄성과 작은 변형, 일정한 단면을 가정합니다.
+            {tx("하중은 아래쪽, 처짐은 위쪽, 모멘트는 아래로 휘는 방향을 양수로 둡니다. 선형 탄성과 작은 변형, 일정한 단면을 가정합니다.")}
           </Method>
         </>
       }
@@ -177,35 +177,35 @@ export function BeamPanel() {
         {({ o, r }) => {
           const [key, scale, label, unit] =
             chart === "M"
-              ? (["M", 0.001, "굽힘 모멘트", "kN m"] as const)
+              ? (["M", 0.001, tx("굽힘 모멘트"), "kN m"] as const)
               : chart === "V"
-                ? (["shear", 0.001, "전단력", "kN"] as const)
+                ? (["shear", 0.001, tx("전단력"), "kN"] as const)
                 : chart === "stress"
-                  ? (["stress", 1e-6, "위쪽 굽힘 응력", "MPa"] as const)
+                  ? (["stress", 1e-6, tx("위쪽 굽힘 응력"), "MPa"] as const)
                   : chart === "theta"
-                    ? (["theta", 1000, "회전각", "mrad"] as const)
-                    : (["y", 1000, "처짐", "mm"] as const);
+                    ? (["theta", 1000, tx("회전각"), "mrad"] as const)
+                    : (["y", 1000, tx("처짐"), "mm"] as const);
           return (
             <>
-              <Panel title="하중도">
+              <Panel title={tx("하중도")}>
                 <BeamDrawing o={o} />
               </Panel>
               <Metrics
                 rows={[
-                  ["처짐 극값", r.deflection.y * 1e3, "mm"],
-                  ["극값 위치", r.deflection.x, "m"],
-                  ["최대 굽힘 응력", Math.abs(r.stress.stress) * 1e-6, "MPa"],
-                  ["최대 |M|", Math.abs(r.momentPeak.M) / 1000, "kN m"],
+                  [tx("처짐 극값"), r.deflection.y * 1e3, "mm"],
+                  [tx("극값 위치"), r.deflection.x, "m"],
+                  [tx("최대 굽힘 응력"), Math.abs(r.stress.stress) * 1e-6, "MPa"],
+                  [tx("최대 |M|"), Math.abs(r.momentPeak.M) / 1000, "kN m"],
                 ]}
               />
               <Seg
-                label="도표"
+                label={tx("도표")}
                 items={[
-                  ["y", "처짐"],
-                  ["theta", "회전각"],
-                  ["M", "모멘트"],
-                  ["V", "전단력"],
-                  ["stress", "응력"],
+                  ["y", tx("처짐")],
+                  ["theta", tx("회전각")],
+                  ["M", tx("모멘트")],
+                  ["V", tx("전단력")],
+                  ["stress", tx("응력")],
                 ]}
                 value={chart}
                 set={pick}
@@ -226,31 +226,31 @@ export function BeamPanel() {
               />
               <Metrics
                 rows={[
-                  ["왼쪽 반력", r.A / 1000, "kN"],
+                  [tx("왼쪽 반력"), r.A / 1000, "kN"],
                   [
-                    support === "simple" ? "오른쪽 반력" : "고정단 반력 모멘트",
+                    support === "simple" ? tx("오른쪽 반력") : tx("고정단 반력 모멘트"),
                     support === "simple" ? r.B / 1000 : r.moment / 1000,
                     support === "simple" ? "kN" : "kN m",
                   ],
-                  ["최대 |V|", Math.abs(r.shear.shear) / 1000, "kN"],
+                  [tx("최대 |V|"), Math.abs(r.shear.shear) / 1000, "kN"],
                 ]}
               />
               {Math.abs(r.slope.theta) > 0.05 && (
                 <InfoBox>
-                  회전각이 0.05 rad를 넘습니다. 작은 변형 가정을 확인하세요.
+                  {tx("회전각이 0.05 rad를 넘습니다. 작은 변형 가정을 확인하세요.")}
                 </InfoBox>
               )}
               <DataTable
                 name="beam"
-                title="위치별 해"
-                description="집중하중 지점은 하중 직전과 직후의 값을 모두 표시합니다."
+                title={tx("위치별 해")}
+                description={tx("집중하중 지점은 하중 직전과 직후의 값을 모두 표시합니다.")}
                 head={[
                   "x (m)",
                   "V (kN)",
                   "M (kN m)",
-                  "회전각 (rad)",
-                  "처짐 (mm)",
-                  "위쪽 응력 (MPa)",
+                  tx("회전각 (rad)"),
+                  tx("처짐 (mm)"),
+                  tx("위쪽 응력 (MPa)"),
                 ]}
                 rows={r.data.map((t) => [
                   t.x,
@@ -262,9 +262,7 @@ export function BeamPanel() {
                 ])}
               />
               <Method>
-                하중의 중첩과 지점 경계조건으로 회전각과 처짐을 구합니다. 응력은
-                입력한 중립축 위쪽 거리 c에서 −Mc/I로 계산합니다. 단면 국부
-                변형, 전단 변형과 좌굴은 모델에 포함하지 않습니다.
+                {tx("하중의 중첩과 지점 경계조건으로 회전각과 처짐을 구합니다. 응력은 입력한 중립축 위쪽 거리 c에서 −Mc/I로 계산합니다. 단면 국부 변형, 전단 변형과 좌굴은 모델에 포함하지 않습니다.")}
               </Method>
             </>
           );
@@ -281,7 +279,7 @@ export function StressPanel() {
       controls={
         <>
           <Panel
-            title="평면 응력"
+            title={tx("평면 응력")}
             actions={<Reset onClick={() => reset(plane)} />}
           >
             <Fields
@@ -291,14 +289,12 @@ export function StressPanel() {
                 ["sx", "σx", "MPa"],
                 ["sy", "σy", "MPa"],
                 ["txy", "τxy", "MPa"],
-                ["theta", "좌표축 회전", "°"],
+                ["theta", tx("좌표축 회전"), "°"],
               ]}
             />
           </Panel>
-          <Method title="부호와 기준" open>
-            인장을 양수로 둡니다. 양의 x면에서 y 방향으로 작용하는 전단응력이
-            양수입니다. 회전각은 좌표축의 반시계 방향입니다. 모어 원의 세로축은
-            위쪽이 양수입니다.
+          <Method title={tx("부호와 기준")} open>
+            {tx("인장을 양수로 둡니다. 양의 x면에서 y 방향으로 작용하는 전단응력이 양수입니다. 회전각은 좌표축의 반시계 방향입니다. 모어 원의 세로축은 위쪽이 양수입니다.")}
           </Method>
         </>
       }
@@ -313,21 +309,21 @@ export function StressPanel() {
           <>
             <Metrics
               rows={[
-                ["면내 주응력 σ₁", r.first, "MPa"],
-                ["면내 주응력 σ₂", r.second, "MPa"],
-                ["주축 각도", r.theta1 ?? "—", "°"],
+                [tx("면내 주응력 σ₁"), r.first, "MPa"],
+                [tx("면내 주응력 σ₂"), r.second, "MPa"],
+                [tx("주축 각도"), r.theta1 ?? "—", "°"],
                 ["von Mises", r.mises, "MPa"],
               ]}
             />
             <Plot
-              title="모어 원"
+              title={tx("모어 원")}
               labelX="σ (MPa)"
               labelY="τ (MPa)"
               equal
               series={[
-                { name: "응력 궤적", data: r.orbit.map((v) => [v.s, v.t]) },
+                { name: tx("응력 궤적"), data: r.orbit.map((v) => [v.s, v.t]) },
                 {
-                  name: "원래 면",
+                  name: tx("원래 면"),
                   data: [
                     [o.sx, o.txy],
                     [o.sy, -o.txy],
@@ -336,7 +332,7 @@ export function StressPanel() {
                   points: true,
                 },
                 {
-                  name: "회전한 면",
+                  name: tx("회전한 면"),
                   data: [
                     [r.tx, r.tau],
                     [r.ty, -r.tau],
@@ -350,12 +346,12 @@ export function StressPanel() {
                 ["σx′", r.tx, "MPa"],
                 ["σy′", r.ty, "MPa"],
                 ["τx′y′", r.tau, "MPa"],
-                ["면내 최대 전단", r.R, "MPa"],
-                ["공간 최대 전단", r.max3, "MPa"],
+                [tx("면내 최대 전단"), r.R, "MPa"],
+                [tx("공간 최대 전단"), r.max3, "MPa"],
               ]}
             />
             <DataTable
-              title="응력 변환"
+              title={tx("응력 변환")}
               name="stress"
               head={[
                 "σx",
@@ -385,8 +381,7 @@ export function StressPanel() {
               ]}
             />
             <Method>
-              면에 수직한 세 번째 주응력은 0으로 가정합니다. 공간 최대
-              전단응력은 세 주응력의 최댓값과 최솟값 차이의 절반입니다.
+              {tx("면에 수직한 세 번째 주응력은 0으로 가정합니다. 공간 최대 전단응력은 세 주응력의 최댓값과 최솟값 차이의 절반입니다.")}
             </Method>
           </>
         )}

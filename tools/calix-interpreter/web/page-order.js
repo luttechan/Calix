@@ -1,3 +1,4 @@
+import { trn } from "./language-ui.js";
 // A page's identity is an instance in the output, not its source page number.
 // A duplicate can be selected, moved and edited independently of the original.
 export function atBoundary(items, selected, boundary) {
@@ -10,7 +11,7 @@ export function toPosition(items, selected, position) {
   const chosen = items.filter((it) => selected.has(it));
   const others = items.filter((it) => !selected.has(it));
   if (!chosen.length || !Number.isInteger(position) || position < 1 || position > others.length + 1)
-    throw Error("이동할 첫 쪽은 1~" + (others.length + 1) + " 사이입니다.");
+    throw Error(trn("이동할 첫 쪽은 1~{0} 사이입니다.", others.length + 1));
   return [...others.slice(0, position - 1), ...chosen, ...others.slice(position - 1)];
 }
 
@@ -187,7 +188,7 @@ export function bindPageMoves(grid, count, drop) {
       drag.moving = true;
       grid.classList.add("moving");
       drag.node.classList.add("picked-up");
-      chip.textContent = count(drag.node.item) + "쪽 이동";
+      chip.textContent = trn("{0}쪽 이동", count(drag.node.item));
       chip.hidden = false;
       frame = requestAnimationFrame(autoscroll);
     }

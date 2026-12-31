@@ -52,7 +52,7 @@
   left: auto;
   right: 6.4%;
 }
-.clock-artwork[data-align="right"]:not(:has([data-basic])) .clock-caption,
+.clock-artwork[data-align="right"]:not([data-standard]) .clock-caption,
 .clock-artwork[data-align="right"]:is(
     [data-model="dial"],
     [data-model="index"],
@@ -62,11 +62,11 @@
   .clock-caption {
   top: 8%;
 }
-.home-clock:has([data-align="right"]) .clock-enlarge > svg {
+.home-clock[data-clock-align="right"] .clock-enlarge > svg {
   right: auto;
   left: 50px;
 }
-.home-clock:has([data-align="right"]) button.icon-button.clock-palette {
+.home-clock[data-clock-align="right"] button.icon-button.clock-palette {
   right: auto;
   left: 12px;
 }

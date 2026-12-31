@@ -1,17 +1,17 @@
+import { dayStamp } from "../dateEra";
 import type { PlayerForm } from "./library";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Line } from "./script";
-import { book } from "./script";
 import { t } from "../i18n";
 import { SpacePicture, destinationName, type Destination } from "../AssistantSpaceMap";
 import { useLanguage } from "../i18n";
 import { Check, Ticket } from "lucide-react";
 
 export type Passport = {
-  context:string; player:string; form?:PlayerForm|null; departure?:string | null; firstUse?:string|null; today:string;
+  route?:"original"|"lisette"; context:string; player:string; form?:PlayerForm|null; departure?:string | null; firstUse?:string|null; today:string;
   position?:{chapter:number;line:number} | null; days?:{day:string;seconds:number}[];
 };
-const dateText=(s:string) => s.replaceAll("-",". ");
+const dateText=(s:string) => dayStamp(s, ". ");
 const stamp=(s:string) => Date.parse(s+"T00:00:00Z");
 function realDay(s?:string | null) {
   return s && Number.isFinite(stamp(s)) ? s : undefined;
@@ -48,7 +48,7 @@ function Days({data,fraction}:{data:Passport;fraction:number}) {
     <span>{time ? timeText(time):""}</span>
   </div>;
 }
-export function Choice({elapsed,paused,onReach}:{elapsed:number;paused:boolean;onReach:()=>void}) {
+export function Choice({options,elapsed,paused,onReach}:{options:string[];elapsed:number;paused:boolean;onReach:()=>void}) {
   const available=elapsed>=3200;
   const button=useRef<HTMLButtonElement>(null);
   useEffect(()=>{
@@ -56,9 +56,9 @@ export function Choice({elapsed,paused,onReach}:{elapsed:number;paused:boolean;o
   },[available,paused]);
   return <div className="gn-choice" lang="ko">
     {available ? <button type="button" ref={button} data-reach onClick={onReach}>
-      <Ticket size={22} aria-hidden/>{book.options[2]}</button>
+      <Ticket size={22} aria-hidden/>{options[2]}</button>
       : <div className="gn-mirage" aria-hidden style={{opacity:Math.min(1,Math.max(0,(3100-elapsed)/1100))}}>
-        {book.options.slice(0,2).map(s=><span key={s}>{s}</span>)}
+        {options.slice(0,2).map(s=><span key={s}>{s}</span>)}
       </div>}
   </div>;
 }
@@ -96,12 +96,32 @@ export function Cut({line,data,elapsed}:{line:Line;data:Passport;elapsed:number}
   switch (line.card) {
     case "opening": return <div className="gn-title intro">
       <small>最終章</small><b>창세</b><span>{line.text}</span>
+      {line.caption&&<em lang="ja">{line.caption}</em>}
     </div>;
     case "ident": return <div className="gn-title opponent">
       <small>FINAL BATTLE</small><span>舊世界의 군주</span>
       <b><bdi>{data.player||"나"}</bdi></b>
-      <em>{[realDay(data.firstUse),realDay(data.departure)].filter((s):s is string=>!!s).map(dateText).join("  —  ")}</em>
+      <em>{line.text || [realDay(data.firstUse),realDay(data.departure)].filter((s):s is string=>!!s).map(dateText).join("  —  ")}</em>
       <i className="gn-cursor" aria-hidden/>
+    </div>;
+    case "dispatch": return <section className="gn-transmission" lang="ko">
+      {line.text.split("\n").map((row,i)=><div key={i} data-digit={/^00:/.test(row)||undefined}>{row}</div>)}
+      <i className="gn-cursor" aria-hidden/>
+    </section>;
+    case "subtitle": return <div className="gn-title date-card" lang="ko">
+      <small>{line.caption}</small>{line.text&&<strong>{line.text}</strong>}
+    </div>;
+    case "genesis": return <div className="gn-title intro"><b>創世</b><small>GENESIS</small></div>;
+    case "fin": return <div className="gn-title credits"><b>CALIX</b><small>LISETTE ROCHER ROUTE</small><small>― FIN ―</small></div>;
+    case "still": {
+      const start=Number(line.caption)*2;
+      return <div className="gn-credit-photo" key={line.caption}>
+        {titles.slice(start,start+2).map(([role,who])=><div key={role}><small>{role}</small><strong>{who}</strong></div>)}
+      </div>;
+    }
+    case "true-end":return <div className="gn-title true-end">
+      <small>LISETTE ROCHER</small><strong>TRUE END</strong>
+      <span lang="ko">{line.text}</span><em lang="ja">{line.caption}</em><i className="gn-cursor" aria-hidden/>
     </div>;
     case "roll": return <Days data={data} fraction={fraction}/>;
     case "credits": {

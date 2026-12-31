@@ -1,3 +1,4 @@
+import { trn } from "./language-ui.js";
 import { pageView, canvasFor, dimensions } from "./pdf-source.js";
 import { paintMarks } from "./geometry.js";
 import { parsePages } from "./ranges.js";
@@ -14,7 +15,7 @@ async function printPages(view, pages, include, job) {
   try {
     for (const [idx, n] of pages.entries()) {
       job.signal.throwIfAborted();
-      job.update("인쇄 준비   " + (idx + 1) + " / " + pages.length);
+      job.update(trn("인쇄 준비   {0} / {1}", idx + 1, pages.length));
       const page = await view.pdf.getPage(n);
       dimensions(page);
       const vp = pageView(page, 2, view.turn);
@@ -33,11 +34,11 @@ async function printPages(view, pages, include, job) {
       const blob = await new Promise((r) => opts.canvas.toBlob(r, "image/jpeg", 0.95));
       opts.canvas.width = opts.canvas.height = 0;
       if (!view.tiles.has(n)) page.cleanup?.();
-      if (!blob) throw Error("인쇄할 이미지를 만들 수 없습니다.");
+      if (!blob) throw Error(trn("인쇄할 이미지를 만들 수 없습니다."));
       const box = el("div");
       box.dataset.printPage = n;
       const img = new Image();
-      img.alt = n + "쪽";
+      img.alt = trn("{0}쪽", n);
       img.src = URL.createObjectURL(blob);
       urls.push(img.src);
       box.append(img);
@@ -65,20 +66,20 @@ export async function printDialog(ctx) {
   const section = fieldset();
   const mode = select(
     [
-      ["all", "전체 (" + view.length + "쪽)"],
-      ["current", "현재 쪽 (" + view.current + "쪽)"],
-      ["range", "범위 지정"],
+      ["all", trn("전체 ({0}쪽)", view.length)],
+      ["current", trn("현재 쪽 ({0}쪽)", view.current)],
+      ["range", trn("범위 지정")],
     ],
     view.length > 100 ? "current" : "all",
   );
   mode.id = "print-mode";
-  const span = input("예시  1, 4-7, 12");
+  const span = input(trn("예시  1, 4-7, 12"));
   span.id = "print-range";
-  span.ariaLabel = "인쇄 범위";
-  const withMarks = check("Calix 주석 포함");
+  span.ariaLabel = trn("인쇄 범위");
+  const withMarks = check(trn("Calix 주석 포함"));
   withMarks.firstChild.id = "print-marks";
   const summary = el("div", "notice");
-  section.append(label("인쇄할 쪽", mode), span, withMarks, summary);
+  section.append(label(trn("인쇄할 쪽"), mode), span, withMarks, summary);
   let pages = [];
   function update() {
     span.hidden = mode.value !== "range";
@@ -89,7 +90,7 @@ export async function printDialog(ctx) {
           : mode.value === "current"
             ? [view.current]
             : parsePages(span.value, view.length);
-      summary.textContent = pages.length.toLocaleString() + "쪽 인쇄";
+      summary.textContent = trn("{0}쪽 인쇄", pages.length.toLocaleString());
       $("accept").disabled = false;
     } catch (e) {
       pages = [];
@@ -103,14 +104,14 @@ export async function printDialog(ctx) {
   };
   span.oninput = update;
   update();
-  const ok = await dialog("인쇄", section, "인쇄");
+  const ok = await dialog(trn("인쇄"), section, trn("인쇄"));
   $("accept").disabled = false;
   if (!ok || !pages.length) return;
-  const job = busy("인쇄 준비");
+  const job = busy(trn("인쇄 준비"));
   try {
     await printPages(view, pages, withMarks.firstChild.checked, job);
   } catch (e) {
-    hint(reason(e, "인쇄할 문서를 준비하지 못했습니다."));
+    hint(reason(e, trn("인쇄할 문서를 준비하지 못했습니다.")));
   } finally {
     job.finish();
   }

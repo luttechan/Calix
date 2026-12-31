@@ -25,6 +25,8 @@ export function dayHeading(iso: string) {
 const nickname: Record<Language, string> = {
   ko: "{닉네임}", en: "{nickname}", ja: "{ニックネーム}",
   "zh-Hans": "{昵称}", "zh-Hant": "{暱稱}",
+  de: "{Spitzname}", es: "{apodo}", fr: "{pseudo}", "pt-BR": "{apelido}",
+  vi: "{biệt danh}", ru: "{имя}", ar: "{اللقب}",
 };
 
 export function nicknameField() {

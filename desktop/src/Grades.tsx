@@ -1,3 +1,4 @@
+import { Arc, EmptyDesk } from "./DeskReadouts";
 import { TermEditor } from "./SemesterSettings";
 import { inProgram, programTerms, sortedTerms } from "./academicProgram";
 import { semesterName, t, useLanguage } from "./i18n";
@@ -18,9 +19,13 @@ import {
 import { Modal, useAutoSave, useCalix } from "./App";
 import { rpc } from "./bridge";
 import {
+  applyGradeSave,
   changeCount,
+  gradeChanges,
   changedItems,
   createSheet,
+  emptyGradeDrafts,
+  newManualGrade,
   creditValue,
   gradeOptions,
   previewGrades,
@@ -44,6 +49,7 @@ const GradeRow = memo(function GradeRow({
   errors,
   changed,
   focus,
+  saving,
   onField,
   onDelete,
 }: {
@@ -52,6 +58,7 @@ const GradeRow = memo(function GradeRow({
   errors: GradeErrors[string];
   changed: boolean;
   focus: boolean;
+  saving: boolean;
   onField: (id: string, key: GradeField, value: string | number) => void;
   onDelete: (id: string) => void;
 }) {
@@ -80,7 +87,7 @@ const GradeRow = memo(function GradeRow({
           {item.linked && <Link2 size={14} aria-label={t("Canvas 연결")} />}
           <input
             {...attrs("title")}
-            aria-label={t("{0} 과목명", [String(item.title || "새 과목")])}
+            aria-label={t("{0} 과목명", [item.title || t("새 과목")])}
             title={item.title}
             value={item.title}
             readOnly={item.linked}
@@ -98,7 +105,7 @@ const GradeRow = memo(function GradeRow({
           type="text"
           inputMode="decimal"
           maxLength={8}
-          aria-label={t("{0} 학점", [String(item.title || "새 과목")])}
+          aria-label={t("{0} 학점", [item.title || t("새 과목")])}
           value={item.credits}
           onFocus={(event) => {
             if (creditValue(item.credits) === 0) event.currentTarget.select();
@@ -116,7 +123,7 @@ const GradeRow = memo(function GradeRow({
         <span className="grade-field-label">{t("성적")}</span>
         <select
           {...attrs("grade")}
-          aria-label={t("{0} 성적", [String(item.title || "새 과목")])}
+          aria-label={t("{0} 성적", [item.title || t("새 과목")])}
           value={item.grade}
           onChange={(event) => field("grade", event.target.value)}
         >
@@ -134,7 +141,7 @@ const GradeRow = memo(function GradeRow({
         <span className="grade-field-label">{t("분류")}</span>
         <select
           {...attrs("category")}
-          aria-label={t("{0} 분류", [String(item.title || "새 과목")])}
+          aria-label={t("{0} 분류", [item.title || t("새 과목")])}
           value={item.category}
           onChange={(event) => field("category", event.target.value)}
         >
@@ -157,8 +164,9 @@ const GradeRow = memo(function GradeRow({
           <button
             type="button"
             className="icon-button"
+            disabled={saving}
             title={t("과목 삭제")}
-            aria-label={t("{0} 삭제", [String(item.title || "새 과목")])}
+            aria-label={t("{0} 삭제", [item.title || t("새 과목")])}
             onClick={() => onDelete(item.id)}
           >
             <Trash2 size={16} />
@@ -185,6 +193,7 @@ export function GradesPage() {
   const [error, setError] = useState(""),
     [errors, setErrors] = useState<GradeErrors>({}),
     [query, setQuery] = useState(""),
+    [renaming, setRenaming] = useState(""),
     [focus, setFocus] = useState("");
   useEffect(() => {
     if (error) soundError();
@@ -200,6 +209,7 @@ export function GradesPage() {
     } | null>(null);
   const latest = useRef<GradeSheet | null>(sheet),
     job = useRef<Promise<void> | null>(null),
+    writingRows = useRef(false),
     request = useRef(0),
     mounted = useRef(true),
     form = useRef<HTMLFormElement>(null),
@@ -208,10 +218,26 @@ export function GradesPage() {
     latest.current = next;
     setSheet(next);
   }, []);
-  const count = sheet ? changeCount(sheet) : 0;
+  const { count, changed } = useMemo(() => {
+    const result = sheet && gradeChanges(sheet);
+    return { count: result?.count ?? 0, changed: new Set(result?.items.map(row => row.id)) };
+  }, [sheet]);
   const courseStamp = useMemo(() => JSON.stringify([
     data.lastSync, data.mainTerm, data.coursesByTerm ?? data.courses,
   ]), [data.lastSync, data.mainTerm, data.coursesByTerm, data.courses]);
+  const { catalog, termsByCourse } = useMemo(() => {
+    const termsByCourse = new Map<number, string[]>();
+    const courses = data.coursesByTerm ? Object.entries(data.coursesByTerm).flatMap(([name, entries]) => {
+      if (!inProgram(data.mainTerm, name)) return [];
+      for (const entry of entries) {
+        const terms = termsByCourse.get(entry.id);
+        if (!terms) termsByCourse.set(entry.id, [name]);
+        else if (terms.at(-1) !== name) terms.push(name);
+      }
+      return entries;
+    }) : data.courses;
+    return { catalog: [...new Map(courses.map(course => [course.id, course])).values()], termsByCourse };
+  }, [data.mainTerm, data.coursesByTerm, data.courses]);
   const importChoices = useMemo(() => {
     const ids = new Set(sheet?.items.map((item) => item.id));
     const names = new Set(
@@ -219,13 +245,12 @@ export function GradesPage() {
         .filter((item) => !item.id.startsWith("course:"))
         .map((item) => item.title.trim().replace(/\s+/g, " ").toLowerCase()),
     );
-    const catalog = data.coursesByTerm ? Object.entries(data.coursesByTerm).filter(([name]) => inProgram(data.mainTerm, name)).flatMap(([,rows]) => rows) : data.courses;
-    return [...new Map(catalog.map(course => [course.id, course])).values()].filter(
+    return catalog.filter(
       (course) =>
         !ids.has(`course:${course.id}`) &&
         !names.has(course.name.trim().replace(/\s+/g, " ").toLowerCase()),
     );
-  }, [data.mainTerm, data.coursesByTerm, data.courses, sheet?.items]);
+  }, [catalog, sheet?.items]);
   const load = useCallback(
     async (term: string) => {
       const id = ++request.current;
@@ -242,6 +267,7 @@ export function GradesPage() {
           )
         ) {
           update(createSheet(result));
+          setRenaming("");
           setErrors({});
           setOrder([]);
           setSort(null);
@@ -285,8 +311,8 @@ export function GradesPage() {
         form.current?.querySelectorAll<HTMLElement>(".grade-row") ?? [];
       const row = [...rows].find((el) => el.dataset.gradeId === id);
       const input = row?.querySelector<HTMLElement>(`[data-field="${key}"]`);
-      input?.focus();
-      input?.scrollIntoView({ block: "nearest" });
+      input?.focus({ preventScroll: true });
+      (row ?? input)?.scrollIntoView({ block: "center", inline: "nearest" });
     });
   };
   const save = async (silent = false) => {
@@ -302,6 +328,7 @@ export function GradesPage() {
       soundError();
       throw new Error("입력을 확인하세요.");
     }
+    writingRows.current = true;
     setPending(true);
     const task = (async () => {
       try {
@@ -322,15 +349,20 @@ export function GradesPage() {
         });
         rememberMenuRead("grades.read", { semester: result.semester }, result);
         if (mounted.current) {
-          update(createSheet(result));
+          const next = applyGradeSave(current, latest.current ?? current, result);
+          update(next);
           setErrors({});
           setFocus("");
-          if (!silent) notify("전체 저장됨");
+          if (!silent && !changeCount(next)) {
+            if (!form.current?.contains(document.activeElement)) setRenaming("");
+            notify("전체 저장됨");
+          }
         }
       } catch (reason) {
         if (mounted.current) setError((reason as Error).message);
         throw reason;
       } finally {
+        writingRows.current = false;
         job.current = null;
         if (mounted.current) setPending(false);
       }
@@ -344,12 +376,25 @@ export function GradesPage() {
         !changeCount(current) || Object.keys(validateSheet(current)).length) return;
     await save(true);
   });
-  saveRef.current = save;
+  const flushGrades = async () => {
+    // A navigation or semester change must also commit edits typed during a save.
+    if (job.current) await job.current;
+    const current = latest.current;
+    if (mounted.current && current) {
+      const blank = emptyGradeDrafts(current);
+      if (blank.length) {
+        update({ ...current, items: current.items.filter(item => !blank.includes(item)) });
+        setErrors({});
+      }
+    }
+    while (mounted.current && latest.current && changeCount(latest.current)) await save(true);
+  };
+  saveRef.current = silent => silent ? flushGrades() : save();
   const changeCourses = async (operation: "import" | "reset") => {
     if (job.current || !latest.current) return;
     if (operation === "import") {
       try {
-        await save(true);
+        await flushGrades();
       } catch {
         setImportIds(null);
         return;
@@ -434,7 +479,9 @@ export function GradesPage() {
   const onField = useCallback(
     (id: string, key: GradeField, value: string | number) => {
       const current = latest.current;
-      if (!current || job.current) return;
+      if (!current || (job.current && !writingRows.current)) return;
+      // Keep the edited row mounted when a new title stops matching the active search.
+      if (key === "title") setRenaming(id);
       update({
         ...current,
         items: current.items.map((item) =>
@@ -455,26 +502,26 @@ export function GradesPage() {
     () => (sheet ? gradeOptions(sheet.scale) : []),
     [sheet?.scale],
   );
-  const changed = useMemo(
-    () => new Set(sheet ? changedItems(sheet).map((item) => item.id) : []),
-    [sheet],
-  );
   const summary = useMemo(() => (sheet ? previewGrades(sheet) : null), [sheet]);
+  const ordered = useMemo(() => {
+    const items = sheet?.items ?? [];
+    if (!order.length) return items;
+    // Newly added rows that are not in the saved sort order stay at the bottom.
+    const byId = new Map(items.map(row => [row.id, row]));
+    const sorted: typeof items = [];
+    for (const id of order) {
+      const row = byId.get(id);
+      if (!row) continue;
+      sorted.push(row);
+      byId.delete(id);
+    }
+    return sorted.concat([...byId.values()]);
+  }, [sheet?.items, order]);
   const visible = useMemo(() => {
-    if (!sheet) return [];
-    const index = new Map(order.map((id, i) => [id, i]));
-    return sheet.items
-      .filter((item) =>
-        item.title
-          .toLocaleLowerCase()
-          .includes(query.trim().toLocaleLowerCase()),
-      )
-      .sort(
-        (a, b) =>
-          (index.get(a.id) ?? Number.MAX_SAFE_INTEGER) -
-          (index.get(b.id) ?? Number.MAX_SAFE_INTEGER),
-      );
-  }, [sheet, order, query]);
+    const key = query.trim().toLocaleLowerCase();
+    return key ? ordered.filter(item => item.id === renaming ||
+      item.title.toLocaleLowerCase().includes(key)) : ordered;
+  }, [ordered, query, renaming]);
   const sortBy = (field: NonNullable<typeof sort>["field"]) => {
     if (!sheet) return;
     const desc = sort?.field === field ? !sort.desc : false;
@@ -495,7 +542,7 @@ export function GradesPage() {
     <>
     <PageHeading title={t("학점 계산기")}>
       <button type="button" aria-haspopup="dialog" disabled={pending || loading}
-        onClick={() => void save(true).then(() => { if (mounted.current) setAddingTerm(true); })
+        onClick={() => void flushGrades().then(() => { if (mounted.current) setAddingTerm(true); })
           .catch((e: Error) => notify(e.message, true))}>
         <Plus size={16} aria-hidden/>{t(data.timetableConfigured ? "학기 추가" : "메인 학기 설정")}
       </button>
@@ -518,7 +565,7 @@ export function GradesPage() {
             disabled={pending}
             onChange={(event) => {
               const next = event.target.value;
-              void save(true)
+              void flushGrades()
                 .then(() => {
                   update(null);
                   setSemester(next);
@@ -567,28 +614,24 @@ export function GradesPage() {
           <button
             className="button"
             type="button"
+            data-add-course=""
             disabled={!sheet || pending}
             onClick={() => {
               if (!sheet) return;
+              const blank = emptyGradeDrafts(sheet)[0];
+              if (blank) {
+                focusField(blank.id, "title");
+                return;
+              }
               const id = "manual:" + crypto.randomUUID().replaceAll("-", "");
               setQuery("");
               setOrder([]);
               setSort(null);
               setFocus(id);
+              focusField(id, "title");
               update({
                 ...sheet,
-                items: [
-                  ...sheet.items,
-                  {
-                    id,
-                    title: "",
-                    credits: "3",
-                    grade: "",
-                    category: "일반",
-                    excluded: 0,
-                    linked: false,
-                  },
-                ],
+                items: [...sheet.items, newManualGrade(id)],
               });
             }}
           >
@@ -633,6 +676,7 @@ export function GradesPage() {
           <div className="grade-summary" aria-label={t("학점 계산 결과")}>
             <article>
               <span>{t("평점평균")}</span>
+              <Arc value={summary.gpa===null?null:Number(summary.gpa)} total={Number(sheet.scale)}/>
               <strong>
                   <ChangedNumber value={summary.gpa} />
                 <small> / {sheet.scale}</small>
@@ -640,6 +684,7 @@ export function GradesPage() {
             </article>
             <article>
               <span>{t("취득 학점")}</span>
+              <Arc value={summary.earned_credits} total={summary.registered_credits}/>
               <strong>
                   <ChangedNumber value={summary.earned_credits} />
                 <small>{" "}{t("학점")}</small>
@@ -647,6 +692,7 @@ export function GradesPage() {
             </article>
             <article>
               <span>{t("평점 산입")}</span>
+              <Arc value={summary.graded_credits} total={summary.registered_credits}/>
               <strong>
                   <ChangedNumber value={summary.graded_credits} />
                 <small>{" "}{t("학점")}</small>
@@ -654,6 +700,7 @@ export function GradesPage() {
             </article>
             <article>
               <span>{t("성적 미입력")}</span>
+              <Arc value={summary.pending} total={sheet.items.filter(row=>!row.excluded).length}/>
               <strong>
                   <ChangedNumber value={summary.pending} />
                 <small>{" "}{t("과목")}</small>
@@ -678,14 +725,20 @@ export function GradesPage() {
                 aria-label={t("과목 검색")}
                 placeholder={t("과목 검색")}
                 value={query}
-                onChange={(event) => setQuery(event.target.value)}
+                onChange={(event) => {
+                  setRenaming("");
+                  setQuery(event.target.value);
+                }}
                 onKeyDown={(event) => {
-                  if (event.key === "Enter") event.preventDefault();
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    if (!event.nativeEvent.isComposing) setRenaming("");
+                  }
                 }}
               />
               <span>{visible.length}{t("과목")}</span>
             </div>
-            <fieldset disabled={pending} className="grade-edit-fields">
+            <fieldset disabled={pending && !writingRows.current} className="grade-edit-fields">
               <div className="grade-table">
                 <div className="grade-table-head">
                   {(
@@ -699,9 +752,9 @@ export function GradesPage() {
                     <button
                       type="button"
                       key={field}
-                      title={t("{0} 정렬", [String(label)])}
+                      title={t("{0} 정렬", [t(label)])}
                       onClick={() => sortBy(field)}
-                      aria-label={t("{0} {1} 정렬", [String(label), String(sort?.field === field && !sort.desc ? "내림차순" : "오름차순")])}
+                      aria-label={t("{0} {1} 정렬", [t(label), t(sort?.field === field && !sort.desc ? "내림차순" : "오름차순")])}
                     >
                       {t(label)}
                       {sort?.field === field &&
@@ -722,19 +775,21 @@ export function GradesPage() {
                     errors={errors[item.id] ?? EMPTY_ERRORS}
                     changed={changed.has(item.id)}
                     focus={focus === item.id}
+                    saving={pending}
                     onField={onField}
                     onDelete={setRemove}
                   />
                 ))}
                 {!visible.length && (
                   <div className="empty">
+                    <EmptyDesk/>
                     {sheet.items.length ? t("검색 결과 없음") : t("등록된 과목 없음")}
                   </div>
                 )}
               </div>
             </fieldset>
           </form>
-          <div className="grade-savebar">
+          <div className="grade-savebar" data-dirty={!!count || pending || undefined}>
             <span role="status">
               {pending ? t("저장 중") : count ? t("변경 {0}건", [String(count)]) : t("저장됨")}
             </span>
@@ -810,9 +865,11 @@ export function GradesPage() {
         </>
       )}
       {remove && (
-        <Modal title={t("선택한 항목을 삭제할까요?")} onClose={() => setRemove(null)}>
+        <Modal title={t("성적표에서 과목을 삭제할까요?")} onClose={() => setRemove(null)}>
+          <p>{sheet?.items.find(item => item.id === remove)?.title.trim() || t("새 과목")}</p>
+          <p className="muted">{t("저장 전까지 삭제를 취소할 수 있습니다.")}</p>
           <div className="dialog-actions">
-            <button type="button" onClick={() => setRemove(null)}>{t("취소")}{" "}</button>
+            <button autoFocus type="button" onClick={() => setRemove(null)}>{t("취소")}{" "}</button>
             <button
               type="button"
               className="danger"
@@ -886,9 +943,7 @@ export function GradesPage() {
                   }}
                 />
                 <span>{course.name}</span>
-                <small>{Object.entries(data.coursesByTerm ?? {}).filter(([name]) => inProgram(data.mainTerm, name))
-                  .filter(([, courses]) => courses.some(entry => entry.id === course.id))
-                  .map(([name]) => semesterName(name)).join(", ")}</small>
+                <small>{termsByCourse.get(course.id)?.map(name => semesterName(name)).join(", ")}</small>
               </label>
             ))}
           </div>
@@ -935,7 +990,7 @@ export function GradesPage() {
         >
           <p>
             {reset === "all" ? t("현재 과정의 모든 학기") : semesterName(semester)}{t("에 입력한 성적과 평점 기준을 초기화합니다.")}{" "}</p>
-          <p className="muted">{t("자동 연동 과목은 성적만 초기화합니다.")}</p>
+          <p className="muted">{t("자동 연동 과목은 성적만 초기화합니다.")} {t("되돌릴 수 없습니다.")}</p>
           <div className="dialog-actions grade-confirm-actions">
             <button
               type="button"

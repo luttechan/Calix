@@ -77,8 +77,25 @@ function failAll(message: string) {
   for (const resolve of stopped) resolve();
   stopped.clear();
 }
+// A WebView reload (including a dev-server full reload) replaces the JS
+// owner without running the normal exit dialog. Flush the old sidecar
+// through its existing quit path while IPC is still available. A window
+// minimize or a cached page keeps its owner and the running clock.
+function closeDetachedEngine(event: PageTransitionEvent) {
+  if (event.persisted || stopping) return;
+  stopping = true;
+  if (!child) {
+    // Ignore a late startup result just as we do after a failed connection.
+    ++generation;
+    return;
+  }
+  const quit = { id: ++sequence, method: "quit", params: { install: false } };
+  void child.write(JSON.stringify(quit) + "\n").catch(() => {});
+}
+
 async function start() {
   if (starting) return starting;
+  if (typeof window !== "undefined") window.addEventListener("pagehide", closeDetachedEngine);
   const current = ++generation;
   starting = (async () => {
     const debugOff = invoke("campus_debug", { enabled: false }).catch(() => {});

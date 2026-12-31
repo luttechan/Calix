@@ -1,7 +1,17 @@
+import { setDateEra, displayYear, dayStamp } from "./dateEra";
+import { discardOtherPortrait } from "./lockPortrait";
+import { GuideDialog } from "./GuideEntry";
+import { MenuGuide, replayGuide } from "./MenuGuide";
+import { WeekBeginning, useWeekStart } from "./WeekBeginning";
+import { weekOrders } from "./weekOrder";
+import { HolidayDates, dayInk, weekdayInk } from "./calendarInk";
 import { CompanionShell } from "./companion/Shell";
-import { CompanionContext, useCompanionHost } from "./companion/host";
+import { DiscordBridge } from "./DiscordBridge";
+import { CompanionContext, prefetchCompanion, useCompanionHost } from "./companion/host";
 import { PublicButton } from "./companion/Buddy";
 import { dueDay, FocusFrom } from "./TodayDesk";
+import { ReturnGate, type Guard } from "./ending/ReturnGate";
+import { closingKey, type ReturnView } from "./ending/ganaReturn";
 import { useEpilogue } from "./genesis/arrival";
 import { StoryEntry } from "./genesis/storyEntry";
 import { CloudConsent } from "./CloudConsent";
@@ -9,12 +19,13 @@ import { CloudShortcut } from "./CloudShortcut";
 import "./navigation-polish.css";
 import { OmniumRealm, realmLabel } from "./OmniumRealm";
 import { calixCredit } from "./calixCredit";
-import { CreditNotices } from "./CreditNotices";
+import { CreditNotices } from "./DeferredCredits";
 import qaWordmark from "./assets/calix-qa-tester-wordmark.svg";
 import {
   createContext,
   useContext,
   useEffect,
+  useInsertionEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -33,9 +44,10 @@ import {
   Home,
   House,
   CalendarDays,
+  BriefcaseBusiness,
   Calculator,
   ClipboardCheck,
-  ListChecks,
+  ListChecks, Compass,
   ListTodo,
   ChartNoAxesColumn,
   Microscope,
@@ -67,14 +79,13 @@ import {
   Eye,
   EyeOff,
   Undo2,
-  Timer, Radio, PanelLeftClose, PanelLeftOpen, Gift, WandSparkles, Map as HomeMapIcon,
+  Copy, Ellipsis, Timer, Radio, PanelLeftClose, PanelLeftOpen, Gift, WandSparkles, Map as HomeMapIcon,
 } from "lucide-react";
 import { getVersion } from "@tauri-apps/api/app";
-import { matchesEventFilter, type EventFilter } from "./eventFilters";
+import type { EventFilter } from "./eventFilters";
 import { groupByCourse } from "./eventGroups";
 import { isTauri, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { AttendancePage } from "./Attendance";
 import { useOmniumTier, StudyPage, OrchardPage, OrchardHomePage, OrchardShortcut, FocusDock,
   canChooseFocusActivity, prepareAssistantHome, type StudyDraft, type StudyEntry } from "./Study";
 import { FocusSoundTransport } from "./FocusSound";
@@ -83,19 +94,32 @@ import { SyncNotice } from "./SyncNotice";
 import { usePerformanceMode } from "./performanceMode";
 import { animateCalendarMonth, motionReduced, saveMotionPreference } from "./motion";
 import { PageHeading } from "./PageHeading";
+import { AuroraView } from "./AuroraLine";
+import { AuroraField } from "./AuroraField";
+import { EmptyDesk, Completion } from "./DeskReadouts";
+import { WeatherButton, WeatherSession } from "./Weather";
 import { ChangedNumber } from "./ChangedNumber";
 import { invalidateMenuReads, peekMenuRead, readMenu } from "./menuReads";
 import { playErrorCue, stopErrorCue } from "./errorCue";
-import { applyThemePalette } from "./themePalette";
+import { syncGlass, useGlassSettings } from "./glassTheme";
+import { ScheduleScope, ScheduleDrawer, arrowRow, useScheduleSelection, useStickyFilters, useVisibleSelection } from "./ScheduleDesk";
+import { allowResultKey, commandText, dateChip, draftGate, filterSchedule, searchSchedule, type Visit } from "./scheduleRules";
+import { ScheduleLoading, ScheduleRefresh, NoticeCard, useNoticeQueue } from "./ScheduleFeedback";
+import { HeaderExtras, SchoolStatus } from "./SchoolStatus";
+import { dismissCalendarPeek, useCalendarPeek } from "./CalendarPeek";
+import { syncNoticeState, type SyncNoticeState } from "./syncNoticeState";
+import "./schedule.css";
+import { ValleyBackdrop } from "./Valley";
+import { presentSurface, exitSurface } from "./glassScenes";
+import { useGlassMotion } from "./glassMotion";
+import { useWindowAppearance } from "./glassWindows";
 import { defaultTheme } from "./ThemePicker";
 import { defaultSyncTrack } from "./syncCue";
-import { DeadlinePage, CourseOverviewPage } from "./Overview";
-import { GradesPage } from "./Grades";
 import { PrivateDiaryMigration, ProtectedSection, SecurityMonitor, UnlockView } from "./Security";
 import { UpdateDialog, UpdateStatus } from "./UpdateDialog";
-import { WindowControls } from "./WindowControls";
+import { WindowControls, sendToTray } from "./WindowControls";
 import { dragWindow } from "./windowDrag";
-import { currentLanguage, setLanguage, t, useLanguage } from "./i18n";
+import { currentLanguage, inlineText, prepareLanguage, setLanguage, t, useLanguage } from "./i18n";
 import { dayHeading, holidayLabels, welcomeText } from "./dateLabels";
 import { rpc, settleCloud, subscribe, stopEngine } from "./bridge";
 import { DateField } from "./ChecklistDeadline";
@@ -107,6 +131,8 @@ import {
   monthGrid,
   monthName,
   remaining,
+  deadlineDay,
+  orderByDeadline,
   nextDeadlineChange,
   shiftMonth,
   status,
@@ -115,41 +141,78 @@ import {
 } from "./dates";
 import { calendarPeriod, dayDistance, layoutCalendarWeek, orderedRange, shiftCalendarDay, type CalendarPeriod, type CalendarRange } from "./calendarRanges";
 import type { Snapshot, EventItem, Page, SecurityState } from "./types";
-import { ChecklistPage, TimetablePage, SettingsPage } from "./Workspaces";
 import { findSettings, type SettingJump } from "./settingsFind";
-import { findDated, quickFind } from "./quickFind";
+import { legacyLabel } from "./legacyLabel";
+import { findDated, quickFind, searchHints } from "./quickFind";
+import { agendaQuery, latestMenus } from "./agendaSearch";
+import "./agendaSearch.css";
 import { PagePicker, usePagedList } from "./PagePicker";
 import type { TimetableViewState } from "./Timetable";
 import ScholarHost, { scholarAvailable } from "./ScholarHost";
-import type { ResearchTab } from "./researchData";
+import { AppShortcuts } from "./AppShortcuts";
+import { entryPaint, markNavigation } from "./entryLoading";
+import type { ResearchTab, ResearchVisit } from "./researchData";
 import { programOf } from "./academicProgram";
 import { MainSemesterControl, ProgramControl } from "./SemesterSettings";
 import { DeveloperConsole } from "./DeveloperConsole";
 import { kitIssueLabel, useMasterKitConnection } from "./FocusAdmin";
 import { HomeProfilePhoto, MyPage, Onboarding } from "./Profile";
 import { useKoreanDay } from "./HomeClock";
-import { HomeBoard, PlannerPage, plannerMenu } from "./Planner";
-import { plannerTabs, type PlannerTab } from "./plannerData";
-import { finishStartup } from "./startup";
+import { HomeBoard, PlannerPage, plannerMenu, preparePlanner } from "./Planner";
+import { quickEntries } from "./quickEntries";
+import { plannerTabs, type PlannerTab, type Planner } from "./plannerData";
+import { finishCheckIns, firstHomePlan } from "./plannerRequests";
+import { workspaceSnapshot } from "./prepareDesktop";
+import { afterStartup, finishStartup } from "./startup";
 import { PageLoading } from "./PageLoading";
 import { deferredPage } from "./deferredPage";
+import { useWorkPay } from "./useWorkPay";
+import { ledgerIcon, ledgerIds, ledgerTab, ledgerTabs, type LedgerTab } from "./ledgerMenu";
+import { shiftLabel, type Shift } from "./workPay";
+import { scheduleItems, type AgendaRecords, type Due } from "./ledgerSchedule";
+import "./work-calendar.css";
 // Request code only, never a user's documents, when a menu is targeted.
+const DeadlinePage = deferredPage(() => import("./Overview").then(m => m.DeadlinePage));
+const WorkDialogs = deferredPage(() => import("./WorkPayDialogs").then(m => m.WorkPayDialogs));
+const Ledger = deferredPage(() => import("./LedgerPage").then(m => m.LedgerPage));
+const CourseOverviewPage = deferredPage(() => import("./Overview").then(m => m.CourseOverviewPage));
 const ResearchPage = deferredPage(() => import("./Research").then(m => m.default));
+const TimetablePage = deferredPage(() => import("./Timetable").then(m => m.TimetablePage));
+const GradesPage = deferredPage(() => import("./Grades").then(m => m.GradesPage));
+const AttendancePage = deferredPage(() => import("./Attendance").then(m => m.AttendancePage));
+const SettingsPage = deferredPage(() => import("./Workspaces").then(m => m.SettingsPage));
+const CachedChecklist = deferredPage(() => import("./Workspaces").then(m => memo(m.ChecklistPage)));
 const CloudDialog = lazy(() => import("./CalixCloud").then(view=>({default:view.CloudDialog})));
+const LegacyImport = lazy(() => import("./LegacyImport"));
 const ResearchHome = lazy(() => import("./ResearchHome"));
-const Practice = deferredPage(() => import("./Practice").then(m => m.default));
+
+// Preserve the shape of the last row while requesting fresh papers. Do not
+// retain titles, files or research metadata after leaving Home.
+function ResearchPlaceholder({ slots }: { slots: { current: number } }) {
+  const [count] = useState(() => slots.current);
+  if (!count) return null;
+  return <section className="glass research-home" aria-hidden="true" aria-busy="true">
+    <button type="button" disabled>{t("연구실")}</button>
+    <div>{Array.from({ length: count }, (_, i) => <button type="button" key={i} disabled>&nbsp;</button>)}</div>
+  </section>;
+}
+const Practice = deferredPage(() => import("./Practice").then(m => memo(m.default)));
 const CachedDiary = deferredPage(() => import("./Diary").then(m => memo(m.DiaryPage)));
 const menuCode: Partial<Record<Page, () => Promise<unknown>>> = {
+  deadlines: DeadlinePage.prepare, courses: CourseOverviewPage.prepare, planner: preparePlanner,
   research: ResearchPage.prepare, practice: Practice.prepare, diary: CachedDiary.prepare,
+  timetable: TimetablePage.prepare, grades: GradesPage.prepare, attendance: AttendancePage.prepare,
+  checklist: CachedChecklist.prepare, settings: SettingsPage.prepare, ledger: Ledger.prepare,
   "orchard-home": prepareAssistantHome,
 };
 function prepareMenu(page: Page) {
   return menuCode[page]?.().then(() => true, () => false);
 }
-const CachedChecklist = memo(ChecklistPage);
 const GraduationExperience = lazy(() => import("./Graduation").then(module => ({ default: module.GraduationExperience })));
 type ContextValue = {
+  finishGana:(context:string,value:ReturnView)=>void;
   data: Snapshot;
+  entries: ReturnType<typeof quickEntries>;
   refresh: () => Promise<void>;
   mutate: (
     method: string,
@@ -159,12 +222,13 @@ type ContextValue = {
   notify: (message: string, error?: boolean) => void;
   soundError: () => void;
   openEvent: (key: string) => void;
-  hideEvent: (key: string) => void;
+  hideEvent: (key: string, after?: Visit) => void;
   leave: RefObject<(() => Promise<void>) | null>;
   autosaves: Set<() => Promise<void>>;
   draft: RefObject<(() => Promise<void>) | null>;
   requestInstall: () => void;
   requestRestart: () => void;
+  openLegacy: () => void;
   resetView: () => void;
   openCredits: () => void;
 };
@@ -229,6 +293,7 @@ export function Modal({
       const first = candidates.find(input => input.hasAttribute("data-initial-focus")) ?? candidates[0];
       first?.focus({ preventScroll: true });
     }
+    if (dialog) presentSurface(dialog);
     return () => {
       dialog?.close();
       closing.current?.cancel();
@@ -243,10 +308,10 @@ export function Modal({
       return;
     }
     const style = getComputedStyle(dialog);
-    const animation = dialog.animate(
+    const animation = exitSurface(dialog) ?? dialog.animate(
       [
         { opacity: Number(style.opacity), transform: style.transform },
-        { opacity: 0, transform: "translateY(17px) scale(.96)" },
+        { opacity: 0, transform: "none" },
       ],
       { duration: 180, easing: "cubic-bezier(.32, 0, .67, 0)", fill: "forwards" },
     );
@@ -315,7 +380,7 @@ function DiscardDialog({ resume, discard, selection }: {
   );
 }
 
-export function useDraftExit(close: () => void, modified: () => boolean, saving: boolean, kind: "form" | "selection" = "form") {
+export function useDraftExit(close: () => void, modified: () => boolean, saving: boolean, kind: "form" | "selection" = "form", onResume?: Visit) {
   const [asking, setAsking] = useState(false);
   const beforeClose = () => {
     if (saving) return false;
@@ -326,7 +391,7 @@ export function useDraftExit(close: () => void, modified: () => boolean, saving:
   return {
     beforeClose,
     cancel: () => { if (beforeClose()) close(); },
-    confirmation: asking && <DiscardDialog selection={kind === "selection"} resume={() => setAsking(false)} discard={close} />,
+    confirmation: asking && <DiscardDialog selection={kind === "selection"} resume={() => {setAsking(false);onResume?.();}} discard={()=>{setAsking(false);close();}} />,
   };
 }
 
@@ -357,21 +422,42 @@ export function TypeBadge({ event }: { event: EventItem }) {
 export function EventRows({
   events,
   limit = 50,
+  resetKey,
 }: {
   events: EventItem[];
   limit?: number;
+  resetKey?: string;
 }) {
   useLanguage();
-  const { data, openEvent, hideEvent } = useCalix(),
-    [index, setIndex] = useState(0);
+  const { data, openEvent, hideEvent, notify } = useCalix();
+  // Keep matching DOM rows while typing. Reset just the cursor, not the table.
+  const [cursor, setCursor] = useState<{ key?: string; index: number }>();
+  if (cursor && cursor.key !== resetKey) setCursor(undefined);
+  const index = cursor?.key === resetKey ? cursor?.index ?? 0 : 0;
+  const setIndex = (next: number) => setCursor(next > 0 ? { key: resetKey, index: next } : undefined);
+  const scope=useContext(ScheduleScope);
+  const [removing,setRemoving]=useState<EventItem|null>(null);
+  const step=useRef(0);
+  const show=(item:EventItem,anchor:HTMLElement)=>{
+    if(scope) scope.select(item.key,anchor.closest(".event-row-box")?.querySelector("[data-event-row]") ?? anchor);
+    else openEvent(item.key);
+  };
   const [context, setContext] = useState<(MenuPosition & { item: EventItem }) | null>(null);
-  useEffect(() => setContext(null), [data.events]);
+  useEffect(() => setContext(null), [data.events, resetKey]);
   const count = Math.ceil(events.length / limit),
     page = Math.min(index, Math.max(0, count - 1)),
     start = limit < 50 ? 0 : page * limit;
   const pager = usePagedList(page, setIndex);
+  useLayoutEffect(()=>{
+    if(!step.current)return;
+    const rows=pager.list.current?.querySelectorAll<HTMLElement>("button[data-event-row]");
+    const target=rows?.[step.current===1 ? 0 : rows.length-1];
+    step.current=0;
+    target?.focus({preventScroll:true});
+    target?.scrollIntoView({block:"nearest",behavior:"instant"});
+  },[page]);
   return (
-    <div className="event-table" ref={pager.list} tabIndex={-1}>
+    <div className="event-table" data-has-desk={!!scope && events.length > 0 || undefined} ref={pager.list} tabIndex={-1}>
       <div className="event-table-head">
         <span>{t("유형")}</span>
         <span>{t("과목")}</span>
@@ -382,10 +468,21 @@ export function EventRows({
       {events.slice(start, start + limit).map((e) => {
         const state = status(e);
         return (
+          <div key={e.key} className="event-row-box" data-list={scope?"desk":"base"}
+            data-current={scope?.selected===e.key || undefined}
+            onKeyDown={ev=>{
+              if (scope && ev.target instanceof HTMLButtonElement && ev.target.hasAttribute("data-event-row")) {
+                arrowRow(ev,ev.target,delta=>{
+                  if(page+delta<0||page+delta>=count||limit<50)return false;
+                  step.current=delta;setIndex(page+delta);return true;
+                });
+              }
+            }}>
           <button
-            key={e.key}
-            className={`event-row ${e.completed && !isExcusedMovie(e) ? "completed" : ""}`}
-            onClick={() => openEvent(e.key)}
+            type="button" className={`event-row ${e.completed && !isExcusedMovie(e) ? "completed" : ""}`}
+            data-event-key={e.key} data-event-row={scope?"":undefined}
+            aria-current={scope?.selected===e.key || undefined}
+            onClick={ev => show(e,ev.currentTarget)}
             {...contextTrigger(e.title, position => setContext({ ...position, item: e }), context?.item.key === e.key)}
           >
             <TypeBadge event={e} />
@@ -406,12 +503,29 @@ export function EventRows({
               {!e.due_at && state === t("기한 없음") ? "—" : state}
             </span>
           </button>
+          {scope && <button type="button" className="icon-button event-row-more"
+            aria-label={t("{0} 더보기",[e.title])} title={t("더보기")+" (Shift+F10)"}
+            {...contextTrigger(e.title,position=>setContext({...position,item:e}),context?.item.key===e.key)}
+            onClick={ev=>{
+              const anchor=ev.currentTarget,rect=anchor.getBoundingClientRect();
+              setContext({item:e,label:e.title,x:rect.left,y:rect.bottom,anchor});
+            }}><Ellipsis size={17}/></button>}
+          </div>
         );
       })}
       {context && <CalendarContextMenu menu={context} onClose={() => setContext(null)} actions={[
-        { label: "상세 일정", icon: <FileText size={15} />, run: () => openEvent(context.item.key) },
-        { label: "숨기기", icon: <EyeOff size={15} />, run: () => hideEvent(context.item.key) },
+        { label: "상세 일정", icon: <FileText size={15} />, run: () => show(context.item,context.anchor) },
+        ...scope ? [{label:"제목 복사",icon:<Copy size={15}/>,run:()=>copyTitle(context.item.title,notify)}] : [],
+        { label: "숨기기", icon: <EyeOff size={15} />, run: () => {
+          const key=context.item.key;
+          if(scope?.selected===key) scope.visit(()=>hideEvent(key,()=>scope.close(key)));
+          else hideEvent(key);
+        } },
+        ...scope && context.item.manual ? [{label:"삭제",danger:true,icon:<Trash2 size={15}/>,run:()=>{
+          if(scope.selected===context.item.key)scope.visit(()=>setRemoving(context.item));else setRemoving(context.item);
+        }}] : [],
       ]} />}
+      {removing && <DeleteEventDialog event={removing} onClose={()=>setRemoving(null)} onDeleted={()=>{setRemoving(null);scope?.close(removing.key);}}/>}
       {!events.length && <div className="empty">{t("일정 없음")}</div>}
       {limit >= 50 && count > 1 && (
         <div className="pagination">
@@ -419,7 +533,7 @@ export function EventRows({
             {start + 1}–{Math.min(start + limit, events.length)} /{" "}
             {events.length}
           </span>
-          <PagePicker page={page + 1} pages={count} label={t("일정 목록")} onChange={pager.go} />
+          <PagePicker key={resetKey} page={page + 1} pages={count} label={t("일정 목록")} onChange={pager.go} />
         </div>
       )}
     </div>
@@ -452,12 +566,17 @@ const navigation: { label: string; links: [Page, string, typeof Home][] }[] = [
   ] },
   { label: "기록", links: [
     ["grades", "학점", Calculator], ["attendance", "출결", ClipboardCheck], ["diary", "일기장", NotebookPen],
+    ["ledger", "가계부", ledgerIcon],
   ] },
 ];
 const pageOrder = [...navigation.flatMap(({ links }) => links.map(([id]) => id)), "settings", "my-page"] as const;
 type RoomTarget = "room" | "map" | "box" | "fusion" | "book";
-type MenuLink = { id: Page; target?: RoomTarget | "history" | PlannerTab | ResearchTab | "scholar"; title: string; alias: string; icon: typeof Home };
-function WorkspaceSearch({ events, upcoming, onClose, onSelect, menu, onNavigate, settingsOnly }: {
+type MenuLink = { id: Page; target?: RoomTarget | "history" | PlannerTab | ResearchTab | LedgerTab | "scholar"; title: string; alias: string; icon: typeof Home };
+type WorkspaceCommand = {label: string; icon: typeof Home; run: Visit; shortcut?: string};
+function WorkspaceSearch({ events, upcoming, onClose, onSelect, menu, onNavigate, settingsOnly, commands, recent, today, legacy }: {
+  legacy?: Snapshot["legacyImport"];
+  recent: Page[]; today: string;
+  commands: WorkspaceCommand[];
   menu: MenuLink[]; settingsOnly: boolean;
   onNavigate: (next: Page, target?: MenuLink["target"], setting?: SettingJump) => void;
   events: EventItem[]; upcoming: EventItem[]; onClose: () => void; onSelect: (key: string) => void;
@@ -477,30 +596,56 @@ function WorkspaceSearch({ events, upcoming, onClose, onSelect, menu, onNavigate
   }, [limit]);
   useLayoutEffect(() => field.current?.focus(), []);
   const needle = query.trim();
-  const find = quickFind(needle);
-  const matchEvent = findDated(needle);
-  const matches = settingsOnly ? [] : needle
-    ? events.filter(event => matchEvent(event.due_at ? dateKey(event.due_at) : "", event.title, event.course_name ?? ""))
-    : upcoming.slice(0, 6);
-  const destinations = settingsOnly ? [] : needle
+  const command = commandText(query, settingsOnly);
+  const action = command !== null;
+  const find = quickFind(command ?? needle);
+  const available = action ? commands.filter(c=>find(t(c.label))) : [];
+  const running = useRef(false);
+  function runCommand(cmd: WorkspaceCommand) {
+    if (running.current) return;
+    running.current=true;
+    flushSync(onClose);
+    cmd.run();
+  }
+  const weekStart = useWeekStart();
+  const lookup = useMemo(() => agendaQuery(needle,today,weekStart), [needle, today, weekStart, upcoming]);
+  const matches = useMemo(() => settingsOnly || action ? [] : needle
+    ? events.filter(lookup.select)
+    : upcoming.slice(0, 6), [settingsOnly, action, needle, events, upcoming, lookup]);
+  const menuIds = latestMenus<Page>(menu.filter(link=>!link.target).map(link=>link.id),recent,
+    ["calendar","timetable","study","planner","research","practice","orchard","settings"]);
+  const destinations = settingsOnly || action || lookup.literal ? [] : needle
     ? menu.filter(link => find(link.title, link.alias))
-    : menu.filter(link => !link.target && ["study","planner","research","practice","calendar","orchard","orchard-home","settings"].includes(link.id));
-  const settings = settingsOnly || needle ? findSettings(needle, __CALIX_ORCHARD_SPLIT__) : [];
+    : menuIds.map(id=>menu.find(link=>link.id===id&&!link.target)!);
+  function hint(text:string){
+    setLimit(12);setQuery(text);
+    field.current?.focus();
+  }
+  const settings = !action && (settingsOnly || (!lookup.literal && needle))
+    ? findSettings(needle, __CALIX_ORCHARD_SPLIT__, legacy ? legacyLabel(legacy.mode, legacy.recovery) : undefined) : [];
   const title = t(settingsOnly ? "설정 검색" : "메뉴, 설정, 일정 검색");
-  const empty = !matches.length && !destinations.length && !settings.length;
+  const empty = !available.length && !matches.length && !destinations.length && !settings.length;
   return <Modal title={title} className="workspace-search-dialog" onClose={onClose}>
     <div className="workspace-search-field">
-      <Search size={18} aria-hidden="true" />
-      <input ref={field} type="search" aria-label={title} placeholder={title}
+      {action?<ChevronRight size={18} aria-hidden/>:<Search size={18} aria-hidden="true" />}
+      <input ref={field} type="search" aria-label={title} placeholder={settingsOnly ? title : t("검색 또는 > 명령어")}
         autoComplete="off" value={query} onChange={event => {
           setQuery(event.target.value);
           setLimit(12);
         }}
         onKeyDown={event => {
-          if (event.nativeEvent.isComposing || empty) return;
-          if (event.key === "ArrowDown") {
+          if (!allowResultKey(event.nativeEvent)) return;
+          if (event.key === "Escape") {
             event.preventDefault();
-            list.current?.querySelector("button")?.focus();
+            event.stopPropagation();
+            onClose();
+            return;
+          }
+          if (empty) return;
+          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            event.preventDefault();
+            const options=list.current?.querySelectorAll("button");
+            options?.[event.key==="ArrowUp"?options.length-1:0]?.focus();
           }
           if (event.key === "Enter") {
             event.preventDefault();
@@ -508,9 +653,15 @@ function WorkspaceSearch({ events, upcoming, onClose, onSelect, menu, onNavigate
           }
         }} />
     </div>
+    {!settingsOnly && !action && !needle && <div className="agenda-suggestions" role="group" aria-label={t("빠른 검색")}>
+      {["오늘","내일","이번 주","미완료"].map(label=>
+        <button type="button" key={label} onClick={()=>hint(t(label)+" ")}>{t(label)}</button>)}
+      <button type="button" className="agenda-suggest-command" onClick={()=>hint("> ")}><ChevronRight size={14}/>{t("명령 실행")}</button>
+    </div>}
     <div className="workspace-search-list" ref={list} role="group" aria-label={title}
       onKeyDown={event => {
-        if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+        if (event.key==="Enter" && !allowResultKey(event.nativeEvent)) {event.preventDefault();return;}
+        if (event.nativeEvent.isComposing || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) return;
         const buttons = Array.from(event.currentTarget.querySelectorAll("button"));
         const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
         if (index === -1) return;
@@ -518,6 +669,13 @@ function WorkspaceSearch({ events, upcoming, onClose, onSelect, menu, onNavigate
         if (event.key === "ArrowUp" && index === 0) field.current?.focus();
         else buttons[index + (event.key === "ArrowDown" ? 1 : -1)]?.focus();
       }}>
+      {action && <h3>{t("명령 실행")}</h3>}
+      {available.map(cmd=><button type="button" key={cmd.label} className="setting-search-row command-choice"
+        onClick={()=>runCommand(cmd)}>
+        <cmd.icon size={16} aria-hidden/><strong>{t(cmd.label)}</strong>
+        {cmd.shortcut && <kbd>{cmd.shortcut}</kbd>}
+      </button>)}
+      {!!destinations.length && !needle && <h3>{t(recent.length?"최근 메뉴와 바로가기":"바로가기")}</h3>}
       {!!destinations.length&&<div className="calix-jumps">
         {destinations.map(({id,title,icon:Icon,target})=><button type="button" key={id + ":" + (target ?? "")} onClick={()=>onNavigate(id,target)}>
           <Icon size={16} aria-hidden="true"/>{title}</button>)}
@@ -531,7 +689,10 @@ function WorkspaceSearch({ events, upcoming, onClose, onSelect, menu, onNavigate
         </span>
         <ChevronRight size={15} aria-hidden="true" />
       </button>)}
-      {matches.length>0 && <h3>{t(needle?"일정 검색":"남은 일정")}</h3>}
+      {(matches.length>0 || !!lookup.scope && !settingsOnly && !action) && <h3 className="agenda-result-heading">
+        {t(needle?"일정 검색":"남은 일정")}{needle && <span>{matches.length}</span>}
+        {lookup.scope && <time>{lookup.scope}</time>}
+      </h3>}
       {matches.slice(0, limit).map(event => <button type="button" className="event-match" key={event.key} onClick={() => onSelect(event.key)}>
         <TypeBadge event={event} />
         <span><strong>{event.title}</strong><small>{event.course_name}</small></span>
@@ -547,7 +708,8 @@ function WorkspaceSearch({ events, upcoming, onClose, onSelect, menu, onNavigate
 }
 
 async function readWorkspaceSnapshot(): Promise<Snapshot> {
-  const snapshot = await rpc<Snapshot>("bootstrap");
+  const snapshot = await workspaceSnapshot();
+  await prepareLanguage(snapshot.preferences.language);
   return {
     ...snapshot,
     events: snapshot.events.map(normalizeEventTiming),
@@ -609,19 +771,29 @@ export function App() {
   const navigationRequest = useRef(0);
   const reminderOpen = useRef<(key: string) => void>(() => {});
   const [calendarDate,setCalendarDate]=useState<string>();
+  const beginEvent = (end: string, start?: string) => {
+    desk.visit(()=>{
+      if(desk.active) desk.close();
+      setAddDate({end,start});
+    });
+  };
+  const addOnSelectedDay = () => beginEvent(page === "calendar" && calendarDate ? calendarDate : dateKey());
   const [checklistVisit,visitTask]=useState<{id:string}>();
   const [plannerVisit, setPlannerVisit] = useState<{day: string; id: number}>();
   const refreshRequest = useRef(0);
+  const initialDesk = useRef<Planner | undefined>(undefined);
+  const initialCompanion = useRef<ReturnType<typeof prefetchCompanion> | undefined>(undefined);
   const lockRequest = useRef(false);
   const [locking, setLocking] = useState(false);
   const [setupInterrupted, setSetupInterrupted] = useState(false);
+  const [refreshing,setRefreshing] = useState(true);
   const [data, setData] = useState<Snapshot | null>(null),
     [error, setError] = useState(""),
     [page, setPage] = useState<Page>("home"),
     [shortcuts, setShortcuts] = useState(false),
+    [guideOpen, setGuideOpen] = useState(false),
     [selected, setSelected] = useState<string | null>(null),
     [addDate, setAddDate] = useState<{ end: string; start?: string } | null>(null),
-    [toast, setToast] = useState<{message: string; error: boolean; qa?: boolean; hiddenKey?: string} | null>(null),
     [searchOpen, setSearchOpen] = useState<boolean | "settings">(false),
     [settingsJump, setSettingsJump] = useState<SettingJump>(),
     [busy, setBusy] = useState(false),
@@ -630,15 +802,36 @@ export function App() {
     [exit, setExit] = useState(false),
     [updateOpen, setUpdateOpen] = useState(false),
     [cloudOpen, setCloudOpen] = useState(false),
+    [legacyOpen, setLegacyOpen] = useState(false),
     [exitError, setExitError] = useState(""),
     [install, setInstall] = useState(false),
     [restart, setRestart] = useState(false),
     [exiting, setExiting] = useState(false);
   const exitLock = useRef(false);
+  const guard=useRef<Guard>({intercept:()=>false,playing:false});
+  const requestExit=useCallback(()=>{
+    if(!exitLock.current&&!guard.current.intercept())setExit(true);
+  },[]);
+  useEffect(()=>{
+    const close=(e:Event)=>{if(guard.current.intercept())e.preventDefault()};
+    const key=(e:KeyboardEvent)=>{
+      if(!closingKey(e))return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if(!e.repeat)requestExit();
+    };
+    window.addEventListener("calix:close-main",close);
+    window.addEventListener("keydown",key,true);
+    return ()=>{
+      window.removeEventListener("calix:close-main",close);
+      window.removeEventListener("keydown",key,true);
+    };
+  },[requestExit]);
   const [openedChecklist, setOpenedChecklist] = useState(false);
   const [openedDiary, setOpenedDiary] = useState(false);
   const [diaryMigrationDismissed, setDiaryMigrationDismissed] = useState(false);
   const [stateGeneration, setStateGeneration] = useState(0);
+  const entries = useMemo(quickEntries, [data?.plannerContext, data?.security?.locked, stateGeneration]);
   const [qaTester, setQaTester] = useState(false);
   const masterKit = useMasterKitConnection(Boolean(data?.preferences.developer_mode) && !data?.security?.locked);
   const masterKitLabel = masterKit.issue ? kitIssueLabel(masterKit.issue) : t("Dev Kit 연결됨");
@@ -690,8 +883,12 @@ export function App() {
     };
   }, [autosaves, autosaveMinutes, canAutosave]);
   const draft = useRef<(() => Promise<void>) | null>(null),
-    leave = useRef<(() => Promise<void>) | null>(null),
-    toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    leave = useRef<(() => Promise<void>) | null>(null);
+  const {toast,clear:clearNotices,put:publish,drop,mark} = useNoticeQueue();
+  const [school,setSchool]=useState<SyncNoticeState|null>(null);
+  const schoolAction=useRef<"start"|"stop"|null>(null);
+  const schoolRunning=useRef(false);
+  const schoolRevision=useRef(0);
   const reminders = data?.preferences.reminders;
   const errorSound = useRef({ enabled: true, volume: 0.6 });
   errorSound.current = {
@@ -702,7 +899,10 @@ export function App() {
     playErrorCue(errorSound.current.enabled, errorSound.current.volume);
   }, []);
   useEffect(() => {
-    if (data || error) finishStartup();
+    initialDesk.current = undefined;
+    initialCompanion.current = undefined;
+    if (data?.legacyImport?.offer && !data.security?.locked && !error) return;
+    if (data || error) void finishStartup();
   }, [data, error]);
   useEffect(() => {
     if (error) soundError();
@@ -711,29 +911,51 @@ export function App() {
     if (!errorSound.current.enabled || reminders?.volume === 0) stopErrorCue();
   }, [reminders?.enabled, reminders?.sound, reminders?.volume]);
   const notify = useCallback((message: string, error = false, qa = false, hiddenKey?: string) => {
-    setToast({message: t(message), error, qa, hiddenKey});
+    publish({message:t(message),error,qa,hiddenKey});
     if (error) {
       soundError();
       window.dispatchEvent(new CustomEvent("calix:ui-error", { detail: message }));
     }
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(null), hiddenKey ? 8000 : 4500);
-  }, [soundError]);
+  }, [soundError,publish]);
+  const runSchoolSync=(cancel:boolean)=>{
+    if (schoolAction.current || privacyLocked.current || !data || cancel!==schoolRunning.current) return;
+    if(!cancel && !loggedIn){notify("학교 로그인 후 동기화하세요.",true);return;}
+    const action=cancel?"stop":"start";
+    schoolAction.current=action;
+    const revision=++schoolRevision.current;
+    if(!cancel){
+      setBusy(true);
+      setSchool(syncNoticeState(null,{event:"sync-started"}));
+    }
+    void rpc(cancel ? "sync.cancel" : "sync").catch(reason=>{
+      if(revision!==schoolRevision.current)return;
+      const message=reason instanceof Error ? reason.message : t("학교 일정을 확인하지 못했습니다.");
+      if(!cancel) {
+        setBusy(false);
+        schoolRunning.current=false;
+        setSchool(syncNoticeState(null,{event:"sync-error",message}));
+      }
+      notify(message,true);
+    }).finally(()=>{
+      if(schoolAction.current===action && revision===schoolRevision.current)schoolAction.current=null;
+    });
+  };
   const consoleOpenError = useCallback(() => notify("Calix Console을 열지 못했습니다.", true), [notify]);
   const finishEditing = async () => {
+    await finishCheckIns();
     if (draft.current) await draft.current();
     if (leave.current) await leave.current();
   };
   const openLogin = async () => {
     if (!isTauri()) {
-      notify("학교 로그인은 Windows 앱에서만 가능합니다.");
+      notify("학교 로그인은 Windows 앱 전용입니다.");
       return;
     }
     await rpc("session.prepare");
     await invoke("campus_cancel").catch(() => {});
     try {
       await invoke("auth_open", {
-        theme: document.documentElement.dataset.theme || defaultTheme,
+        theme: data?.preferences.theme ?? defaultTheme,
         font: document.documentElement.dataset.font || "pretendard",
         language: currentLanguage(),
       });
@@ -745,24 +967,46 @@ export function App() {
   privacyLocked.current = !!data?.security?.locked;
   const refresh = useCallback(async () => {
     const request = ++refreshRequest.current;
-    const snapshot = await readWorkspaceSnapshot();
-    if (request !== refreshRequest.current) return;
-    if (snapshot.security?.locked) invalidateMenuReads();
-    setData(snapshot);
-    setError("");
+    setRefreshing(true);
+    try {
+      const snapshot = await readWorkspaceSnapshot();
+      if (request !== refreshRequest.current) return;
+      if (snapshot.security?.locked) invalidateMenuReads();
+      else if (request === 1 && snapshot.plannerContext && !snapshot.legacyImport?.offer &&
+               !snapshot.accountSwitch && snapshot.preferences.onboarding_complete && snapshot.preferences.nickname) {
+        // The local desk and the shell should paint together. No network or
+        // optional service belongs on this path.
+        const plan = firstHomePlan(snapshot.plannerContext, dateKey());
+        const prefs = snapshot.preferences;
+        const companion = prefs.department && prefs.graduation_year && prefs.graduation_month
+          ? prefetchCompanion(snapshot.plannerContext) : undefined;
+        const seed = await plan;
+        if (request !== refreshRequest.current) return;
+        initialDesk.current = seed;
+        initialCompanion.current = companion;
+      }
+      setDateEra(snapshot.preferences.date_era);
+      setData(snapshot);
+      setError("");
+    } catch (reason) {
+      if (request !== refreshRequest.current) return;
+      setError(reason instanceof Error && reason.message ? reason.message : t("일정을 불러오지 못했습니다."));
+      throw reason;
+    } finally {
+      if (request === refreshRequest.current) setRefreshing(false);
+    }
   }, []);
   const showMainLock = useCallback(async (security: SecurityState) => {
     invalidateMenuReads();
     ++refreshRequest.current;
     privacyLocked.current = true;
     setData(previous => previous ? { ...previous, security } : previous);
-    setSearchOpen(false); setSelected(null); setAddDate(null);
+    setGuideOpen(false); setLegacyOpen(false); setSearchOpen(false); setSelected(null); setAddDate(null);
     setExit(false); setExitError(""); setCredits(false); setUpdateOpen(false); setCloudOpen(false);
-    setInstall(false); setRestart(false); setToast(null);
-    if (toastTimer.current) clearTimeout(toastTimer.current);
+    setInstall(false); setRestart(false); clearNotices(); setSchool(null);
     if (isTauri()) await invoke("privacy_lock");
     await refresh();
-  }, [refresh]);
+  }, [refresh,clearNotices]);
   const mutate = useCallback(
     async (method: string, params: Record<string, unknown> = {}, options?: { inlineError?: boolean; quiet?: boolean }) => {
       let result;
@@ -803,7 +1047,7 @@ export function App() {
       try {
         await refresh();
       } catch {
-        if (!options?.quiet) notify("저장했지만 목록을 새로 고치지 못했습니다.", true);
+        if (!options?.quiet) notify("저장은 완료됐으나 목록 갱신에 실패했습니다.", true);
       }
       return result;
     },
@@ -811,20 +1055,19 @@ export function App() {
   );
   useEffect(() => {
     let alive = true;
-    readWorkspaceSnapshot()
+    void refresh().catch(()=>{});
+    const initialRevision=schoolRevision.current;
+    rpc<{ loggedIn: boolean; busy:boolean }>("engine.state")
       .then((value) => {
-        if (alive) setData(value);
-      })
-      .catch((e) => {
-        if (alive) setError(e.message);
-      });
-    rpc<{ loggedIn: boolean }>("engine.state")
-      .then((value) => {
-        if (alive) setLoggedIn(value.loggedIn);
+        if (alive && value && initialRevision===schoolRevision.current) {
+          setLoggedIn(value.loggedIn);
+          schoolRunning.current=!!value.busy;
+          setBusy(!!value.busy);
+        }
       })
       .catch(() => {});
     const unsubscribe = subscribe((message) => {
-      if (message.event === "reminder" && isTauri() && !privacyLocked.current) {
+      if (message.event === "reminder" && isTauri() && !privacyLocked.current && !guard.current.playing) {
         void invoke("reminder_show", { payload: { ...message.payload as object,
           buddy: document.documentElement.dataset.sender||"", language: currentLanguage(), reduce_motion: document.documentElement.hasAttribute("data-reduce-motion") } }).catch(
           (error) => notify(String(error), true),
@@ -836,7 +1079,18 @@ export function App() {
       }
       if (message.event === "auth-required" && !privacyLocked.current)
         void openLogin().catch((error) => notify(String(error), true));
-      if (message.event === "sync-state") setBusy(Boolean(message.busy));
+      if (message.event === "sync-state" || message.event === "sync-started" ||
+        message.event==="sync-complete" || message.event==="sync-error" || message.event==="sync-cancelled") {
+        const active=message.event==="sync-started" || (message.event==="sync-state" && !!message.busy);
+        if(!active || message.event==="sync-started") {
+          ++schoolRevision.current;
+          schoolAction.current=null;
+        }
+        schoolRunning.current=active;
+        setBusy(active);
+      }
+      if (!privacyLocked.current && typeof message.event==="string" && message.event.startsWith("sync-"))
+        setSchool(previous=>syncNoticeState(previous,message));
       if (message.event === "session-error" && isTauri())
         void invoke("auth_status", {
           success: false,
@@ -852,20 +1106,25 @@ export function App() {
           () => {},
         );
       if (message.event === "notice") notify(String(message.message), message.level === "error");
-      if (message.event === "authentication")
+      if (message.event === "authentication"){
         setLoggedIn(Boolean(message.loggedIn));
+        if(!message.loggedIn) setSchool(null);
+      }
     });
-    if (isTauri()) void rpc("update.startup").catch(() => {});
+    const stopUpdate = afterStartup(() => {
+      if (isTauri()) void rpc("update.startup").catch(() => {});
+    });
     return () => {
+      stopUpdate();
       alive = false;
+      ++refreshRequest.current;
       unsubscribe();
-      if (toastTimer.current) clearTimeout(toastTimer.current);
       stopErrorCue();
     };
   }, []);
   useEffect(() => {
-    if (!data || data.security?.locked) return;
-    if (isTauri())
+    if (!data || data.security?.locked || data.legacyImport?.offer || !isTauri()) return;
+    return afterStartup(() => {
       void rpc<string>("browser.restore.begin")
         .then(async (token) => {
           try {
@@ -881,29 +1140,35 @@ export function App() {
           }
         })
         .catch(() => {});
-  }, [Boolean(data), data?.security?.locked]);
+    });
+  }, [Boolean(data), data?.security?.locked, data?.legacyImport?.offer]);
   useEffect(() => {
     if (!isTauri()) return;
     let active = true;
     const cleanups: (() => void)[] = [];
     for (const [event, handler] of [
-      ["app:exit-request", () => setExit(true)],
+      ["app:exit-request", requestExit],
       ["app:launch", () => { void rpc("update.startup", { reopened: true }).catch(() => {}); }],
       ["cloud:mail-return", (message: {payload: unknown}) => {
         void import("./CalixCloud").then(({acceptMailLink}) => acceptMailLink(message.payload))
           .then(result => {
             if (result === "ignored") return;
             const success = result === "signedIn";
-            const text = success
-              ? {ko:"Calix Account 로그인 완료",en:"Signed in to Calix Account",ja:"Calix Account にログインしました", "zh-Hans":"Calix Account 登录成功","zh-Hant":"Calix Account 登入成功"}
-              : {ko:"Calix Account에서 직접 로그인하세요.",en:"Sign in manually to Calix Account.",ja:"Calix Account に手動でログインしてください。","zh-Hans":"请手动登录 Calix Account。","zh-Hant":"請手動登入 Calix Account。"};
-            notify(text[currentLanguage()], !success);
+            const lang = currentLanguage();
+            const message = success
+              ? inlineText(lang, "Calix Account 로그인 완료", "Signed in to Calix Account",
+                  "Calix Account にログインしました", "Calix Account 登录成功", "Calix Account 登入成功")
+              : inlineText(lang, "Calix Account에서 직접 로그인하세요.", "Sign in manually to Calix Account.",
+                  "Calix Account に手動でログインしてください。", "请手动登录 Calix Account。", "請手動登入 Calix Account。");
+            notify(message, !success);
           }).catch(() => { /* A locked app must not consume a browser sign-in. */ });
       }],
       ["auth:error-cue", soundError],
+      ["app:revealed", () => { window.dispatchEvent(new Event("calix:revealed")); }],
       [
         "app:hidden",
         () => {
+          window.dispatchEvent(new Event("calix:concealed"));
           void finishEditing().catch((e) => notify(e.message, true));
         },
       ],
@@ -938,18 +1203,22 @@ export function App() {
       cleanups.forEach((cleanup) => cleanup());
     };
   }, []);
-  useEffect(() => {
+  useInsertionEffect(() => {
     if (!data) return;
-    document.documentElement.dataset.theme = data.preferences.theme;
-    document.documentElement.dataset.glass = String(data.preferences.glass && resourceMode === "standard");
-    document.documentElement.dataset.font = data.preferences.font_mode;
-    applyThemePalette(document.documentElement, data.preferences.theme_palette);
+    const root = document.documentElement;
+    if (root.dataset.font !== data.preferences.font_mode) root.dataset.font = data.preferences.font_mode;
+    syncGlass(data.preferences, resourceMode, !data.security?.locked && data.preferences.onboarding_complete);
   }, [
+    data?.security?.locked,
+    data?.preferences.onboarding_complete,
     data?.preferences.theme,
     data?.preferences.glass,
     resourceMode,
     data?.preferences.font_mode,
-    data?.preferences.theme_palette,
+    data?.preferences.theme_palette?.canvas,
+    data?.preferences.theme_palette?.surface,
+    data?.preferences.theme_palette?.accent,
+    data?.preferences.theme_palette?.muted,
   ]);
   const reduceMotion = data?.preferences.reduce_motion;
   const language = data?.preferences.language;
@@ -957,18 +1226,43 @@ export function App() {
     if (data) setLanguage(language ?? "ko");
   }, [Boolean(data), language]);
   const pageReady = Boolean(data && !data.security?.locked);
+  const readyPhoto = pageReady ? data?.preferences.avatar : undefined;
+  useEffect(()=>{
+    if(typeof readyPhoto==="string")discardOtherPortrait(readyPhoto);
+  },[readyPhoto]);
+  useWindowAppearance(resourceMode, reduceMotion, language, data?.preferences.date_era);
   const sidebarNav = useRef<HTMLElement>(null);
+  const hoverLoad = useRef<number | undefined>(undefined);
+  const cancelHover = useCallback(() => {
+    window.clearTimeout(hoverLoad.current);
+    hoverLoad.current = undefined;
+  }, []);
+  useEffect(() => cancelHover, [cancelHover, page, pageReady, resourceMode]);
+  const previewMenu = (id: Page) => {
+    cancelHover();
+    // A quick sweep over the sidebar must not load every route stylesheet.
+    // Focusing or activating the destination always requests it immediately.
+    hoverLoad.current = window.setTimeout(() => { void prepareMenu(id); }, 85);
+  };
   const main = useRef<HTMLElement>(null);
+  const [timerMount,setTimerMount]=useState<HTMLDivElement|null>(null);
+  const beta = useGlassSettings().enabled;
+  const desk = useScheduleSelection(main,selected,setSelected,beta);
   const previousPage = useRef(page);
+  const workspaceScrolled = useRef(false);
   useLayoutEffect(() => {
     if (reduceMotion !== undefined) saveMotionPreference(reduceMotion);
   }, [reduceMotion, resourceMode]);
   useLayoutEffect(() => {
     const workspace = main.current;
-    if (!workspace) return;
+    if (!workspace || previousPage.current === page) return;
     workspace.dataset.pageFlow = pageOrder.indexOf(page) < pageOrder.indexOf(previousPage.current) ? "backward" : "forward";
     previousPage.current = page;
-    workspace.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    // Even a no-op scrollTo synchronously lays out the new route in WebView2.
+    if (workspaceScrolled.current) {
+      workspaceScrolled.current = false;
+      workspace.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    }
   }, [page, pageReady]);
   const attendanceVisible = data?.preferences.attendance_visible === true;
   const sidebarGroups = useMemo(() => navigation.map(group => ({
@@ -977,26 +1271,39 @@ export function App() {
   useLayoutEffect(() => {
     const menu = sidebarNav.current;
     if (!menu) return;
-    const alignMarker = () => {
-      const active = menu.querySelector<HTMLButtonElement>("button[aria-current='page']");
-      menu.toggleAttribute("data-marked", Boolean(active));
-      if (active) {
-        menu.style.setProperty("--nav-marker-y", `${active.offsetTop + 8}px`);
-        menu.style.setProperty("--nav-marker-height", `${active.offsetHeight - 16}px`);
-        const bottom = active.offsetTop + active.offsetHeight;
-        if (active.offsetTop < menu.scrollTop) menu.scrollTop = active.offsetTop;
-        else if (bottom > menu.scrollTop + menu.clientHeight) menu.scrollTop = bottom - menu.clientHeight;
-      }
-    };
-    alignMarker();
-    const observer = new ResizeObserver(alignMarker);
+    // ResizeObserver delivers the first size before paint. Read all geometry
+    // together, then update the marker without forcing another layout pass.
+    const active = menu.querySelector<HTMLButtonElement>("button[aria-current='page']");
+    menu.toggleAttribute("data-marked", Boolean(active));
+    if (!active) return;
+    const observer = new ResizeObserver(() => {
+      const y = active.offsetTop, h = active.offsetHeight;
+      const top = menu.scrollTop, height = menu.clientHeight;
+      menu.style.setProperty("--nav-marker-y", (y + 8) + "px");
+      menu.style.setProperty("--nav-marker-height", (h - 16) + "px");
+      if (y < top) menu.scrollTop = y;
+      else if (y + h > top + height) menu.scrollTop = y + h - height;
+    });
     observer.observe(menu);
+    observer.observe(active);
     return () => observer.disconnect();
   }, [page, attendanceVisible, pageReady]);
   const newProfile = Boolean(data && (!data.preferences.onboarding_complete || !data.preferences.nickname));
   const needsAcademics = Boolean(data && (!data.preferences.department || !data.preferences.graduation_year || !data.preferences.graduation_month));
-  const requiresSetup = newProfile || needsAcademics;
+  const requiresSetup = newProfile || needsAcademics || !!data?.legacyImport?.offer;
   const readyForReminders = Boolean(data && !requiresSetup && !data.security?.locked);
+  // Recent destinations contain no titles or search history. Locking or
+  // reloading a profile starts a fresh session.
+  const researchSlots = useMemo(() => ({
+    current: data && programOf(data.mainTerm) === "graduate" ? 1 : 0,
+  }), [data?.mainTerm, data?.plannerContext, stateGeneration, pageReady]);
+  const briefLoading = <ResearchPlaceholder slots={researchSlots} />;
+  const recentMenus = useRef<Page[]>([]);
+  useLayoutEffect(()=>{recentMenus.current=[]},[stateGeneration,readyForReminders]);
+  useLayoutEffect(()=>{
+    if(!readyForReminders||page==="home"||page==="my-page")return;
+    recentMenus.current=[page,...recentMenus.current.filter(id=>id!==page)].slice(0,4);
+  },[page, readyForReminders, stateGeneration]);
   const openedAccount = useRef(false);
   useEffect(() => {
     if (!pageReady || !data?.accountSwitch || openedAccount.current) return;
@@ -1041,10 +1348,13 @@ export function App() {
       } catch { /* Retry only while the unlocked app is visible. */ }
       finally { checking = false; }
     };
-    void refreshQa();
-    window.addEventListener("focus", refreshQa);
-    const timer = setInterval(refreshQa, resourceMode === "low" ? 10_000 : resourceMode === "balanced" ? 5000 : 2000);
-    return () => { live = false; clearInterval(timer); window.removeEventListener("focus", refreshQa); };
+    let timer: number | undefined;
+    const cancel = afterStartup(() => {
+      void refreshQa();
+      window.addEventListener("focus", refreshQa);
+      timer = window.setInterval(refreshQa, resourceMode === "low" ? 10_000 : resourceMode === "balanced" ? 5000 : 2000);
+    });
+    return () => { live = false; cancel(); clearInterval(timer); window.removeEventListener("focus", refreshQa); };
   }, [readyForReminders, notify, resourceMode]);
   useEffect(() => {
     if (isTauri() && readyForReminders)
@@ -1069,29 +1379,31 @@ export function App() {
   const [orchardHomeView, setOrchardHomeView] = useState<RoomTarget>("room");
   const [scholarOpen, setScholarOpen] = useState(false);
   useEffect(() => {
-    if (data?.security?.locked || page !== "research") setScholarOpen(false);
-  }, [data?.security?.locked, page]);
-  const [researchView, setResearchView] = useState<{tab: ResearchTab; id?: string; visit:number}>({tab:"library-papers",visit:0});
+    if (!readyForReminders || page !== "research") setScholarOpen(false);
+  }, [readyForReminders, page]);
+  const [researchView, setResearchView] = useState<ResearchVisit>({tab:"library-papers",visit:0});
   const [openedPractice, setOpenedPractice] = useState(false);
   const [plannerTab,setPlannerTab]=useState<PlannerTab>("agenda");
-  const navigate = async (next: Page, target: RoomTarget | "history" | PlannerTab | StudyEntry | ResearchTab | "scholar" = "room", setting?: SettingJump, logDay?: string, researchId?: string) => {
+  const [ledgerVisit,setLedgerVisit] = useState<{tab:LedgerTab;day?:string;id:number;awardId?:string}>({tab:"overview",id:0});
+  const navigate = async (next: Page, target: RoomTarget | "history" | PlannerTab | StudyEntry | ResearchTab | LedgerTab | "scholar" | "quick-note" | "today-note" = "room", setting?: SettingJump, logDay?: string, recordId?: string) => {
     if (lockRequest.current || privacyLocked.current || exitLock.current) return;
     if (page === next && next === "diary") return;
+    if (desk.guard.current) {
+      desk.visit(()=>{
+        flushSync(()=>setSelected(null));
+        void navigate(next,target,setting,logDay,recordId);
+      });
+      return;
+    }
     const request = ++navigationRequest.current;
-    const moduleReady = prepareMenu(next);
-    const pane = main.current;
-    // Mark only the outgoing pane. Do not rerender the full app for every
-    // click or let a late save erase a newer navigation's indicator.
-    if (pane) pane.dataset.navigating = String(request);
+    const finishProgress = markNavigation(main.current, request);
     const cancelled = () => request !== navigationRequest.current || lockRequest.current || privacyLocked.current || exitLock.current;
     try {
-      if (moduleReady) {
-        const available = await moduleReady;
-        if (cancelled()) return;
-        if (!available) {
-          notify("화면을 불러오지 못했습니다.", true);
-          return;
-        }
+      const [available] = await Promise.all([prepareMenu(next) ?? true, entryPaint()]);
+      if (cancelled()) return;
+      if (!available) {
+        notify("화면을 불러오지 못했습니다.", true);
+        return;
       }
       await finishEditing();
       if (cancelled()) return;
@@ -1104,8 +1416,9 @@ export function App() {
       if (!cancelled()) {
         setSelected(null);
         setAddDate(null);
-        if (next==="calendar") setCalendarDate(logDay);
-        if (next==="checklist") visitTask(researchId?{id:researchId}:undefined);
+        if (next === "calendar" && (next !== page || logDay)) setCalendarDate(logDay ?? dateKey());
+        if (next === "ledger") setLedgerVisit({tab:ledgerTab(target),day:logDay,id:request,awardId:target==="awards"?recordId:undefined});
+        if (next==="checklist") visitTask(recordId?{id:recordId}:undefined);
         if (logDay && next==="planner") setPlannerVisit({day: logDay, id: request});
         else if (next !== "planner" || page !== "planner") setPlannerVisit(undefined);
         if (next === "planner" && typeof target === "string") {
@@ -1115,8 +1428,9 @@ export function App() {
         }
         setScholarOpen(next === "research" && target === "scholar" && scholarAvailable());
         if (next === "research" && !(target === "scholar" && page === "research")) {
-          const tab = target === "research-notes" || target === "research-calendar" || target === "manuscripts" || target === "projects" || target === "graduate" ? target : "library-papers";
-          setResearchView({tab, id: researchId, visit: request});
+          const noteAction = target === "quick-note" ? "new" : target === "today-note" ? "daily" : undefined;
+          const tab = noteAction ? "linked-notes" : target === "research-notes" || target === "linked-notes" || target === "research-calendar" || target === "manuscripts" || target === "projects" || target === "graduate" ? target : "library-papers";
+          setResearchView({tab, noteAction, id: recordId, visit: request});
           if (page === next) main.current?.scrollTo({ top: 0, behavior: "instant" });
         }
         if (next === "practice") setOpenedPractice(true);
@@ -1137,9 +1451,19 @@ export function App() {
     } catch (e) {
       notify((e as Error).message, true);
     } finally {
-      if (pane?.dataset.navigating === String(request)) delete pane.dataset.navigating;
+      finishProgress();
     }
   };
+
+  // Keep the checklist's draft state mounted without rebuilding its rows
+  // on every other page. The handlers must still use the latest view.
+  const navigateRef = useRef(navigate);
+  useLayoutEffect(() => { navigateRef.current = navigate; });
+  const openPractice = useCallback(() => void navigateRef.current("practice"), []);
+  const checklistActions = useMemo(() => ({
+    onStudy: () => void navigateRef.current("study"),
+    onCalendar: (day: string) => void navigateRef.current("calendar", "room", undefined, day),
+  }), []);
 
   useEffect(() => {
     reminderOpen.current = key => {
@@ -1153,7 +1477,7 @@ export function App() {
       if (medicine) void navigate("planner", "daily", undefined, medicine[1]);
       else if (key && data?.events.some(event => event.key === key)) {
         ++navigationRequest.current;
-        setSelected(key);
+        desk.modal(key);
       } else void navigate("calendar");
     };
   });
@@ -1179,7 +1503,27 @@ export function App() {
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
       if (!data || data.security?.locked || event.repeat || event.isComposing) return;
-      if (document.querySelector('dialog[open], .co-frame')) {
+      if (event.defaultPrevented) return;
+      if (event.key==="Escape" && page==="calendar" && !document.querySelector("dialog:modal, .calendar-event-menu, [popover]:popover-open")) {
+        if (dismissCalendarPeek()) { event.preventDefault();return; }
+        if (main.current?.querySelector(".month-grid[data-dragging]"))return;
+      }
+      if (event.key==="Escape" && desk.guard.current && !document.querySelector('dialog:modal, .calendar-event-menu, [popover]:popover-open, .select-menu')) {
+        event.preventDefault();
+        desk.guard.current.close();
+        return;
+      }
+      if (event.key.toLowerCase() === "f1" && !event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey && readyForReminders) {
+        // Account help belongs to the visible cloud dialog. Other dialogs
+        // (including nested consent screens) own their own keyboard handling.
+        const dialogs = document.querySelectorAll("dialog:modal");
+        if (document.querySelector(".co-frame") ||
+            (dialogs.length && !dialogs[dialogs.length - 1].matches(".cloud-dialog"))) return;
+        event.preventDefault();
+        if (!document.querySelector("[popover]:popover-open,[role=menu]:focus-within")) replayGuide();
+        return;
+      }
+      if (document.querySelector('dialog:modal, .co-frame')) {
         if ((scholarOpen || document.querySelector(".co-frame")) && event.altKey && !event.ctrlKey && !event.metaKey && event.key.toLowerCase() === "l") {
           event.preventDefault();
           void lockScreen();
@@ -1187,6 +1531,8 @@ export function App() {
         return;
       }
       const key = event.key.toLowerCase();
+      const edit = (event.target as HTMLElement | null)?.closest('input,textarea,select,[contenteditable=true],[role=textbox]');
+      if (edit) return;
       if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && key === "f") {
         const fields = main.current?.querySelectorAll<HTMLInputElement>('input[type="search"], input[data-list-search]');
         const field = Array.from(fields ?? []).find(input => !input.disabled && !input.closest("[inert]") && input.getClientRects().length);
@@ -1197,17 +1543,15 @@ export function App() {
         }
         return;
       }
-      if ((event.ctrlKey || event.metaKey) && key === "k") {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && key === "k") {
         event.preventDefault();
         setSearchOpen(true);
         return;
       }
-      const target = event.target as HTMLElement | null;
-      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
       if (key === "?") { event.preventDefault(); setShortcuts(true); return; }
       if (!event.altKey || event.ctrlKey || event.metaKey) return;
-      if (key === "n") { event.preventDefault(); setAddDate({ end: dateKey() }); }
-      if (key === "r") { event.preventDefault(); document.querySelector<HTMLButtonElement>("[data-sync-action]")?.click(); }
+      if (key === "n") { event.preventDefault(); addOnSelectedDay(); }
+      if (key === "r") { event.preventDefault();runSchoolSync(busy); }
       if (key === "l") { event.preventDefault(); void lockScreen(); }
       const pages: Page[] = ["home", "calendar", "assignments", "videos", "timetable", "grades"];
       if (/^[1-6]$/.test(key)) { event.preventDefault(); void navigate(pages[Number(key)-1]); }
@@ -1216,23 +1560,21 @@ export function App() {
     return () => window.removeEventListener("keydown", handler);
   });
 
-  const sorted = useMemo(
-    () =>
-      data
-        ? [...data.events].sort(
-            (a, b) =>
-              (a.due_at ? new Date(a.due_at).getTime() : Infinity) -
-              (b.due_at ? new Date(b.due_at).getTime() : Infinity),
-          )
-        : [],
-    [data],
-  );
+  const sorted = useMemo(() => data ? orderByDeadline(data.events) : [], [data?.events]);
   const today = useKoreanDay();
-  const deadline = useDeadlineRefresh(sorted, !!selected || ["home", "deadlines", "assignments", "videos", "courses"].includes(page));
-  const pending = useMemo(() => remaining(sorted), [sorted, deadline, today, page]);
-  const todayEvents = useMemo(() => pending.filter(
-    (e) => e.due_at && dateKey(e.due_at) === today,
-  ), [pending, today]);
+  const deadline = useDeadlineRefresh(sorted, !!selected || ["home", "calendar", "deadlines", "assignments", "videos", "courses"].includes(page));
+  const pending = useMemo(() => remaining(sorted), [sorted, deadline, today]);
+  const { todayCount, laterEvents, pendingAssignments, pendingVideos } = useMemo(() => {
+    let todayCount = 0, pendingAssignments = 0, pendingVideos = 0;
+    const laterEvents: EventItem[] = [];
+    for (const event of pending) {
+      if (event.kind === "assignment") pendingAssignments++;
+      if (event.kind === "movie") pendingVideos++;
+      if (deadlineDay(event) === today) todayCount++;
+      else if (laterEvents.length < 7) laterEvents.push(event);
+    }
+    return { todayCount, laterEvents, pendingAssignments, pendingVideos };
+  }, [pending, today]);
   const pack = useOrchardContent();
   const atOmnium = useOmniumTier();
   // The unlocked names belong to the player. Only the palette follows navigation.
@@ -1241,16 +1583,14 @@ export function App() {
   const pageLabel = (id: Page, title: string) =>
     id === "grades" && (currentLanguage() === "en" || currentLanguage() === "ja") ? "GPA" : realmLabel(title, realmUnlocked);
   const groupLabel = (label: string) => t(realmUnlocked && label === "별빛 과수원" ? "창세" : label);
-  const pendingAssignments = pending.filter(event => event.kind === "assignment").length;
-  const pendingVideos = pending.filter(event => event.kind === "movie").length;
   const profileName = data?.preferences.nickname || t("사용자");
   const openEvent = useCallback((key: string) => {
     setSearchOpen(false);
-    setSelected(key);
-  }, []);
-  const hideEvent = useCallback((key: string) => {
+    desk.modal(key);
+  }, [desk.modal]);
+  const hideEvent = useCallback((key: string, after?: Visit) => {
     void mutate("event.hide", { key, hidden: true })
-      .then(() => notify("일정 숨김", false, false, key))
+      .then(() => {after?.(); notify("일정 숨김", false, false, key);})
       .catch(() => {});
   }, [mutate, notify]);
   const context = useMemo(
@@ -1258,6 +1598,7 @@ export function App() {
       data
         ? {
             data: { ...data, version: appVersion },
+            entries,
             refresh,
             mutate,
             notify,
@@ -1276,6 +1617,17 @@ export function App() {
               setExit(true);
             },
             openCredits: () => setCredits(true),
+            finishGana: (scope:string,value:ReturnView) => {
+              if(scope!==data.plannerContext||privacyLocked.current)return;
+              ++navigationRequest.current;
+              ++refreshRequest.current;
+              setRefreshing(false);
+              invalidateMenuReads();
+              setSelected(null);setAddDate(null);setSearchOpen(false);
+              setGuideOpen(false);setPage("home");
+              setData(current=>current?.plannerContext===scope?{...current,ganaReturn:value}:current);
+            },
+            openLegacy: () => setLegacyOpen(true),
             resetView: () => {
               ++navigationRequest.current;
               draft.current = null;
@@ -1290,10 +1642,18 @@ export function App() {
             },
           }
         : null,
-    [data, appVersion, refresh, mutate, notify, openEvent, hideEvent, soundError, autosaves],
+    [data, entries, appVersion, refresh, mutate, notify, openEvent, hideEvent, soundError, autosaves],
   );
   const locked = data?.security?.locked === true;
   const schoolSyncLabel = "e-Class " + (busy ? t("동기화 중단") : t("동기화"));
+  const schedulePage = page === "assignments" || page === "videos" || page === "calendar";
+  const listRetry = useRef(false);
+  const retryList = () => {
+    // A second activation can arrive before React disables the button.
+    if (refreshing || listRetry.current || privacyLocked.current) return;
+    listRetry.current = true;
+    void refresh().catch(()=>{}).finally(()=>{listRetry.current=false;});
+  };
   const schoolAccountLabel = "e-Class " + t(loggedIn ? "로그아웃" : "로그인");
   const exitAction = !locked && restart ? "restart" : !locked && install ? "install" : "quit";
   const closeExit = () => {
@@ -1303,13 +1663,18 @@ export function App() {
     setInstall(false);
     setRestart(false);
   };
-  const companion=useCompanionHost(data&&!requiresSetup&&!locked?data.plannerContext:undefined);
+  const pendingGana=data?.ganaReturn && data.ganaReturn.phase!=="complete"?data.ganaReturn:null;
+  const companion=useCompanionHost(data&&!requiresSetup&&!locked?data.plannerContext:undefined, initialCompanion.current, !!pendingGana);
+  // The hidden flag also covers the initial privacy check. Only start the
+  // arrival sequence once the same surface is safe to show.
+  useGlassMotion(page, pageReady && !companion.hidden, Boolean(reduceMotion || resourceMode === "low"));
   const showCompanion=companion.ready&&!companion.hidden&&!companion.staging&&companion.link==="verified"&&!!companion.surface;
   const ending = useEpilogue(
-    data && showCompanion ? data.plannerContext : undefined,
+    data && showCompanion && !companion.vacant && pendingGana?.phase!=="reunion" ? data.plannerContext : undefined,
     companion.surface==="home" && !exit, ()=>companion.open("home"),
+    companion.ganaUnlocked && companion.prefs.resident!=="lisette",
   );
-  const confirmExit = async (afterGoodnight=false) => {
+  const confirmExit = async (afterGoodnight=false,finale=false) => {
     if (exitLock.current) return;
     exitLock.current = true;
     setExiting(true);
@@ -1325,6 +1690,7 @@ export function App() {
       if (isTauri()) await invoke(exitAction === "restart" ? "restart_app" : "quit_app");
       else closeDialog = true;
     } catch (error) {
+      if(finale)throw error;
       setExitError(error instanceof Error ? error.message : String(error));
       soundError();
     } finally {
@@ -1348,21 +1714,52 @@ export function App() {
       </div>
     </Modal>
   );
+  // Do not mount the dashboard, its effects or its shortcuts before we know
+  // which profile, lock screen or transfer view may be displayed.
+  if (!data && !error) return null;
   if (locked && context) {
     lockScreenShown.current = true;
     return <Context.Provider value={context}>
       <div className="security-app-lock">
         <header className="lock-window-drag" onMouseDown={dragWindow}>
-          <WindowControls />
+          <MainWindowButtons onExit={requestExit}/>
         </header>
-        <UnlockView onExit={() => setExit(true)} setupInterrupted={setupInterrupted} />
+        <UnlockView onExit={requestExit} setupInterrupted={setupInterrupted} />
+        {exitDialog}
+      </div>
+    </Context.Provider>;
+  }
+  // Keep the dashboard and its shortcuts out of the first-run transfer.
+  if (data?.legacyImport?.offer && context) {
+    return <Context.Provider value={context}>
+      <div style={{ position: "fixed", inset: 0, background: "#000" }}>
+        <SecurityMonitor state={data.security} beforeLock={finishEditing} refresh={refresh} />
+        <Suspense fallback={null}>
+          <LegacyImport info={data.legacyImport} finish={finishEditing} close={() => setLegacyOpen(false)}
+            windowBar={isTauri() && <MainWindowButtons onExit={requestExit} />} />
+        </Suspense>
         {exitDialog}
       </div>
     </Context.Provider>;
   }
   return (
+    <MenuGuide page={page} scope={data?.guideScope}
+      ready={readyForReminders && pendingGana?.phase!=="reunion" && !guideOpen && !legacyOpen && !companion.surface && !ending.scene && !selected && !addDate}
+      overlay={scholarOpen ? "scholar" : cloudOpen ? "cloud" :
+        (page==="orchard" || page==="orchard-home") && pack && (!pack.enabled || !pack.installed) ? "orchard-gate" : undefined}
+      examples={()=>setGuideOpen(true)}>
     <CompanionContext.Provider value={companion}>
     <OmniumRealm.Provider value={realmUnlocked}>
+      {pendingGana && readyForReminders && data?.plannerContext &&
+        <ReturnGate key={data.plannerContext+":"+pendingGana.day} context={data.plannerContext}
+          initial={pendingGana} guard={guard} alarm={data.preferences.reminders} quit={()=>confirmExit(true,true)}
+          transition={value=>{
+            if(value.phase==="complete")return;
+            if(value.phase==="reunion"){companion.back();setExit(false)}
+            setData(prev=>prev && prev.plannerContext===data.plannerContext&&prev.ganaReturn?.day===value.day?
+              {...prev,ganaReturn:value}:prev);
+          }}/>}
+
     {showCompanion && ending.scene && <StoryEntry stage={7} after={ending.scene} close={ending.leave} pass={()=>{
       const quit=ending.scene?.scene==="goodnight";
       ending.leave();
@@ -1371,7 +1768,9 @@ export function App() {
         void confirmExit(true);
       }
     }}/>}
-    <div data-compact-nav={compactNav||undefined} data-omnium={inRealm || undefined} className={`app-shell${lockScreenShown.current ? " app-shell--unlocked" : ""}`}>
+    <div data-view={page} data-compact-nav={compactNav||undefined} data-omnium={inRealm || undefined} className={`app-shell${lockScreenShown.current ? " app-shell--unlocked" : ""}`}>
+      {beta && !inRealm && !requiresSetup && <AuroraField />}
+      <ValleyBackdrop visible={!inRealm && !requiresSetup && page !== "home"} />
       <SecurityMonitor state={data?.security} beforeLock={finishEditing} refresh={refresh} />
       <DeveloperConsole
         allowed={Boolean(data?.preferences.developer_mode) && !data?.security?.locked}
@@ -1413,9 +1812,11 @@ export function App() {
           {sidebarGroups.map(({ label, links }) => <div key={label} className="navigation-group" role="group" aria-label={groupLabel(label)}>
             <div className="nav-label" aria-hidden="true">{groupLabel(label)}</div>
             {links.map(([id, title, Icon]) => (
-              <button type="button" key={id} className={page === id ? "active" : ""}
-                onPointerEnter={resourceMode === "standard" && menuCode[id] ? () => prepareMenu(id) : undefined}
-                onFocus={resourceMode !== "low" && menuCode[id] ? () => prepareMenu(id) : undefined}
+              <button type="button" key={id} data-page={id} className={page === id ? "active" : ""}
+                onPointerEnter={resourceMode === "standard" && menuCode[id] ? () => previewMenu(id) : undefined}
+                onPointerLeave={cancelHover}
+                onPointerCancel={cancelHover}
+                onFocus={resourceMode !== "low" && menuCode[id] ? () => { cancelHover(); void prepareMenu(id); } : undefined}
                 onClick={() => void navigate(id)} aria-label={pageLabel(id, title)}
                 aria-current={page === id ? "page" : undefined} title={pageLabel(id, title)}>
                 <Icon size={18} aria-hidden="true" />
@@ -1432,12 +1833,12 @@ export function App() {
               <button type="button" className={page === "settings" ? "active" : ""} aria-label={t("설정")}
                 aria-current={page === "settings" ? "page" : undefined} onClick={() => void navigate("settings")}><Settings size={17} /></button>
             </span>
-            <span className="workspace-action-hint" data-label={t(data?.security?.configured ? "잠금" : "비밀번호 설정 후 잠금")}>
+            <span className="workspace-action-hint" data-label={data?.security?.configured ? t("잠금")+"  Alt + L" : t("비밀번호 설정 후 잠금")}>
               <button type="button" aria-label={t("잠금")}
-                aria-busy={locking} disabled={!data?.security?.configured || locking} onClick={() => void lockScreen()}><LockKeyhole size={16} /></button>
+                aria-keyshortcuts={data?.security?.configured?"Alt+L":undefined} aria-busy={locking} disabled={!data?.security?.configured || locking} onClick={() => void lockScreen()}><LockKeyhole size={16} /></button>
             </span>
             <span className="workspace-action-hint" data-label={t("종료")}>
-              <button type="button" aria-label={t("종료")} onClick={() => setExit(true)}><Power size={16} /></button>
+              <button type="button" aria-label={t("종료")} onClick={requestExit}><Power size={16} /></button>
             </span>
           </div>
           <button type="button" className="creator user-profile" onClick={() => void navigate("my-page")}
@@ -1450,38 +1851,41 @@ export function App() {
       <div className="workspace">
         <header className="topbar" onMouseDown={dragWindow}>
           <div className="calix-finder">
-          <button type="button" className="icon-button rail-switch" title={t(compactNav?"메뉴 펼치기":"메뉴 접기")}
+          <span className="workspace-action-hint" data-label={t(compactNav?"메뉴 펼치기":"메뉴 접기")}>
+          <button type="button" className="icon-button rail-switch"
             aria-label={t(compactNav?"메뉴 펼치기":"메뉴 접기")} aria-expanded={!compactNav}
             onClick={()=>{setCompactNav(!compactNav);try{localStorage.setItem("calix:compact-nav",compactNav?"0":"1")}catch{/* session only */}}}>
             {compactNav?<PanelLeftOpen size={18}/>:<PanelLeftClose size={18}/>}
           </button>
+          </span>
+          <span className="workspace-action-hint heading-search" data-label={t("메뉴, 설정, 일정 검색")+"  Ctrl + K"}>
           <button type="button" className="workspace-search-trigger" disabled={!data} onClick={() => setSearchOpen(true)}
             aria-label={t("메뉴, 설정, 일정 검색")} aria-keyshortcuts="Control+K Meta+K">
-            <Search size={17} aria-hidden="true" /><span>{t("메뉴, 설정, 일정 검색")}</span><kbd>Ctrl K</kbd>
-          </button></div>
+            <Search size={17} aria-hidden="true" /><span>{t("메뉴, 설정, 일정 검색")}</span><kbd>Ctrl + K</kbd>
+          </button>
+          </span>
+          </div>
+          <div ref={setTimerMount} className="header-timer-host" data-no-window-drag/>
           <div className="top-actions">
             <FocusSoundTransport />
-            {data&&!requiresSetup&&<span className="workspace-action-hint" data-label={t("공공장소 모드")}><PublicButton/></span>}
-            {data && !requiresSetup && <CloudShortcut key={stateGeneration} expanded={cloudOpen}
-              disabled={!context || !!data.security?.locked} onOpen={()=>setCloudOpen(true)} />}
-            <span className="workspace-action-hint" data-label={schoolSyncLabel}>
+            <span className="workspace-action-hint" data-label={schoolSyncLabel+"  Alt + R"}>
               <button
                 className="icon-button"
                 data-sync-action
                 aria-label={schoolSyncLabel}
-                onClick={() => {
-                  if (!busy && !loggedIn) { notify("학교 로그인 후 동기화하세요.", true); return; }
-                  const cancelling = busy;
-                  if (!cancelling) setBusy(true);
-                  rpc(cancelling ? "sync.cancel" : "sync").catch((e) => {
-                    if (!cancelling) setBusy(false);
-                    notify(e.message, true);
-                  });
-                }}
+                aria-keyshortcuts="Alt+R"
+                disabled={!data}
+                onClick={e=>{if(e.detail<2)runSchoolSync(busy);}}
               >
                 {busy ? <Square size={16} /> : <RefreshCw size={18} />}
               </button>
             </span>
+            {data && !requiresSetup && <SchoolStatus stamp={data.lastSync} result={school} busy={busy} loggedIn={loggedIn}
+              retry={()=>runSchoolSync(false)}/>}
+            <HeaderExtras>
+            {data&&!requiresSetup&&<span className="workspace-action-hint" data-label={t("공공장소 모드")+"  Ctrl + Shift + P"}><PublicButton/></span>}
+            {data && !requiresSetup && <CloudShortcut key={stateGeneration} expanded={cloudOpen}
+              disabled={!context || !!data.security?.locked} onOpen={()=>setCloudOpen(true)} />}
             <span className="workspace-action-hint" data-label={schoolAccountLabel}>
               <button
                 className="icon-button workspace-account"
@@ -1506,22 +1910,28 @@ export function App() {
                 <ArrowDownToLine size={17} aria-hidden="true" />
               </button>
             </span>
-            <button type="button" className="primary workspace-add" aria-label={t("일정 추가")} title={t("일정 추가")}
-              onClick={() => setAddDate({ end: today })} disabled={!data}>
+            </HeaderExtras>
+            <span className="workspace-action-hint" data-label={t("일정 추가")+"  Alt + N"}>
+            <button type="button" className="primary workspace-add" aria-label={t("일정 추가")} aria-keyshortcuts="Alt+N"
+              onClick={addOnSelectedDay} disabled={!data}>
               <Plus size={17} aria-hidden="true" /><span>{t("일정 추가")}</span>
             </button>
+            </span>
             {data && <OrchardContentShortcut><OrchardShortcut onOpen={() => void navigate("orchard")} /></OrchardContentShortcut>}
             {masterKit.connected && <span className="master-kit-connected focus-tooltip" data-retrying={Boolean(masterKit.issue)}
               data-tooltip={masterKitLabel} role="status" aria-label={masterKitLabel}>
               <img src="/assets/icons/calix.svg" width="22" height="22" alt="" />
               <Radio size={15} aria-hidden="true" />
             </span>}
-            <WindowControls />
+            <MainWindowButtons onExit={requestExit}/>
           </div>
-          <span className="navigation-progress" aria-hidden="true"><i /></span>
+          <span className="navigation-progress" role="status" aria-label={t("불러오는 중")}><i /></span>
         </header>
-        <main ref={main}>
-          {!data ? (
+        <main ref={main} data-page={page} aria-busy={schedulePage ? refreshing : undefined}
+          onScroll={({currentTarget}) => {
+            workspaceScrolled.current = currentTarget.scrollTop !== 0 || currentTarget.scrollLeft !== 0;
+          }}>
+          {!data && schedulePage ? <ScheduleLoading key={page} failed={!!error} loading={refreshing} retry={retryList}/> : !data ? (
             <div className="loading-state">
               {error ? (
                 <>
@@ -1542,9 +1952,21 @@ export function App() {
             </div>
           ) : (
             <Context.Provider key={stateGeneration} value={context}>
+              {data.legacyImport && legacyOpen &&
+                <Suspense fallback={<PageLoading />}>
+                  <LegacyImport info={data.legacyImport} finish={finishEditing} close={() => setLegacyOpen(false)}
+                    windowBar={isTauri() && <MainWindowButtons onExit={requestExit} />} />
+                </Suspense>}
+              {!data.legacyImport?.offer && <HolidayDates.Provider value={data.holidays}>
+              <WeatherSession key={data.plannerContext} scope={data.plannerContext}
+                home={page==="home" && !requiresSetup && !locked}>
+              <AuroraView.Provider value={beta && !requiresSetup ? page : undefined}>
               <OrchardPackSync active={!data?.security?.locked} />
               {!requiresSetup && (!data.privateDiaryMigration || diaryMigrationDismissed) && <CloudConsent startup/>}
-              {newProfile ? <Onboarding key="onboarding" /> :
+              {newProfile ? <Onboarding key="onboarding" windowBar={beta && isTauri() &&
+                <header className="setup-window-drag" onMouseDown={dragWindow}>
+                  <MainWindowButtons onExit={requestExit}/>
+                </header>}/> :
                 needsAcademics && <Onboarding key="academic-setup" academicOnly />}
               {data.privateDiaryMigration && !requiresSetup && !diaryMigrationDismissed &&
                 <PrivateDiaryMigration onClose={() => setDiaryMigrationDismissed(true)} />}
@@ -1559,12 +1981,13 @@ export function App() {
                     <MainSemesterControl key={JSON.stringify([data.plannerContext, data.mainTerm])} />
                     <HomeProfilePhoto />
                   </PageHeading>
-                  <HomeBoard key={data.plannerContext} today={today} add={end=>setAddDate({end})}
+                  {!requiresSetup && <WeatherButton />}
+                  <HomeBoard key={data.plannerContext} seed={initialDesk.current} today={today} add={end=>setAddDate({end})}
                     timetable={()=>void navigate("timetable")} calendar={day=>void navigate("calendar","room",undefined,day)}
                     checklist={task=>void navigate("checklist","room",undefined,undefined,task?.id)} open={(tab, day) => void navigate("planner", tab, undefined, day)} study={block => void navigate("study", block ? { block } : "room")}>
                     <section className="glass home-summary" aria-label={t("남은 일정")}>
                     {([
-                      ["오늘 마감", todayEvents.length, CalendarDays, "calendar"],
+                      ["오늘 마감", todayCount, CalendarDays, "calendar"],
                       ["남은 과제", pendingAssignments, FileText, "assignments"],
                       ["남은 영상", pendingVideos, Video, "videos"],
                     ] as const).map(([label, value, Icon, target]) => (
@@ -1576,8 +1999,9 @@ export function App() {
                     ))}
                     </section>
                   </HomeBoard>
-                  {data.plannerContext && !requiresSetup && <Suspense fallback={null}>
+                  {data.plannerContext && !requiresSetup && <Suspense fallback={briefLoading}>
                     <ResearchHome key={data.mainTerm+data.plannerContext} context={data.plannerContext} today={today}
+                      slots={researchSlots} loading={briefLoading}
                       open={(tab,id) => void navigate("research", tab, undefined, undefined, id)} />
                   </Suspense>}
                   <div className="home-content" style={{gridTemplateColumns:"minmax(0,1fr)"}}>
@@ -1590,37 +2014,40 @@ export function App() {
                         >{t("전체 보기")}{" "}<ArrowUpRight size={15} />
                         </button>
                       </div>
-                      <EventRows events={pending.filter(event => !event.due_at || dateKey(event.due_at) !== today)} limit={7} />
+                      <EventRows events={laterEvents} limit={7} />
                     </section>
                   </div>
                 </section>
               )}
+              <ScheduleScope.Provider value={desk.scope}>
+              {schedulePage && !!error && <ScheduleRefresh loading={refreshing} retry={retryList}/>}
               {page === "calendar" && (
-                <CalendarPage events={sorted} firstDay={calendarDate} checklist={id=>void navigate("checklist","room",undefined,undefined,id)} onStudyCalendar={day=>void navigate("planner","insights",undefined,day>today?today:day)} onAdd={(end, start) => setAddDate({ end, start })} />
+                <CalendarPage key={data.plannerContext} events={sorted} today={today} day={calendarDate ?? today} setDay={setCalendarDate} checklist={id=>void navigate("checklist","room",undefined,undefined,id)} onStudyCalendar={day=>void navigate("planner","insights",undefined,day>today?today:day)} onLedger={(date,tab,ref)=>void navigate("ledger",tab,undefined,date,ref)} onAdd={beginEvent} />
               )}
               {(page === "assignments" || page === "videos") && (
                 <EventListPage
-                  key={page}
-                  kind={page === "assignments" ? "assignment" : "movie"}
+                  key={page} onAdd={addOnSelectedDay}
+                  kind={page === "assignments" ? "assignment" : "movie"} deadline={deadline}
                   events={sorted}
                 />
               )}
-              {openedChecklist && <div hidden={page !== "checklist"}>
-                <CachedChecklist jump={checklistVisit} onStudy={()=>void navigate("study")} onCalendar={day=>void navigate("calendar","room",undefined,day)}/>
+              </ScheduleScope.Provider>
+              {(openedChecklist || page === "checklist") && <div hidden={page !== "checklist"}>
+                <Suspense fallback={<PageLoading />}><CachedChecklist jump={checklistVisit} {...checklistActions} /></Suspense>
               </div>}
-              {page === "timetable" && <ProtectedSection scope="timetable">
+              {page === "timetable" && <ProtectedSection scope="timetable"><Suspense fallback={<PageLoading />}>
                 <TimetablePage key={data.mainTerm} viewState={timetableView} onOpenHome={() => void navigate("home")} />
-              </ProtectedSection>}
-              {page === "grades" && <ProtectedSection scope="grades"><GradesPage /></ProtectedSection>}
-              {page === "attendance" && <AttendancePage />}
+              </Suspense></ProtectedSection>}
+              {page === "grades" && <ProtectedSection scope="grades"><Suspense fallback={<PageLoading />}><GradesPage /></Suspense></ProtectedSection>}
+              {page === "attendance" && <Suspense fallback={<PageLoading />}><AttendancePage /></Suspense>}
               {(page === "practice" || openedPractice || data.hasPractice) && data.plannerContext && !requiresSetup &&
                 <Suspense fallback={page === "practice" ? <PageLoading /> : null}>
-                  <Practice key={data.plannerContext} context={data.plannerContext} visible={page === "practice"} open={() => void navigate("practice")}/>
+                  <Practice key={data.plannerContext} context={data.plannerContext} visible={page === "practice"} open={openPractice}/>
                 </Suspense>}
               {page === "research" && data.plannerContext && <Suspense fallback={<PageLoading />}>
                 <ResearchPage key={data.mainTerm + data.plannerContext} context={data.plannerContext} today={today}
                   openScholar={scholarAvailable() && !requiresSetup ? () => setScholarOpen(true) : undefined}
-                  visit={researchView} study={block => void navigate("study", { block })}
+                  visit={researchView} study={block => void navigate("study", { block, source:"research" })}
                   planner={day => void navigate("planner", "agenda", undefined, day)} />
               </Suspense>}
               {page === "study" && <StudyPage key={data.mainTerm + loggedIn} view={studyView} entry={studyEntry}
@@ -1634,8 +2061,14 @@ export function App() {
               {page === "orchard-home" && <OrchardContentGate title={realmLabel("소꿉집", realmUnlocked)}>
                 <OrchardHomePage key={orchardHomeView+homeVisit} initialView={orchardHomeView} onOpenOrchard={() => void navigate("orchard")} />
               </OrchardContentGate>}
-              {page === "deadlines" && <DeadlinePage />}
-              {page === "courses" && <CourseOverviewPage />}
+              {page === "deadlines" && <Suspense fallback={<PageLoading />}><DeadlinePage /></Suspense>}
+              {page === "courses" && <Suspense fallback={<PageLoading />}><CourseOverviewPage /></Suspense>}
+              {page === "ledger" && <Suspense fallback={<PageLoading/>}>
+                <Ledger key={(data.plannerContext ?? "")+":"+ledgerVisit.id} today={today}
+                  initialDay={ledgerVisit.day} initialTab={ledgerVisit.tab} initialAwardId={ledgerVisit.awardId}
+                  openCloud={()=>setCloudOpen(true)}
+                  calendar={date=>void navigate("calendar","room",undefined,date)}/>
+              </Suspense>}
               {openedDiary && <div hidden={page !== "diary"}>
                 <Suspense fallback={<PageLoading />}>
                   <CachedDiary active={page === "diary"} />
@@ -1643,15 +2076,14 @@ export function App() {
               </div>}
               {page === "my-page" && <MyPage qaTester={qaTester} onProfile={() => void navigate("settings")}
                 onStudy={() => void navigate("study")} onOrchard={() => void navigate("orchard")} />}
-              {page === "settings" && <SettingsPage jump={settingsJump} onSearch={() => setSearchOpen("settings")} />}
-              {selected && data.events.find((e) => e.key === selected) && (
-                <EventDetails
-                  key={selected}
-                  event={data.events.find((e) => e.key === selected)!}
-                  onStudy={() => void navigate("study", { assignment: selected })}
-                  onClose={() => setSelected(null)}
-                />
-              )}
+              {page === "settings" && <Suspense fallback={<PageLoading />}><SettingsPage jump={settingsJump}
+                onSearch={() => setSearchOpen("settings")} /></Suspense>}
+              {selected && <EventDetails
+                key={selected} id={selected} event={data.events.find(e => e.key === selected)}
+                drawer={desk.active ? main.current : null} guard={desk.guard} outside={desk.outside}
+                onStudy={() => void navigate("study", { assignment:selected })}
+                onClose={()=>desk.close()}
+              />}
               {addDate && (
                 <AddEvent
                   initialDate={addDate.end}
@@ -1661,13 +2093,19 @@ export function App() {
               )}
               {updateOpen && context && <UpdateDialog onClose={() => setUpdateOpen(false)}
                 onInstall={() => { setUpdateOpen(false); context.requestInstall(); }} />}
-              {scholarOpen && page === "research" && !requiresSetup && data.plannerContext && scholarAvailable() &&
-                <ScholarHost closeDesk={() => setScholarOpen(false)} />}
+              {scholarOpen && readyForReminders && data.plannerContext && scholarAvailable() &&
+                <ScholarHost closeDesk={() => setScholarOpen(false)} backLabel={page === "research" ? undefined : t("Calix로 돌아가기")} />}
               <CompanionShell message={toast?.message} />
-              <FocusDock hidden={page === "study" || page==="home" || !!companion.surface || scholarOpen} />
+              {!requiresSetup && <DiscordBridge scope={data.guideScope ?? "main"} />}
+              <FocusDock hidden={page === "study" || page==="home" || !!companion.surface || scholarOpen}
+                slot={beta ? timerMount : null} onOpen={()=>void navigate("study")}/>
+              </AuroraView.Provider>
+              </WeatherSession>
+              </HolidayDates.Provider>}
             </Context.Provider>
           )}
         </main>
+        <div className="workspace-wait"><PageLoading /></div>
         <footer className="statusbar">
           <span className={`connection-dot ${loggedIn ? "online" : ""}`} />
           <span>
@@ -1677,8 +2115,18 @@ export function App() {
                 ? t("최근 동기화 {0}", [String(dueText(data.lastSync))])
                 : t("동기화 기록 없음")}
           </span>
-          <button className="quiet" title={t("단축키 (?)")} onClick={() => setShortcuts(true)}>{t("단축키")}</button>
-          {context && !locked && <UpdateStatus onInstall={context.requestInstall} onError={message => notify(message, true)} />}
+          {readyForReminders && <span className="workspace-action-hint guide-trigger" data-label={t("메뉴 안내")+"  F1"}>
+            <button type="button" className="quiet" aria-label={t("메뉴 안내")} aria-keyshortcuts="F1"
+              onClick={replayGuide}><Compass size={14} aria-hidden/><span>{t("메뉴 안내")}</span></button>
+          </span>}
+          <span className="workspace-action-hint shortcut-help" data-label={t("단축키 안내")+"  ?"}>
+            <button className="quiet" aria-label={t("단축키 안내")} aria-keyshortcuts="?" onClick={() => setShortcuts(true)}>{t("단축키")}</button>
+          </span>
+          {context && !locked && <UpdateStatus onOpen={() => setUpdateOpen(true)} onInstall={context.requestInstall} onError={message => notify(message, true)} />}
+          {readyForReminders && !locked && data?.plannerContext && scholarAvailable() &&
+            <AppShortcuts key={data.plannerContext} scope={data.plannerContext}
+              canLaunch={()=>!(privacyLocked.current || lockRequest.current || exitLock.current)}
+              openScholar={()=>setScholarOpen(true)} report={notify}/>}
         </footer>
       </div>
       {context && cloudOpen && !requiresSetup && <Context.Provider value={context}>
@@ -1693,20 +2141,37 @@ export function App() {
             }}/>
         </Suspense>
       </Context.Provider>}
-      {searchOpen && <WorkspaceSearch settingsOnly={searchOpen === "settings"} menu={[
+      {searchOpen && <WorkspaceSearch settingsOnly={searchOpen === "settings"} recent={recentMenus.current} today={today}
+        legacy={data?.legacyImport}
+        commands={data && !requiresSetup && !data.security?.locked ? [
+          {label:"일정 추가",icon:Plus,run:addOnSelectedDay,shortcut:"Alt + N"},
+          ...(loggedIn && !busy ? [{label:"동기화",icon:RefreshCw,run:()=>runSchoolSync(false),shortcut:"Alt + R"}] : []),
+          {label:"설정 열기",icon:Settings,run:()=>void navigate("settings")},
+          {label:"메뉴 안내",icon:Compass,run:replayGuide,shortcut:"F1"},
+          ...(data.plannerContext ? [
+            {label:"오늘 노트",icon:CalendarDays,run:()=>void navigate("research","today-note")},
+            {label:"새 노트",icon:NotebookPen,run:()=>void navigate("research","quick-note")},
+          ] : []),
+        ]:[]}
+        menu={[
         ...sidebarGroups.flatMap(group=>group.links.map(([id,title,icon])=>({
           id, title: pageLabel(id,title), icon,
-          alias: id === "research" ? "arXiv 논문 서재 자료실 즐겨찾기 자주 보는 논문 PDF DOI 문헌 research papers library " + t("논문 서재")
-            : id === "practice" ? "모의 시험 가채점 수능 어학 자격증 TOEIC TOEFL IELTS HSK JLPT "+t("시험 시간표")
+          alias: id === "research" ? searchHints("arXiv 논문 서재 자료실 즐겨찾기 자주 보는 논문 PDF DOI 문헌 research papers library")+" " + t("논문 서재")
+            : id === "practice" ? searchHints("모의 시험 가채점 수능 어학 자격증 TOEIC TOEFL IELTS HSK JLPT")+" "+t("시험 시간표")
             : id === "study" ? [t(title), t("뽀모도로"), t("집중 타이머"), t("개인 학습")].join(" ") : t(title)}))),
         ...plannerMenu(),
+        ...ledgerIds.filter(tab=>tab!=="overview").map(target=>({
+          id:"ledger" as const, target, title:t(ledgerTabs[target][0]),
+          alias:searchHints(ledgerTabs[target][2]), icon:ledgerTabs[target][1],
+        })),
         ...(scholarAvailable() && data?.plannerContext && !requiresSetup ? [{ id:"research" as const, target:"scholar" as const,
-          title:"Calix Scholar",alias:"스칼라 스콜라 연구실 언어학 통사 수형도 공학계산기 함수 그래프 수학 물리학 통계 calculator graph",icon:Microscope }] : []),
-        {id:"research",target:"research-calendar",title:t("연구 일정"),alias:"면담 마감 심사 연구실 일정 calendar research",icon:CalendarDays},
-        {id:"research",target:"manuscripts",title:t("집필 논문"),alias:"원고 참고문헌 검토 중 인용 citations manuscript",icon:ListChecks},
-        {id:"research",target:"projects",title:t("연구 과제"),alias:"연구 프로젝트 kanban project",icon:ListChecks},
-        {id:"research",target:"research-notes",title:t("노트와 미팅"),alias:"면담 회의 실험 기록 세미나 meeting lab",icon:NotebookPen},
-        ...(data && programOf(data.mainTerm) === "graduate" ? [{id:"research" as const,target:"graduate" as const,title:t("학위 과정"),alias:"학위논문 졸업 심사 thesis",icon:Microscope}] : []),
+          title:"Calix Scholar",alias:searchHints("스칼라 스콜라 연구실 언어학 통사 수형도 공학계산기 함수 그래프 수학 물리학 통계 calculator graph"),icon:Microscope }] : []),
+        {id:"research",target:"research-calendar",title:t("연구 일정"),alias:searchHints("면담 마감 심사 연구실 일정 calendar research"),icon:CalendarDays},
+        {id:"research",target:"manuscripts",title:t("집필 논문"),alias:searchHints("원고 참고문헌 검토 중 인용 citations manuscript"),icon:ListChecks},
+        {id:"research",target:"projects",title:t("연구 과제"),alias:searchHints("연구 프로젝트 kanban project"),icon:ListChecks},
+        {id:"research",target:"research-notes",title:t("노트와 미팅"),alias:searchHints("면담 회의 실험 기록 세미나 meeting lab"),icon:NotebookPen},
+        {id:"research",target:"linked-notes",title:t("연결 노트"),alias:searchHints("옵시디언 그래프 역링크 연결 메모 마크다운 지식 Obsidian graph backlinks markdown wiki"),icon:BookOpen},
+        ...(data && programOf(data.mainTerm) === "graduate" ? [{id:"research" as const,target:"graduate" as const,title:t("학위 과정"),alias:searchHints("학위논문 졸업 심사 thesis"),icon:Microscope}] : []),
         {id:"study",target:"history",title:t("학습 기록"),alias:t("학습 기록 검색"),icon:BookOpen},
         {id:"orchard-home",target:"box",title:t("달빛 상자"),alias:"",icon:Gift},
         {id:"orchard-home",target:"fusion",title:t("합성 공방"),alias:"",icon:WandSparkles},
@@ -1715,8 +2180,9 @@ export function App() {
         {id:"settings",title:t("설정"),alias:"",icon:Settings},
         {id:"my-page",title:profileName,alias:t("마이페이지"),icon:UserRound},
       ]} onNavigate={(next, target, setting) => { setSearchOpen(false); void navigate(next, target, setting); }} events={sorted} upcoming={pending} onClose={() => setSearchOpen(false)} onSelect={openEvent} />}
+      {guideOpen && readyForReminders && <GuideDialog source={scholarOpen ? "scholar" : cloudOpen ? "cloud" : page} close={()=>setGuideOpen(false)} />}
       {shortcuts && <Modal title={t("단축키")} onClose={() => setShortcuts(false)}>
-        <dl className="shortcut-list">{[["Alt + N", "일정 추가"], ["Alt + R", "동기화 / 중단"], ["Alt + L", "화면 잠금"], ["Alt + 1~6", "홈 / 달력 / 과제 / 영상 / 시간표 / 학점"], ["Ctrl + K", "메뉴, 설정, 일정 검색"], ["Ctrl + F", "목록 검색"], ["Ctrl + S", "저장"], ["?", "단축키 안내"]].map(([key, label]) => <div key={key}><dt><kbd>{key}</kbd></dt><dd>{t(label)}</dd></div>)}</dl>
+        <dl className="shortcut-list">{[["Alt + N", "일정 추가"], ["Alt + R", "동기화 / 중단"], ["Alt + L", "화면 잠금"], ["Alt + 1~6", "홈 / 달력 / 과제 / 영상 / 시간표 / 학점"], ["Ctrl + K", "메뉴, 설정, 일정 검색"], ["Ctrl + F", "목록 검색"], ["Ctrl + S", "저장"], ["F1", "메뉴 안내"], ["?", "단축키 안내"]].map(([key, label]) => <div key={key}><dt><kbd>{key}</kbd></dt><dd>{t(label)}</dd></div>)}</dl>
       </Modal>}
       <SyncNotice
         sound={Boolean(
@@ -1726,27 +2192,9 @@ export function App() {
         volume={data?.preferences.reminders.volume ?? 0.6}
         track={data?.preferences.reminders.sync_track ?? defaultSyncTrack}
       />
-      {toast && (
-        <div className={`toast${toast.error ? " toast-error" : ""}${toast.qa ? " toast-qa" : ""}`} role={toast.error ? "alert" : "status"}>
-          {toast.qa ? <>
-            <div className="toast-qa-copy">
-              <img className="qa-wordmark" src={qaWordmark} alt="Calix QA Tester" />
-              <span>{toast.message}</span>
-            </div>
-          </> : <>
-            {toast.error ? <X size={17} /> : <Check size={17} />}
-            {toast.message}
-          </>}
-          {toast.hiddenKey && data?.hiddenEvents?.some(event => event.key === toast.hiddenKey) &&
-            <button className="undo-hide" type="button" onClick={() => {
-              setToast(null);
-              void mutate("event.hide", { key: toast.hiddenKey, hidden: false }).catch(() => {});
-            }}><Undo2 size={15} aria-hidden="true" />{t("실행 취소")}</button>}
-          <button aria-label={t("알림 닫기")} onClick={() => setToast(null)}>
-            <X size={15} />
-          </button>
-        </div>
-      )}
+      {toast && <NoticeCard key={toast.id} toast={toast} drop={drop} mark={mark} logo={qaWordmark}
+        canUndo={!!toast.hiddenKey && (!!error || !!data?.hiddenEvents?.some(event=>event.key===toast.hiddenKey))}
+        undo={key=>mutate("event.hide",{key,hidden:false},{inlineError:true})}/>}
       {credits && (
         <Modal title="Calix" onClose={() => setCredits(false)}>
           <div className="credit-profile">
@@ -1811,39 +2259,40 @@ export function App() {
     </div>
     </OmniumRealm.Provider>
     </CompanionContext.Provider>
+    </MenuGuide>
   );
 }
 function EventListPage({
   kind,
-  events,
+  events, onAdd,
+  deadline,
 }: {
   kind: string;
+  deadline: number;
+  onAdd: Visit;
   events: EventItem[];
 }) {
   useLanguage();
   const [filter, setFilter] = useState<EventFilter>("all");
   const [query, setQuery] = useState("");
-  const find = findDated(query);
+  const tools=useStickyFilters();
   const [view, setView] = useState<"all" | "course">("all");
   const [course, setCourse] = useState("all");
-  const courses = useMemo(
-    () => groupByCourse(events.filter((event) => event.kind === kind)),
-    [events, kind],
-  );
+  const source = useMemo(() => events.filter(event => event.kind === kind), [events, kind]);
+  const courses = useMemo(() => groupByCourse(source), [source]);
   const activeCourse = courses.some(({ id }) => String(id) === course) ? course : "all";
   useEffect(() => {
     if (course !== activeCourse) setCourse(activeCourse);
   }, [course, activeCourse]);
-  const rows = events.filter(
-    (event) =>
-      event.kind === kind &&
-      (activeCourse === "all" || String(event.course_id) === activeCourse) &&
-      (!query.trim() || find(event.due_at ? dateKey(event.due_at) : "", event.title, event.course_name ?? "")),
-  );
-  const now = Date.now();
-  const filtered = rows.filter((event) =>
-    matchesEventFilter(event, filter, now),
-  );
+  const search = useMemo(() => searchSchedule(source, activeCourse, query, deadlineDay), [source, activeCourse, query]);
+  const {rows,filtered,reason,totals} = useMemo(() =>
+    filterSchedule(search, filter, Date.now()), [search, filter, deadline]);
+  const groups = useMemo(() => view === "course" ? groupByCourse(filtered) : [], [filtered, view]);
+  useVisibleSelection(filtered);
+  const courseName=courses.find(c=>String(c.id)===activeCourse)?.name;
+  const reset=()=>{setCourse("all");setFilter("all");};
+  const date=dateChip(query);
+  const filtersOn=activeCourse!=="all"||filter!=="all";
   const options: [EventFilter, string][] = [
     ["all", "전체"],
     ["pending", "미완료"],
@@ -1853,9 +2302,10 @@ function EventListPage({
   return (
     <>
       <PageHeading title={kind === "assignment" ? t("과제") : t("영상")}>
+        <Completion done={totals.done} total={rows.length}/>
         <span className="count-pill"><ChangedNumber value={filtered.length} />{t("개")}</span>
       </PageHeading>
-      <div className="event-filter-bar">
+      <div className="event-filter-bar" ref={tools}>
         <div className="event-view-toolbar">
           <div className="segmented" aria-label={t("일정 보기")}>
             {(
@@ -1901,34 +2351,41 @@ function EventListPage({
               onClick={() => setFilter(value)}
             >
               {t(label)}
-              <span>
-                {
-                  rows.filter((event) => matchesEventFilter(event, value, now))
-                    .length
-                }
-              </span>
+              <span>{totals[value]}</span>
             </button>
           ))}
         </div>
+        {(filtersOn || date) && <div className="event-filter-chips">
+          {courseName && <button type="button" onClick={()=>setCourse("all")} aria-label={t("{0} 필터 해제",[courseName])}>
+            <span>{courseName}</span><X size={14} aria-hidden/></button>}
+          {filter!=="all" && <button type="button" onClick={()=>setFilter("all")} aria-label={t("{0} 필터 해제",[t(options.find(v=>v[0]===filter)![1])])}>
+            {t(options.find(v=>v[0]===filter)![1])}<X size={14} aria-hidden/></button>}
+          {date && <button type="button" onClick={()=>setQuery(date.rest)} aria-label={t("{0} 필터 해제",[date.label])}>
+            {date.label}<X size={14} aria-hidden/></button>}
+          {filtersOn && <button type="button" className="quiet" onClick={reset}>{t("필터 초기화")}</button>}
+        </div>}
       </div>
-      {!filtered.length && (query.trim() || activeCourse !== "all" || filter !== "all") ? (
+      {reason ? (
         <div className="glass empty event-no-matches">
-          <span role="status">{t("검색 결과 없음")}</span>
-          <button type="button" onClick={() => { setQuery(""); setCourse("all"); setFilter("all"); }}>{t("필터 초기화")}</button>
+          <EmptyDesk/>
+          <span role="status">{t(reason==="empty" ? "등록된 일정이 없습니다." : reason==="query" ? "검색 결과가 없습니다." : "조건에 맞는 일정이 없습니다.")}</span>
+          {reason==="empty" && <button type="button" onClick={onAdd}><Plus size={15}/>{t("일정 추가")}</button>}
+          {query.trim() && <button type="button" onClick={()=>setQuery("")}>{t("검색어 지우기")}</button>}
+          {filtersOn && <button type="button" onClick={reset}>{t("필터 초기화")}</button>}
         </div>
       ) : view === "all" ? (
         <section className="glass list-panel">
-          <EventRows key={`${kind}:${activeCourse}:${filter}:${query}`} events={filtered} />
+          <EventRows resetKey={`${kind}:${activeCourse}:${filter}:${query}`} events={filtered} />
         </section>
       ) : (
         <div className="course-event-groups">
-          {groupByCourse(filtered).map((group) => (
+          {groups.map((group) => (
             <details className="glass course-event-group" key={`${group.id}:${query}`} open>
               <summary>
                 <strong>{group.name}</strong>
                 <span className="count-pill">{group.events.length}{t("개")}</span>
               </summary>
-              <EventRows key={`${activeCourse}:${filter}`} events={group.events} />
+              <EventRows resetKey={`${activeCourse}:${filter}`} events={group.events} />
             </details>
           ))}
           {!filtered.length && (
@@ -1957,14 +2414,37 @@ type CalendarPreview = {
   bars: { x: number; y: number; width: number; continuesBefore: boolean; continuesAfter: boolean }[];
 };
 type MenuPosition = { label: string; x: number; y: number; anchor: HTMLButtonElement };
-type CalendarMenu = MenuPosition & { event?: EventItem; day: string; anchorDay?: string };
+type CalendarMenu = MenuPosition & { event?: EventItem; shift?: Shift; day: string; anchorDay?: string };
 type ContextAction = { label: string; icon: ReactNode; run: () => void; danger?: boolean };
+
+function copyTitle(title:string, notify:ContextValue["notify"]) {
+  if(!navigator.clipboard){notify("복사할 수 없습니다.",true);return;}
+  void navigator.clipboard.writeText(title).then(()=>notify("제목 복사됨"),()=>notify("복사할 수 없습니다.",true));
+}
+function MainWindowButtons({onExit}: {onExit:()=>void}) {
+  const [menu, setMenu] = useState<MenuPosition | null>(null);
+  return <>
+    <WindowControls closeMenu={contextTrigger("Calix", position => {
+      const group = position.anchor.parentElement?.getBoundingClientRect();
+      setMenu(group ? {...position, x:group.right-3, y:group.bottom+5} : position);
+    }, !!menu)}/>
+    {menu && <CalendarContextMenu menu={menu} onClose={()=>setMenu(null)} actions={[
+      { label:"트레이로 이동", icon:<ArrowDownToLine size={16}/>, run:sendToTray },
+      { label:"종료", icon:<Power size={16}/>, danger:true, run:onExit },
+    ]}/>}
+  </>;
+}
 
 function contextTrigger(label: string, open: (position: MenuPosition, byPointer: boolean) => void, expanded: boolean) {
   return {
     "aria-haspopup": "menu" as const,
     "aria-expanded": expanded,
+    "aria-keyshortcuts": "ContextMenu Shift+F10",
     onContextMenu: (event: React.MouseEvent<HTMLButtonElement>) => {
+      if (!window.getSelection()?.isCollapsed ||
+        (event.target instanceof HTMLElement && event.target.closest("input,textarea,[contenteditable=true]"))) {
+        event.stopPropagation();return;
+      }
       event.preventDefault();
       event.stopPropagation();
       open({ label, x: event.clientX, y: event.clientY, anchor: event.currentTarget }, true);
@@ -2038,15 +2518,19 @@ function CalendarContextMenu({ menu, onClose, actions }: {
   useLayoutEffect(() => {
     const element = popup.current!;
     const rect = element.getBoundingClientRect();
-    element.style.left = `${Math.max(8, Math.min(menu.x, window.innerWidth - rect.width - 8))}px`;
-    element.style.top = `${Math.max(8, Math.min(menu.y, window.innerHeight - rect.height - 8))}px`;
+    const right=innerWidth-rect.width-8, bottom=innerHeight-rect.height-8;
+    element.style.left=Math.max(8,menu.x>right?Math.min(right,menu.x-rect.width):menu.x)+"px";
+    element.style.top=Math.max(8,menu.y>bottom?Math.min(bottom,menu.y-rect.height):menu.y)+"px";
     element.querySelector("button")?.focus({ preventScroll: true });
   }, [menu]);
   useEffect(() => {
     const outside = (event: PointerEvent) => {
       if (!(event.target instanceof Node) || !popup.current?.contains(event.target)) close.current();
     };
-    const dismiss = () => close.current();
+    const dismiss = (e: Event) => {
+      if(e.type==="scroll" && e.target instanceof Node && popup.current?.contains(e.target))return;
+      close.current();
+    };
     document.addEventListener("pointerdown", outside, true);
     window.addEventListener("resize", dismiss);
     window.addEventListener("scroll", dismiss, true);
@@ -2084,27 +2568,71 @@ function CalendarContextMenu({ menu, onClose, actions }: {
         </button>
       ))}
     </div>,
-    document.body,
+    // A full-window setup dialog makes the rest of the document inert.
+    menu.anchor.closest("dialog[open]") ?? document.body,
   );
 }
 
 function CalendarPage({
   events,
   onAdd,
-  onStudyCalendar,firstDay,checklist,
+  onLedger,
+  onStudyCalendar,day,setDay,checklist,today,
 }: {
-  firstDay?:string;
+  today:string;
+  day:string;
+  setDay:(value:string)=>void;
   checklist:(id:string)=>void;
   events: EventItem[];
+  onLedger:(day:string,tab:LedgerTab,ref?:string)=>void;
   onStudyCalendar:(day:string)=>void;
   onAdd: (end: string, start?: string) => void;
 }) {
   useLanguage();
   const { data, openEvent, hideEvent, mutate, notify } = useCalix(),
-    [month, setMonth] = useState((firstDay||dateKey()).slice(0, 7)),
-    [day, setDay] = useState(firstDay||dateKey()),
+    [month, setMonth] = useState(day.slice(0, 7)),
     [kind, setKind] = useState("all");
+  const work = useWorkPay(data.plannerContext);
+  const [agenda,setAgenda]=useState<AgendaRecords>();
+  const [agendaFailure,failAgenda]=useState("");
+  const [refreshAgenda,reread]=useState(0);
+  useEffect(()=>{
+    let active=true;
+    failAgenda("");
+    if(data.plannerContext)void rpc<AgendaRecords>("ledger.agenda",{context:data.plannerContext})
+      .then(rows=>{if(active)setAgenda(rows);})
+      .catch(e=>{if(active)failAgenda(e.message);});
+    return ()=>{active=false;};
+  },[data.plannerContext,refreshAgenda]);
+  const workIndex = useMemo(() => {
+    const jobs = new Map(work.data?.jobs.map(job => [job.id, job.name]));
+    const days = new Map<string, Shift[]>();
+    for (const shift of work.data?.shifts ?? []) {
+      if (shift.reason) continue;
+      const list = days.get(shift.day) ?? [];
+      list.push(shift);
+      days.set(shift.day, list);
+    }
+    for (const rows of days.values()) rows.sort((a, b) => a.start.localeCompare(b.start));
+    return { jobs, days };
+  }, [work.data]);
+  const showingWork = kind === "all" || kind === "work";
+  const dailyShifts = showingWork ? workIndex.days.get(day) : undefined;
+  const addWork = (date:string) => {
+    setDay(date);
+    work.open({kind:"add",day:date});
+  };
+  const weekStart = useWeekStart();
+  const [calendarPrefs, openPrefs] = useState(false);
   const [year, monthNumber] = month.split("-");
+  const calendarLanguage = currentLanguage();
+  const era = data.preferences.date_era;
+  // Only the selected day of the month can affect a mid-year era transition.
+  const withMonthDay = era === "japanese" ? "-" + monthNumber + "-" + day.slice(8) : "";
+  const years = useMemo(() => calendarYears.map(option => {
+    const iso = String(option) + withMonthDay;
+    return <option key={option} value={option}>{displayYear(iso)}</option>;
+  }), [withMonthDay, calendarLanguage, era]);
   const due=useMemo(()=>{
     const index=new Map<string,Snapshot["tasks"]>();
     for(const task of data.tasks){
@@ -2130,7 +2658,7 @@ function CalendarPage({
   const hiddenEvents = data.hiddenEvents ?? [];
   const matchHidden = findDated(hiddenQuery);
   const hiddenRows = !hiddenQuery.trim() ? hiddenEvents : hiddenEvents.filter(item =>
-    matchHidden(item.due_at ? dateKey(item.due_at) : "", item.title, item.course_name ?? ""));
+    matchHidden(deadlineDay(item), item.title, item.course_name ?? ""));
   const closeHidden = () => {
     setShowHidden(false);
     setHiddenQuery("");
@@ -2177,7 +2705,7 @@ function CalendarPage({
     setDay(`${next}-${String(nextDay).padStart(2, "0")}`);
   };
   const visibleYear = Number(year);
-  const currentYear = Number(dateKey().slice(0, 4));
+  const currentYear = Number(today.slice(0, 4));
   const onSnapshot = visibleYear === currentYear || visibleYear === currentYear + 1;
   const bootDates = {
     holidays: data.holidays,
@@ -2204,7 +2732,6 @@ function CalendarPage({
   const dates = onSnapshot ? bootDates :
     peekMenuRead<typeof bootDates>("calendar.year", { year: visibleYear }) ??
     (historical?.year === visibleYear ? historical.dates : bootDates);
-  const calendarLanguage = currentLanguage();
   const labels = useMemo(() => holidayLabels(dates),
     [dates.holidays, dates.specialDates, dates.personalHolidays, calendarLanguage]);
   const { buckets, periods } = useMemo(() => {
@@ -2217,7 +2744,7 @@ function CalendarPage({
         periods.push(period);
         continue;
       }
-      const key = dateKey(e.due_at);
+      const key = deadlineDay(e);
       const group = buckets.get(key) || [];
       group.push(e);
       buckets.set(key, group);
@@ -2226,19 +2753,54 @@ function CalendarPage({
     return { buckets, periods };
   }, [events, kind]);
   const weeks = useMemo(() => {
-    const days = monthGrid(month);
+    const days = monthGrid(month, weekStart);
     return Array.from({ length: 6 }, (_, i) => {
       const week = days.slice(i * 7, i * 7 + 7);
       return { days: week, ...layoutCalendarWeek(week, periods) };
     });
-  }, [month, periods]);
-  const shownEvents = [...(buckets.get(day) ?? []), ...periods
-    .filter(period => period.start <= day && day <= period.end).map(period => period.event)];
-  const count = periods.filter(period => period.start.slice(0, 7) <= month && period.end.slice(0, 7) >= month).length +
-    [...buckets.entries()].reduce((sum, [date, items]) => date.startsWith(month) ? sum + items.length : sum, 0);
+  }, [month, periods, weekStart]);
+  const shownEvents = useMemo(() => [...(buckets.get(day) ?? []), ...periods
+    .filter(period => period.start <= day && day <= period.end).map(period => period.event)], [buckets, periods, day]);
+  const dueLedger=useMemo(()=>{
+    const byDay=new Map<string,Due[]>();
+    if(agenda&&(kind==="all"||kind==="ledger")){
+      const range={from:weeks[0].days[0],to:weeks[weeks.length-1].days[6]};
+      for(const row of scheduleItems(agenda,range)){
+        const list=byDay.get(row.day)??[];
+        list.push(row);
+        byDay.set(row.day,list);
+      }
+    }
+    return byDay;
+  },[agenda,weeks,kind]);
+  const moneyRow=(row:Due,detail=false)=>{
+    const Icon=ledgerTabs[row.tab][1];
+    return <button key={row.ref+row.title+row.stamp} type="button"
+      title={t(row.title)} className={detail?"ledger-day-row":"calendar-event ledger-event"}
+      onClick={e=>{e.stopPropagation();setDay(row.day);onLedger(row.day,row.tab,row.ref)}}>
+        <Icon size={detail?15:12}/><span className="calendar-event-title">{t(row.title)}</span>
+    </button>;
+  };
+  const count = useMemo(() => {
+    let total = 0;
+    for (const period of periods)
+      if (period.start.slice(0, 7) <= month && period.end.slice(0, 7) >= month) total++;
+    for (const [date, items] of buckets) if (date.startsWith(month)) total += items.length;
+    if (showingWork) for (const [date, items] of workIndex.days) if (date.startsWith(month)) total += items.length;
+    for (const [date,items] of dueLedger) if(date.startsWith(month))total+=items.length;
+    return total;
+  }, [buckets, periods, month, showingWork, workIndex,dueLedger]);
+  const scope=useContext(ScheduleScope);
+  const peek=useCalendarPeek(events,!!(preview || menu || remove || showHidden || work.intent),month,scope?.selected);
+  const selectedKey=scope?.selected;
+  const filteredOut=useMemo(()=>!!selectedKey && !periods.some(p=>p.event.key===selectedKey) &&
+    !Array.from(buckets.values()).some(items=>items.some(e=>e.key===selectedKey)),[buckets,periods,selectedKey]);
+  const reportOutside=scope?.setOutside;
+  useLayoutEffect(()=>{reportOutside?.(filteredOut);},[reportOutside,filteredOut]);
   const open = (event: EventItem, day: string) => {
-    setDay(day);
-    openEvent(event.key);
+    peek.close();
+    if(scope) scope.select(event.key,document.activeElement as HTMLElement,()=>setDay(day));
+    else {setDay(day);openEvent(event.key);}
   };
   const contextActions = (event: EventItem, anchorDay: string) => contextTrigger(event.title, (position, byPointer) => {
     finishDrag();
@@ -2248,10 +2810,31 @@ function CalendarPage({
     setMenu({ ...position, event, day: pointedDay ?? anchorDay, anchorDay });
   }, menu?.event?.key === event.key && menu.anchorDay === anchorDay);
 
-  const dayContext = (key: string) => contextTrigger(t("{0} 일정", [key]), position => {
+  const dayContext = (key: string) => contextTrigger(t("{0} 일정", [dayStamp(key)]), position => {
     finishDrag();
     setMenu({ ...position, day: key });
-  }, menu?.day === key && !menu.event);
+  }, menu?.day === key && !menu.event && !menu.shift);
+
+  const shiftButton = (row:Shift, detail=false) => {
+    const name=workIndex.jobs.get(row.job);
+    const label=[t(row.cover?"대타":"근무"), name, shiftLabel(row), row.done?t("완료"):""].filter(Boolean).join(", ");
+    return <button type="button" key={row.id} className={detail?"work-day-row":"calendar-event work-event"}
+      title={label} aria-label={label} data-shift-id={row.id}
+      {...contextTrigger(label,position=>{
+        peek.close();
+        finishDrag();
+        setMenu({...position,day:row.day,shift:row});
+      },menu?.shift?.id===row.id)}
+      onClick={event=>{
+        event.stopPropagation();
+        setDay(row.day);
+        work.open({kind:"edit",day:row.day,shift:row.id});
+      }}>
+      {row.done?<Check size={13}/>:<BriefcaseBusiness size={13}/>}
+      <span className="calendar-event-title">{row.cover?t("대타")+"  ":""}{name}</span>
+      <bdi dir="ltr">{detail?shiftLabel(row):row.start}</bdi>
+    </button>;
+  };
 
   const viewDay = (key: string) => {
     setDay(key);
@@ -2262,6 +2845,7 @@ function CalendarPage({
   };
 
   const beginDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    peek.close();
     if (event.button !== 0 || event.pointerType !== "mouse" || !event.isPrimary) return;
     ignoreClick.current = false;
     if (moving.current || !(event.target instanceof Element)) return;
@@ -2334,9 +2918,9 @@ function CalendarPage({
           >
             <ChevronLeft size={19} />
           </button>
-          <div className="calendar-jump">
+          <div className="calendar-jump" data-era={era && era !== "gregorian" ? era : undefined}>
             <select aria-label={t("달력 연도")} value={year} onChange={(event) => moveMonth(`${event.target.value}-${monthNumber}`)}>
-              {calendarYears.map((option) => <option key={option} value={option}>{option}{t("년")}</option>)}
+              {years}
             </select>
             <select className="calendar-month" aria-label={t("달력 월")} value={monthNumber} onChange={(event) => moveMonth(`${year}-${event.target.value}`)}>
               {calendarMonths.map((option) => <option key={option} value={option}>{monthName(Number(option))}</option>)}
@@ -2366,6 +2950,8 @@ function CalendarPage({
             ["all", "전체"],
             ["assignment", "과제"],
             ["movie", "영상"],
+            ["work", "근무"],
+            ["ledger", "가계부"],
           ].map(([value, label]) => (
             <button
               key={value}
@@ -2378,7 +2964,14 @@ function CalendarPage({
           ))}
         </div>
         <div className="calendar-toolbar-meta">
-          <button type="button" className="calendar-to-study" onClick={()=>onStudyCalendar(day.startsWith(month)?day:month+"-01")}>
+          <button type="button" className="calendar-to-study" onClick={()=>onLedger(day,"workPay")}>
+            <BriefcaseBusiness size={16}/>{t("아르바이트 도우미")}
+          </button>
+          <button type="button" aria-label={t("달력 설정")} title={t("달력 설정")} className="calendar-gear icon-button"
+            aria-haspopup="dialog" onClick={() => {peek.close(); finishDrag(); openPrefs(true);}}>
+            <Settings size={16} aria-hidden="true"/>
+          </button>
+          <button type="button" className="calendar-to-study" onClick={()=>onStudyCalendar(day)}>
             <CalendarDays size={16}/>{t("스터디 캘린더")}
           </button>
           <span className="muted">{count}{t("개 일정")}</span>
@@ -2387,11 +2980,19 @@ function CalendarPage({
           </button>}
         </div>
       </div>
+      {agendaFailure&&<div className="work-read-error" role="alert">{t(agendaFailure)}
+        <button type="button" onClick={()=>reread(n=>n+1)}>{t("다시 불러오기")}</button></div>}
+      {work.error && !work.intent && <div className="work-read-error" role="alert">{t(work.error)}
+        <button type="button" onClick={()=>void work.retry()}>{t("다시 불러오기")}</button></div>}
+      {work.intent && <Suspense fallback={<PageLoading/>}><WorkDialogs store={work} today={today}/></Suspense>}
+      {calendarPrefs && <Modal title={t("달력 설정")} className="calendar-settings" onClose={() => openPrefs(false)}>
+        <WeekBeginning/>
+      </Modal>}
       <section className="glass calendar-panel">
         <div className="weekday-row">
-          {weekdays.map((name, i) => (
-            <span key={name} className={i === 6 ? "sunday" : ""}>
-              {t(name)}
+          {weekOrders[weekStart].map(i => (
+            <span key={weekdays[i]} data-calendar-ink={weekdayInk(i)}>
+              {t(weekdays[i])}
             </span>
           ))}
         </div>
@@ -2407,17 +3008,25 @@ function CalendarPage({
           }}>
           {weeks.map(week => (
             <div className="calendar-week" key={week.days[0]} style={{ "--range-lanes": week.lanes } as CSSProperties}>
-            {week.days.map((key, weekday) => (
+            {week.days.map((key, weekday) => {
+            const shifts = showingWork ? workIndex.days.get(key) ?? [] : [];
+            const items = buckets.get(key) ?? [];
+            const money = dueLedger.get(key)??[];
+            const extra = Math.max(0, shifts.length + items.length + money.length - 3) + week.hidden[weekday];
+            return (
             <div
               key={key}
               data-calendar-date={key}
+              data-edge-ink={!key.startsWith(month) && dayInk(key, dates.holidays) || undefined}
               className={`day-cell ${key.startsWith(month) ? "" : "outside"} ${key === day ? "day-selected" : ""}`}
               onClick={() => setDay(key)}
               onContextMenu={event => {
                 const anchor = event.currentTarget.querySelector<HTMLButtonElement>("[data-calendar-add]");
                 if (!anchor) return;
+                event.preventDefault();
+                event.stopPropagation();
                 finishDrag();
-                setMenu({ day: key, label: t("{0} 일정", [key]), anchor, x: event.clientX, y: event.clientY });
+                setMenu({ day: key, label: t("{0} 일정", [dayStamp(key)]), anchor, x: event.clientX, y: event.clientY });
               }}
               onDoubleClick={(e) => {
                 if (!e.target || !(e.target instanceof Element) || e.target.closest("button")) return;
@@ -2427,9 +3036,12 @@ function CalendarPage({
               <div className="day-heading">
                 <button
                   data-calendar-add=""
+                  data-calendar-ink={dayInk(key, dates.holidays)}
+                  aria-current={key===today?"date":undefined}
+                  aria-description={labels[key]}
                   {...dayContext(key)}
-                  aria-label={t("{0} 일정 추가", [String(key)])}
-                  className={key === dateKey() ? "date-today" : ""}
+                  aria-label={t("{0} 일정 추가", [dayStamp(key)])}
+                  className={key === today ? "date-today" : ""}
                   onClick={(e) => {
                     e.stopPropagation();
                     setDay(key);
@@ -2438,20 +3050,23 @@ function CalendarPage({
                 >
                   {Number(key.slice(8))}
                 </button>
-                <span className="holiday-name" title={labels[key]}>{labels[key]}</span>
-                {due.has(key)&&<button type="button" className="calendar-tasks" title={t("체크리스트")+" "+key} aria-label={t("체크리스트")+" "+key}
+                <span className="holiday-name" data-calendar-ink={dates.holidays[key] ? "holiday" : undefined} title={labels[key]}>{labels[key]}</span>
+                {due.has(key)&&<button type="button" className="calendar-tasks" title={t("체크리스트")+" "+dayStamp(key)} aria-label={t("체크리스트")+" "+dayStamp(key)}
                   onClick={e=>{e.stopPropagation();setDay(key);requestAnimationFrame(()=>dayDetail.current?.scrollIntoView({block:"nearest"}))}}>
                   <ListChecks size={13}/>{due.get(key)?.length}</button>}
               </div>
               <div className="day-events">
-                {(buckets.get(key) || []).slice(0, 3).map((e) => (
+                {shifts.slice(0,3).map(s=>shiftButton(s))}
+                {items.slice(0, Math.max(0,3-shifts.length)).map((e) => (
                   <button
                     key={e.key}
                     {...contextActions(e, key)}
+                    data-event-key={e.key}
+                    data-current={scope?.selected===e.key || undefined}
                     data-calendar-move={e.manual ? e.key : undefined}
                     data-drag-source={preview?.event?.key === e.key || undefined}
                     className={`calendar-event ${e.kind} ${isExcusedMovie(e) ? "excused" : e.completed ? "completed" : ""} ${!e.completed && e.kind === "assignment" && e.due_at && new Date(e.due_at).getTime() <= Date.now() ? "late" : ""}`}
-                    title={`${e.title} / ${status(e)}`}
+                    {...peek.bind(e)}
                     onClick={(click) => {
                       click.stopPropagation();
                       open(e, key);
@@ -2464,31 +3079,34 @@ function CalendarPage({
                       <span data-calendar-edge="end" aria-hidden="true" /></>}
                   </button>
                 ))}
-                {((buckets.get(key)?.length ?? 0) > 3 || week.hidden[weekday] > 0) && (
+                {money.slice(0,Math.max(0,3-shifts.length-items.length)).map(r=>moneyRow(r))}
+                {extra > 0 && (
                   <button
                     className="more-events"
                     title={t("이 날짜의 일정 보기")}
-                    aria-label={t("{0} 일정", [key]) + " +" + (Math.max(0, (buckets.get(key)?.length ?? 0) - 3) + week.hidden[weekday])}
+                    aria-label={t("{0} 일정", [dayStamp(key)]) + " +" + extra}
                     onClick={event => {
                       event.stopPropagation();
                       viewDay(key);
                     }}
-                  >+{Math.max(0, (buckets.get(key)?.length ?? 0) - 3) + week.hidden[weekday]}{t("개")}</button>
+                  >+{extra}{t("개")}</button>
                 )}
               </div>
             </div>
-            ))}
+            );})}
             {week.segments.length > 0 && <div className="calendar-week-ranges">
               {week.segments.map(segment => (
                 <button type="button" key={segment.event.key} data-calendar-move={segment.event.key}
                   {...contextActions(segment.event, week.days[segment.from])}
+                    data-event-key={segment.event.key}
+                    data-current={scope?.selected===segment.event.key || undefined}
                   data-drag-source={preview?.event?.key === segment.event.key || undefined}
                   className={`calendar-event calendar-span${segment.event.completed ? " completed" : ""}`}
                   data-continues-before={segment.start < week.days[0] || undefined}
                   data-continues-after={segment.end > week.days[6] || undefined}
                   style={{ gridColumn: `${segment.from + 1} / ${segment.to + 2}`, gridRow: segment.lane + 1,
                     "--event-color": segment.event.type_color || "var(--accent)" } as CSSProperties}
-                  title={`${segment.event.title} (${segment.start} – ${segment.end})`}
+                  {...peek.bind(segment.event)}
                   onClick={event => open(segment.event,
                     (event.detail && calendarGrid.current &&
                       calendarCellAt(calendarGrid.current, event.clientX, event.clientY)?.dataset.calendarDate) || week.days[segment.from])}>
@@ -2510,42 +3128,72 @@ function CalendarPage({
           </div>}
         </div>
       </section>
-      <section className="glass day-detail" ref={dayDetail} tabIndex={-1} aria-label={t("{0} 일정", [day])}>
+      {peek.card}
+      <section className="glass day-detail" ref={dayDetail} tabIndex={-1} aria-label={t("{0} 일정", [dayStamp(day)])}>
         <div className="section-heading">
-          <h2>{dayHeading(day)}</h2>
+          <h2 data-calendar-ink={dayInk(day, dates.holidays)}>{dayHeading(day)}</h2>
           <div className="toolbar">
             <button type="button" className="text-button" onClick={() => {
               const anchor = calendarGrid.current?.querySelector<HTMLButtonElement>(`[data-calendar-date="${day}"] [data-calendar-add]`);
               anchor?.scrollIntoView({ block: "center", behavior: "instant" });
               anchor?.focus({ preventScroll: true });
             }}><CalendarDays size={16} />{t("달력으로")}</button>
+            <button className="text-button" onClick={() => addWork(day)}>
+              <BriefcaseBusiness size={16}/>{t("근무 추가")}</button>
             <button className="text-button" onClick={() => onAdd(day)}>
               <Plus size={16} />{t("일정 추가")}{" "}</button>
           </div>
         </div>
         {labels[day] && <p className="day-observance">{labels[day]}</p>}
-        {due.has(day)&&<section className="calendar-check"><h3>{t("체크리스트")}</h3>
+        {dailyShifts?.map(s=><div key={s.id} className="work-day-detail">
+          {shiftButton(s,true)}
+          {!s.done && <button type="button" onClick={()=>work.open({kind:"finish",day,shift:s.id})}><Check size={14}/>{t("근무 완료")}</button>}
+          <button type="button" className="icon-button" aria-label={t("근무 삭제")} onClick={()=>work.open({kind:"remove",day,shift:s.id})}>
+            <Trash2 size={15}/></button>
+        </div>)}
+        {dueLedger.has(day)&&<div className="work-day-detail">{dueLedger.get(day)?.map(r=>moneyRow(r,true))}</div>}
+        {kind!=="work"&&kind!=="ledger"&&due.has(day)&&<section className="calendar-check"><h3>{t("체크리스트")}</h3>
           {due.get(day)?.map(task=><div key={task.id}>
             <input type="checkbox" aria-label={t("{0} 완료",[task.title])} checked={task.status_kind==="done"}
-              onChange={e=>void mutate("checklist.toggle",{id:task.id,checked:e.target.checked},{quiet:true}).catch(()=>{})}/>
+              onChange={e=>void mutate("checklist.toggle",{id:task.id,checked:e.target.checked}).catch(()=>{})}/>
             <button type="button" className="text-button" onClick={()=>checklist(task.id)}>{task.title}</button>
-            {task.status_kind==="open"&&<FocusFrom title={task.title} small/>}
+            {task.status_kind==="open"&&<FocusFrom source="checklist" id={String(task.id)} title={task.title} small/>}
           </div>)}
         </section>}
-        {(!due.has(day)||shownEvents.length>0)&&<EventRows key={`${day}:${kind}`} events={shownEvents} />}
+        {kind==="work" ? !dailyShifts?.length && <div className="empty">{t("근무 없음")}</div>
+          :kind==="ledger"?!dueLedger.has(day)&&<div className="empty">{t("가계부 일정 없음")}</div>
+          : ((!due.has(day)&&!dailyShifts?.length&&!dueLedger.has(day))||shownEvents.length>0)&&<EventRows key={`${day}:${kind}`} events={shownEvents} />}
       </section>
       {menu && <CalendarContextMenu menu={menu} onClose={() => setMenu(null)} actions={(() => {
         const item = menu.event;
+        const shift = menu.shift;
+        const addShift = {label:"근무 추가", icon:<BriefcaseBusiness size={15}/>,run:()=>addWork(menu.day)};
+        const deleteShift = {label:"근무 삭제",icon:<Trash2 size={15}/>,danger:true,
+          run:()=>work.open({kind:"remove",day:menu.day,shift:shift?.id})};
+        if (shift) return [
+          {label:"근무 수정", icon:<Pencil size={15}/>, run:()=>work.open({kind:"edit",day:menu.day,shift:shift.id})},
+          {label:shift.done?"예정으로 변경":"근무 완료", icon:<Check size={15}/>,run:()=>shift.done
+            ? void work.save({shifts:[{...shift,done:false}]}) : work.open({kind:"finish",day:menu.day,shift:shift.id})},
+          addShift,deleteShift,
+        ];
         if (!item) return [
           { label: "일정 추가", icon: <Plus size={15} />, run: () => { setDay(menu.day); onAdd(menu.day); } },
           { label: "하루 종일 일정 추가", icon: <CalendarDays size={15} />, run: () => { setDay(menu.day); onAdd(menu.day, menu.day); } },
+          addShift,
+          ...(workIndex.days.has(menu.day)?[deleteShift]:[]),
           { label: "이 날짜의 일정 보기", icon: <Eye size={15} />, run: () => viewDay(menu.day) },
         ];
         const actions: ContextAction[] = [
           { label: item.manual ? "수정" : "상세 일정", icon: item.manual ? <Pencil size={15} /> : <FileText size={15} />, run: () => open(item, menu.day) },
-          { label: "숨기기", icon: <EyeOff size={15} />, run: () => hideEvent(item.key) },
+          { label: "제목 복사", icon: <Copy size={15}/>, run:()=>copyTitle(item.title,notify) },
+          { label: "숨기기", icon: <EyeOff size={15} />, run: () => {
+            if(scope?.selected===item.key)scope.visit(()=>hideEvent(item.key,()=>scope.close(item.key)));else hideEvent(item.key);
+          } },
         ];
-        if (item.manual) actions.push({ label: "삭제", icon: <Trash2 size={15} />, danger: true, run: () => setRemove({ ...menu, event: item }) });
+        if (item.manual) actions.push({ label: "삭제", icon: <Trash2 size={15} />, danger: true, run: () => {
+          const ask=()=>setRemove({ ...menu, event:item });
+          if(scope?.selected===item.key)scope.visit(ask);else ask();
+        } });
         return actions;
       })()} />}
       {showHidden && <Modal title={t("숨긴 일정")} onClose={closeHidden} beforeClose={() => !restoring}>
@@ -2574,7 +3222,7 @@ function CalendarPage({
           {!hiddenRows.length && <div className="empty">{t(hiddenQuery ? "검색 결과 없음" : "일정 없음")}</div>}
         </div>
       </Modal>}
-      {remove && <DeleteEventDialog event={remove.event} onDeleted={() => setRemove(null)}
+      {remove && <DeleteEventDialog event={remove.event} onDeleted={() => {setRemove(null);scope?.close(remove.event.key);}}
         onClose={() => {
           setRemove(null);
           requestAnimationFrame(() => remove.anchor.focus({ preventScroll: true }));
@@ -2590,8 +3238,9 @@ function DeleteEventDialog({ event, onClose, onDeleted }: {
 }) {
   const { mutate } = useCalix();
   const [deleting, setDeleting] = useState(false);
-  return <Modal title={t("선택한 항목을 삭제할까요?")} onClose={() => { if (!deleting) onClose(); }}>
+  return <Modal title={t("일정을 삭제할까요?")} onClose={() => { if (!deleting) onClose(); }}>
     <p>{event.title}</p>
+    <p className="muted">{t("되돌릴 수 없습니다.")}</p>
     <div className="dialog-actions">
       <button autoFocus disabled={deleting} onClick={onClose}>{t("취소")}</button>
       <button className="danger" disabled={deleting} onClick={() => {
@@ -2622,11 +3271,13 @@ function ManualEventDates({ start, due, disabled, onChange }: {
 }
 
 function EventDetails({
-  event,
-  onClose,
-  onStudy,
+  id,event,onClose,onStudy,drawer,guard,outside,
 }: {
-  event: EventItem;
+  id:string;
+  event?: EventItem;
+  drawer:HTMLElement|null;
+  guard:ReturnType<typeof useScheduleSelection>["guard"];
+  outside:boolean;
   onStudy: () => void;
   onClose: () => void;
 }) {
@@ -2634,26 +3285,56 @@ function EventDetails({
   const { data, mutate, notify, draft } = useCalix();
   const [saving, setSaving] = useState(false),
     [dirty, setDirty] = useState(false),
-    [title, setTitle] = useState(event.title),
-    [note, setNote] = useState(event.note),
-    [type, setType] = useState(event.type_id?.toString() || ""),
-    [start, setStart] = useState(event.start_at ? dateKey(event.start_at) : ""),
-    [due, setDue] = useState(localInput(event.due_at)),
-    [remove, setRemove] = useState(false);
-  const [discard, setDiscard] = useState(false);
-  const [saveError, setSaveError] = useState("");
-  const invalid = !title.trim() ? t("일정 이름을 입력하세요.")
-    : event.manual && start && (!due || due.slice(0, 10) < start) ? t("시작일과 종료일을 확인하세요.") : "";
+    [title,setTitle]=useState(event?.title ?? ""),
+    [note,setNote]=useState(event?.note ?? ""),
+    [type,setType]=useState(event?.type_id?.toString() || ""),
+    [start,setStart]=useState(event?.start_at ? dateKey(event.start_at) : ""),
+    [due,setDue]=useState(localInput(event?.due_at ?? null)),
+    [remove,setRemove]=useState(false);
+  const [gate]=useState(draftGate);
+  const [saveError,setSaveError]=useState("");
+  const supplied = useRef(event);
+  const previous = useRef(event);
+  supplied.current=event;
+  useLayoutEffect(()=>{
+    // An external update may change the selection without a key change.
+    // Never hydrate over a live draft or interfere with its caret.
+    const changed = previous.current;
+    previous.current=event;
+    if (!event || dirty || saving || changed===event) return;
+    setTitle(event.title);
+    setNote(event.note);
+    setStart(event.start_at ? dateKey(event.start_at) : "");
+    setDue(localInput(event.due_at));
+    setType(event.type_id?.toString() || "");
+    setSaveError("");
+  },[event,dirty,saving]);
+  const current=useRef(true);
+  useLayoutEffect(()=>{current.current=true;return ()=>{current.current=false;};},[]);
+  const invalid=!title.trim()?t("일정 이름을 입력하세요.")
+    :event?.manual && start && (!due || due.slice(0,10)<start)?t("시작일과 종료일을 확인하세요."):"";
   const [marking, setMarking] = useState(false);
-  const schoolCompletion = !event.manual && (event.kind === "assignment" || event.kind === "movie");
-  const canMark = schoolCompletion && (event.manually_completed || (!event.completed && !isExcusedMovie(event)));
-  const added = data.tasks.some((t) => t.source_key === event.key);
+  const schoolCompletion = event && !event.manual && (event.kind==="assignment"||event.kind==="movie");
+  const canMark = event && schoolCompletion && (event.manually_completed || (!event.completed && !isExcusedMovie(event)));
+  const added=data.tasks.some(t=>t.source_key===id);
   const pending = useRef<Promise<boolean> | null>(null),
     saveRef = useRef<() => Promise<void>>(async () => {});
+  // WebView2 clears the current focus when the submitted button is disabled.
+  // Restore it only if the user has not moved on to a different control.
+  const saveFocus = useRef<HTMLElement | null>(null);
+  useLayoutEffect(()=>{
+    if (saving) return;
+    const target = saveFocus.current;
+    saveFocus.current = null;
+    if (target?.isConnected && document.activeElement===document.body)
+      target.focus({preventScroll:true});
+  },[saving]);
   const save = (quiet = false) => {
     if (pending.current) return pending.current;
-    if (invalid) return Promise.resolve(false);
+    if (invalid || !event || supplied.current?.key!==id || !current.current) return Promise.resolve(false);
     setSaveError("");
+    const active = document.activeElement;
+    saveFocus.current = drawer && !quiet && active instanceof HTMLElement && active.closest(".event-drawer") ? active : null;
     const task = (async () => {
       setSaving(true);
       try {
@@ -2665,11 +3346,14 @@ function EventDetails({
           ...(event.manual ? { start_at: start ? `${start}T00:00:00+09:00` : null,
             due_at: due ? due + ":00+09:00" : null } : {}),
         }, { quiet, inlineError: !quiet });
+        if (!current.current || supplied.current?.key!==id) return false;
         setDirty(false);
         if (!quiet) notify("저장됨");
         return true;
       } catch (error) {
-        setSaveError(error instanceof Error && error.message ? error.message : t("일정을 저장하지 못했습니다."));
+        if (current.current && supplied.current?.key===id)
+          setSaveError(drawer ? t("저장하지 못했습니다. 다시 시도하세요.") :
+            error instanceof Error && error.message ? error.message : t("일정을 저장하지 못했습니다."));
         return false;
       } finally {
         setSaving(false);
@@ -2681,49 +3365,75 @@ function EventDetails({
     });
     return task;
   };
+  const blocked = () => !!(pending.current || saving || marking || (remove && event));
+  const exit = useDraftExit(gate.discard,()=>dirty,blocked(),"form",gate.resume);
+  function visit(go:Visit) {
+    if (gate.ask(go,blocked(),dirty)==="confirm") exit.beforeClose();
+  }
   useAutoSave(async () => {
-    if (!dirty || pending.current || remove || discard || marking || invalid) return;
+    if (!dirty || !event || blocked() || exit.confirmation || invalid) return;
     await save(true);
   });
   saveRef.current = async () => {
+    if (!event) return;
     if ((dirty || pending.current) && !(await save()))
       throw new Error("일정을 저장하지 못했습니다.");
   };
-  useEffect(() => {
+  useLayoutEffect(() => {
     const guard = () => saveRef.current();
     draft.current = guard;
     return () => {
       if (draft.current === guard) draft.current = null;
     };
   }, [draft]);
-  const beforeClose = () => {
-    if (pending.current || marking || remove || discard) return false;
-    if (!dirty) return true;
-    if (invalid || saveError) setDiscard(true);
-    else void save().then(ok => { if (ok) onClose(); });
+  const beforeClose=()=>{
+    if(blocked()||exit.confirmation)return false;
+    if(!dirty)return true;
+    if(drawer||!event||invalid||saveError)visit(onClose);
+    else void save().then(ok=>{if(ok && current.current)onClose();});
     return false;
   };
-  return (
-    <>
-      <Modal title={t("상세 일정")} onClose={onClose} beforeClose={beforeClose}>
-        <div className="detail-context">
-          <TypeBadge event={event} />
-          <span>{event.course_name || t("개인 일정")}</span>
-          <span className={isExcusedMovie(event) ? "count-pill attendance-status excused" : "count-pill"}>{status(event)}</span>
-        </div>
-        <form
-          onChange={() => setSaveError("")}
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!marking && !invalid) void save();
-          }}
-        >
+  useLayoutEffect(()=>{
+    if(!drawer)return;
+    const active={visit, close:()=>document.querySelector<HTMLButtonElement>(".event-drawer > header button")?.click()};
+    guard.current=active;
+    return ()=>{if(guard.current===active)guard.current=null;};
+  });
+  const wrap=(children: ReactNode)=>drawer
+    ? <ScheduleDrawer main={drawer} beforeClose={beforeClose} badge={event && <TypeBadge event={event}/>} onClose={onClose}>{children}</ScheduleDrawer>
+    : <Modal title={t("상세 일정")} onClose={onClose} beforeClose={beforeClose}>{children}</Modal>;
+  if (!event) {
+    // An export, re-sync or hide can remove the selected object. Never call
+    // an RPC with a stale key. Unsaved text belongs only to this mounted form.
+    return <>{wrap(<div className="event-missing">
+      <p role="status">{t("목록에 없는 일정입니다.")}</p>
+      {dirty && <>
+        <label>{t("일정 이름")}<textarea readOnly value={title} rows={2}/></label>
+        <label>{t("메모")}<textarea readOnly value={note} rows={6}/></label>
+        <button type="button" onClick={()=>{
+          if(!navigator.clipboard){notify("복사할 수 없습니다.",true);return;}
+          void navigator.clipboard.writeText(note || title).then(()=>notify("복사됨"),()=>notify("복사할 수 없습니다.",true));
+        }}><Copy size={15}/>{t(note ? "메모 복사" : "제목 복사")}</button>
+      </>}
+    </div>)}{exit.confirmation}</>;
+  }
+  const info=<div className="detail-context">
+    {!drawer && <TypeBadge event={event}/>}
+    <span>{event.course_name || t("개인 일정")}</span>
+    <span className={isExcusedMovie(event) ? "count-pill attendance-status excused":"count-pill"}>{status(event)}</span>
+  </div>;
+  const fields=<>
+          {drawer && <>
+            {outside && <p className="event-filtered" role="status">{t("현재 필터에 포함되지 않는 일정입니다.")}</p>}
+            {info}
+            <h3 className="event-heading">{title || event.title}</h3>
+          </>}
           <label>{t("일정 이름")}{" "}<input
               aria-invalid={!title.trim()}
-              autoFocus
+              autoFocus={!drawer}
               maxLength={200}
               required
-              disabled={saving}
+              readOnly={saving}
               value={title}
               onChange={(e) => {
                 setTitle(e.target.value);
@@ -2795,7 +3505,7 @@ function EventDetails({
           <label>{t("메모")}{" "}<textarea
               aria-label={t("메모")}
               rows={5}
-              disabled={saving}
+              readOnly={saving}
               maxLength={20000}
               value={note}
               onChange={(e) => {
@@ -2823,8 +3533,18 @@ function EventDetails({
               {added ? t("체크리스트에 추가됨") : t("체크리스트에 추가")}
             </button>
           )}
-          {(invalid || saveError) && <small className="danger" role="alert">{invalid || saveError}</small>}
+  </>;
+  return (
+    <>
+      {wrap(<>
+        {!drawer && info}
+        <form onChange={()=>setSaveError("")} onSubmit={e=>{
+          e.preventDefault();
+          if (!blocked() && !invalid) void save();
+        }}>
+          {drawer ? <div className="event-desk-body" tabIndex={-1}>{fields}</div> : fields}
           <div className="dialog-actions">
+            {(invalid || saveError) && <small className="danger" role="alert">{invalid || saveError}</small>}
             {event.url && (
               <button
                 type="button"
@@ -2869,13 +3589,14 @@ function EventDetails({
             </button>}
             <span />
             {dirty && !invalid && !saveError && <small>{t("수정 중")}</small>}
-            <button type="submit" className="primary" disabled={saving || marking || !!invalid}>
+            <button type="submit" className="primary" disabled={saving || marking || !!invalid}
+              aria-keyshortcuts={drawer?"Control+S Control+Enter":undefined} title={drawer?t("저장")+" (Ctrl+S)":undefined}>
               {saving ? t("저장 중") : t("저장")}
             </button>
           </div>
         </form>
-      </Modal>
-      {discard && <DiscardDialog resume={() => setDiscard(false)} discard={onClose} />}
+      </>)}
+      {exit.confirmation}
       {remove && (
         <DeleteEventDialog event={{ key: event.key, title }} onClose={() => setRemove(false)} onDeleted={onClose} />
       )}

@@ -37,10 +37,13 @@ function call(method, params = {}) {
     child.stdin.write(JSON.stringify([method, params]) + "\n");
   });
 }
-// Third argument: --planner, or the directory containing the extracted Orchard.zip.
-const plannerDay = process.argv[3] === "--planner";
-const orchard = !plannerDay && process.argv[3] && path.resolve(process.argv[3]);
-const dist = path.resolve(__dirname, "../desktop/dist"),
+// Third argument: --planner, --work-pay, --weather, --guide or the extracted Orchard directory.
+const workPay = process.argv[3] === "--work-pay";
+const weather = process.argv[3] === "--weather";
+const plannerDay = process.argv[3] === "--planner" || workPay || weather;
+const checkGuide = process.argv[3] === "--guide";
+const orchard = !plannerDay && !checkGuide && process.argv[3] && path.resolve(process.argv[3]);
+const dist = path.resolve(__dirname, process.env.CALIX_QA_DIST || "../desktop/dist"),
   root = "http://localhost:41495";
 const err = [],
   failed = [],
@@ -70,7 +73,8 @@ const press = (label) => pop().getByRole("button", { name: label, exact: true })
 const btn = () => page.locator('.top-actions button[aria-label="CalixCloud"]');
 async function init(device, width, height, options = {}) {
   if (page) await page.close();
-  await call("@device", { device, ...options });
+  const {waitForCloud: _localGate, ...fixture} = options;
+  await call("@device", { device, ...fixture });
   page = await browser.newPage({ viewport: { width, height }, serviceWorkers: "block" });
   if (options.plannerDay) await page.clock.setFixedTime(new Date(options.plannerDay + "T21:30:00+09:00"));
   page.setDefaultTimeout(30000);
@@ -94,6 +98,7 @@ async function init(device, width, height, options = {}) {
         return route.fulfill({ json: { result: { enabled: true, installed: true, busy: false, failed: false } } });
       }
       try {
+        if (options.waitForCloud && method === "cloud.status") await options.waitForCloud;
         const result = await call(method, params);
         return route.fulfill({ json: { result } });
       } catch (e) {
@@ -110,10 +115,18 @@ async function init(device, width, height, options = {}) {
     return route.fulfill({ status: 404, body: "missing" });
   });
   await page.goto(root + "/", { waitUntil: "domcontentloaded" });
-  await btn().waitFor();
+  await btn().waitFor({ state: "attached" });
   await page.waitForFunction(() => !document.querySelector("dialog[open]"));
 }
+async function exposeCloud() {
+  // The narrow toolbar groups extra actions under the ellipsis button.
+  if (!await btn().isVisible()) {
+    await page.locator(".header-extras-slot button:visible").first().click();
+  }
+  await btn().waitFor();
+}
 async function show() {
+  await exposeCloud();
   await btn().click();
   await pop().waitFor();
   await pop().locator(".cloud-panel[aria-busy=false]").waitFor();
@@ -148,6 +161,11 @@ async function login(device, name = "ada@example.invalid", pw = "fixture-only-sp
   console.log(device, "login, focus, tab and Enter passed");
 }
 async function close() {
+  const hint = page.locator('.menu-coach[data-guide-id="cloud"] .coach-close');
+  if (await hint.isVisible()) {
+    await hint.click();
+    assert(await pop().isVisible());
+  }
   await page.keyboard.press("Escape");
   await pop().waitFor({ state: "detached" });
 }
@@ -169,8 +187,45 @@ async function syncDone() {
       executablePath: process.env.QA_CHROME,
       args: ["--disable-background-networking"],
     });
+    if (checkGuide) {
+      // A first visit must not be consumed by the short-lived pending login button.
+      let resume;
+      const waitForCloud = new Promise(resolve => { resume = resolve; });
+      await init("guide-account", 1180, 745, { seconds: 1800, theme: "aurora", waitForCloud });
+      const guide = page.locator('.menu-coach[data-ready][data-guide-id="cloud"]');
+      try {
+        await page.locator('.menu-coach[data-guide-id="home"] .coach-close').click();
+        await btn().click();
+        await pop().locator(".cloud-panel[aria-busy=true]").waitFor();
+        await page.waitForTimeout(1000);
+        assert.equal(await guide.count(), 0, "Guide appeared before account status");
+      } finally {
+        resume();
+      }
+      await guide.waitFor({timeout: 7000});
+      const email = pop().locator("input[name=email]");
+      const id = await guide.locator('p[role="status"]').getAttribute("id");
+      assert((await email.getAttribute("aria-describedby"))?.split(" ").includes(id));
+      await guide.locator(".coach-advance").click();
+      await guide.waitFor({ state: "detached" });
+      await close();
+      await show();
+      await page.waitForTimeout(750);
+      assert.equal(await guide.count(), 0, "Already seen");
+      await page.keyboard.press("F1");
+      await guide.waitFor({timeout: 7000});
+      await page.keyboard.press("Escape");
+      await guide.waitFor({ state: "detached" });
+      assert(await pop().isVisible());
+      await close();
+      assert.deepEqual([...failed, ...err, ...rejected], []);
+      console.log("PASS delayed account status, email target, first visit, skip, F1 and Escape");
+      return;
+    }
     if (plannerDay) {
-      await require("./planner_day_e2e.cjs")({ init, call, shot, current: () => page });
+      const check = weather ? require("./weather_e2e.cjs") :
+        workPay ? require("./work_pay_e2e.cjs") : require("./planner_day_e2e.cjs");
+      await check({ init, call, shot, current: () => page });
       assert.deepEqual(failed, []);
       assert.deepEqual(err, []);
       assert.deepEqual(rejected, []);
@@ -223,6 +278,7 @@ async function syncDone() {
     await btn().blur();
     await page.mouse.move(20, 60);
     await shot("bar", page.locator("header.topbar"));
+    await exposeCloud();
     await btn().focus();
     await page.keyboard.press("Enter");
     await pop().locator("input[name=email]").waitFor();
@@ -381,7 +437,7 @@ async function syncDone() {
       "PASS: focus, login, account switch, transfer, locked data, preview, merge, logout and 5 languages",
     );
   } catch (e) {
-    console.error((plannerDay ? e.stack : e.message).slice(0, 850), { failed, err });
+    console.error((e.stack || e.message).slice(0, 850), { failed, err });
     if (page) await shot("qa-error").catch(() => {});
     process.exitCode = 1;
   } finally {

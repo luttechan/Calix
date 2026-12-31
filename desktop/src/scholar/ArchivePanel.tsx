@@ -1,3 +1,4 @@
+import { tx, txSuffix } from "./labels";
 import { useMemo, useState } from "react";
 import { Btn, Dialog, InfoBox, Row, Check } from "./kit";
 import { type Workspace, human } from "./model";
@@ -7,9 +8,9 @@ export function Capacity({ w }: { w: Workspace }) {
   const { danger, label, ratio } = useMemo(() => volume(w), [w]);
   return (
     <div className="project-quota" data-warn={danger}>
-      <span>자동 저장</span>
+      <span>{tx("자동 저장")}</span>
       <progress
-        aria-label="자동 저장 공간"
+        aria-label={tx("자동 저장 공간")}
         value={Math.min(1, ratio)}
         max={1}
       />
@@ -37,11 +38,11 @@ export function ImportPanel({
   const all = chosen.size === archive.projects.length;
   return (
     <Dialog
-      title="백업에서 불러오기"
+      title={tx("백업에서 불러오기")}
       close={back}
       actions={
         <>
-          <Btn onClick={back}>취소</Btn>
+          <Btn onClick={back}>{tx("취소")}</Btn>
           <Btn
             look="primary"
             disabled={!chosen.size}
@@ -53,18 +54,15 @@ export function ImportPanel({
               }
             }}
           >
-            {chosen.size}개 추가
+            {chosen.size}{txSuffix("개 추가")}
           </Btn>
         </>
       }
     >
-      <p className="muted">
-        선택한 프로젝트를 사본으로 추가합니다. 원본 분석으로 돌아가려면 통계
-        자료와 출처 프로젝트를 함께 선택하세요.
-      </p>
+      <p className="muted">{tx("사본으로 가져오기. 분석을 재현하려면 출처 프로젝트도 선택하세요.")}</p>
       <Row>
         <Check
-          label="전체 선택"
+          label={tx("전체 선택")}
           checked={all}
           set={(v) =>
             change(new Set(v ? archive.projects.map((p) => p.id) : []))
@@ -85,7 +83,7 @@ export function ImportPanel({
               }}
             />
             <b>{p.title}</b>
-            <small>기록 {p.notes.length}개</small>
+            <small>{tx("기록")} {p.notes.length}{txSuffix("개")}</small>
           </label>
         ))}
       </div>

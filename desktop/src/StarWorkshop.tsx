@@ -97,7 +97,7 @@ function ItemList({ picked, onPick, onClose, ...props }: Props & {
   const page = Math.min(requested, pages);
   return <section className="star-list">
     <header><strong>{t("강화할 아이템 선택")}</strong>
-      <button type="button" className="icon-button" aria-label={t("닫기")} onClick={onClose}><X size={16}/></button></header>
+      <button data-co-cue="close" type="button" className="icon-button" aria-label={t("닫기")} onClick={onClose}><X size={16}/></button></header>
     <div className="star-search"><Search size={15}/><input autoFocus type="search" value={query}
       aria-label={t("아이템 검색")} placeholder={t("아이템 검색")} onChange={e => { setQuery(e.target.value); setPage(1); }}/></div>
     <div className="star-filters">{(["all", "worn", "ready"] as const).map((key, index) =>
@@ -106,7 +106,7 @@ function ItemList({ picked, onPick, onClose, ...props }: Props & {
       </button>)}</div>
     <div className="star-grid">
       {options.slice((page-1)*size, page*size).map(({item, worn, ready}) =>
-        <button type="button" key={item.id} aria-pressed={item.id === picked} onClick={() => onPick(item.id)}>
+        <button data-co-cue="place" type="button" key={item.id} aria-pressed={item.id === picked} onClick={() => onPick(item.id)}>
           <span className="home-item-thumb" style={{"--item-color": item.color} as CSSProperties}>{render(item)}</span>
           <span><b>{label(item)}</b><small>
             {worn && <Check size={13} aria-label={t("장착 중")}/>}
@@ -125,7 +125,7 @@ function PlaceCard({ site, data, pending, submit, place }: Pick<Props, "data" | 
   return <section className="star-place">
     <div className="star-heading"><b><Compass size={16}/>{t("재료별 기본 확률")}</b>
       {selected ? <span className="star-confirmed"><CircleCheck size={14}/>{t("수집 지역")}</span>
-        : <button type="button" disabled={pending || !site.unlocked}
+        : <button data-co-cue="map" type="button" disabled={pending || !site.unlocked}
             onClick={() => void submit("star_site", {id: site.id, rev: data.rev})}>{t("여기서 수집")}</button>}
     </div>
     {selected && now && now.id !== site.id &&
@@ -229,7 +229,7 @@ export function StarWorkshop(props: Props) {
       <div className="star-feedback" role="status" aria-live="polite">
         {complete ? <span><Sparkles size={15}/>{t("{0}성 강화 완료", [current])}</span> :
           max && <span><Sparkles size={15}/>{t("최고 단계")}</span>}
-        {!installed && <button type="button" disabled={pending}
+        {!installed && <button data-co-cue="wear" type="button" disabled={pending}
           onClick={() => wear(piece.id)}>{t(["weapon", "trinket"].includes(piece.slot) ? "장착" : "배치")}<ChevronRight size={15}/></button>}
       </div>
       {!max && (choices.length > 0 || alternate) && <div className="star-pricing">
@@ -295,9 +295,9 @@ export function StarWorkshop(props: Props) {
           </div>
         </div>
         <div className="star-cta">
-          {available ? <button type="button" className="primary" disabled={pending} aria-describedby={oddsId} onClick={() => void improve()}>
+          {available ? <button data-co-cue="combine" type="button" className="primary" disabled={pending} aria-describedby={oddsId} onClick={() => void improve()}>
             <Sparkles size={16}/>{alternate ? t("대체 재료로 {0}성 강화", [target]) : t("{0}성으로 강화", [target])}</button>
-            : <button type="button" disabled={pending} onClick={() => inspect(source.id)}>
+            : <button data-co-cue="map" type="button" disabled={pending} onClick={() => inspect(source.id)}>
               <Compass size={16}/>{t("수집 지역 보기")}</button>}
           {!available && <small>{t("집중 {0}분당 1회 추첨, 학습 종료 시 지급", [data.minutes])}</small>}
         </div>
@@ -323,9 +323,9 @@ export function StarWorkshop(props: Props) {
         {item ? bench(item) :
           <div className="star-empty">
             <Gift size={30}/><p>{t("강화할 아이템 없음")}</p>
-            <button type="button" onClick={openBox} disabled={pending}>{t("달빛 상자")} <ChevronRight size={15}/></button>
+            <button data-co-cue="chest" type="button" onClick={openBox} disabled={pending}>{t("달빛 상자")} <ChevronRight size={15}/></button>
           </div>}
-        {currentSite && <button className="star-current" type="button" onClick={() => inspect(currentSite.id)}>
+        {currentSite && <button data-co-cue="map" className="star-current" type="button" onClick={() => inspect(currentSite.id)}>
           <MapPin size={15}/><span>{t("수집 지역")}</span>
           <strong>{place(currentSite)}</strong><ChevronRight size={15}/>
         </button>}

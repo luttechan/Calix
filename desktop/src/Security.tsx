@@ -1,3 +1,5 @@
+import { StartupGate } from "./StartupGate";
+import { useGlassSettings } from "./glassTheme";
 import { useCredentialFocus } from "./useCredentialFocus";
 import { locale, t, useLanguage } from "./i18n";
 import { PageHeading } from "./PageHeading";
@@ -88,23 +90,26 @@ function LockedResetDialog({ onClose }: { onClose: () => void }) {
   useLanguage();
   const { mutate, notify } = useCalix();
   const [confirmation, setConfirmation] = useState("");
+  const resetWord = t("초기화");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const close = () => { if (!pending) onClose(); };
   return <Modal title={t("데이터 초기화")} className="lock-reset-dialog" onClose={close}>
     <div className="lock-reset-warning" id="lock-reset-warning">
       <TriangleAlert size={19} aria-hidden="true" />
-      <div><strong>{t("삭제한 데이터는 복구할 수 없습니다.")}</strong><p>{t("일정, 시간표, 학점, 일기와 비밀번호가 삭제됩니다.")}</p></div>
+      <div><strong>{t("되돌릴 수 없습니다.")}</strong><p>{t("현재 프로필의 모든 기록과 로그인 정보를 이 PC에서 삭제합니다. 다른 프로필과 내보낸 백업은 남습니다.")}</p></div>
     </div>
-    <label className="lock-reset-field">{t("삭제하려면 ‘초기화’를 입력하세요.")}{" "}<input autoFocus aria-label={t("초기화 확인 문구")} aria-describedby="lock-reset-warning" autoComplete="off" maxLength={32} value={confirmation} disabled={pending} onChange={event => setConfirmation(event.target.value)} />
+    <label className="lock-reset-field">{t("삭제하려면 ‘초기화’를 입력하세요.").replace("초기화", resetWord)}{" "}<input autoFocus aria-label={t("초기화 확인 문구")} aria-describedby="lock-reset-warning" autoComplete="off" maxLength={32} value={confirmation} disabled={pending} onChange={event => setConfirmation(event.target.value)} />
     </label>
     <InlineError message={error && t(error)} />
     <div className="dialog-actions lock-reset-actions">
       <button type="button" disabled={pending} onClick={close}>{t("취소")}</button>
-      <button type="button" className="danger-button" disabled={confirmation !== "초기화" || pending} onClick={() => {
+      <button type="button" className="danger-button" disabled={confirmation !== resetWord || pending} onClick={() => {
+        if (pending || !resetWord || confirmation !== resetWord) return;
         setPending(true);
         setError("");
-        void mutate("data.reset", { confirmation }).then(() => { onClose(); notify("초기화됨"); })
+        // Only a matching, explicitly typed phrase may become the engine's fixed confirmation.
+        void mutate("data.reset", { confirmation: "초기화" }).then(() => { onClose(); notify("초기화됨"); })
           .catch((reason: Error) => setError(reason.message)).finally(() => setPending(false));
       }}>{pending ? t("초기화 중") : t("초기화")}</button>
     </div>
@@ -124,6 +129,7 @@ function RecoveryDialog({ configure, onClose, onReset }: {
   const { data, mutate, notify } = useCalix();
   const current = data.security?.recovery_question;
   const [question, setQuestion] = useState(current ?? 1);
+  const beta = useGlassSettings().enabled;
   const [answer, setAnswer] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [password, setPassword] = useState("");
@@ -153,7 +159,7 @@ function RecoveryDialog({ configure, onClose, onReset }: {
         await mutate("security.recover", { answer, replacement, mode }, { inlineError: true });
         stopErrorCue();
         const reminders = data.preferences.reminders;
-        playLogonCue(reminders?.enabled !== false && reminders?.sound !== false, reminders?.volume);
+        if (!beta) playLogonCue(reminders?.enabled !== false && reminders?.sound !== false, reminders?.volume);
       }
       onClose();
     } catch (reason) {
@@ -213,6 +219,7 @@ export function UnlockView({ scope = "main", onExit, setupInterrupted = false }:
   const [confirmation, setConfirmation] = useState("");
   const title = scope === "main" ? "Calix 잠금" : scope === "timetable" ? "시간표 잠금" : "학점 메뉴 잠금";
   const main = scope === "main";
+  const beta = useGlassSettings().enabled;
   const migrating = main && data.security?.credential_mode === "legacy";
   const currentMode = data.security?.credential_mode;
   const digits = pinLength(currentMode);
@@ -234,7 +241,7 @@ export function UnlockView({ scope = "main", onExit, setupInterrupted = false }:
       setPassword("");
       const reminders = data.preferences.reminders;
       stopErrorCue();
-      if (main) playLogonCue(reminders?.enabled !== false && reminders?.sound !== false, reminders?.volume);
+      if (main && !beta) playLogonCue(reminders?.enabled !== false && reminders?.sound !== false, reminders?.volume);
     }).catch(reason => {
       setPassword("");
       setError(reason.message);
@@ -243,12 +250,7 @@ export function UnlockView({ scope = "main", onExit, setupInterrupted = false }:
       setPending(false);
     });
   };
-  return <>
-    <section className={`unlock-view${main ? " startup-unlock" : ""}${main && digits ? " startup-unlock--pin" : ""}${migrating ? " startup-migration" : ""}`} aria-labelledby="unlock-title">
-      {main ? <><LockClock /><div className="lock-profile" data-checking={pending}>
-        <div className="lock-avatar">{data.preferences.avatar ? <img src={data.preferences.avatar} alt="" /> : <UserRound size={48} aria-hidden="true" />}</div>
-        <h1 id="unlock-title">{data.preferences.nickname || "Calix"}</h1>
-      </div></> : <><span className="security-symbol"><LockKeyhole size={26} /></span><h2 id="unlock-title">{t(title)}</h2></>}
+  const fields=<>
       <form className={migrating ? "credential-migration" : undefined} onSubmit={event => {
         event.preventDefault();
         unlock(password);
@@ -277,7 +279,20 @@ export function UnlockView({ scope = "main", onExit, setupInterrupted = false }:
         <button type="button" className="text-button" disabled={pending} onClick={() => data.security?.recovery_question ? setRecovery(true) : setReset(true)}>{t("비밀번호를 잊으셨나요?")}</button>
         {onExit && <button type="button" className="text-button" onClick={onExit}>{t("종료")}</button>}
       </div>}
-    </section>
+  </>;
+  return <>
+    {main && beta ? <StartupGate name={data.preferences.nickname || "Calix"} avatar={data.preferences.avatar || ""}
+      pin={!!digits} clock={<LockClock/>} pending={pending} interrupted={setupInterrupted} onExit={onExit}
+      onBack={()=>{
+        setPassword("");setConfirmation("");setReplacement("");setMode("password");setError("");
+      }}>{fields}</StartupGate> :
+    <section className={`unlock-view${main ? " startup-unlock" : ""}${main && digits ? " startup-unlock--pin" : ""}${migrating ? " startup-migration" : ""}`} aria-labelledby="unlock-title">
+      {main ? <><LockClock /><div className="lock-profile" data-checking={pending}>
+        <div className="lock-avatar">{data.preferences.avatar ? <img src={data.preferences.avatar} alt="" /> : <UserRound size={48} aria-hidden="true" />}</div>
+        <h1 id="unlock-title">{data.preferences.nickname || "Calix"}</h1>
+      </div></> : <><span className="security-symbol"><LockKeyhole size={26} /></span><h2 id="unlock-title">{t(title)}</h2></>}
+      {fields}
+    </section>}
     {recovery && <RecoveryDialog onClose={() => setRecovery(false)} onReset={() => { setRecovery(false); setReset(true); }} />}
     {reset && <LockedResetDialog onClose={() => setReset(false)} />}
   </>;

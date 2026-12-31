@@ -101,7 +101,7 @@ def apply(api, ident, value):
     if store.get_meta(mark):
         raise ValueError("이미 처리된 요청입니다.")
     action, who = value["action"], value["who"]
-    if action not in ACTIONS or who not in bond.ASSISTANTS or value.get("version") != 1:
+    if action not in ACTIONS or who not in ("clone", "gana") or value.get("version") != 1:
         raise ValueError("소꿉집 요청을 확인하세요.")
     if who == "gana" and not admits(value):
         from .focus_assistant import has_gana_patch

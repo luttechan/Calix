@@ -52,9 +52,181 @@ def service(tmp_path):
         ),
         namespace,
     )
-    instance = namespace["Service"]()
+    instance = namespace["Service"](lambda active: None)
     yield instance, output
     api.close()
+
+
+def test_source_code_link_is_pinned_to_running_version(service, monkeypatch):
+    import webbrowser
+    from learning_calendar import __version__
+
+    instance, output = service
+    urls = []
+    monkeypatch.setattr(webbrowser, "open", lambda url: urls.append(url) or True)
+    instance.handle(dict(id=11, method="app.open", params={"page": "sourceCode"}))
+    assert next(row for row in output if row.get("id") == 11)["result"] is True
+    assert urls == [f"https://github.com/luttechan/Calix/archive/refs/tags/v{__version__}.zip"]
+    instance.handle(dict(id=12, method="app.open", params={"page": "https://example.invalid"}))
+    assert next(row for row in output if row.get("id") == 12).get("error")
+    assert len(urls) == 1
+
+
+def test_report_link_uses_studio_tech_support_and_never_sends_user_data(service, monkeypatch):
+    import webbrowser
+    instance, output = service
+    seen = []
+    monkeypatch.setattr(webbrowser, "open", lambda url: seen.append(url) or True)
+    instance.handle(dict(id=42, method="app.open", params={"page": "report-bug", "message": "not included"}))
+    assert seen == ["https://lutein-studio.org/contact/?type=tech&product=calix"]
+    assert next(row for row in output if row.get("id") == 42)["result"]
+    monkeypatch.setattr(webbrowser, "open", lambda url: False)
+    instance.handle(dict(id=43, method="app.open", params={"page": "report-bug"}))
+    assert next(row for row in output if row.get("id") == 43)["error"]
+
+
+@pytest.fixture
+def powered_service(service):
+    from engine_windows_session import TimerPower
+
+    instance, events = service
+    api = instance.handle.__globals__["api"]
+    flags = []
+    instance.timer_power = TimerPower(lambda value: flags.append(value) or 0x80000000)
+
+    class Deadline:
+        milliseconds = 0
+
+        def start(self, ms):
+            self.milliseconds = ms
+
+        def stop(self):
+            self.milliseconds = 0
+
+        def isActive(self):
+            return self.milliseconds > 0
+
+    instance.exam_deadline = Deadline()
+
+    def call(method="focus.command", **params):
+        ident = len(events) + 100
+        instance.handle(dict(id=ident, method=method, params=params))
+        response = next(x for x in events if x.get("id") == ident)
+        assert "error" not in response, response
+        return response["result"]
+
+    return instance, api, flags, call
+
+
+@pytest.mark.parametrize("mode", ["free", "pomodoro"])
+def test_screen_and_system_power_follow_measurement_not_the_view(powered_service, mode):
+    service, api, flags, call = powered_service
+    call(action="begin", mode=mode, work=1, short=1, long=1)
+    assert flags == [0x80000003]
+    call("focus.state")
+    service.tick_focus()
+    call(action="nap_start")
+    call(action="nap_end")
+    assert flags == [0x80000003]
+    call(action="pause")
+    assert flags[-1] == 0x80000000
+    call(action="start")
+    assert flags[-1] == 0x80000003
+    if mode == "pomodoro":
+        api.focus.elapsed = 59.9
+        api.focus.mark -= 0.2
+        service.tick_focus()
+        assert not api.focus.running
+        assert flags[-1] == 0x80000000
+        call(action="next")
+        call(action="start")
+        assert api.focus.phase == "break" and flags[-1] == 0x80000003
+    call(action="reset")
+    assert flags == [0x80000003, 0x80000000] * (3 if mode == "pomodoro" else 2)
+
+
+def test_power_on_anki_reader_and_pending_exit(powered_service, monkeypatch):
+    from engine_reader import StudyLink
+    service, api, flags, _ = powered_service
+    service.apply_anki_review("영단어")
+    assert flags == [0x80000003]
+    service.apply_anki_review(None)
+    assert flags[-1] == 0x80000000
+    reader = StudyLink(api, service.sync_timer_power)
+    reader.request("document", "start")
+    assert flags[-1] == 0x80000003
+    reader.request("document", "stop")
+    assert flags[-1] == 0x80000000
+    reader.request("document2", "start")
+    assert flags[-1] == 0x80000003
+    monkeypatch.setattr(service, "finish_shutdown", lambda: None)
+    service.shutdown()
+    service.sync_timer_power()
+    assert flags == [0x80000003, 0x80000000] * 3
+
+
+def test_windows_lock_releases_power_when_measurement_stops(powered_service):
+    service, api, flags, call = powered_service
+    call(action="start")
+    api.focus.session_locked = lambda: True
+    service.tick_focus()
+    assert not api.focus.running
+    assert flags == [0x80000003, 0x80000000]
+
+
+def test_mock_exam_power_pause_resume_and_expiry_without_view(powered_service, monkeypatch):
+    from learning_calendar import planner, practice
+    service, api, flags, call = powered_service
+    time_ms = [1797188400000]
+    monkeypatch.setattr(practice, "_now", lambda: time_ms[0])
+    context = planner.context(api.store)
+    paper = dict(code="custom", title="연습 시험", rule="sum",
+                 fields=[dict(name="전체", full=100, count=4, method="equal")],
+                 stages=[dict(name="1교시", minutes=2, rest=0, prep=0)])
+    active = call("practice.start", context=context, paper=paper)["active"]
+    assert flags == [0x80000003]
+    duration = service.exam_deadline.milliseconds
+    assert duration == 120_000
+    time_ms[0] += 3000
+    active = call("practice.control", context=context, id=active["id"], rev=active["rev"], action="pause")["active"]
+    assert flags[-1] == 0x80000000 and not service.exam_deadline.isActive()
+    call("practice.control", context=context, id=active["id"], rev=active["rev"], action="resume")
+    assert flags[-1] == 0x80000003 and service.exam_deadline.milliseconds == duration - 3000
+    time_ms[0] += duration
+    service.refresh_exam_power()
+    assert flags == [0x80000003, 0x80000000] * 2
+    assert not service.exam_deadline.isActive()
+
+
+def test_timer_power_does_not_poll_exam_database_on_ticks(powered_service, monkeypatch):
+    from learning_calendar import practice
+    service, _, flags, call = powered_service
+    call(action="start")
+    monkeypatch.setattr(practice, "remaining_ms", lambda store: pytest.fail("unexpected exam read"))
+    for _ in range(25):
+        service.tick_focus()
+    call(action="pause")
+    assert flags == [0x80000003, 0x80000000]
+
+
+def test_diagnostics_http_hook_is_optional_scoped_and_reversible():
+    import requests
+
+    original = requests.Session.send
+    handler = Diagnostics(trace_requests=True)
+    assert requests.Session.send is original
+    try:
+        handler.set_enabled(True)
+        first = requests.Session.send
+        assert first is not original
+        handler.set_enabled(True)
+        assert requests.Session.send is first
+        handler.set_enabled(False)
+        assert requests.Session.send is original
+        handler.set_enabled(True)
+    finally:
+        handler.set_enabled(False)
+    assert requests.Session.send is original
 
 
 def test_anki_is_opt_in_and_discards_requests_after_disabling(service, monkeypatch):
@@ -278,13 +450,16 @@ def test_logging_can_be_enabled_during_collection(developer_service):
 def test_startup_update_checks_once_without_download(service):
     instance, output = service
     calls = []
+    companion_checks = []
     instance.updates = SimpleNamespace(
+        check_companion=lambda **kwargs: companion_checks.append(kwargs),
         phase="idle",
         state={"phase": "checking"},
         check=lambda **kwargs: calls.append(kwargs),
     )
     for request_id in (1, 2):
         instance.handle(dict(id=request_id, method="update.startup", params={}))
+    assert companion_checks == [{}]
     assert calls == [{"automatic": True}]
     assert all("error" not in row for row in output if "id" in row)
 
@@ -292,12 +467,14 @@ def test_startup_update_checks_once_without_download(service):
 def test_reopening_a_locked_app_rechecks_updates_without_overlapping(service):
     instance, output = service
     calls = []
+    companion_checks = []
     instance.handle(dict(id=90, method="security.setup", params=dict(
         password="Calix lifecycle fixture!", policy=dict(main=False, timetable=False, grades=False, idle_minutes=5),
     )))
     instance.handle(dict(id=91, method="security.lock", params={"scope": "main"}))
     assert all("error" not in row for row in output if row.get("id") in (90, 91))
     instance.updates = SimpleNamespace(
+        check_companion=lambda **kwargs: companion_checks.append(kwargs),
         phase="idle", state={"phase": "idle"}, check=lambda **kwargs: calls.append(kwargs),
     )
     instance.handle(dict(id=1, method="update.startup", params={}))
@@ -305,6 +482,7 @@ def test_reopening_a_locked_app_rechecks_updates_without_overlapping(service):
     instance.updates.phase = "downloading"
     instance.handle(dict(id=3, method="update.startup", params={"reopened": True}))
     instance.handle(dict(id=4, method="update.check", params={}))
+    assert companion_checks == [{}, {}, {}]
     assert calls == [{"automatic": True}, {"automatic": True}]
     assert all("error" not in row for row in output if row.get("id") in (1, 2, 3))
     assert any(row.get("id") == 4 and "error" in row for row in output)

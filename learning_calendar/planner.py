@@ -18,6 +18,7 @@ from . import focus_timeline
 LIMITS = {"goal": 500, "habit": 100, "day": 36525, "book": 2000, "quote": 20000, "block": 100000, "medicine": 100, "memo": 2000}
 METRICS = ("focus", "studyDays", "review", "pages", "books", "count", "steps")
 COLORS = ("mint", "sky", "rose", "amber", "iris", "lemon")
+GOAL_ICONS = ("", "target", "book", "graduation", "coffee", "sprout", "languages", "run", "music", "star", "plane", "code", "heart")
 INVALID = "입력한 기록을 확인하세요."
 STALE = "변경된 기록이 있습니다. 새로고침 후 다시 시도하세요."
 SLEEP_ERROR = "취침 시각과 기상 시각을 확인하세요."
@@ -101,7 +102,10 @@ def _goal(row):
     target = len(steps) if steps else _integer(row.get("target"), 1)
     if metric == "studyDays" and (date.fromisoformat(end) - date.fromisoformat(start)).days + 1 < target:
         raise ValueError("목표 일수가 설정 기간보다 깁니다.")
+    icon = _choice(row.get("icon", ""), GOAL_ICONS)
+    why = _text(row.get("why", ""), 240, lines=True)
     return dict(
+        **({"icon": icon} if icon else {}), **({"why": why} if why else {}),
         title=_text(row.get("title"), 80, required=True),
         start=start, end=end, metric=metric, target=target, steps=steps,
         unit=_text(row.get("unit", ""), 12) if metric == "count" else "",
@@ -131,7 +135,10 @@ def _block(row):
         hour, minute = map(int, at.split(":"))
         if hour * 60 + minute + duration > 1440:
             raise ValueError("자정을 넘기는 계획은 날짜별로 나눠 등록하세요.")
+    project = _text(row.get("project", ""), 48)
+    urgent = _flag(row.get("urgent", False))
     return dict(
+        **({"project": project} if project else {}), **({"urgent": True} if urgent else {}),
         day=_day(row.get("day")), at=at, duration=duration,
         title=_text(row.get("title"), 96, required=True),
         subject=_text(row.get("subject", ""), 48),
@@ -234,7 +241,46 @@ def _reading(row):
                 context=_choice(row.get("context", ""), ("", "fasting", "before", "after", "bedtime")))
 
 
+def _reflection(value):
+    # Saved on Monday of the reviewed week. Keep it optional so untouched
+    # check-ins retain their original representation, including empty days.
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        raise ValueError(INVALID)
+    return {"reflection": {
+        "highlight": _text(value.get("highlight", ""), 600, lines=True),
+        "thoughts": _text(value.get("thoughts", ""), 1200, lines=True),
+        "goal": _id(value["goal"]) if value.get("goal") else "",
+    }}
+
+
+def _review(store, day, p, today):
+    # Both changes share the caller's revision and the same SQLite transaction.
+    # A retry must not add duplicates or overwrite an unrelated day's notes.
+    monday = date.fromisoformat(_day(p.get("monday")))
+    selected = date.fromisoformat(day)
+    if monday.isoformat() > today or monday != selected - timedelta(days=selected.weekday()):
+        raise ValueError(INVALID)
+    rows = _list(p.get("items", []), 21)
+    reflection = p.get("reflection")
+    if not isinstance(reflection, dict):
+        raise ValueError(INVALID)
+    if reflection.get("goal"):
+        _get(store.db, "goal", _id(reflection["goal"]))
+    with store.db:
+        ident = _save(store.db, "day", {"id": monday.isoformat(), "reflection": reflection}, today)
+        for row in rows:
+            if not isinstance(row, dict) or not 7 <= (date.fromisoformat(_day(row.get("day"))) - monday).days <= 13:
+                raise ValueError(INVALID)
+        created = _schedule_batch(store.db, rows, today, skip_existing=True) if rows else []
+        _bump(store)
+        return {**_read(store, day), "created": created, "changed": ident}
+
+
 def _daily(row):
+    gratitude = [_text(s, 120) for s in _list(row.get("gratitude", []), 3)]
+    energy = _integer(row.get("energy", 0), 0, 5)
     one_line = _text(row.get("oneLine", ""), 80)
     if len(one_line.splitlines()) > 1:
         raise ValueError(INVALID)
@@ -278,6 +324,8 @@ def _daily(row):
         mood=_integer(row.get("mood", 0), 0, 5), checks=checks,
         alcohol=_choice(row.get("alcohol", ""), ("", "yes", "no")),
         readings=[_reading(v) for v in _list(row.get("readings", []), 256)],
+        **_reflection(row.get("reflection")),
+        **({"gratitude": gratitude} if any(gratitude) else {}), **({"energy": energy} if energy else {}),
         oneLine=one_line,
         note=_text(row.get("note", ""), 600, lines=True),
         win=_text(row.get("win", ""), 320, lines=True),
@@ -681,7 +729,12 @@ def _schedule(db, selected, today):
     return dict(blocks=blocks, upcomingExams=exams, backlog=missed, recentSubjects=subjects)
 
 
-def _schedule_batch(db, rows, today):
+def _minute_of_day(clock):
+    hours, minutes = map(int, clock.split(":"))
+    return hours * 60 + minutes
+
+
+def _schedule_batch(db, rows, today, *, skip_existing=False):
     # One transaction for a week template or a set of spaced reviews.
     batch = _list(rows, 100)
     if not batch or any(not isinstance(row, dict) or row.get("id") for row in batch):
@@ -691,13 +744,46 @@ def _schedule_batch(db, rows, today):
         block = _block(row)
         if block["done"]:
             raise ValueError(INVALID)
-        if any(all(b[k] == block[k] for k in ("category", "title", "subject", "at"))
-               for b in _items(db, "block", parent=block["day"])):
+        existing = list(_items(db, "block", parent=block["day"]))
+        if any(all(b.get(k) == block.get(k) for k in ("category", "title", "subject", "at", "project"))
+               for b in existing):
             continue
+        # Weekly review cannot see the next week's full schedule. Check it in
+        # the same transaction, including plans just created in this batch.
+        if skip_existing and block["at"] and block["duration"]:
+            start = _minute_of_day(block["at"])
+            for other in existing:
+                if other.get("at") and other.get("duration", 0) > 0:
+                    other_start = _minute_of_day(other["at"])
+                    if start < other_start + other["duration"] and other_start < start + block["duration"]:
+                        raise ValueError("기존 계획과 시간이 겹칩니다.")
         created.append(_save(db, "block", block, today))
-    if not created:
+    if not created and not skip_existing:
         raise ValueError("같은 계획이 이미 등록돼 있습니다.")
     return created
+
+
+def _board(db, day):
+    # Read only on demand. The home page still loads its compact two-week list.
+    first = date.fromisoformat(day).replace(day=1)
+    last = first.replace(day=calendar.monthrange(first.year, first.month)[1])
+    start = (first - timedelta(days=first.weekday())).isoformat()
+    end = (last + timedelta(days=6-last.weekday())).isoformat()
+    rows = [json.loads(r[0]) for r in db.execute("""
+        SELECT data FROM planner_items WHERE kind='block' AND parent BETWEEN ? AND ?
+        ORDER BY parent, rowid LIMIT 2001
+    """, (start, end))]
+    if len(rows) > 2000:
+        raise ValueError("계획이 너무 많습니다. 주간 계획에서 확인하세요.")
+    folders = {}
+    for raw, in db.execute("""
+        SELECT data FROM planner_items WHERE kind='block' AND instr(data, '"project":') > 0
+        ORDER BY rowid DESC
+    """):
+        item = json.loads(raw)
+        if item.get("project"):
+            folders.setdefault(item["project"], item["color"])
+    return {"blocks": rows, "projects": [{"name": k, "color": v} for k, v in folders.items()]}
 
 
 def _read(store, day):
@@ -706,7 +792,8 @@ def _read(store, day):
     month_start = selected.replace(day=1)
     month_end = min(selected.replace(day=calendar.monthrange(selected.year, selected.month)[1]).isoformat(), today)
     # Keep the calendar year stable while a user inspects earlier months.
-    since = (selected.replace(month=1, day=1) - timedelta(days=31)).isoformat()
+    since = min(selected.replace(month=1, day=1) - timedelta(days=31),
+                selected - timedelta(weeks=40)).isoformat()
     year_end = min(today, (selected.replace(month=12, day=31) + timedelta(days=6)).isoformat())
     db = store.db
     totals = {r["day"]: dict(seconds=r["seconds"], review=r["review"], sessions=r["sessions"])
@@ -719,8 +806,9 @@ def _read(store, day):
         goal["value"] = _progress(goal, totals, today)
     goals.sort(key=lambda g: (not g["pinned"], g["end"]))
     journal_start = (month_start - timedelta(days=31)).isoformat()
+    journal_end = min(today, max(month_end, (selected + timedelta(days=6-selected.weekday())).isoformat()))
     journal = {row["id"]: dict(id=row["id"], **_daily(row))
-               for row in _items(db, "day", start=journal_start, end=month_end)}
+               for row in _items(db, "day", start=journal_start, end=journal_end)}
     by_month = _subjects(db, month_start.isoformat(), month_end)
     selected_subjects = _subjects(db, day, day)
     return dict(
@@ -730,6 +818,38 @@ def _read(store, day):
         focusIntervals=focus_timeline.for_day(db, day),
         subjects=by_month, daySubjects=selected_subjects, **_schedule(db, selected, today),
     )
+
+
+def _after_change(store, p, day, today, kind, ident, *, origin=None, created=None, deleting=False):
+    # Older clients expect a complete snapshot. Crossing midnight also changes
+    # date boundaries, goal progress, and the set of visible days.
+    changes = {"changed": ident}
+    if created is not None:
+        changes["created"] = created
+    if p.get("partial") != "planner-v1" or p.get("today") != today:
+        return {**_read(store, day), **changes}
+
+    db = store.db
+    fields = {}
+    if kind == "day" and ident == day:
+        # Return the canonical rows, including null for an emptied check-in.
+        # A wake-up may also have cleared the previous evening's entry.
+        rows = {}
+        for key in dict.fromkeys((day, origin or day)):
+            row = next(_items(db, "day", start=key, end=key), None)
+            rows[key] = dict(id=key, **_daily(row)) if row else None
+        changes["journalRows"] = rows
+    elif kind == "block":
+        fields = _schedule(db, date.fromisoformat(day), today)
+    elif kind == "medicine":
+        fields["medicines"] = list(_items(db, kind))
+    elif kind == "habit" and not deleting:
+        fields["habits"] = list(_items(db, kind))
+    elif kind != "memo":
+        # Deleting habits changes historical checks. Reading logs, goals and
+        # quotes may affect aggregates outside the selected month.
+        return {**_read(store, day), **changes}
+    return dict(partial="planner-v1", day=day, today=today, rev=_rev(store), fields=fields, **changes)
 
 
 def dispatch(store, method, p):
@@ -750,6 +870,8 @@ def dispatch(store, method, p):
         return _url(row[0])
     if p.get("rev") != _rev(store):
         raise ValueError(STALE)
+    if method == "planner.board":
+        return _board(store.db, day)
     if method == "planner.memos":
         return _memos(store.db, p)
     if method == "planner.quotes":
@@ -777,12 +899,14 @@ def dispatch(store, method, p):
             _save(store.db, "day", {"id": origin, "bed" if partial else "night": ""}, today)
             _save(store.db, "day", {"id": day, "bed": bed, "wake": wake}, today)
             _bump(store)
-            return {**_read(store, day), "changed": day}
+            return _after_change(store, p, day, today, "day", day, origin=origin)
+    if method == "planner.review":
+        return _review(store, day, p, today)
     if method == "planner.schedule":
         with store.db:
             created = _schedule_batch(store.db, p.get("items"), today)
             _bump(store)
-            return {**_read(store, day), "created": created, "changed": created[0]}
+            return _after_change(store, p, day, today, "block", created[0], created=created)
     kind = _choice(p.get("kind"), LIMITS)
     with store.db:
         if method == "planner.save":
@@ -798,4 +922,4 @@ def dispatch(store, method, p):
         else:
             raise ValueError(INVALID)
         _bump(store)
-        return {**_read(store, day), "changed": ident}
+        return _after_change(store, p, day, today, kind, ident, deleting=method == "planner.delete")

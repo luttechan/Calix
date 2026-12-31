@@ -1,5 +1,7 @@
 //! Optional Calix Companion content. Never trust a launch URL, a registry key or
-//! the presence of a directory. The app pins all installed bytes at build time.
+//! the presence of a directory. Legacy builds are pinned. New media are signed.
+#[path = "companion_media.rs"]
+mod media;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::{
@@ -28,10 +30,50 @@ fn index() -> &'static Index {
         .unwrap_or_default()
     })
 }
-fn root() -> Option<PathBuf> {
-    Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Programs/Calix Companion"))
+include!(concat!(env!("OUT_DIR"), "/companion_patch.rs"));
+
+fn published() -> &'static Index {
+    static RELEASE: OnceLock<Index> = OnceLock::new();
+    RELEASE.get_or_init(|| serde_json::from_str(include_str!("companion-1.0.2.json")).expect("pinned manifest"))
 }
-fn hex(data: &[u8]) -> String {
+
+fn lisette() -> &'static Index {
+    static PREVIEW: OnceLock<Index> = OnceLock::new();
+    PREVIEW.get_or_init(|| serde_json::from_str(include_str!("companion-lisette-1.0.2.json")).expect("pinned preview manifest"))
+}
+
+fn polish() -> &'static Index {
+    static POLISH: OnceLock<Index> = OnceLock::new();
+    POLISH.get_or_init(|| serde_json::from_str(include_str!("companion-polish-1.0.2.json")).expect("pinned local manifest"))
+}
+
+fn compatible_install(path: &Path) -> Option<&'static Index> {
+    [published(), lisette(), polish()].into_iter()
+        .find(|manifest| file(path, "companion.json", manifest).is_some())
+}
+
+fn compatible_probe(path: &Path) -> Probe {
+    verify(path, compatible_install(path).unwrap_or_else(index))
+}
+
+// The isolated preview relocates data, not installed program assets. Only the
+// native preview bootstrap can set this path. Receipt and asset checks still apply.
+pub(crate) static PROGRAM_HOME: OnceLock<PathBuf> = OnceLock::new();
+
+fn installed_folder(current: &Path, original: Option<&Path>) -> PathBuf {
+    let local = current.join("Programs/Calix Companion");
+    if let Some(base) = original {
+        let shared = base.join("Programs/Calix Companion");
+        if !local.exists() && shared.is_dir() { return shared; }
+    }
+    local
+}
+
+fn root() -> Option<PathBuf> {
+    let current = PathBuf::from(std::env::var_os("LOCALAPPDATA")?);
+    Some(installed_folder(&current, PROGRAM_HOME.get().map(PathBuf::as_path)))
+}
+pub(crate) fn hex(data: &[u8]) -> String {
     Sha256::digest(data)
         .iter()
         .map(|byte| format!("{byte:02x}"))
@@ -64,15 +106,19 @@ fn file(folder: &Path, key: &str, manifest: &Index) -> Option<Vec<u8>> {
 pub struct Probe {
     state: &'static str,
     generation: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    version: Option<String>,
 }
 fn verify(directory: &Path, manifest: &Index) -> Probe {
     let failed = || Probe {
         state: "unavailable",
         generation: String::new(),
+        version: None,
     };
     let missing = || Probe {
         state: "missing",
         generation: String::new(),
+        version: None,
     };
     match fs::symlink_metadata(directory) {
         Err(e) if e.kind() == ErrorKind::NotFound => return missing(),
@@ -112,6 +158,20 @@ fn verify(directory: &Path, manifest: &Index) -> Probe {
             _ => failed(),
         };
     };
+    if fs::symlink_metadata(directory.join("content")).is_ok() {
+        let Some(doc) = media::receipt(directory) else { return failed() };
+        if !doc.supports(directory, index())
+            || read_id().as_deref() != Some(&generation)
+            || directory.join("updating").exists() || directory.join("removed").exists()
+            || !media::receipt(directory).is_some_and(|last| Arc::ptr_eq(&last, &doc)) {
+            return failed();
+        }
+        return Probe {
+            state: "verified",
+            generation,
+            version: Some(doc.version.clone()),
+        };
+    }
     const RECEIPT: &str = "companion.json";
     if !manifest.contains_key(RECEIPT) {
         return failed();
@@ -135,6 +195,7 @@ fn verify(directory: &Path, manifest: &Index) -> Probe {
             return Probe {
                 state: "outdated",
                 generation: String::new(),
+                version: None,
             };
         }
         return failed();
@@ -151,6 +212,7 @@ fn verify(directory: &Path, manifest: &Index) -> Probe {
     Probe {
         state: "verified",
         generation,
+        version: Some("1.0.2".into()),
     }
 }
 #[tauri::command]
@@ -159,7 +221,7 @@ pub async fn companion_probe(webview: tauri::Webview) -> Result<Probe, ()> {
         return Err(());
     }
     let path = root().ok_or(())?;
-    tauri::async_runtime::spawn_blocking(move || verify(&path, index()))
+    tauri::async_runtime::spawn_blocking(move || compatible_probe(&path))
         .await
         .map_err(|_| ())
 }
@@ -181,6 +243,7 @@ pub fn destination(args: &[String]) -> Option<String> {
                 | "genesis"
                 | "return-route"
                 | "graduation"
+                | "comedy"
         )
         .then(|| v.to_owned())
     })
@@ -203,7 +266,26 @@ impl<R: Runtime> Assets<R> for Linked<R> {
     fn get(&self, key: &AssetKey) -> Option<Cow<'_, [u8]>> {
         let k: &str = key.as_ref();
         if let Some(name) = k.strip_prefix("/companion/") {
-            return file(&root()?, name, index()).map(Cow::Owned);
+            let path=root()?;
+            let (size,hash)=index().get(name)?;
+            if name=="companion.json" || path.join("updating").exists() || path.join("removed").exists() {
+                return None;
+            }
+            if fs::symlink_metadata(path.join("content")).is_ok() {
+                if !path.join("install.id").is_file() { return None; }
+                return media::receipt(&path)?.read(&path, name).map(Cow::Owned);
+            }
+            if let Some(content)=file(&path, name, index()) {
+                return Some(Cow::Owned(content));
+            }
+            // Old JS is never executed. Only serve locally compiled changes
+            // paired with an exact known receipt and Aurora's own index.
+            let patch=patch_asset(name)?;
+            if !path.join("install.id").is_file() || compatible_install(&path).is_none()
+                || patch.len() as u64 != *size || &hex(patch)!=hash {
+                return None;
+            }
+            return Some(Cow::Borrowed(patch));
         }
         self.0.get()?.get(key)
     }
@@ -227,6 +309,20 @@ pub fn attach<R: Runtime>(ctx: &mut tauri::Context<R>, args: &[String]) {
 mod tests {
     use super::*;
     #[test]
+    fn preview_recognizes_an_existing_install_without_copying_it() {
+        let base = std::env::temp_dir().join(format!("calix-installed-{}", std::process::id()));
+        let private = base.join("Local");
+        let shared = base.join("Programs/Calix Companion");
+        std::fs::create_dir(&base).unwrap();
+        std::fs::create_dir_all(&shared).unwrap();
+        assert_eq!(installed_folder(&private, Some(&base)), shared);
+        assert!(!private.exists());
+        assert_eq!(installed_folder(&private, None), private.join("Programs/Calix Companion"));
+        std::fs::remove_dir(shared).unwrap();
+        std::fs::remove_dir(base.join("Programs")).unwrap();
+        std::fs::remove_dir(base).unwrap();
+    }
+    #[test]
     fn protocol_is_an_intent_not_proof_of_installation() {
         assert_eq!(
             destination(&["app".into(), "--companion=story".into()]),
@@ -234,6 +330,23 @@ mod tests {
         );
         assert!(destination(&["app".into(), "--companion=../story".into()]).is_none());
         assert!(destination(&["app".into(), "--companion=home;cmd".into()]).is_none());
+    }
+    #[test]
+    fn companion_assets_resolve_for_all_prior_builds() {
+        assert_ne!(published()["companion.json"], lisette()["companion.json"]);
+        assert_ne!(polish()["companion.json"], lisette()["companion.json"]);
+        for (name, (size, digest)) in index() {
+            if name == "companion.json" {
+                assert!(patch_asset(name).is_none());
+            } else if let Some(bytes) = patch_asset(name) {
+                assert_eq!(bytes.len() as u64, *size, "{name}");
+                assert_eq!(&hex(bytes), digest, "{name}");
+            } else {
+                assert_eq!(published().get(name), index().get(name), "{name}");
+                assert_eq!(lisette().get(name), index().get(name), "{name}");
+                assert_eq!(polish().get(name), index().get(name), "{name}");
+            }
+        }
     }
     #[test]
     fn require_exact_bytes_and_receipt() {

@@ -27,6 +27,13 @@ MAX_REST_ALERT_MINUTES = 180
 COUNT_SLEEP_KEY = "focus_count_sleep"
 MAX_AWAKE_GAP = 120
 ANKI_REVIEW_GRACE = 5
+# The same activity column is used by records, statistics and cloud sync.
+# Source IDs are session-scoped, never copied into portable history.
+FOCUS_SOURCES = {
+    "checklist": "체크리스트", "calendar": "달력", "timetable": "시간표",
+    "planner": "플래너", "library": "서재", "research": "연구실",
+    "assignment": "과제", "home": "홈",
+}
 PET_DAILY_LIMIT = 3
 FEED_GROWTH = 200
 WATER_GROWTH = 400
@@ -284,8 +291,12 @@ class FocusClock:
         self.rest_alert_minutes = read_rest_alert(store())
         self.reset_rest_alert()
         self.activity = ""
+        # Keep separate, in-memory labels. Activity may also contain a private task or note.
+        self.study_subject = self.study_kind = ""
         self.course_id = 0
         self.review = False
+        self.source = self.source_id = ""
+        self._before_link = None
         self.anki_deck = None
         self._before_anki = None
         self._dismissed_anki = None
@@ -318,6 +329,7 @@ class FocusClock:
 
     def clear_completed_activity(self):
         """Called only after a successful term switch or course transfer."""
+        self.study_subject = self.study_kind = ""
         if self.anki_deck is not None:
             # A transfer of the previous manual subject must not stop the reviewer.
             mode, preset, _, _ = self._before_anki
@@ -521,13 +533,20 @@ class FocusClock:
                         )
                         store.db.execute(
                             "INSERT OR IGNORE INTO focus_activities VALUES(?,?,?)",
-                            (self.key + day, self.activity, int(self.review)),
+                            (self.key + day, self.record_title(), int(self.review)),
                         )
                         focus_timeline.record(store.db, self.key + day, day, end, whole, self.focus_remainder)
                         if not before:
                             from .semester_archive import tag_session
 
                             tag_session(store.db, self.key + day, 0 if self.anki_deck is not None else self.course_id)
+                            from .graduation_album import study
+
+                            study(store, day, "anki" if self.anki_deck is not None else self.mode, end, self.key)
+                        elif start.hour < 23 <= end.hour:
+                            from .graduation_album import capture
+
+                            capture(store, day, "night")
                         self.drops.track(store, whole)
             if self.mode == "pomodoro" and self.phase == "focus" and self.elapsed >= limit:
                 self.drops.finish(self.store())
@@ -555,6 +574,11 @@ class FocusClock:
                         INSERT INTO focus_rest VALUES (?, ?)
                         ON CONFLICT(day) DO UPDATE SET seconds=focus_rest.seconds + excluded.seconds
                     """, (day, whole))
+
+    def record_title(self):
+        if not self.source:
+            return self.activity
+        return (FOCUS_SOURCES[self.source] + " / " + self.activity)[:160]
 
     def state(self):
         self.tick()
@@ -584,7 +608,11 @@ class FocusClock:
             finished=self.mode != "free" and self.elapsed >= limit,
             comments=read_comments(self.store()),
             activity=self.activity,
+            study_subject=self.study_subject if self.anki_deck is None and self.phase == "focus" else "",
+            study_kind="anki" if self.anki_deck is not None else self.study_kind if self.phase == "focus" else "",
             anki=self.anki_deck is not None,
+            source=self.source,
+            source_id=self.source_id,
         )
 
     def goal_record(self):
@@ -630,6 +658,14 @@ class FocusClock:
     def _new_session_key(self):
         self.key = uuid.uuid4().hex
         self.day = datetime.now(KST).date().isoformat()
+
+    def _restore_link(self):
+        if self._before_link is None:
+            return
+        (self.mode, self.preset, self.activity, self.course_id, self.review,
+         self.work, self.short, self.long) = self._before_link
+        self.source = self.source_id = ""
+        self._before_link = None
 
     def command(self, p):
         action = p.get("action")
@@ -704,6 +740,11 @@ class FocusClock:
             review = p.get("review", False)
             if not isinstance(activity, str) or len(activity) > 160 or (activity and not activity.isprintable()) or type(review) is not bool:
                 raise ValueError("학습 항목을 확인하세요.")
+            subject = p.get("study_subject", "")
+            kind = p.get("study_kind", "")
+            if (not isinstance(subject, str) or len(subject) > 160 or not subject.isprintable()
+                    or kind not in ("", "review", "exam", "reading", "research", "lecture", "assignment")):
+                raise ValueError("과목과 학습 종류를 확인하세요.")
             course_id = p.get("course_id", 0)
             if type(course_id) is not int or course_id < 0:
                 raise ValueError("과목을 확인하세요.")
@@ -714,19 +755,37 @@ class FocusClock:
                 main = store.timetable_config()["main"]
                 if course_id not in roster_with_legacy(store, main).get(main, ()):
                     raise ValueError("현재 학기의 과목을 선택하세요.")
+            source, source_id = p.get("source", ""), p.get("source_id", "")
+            if (not isinstance(source, str) or not isinstance(source_id, str)
+                    or len(source_id) > 512 or not source_id.isprintable()
+                    or (source_id and not source)
+                    or (source and (source not in FOCUS_SOURCES or action != "begin"
+                                    or p["mode"] != "free" or not activity.strip()))):
+                raise ValueError("학습 항목을 확인하세요.")
+            if source:
+                self._before_link = (self.mode, self.preset, self.activity, self.course_id, self.review,
+                                     self.work, self.short, self.long)
+            self.source, self.source_id = source, source_id
             self.course_id = course_id
             self.activity, self.review = activity.strip(), review
+            self.study_subject, self.study_kind = subject.strip(), kind
             self.mode = p["mode"]
             self.preset = "pomodoro" if self.mode == "pomodoro" else "task" if p.get("preset") == "task" else "personal"
             self.work, self.short, self.long = (
                 p[k] * 60 for k in ("work", "short", "long")
             )
-            self.store().set_meta(
-                "focus_config",
-                json.dumps({**{k: p[k] for k in ("mode", "work", "short", "long")}, "preset": self.preset}),
-            )
+            if not source:
+                self.store().set_meta(
+                    "focus_config",
+                    json.dumps({**{k: p[k] for k in ("mode", "work", "short", "long")}, "preset": self.preset}),
+                )
             if action == "begin":
-                return self.command({"action": "start"})
+                try:
+                    return self.command({"action": "start"})
+                except Exception:
+                    if not self.key:
+                        self._restore_link()
+                    raise
         elif action in ("reset", "next"):
             self.running = False
             self.drops.finish(self.store())
@@ -740,10 +799,12 @@ class FocusClock:
             else:
                 self.phase = "focus"
                 self.round = 0
+                self.study_subject = self.study_kind = ""
             self.elapsed = self.nap_elapsed = 0
             self.key = ""
             self.credited = {}
             self.focus_remainder = 0
+            self._restore_link()
         elif action == "pause":
             self.running = False
             self.reset_rest_alert()
@@ -1333,6 +1394,10 @@ class FocusClock:
                 store.set_meta("focus_admin_tier_anchor", "", _commit=False)
             if grape:
                 store.set_meta("focus_grape", "1", _commit=False)
+            if unlocked > state["earnedTier"]:
+                from .graduation_album import capture
+
+                capture(store, today.isoformat(), "harvest")
         return self.rewards()
 
     def close(self):

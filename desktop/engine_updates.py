@@ -5,7 +5,8 @@ import json
 import os
 import tempfile
 from pathlib import Path
-from PySide6.QtCore import QObject, QTimer, QUrl
+from threading import Thread
+from PySide6.QtCore import QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkRequest, QNetworkReply
 from learning_calendar import __version__ as VERSION
 from learning_calendar.updates import (
@@ -23,9 +24,15 @@ from learning_calendar.updates import (
 
 
 class UpdateService(QObject):
+    _companion_result = Signal(int, object)
+
     def __init__(self, notify, parent=None):
         super().__init__(parent)
         self.notify = notify
+        self.companion = None
+        self._companion_ticket = 0
+        self._companion_pending = False
+        self._companion_result.connect(self._publish_companion)
         self.manager = QNetworkAccessManager(self)
         self.reply = None
         self.release = None
@@ -55,9 +62,49 @@ class UpdateService(QObject):
             current=VERSION,
             message=message,
             automatic=self.automatic,
+            **({"companion": self.companion} if self.companion else {}),
             **extra
         )
         self.notify("update-state", **self.state)
+
+    @Slot(int, object)
+    def _publish_companion(self, ticket, result):
+        if ticket != self._companion_ticket:
+            return
+        self._companion_pending = False
+        if self.companion == result:
+            return
+        self.companion = result
+        self.state = dict(self.state)
+        if result:
+            self.state["companion"] = result
+        else:
+            self.state.pop("companion", None)
+        self.notify("update-state", **self.state)
+
+    def check_companion(self, *, local_only=False):
+        if self._companion_pending and not local_only:
+            return
+        self._companion_ticket += 1
+        ticket = self._companion_ticket
+        self._companion_pending = True
+        if not local_only and self.companion:
+            self.companion = dict(phase="checking", current=self.companion["current"])
+            self.state = dict(self.state, companion=self.companion)
+            self.notify("update-state", **self.state)
+
+        def check_optional_product():
+            from learning_calendar.companion_protocol import update_state
+            try:
+                result = update_state(local_only=local_only)
+            except (OSError, ValueError):
+                result = None
+            try:
+                self._companion_result.emit(ticket, result)
+            except RuntimeError:
+                pass  # The window has already closed.
+
+        Thread(target=check_optional_product, name="companion-update", daemon=True).start()
 
     def request(self, url):
         request = QNetworkRequest(QUrl(url))

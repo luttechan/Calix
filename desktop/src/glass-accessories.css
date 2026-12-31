@@ -1,0 +1,65 @@
+@import "./glass-colors.css";
+
+:root[data-glass-look] .auth-shell.app-shell::before {
+  display: block;
+  background: linear-gradient(var(--lens-fade), var(--lens-fade)), var(--lens-art);
+}
+:root[data-glass-look] :is(.auth-browser-frame, .reminder-card) {
+  background: var(--lens-etch), color-mix(in srgb, var(--surface) 94%, transparent);
+  color: var(--ink);
+  box-shadow: var(--lens-depth);
+}
+:root[data-glass-look] .reminder-card .primary {
+  color: var(--lens-cta);
+}
+:root[data-glass-look] body > main:has(.focus-study-sprite) {
+  color: var(--ink);
+}
+:root[data-glass-look] body > main:has(.focus-study-sprite)::before {
+  border: 1px solid var(--lens-floor);
+  border-top-color: var(--lens-rim);
+  box-shadow: var(--lens-depth);
+  background: var(--lens-etch), color-mix(in srgb, var(--surface) 93%, transparent);
+}
+:root[data-glass-look] main:has(.focus-study-sprite) :is(#toggle, #rest, #stop) {
+  background: var(--lens-hover);
+  box-shadow: var(--lens-inset);
+  color: var(--accent);
+}
+:root[data-glass-look]
+  main:has(.focus-study-sprite)
+  :is(#phase, #activity, #activity span, #nap) {
+  color: var(--muted);
+  border-color: var(--ui-border);
+}
+:root[data-glass-look] main:has(.focus-study-sprite) #clock {
+  color: var(--accent);
+}
+:root[data-glass-look] main:has(.focus-study-sprite) button:hover {
+  background: var(--ui-hover);
+}
+:root[data-glass-look] .console-view {
+  --console-bg: var(--bg);
+  --console-panel: var(--glass);
+  --console-border: var(--ui-border);
+  --console-text: var(--ink);
+  --console-muted: var(--muted);
+  background: linear-gradient(var(--lens-fade), var(--lens-fade)), var(--lens-art);
+  color-scheme: inherit;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-glass-look]:not([data-reduce-motion])
+    :is(.auth-shell, .console-view, .reminder-card, main:has(.focus-study-sprite))
+    button {
+    transition:
+      background-color 0.2s ease,
+      color 0.2s ease,
+      box-shadow 0.22s ease,
+      scale 0.28s cubic-bezier(0.2, 0.83, 0.22, 1);
+  }
+  :root[data-glass-look]:not([data-reduce-motion])
+    :is(.auth-shell, .console-view, .reminder-card, main:has(.focus-study-sprite))
+    button:active:enabled {
+    scale: 0.97;
+  }
+}

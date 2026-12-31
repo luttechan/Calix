@@ -149,3 +149,31 @@ def test_completed_download_verified_before_switch(artwork, monkeypatch):
     assert pack.status(spec) == dict(enabled=True, installed=True, busy=False, failed=False)
     assert (pack.root / spec["sha256"] / "orchard-clone-motion.png").read_bytes() == b"new"
     assert not previous.exists()
+
+
+def test_full_pack_supports_multiple_offline_profiles(tmp_path, monkeypatch):
+    archive = tmp_path / "calix-orchard.zip"
+    with ZipFile(archive, "w") as bundle:
+        bundle.writestr("orchard.webp", b"scene")
+    original = archive.read_bytes()
+    spec = {"size": len(original), "sha256": sha256(original).hexdigest()}
+    monkeypatch.setattr(packs.OrchardPack, "bundled", staticmethod(lambda: archive))
+    requests = []
+
+    def offline(self, output, manifest):
+        requests.append(manifest)
+        raise OSError("Offline")
+
+    monkeypatch.setattr(packs.OrchardPack, "_download", offline)
+    for name in ("first", "second"):
+        profile = tmp_path / name
+        profile.mkdir()
+        pack = packs.OrchardPack(profile, False)
+        assert pack.status(spec)["enabled"]
+        pack.start(spec)
+        pack.worker.join(10)
+        assert pack.status(spec) == dict(enabled=True, installed=True, busy=False, failed=False)
+        assert (pack.root / spec["sha256"] / "orchard.webp").read_bytes() == b"scene"
+        pack.close()
+        assert archive.read_bytes() == original
+    assert not requests

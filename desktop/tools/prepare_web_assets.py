@@ -35,7 +35,7 @@ def main():
         font.close()
     (output / "icons").mkdir(exist_ok=True)
     for source, target in [
-        ("asset/icons/calix.svg", "icons/calix.svg"),
+        ("asset/icons/aurora2.svg", "icons/calix.svg"),
         ("asset/style/CalixWordmark.woff2", "fonts/CalixWordmark.woff2"),
         ("asset/style/OFL-WantedSans.txt", "fonts/OFL-WantedSans.txt"),
         ("asset/profile-avatar.png", "profile-avatar.png"),

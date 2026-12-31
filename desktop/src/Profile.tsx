@@ -1,10 +1,13 @@
+import { currentDateEra, displayMonth } from "./dateEra";
+import { WelcomeChoice } from "./GuideEntry";
+import { useStartGuide } from "./MenuGuide";
 import { useRealmLabel } from "./OmniumRealm";
 import { HonorTag, styleFor, useRegalia } from "./Regalia";
 import { FocusScenery, canEquipScene, inventoryScenes, readFocusInventory, type FocusScene } from "./FocusScenery";
 import { rpc } from "./bridge";
-import { locale, t, useLanguage } from "./i18n";
+import { inlineText, locale, t, useLanguage } from "./i18n";
 import { greetingEditor, greetingStorage, nicknameField, welcomeText } from "./dateLabels";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowRight,
   ArrowLeft,
@@ -21,12 +24,12 @@ import {
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Modal, useCalix } from "./App";
 import { enterCompanion } from "./companion/host";
-import { readAvatar } from "./avatar";
+import { readPortrait } from "./avatar";
+import { storePortrait, type Portrait } from "./lockPortrait";
 import { ThemePicker } from "./ThemePicker";
 import { PageHeading } from "./PageHeading";
 import { ProfileOrchardFruit } from "./Study";
-import qaWordmark from "./assets/calix-qa-tester-wordmark.svg";
-import { DeveloperBadge } from "./DeveloperBadge";
+import { DeveloperBadge, QaTesterBadge } from "./DeveloperBadge";
 
 export function HomeProfilePhoto() {
   useLanguage();
@@ -38,8 +41,9 @@ export function HomeProfilePhoto() {
   const replace = async (file: File) => {
     setBusy(true);
     try {
-      const next = await readAvatar(file);
-      await mutate("profile.save", { avatar: next }, { inlineError: true });
+      const next = await readPortrait(file);
+      await mutate("profile.save", { avatar: next.avatar }, { inlineError: true });
+      void storePortrait(next);
     } catch (error) {
       notify(error instanceof Error ? error.message : "사진을 불러오지 못했습니다.", true);
     } finally {
@@ -71,7 +75,11 @@ export function HomeProfilePhoto() {
 }
 
 function validAcademicProfile(department: string, year: string, month: string) {
-  return Boolean(department.trim() && /^[0-9]{4}$/.test(year) && Number(year) >= 1900 &&
+  return Boolean(department.trim()) && validGraduationMonth(year, month);
+}
+
+function validGraduationMonth(year: string, month: string) {
+  return Boolean(/^[0-9]{4}$/.test(year) && Number(year) >= 1900 &&
     Number(year) <= 2199 && /^(?:[1-9]|1[0-2])$/.test(month));
 }
 
@@ -85,7 +93,7 @@ function AcademicFields({ department, setDepartment, year, setYear, month, setMo
     <label>{t("학과")}<input required maxLength={80} disabled={disabled} value={department}
       onChange={event => setDepartment(event.target.value)} /></label>
     <fieldset className="academic-graduation-date">
-      <legend>{t("졸업 예정")}</legend>
+      <legend>{t("졸업 예정")}{currentDateEra() !== "gregorian" && " · " + t("서력")}</legend>
       <div>
         <input aria-label={t("졸업 예정 연도")} required inputMode="numeric" pattern="[0-9]{4}"
           maxLength={4} placeholder={t("연도")} disabled={disabled} value={year}
@@ -98,13 +106,15 @@ function AcademicFields({ department, setDepartment, year, setYear, month, setMo
           ))}
         </select>
       </div>
+      {currentDateEra() !== "gregorian" && validGraduationMonth(year, month) &&
+        <small><time>{displayMonth(year + "-" + month.padStart(2, "0"))}</time></small>}
     </fieldset>
   </div>;
 }
 
 const SetupAccount = lazy(() => import("./CalixCloud").then(view => ({default:view.CalixCloud})));
 
-export function Onboarding({ academicOnly = false }: { academicOnly?: boolean }) {
+export function Onboarding({ academicOnly = false, windowBar }: { academicOnly?: boolean; windowBar?: ReactNode }) {
   const language = useLanguage();
   const { data, mutate } = useCalix(),
     dialog = useRef<HTMLDialogElement>(null);
@@ -117,8 +127,10 @@ export function Onboarding({ academicOnly = false }: { academicOnly?: boolean })
     [saving, setSaving] = useState(false);
   const [academicError, setAcademicError] = useState("");
   const [cloud, setCloud] = useState(!academicOnly && !!data.accountSwitch);
-  const accountLabel = {ko:"기존 계정으로 로그인",en:"Sign in to Calix",ja:"既存のアカウントでログイン",
-    "zh-Hans":"登录已有账号","zh-Hant":"登入已有帳號"}[language];
+  const [intro, setIntro] = useState(!academicOnly && !data.accountSwitch);
+  const showGuide = useStartGuide();
+  const accountLabel = inlineText(language, "기존 계정으로 로그인", "Sign in to Calix",
+    "既存のアカウントでログイン", "登录已有账号", "登入已有帳號");
   useEffect(() => {
     const open = () => {
       if (!document.getElementById("calix-startup")) {
@@ -167,7 +179,6 @@ export function Onboarding({ academicOnly = false }: { academicOnly?: boolean })
           <span aria-hidden="true"><GraduationCap size={22} /></span>
           <div>
             <h2 id="calix-setup-title">{t("학업 정보")}</h2>
-            <p>{t("학업 정보 수정은 내 프로필에서 가능합니다.")}</p>
           </div>
         </header>
         <AcademicFields department={department} setDepartment={setDepartment} year={year} setYear={setYear}
@@ -193,6 +204,8 @@ export function Onboarding({ academicOnly = false }: { academicOnly?: boolean })
         <img src="/assets/icons/calix.svg" alt="" />
         <span className="calix-wordmark">Calix</span>
       </div>
+      {intro ? <WelcomeChoice login={()=>setCloud(true)} start={guided=>{showGuide(guided);setIntro(false)}}
+        account={accountLabel}/> :
       <form
         className="setup-card"
         onSubmit={(event) => {
@@ -228,6 +241,8 @@ export function Onboarding({ academicOnly = false }: { academicOnly?: boolean })
           }} />
         )}
         <div className="setup-actions">
+          {step === 0 && !data.accountSwitch && <button type="button" className="quiet" disabled={saving}
+            onClick={()=>setIntro(true)} aria-label={t("이전")}><ArrowLeft size={16}/></button>}
           {step === 0 && <button type="button" className="quiet" disabled={saving}
             onClick={()=>setCloud(true)}>{accountLabel}</button>}
           {step === 1 && (
@@ -255,7 +270,9 @@ export function Onboarding({ academicOnly = false }: { academicOnly?: boolean })
           <i className={step === 0 ? "active" : ""} />
           <i className={step === 1 ? "active" : ""} />
         </div>
-      </form>
+      </form>}
+      {windowBar}
+
     </dialog>
   );
 }
@@ -298,23 +315,24 @@ export function MyPage({ qaTester, onProfile, onStudy, onOrchard }: {
     return () => { active = false; window.removeEventListener("calix:focus-rewards-changed", load); };
   }, []);
   const { nickname, department, graduation_year: year, graduation_month: month } = data.preferences;
-  const graduation = year && month ? new Intl.DateTimeFormat(locale(), {
-    year: "numeric", month: "long", timeZone: "UTC", calendar: "gregory",
-  }).format(Date.UTC(year, month - 1, 1)) : "";
+  const graduation = year && month ? displayMonth(year + "-" + String(month).padStart(2, "0")) : "";
   return <section className="learning-page my-page">
     <PageHeading title={t("마이페이지")} />
     <section className="glass my-page-profile" data-focus-scene={scene} aria-label={t("내 프로필")}>
       {scene && <FocusScenery scene={scene} />}
       <div className="my-page-account">
-        <div className="my-page-identity">
-          <HomeProfilePhoto />
-          <div className="rg-profile">
-            {title && <HonorTag item={title}/>}
-            <h2 {...styleFor(plate)}>{nickname || t("사용자")}</h2>
+        <div className="my-page-heading">
+          <div className="my-page-identity">
+            <HomeProfilePhoto />
+            <div className="rg-profile">
+              {title && <HonorTag item={title}/>}
+              <h2 {...styleFor(plate)}>{nickname || t("사용자")}</h2>
+            </div>
           </div>
+          <button type="button" className="my-page-edit" onClick={onProfile}><Pencil size={15} aria-hidden="true" />{t("프로필 편집")}</button>
         </div>
         {(qaTester || developer) && <div className="calix-special-badges">
-          {qaTester && <img className="qa-wordmark" src={qaWordmark} alt="Calix QA Tester" />}
+          {qaTester && <QaTesterBadge />}
           {developer && <DeveloperBadge />}
         </div>}
         <dl className="my-page-details">
@@ -325,7 +343,6 @@ export function MyPage({ qaTester, onProfile, onStudy, onOrchard }: {
             <dt><GraduationCap size={16} aria-hidden="true" />{t("졸업 예정")}</dt><dd>{graduation}</dd>
           </div>}
         </dl>
-        <button type="button" className="my-page-edit" onClick={onProfile}><Pencil size={15} aria-hidden="true" />{t("프로필 편집")}</button>
       </div>
       <ProfileOrchardFruit />
     </section>
@@ -341,6 +358,7 @@ export function ProfileSettings() {
   const scene = useProfileScenery();
   const photoInput = useRef<HTMLInputElement>(null);
   const photoRevision = useRef(0);
+  const pendingPortrait = useRef<Portrait|null>(null);
   const [avatar, setAvatar] = useState("");
   const [photoLoading, setPhotoLoading] = useState(false);
   useEffect(
@@ -365,8 +383,11 @@ export function ProfileSettings() {
     const generation = ++photoRevision.current;
     setPhotoLoading(true);
     try {
-      const value = await readAvatar(file);
-      if (generation === photoRevision.current) setAvatar(value);
+      const value = await readPortrait(file);
+      if (generation === photoRevision.current) {
+        pendingPortrait.current=value;
+        setAvatar(value.avatar);
+      }
     } catch (error) {
       if (generation === photoRevision.current)
         notify(
@@ -382,9 +403,12 @@ export function ProfileSettings() {
     if (photoLoading || saving || !validAcademicProfile(department, year, month)) return;
     setSaving(true);
     try {
+      const photo=pendingPortrait.current;
       await mutate("profile.save", {
         nickname, greeting: greetingStorage(greeting), avatar, department, graduation_year: Number(year), graduation_month: Number(month),
       });
+      if(photo && photo.avatar===avatar)void storePortrait(photo);
+      if(photo===pendingPortrait.current)pendingPortrait.current=null;
       notify("저장됨");
     } catch {
     } finally {
@@ -424,7 +448,7 @@ export function ProfileSettings() {
                 type="button"
                 className="quiet"
                 disabled={photoLoading}
-                onClick={() => setAvatar("")}
+                onClick={() => {pendingPortrait.current={avatar:"",large:null};setAvatar("")}}
               >{t("사진 삭제")}{" "}</button>
             )}
           </div>
@@ -491,11 +515,13 @@ export function ResetSettings() {
     [confirmed, setConfirmed] = useState(false),
     [confirmation, setConfirmation] = useState(""),
     [resetting, setResetting] = useState(false);
+  const resetWord = t("초기화");
   const erase = async () => {
+    if (!confirmed || resetting || !resetWord || confirmation !== resetWord) return;
     setResetting(true);
     try {
       if (isTauri()) await invoke("auth_logout");
-      await mutate("data.reset", { confirmation });
+      await mutate("data.reset", { confirmation: "초기화" });
       resetView();
       setReset(false);
     } catch (error) {
@@ -508,8 +534,8 @@ export function ResetSettings() {
     <>
       <section className="glass settings-panel reset-panel">
         <div>
-          <h2>{t("DB 초기화")}</h2>
-          <p>{t("일정, 체크리스트, 시간표와 일기를 삭제합니다.")}</p>
+          <h2>{t("데이터 초기화")}</h2>
+          <p>{t("이 PC에 저장된 현재 프로필의 자료를 삭제합니다.")}</p>
         </div>
         <button
           className="danger-button"
@@ -523,16 +549,14 @@ export function ResetSettings() {
       </section>
       {reset && (
         <Modal
-          title={t("앱의 모든 자료를 삭제할까요?")}
+          title={t("데이터 초기화")}
           onClose={() => {
             if (!resetting) setReset(false);
           }}
         >
           <div className="reset-warning">
-            <Trash2 size={30} />
-            <strong>{t("초기화한 자료는 복구할 수 없습니다.")}</strong>
-            <p>{t("학습 기록과 육성 기록도 모두 삭제됩니다. 필요한 자료는 먼저 백업하세요.")}</p>
-            <p>{t("이 PC에 저장된 모든 Calix 계정 자료와 로그인 정보를 삭제합니다. 내보낸 백업 파일은 삭제 대상에서 제외합니다.")}{" "}</p>
+            <Trash2 size={19} aria-hidden />
+            <p>{t("현재 프로필의 모든 기록과 로그인 정보를 이 PC에서 삭제합니다. 다른 프로필과 내보낸 백업은 남습니다.")}</p>
           </div>
           <label className="reset-confirm">
             <input
@@ -540,9 +564,11 @@ export function ResetSettings() {
               checked={confirmed}
               disabled={resetting}
               onChange={(event) => setConfirmed(event.target.checked)}
-            />{t("복구할 수 없음을 확인했습니다.")}{" "}</label>
+            />
+            <span>{t("복구할 수 없음을 확인했습니다.")}</span>
+          </label>
           <label className="reset-confirm-field">
-            {t("삭제하려면 ‘초기화’를 입력하세요.")}
+            {t("삭제하려면 ‘초기화’를 입력하세요.").replace("초기화", resetWord)}
             <input value={confirmation} disabled={!confirmed || resetting} autoComplete="off"
               onChange={event => setConfirmation(event.target.value)} />
           </label>
@@ -551,10 +577,10 @@ export function ResetSettings() {
             <button disabled={resetting} onClick={() => setReset(false)}>{t("취소")}{" "}</button>
             <button
               className="danger-button"
-              disabled={!confirmed || confirmation !== "초기화" || resetting}
+              disabled={!confirmed || confirmation !== resetWord || resetting}
               onClick={() => void erase()}
             >
-              {resetting ? t("초기화 중") : t("DB 초기화")}
+              {resetting ? t("초기화 중") : t("초기화")}
             </button>
           </div>
         </Modal>

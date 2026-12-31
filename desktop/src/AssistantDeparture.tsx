@@ -4,6 +4,7 @@ import type { AssistantId } from "./AssistantBond";
 import { SpacePicture, type Destination } from "./AssistantSpaceMap";
 import { t } from "./i18n";
 import cloneDeparture from "./assets/orchard-companion-launch-clone.png";
+import lisetteDeparture from "./assets/orchard-companion-lisette-launch.webp";
 import ganaDeparture from "./assets/orchard-companion-launch-gana.png";
 
 const sceneNames = ["탑승", "이륙", "대기권 상승", "궤도 진입"] as const;
@@ -18,7 +19,7 @@ export function AssistantDeparture({ room, destination, pending, replay = false,
     setArt(undefined);
     setCue(0);
     async function load() {
-      const url = room==="gana"?ganaDeparture:cloneDeparture;
+      const url = room==="gana"?ganaDeparture:room==="lisette"?lisetteDeparture:cloneDeparture;
       const image = new Image();
       image.src = url;
       await image.decode();

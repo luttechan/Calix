@@ -1,3 +1,4 @@
+import { useGuideSection } from "./MenuGuide";
 import { createPortal } from "react-dom";
 import { memo, useCallback, useState, useRef, useEffect, useMemo, type ReactNode } from "react";
 import {
@@ -157,6 +158,7 @@ export default function Practice({
   const [finished, result] = useState<Attempt>();
   const [version, reload] = useState(0);
   const [history, records] = useState(false);
+  useGuideSection("practice", visible && history ? "exam-log" : undefined);
   const [edited, touch] = useState(false);
   const [pending, ask] = useState<Current>();
   const [feedback, tell] = useState("");
@@ -205,6 +207,10 @@ export default function Practice({
     switchPaper({ paper });
   }, [switchPaper]);
   const myPlans = useCallback(() => show("saved"), []);
+  const paper = current.paper;
+  const selected = useMemo(() => paperSlice(paper, from, one), [paper, from, one]);
+  const clock = useMemo(() => schedule(selected), [selected]);
+  const problem = useMemo(() => validatePaper(paper), [paper]);
   if (!visible)
     return finished ? (
       createPortal(
@@ -230,10 +236,7 @@ export default function Practice({
     ) : (
       <ExamTimer timer={timer} visible={false} />
     );
-  const paper = current.paper;
   const source = byCode.get(paper.code);
-  const selected = paperSlice(paper, from, one);
-  const clock = schedule(selected);
   const patch = (changes: Partial<Paper>) => {
     touch(true);
     tell("");
@@ -246,7 +249,6 @@ export default function Practice({
   const csat = isCsat(paper);
   const audio = !!timer.sound.volume && !timer.sound.muted;
   const missing = audio && missingSignal(selected, timer);
-  const problem = validatePaper(paper);
   const alert =
     (paper.code !== "custom" || edited ? problem : "") ||
     timer.error ||

@@ -1,5 +1,5 @@
 import { usePerformanceMode } from "./performanceMode";
-import { paintPixelTile, PixelScene } from "./PixelScene";
+import { paintPixelTile } from "./PixelScene";
 import type { CSSProperties } from "react";
 import launchCampus from "./assets/orchard-launch-campus.png";
 import starlight from "./assets/orchard-terrace.png";
@@ -39,19 +39,19 @@ export function canEquipScene(scene: Scene, days: number, oathRank: number) {
   return "rank" in scene ? oathRank >= scene.rank : days >= scene.days;
 }
 
-const art: Record<FocusScene, readonly [string, number?]> = {
-  orchard: [harvest],
-  city: [starlight],
-  commute: [rainyCommute],
-  river: [moonlitRiver],
-  exam: [finalsClassroom],
-  overlook: [soyosanOverlook],
-  library: [duskLibrary],
-  lastclass: [afterLastClass],
-  temple: [chaliceTemple],
-  sealedArchive: [archive],
-  starHall: [oath, 2],
-  eternalTemple: [eternity],
+const art: Record<FocusScene, string> = {
+  orchard: harvest,
+  city: starlight,
+  commute: rainyCommute,
+  river: moonlitRiver,
+  exam: finalsClassroom,
+  overlook: soyosanOverlook,
+  library: duskLibrary,
+  lastclass: afterLastClass,
+  temple: chaliceTemple,
+  sealedArchive: archive,
+  starHall: oath,
+  eternalTemple: eternity,
 };
 
 const sceneMotion = {
@@ -62,7 +62,7 @@ const sceneMotion = {
 
 // Use the original scene for wide dollhouse openings as well as the orchard.
 export function landscapeSource(scene: "orchard" | "city" | "commute" | "river" | "overlook" | "library") {
-  return art[scene][0];
+  return art[scene];
 }
 
 function SceneAmbience({ scene }: { scene?: FocusScene }) {
@@ -83,20 +83,15 @@ function SceneAmbience({ scene }: { scene?: FocusScene }) {
 
 export async function storyLandscape(load: (url: string) => Promise<HTMLImageElement>, scene?: FocusScene) {
   const frame = document.createElement("canvas");
-  const [source, tile] = scene ? art[scene] : [launchCampus] as const;
-  paintPixelTile(frame, await load(source), tile);
+  paintPixelTile(frame, await load(scene ? art[scene] : launchCampus));
   return frame;
 }
 
 export function FocusScenery({ scene }: { scene?: FocusScene }) {
-  const [source, tile] = scene ? art[scene] : [launchCampus] as const;
-  // Share decoded backgrounds between the field, profile and gallery. Only
-  // the existing four-up Star Hall sheet needs an isolated canvas.
+  const source = scene ? art[scene] : launchCampus;
   return <>
-    {tile === undefined
-      ? <img src={source} alt="" draggable={false} className="focus-scene-canvas"
-          onError={e => { if (e.currentTarget.getAttribute("src") !== launchCampus) e.currentTarget.src = launchCampus; }}/>
-      : <PixelScene src={source} tile={tile} className="focus-scene-canvas"/>}
+    <img src={source} alt="" draggable={false} className="focus-scene-canvas"
+      onError={e => { if (e.currentTarget.getAttribute("src") !== launchCampus) e.currentTarget.src = launchCampus; }}/>
     <SceneAmbience scene={scene} />
     {scene === "city" && <svg className="city-evening" viewBox="0 0 1672 941" preserveAspectRatio="xMidYMid slice" aria-hidden="true" shapeRendering="crispEdges">
       {[[560,508],[584,538],[689,503],[711,463],[715,516],[802,442],[817,406],[818,534],[847,427],[942,496],[960,475],[972,535],[1080,462],[1098,440],[1154,538],[1355,515],[1495,552]].map(([x,y],i) =>

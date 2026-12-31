@@ -18,7 +18,7 @@ export type Drawer = {
   pin: Souvenir | null;
   pressed: Souvenir | null;
   firstDay: string | null;
-  seen: Page[];
+  seen: (Page | "blossom")[];
   presets: Partial<Record<string,Preset>>;
   current: Preset;
   spring: StoryProgress | null;
@@ -38,7 +38,7 @@ export function isUnlocked(drawer:Drawer, id:Souvenir) {
   return drawer.tray.some(slot=>slot.id===id);
 }
 export function unseenPages(drawer:Drawer) {
-  return drawer.tray.some(slot=>slot.id && (slot.id==="cup" || slot.id==="umbrella" || slot.id==="blossom")
+  return drawer.tray.some(slot=>slot.id && (slot.id==="cup" || slot.id==="umbrella")
     && !drawer.seen.includes(slot.id))
     || !!(drawer.spring && drawer.spring.done < drawer.spring.targets.length && drawer.spring.days>=drawer.spring.targets[drawer.spring.done]);
 }

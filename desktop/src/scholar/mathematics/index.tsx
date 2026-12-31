@@ -1,3 +1,4 @@
+import { tx } from "../labels";
 import {
   Panel,
   Row,
@@ -26,7 +27,7 @@ import { Calculus, Zeros, Series } from "./Calculus";
 import Algebra from "./AlgebraPanel";
 const presets = [
   {
-    title: "조화 진동",
+    get title() { return tx("조화 진동"); },
     n: "2",
     x: "1",
     y: "0",
@@ -44,7 +45,7 @@ const presets = [
     steps: "600",
   },
   {
-    title: "로지스틱 성장",
+    get title() { return tx("로지스틱 성장"); },
     n: "1",
     x: "1",
     y: "0",
@@ -62,7 +63,7 @@ const presets = [
     steps: "400",
   },
   {
-    title: "로트카 볼테라",
+    get title() { return tx("로트카 볼테라"); },
     n: "2",
     x: "12",
     y: "5",
@@ -80,7 +81,7 @@ const presets = [
     steps: "800",
   },
   {
-    title: "로렌츠 계",
+    get title() { return tx("로렌츠 계"); },
     n: "3",
     x: "1",
     y: "1",
@@ -98,7 +99,7 @@ const presets = [
     steps: "4000",
   },
   {
-    title: "감쇠 이중 진동자",
+    get title() { return tx("감쇠 이중 진동자"); },
     n: "4",
     x: "1",
     y: "0",
@@ -139,13 +140,13 @@ function Dynamics() {
       controls={
         <>
           <Panel
-            title="초기값 문제"
+            title={tx("초기값 문제")}
             actions={<Reset onClick={() => patch(presets[0])} />}
           >
             <Pick
-              label="예제"
+              label={tx("예제")}
               items={[
-                ["-1", "직접 입력"],
+                ["-1", tx("직접 입력")],
                 ...presets.map((p, i) => [String(i), p.title] as const),
               ]}
               value={String(
@@ -158,8 +159,8 @@ function Dynamics() {
               }}
             />
             <Seg
-              label="상태 변수 수"
-              items={["1", "2", "3", "4"].map((i) => [i, i + "변수"])}
+              label={tx("상태 변수 수")}
+              items={["1", "2", "3", "4"].map((i) => [i, tx("{0}변수", i)])}
               value={d.n}
               set={(v) => set("n", v)}
             />
@@ -173,7 +174,7 @@ function Dynamics() {
                   set={(v) => set(("f" + k) as "fx" | "fy" | "fz" | "fw", v)}
                 />
                 <Field
-                  label={k + " 초기값"}
+                  label={tx("{0} 초기값", k)}
                   mono
                   style={{ flex: 1 }}
                   value={d[k]}
@@ -195,28 +196,28 @@ function Dynamics() {
               fields={d}
               set={set}
               items={[
-                ["lo", "시작 t"],
-                ["hi", "끝 t"],
+                ["lo", tx("시작 t")],
+                ["hi", tx("끝 t")],
               ]}
             />
             <Seg
-              label="적분 방법"
+              label={tx("적분 방법")}
               items={[
-                ["fixed", "고정 RK4"],
-                ["adapt", "적응 RK45"],
+                ["fixed", tx("고정 RK4")],
+                ["adapt", tx("적응 RK45")],
               ]}
               value={algorithm}
               set={method}
             />
             <Field
-              label={adaptive ? "최소 분할 수" : "기본 분할 수"}
+              label={adaptive ? tx("최소 분할 수") : tx("기본 분할 수")}
               value={d.steps}
               mono
               set={(v) => set("steps", v)}
               help={
                 adaptive
-                  ? "허용 오차에 따라 더 잘게 나눕니다."
-                  : "2 ~ 10,000. 그래프에는 두 배로 세분한 계산값을 사용합니다."
+                  ? tx("허용 오차에 따라 더 잘게 나눕니다.")
+                  : tx("2 ~ 10,000. 그래프에는 두 배로 세분한 계산값을 사용합니다.")
               }
             />
             {adaptive && (
@@ -224,8 +225,8 @@ function Dynamics() {
                 fields={tol}
                 set={adjust}
                 items={[
-                  ["rel", "상대 허용 오차"],
-                  ["abs", "절대 허용 오차"],
+                  ["rel", tx("상대 허용 오차")],
+                  ["abs", tx("절대 허용 오차")],
                 ]}
               />
             )}
@@ -239,7 +240,7 @@ function Dynamics() {
           solveSystem(
             inputs,
             keys.map((v) => scalar(d[v])),
-            ...interval(d.lo, d.hi, "시간"),
+            ...interval(d.lo, d.hi, tx("시간")),
             integer(number(d.steps), 2, 10000),
             { a: scalar(d.a), b: scalar(d.b), c: scalar(d.c) },
             adaptive
@@ -251,7 +252,7 @@ function Dynamics() {
         {(r) => (
           <>
             <Metrics
-              rows={keys.map((k, i) => [k + " 마지막 값", r.end.v[i]])}
+              rows={keys.map((k, i) => [tx("{0} 마지막 값", k), r.end.v[i]])}
             />
             <Plot
               series={keys.map((name, i) => ({
@@ -259,17 +260,17 @@ function Dynamics() {
                 data: r.points.map((p) => [p.t, p.v[i]]),
               }))}
               labelX="t"
-              labelY="상태"
-              title="시간 응답"
+              labelY={tx("상태")}
+              title={tx("시간 응답")}
               filename="ode-time"
             />
             {n > 1 && (
               <Panel
-                title="위상 평면"
+                title={tx("위상 평면")}
                 actions={
                   <Pick
                     compact
-                    label="투영 축"
+                    label={tx("투영 축")}
                     value={display}
                     set={select}
                     items={planes}
@@ -282,12 +283,12 @@ function Dynamics() {
                   labelY={keys[y]}
                   series={[
                     {
-                      name: "상태 궤적",
+                      name: tx("상태 궤적"),
                       data: r.points.map((p) => [p.v[x], p.v[y]]),
                     },
                   ]}
                   marks={[
-                    { p: [r.points[0].v[x], r.points[0].v[y]], text: "시작" },
+                    { p: [r.points[0].v[x], r.points[0].v[y]], text: tx("시작") },
                   ]}
                   filename="phase"
                 />
@@ -296,33 +297,31 @@ function Dynamics() {
             {r.adaptive ? (
               <Metrics
                 rows={[
-                  ["채택 / 기각", r.accepted + " / " + r.rejected],
-                  ["최소 간격", r.minStep],
-                  ["최대 국소 오차", r.maxError],
-                  ["최대 오차비", r.peakRatio],
-                  ["우변 계산", r.calls, "회"],
+                  [tx("채택 / 기각"), r.accepted + " / " + r.rejected],
+                  [tx("최소 간격"), r.minStep],
+                  [tx("최대 국소 오차"), r.maxError],
+                  [tx("최대 오차비"), r.peakRatio],
+                  [tx("우변 계산"), r.calls, tx("회")],
                 ]}
               />
             ) : (
               <Metrics
                 rows={[
-                  ["최대 오차 추정", r.maxError],
-                  ["종점 오차 추정", r.end.error],
+                  [tx("최대 오차 추정"), r.maxError],
+                  [tx("종점 오차 추정"), r.end.error],
                 ]}
               />
             )}
             <DataTable
-              title="시간별 상태"
-              head={["t", ...keys, "오차 추정"]}
+              title={tx("시간별 상태")}
+              head={["t", ...keys, tx("오차 추정")]}
               name="ode"
               rows={r.points.map((p) => [p.t, ...p.v, p.error])}
             />
             {r.adaptive ? (
               <Method open title="Dormand–Prince 5(4)">
                 <p>
-                  한 걸음마다 5차 해와 4차 해를 비교합니다. 성분별 오차를 절대
-                  허용 오차와 상대 허용 오차 곱의 합으로 나눕니다. 가장 큰 비가
-                  1 이하이면 그 간격을 채택합니다.
+                  {tx("한 걸음마다 5차 해와 4차 해를 비교합니다. 성분별 오차를 절대 허용 오차와 상대 허용 오차 곱의 합으로 나눕니다. 가장 큰 비가 1 이하이면 그 간격을 채택합니다.")}
                 </p>
                 <TeX
                   math={
@@ -330,19 +329,13 @@ function Dynamics() {
                   }
                 />
                 <p>
-                  표의 오차 추정은 한 단계에서 구한 성분별 국소 오차의 최대
-                  절댓값입니다. 전체 구간에 누적된 오차는 별도로 확인하세요.
-                  강성 문제에는 적합하지 않습니다.
+                  {tx("표의 오차 추정은 한 단계에서 구한 성분별 국소 오차의 최대 절댓값입니다. 전체 구간에 누적된 오차는 별도로 확인하세요. 강성 문제에는 적합하지 않습니다.")}
                 </p>
               </Method>
             ) : (
-              <Method title="고정 간격 4차 룽게 쿠타" open>
+              <Method title={tx("고정 간격 4차 룽게 쿠타")} open>
                 <p>
-                  분할 수 N과 2N에서 각 상태 변수의 차이를 구하고, 시점별 최대
-                  절댓값을 15로 나눈 값을 오차 추정으로 표시합니다. 매끄러운
-                  비강성 문제의 수렴 범위에서 사용하는 값입니다. 단위가 다른
-                  변수의 오차를 직접 비교할 때는 주의하세요. 강성 문제와
-                  혼돈계의 장시간 예측에는 적합하지 않습니다.
+                  {tx("분할 수 N과 2N에서 각 상태 변수의 차이를 구하고, 시점별 최대 절댓값을 15로 나눈 값을 오차 추정으로 표시합니다. 매끄러운 비강성 문제의 수렴 범위에서 사용하는 값입니다. 단위가 다른 변수의 오차를 직접 비교할 때는 주의하세요. 강성 문제와 혼돈계의 장시간 예측에는 적합하지 않습니다.")}
                 </p>
               </Method>
             )}
@@ -366,11 +359,11 @@ function Optimization() {
       controls={
         <>
           <Panel
-            title="비제약 최적화"
+            title={tx("비제약 최적화")}
             actions={<Reset onClick={() => patch(base)} />}
           >
             <Field
-              label="목적함수 f(x, y)"
+              label={tx("목적함수 f(x, y)")}
               area={3}
               value={d.raw}
               mono
@@ -380,10 +373,10 @@ function Optimization() {
               fields={d}
               set={set}
               items={[
-                ["x", "시작 x"],
-                ["y", "시작 y"],
-                ["n", "반복 한도"],
-                ["tol", "기울기 문턱"],
+                ["x", tx("시작 x")],
+                ["y", tx("시작 y")],
+                ["n", tx("반복 한도")],
+                ["tol", tx("기울기 문턱")],
               ]}
             />
           </Panel>
@@ -410,21 +403,21 @@ function Optimization() {
                   ["x", r.p[0]],
                   ["y", r.p[1]],
                   ["f(x, y)", r.z],
-                  ["반복", r.path.length - 1, "회"],
+                  [tx("반복"), r.path.length - 1, tx("회")],
                 ]}
               />
               <InfoBox>
                 {r.reason}.{" "}
                 {h.ok
                   ? h.value.lo > 1e-7
-                    ? "추정 헤시안은 양의 정부호입니다."
+                    ? tx("추정 헤시안은 양의 정부호입니다.")
                     : h.value.lo < 0 && h.value.hi > 0
-                      ? "헤시안의 고유값 부호가 다릅니다. 안장점일 수 있습니다."
-                      : "최솟값 여부를 확정할 수 없습니다."
-                  : "헤시안을 추정하지 못했습니다."}
+                      ? tx("헤시안의 고유값 부호가 다릅니다. 안장점일 수 있습니다.")
+                      : tx("최솟값 여부를 확정할 수 없습니다.")
+                  : tx("헤시안을 추정하지 못했습니다.")}
               </InfoBox>
               <Plot
-                title="반복 경로"
+                title={tx("반복 경로")}
                 series={[
                   {
                     name: "BFGS",
@@ -434,19 +427,19 @@ function Optimization() {
                   },
                 ]}
                 marks={[
-                  { p: r.path[0].p, text: "시작" },
-                  { p: r.p, text: "마지막" },
+                  { p: r.path[0].p, text: tx("시작") },
+                  { p: r.p, text: tx("마지막") },
                 ]}
                 filename="optimization"
               />
               <Plot
-                title="수렴 경과"
-                labelX="반복"
+                title={tx("수렴 경과")}
+                labelX={tx("반복")}
                 labelY="log₁₀ ‖∇f‖₂"
                 h={246}
                 series={[
                   {
-                    name: "기울기 크기",
+                    name: tx("기울기 크기"),
                     data: r.path.map((p, i) => [
                       i,
                       p.gradient ? Math.log10(p.gradient) : NaN,
@@ -458,16 +451,16 @@ function Optimization() {
               {h.ok && (
                 <Metrics
                   rows={[
-                    ["헤시안 최소 고유값", h.value.lo],
-                    ["최대 고유값", h.value.hi],
-                    ["기울기 크기", r.path.at(-1)!.gradient],
+                    [tx("헤시안 최소 고유값"), h.value.lo],
+                    [tx("최대 고유값"), h.value.hi],
+                    [tx("기울기 크기"), r.path.at(-1)!.gradient],
                   ]}
                 />
               )}
               <DataTable
                 name="minimize"
-                title="수렴 이력"
-                head={["k", "x", "y", "f", "기울기 크기", "스텝 길이"]}
+                title={tx("수렴 이력")}
+                head={["k", "x", "y", "f", tx("기울기 크기"), tx("스텝 길이")]}
                 rows={r.path.map((q, i) => [
                   i,
                   ...q.p,
@@ -478,9 +471,7 @@ function Optimization() {
               />
               <Method>
                 <p>
-                  중앙 차분 기울기, BFGS 역헤시안 갱신과 아르미호 조건의 후퇴 선
-                  탐색을 사용합니다. 국소 정지점 탐색으로, 시작점에 따라 결과가
-                  다릅니다. 종점의 곡률은 이차 차분 추정값입니다.
+                  {tx("중앙 차분 기울기, BFGS 역헤시안 갱신과 아르미호 조건의 후퇴 선 탐색을 사용합니다. 국소 정지점 탐색으로, 시작점에 따라 결과가 다릅니다. 종점의 곡률은 이차 차분 추정값입니다.")}
                 </p>
               </Method>
             </>
@@ -494,33 +485,33 @@ export default {
   tabs: [
     {
       id: "calculus",
-      title: "미적분",
-      detail: "도함수와 수치 미분을 대조하고 구간의 정적분을 구합니다.",
+      get title() { return tx("미적분"); },
+      get detail() { return tx("도함수와 수치 미분을 대조하고 구간의 정적분을 구합니다."); },
     },
     {
       id: "roots",
-      title: "방정식",
-      detail: "구간 탐색, 이분법, 뉴턴법의 잔차와 수렴 과정을 비교합니다.",
+      get title() { return tx("방정식"); },
+      get detail() { return tx("구간 탐색, 이분법, 뉴턴법의 잔차와 수렴 과정을 비교합니다."); },
     },
     {
       id: "matrix",
-      title: "선형대수",
-      detail: "연립방정식, 최소제곱, 특잇값 분해(SVD), 고유값과 유사역행렬",
+      get title() { return tx("선형대수"); },
+      get detail() { return tx("연립방정식, 최소제곱, 특잇값 분해(SVD), 고유값과 유사역행렬"); },
     },
     {
       id: "series",
-      title: "급수",
-      detail: "푸리에 급수와 테일러 다항식의 전개 계수와 오차를 살핍니다.",
+      get title() { return tx("급수"); },
+      get detail() { return tx("푸리에 급수와 테일러 다항식의 전개 계수와 오차를 살핍니다."); },
     },
     {
       id: "ode",
-      title: "미분방정식",
-      detail: "연립 초기값 문제, RK4와 적응 RK45, 위상 평면과 국소 오차",
+      get title() { return tx("미분방정식"); },
+      get detail() { return tx("연립 초기값 문제, RK4와 적응 RK45, 위상 평면과 국소 오차"); },
     },
     {
       id: "optim",
-      title: "최적화",
-      detail: "두 변수의 비선형 목적함수에서 BFGS 하강 경로를 추적합니다.",
+      get title() { return tx("최적화"); },
+      get detail() { return tx("두 변수의 비선형 목적함수에서 BFGS 하강 경로를 추적합니다."); },
     },
   ],
   Panel: ({ tab }) =>

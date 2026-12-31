@@ -190,6 +190,19 @@ try {
     assert.equal(await page.locator(".review-card").count(), 1);
     assert.equal(await page.locator(".review-card blockquote").count(), 2);
     await shot("T08-book");
+    const card = page.locator(".review-card").first();
+    const excerpts = await card.locator("blockquote").allTextContents();
+    const normalized = (text) => text.replace(/\s+/g, " ").trim();
+    for (const label of ["이 예문만 삭제", "단어 삭제"]) {
+      await card.getByRole("button", {name: label, exact: true}).first().click();
+      await page.waitForSelector("#dialog[open]");
+      const question = await id("dialog-body").innerText();
+      assert(question.includes("되돌릴 수 없습니다."));
+      if (label === "단어 삭제") assert.match(question, /study.*뜻과 예문/);
+      else assert.equal(normalized(question), normalized("되돌릴 수 없습니다. " + excerpts[0]));
+      await click("cancel");
+      assert.deepEqual(await card.locator("blockquote").allTextContents(), excerpts);
+    }
     saveTo("anki");
     await click("anki-export");
     await waitForFile("tsv");

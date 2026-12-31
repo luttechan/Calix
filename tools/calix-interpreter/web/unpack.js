@@ -1,8 +1,9 @@
+import { trn } from "./language-ui.js";
 // A book is never mounted as HTML. Only bounded XML members of the package are
 // expanded, in a worker. No archive path becomes a file or a network request.
 import { unzipSync } from "./fflate.js";
 const limit = 36 * 1024 * 1024;
-const tooBig = "전자책 안의 본문이 너무 큽니다. 장을 나눠 다시 여세요.";
+const tooBig = trn("전자책 안의 본문이 너무 큽니다. 장을 나눠 다시 여세요.");
 self.onmessage = ({ data: { kind, bytes } }) => {
   try {
     let count = 0,
@@ -25,7 +26,7 @@ self.onmessage = ({ data: { kind, bytes } }) => {
           file.split("/").some((s) => s === ".." || s === "." || s === "") ||
           names.has(file)
         )
-          throw Error("전자책의 내부 경로를 확인할 수 없습니다.");
+          throw Error(trn("전자책의 내부 경로를 확인할 수 없습니다."));
         names.add(file);
         total += entry.originalSize;
         if (
@@ -49,7 +50,7 @@ self.onmessage = ({ data: { kind, bytes } }) => {
       error:
         e.message === tooBig
           ? tooBig
-          : "본문 추출 실패. 문서 형식과 암호 설정을 확인하세요.",
+          : trn("본문 추출 실패. 문서 형식과 암호 설정을 확인하세요."),
     });
   } finally {
     self.close();

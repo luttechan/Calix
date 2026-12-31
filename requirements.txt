@@ -7,3 +7,4 @@ tzdata>=2025.1
 cryptography>=44,<51
 sqlcipher3==0.6.5
 qrcodegen==1.8.0
+olefile==0.47

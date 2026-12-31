@@ -136,13 +136,7 @@ export function WorkEditor({ item, close }: Props & { item?: Entry }) {
                 ))}
               </div>
             ) : (
-              <small>
-                {t(
-                  query
-                    ? "검색 결과 없음"
-                    : "서재에 등록한 원고를 선택할 수 있습니다.",
-                )}
-              </small>
+              query && <small>{t("검색 결과 없음")}</small>
             )}
           </>
         )}

@@ -1,9 +1,10 @@
+import { trn } from "./language-ui.js";
 import { markdownRows, plainRuns } from "./writer-markdown.js";
 import { readSelected } from "./files.js";
 import { contents, xml } from "./book-source.js";
 
 export const MAX_EDIT = 1_600_000;
-const tooLong = () => Error("편집 범위를 줄이세요. 한 번에 160만 자까지 편집할 수 있습니다.");
+const tooLong = () => Object.assign(Error(trn("한 번에 160만 자까지 편집할 수 있습니다. 편집 범위를 줄이세요.")), { code: "edit-limit" });
 const textNode = (text,marks=[]) => ({ type:"text",text,...(marks.length?{marks}:{}) });
 const p = (content=[],attrs) => ({ type:"paragraph",content,attrs });
 export const empty = () => ({type:"doc",content:[p()]});
@@ -33,18 +34,18 @@ function richRuns(runs) {
 export function mdDoc(s) {
   if (s.length>MAX_EDIT) throw tooLong();
   const result=[];
-  let count=0, prev="";
+  let count=0, prev="", joinNext=false;
   for(const row of markdownRows(s)) {
     const {block,runs}=row;
     if (++count > 40000)throw tooLong();
     const tail=result.at(-1);
-    if (block==="space") {prev="";continue;}
+    if (block==="space") {prev="";joinNext=false;continue;}
     if (block==="pre") {
       const value=plainRuns(runs);
-      if(prev===block){
+      if(prev===block&&!row.first){
         const old=tail.content[0]?.text;
         tail.content=[textNode((old || "")+"\n"+value)];
-      }else result.push({type:"codeBlock",content:value?[textNode(value)]:[]});
+      }else result.push({type:"codeBlock",attrs:{language:row.language||null},content:value?[textNode(value)]:[]});
     }else if (block==="hr") result.push({type:"horizontalRule"});
     else if (block==="tr"){
       const cells=row.cells.map(c=>tableCell(row.header,[p(richRuns(c))]));
@@ -54,9 +55,12 @@ export function mdDoc(s) {
     }else if(block==="ul"||block==="ol"){
       const li={type:"listItem",content:[p(richRuns(runs))]};
       if(prev===block)tail.content.push(li);
-      else result.push({type:block==="ul"?"bulletList":"orderedList",content:[li]});
+      else result.push({type:block==="ul"?"bulletList":"orderedList",
+        ...(block==="ol"?{attrs:{start:row.start}}:{}),content:[li]});
     }else if(block==="blockquote")result.push({type:"blockquote",content:[p(richRuns(runs))]});
+    else if (block==="p" && joinNext) tail.content.push({type:"hardBreak"},...richRuns(runs));
     else result.push(heading(richRuns(runs),/^h[1-6]$/.test(block)?Number(block[1]):0));
+    joinNext=block==="p" && row.hardBreak;
     prev=block;
   }
   return result.length?{type:"doc",content:result}:empty();
@@ -88,7 +92,7 @@ function readWordParagraph(node) {
       if(item.localName==="t"&&item.textContent)content.push(textNode(item.textContent,marks));
       if(item.localName==="tab")content.push(textNode("\t",marks));
       if(item.localName==="br"||item.localName==="cr")content.push({type:"hardBreak"});
-      if(item.localName==="drawing")content.push(textNode("[그림]"));
+      if(item.localName==="drawing")content.push(textNode(trn("[그림]")));
     }
   }
   return heading(content,level>0&&level<=6?level:0,{textAlign});
@@ -149,6 +153,6 @@ export async function readPDFPages(view,pages) {
     }
     if(row.trim())blocks.push(p(lines(row)));
   }
-  if(!blocks.length)throw Error("선택한 쪽에 본문이 없습니다. 문자 인식 후 다시 여세요.");
+  if(!blocks.length)throw Error(trn("선택한 쪽에 본문이 없습니다. 문자 인식 후 다시 여세요."));
   return {type:"doc",content:blocks};
 }

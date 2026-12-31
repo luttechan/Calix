@@ -517,7 +517,9 @@ def _portable(a, b, old, *, first_connection=False):
     def graduation(x, y):
         return max((y, x), key=lambda r: (r["state"] == "completed", r["scene"]) if r else (False, -1))
 
+    from .gana_reunion import preserve
     ending = _pick(a["graduation"], b["graduation"], old.get("graduation"), tie=graduation)
+    ending = preserve(ending, a["graduation"], b["graduation"], old.get("graduation"))
 
     def school_event(x, y, prior):
         # Keep school-supplied state together. Favouriting is a user edit,
@@ -633,7 +635,7 @@ def _bonds(a, b, old):
     return dict(
         study_day=max(a["study_day"], b["study_day"]),
         companions=_fields(
-            a["companions"], b["companions"], overrides=dict(clone=companion, gana=companion)
+            a["companions"], b["companions"], overrides=dict(clone=companion, gana=companion, lisette=companion)
         ),
     )
 
@@ -1118,7 +1120,7 @@ def merge(local, remote, common=None, *, direction=None):
     if "transfer" in a or "transfer" in b:
         from . import cloud_records
         result["transfer"] = cloud_records.merge(a.get("transfer"), b.get("transfer"),
-                                                 old.get("transfer"), result["focus_sessions"])
+                                                 old.get("transfer"), result["focus_sessions"], direction=direction)
         if records_only:
             cloud_deletions.finish(result, removed)
         cloud_records.no_media(result)

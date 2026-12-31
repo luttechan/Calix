@@ -1,9 +1,10 @@
+import { scholarLocale, tx, txSuffix } from "./labels";
 import React, {
   createContext,
   useContext,
   useRef,
   useEffect,
-  useMemo,
+  useLayoutEffect,
   useState,
   type ReactNode,
   type CSSProperties,
@@ -132,7 +133,7 @@ export function FileBtn({
   accept,
   multiple,
   onFiles,
-  children = "파일 열기",
+  children = tx("파일 열기"),
   icon,
   look,
   disabled,
@@ -175,7 +176,7 @@ export function FileBtn({
         icon={icon || <Files />}
         onClick={() => ref.current?.click()}
       >
-        {busy ? "읽는 중" : children}
+        {busy ? tx("읽는 중") : children}
       </Btn>
     </>
   );
@@ -229,7 +230,7 @@ export function Dialog({
     >
       <header>
         <h2>{title}</h2>
-        <IconBtn label="닫기" onClick={close}>
+        <IconBtn label={tx("닫기")} onClick={close}>
           <X />
         </IconBtn>
       </header>
@@ -260,6 +261,7 @@ export function Field({
   readOnly = false,
   spellCheck = false,
   onEnter,
+  inputRef,
   id,
 }: {
   label: string;
@@ -275,6 +277,7 @@ export function Field({
   readOnly?: boolean;
   spellCheck?: boolean;
   onEnter?: () => void;
+  inputRef?: React.Ref<HTMLInputElement>;
   id?: string;
 }) {
   const props = {
@@ -297,6 +300,7 @@ export function Field({
       ) : (
         <span className="wrapped-input">
           <input
+            ref={inputRef}
             {...props}
             onKeyDown={(e) => {
               if (e.key === "Enter" && onEnter && !e.nativeEvent.isComposing) {
@@ -483,28 +487,30 @@ export function TeX({
   math: string;
   inline?: boolean;
 }) {
-  const html = useMemo(
-    () =>
-      katex.renderToString(math, {
+  const target = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const node = target.current;
+    if (!node) return;
+    // Tauri's nonce policy rejects style attributes parsed from HTML strings.
+    // KaTeX's DOM renderer sets the individual layout properties directly.
+    try {
+      katex.render(math, node, {
         displayMode: !inline,
         throwOnError: false,
         trust: false,
         strict: "ignore",
         maxExpand: 300,
         maxSize: 20,
-      }),
-    [math, inline],
-  );
-  return (
-    <span
-      className={inline ? "equation inline" : "equation"}
-      dangerouslySetInnerHTML={{ __html: html }}
-    />
-  );
+      });
+    } catch {
+      node.textContent = math;
+    }
+  }, [math, inline]);
+  return <span ref={target} className={inline ? "equation inline" : "equation"} dir="ltr" />;
 }
 export function Method({
   children,
-  title = "계산 방법과 한계",
+  title = tx("계산 방법과 한계"),
   open,
 }: {
   children: ReactNode;
@@ -519,6 +525,12 @@ export function Method({
   );
 }
 export type Measure = [string, ReactNode, string?];
+// Keep ranges, signed values and p-value bounds together even when their
+// surrounding labels run right to left. Raw numbers keep their existing metadata.
+function numericText(v: ReactNode) {
+  return typeof v === "string" && scholarLocale().startsWith("ar") && /^[+−<>=≤≥.\d\s-]/.test(v) && /\d/.test(v) && !/\p{Script=Arabic}/u.test(v);
+}
+
 export function Metrics({ rows }: { rows: Measure[] }) {
   return (
     <div className="metrics" data-record="metrics">
@@ -527,6 +539,7 @@ export function Metrics({ rows }: { rows: Measure[] }) {
           <span>{label}</span>
           <strong
             data-qty={typeof v === "number" ? "" : undefined}
+            dir={numericText(v) ? "ltr" : undefined}
             title={typeof v === "number" ? String(v) : undefined}
           >
             {typeof v === "number" ? fmt(v) : v}
@@ -539,7 +552,7 @@ export function Metrics({ rows }: { rows: Measure[] }) {
 }
 export function Copy({
   value,
-  label = "복사",
+  label = tx("복사"),
 }: {
   value: string;
   label?: string;
@@ -584,7 +597,7 @@ export function Pager({
   return count > 1 ? (
     <Row className="pager">
       <IconBtn
-        label="이전 쪽"
+        label={tx("이전 쪽")}
         disabled={page <= 0}
         onClick={() => set(page - 1)}
       >
@@ -594,7 +607,7 @@ export function Pager({
         {page + 1} / {count}
       </span>
       <IconBtn
-        label="다음 쪽"
+        label={tx("다음 쪽")}
         disabled={page + 1 >= count}
         onClick={() => set(page + 1)}
       >
@@ -631,7 +644,7 @@ export function Grid({
         className="table-scroll"
         tabIndex={0}
         role="region"
-        aria-label={label || "표"}
+        aria-label={label || tx("표")}
       >
         <table aria-label={label}>
           <thead>
@@ -665,6 +678,7 @@ export function Grid({
                           ? "short-text"
                           : undefined
                     }
+                    dir={numericText(c) ? "ltr" : undefined}
                     title={typeof c === "number" ? String(c) : undefined}
                   >
                     {typeof c === "number"
@@ -677,7 +691,7 @@ export function Grid({
           </tbody>
         </table>
       </div>
-      {!rows.length && <Empty>표시할 결과가 없습니다.</Empty>}
+      {!rows.length && <Empty>{tx("표시할 결과가 없습니다.")}</Empty>}
       <Pager page={page} set={set} count={count} />
     </div>
   );
@@ -695,10 +709,10 @@ export function Result<T>({
 export function Reset({ onClick }: { onClick: () => void }) {
   return (
     <IconBtn
-      label="예제 값으로 복원"
+      label={tx("예제 값으로 복원")}
       onClick={() => {
         onClick();
-        alertUser("예제 값을 불러왔습니다.");
+        alertUser(tx("예제 값을 불러왔습니다."));
       }}
     >
       <RotateCcw />
@@ -769,7 +783,7 @@ export function ToStats({
   return (
     <>
       <IconBtn
-        label="새 프로젝트에서 통계 분석"
+        label={tx("새 프로젝트에서 통계 분석")}
         onClick={() => {
           ask(true);
           issue("");
@@ -779,24 +793,21 @@ export function ToStats({
       </IconBtn>
       {confirm && (
         <Dialog
-          title="통계 분석으로 열기"
+          title={tx("통계 분석으로 열기")}
           close={() => ask(false)}
           actions={
             <>
-              <Btn onClick={() => ask(false)}>취소</Btn>
+              <Btn onClick={() => ask(false)}>{tx("취소")}</Btn>
               <Btn look="primary" onClick={go}>
-                새 프로젝트에서 열기
+                {tx("새 프로젝트에서 열기")}
               </Btn>
             </>
           }
         >
           <b>
-            {title} / {rows.length.toLocaleString()}행, {head.length}열
+            {title} / {rows.length.toLocaleString(scholarLocale())}{txSuffix("행,")} {head.length}{txSuffix("열")}
           </b>
-          <p>
-            표 전체를 새 프로젝트에 복사합니다. 이후 원자료를 수정해도 이 표의
-            값은 유지됩니다.
-          </p>
+          <p>{tx("통계 프로젝트에 표 사본 생성")}</p>
           {detail && <small>{detail}</small>}
           <Grid head={head} rows={rows.slice(0, 4)} />
           {reason && <InfoBox error>{reason}</InfoBox>}
@@ -809,7 +820,7 @@ export function DataTable({
   name,
   head,
   rows,
-  title = "계산 자료",
+  title = tx("계산 자료"),
   expand = false,
   description,
 }: {
@@ -828,7 +839,7 @@ export function DataTable({
           <ToStats
             head={head}
             rows={rows}
-            title={title === "계산 자료" ? name : title}
+            title={title === tx("계산 자료") ? name : title}
             detail={description}
           />
           <CSV name={name} rows={[head, ...rows]} />
@@ -838,7 +849,7 @@ export function DataTable({
     >
       <details className="data-view" open={expand}>
         <summary>
-          표 보기 <span>{rows.length.toLocaleString()}행</span>
+          {tx("표 보기")} <span>{rows.length.toLocaleString(scholarLocale())}{txSuffix("행")}</span>
         </summary>
         <Grid head={head} rows={rows} label={title} />
       </details>

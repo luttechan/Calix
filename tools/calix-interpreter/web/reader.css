@@ -1,3 +1,10 @@
+@import url("./tool-intro.css");
+@font-face {
+  font-family:"Calix Wordmark";
+  src:url("./CalixWordmark.woff2") format("woff2");
+  font-weight:400 1000;
+  font-display:block;
+}
 @font-face {
   font-family: Calix;
   src: url(./CalixVariable.woff2) format("woff2");
@@ -798,6 +805,36 @@ dialog form {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.reader-practice {
+  padding: 10px 14px;
+  background: var(--low);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  margin: 3px 4px 12px;
+}
+.reader-practice summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 680;
+}
+.reader-practice p { margin: 10px 0 6px; }
+.reader-practice div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.reader-practice button[aria-pressed] { color: var(--ink); }
+.reader-practice button[aria-pressed=true] { background: var(--selected); }
+.reader-practice [data-tint=sun] { --tint: #ffe08b; }
+.reader-practice [data-tint=leaf] { --tint: #a6e6b8; }
+.reader-practice [data-tint=rose] { --tint: #ffc8d1; }
+.reader-practice button[data-tint],
+.reader-practice button[data-tint]:hover {
+  background: var(--tint);
+  color: #192846;
+}
+.reader-practice > button { margin-top: 8px; color: var(--accent); }
 .keyrow {
   display: flex;
   justify-content: space-between;

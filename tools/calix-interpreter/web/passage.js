@@ -1,3 +1,4 @@
+import { trn } from "./language-ui.js";
 // Positions count glyphs, not the line separators shown in quotes.
 export function paragraphRuns(items) {
   const result = [];
@@ -29,7 +30,7 @@ export async function pageText(view, n) {
   return passage((await view.content(n)).items);
 }
 export function cite(view, n, from) {
-  return view.label?.(n, from) || n + "쪽";
+  return view.label?.(n, from) || trn("{0}쪽", n);
 }
 export async function sourceSpan(view, row) {
   const spans = paragraphRuns((await view.content(row.page)).items);

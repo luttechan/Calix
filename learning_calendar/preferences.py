@@ -8,7 +8,7 @@ from time import sleep
 SERVICE = "Calix"
 LEGACY_SERVICE = "BUFS Learning Calendar"
 ACCOUNT_KEY = "__account_id__"
-LANGUAGES = ("ko", "en", "ja", "zh-Hans", "zh-Hant")
+LANGUAGES = ("ko", "en", "ja", "zh-Hans", "zh-Hant", "de", "es", "fr", "pt-BR", "vi", "ru", "ar")
 DEFAULT_THEME = "aurora"
 HOME_CLOCKS = ("plain", "minimal", "twelve", "mono", "serif",
                "dial", "numerals", "index", "fine", "duo",

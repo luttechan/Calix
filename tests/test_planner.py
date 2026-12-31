@@ -35,6 +35,67 @@ def goal(store, metric, **fields):
     return next(g for g in result["goals"] if g["id"] == result["changed"])
 
 
+def partial(store, kind, item, *, day="2028-03-01", **metadata):
+    return planner.dispatch(store, "planner.save", {
+        "rev": planner._rev(store), "kind": kind, "item": item, "day": day,
+        "partial": "planner-v1", "today": planner.today_key(), **metadata,
+    })
+
+
+def test_water_patch_never_scans_unrelated_planner_tables(store, monkeypatch):
+    day = planner.today_key()
+    full = read(store)
+    with monkeypatch.context() as guard:
+        for name in ("_read", "_focus_days", "_shelf", "_subjects", "_schedule"):
+            guard.setattr(planner, name, lambda *args: pytest.fail("unrelated planner scan"))
+        patch = partial(store, "day", {"id": day, "water": 1})
+        assert patch["partial"] == "planner-v1" and patch["fields"] == {}
+        assert set(patch["journalRows"]) == {day}
+        assert patch["rev"] != full["rev"]
+        with pytest.raises(ValueError, match=planner.STALE):
+            partial(store, "day", {"id": day, "water": 5}, rev=full["rev"])
+        with pytest.raises(ValueError):
+            partial(store, "day", {"id": day, "water": 100})
+        assert planner._rev(store) == patch["rev"]
+    assert patch["journalRows"] == read(store)["journal"]
+    emptied = partial(store, "day", {"id": day, "water": 0})
+    assert emptied["journalRows"] == {day: None}
+    assert not read(store)["journal"]
+
+
+def test_day_patches_preserve_other_entries_and_handle_midnight(store):
+    today, yesterday = planner.today_key(), "2028-02-29"
+    save(store, "day", id=yesterday, water=1, night="23:05", note="kept")
+    result = partial(store, "day", {"id": yesterday, "water": 2}, day=yesterday)
+    assert result["journalRows"][yesterday]["note"] == "kept"
+    wake = planner.dispatch(store, "planner.wake", dict(
+        day=today, origin=yesterday, wake="07:00", rev=result["rev"], today=today, partial="planner-v1"))
+    assert wake["journalRows"] == read(store)["journal"]
+    assert wake["journalRows"][yesterday]["water"] == 2
+    assert wake["journalRows"][today]["bed"] == "23:05"
+    for extra in ({"today": yesterday}, {"partial": None}, {"partial": "future-client"}, {"day": yesterday}):
+        reply = partial(store, "day", {"id": today, "water": 3}, **extra)
+        assert "partial" not in reply and reply["journal"] == read(store)["journal"]
+
+
+@pytest.mark.parametrize(("kind", "item", "fields"), [
+    ("memo", {"text": "focus"}, set()),
+    ("habit", {"title": "walk", "weekdays": [2], "start": "2028-02-28"}, {"habits"}),
+    ("medicine", {"name": "test", "times": ["12:00"], "start": "2028-03-01"}, {"medicines"}),
+    ("block", {"day": "2028-03-01", "title": "practice", "duration": 30},
+     {"blocks", "upcomingExams", "backlog", "recentSubjects"}),
+])
+def test_scalar_writes_only_refresh_affected_planner_sections(store, kind, item, fields):
+    before = read(store)
+    after = partial(store, kind, item)
+    assert set(after["fields"]) == fields
+    assert {**before, **after["fields"], "rev": after["rev"]} == read(store)
+    deleted = planner.dispatch(store, "planner.delete", {
+        "rev": after["rev"], "kind": kind, "id": after["changed"], "partial": "planner-v1", "today": after["today"]})
+    assert ("partial" in deleted) == (kind != "habit")
+    assert {**before, "rev": deleted["rev"]} == read(store)
+
+
 def test_months_are_unbounded_by_recent_timer_history_and_focus_is_read_only(store):
     days = [("a", "2024-06-06", 1000, 0), ("b", "2028-02-01", 58, 1),
             ("c", "2028-02-29", 600, 0), ("c", "2028-03-01", 300, 0), ("d", "2028-03-01", 550, 1)]
@@ -520,3 +581,91 @@ def test_cloud_nutrition_delete_and_concurrent_add_are_independent():
     snack = dict(menu="쿠키", at="12:00")
     legacy = planner._daily({"snacks": [snack, snack, snack]})
     assert _day(legacy, legacy, None)["snacks"] == [snack] * 3
+
+
+def test_garden_focus_additions_are_optional_and_keep_material_on_old_saves(store):
+    basic = goal(store, "studyDays", target=5)
+    assert "why" not in basic and "icon" not in basic
+    saved = save(store, "goal", id=basic["id"], icon="book", why="봄까지 완독")
+    assert saved["goals"][0]["icon"] == "book"
+    assert saved["goals"][0]["why"] == "봄까지 완독"
+    assert save(store, "goal", id=basic["id"], pinned=True)["goals"][0]["why"] == "봄까지 완독"
+    for data in [{"icon": "file:///anything"}, {"why": "x" * 241}]:
+        with pytest.raises(ValueError):
+            save(store, "goal", id=basic["id"], **data)
+    assert "why" not in save(store, "goal", id=basic["id"], why="")["goals"][0]
+
+
+def test_week_review_is_atomic_idempotent_and_does_not_replace_diary(store):
+    g = goal(store, "count", target=1)
+    mon = "2028-02-28"
+    before = save(store, "day", id=mon, water=2, note="그대로", win="그날의 성취")
+    entry = {"highlight": "처음으로", "thoughts": "한 주\n마무리", "goal": g["id"]}
+    row = {"day": "2028-03-06", "title": "다음 주", "at": "11:20", "duration": 25}
+    def commit(rev, rows, monday=mon, reflection=entry):
+        return planner.dispatch(store, "planner.review", dict(
+            rev=rev, day="2028-03-01", monday=monday, reflection=reflection, items=rows))
+    for rows in [[row, {**row, "day": mon}], [row, {**row, "duration": -3}]]:
+        with pytest.raises(ValueError):
+            commit(before["rev"], rows)
+        assert before["rev"] == read(store)["rev"]
+        assert read(store, day=row["day"])["blocks"] == []
+        assert "reflection" not in read(store)["journal"][mon]
+    with pytest.raises(ValueError):
+        commit(before["rev"], [], monday="2028-02-29")
+    with pytest.raises(ValueError):
+        commit(before["rev"], [], reflection={"goal": "a" * 32})
+    saved = commit(before["rev"], [row, row])
+    assert len(saved["created"]) == 1
+    assert saved["journal"][mon]["reflection"] == entry
+    assert saved["journal"][mon]["win"] == "그날의 성취"
+    with pytest.raises(ValueError, match=planner.STALE):
+        commit(before["rev"], [row])
+    twice = commit(saved["rev"], [row])
+    assert twice["created"] == []
+    adjacent = {**row, "at": "11:45", "title": "복습"}
+    collision = {**row, "at": "11:10", "title": "다른 과목"}
+    with pytest.raises(ValueError, match="기존 계획과 시간이 겹칩니다"):
+        commit(twice["rev"], [adjacent, collision], reflection={**entry, "highlight": "미저장"})
+    assert read(store)["rev"] == twice["rev"]
+    assert read(store)["journal"][mon]["reflection"] == entry
+    assert len(read(store, day=row["day"])["blocks"]) == 1
+    assert len(commit(twice["rev"], [adjacent])["created"]) == 1
+    assert save(store, "day", id=mon, water=3)["journal"][mon]["reflection"] == entry
+    cleared = save(store, "day", id=mon, reflection=None)["journal"][mon]
+    assert "reflection" not in cleared and cleared["note"] == "그대로"
+
+
+def test_mood_energy_journal_is_optional_and_survives_partial_writes(store):
+    first = "2028-03-01"
+    item = {"energy": 3, "gratitude": ["늦잠", "", "저녁 산책"], "mood": 5}
+    save(store, "day", id=first, **item)
+    after = save(store, "day", id=first, bed="23:10", wake="07:11")
+    assert all(after["journal"][first][k] == v for k, v in item.items())
+    assert read(store, day="2028-02-29")["journal"][first]["energy"] == 3
+    for bad in (dict(energy=True), dict(energy=6), dict(gratitude=[""]*4), dict(gratitude=["x"*121])):
+        with pytest.raises(ValueError):
+            save(store, "day", id=first, **bad)
+    assert read(store)["rev"] == after["rev"]
+    record = save(store, "day", id=first, gratitude=[], energy=0)["journal"][first]
+    assert "gratitude" not in record and "energy" not in record and record["wake"] == "07:11"
+
+
+def test_planner_project_board_uses_month_edges_and_does_not_duplicate_data(store):
+    fields = dict(title="실험", project="생물", urgent=True, color="iris", day="2028-02-29")
+    first = save(store, "block", **fields)
+    later = save(store, "block", title="발표", day="2028-03-25", project="학회", color="sky")
+    save(store, "block", title="자료 읽기", day="2028-05-02", project="학회", color="sky")
+    with pytest.raises(ValueError):
+        planner.dispatch(store, "planner.board", {"rev": later["rev"]})
+    def board():
+        return planner.dispatch(store, "planner.board", {"rev": read(store)["rev"]})
+    assert {b["title"] for b in board()["blocks"]} == {"실험", "발표"}
+    assert {p["name"] for p in board()["projects"]} == {"생물", "학회"}
+    save(store, "block", id=first["changed"], priority=True)
+    b = board()["blocks"][0]
+    assert b["priority"] and b["urgent"] and b["project"] == "생물"
+    save(store, "block", id=first["changed"], urgent=False, project="")
+    assert all(k not in board()["blocks"][0] for k in ("urgent", "project"))
+    assert len(planner.export_records(store)["block"]) == 3
+    assert len(read(store)["blocks"]) == 1

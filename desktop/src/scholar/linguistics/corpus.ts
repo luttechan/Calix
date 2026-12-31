@@ -1,3 +1,4 @@
+import { tx, localizedKey } from "../labels";
 import { auroraTable, vocabularyTable } from "./calix-data";
 import { integer, number } from "../math/numeric";
 import { readCSV, type Cell } from "../io";
@@ -66,12 +67,18 @@ export const defaults = {
 };
 export type Options = typeof defaults;
 export function splitCite(s: string) {
-  const m =
-    /\r?\n\r?\n([^\n]{1,520}), (pp?\.\s*\d+(?:[–—-]\d+)?|\d+쪽|[^\n]{1,150}(?:장|문단|절)[^\n]{0,100})\s*$/iu.exec(
-      s,
-    );
-  return m
-    ? { text: s.slice(0, m.index), source: m[1] + ", " + m[2], title: m[1] }
+  // Interpreter appends a blank line and one citation. Check that line alone
+  // so a title containing commas, or a long passage, isn't searched repeatedly.
+  const line = /\r?\n\r?\n([^\r\n]{1,800})$/u.exec(s.trimEnd());
+  if (!line) return { text: s, source: "", title: "" };
+  const source = line[1].trimEnd();
+  const sep = source.lastIndexOf(", ");
+  const ref = source.slice(sep + 2);
+  const isPage = /^(?:pp?\.|s\.|pág\.|trang|стр\.|ص\.)\s*\d+(?:[–—-]\d+)?$/iu;
+  const isChapter = /^(?:Kapitel|Capítulo|Chapitre|Chương|Глава|الفصل) \d+(?: (?:Absatz|Párrafo|Paragraphe|Parágrafo|Đoạn|Абзац|الفقرة) \d+)?$/iu;
+  const original = /^(?:\d+쪽|.{1,150}(?:장|문단|절).{0,100})$/u;
+  return sep > 0 && sep <= 520 && (isPage.test(ref) || isChapter.test(ref) || original.test(ref))
+    ? { text: s.slice(0, line.index), source, title: source.slice(0, sep) }
     : { text: s, source: "", title: "" };
 }
 export function validDocs(d: unknown): boolean {
@@ -91,9 +98,9 @@ export function validDocs(d: unknown): boolean {
 }
 export function checkCorpus(docs: Document[]) {
   if (!validDocs(docs))
-    throw Error("문서는 1개부터 5,000개까지 열 수 있습니다.");
+    throw Error(tx("문서 수는 1~5,000개여야 합니다."));
   if (docs.reduce((n, d) => n + d.body.length, 0) > 4_000_000)
-    throw Error("전체 말뭉치를 400만 자 이하로 나누세요.");
+    throw Error(tx("전체 말뭉치를 400만 자 이하로 나누세요."));
 }
 export function parseCorpusCSV(s: string) {
   const vocab = vocabularyTable(s);
@@ -102,10 +109,10 @@ export function parseCorpusCSV(s: string) {
   const papers = auroraTable(head, rows);
   if (papers) return papers;
   if (!rows.length || !head.length || head.length > 256)
-    throw Error("머리글과 본문이 있는 표가 필요합니다.");
+    throw Error(tx("머리글과 본문이 있는 표가 필요합니다."));
   const norm = head.map((h) => h.trim().toLowerCase());
   const key = (names: string[]) =>
-    String(norm.findIndex((x) => names.includes(x)));
+    String(norm.findIndex((x) => names.some(key => localizedKey(key, x))));
   const mapping = {
     body: key([
       "text",
@@ -162,6 +169,21 @@ export function documentsFromRows(
     }))
     .filter((d) => d.body?.trim());
 }
+export const wordBoundaries: [string, string][] = [
+  ["ko", "한국어 단어 경계"],
+  ["ja", "일본어 단어 경계"],
+  ["zh", "중국어 단어 경계"],
+  ["en", "영어 단어 경계"],
+  ["de", "독일어 단어 경계"],
+  ["fr", "프랑스어 단어 경계"],
+  ["th", "태국어 단어 경계"],
+  ["es", "스페인어 단어 경계"],
+  ["pt-BR", "포르투갈어 단어 경계"],
+  ["vi", "베트남어 단어 경계"],
+  ["ru", "러시아어 단어 경계"],
+  ["ar", "아랍어 단어 경계"],
+];
+const supported = new Set(["grapheme", ...wordBoundaries.map(([code]) => code)]);
 const segmenters = new Map<string, Intl.Segmenter>();
 export function normal(s: string, o: Options) {
   const x =
@@ -180,11 +202,9 @@ export function tokenize(text: string, o: Options) {
     o.tokenizer === "raw"
   ) {
     const re =
-      o.tokenizer === "raw"
-        ? /\S+/gu
-        : o.tokenizer === "space"
-          ? /\S+/gu
-          : /[\p{L}\p{M}\p{N}]+(?:['’\-][\p{L}\p{M}\p{N}]+)*/gu;
+      o.tokenizer === "words"
+        ? /[\p{L}\p{M}\p{N}]+(?:['’\-][\p{L}\p{M}\p{N}]+)*/gu
+        : /\S+/gu;
     for (const m of text.matchAll(re)) {
       if (o.tokenizer !== "space") {
         add(m[0], m.index);
@@ -194,18 +214,7 @@ export function tokenize(text: string, o: Options) {
       if (w) add(w, m.index + m[0].indexOf(w));
     }
   } else {
-    const locale = [
-      "ko",
-      "en",
-      "zh",
-      "ja",
-      "fr",
-      "de",
-      "th",
-      "grapheme",
-    ].includes(o.tokenizer)
-      ? o.tokenizer
-      : "ko";
+    const locale = supported.has(o.tokenizer) ? o.tokenizer : "ko";
     let tok = segmenters.get(locale);
     if (!tok) {
       tok = new Intl.Segmenter(locale === "grapheme" ? "ko" : locale, {
@@ -234,12 +243,12 @@ export function indexCorpus(input: Document[], o: Options) {
       if (!m[0].trim()) continue;
       const text = m[0].replace(/[\r\n]+$/, "");
       if (text.length > 100000)
-        throw Error("한 줄당 10만 자 초과. 문단을 나누세요.");
+        throw Error(tx("한 줄당 10만 자 초과. 문단을 나누세요."));
       const tokens = tokenize(text, o);
       words += tokens.length;
       if (words > 400000 || lines.length > 150000)
         throw Error(
-          "토큰 40만 개 또는 15만 줄 초과. 자료를 나눠 입력하세요.",
+          tx("토큰 40만 개 또는 15만 줄 초과. 자료를 나눠 입력하세요."),
         );
       for (const t of tokens) {
         lex.set(t.v, (lex.get(t.v) || 0) + 1);
@@ -249,7 +258,7 @@ export function indexCorpus(input: Document[], o: Options) {
     }
     byDoc.set(doc.id, docWords);
   }
-  if (!words) throw Error("분석할 본문을 추가하세요.");
+  if (!words) throw Error(tx("분석할 본문을 추가하세요."));
   return { docs, lines, words, lex, byDoc };
 }
 export function mattr(tokens: Token[], w: number) {
@@ -311,7 +320,7 @@ function countMap(data: Dataset, n = 1) {
 function matcher(o: Options) {
   const term = tokenize(o.term.trim(), o).map((x) => x.v);
   if (!term.length || term.length > 30)
-    throw Error("검색어는 1 ~ 30개 토큰으로 입력하세요.");
+    throw Error(tx("검색어는 1 ~ 30개 토큰으로 입력하세요."));
   const matches = (s: string, t: string) =>
     o.match === "contains"
       ? s.includes(t)
@@ -371,23 +380,23 @@ function kwic(data: Dataset, o: Options, limit: number, l: number, r: number) {
     rows,
     total: hits.length,
     headers: [
-      "왼쪽",
-      "용례",
-      "오른쪽",
-      "문서",
-      "줄",
-      "집단",
-      "출처",
-      "시작 (UTF-16)",
-      "끝 (제외)",
-      "문서 ID",
+      tx("왼쪽"),
+      tx("용례"),
+      tx("오른쪽"),
+      tx("문서"),
+      tx("줄"),
+      tx("집단"),
+      tx("출처"),
+      tx("시작 (UTF-16)"),
+      tx("끝 (제외)"),
+      tx("문서 ID"),
     ],
     metrics: [
-      ["일치", hits.length, "건"],
-      ["출현 문서", seen.size, "개"],
-      ["백만 토큰당", (hits.length * 1e6) / data.words],
+      [tx("일치"), hits.length, tx("건")],
+      [tx("출현 문서"), seen.size, tx("개")],
+      [tx("백만 토큰당"), (hits.length * 1e6) / data.words],
     ],
-    meta: "위치는 정규화 전 문서 기준입니다. 시작은 0부터, 끝은 해당 위치를 제외합니다.",
+    meta: tx("위치는 정규화 전 문서 기준입니다. 시작은 0부터, 끝은 해당 위치를 제외합니다."),
   };
 }
 function neighbours(
@@ -399,8 +408,8 @@ function neighbours(
   limit: number,
 ) {
   const { term, match } = matcher(o);
-  if (term.length !== 1) throw Error("연어의 중심어는 토큰 하나로 입력하세요.");
-  if (l + r < 1) throw Error("연어 범위를 한쪽 이상 지정하세요.");
+  if (term.length !== 1) throw Error(tx("연어의 중심어는 토큰 하나로 입력하세요."));
+  if (l + r < 1) throw Error(tx("연어 범위를 한쪽 이상 지정하세요."));
   const marg = new Map<string, number>(),
     hit = new Map<string, number[]>();
   let N = 0,
@@ -453,21 +462,21 @@ function neighbours(
     rows: rows.slice(0, limit),
     total: rows.length,
     headers: [
-      "연어",
-      "공기",
-      "왼쪽",
-      "오른쪽",
+      tx("연어"),
+      tx("공기"),
+      tx("왼쪽"),
+      tx("오른쪽"),
       "logDice",
       "PMI",
-      "평균 거리 (부호)",
+      tx("평균 거리 (부호)"),
       "Y",
     ],
     metrics: [
-      ["중심어", targets, "회"],
-      ["중심어 쌍 X", X],
-      ["전체 쌍 N", N],
+      [tx("중심어"), targets, tx("회")],
+      [tx("중심어 쌍 X"), X],
+      [tx("전체 쌍 N"), N],
     ],
-    meta: "지정한 창 안의 방향 있는 토큰 쌍을 단위로 셉니다. X와 Y는 각 위치의 주변합, C는 공기 횟수입니다. logDice = 14 + log₂(2C/(X+Y)), PMI = log₂(CN/XY). 창 양쪽에 같은 단어가 있으면 각각 셉니다.",
+    meta: tx("지정한 창 안의 방향 있는 토큰 쌍을 단위로 셉니다. X와 Y는 각 위치의 주변합, C는 공기 횟수입니다. logDice = 14 + log₂(2C/(X+Y)), PMI = log₂(CN/XY). 창 양쪽에 같은 단어가 있으면 각각 셉니다."),
   };
 }
 export function ll(a: number, b: number, A: number, B: number) {
@@ -494,7 +503,7 @@ function keywords(data: Dataset, o: Options, min: number, limit: number) {
     for (const w of words) m.set(w.v, (m.get(w.v) || 0) + 1);
   }
   if (a === b || !A || !B)
-    throw Error("본문이 있는 서로 다른 두 집단을 선택하세요.");
+    throw Error(tx("본문이 있는 서로 다른 두 집단을 선택하세요."));
   const rows = Array.from(data.lex.keys()).flatMap((k) => {
     const x = X.get(k) || 0,
       y = Y.get(k) || 0;
@@ -516,20 +525,20 @@ function keywords(data: Dataset, o: Options, min: number, limit: number) {
     rows: rows.slice(0, limit),
     total: rows.length,
     headers: [
-      "단어",
-      "A 빈도",
-      "B 빈도",
-      "A 백만당",
-      "B 백만당",
-      "log₂ 비",
+      tx("단어"),
+      tx("A 빈도"),
+      tx("B 빈도"),
+      tx("A 백만당"),
+      tx("B 백만당"),
+      tx("log₂ 비"),
       "G²",
     ],
     metrics: [
       ["A   " + a, A],
       ["B   " + b, B],
-      ["대상 어형", rows.length],
+      [tx("대상 어형"), rows.length],
     ],
-    meta: "UCREL 두 말뭉치 로그우도 방식. G² = 2Σ O ln(O/E). log₂ 비에만 빈도 0을 0.5로 바꿉니다. 양수는 A에서 상대적으로 잦은 단어입니다. 원점수 순위로, 다중 비교에 대한 유의성 판정은 하지 않습니다.",
+    meta: tx("UCREL 두 말뭉치 로그우도 방식. G² = 2Σ O ln(O/E). log₂ 비에만 빈도 0을 0.5로 바꿉니다. 양수는 A에서 상대적으로 잦은 단어입니다. 원점수 순위로, 다중 비교에 대한 유의성 판정은 하지 않습니다."),
   };
 }
 export function study(data: Dataset, type: string, o: Options): Output {
@@ -570,14 +579,14 @@ export function study(data: Dataset, type: string, o: Options): Output {
       ...base,
       rows,
       total: rows.length,
-      headers: ["문서", "집단", "토큰", "어형", "TTR", "MATTR", "출처"],
+      headers: [tx("문서"), tx("집단"), tx("토큰"), tx("어형"), "TTR", "MATTR", tx("출처")],
       metrics: [
-        ["토큰", data.words],
-        ["어형", data.lex.size],
+        [tx("토큰"), data.words],
+        [tx("어형"), data.lex.size],
         ["TTR", data.lex.size / data.words],
-        ["단발어", [...data.lex.values()].filter((s) => s === 1).length],
+        [tx("단발어"), [...data.lex.values()].filter((s) => s === 1).length],
       ],
-      meta: "TTR = 어형 수 ÷ 토큰 수. MATTR은 문서별로 지정한 길이의 구간을 한 토큰씩 이동하며 구한 TTR의 평균입니다. 구간보다 짧은 문서는 계산에서 제외합니다.",
+      meta: tx("TTR = 어형 수 ÷ 토큰 수. MATTR은 문서별로 지정한 길이의 구간을 한 토큰씩 이동하며 구한 TTR의 평균입니다. 구간보다 짧은 문서는 계산에서 제외합니다."),
     };
   }
   const n = type === "ngram" ? integer(number(o.ngram), 2, 8) : 1;
@@ -602,20 +611,18 @@ export function study(data: Dataset, type: string, o: Options): Output {
     rows,
     total: arr.length,
     headers: [
-      n > 1 ? "연속열" : "어형",
-      "빈도",
-      "백만당",
-      "문서 수",
-      "문서 비율 (%)",
+      n > 1 ? tx("연속열") : tx("어형"),
+      tx("빈도"),
+      tx("백만당"),
+      tx("문서 수"),
+      tx("문서 비율 (%)"),
     ],
     metrics: [
-      ["대상", N, "개"],
-      ["유형", freq.size],
-      ["조건 일치", arr.length],
+      [tx("대상"), N, tx("개")],
+      [tx("유형"), freq.size],
+      [tx("조건 일치"), arr.length],
     ],
-    meta:
-      "연속열은 줄이나 문서 경계를 넘지 않습니다. 백만당 빈도의 분모는 조건으로 거르기 전 전체 " +
-      (n > 1 ? n + "-gram" : "토큰") +
-      " 수입니다.",
+    meta: tx("연속열은 줄이나 문서 경계를 넘지 않습니다. 백만당 빈도의 분모는 조건으로 거르기 전 전체 {0} 수입니다.",
+      n > 1 ? n + "-gram" : tx("토큰")),
   };
 }

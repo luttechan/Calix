@@ -1,0 +1,81 @@
+import { describe, expect, it, vi } from "vitest";
+import { bookmarkQueue } from "./bookmark";
+import { initialHead } from "./script";
+const scope = {context:"one", day:"2026-06-18", resident:"lisette"} as const;
+describe("graduation bookmarks", ()=>{
+  it("serializes a flurry of answers and keeps the final position on exit", async ()=>{
+    let ready!:()=>void;
+    const slow = new Promise<void>(resolve=>{ready=resolve});
+    const save = vi.fn(async (_:unknown)=>slow);
+    const stack=bookmarkQueue(scope,save);
+    stack.mark(initialHead(11));
+    const a=stack.flush();
+    stack.mark(initialHead(13));
+    stack.mark(initialHead(15));
+    const b=stack.flush();
+    expect(save).toHaveBeenCalledTimes(1);
+    ready();
+    await Promise.all([a,b]);
+    expect(save.mock.calls.map(item=>item[0])).toEqual([11,15].map(line=>({...scope,head:initialHead(line)})));
+    expect(stack.dirty()).toBe(false);
+  });
+  it("retains a failed bookmark, retries and deletes it only on completion",async()=>{
+    const save=vi.fn().mockRejectedValueOnce(new Error("locked")).mockResolvedValue(true);
+    const stack=bookmarkQueue(scope,save);
+    stack.mark(initialHead(35));
+    await expect(stack.flush()).rejects.toThrow("locked");
+    expect(stack.dirty()).toBe(true);
+    await stack.flush();
+    expect(save.mock.calls[0]).toEqual(save.mock.calls[1]);
+    stack.mark(null);
+    await stack.flush();
+    await stack.flush();
+    expect(save.mock.calls[2][0]).toEqual({...scope,head:null});
+    expect(save).toHaveBeenCalledTimes(3);
+  });
+  it("skips an unchanged pause, resume or exit, but not a new reply at the same line",async()=>{
+    const save=vi.fn().mockResolvedValue(true);
+    const head={...initialHead(75),answers:[1]};
+    const queue=bookmarkQueue(scope,save,head);
+    queue.mark({...head,answers:[1]});
+    await queue.flush();
+    expect(save).not.toHaveBeenCalled();
+    queue.mark({...head,answers:[2]});
+    await queue.flush();
+    queue.mark({...head,answers:[2]});
+    await queue.flush();
+    queue.mark({...head,answers:[2],elapsed:2400});
+    await queue.flush();
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+  it("drops failed writes on explicit discard and restores only the last committed position",async()=>{
+    const save=vi.fn().mockResolvedValueOnce(true).mockRejectedValueOnce(new Error("disk full"));
+    const queue=bookmarkQueue(scope,save,initialHead(12));
+    queue.mark(initialHead(25));
+    await queue.flush();
+    queue.mark(initialHead(32));
+    await expect(queue.flush()).rejects.toThrow("disk full");
+    expect(queue.discard()).toEqual(initialHead(25));
+    queue.mark(initialHead(34));
+    await queue.flush();
+    expect(queue.dirty()).toBe(false);
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+  it("preserves the previous session if the first write in a replay fails",async()=>{
+    const queue=bookmarkQueue(scope,vi.fn().mockRejectedValue(new Error("offline")),initialHead(55));
+    queue.mark(initialHead(11));
+    await expect(queue.flush()).rejects.toThrow("offline");
+    expect(queue.discard()).toEqual(initialHead(55));
+    await queue.flush();
+  });
+  it("never overwrites another user's reading position after a profile switch",async()=>{
+    const save=vi.fn().mockResolvedValue(true);
+    const a=bookmarkQueue(scope,save);
+    const b=bookmarkQueue({...scope,context:"two"},save);
+    a.mark(initialHead(9));
+    b.mark(initialHead(34));
+    await b.flush();
+    await a.flush();
+    expect(save.mock.calls.map(item=>item[0].context)).toEqual(["two","one"]);
+  });
+});

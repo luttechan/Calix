@@ -1,4 +1,4 @@
-import { currentLanguage, languageOptions } from "./i18n";
+import { currentLanguage, inlineText } from "./i18n";
 
 // The engine owns the unlocked IDs and the drop counter. IDs are also the
 // renderer keys so reordering a shelf cannot change an existing room.
@@ -267,8 +267,8 @@ const titles: Record<string, readonly [string, string, string, string, string]> 
   "lamp-comet": ["유성 장식등", "Shooting star", "流れ星の灯", "流星灯", "流星燈"],
 };
 export function partName(id: string) {
-  const i = languageOptions.findIndex(([lang]) => lang === currentLanguage());
-  return titles[id]?.[i] ?? id;
+  const entry = titles[id];
+  return entry ? inlineText(currentLanguage(), ...entry) : id;
 }
 export type ComponentKind = keyof typeof buildingParts;
 export type BuildingSlot = Exclude<ComponentKind, "bay"> | "left" | "right";

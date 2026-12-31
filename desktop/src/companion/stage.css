@@ -78,3 +78,49 @@ dialog.co-lightbox{background:#0a0e1b;color:#fff;--ink:white;width:min(1420px,94
 }
 @media(prefers-reduced-motion:no-preference){.co-portrait{animation:co-reveal .24s ease-out}.co-thumbs button,.co-lounge-foot button{transition:border-color .2s ease,filter .2s ease}}
 @keyframes co-reveal{from{opacity:.45}to{opacity:1}}
+
+.co-choice,.co-mode{flex-wrap:wrap;max-width:100%}
+.co-landing[data-who="lisette"]{--co-spot:#ffe58c}
+.co-landing[data-who="lisette"] .co-portrait{object-position:74% 44%}
+.co-landing[data-who="lisette"] .co-titlecard h1{font-size:clamp(35px,4.7vw,78px)}
+.co-lounge-foot{grid-template-columns:minmax(0,1.46fr) repeat(3,minmax(0,1fr))}
+.co-lounge-foot .co-special{background:linear-gradient(112deg,#313041,#2a2539);border-color:#f4dca44d;color:#fff7e6}
+.co-lounge-foot .co-special>svg:first-child,.co-lounge-foot .co-special small{color:#ffda72}
+.co-lounge-foot .co-special:hover{background:#40364b}
+.co-hello .co-choice button{color:#fff}
+.co-hello .co-choice button[aria-pressed=true]{color:var(--ink)}
+@media(max-width:1230px){
+ .co-lounge-foot button{padding-inline:16px}
+ .co-lounge-foot button>svg:first-child{display:none}
+}
+@media(max-width:960px){
+ .co-lounge-foot{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .co-lounge-foot .co-ticket{grid-column:auto}
+ .co-lounge-foot button{height:76px}
+ .co-choice button{padding-inline:5px 9px}
+}
+.co-callname{display:flex;gap:11px;align-items:center;color:#fff5d9;font-weight:670;font-size:clamp(14px,1.16vw,19px)}
+.co-callname i{height:.85em;width:1px;background:currentColor;opacity:.65}
+/* The painting leaves negative space on the left, including in RTL. */
+@media (min-width:691px) {
+  .co-landing:dir(rtl) {justify-content:flex-end}
+  .co-landing:dir(rtl) .co-hello {max-width:48%;justify-items:start}
+  .co-landing:dir(rtl) .co-mode {gap:6px}
+  .co-landing:dir(rtl) .co-mode button {min-width:0;padding-inline:12px}
+}
+.co-lounge-foot:dir(rtl) .co-ticket::before {
+  background:linear-gradient(-90deg,#071331f2,#07133196 47%,#0713311f 78%,#07071b59)
+}
+.co-lounge-foot:dir(rtl) button > svg:last-child {margin-left:0;margin-inline-start:auto}
+.co-menu-audio .co-audio-tools{display:flex;align-items:center;gap:12px;min-width:0;max-width:100%}
+.co-settings .co-menu-audio .co-audio-key{padding:0;width:40px;flex:none;background:transparent;color:var(--co-spot);border:1px solid var(--co-edge)}
+.co-menu-audio input[type=range]{flex:1 1 170px;min-width:56px;max-width:210px;accent-color:var(--co-spot);height:32px;background:transparent;box-shadow:none;border:none;padding:0;margin:0;cursor:pointer}
+.co-menu-audio output{width:4.3ch;flex:none;color:var(--co-sub);font-size:14px;text-align:end;font-variant-numeric:tabular-nums}
+.co-menu-audio .co-audio-test{flex:none;white-space:nowrap}
+.co-menu-audio button:disabled{opacity:.45;cursor:default}
+@media(max-width:660px){.co-menu-audio .co-audio-tools{gap:8px;width:100%;justify-content:flex-end}.co-menu-audio input[type=range]{max-width:none}.co-menu-audio .co-audio-test{padding-inline:10px}}
+@media(max-width:430px){.co-menu-audio .co-audio-tools{display:grid;grid-template-columns:40px 1fr auto}.co-menu-audio input[type=range]{width:100%}.co-menu-audio .co-audio-test{grid-column:1/-1}}
+.co-roster{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:1rem;max-width:950px;margin:0 auto 1rem}
+.co-roster button{display:grid;text-align:start;overflow:hidden;position:relative;color:inherit;padding:0;cursor:pointer}
+.co-roster button .co-portrait{position:static;inset:auto;width:100%;height:auto;aspect-ratio:16/10;object-fit:cover;object-position:center 26%;mask-image:none}
+.co-roster strong{padding:.85rem 1rem;font-size:1.1rem}

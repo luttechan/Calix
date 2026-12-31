@@ -1,0 +1,188 @@
+.science-inputs.panel {
+  gap: 12px;
+}
+.formula-box,
+.formula-options,
+.integration-limits,
+.formula-picks,
+.formula-pad {
+  display: grid;
+  min-width: 0;
+  gap: 9px;
+}
+.formula-options {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+:host(:not([lang="ko"])) .formula-options {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+}
+.formula-box {
+  grid-template-columns: minmax(0, 1fr);
+}
+.integration-limits {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: end;
+  gap: 4px;
+}
+.formula-picks,
+.formula-pad {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+}
+.formula-picks:not(.limits) {
+  grid-template-columns: 0.7fr 0.7fr 1fr 1fr 1.25fr;
+}
+.formula-picks.limits {
+  grid-template-columns: 0.95fr 0.95fr 0.95fr 1.15fr;
+}
+.formula-picks .btn {
+  white-space: nowrap;
+  hyphens: none;
+  overflow-wrap: normal;
+}
+.formula-picks .btn,
+.formula-pad .btn {
+  min-width: 0;
+  min-height: 32px;
+  padding: 3px;
+  font-size: 13px;
+  letter-spacing: -0.02em;
+}
+.formula-picks .btn[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--tint);
+  border-color: var(--accent);
+}
+.formula-box input,
+.formula-options input,
+.science-inputs input.mono {
+  direction: ltr;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.formula-box #sci-expr {
+  color: var(--accent);
+  font-weight: 630;
+}
+.science-example {
+  color: var(--sub);
+  font: 12px/1.5 var(--mono);
+  overflow-wrap: anywhere;
+}
+.integral-readout {
+  background: linear-gradient(115deg, var(--tint), var(--paper) 76%);
+}
+.integral-main,
+.integral-number,
+.integral-meta {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 12px;
+}
+.integral-main {
+  padding: 2px 0;
+  flex-wrap: wrap;
+}
+.integral-expression {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 250px;
+  min-width: 0;
+  max-width: 100%;
+}
+.integral-expression > .equation {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 18px;
+  overflow: auto;
+  text-align: start;
+}
+.integral-expression > .equation > .katex-display > .katex {
+  margin: 0;
+  text-align: left;
+}
+.integral-number {
+  justify-content: flex-end;
+  flex: 0 1 auto;
+  margin-left: auto;
+  color: var(--accent);
+  font-size: 21px;
+}
+.integral-number strong {
+  font: 710 clamp(20px, 2.1vw, 32px)/1.2 var(--font);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.integral-meta {
+  border-top: var(--hair);
+  padding-top: 10px;
+  flex-wrap: wrap;
+  color: var(--sub);
+  font-size: 12px;
+  gap: 6px 18px;
+}
+.integral-meta b {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.integral-meta span:last-child {
+  margin-inline-start: auto;
+}
+.row.integral-switches {
+  gap: 8px 20px;
+}
+.primitive-row {
+  display: flex;
+  min-width: 0;
+  gap: 14px;
+  align-items: center;
+  color: var(--sub);
+  font-size: 13px;
+}
+.primitive-row > span:first-child {
+  flex: none;
+}
+.primitive-row > .equation.inline {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  text-align: start;
+  color: var(--ink);
+  padding: 6px 0;
+}
+.row.integral-switches .check {
+  min-height: 28px;
+}
+.integral-output {
+  position: relative;
+  min-height: 160px;
+}
+.integration-busy {
+  position: absolute;
+  inset-block-start: 12px;
+  inset-inline-end: 16px;
+  padding: 5px 12px;
+  font-size: 13px;
+  font-weight: 620;
+  color: var(--accent);
+  background: var(--paper);
+  border: var(--hair);
+  border-radius: 8px;
+  z-index: 1;
+}
+.integral-output[aria-busy="true"] .integral-content {
+  opacity: 0.52;
+}
+.integral-output[aria-busy="true"]
+  :is(.integral-number, .integral-meta, .metrics, .integral-readout .panel-head .row) {
+  visibility: hidden;
+}
+.integral-readout .panel-head {
+  flex-wrap: wrap;
+}

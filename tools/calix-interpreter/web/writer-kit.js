@@ -1,3 +1,4 @@
+import { trn } from "./language-ui.js";
 import {
   Mark, Node, Extension, StarterKit, TextStyleKit, tableEditing,
   addColumnAfter, addRowAfter, deleteTable, deleteRow, deleteColumn, goToNextCell,
@@ -39,7 +40,7 @@ const layout=Extension.create({
 const citation=Mark.create({
   name:"citation",inclusive:false,
   addAttributes(){return {address:{default:""},picture:{default:false}}},
-  renderHTML({mark}){return ["span",{class:"source-link",title:mark.attrs.picture?"이미지 설명":"링크 텍스트"},0]},
+  renderHTML({mark}){return ["span",{class:"source-link",title:mark.attrs.picture?trn("이미지 설명"):trn("링크 텍스트")},0]},
 });
 export const extensions = () => [
   StarterKit.configure({link:false,trailingNode:false}),

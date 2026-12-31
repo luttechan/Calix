@@ -143,7 +143,7 @@ export function SoundWindow({
           }}
         />
         <h3>{t("내 음원")}</h3>
-        <p className="exam-hint">{t("교시별 종료음은 이 PC에 저장됩니다.")}</p>
+        <p className="exam-hint">{t("교시별 종료음은 이 PC에 저장합니다.")}</p>
         <p className="exam-hint">{t("영어 시험 시작 시 수능 듣기 파일 자동 재생")}</p>
         {(error || timer.notice) && (
           <p role="alert" className="exam-warning">
@@ -292,7 +292,7 @@ export function Readiness({
               </p>
             )}
             {audio && csat && paper.stages.some((s) => s.call === "english") && !timer.slots.english && (
-              <p className="exam-hint">{t("영어 듣기 파일 미등록. 해당 구간은 무음으로 진행합니다.")}</p>
+              <p className="exam-hint">{t("영어 듣기 파일이 없어 듣기 구간은 무음으로 진행합니다.")}</p>
             )}
             <button
               type="button"
@@ -333,7 +333,7 @@ export function Readiness({
                 ))}
             </ol>
             <p className="exam-hint">
-              {t("시작하면 남은 시간이 전체 화면에 표시됩니다.")}
+              {t("시험 시작 시 전체 화면에 남은 시간을 표시합니다.")}
             </p>
           </>
         )}

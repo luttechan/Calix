@@ -169,7 +169,7 @@ pub(super) async fn export_start(
     let selected = tauri::async_runtime::spawn_blocking(move || {
         rfd::FileDialog::new()
             .set_parent(&window)
-            .set_title("새 파일로 저장")
+            .set_title(dialog_labels::titles().save)
             .set_file_name(name)
             .save_file()
     })
@@ -223,7 +223,7 @@ pub(super) async fn pick_source(
     let file = tauri::async_runtime::spawn_blocking(move || {
         let path = rfd::FileDialog::new()
             .set_parent(&window)
-            .set_title("병합할 PDF 추가")
+            .set_title(dialog_labels::titles().merge)
             .add_filter("PDF", &["pdf"])
             .pick_file();
         let Some(path) = path else {

@@ -43,6 +43,13 @@ export function CloudShortcut({onOpen, expanded, disabled}:{
     ko: {off:"로그인",online:"계정 연결됨",busy:"처리 중",attention:"확인 필요"},
     en: {off:"Sign in",online:"Signed in",busy:"Working",attention:"Check account"},
     ja: {off:"ログイン",online:"ログイン済み",busy:"処理中",attention:"要確認"},
+    de: {off:"Anmelden",online:"Angemeldet",busy:"In Arbeit",attention:"Konto prüfen"},
+    es: {off:"Iniciar sesión",online:"Sesión iniciada",busy:"En curso",attention:"Revisar cuenta"},
+    fr: {off:"Connexion",online:"Connecté",busy:"En cours",attention:"Compte à vérifier"},
+    "pt-BR": {off:"Entrar",online:"Conectado",busy:"Em andamento",attention:"Verificar conta"},
+    vi: {off:"Đăng nhập",online:"Đã đăng nhập",busy:"Đang xử lý",attention:"Kiểm tra tài khoản"},
+    ru: {off:"Войти",online:"Вход выполнен",busy:"В работе",attention:"Проверьте аккаунт"},
+    ar: {off:"تسجيل الدخول",online:"تم تسجيل الدخول",busy:"جارٍ التنفيذ",attention:"تحقق من الحساب"},
     "zh-Hans": {off:"登录",online:"已登录",busy:"处理中",attention:"待确认"},
     "zh-Hant": {off:"登入",online:"已登入",busy:"處理中",attention:"待確認"},
   })[language][state];

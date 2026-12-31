@@ -225,6 +225,14 @@ try {
   await page.waitForSelector("#last-error:not(:empty)");
   await open("protected.pdf", 0);
   await page.waitForSelector("#dialog[open]");
+  const password = page.locator("#dialog-body input[type=password]");
+  assert.equal(await id("dialog-body").innerText(), "");
+  assert.equal(await password.getAttribute("aria-label"), "문서 비밀번호");
+  await password.fill("wrong-password");
+  await click("accept");
+  await page.waitForSelector("#dialog[open] #dialog-body:has(input)");
+  assert.equal(await id("dialog-body").innerText(), "비밀번호가 일치하지 않습니다.");
+  assert.equal(await password.inputValue(), "");
   await click("cancel");
   await page.waitForSelector("#welcome");
   await open("protected.pdf", 0);
@@ -247,6 +255,11 @@ try {
   await click("retry");
   await wait(720);
   assert(!(await id("retry").isVisible()));
+  await click("extras");
+  await click("reset");
+  assert.match(await id("dialog-body").innerText(), /원본.*단어장.*문자 인식 결과.*남습니다.*되돌릴 수 없습니다/);
+  await click("cancel");
+  assert((await id("marks").textContent()).includes("다시 저장"));
   await open("protected.pdf", 0);
   await page.locator("#dialog input").fill("sample-123");
   await click("accept");

@@ -1,3 +1,4 @@
+import { trn } from "./language-ui.js";
 import { $, button, define, el, fieldset, glyph, input, label, reason, row, select } from "./ui.js";
 import { canvasBytes, raster, saveNew, stem, textData } from "./files.js";
 import { parsePages } from "./ranges.js";
@@ -69,7 +70,7 @@ function cropper(canvas, box, readout) {
   draw();
   return async () => {
     const [x, y, w, h] = bounds();
-    if (w < 2 || h < 2) throw Error("드래그해 영역을 지정하세요.");
+    if (w < 2 || h < 2) throw Error(trn("드래그해 영역을 지정하세요."));
     const copy = el("canvas");
     copy.width = w;
     copy.height = h;
@@ -81,10 +82,10 @@ function cropper(canvas, box, readout) {
 export async function exportText(ctx, s) {
   if (!s) return;
   try {
-    const name = await saveNew(stem(ctx.info.name) + "-발췌.txt", textData(s.text));
-    if (name) ctx.hint(name + " 저장 완료");
+    const name = await saveNew(trn("{0}-발췌.txt", stem(ctx.info.name)), textData(s.text));
+    if (name) ctx.hint(trn("{0} 저장 완료", name));
   } catch (e) {
-    ctx.hint(reason(e, "텍스트를 저장하지 못했습니다."));
+    ctx.hint(reason(e, trn("텍스트를 저장하지 못했습니다.")));
   }
 }
 export async function extraction(ctx) {
@@ -94,24 +95,24 @@ export async function extraction(ctx) {
     onlyText = !!view.flow;
   const base = stem(info.name);
   const box = define(el("dialog"), "extract-modal");
-  const options = [["text", "본문 텍스트  TXT"]];
-  if (!onlyText) options.push(["original", "원본 이미지 추출"], ["area", "영역 캡처  PNG"]);
+  const options = [["text", trn("본문 텍스트  TXT")]];
+  if (!onlyText) options.push(["original", trn("원본 이미지 추출")], ["area", trn("영역 캡처  PNG")]);
   const mode = define(select(options), "extract-mode");
   const range = define(input("1, 3-5", String(page)), "extract-range");
-  const pages = label(onlyText ? "장 범위" : "쪽 범위", range);
+  const pages = label(onlyText ? trn("장 범위") : trn("쪽 범위"), range);
   const message = el("p", "notice"),
     crop = el("div", "crop-box");
   const dimensions = el("span", "notice"),
     help = el("p", "notice");
   const body = fieldset(),
-    closer = glyph("x", "닫기", () => box.close());
-  const header = row(el("h2", "", "내보내기"), closer);
-  const run = define(button("저장", write, "primary", "folder"), "extract-write");
-  const cancel = button("취소", () => (task ? task.abort() : box.close()), "quiet");
+    closer = glyph("x", trn("닫기"), () => box.close());
+  const header = row(el("h2", "", trn("내보내기")), closer);
+  const run = define(button(trn("저장"), write, "primary", "folder"), "extract-write");
+  const cancel = button(trn("취소"), () => (task ? task.abort() : box.close()), "quiet");
   const choice = el("div", "fields");
   body.append(
     header,
-    label("내보낼 내용", mode),
+    label(trn("내보낼 내용"), mode),
     pages,
     help,
     choice,
@@ -126,7 +127,7 @@ export async function extraction(ctx) {
     readCrop;
   function lock(value) {
     closer.disabled = run.disabled = mode.disabled = range.disabled = choice.inert = value;
-    cancel.textContent = value ? "중단" : "취소";
+    cancel.textContent = value ? trn("중단") : trn("취소");
     if (!value) task = null;
   }
   async function show() {
@@ -138,13 +139,13 @@ export async function extraction(ctx) {
     pages.hidden = name === "area";
     crop.hidden = name !== "area";
     if (name === "text") {
-      help.textContent = "문자 인식 결과와 교정문 포함";
+      help.textContent = trn("문자 인식 결과와 교정문 포함");
       return;
     }
     if (name === "original") {
-      help.textContent = "PDF 원본 이미지 추출 (여러 장은 ZIP으로 저장)";
+      help.textContent = trn("PDF 원본 이미지 추출 (여러 장은 ZIP으로 저장)");
       const list = button(
-        "이미지 목록 확인",
+        trn("이미지 목록 확인"),
         async () => {
           try {
             const entries = await resources();
@@ -158,19 +159,19 @@ export async function extraction(ctx) {
             });
             const grid = el("div", "asset-select");
             const all = button(
-              "전체 해제",
+              trn("전체 해제"),
               () => {
-                const on = all.textContent === "전체 선택";
+                const on = all.textContent === trn("전체 선택");
                 for (const elem of grid.querySelectorAll("input")) elem.checked = on;
-                all.textContent = on ? "전체 해제" : "전체 선택";
+                all.textContent = on ? trn("전체 해제") : trn("전체 선택");
               },
               "quiet",
             );
             grid.append(...checks);
-            choice.replaceChildren(row(el("strong", "", entries.length + "개"), all), grid);
+            choice.replaceChildren(row(el("strong", "", trn("{0}개", entries.length)), all), grid);
             message.textContent = "";
           } catch (e) {
-            message.textContent = task?.signal.aborted ? "작업 중단" : reason(e);
+            message.textContent = task?.signal.aborted ? trn("작업 중단") : reason(e);
           } finally {
             lock(false);
           }
@@ -180,14 +181,14 @@ export async function extraction(ctx) {
       choice.append(list);
       return;
     }
-    help.textContent = page + "드래그로 영역 지정 (기본값은 쪽 전체)";
+    help.textContent = trn("{0}드래그로 영역 지정 (기본값은 쪽 전체)", page);
     task = new AbortController();
     lock(true);
     try {
       const { canvas } = await raster(view.pdf, page, view.turn, 2.6, 12000000, task.signal);
       readCrop = cropper(canvas, crop, dimensions);
     } catch (e) {
-      message.textContent = reason(e, "화면을 준비하지 못했습니다.");
+      message.textContent = reason(e, trn("화면을 준비하지 못했습니다."));
     } finally {
       lock(false);
       if (!readCrop) run.disabled = true;
@@ -202,19 +203,19 @@ export async function extraction(ctx) {
     const list = [];
     for (const n of indices) {
       task.signal.throwIfAborted();
-      message.textContent = n + "쪽 이미지 확인 중";
+      message.textContent = trn("{0}쪽 이미지 확인 중", n);
       const imgs = await originalImages({ source, n });
       for (const [index, image] of imgs.entries()) {
         list.push({
           name: "p" + String(n).padStart(4, "0") + "-" + (index + 1) + "." + image.ext,
-          label: n + "쪽 " + (index + 1) + "번   " + image.width + " × " + image.height,
+          label: trn("{0}쪽 {1}번   {2} × {3}", n, index + 1, image.width, image.height),
           image,
         });
-        if (list.length > 1000) throw Error("이미지 1,000개 초과. 범위를 나누세요.");
+        if (list.length > 1000) throw Error(trn("이미지 1,000개 초과. 범위를 나누세요."));
       }
     }
     if (!list.length)
-      throw Error("추출할 이미지가 없습니다. 도표나 벡터 그림은 영역 캡처로 저장하세요.");
+      throw Error(trn("추출할 이미지가 없습니다. 도표나 벡터 그림은 영역 캡처로 저장하세요."));
     return list;
   }
   async function write() {
@@ -232,48 +233,48 @@ export async function extraction(ctx) {
           message.textContent = n + " / " + view.length;
           const value = await pageText(view, n);
           len += value.length;
-          if (len > 25000000) throw Error("텍스트가 깁니다. 범위를 나누세요.");
+          if (len > 25000000) throw Error(trn("텍스트가 깁니다. 범위를 나누세요."));
           if (value) pieces.push(value);
         }
-        if (!pieces.length) throw Error("본문이 없습니다. 스캔 자료는 문자 인식 후 저장하세요.");
+        if (!pieces.length) throw Error(trn("본문이 없습니다. 스캔 자료는 문자 인식 후 저장하세요."));
         data = textData(pieces.join("\n\n"));
-        suffix = "본문.txt";
+        suffix = trn("본문.txt");
       } else if (mode.value === "area") {
         data = await readCrop();
-        suffix = "p" + page + "-캡처.png";
+        suffix = trn("p{0}-캡처.png", page);
       } else {
         const entries = choice.querySelector(".asset-select")
           ? [...choice.querySelectorAll("input:checked")].map((i) => i.asset)
           : await resources();
-        if (!entries.length) throw Error("이미지를 선택하세요.");
+        if (!entries.length) throw Error(trn("이미지를 선택하세요."));
         const files = {};
         let total = 0;
         for (const [i, asset] of entries.entries()) {
-          message.textContent = "이미지 추출 중  " + (i + 1) + " / " + entries.length;
+          message.textContent = trn("이미지 추출 중  {0} / {1}", i + 1, entries.length);
           task.signal.throwIfAborted();
           const bytes = await asset.image.data();
           total += bytes.length;
-          if (total > 220 * 1024 * 1024) throw Error("이미지가 많습니다. 범위를 나누세요.");
+          if (total > 220 * 1024 * 1024) throw Error(trn("이미지가 많습니다. 범위를 나누세요."));
           files[asset.name] = bytes;
         }
         if (entries.length === 1) {
           suffix = entries[0].name;
           data = files[suffix];
         } else {
-          suffix = "이미지.zip";
+          suffix = trn("이미지.zip");
           data = (await import("./fflate.js")).zipSync(files, { level: 0 });
         }
       }
       task.signal.throwIfAborted();
       const name = await saveNew(base + "-" + suffix, data, task.signal);
       if (name) {
-        ctx.hint(name + " 저장 완료");
+        ctx.hint(trn("{0} 저장 완료", name));
         box.close();
-      } else message.textContent = "저장 취소";
+      } else message.textContent = trn("저장 취소");
     } catch (e) {
       message.textContent = task?.signal.aborted
-        ? "작업 중단"
-        : reason(e, "내용을 저장하지 못했습니다.");
+        ? trn("작업 중단")
+        : reason(e, trn("내용을 저장하지 못했습니다."));
     } finally {
       lock(false);
     }

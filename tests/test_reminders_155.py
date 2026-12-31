@@ -210,9 +210,18 @@ def test_all_alarm_tracks_and_ui_browser_settings_are_packaged():
     assert args in (root / "desktop/src-tauri/src/reminder.rs").read_text(
         encoding="utf-8"
     )
-    assert "additional_browser_args(crate::reminder::UI_ARGS)" in (
-        root / "desktop/src-tauri/src/auth.rs"
-    ).read_text(encoding="utf-8")
+    native = root / "desktop/src-tauri/src"
+    windows = (native / "main.rs").read_text(encoding="utf-8")
+    helper = windows.split("fn ui_window<", 1)[1].split("\n}", 1)[0]
+    assert ".additional_browser_args(reminder::UI_ARGS)" in helper
+    assert "UI_PROFILE.get()" in helper and ".data_directory(profile.clone())" in helper
+    assert 'ui_window(app, CONSOLE_WINDOW, "developer-console.html")' in windows
+    for file, call in (
+        ("auth.rs", 'crate::ui_window(&app, "login", page)'),
+        ("reminder.rs", 'crate::ui_window(app, "reminder", "reminder.html")'),
+        ("focus_widget.rs", 'crate::ui_window(app, WINDOW, "focus-widget.html")'),
+    ):
+        assert call in (native / file).read_text(encoding="utf-8")
 
 
 def test_seven_day_sync_includes_video_and_assignment(api):

@@ -17,6 +17,7 @@ def test_local_photo_decode_is_allowed_without_broadening_other_policies():
     # Detached orchard assets are fetched from the app's registered local protocol.
     assert directives["connect-src"] == [
         "'self'", "ipc:", "http://ipc.localhost", "http://orchard.localhost",
+        "https://api.open-meteo.com/v1/forecast", "https://geocoding-api.open-meteo.com/v1/search",
     ]
     assert directives["object-src"] == directives["frame-src"] == ["'none'"]
     assert "*" not in directives["img-src"] and "https:" not in directives["img-src"]

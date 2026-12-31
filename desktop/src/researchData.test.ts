@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { inProgram, programOf } from "./academicProgram";
 import {
+  attachmentCandidates,
   cleanFilters,
   matching,
+  nextResearchDates,
   papers,
   record,
   relations,
@@ -19,6 +21,16 @@ const row = (id: string, patch: Partial<Entry> = {}): Paper => ({
   ...record({ id, kind: "paper", title: "기억과 인출", ...patch }),
   kind: "paper",
 });
+it("finds the next four incomplete research dates without including today's items", () => {
+  const entries = Array.from({ length: 112 }, (_, i) => row(String(i), {
+    day: new Date(Date.UTC(2025, 11, 28 + Math.floor(i / 2))).toISOString().slice(0, 10),
+    status: i % 3 ? "done" : "todo",
+  }));
+  for (const day of ["2025-11-01", ...entries.map(e => e.day), "2027-01-01"]) {
+    expect(nextResearchDates(entries, day)).toEqual(entries.filter(e => e.day > day && e.status !== "done").slice(0, 4));
+  }
+});
+
 const file = (id: string, recentHits = 0, hits = recentHits, last = ""): FileInfo => ({
   id,
   recentHits,
@@ -47,6 +59,13 @@ const library = () => {
 };
 
 describe("Academic programs and research library", () => {
+  it("ranks unattached files by exact then partial title and natural numeric order", () => {
+    const candidate = (id:string,title:string) => ({...row(id,{title}),file:file(id)});
+    const rows = [candidate("a","보고서 10"),candidate("b","관련성 연구 2"),candidate("c","관 련 성 연 구"),
+      candidate("d","보고서 2"), {...candidate("e","관련성 연구"),rev:"attached"}, row("f")];
+    expect(attachmentCandidates(rows, "관련성 연구").map(p=>p.id)).toEqual(["c","b","d","a"]);
+    expect(rows.map(p=>p.id)).toEqual(["a","b","c","d","e","f"]);
+  });
   it("preserves undergraduate names without treating graduate terms as the same semester", () => {
     expect(programOf("2026학년도 2학기")).toBe("undergraduate");
     expect(inProgram("2026학년도 2학기", "대학원 2026학년도 2학기")).toBe(false);

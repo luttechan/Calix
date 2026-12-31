@@ -1,3 +1,4 @@
+import { trn } from "./language-ui.js";
 // No document relationships, markup, URLs or macros are imported from the source package.
 import { zipSync } from "./fflate.js";
 import { textData } from "./files.js";
@@ -9,11 +10,24 @@ const runs = (n,type)=>n.marks?.find(m=>m.type===type);
 const style = n=>runs(n,"textStyle")?.attrs||{};
 const cell = s=>s.replaceAll("|","\\|").replace(/\n/g," ");
 const esc = s=>s.replace(/[\\*~_\x60[\]]/g,"\\$&");
+const protectBlock = s=>s
+  .replace(/^([ \t]*)(?=#{1,6}\s|>|[-+]\s|(?:-{3,}|={3,})\s*$)/gm,"$1\\")
+  .replace(/^([ \t]*\d{1,9})([.)])(?=\s)/gm,"$1\\$2");
+function ticks(value,min){
+  let width=min;
+  for(const run of value.matchAll(/\x60+/g)) width=Math.max(width,run[0].length+1);
+  return "\x60".repeat(width);
+}
+const listStart=n=>Number.isSafeInteger(n.attrs?.start)&&n.attrs.start>=0?n.attrs.start:1;
 function inline(n,md) {
   if(n.type==="hardBreak")return md?"  \n":"\n";
   const raw=n.text||"";
   if(!md)return raw;
-  if(runs(n,"code"))return "\x60"+raw+"\x60";
+  if(runs(n,"code")){
+    const fence=ticks(raw,1);
+    const pad=/^\x60|\x60$/.test(raw)||(raw.startsWith(" ")&&raw.endsWith(" ")&&raw.trim())?" ":"";
+    return fence+pad+raw+pad+fence;
+  }
   let s=esc(raw);
   if(runs(n,"bold"))s="**"+s+"**";
   if(runs(n,"italic"))s="*"+s+"*";
@@ -29,16 +43,19 @@ function lines(n,md) {
     case "text": case "hardBreak":return inline(n,md);
     case "horizontalRule":return "---";
     case "heading": return (md?"#".repeat(n.attrs.level)+" ":"")+children("");
-    case "paragraph":return children("");
+    case "paragraph":return md?protectBlock(children("")):children("");
     case "codeBlock":{
       const literal=body.map(c=>inline(c,false)).join("");
-      const fence="\x60".repeat(Math.max(3,...Array.from(literal.matchAll(/\x60+/g),v=>v[0].length+1).slice(0,5000)));
-      return md?fence+"\n"+literal+"\n"+fence:literal;
+      const fence=ticks(literal,3);
+      const language=/^[\w#+.-]{1,80}$/.test(n.attrs?.language||"")?n.attrs.language:"";
+      return md?fence+language+"\n"+literal+"\n"+fence:literal;
     }
     case "blockquote":return md?children().replace(/^/gm,"> "):children();
     case "orderedList": case "bulletList": return body.map((item,i)=>{
-      const marker=n.type==="bulletList"?(md?"- ":"• "):((n.attrs?.start||1)+i)+". ";
-      return marker+lines(item,md).replace(/\n/g,"\n  ");
+      const marker=n.type==="bulletList"?(md?"- ":"• "):(listStart(n)+i)+". ";
+      let value=lines(item,md);
+      if (md&&n.type==="bulletList") value=value.replace(/^☐ /,"[ ] ").replace(/^☑ /,"[x] ");
+      return marker+value.replace(/\n/g,"\n"+" ".repeat(marker.length));
     }).join("\n");
     case "table": {
       if(!md)return children();
@@ -90,7 +107,7 @@ function wordPart(n,indent=0,prefix="",heavy=false){
         }).join("")+"</w:tbl>";
   }
   if(n.type==="bulletList"||n.type==="orderedList"){
-    return list.map((li,i)=>nodes(li).map((ch,k)=>wordPart(ch,indent+240,k?"":n.type==="orderedList"?((n.attrs?.start||1)+i)+". ":"• ")).join("")).join("");
+    return list.map((li,i)=>nodes(li).map((ch,k)=>wordPart(ch,indent+240,k?"":n.type==="orderedList"?(listStart(n)+i)+". ":"• ")).join("")).join("");
   }
   if(n.type==="blockquote")return list.map(c=>wordPart(c,indent+360,"│ ")).join("");
   const level=n.type==="heading"?n.attrs.level:0;
@@ -134,7 +151,8 @@ function html(n) {
   const inside=nodes(n).map(html).join("");
   if(!name)return inside;
   const extra=align(n)==="left"?"":' style="text-align:'+(align(n)==="both"?"justify":align(n))+'"';
-  return "<"+name+extra+">"+(name==="table"?"<tbody>"+inside+"</tbody>":inside)+"</"+name+">";
+  const start=name==="ol" && listStart(n)!==1?' start="'+listStart(n)+'"':"";
+  return "<"+name+start+extra+">"+(name==="table"?"<tbody>"+inside+"</tbody>":inside)+"</"+name+">";
 }
 function asBook(doc,title){
   const tag=safe(title);
@@ -156,5 +174,5 @@ export function makeFile(doc,format,title,source) {
   if(format==="epub")return asBook(doc,title);
   if(format==="md")return textData(source??markdown(doc));
   if(format==="txt")return textData(plain(doc));
-  throw Error("저장 형식을 선택하세요.");
+  throw Error(trn("저장 형식을 선택하세요."));
 }

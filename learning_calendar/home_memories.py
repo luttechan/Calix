@@ -202,7 +202,7 @@ def _preset(record, assistant, entry, action, slot):
             room["layout"] = deepcopy(saved["layout"])
 
 
-def visit(store, record, assistant, study_days, action="read", target=None, *, day):
+def visit(store, record, assistant, study_days, action="read", target=None, *, day, vacant=False):
     """Run inside the caller's transaction. Repeated opens and mark-as-read are idempotent."""
     # Merge only this companion into the original drawer. A damaged entry
     # must survive automatic milestone updates and edits to the other room.
@@ -218,6 +218,12 @@ def visit(store, record, assistant, study_days, action="read", target=None, *, d
     before = deepcopy(entry)
     if action in ("save_preset", "apply_preset", "remove_preset"):
         _preset(record, assistant, entry, action, target)
+    if vacant:
+        if before != entry and raw is not None:
+            raw[assistant] = entry
+            store.set_meta(KEY, json.dumps(raw, separators=(",", ":")), _commit=False)
+        return {**_empty(), "presets": entry["presets"], "tray": [], "firstDay": None,
+                "current": snapshot(record["rooms"].get(assistant, {}))}
     counts, first_day = _progress(store, record, assistant, study_days)
     spring = _spring(store, record, entry, action, target, day)
     counts["after"] = spring["done"] if spring else 0

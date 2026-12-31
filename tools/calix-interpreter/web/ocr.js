@@ -1,13 +1,14 @@
+import { trn } from "./language-ui.js";
 import { $, button, copyText, define, el, fieldset, label, reason, row, select } from "./ui.js";
 import { parsePages } from "./ranges.js";
 import { raster } from "./files.js";
 const lang = [
-  ["kor", "한국어"],
-  ["eng", "영어"],
-  ["jpn", "일본어"],
-  ["jpn_vert", "일본어 세로쓰기"],
-  ["kor+eng", "한국어 + 영어"],
-  ["jpn+eng", "일본어 + 영어"],
+  ["kor", trn("한국어")],
+  ["eng", trn("영어")],
+  ["jpn", trn("일본어")],
+  ["jpn_vert", trn("일본어 세로쓰기")],
+  ["kor+eng", trn("한국어 + 영어")],
+  ["jpn+eng", trn("일본어 + 영어")],
 ];
 const path = (name) => new URL("./ocr/" + name, import.meta.url).href;
 const font = "calix-ocr";
@@ -116,16 +117,16 @@ export function setupOCR(ctx) {
     const form = fieldset();
     const langPick = define(select(lang), "ocr-language");
     const pages = define(el("input"), "ocr-pages");
-    pages.placeholder = "현재 쪽 또는 1, 3-5";
+    pages.placeholder = trn("현재 쪽 또는 1, 3-5");
     const state = define(el("p", "notice"), "ocr-state");
     const source = el("p", "notice");
     const bar = el("progress", "ocr-bar");
     bar.max = 1;
     bar.value = 0;
     bar.hidden = true;
-    const start = define(button("문자 인식", run, "primary", "scan"), "ocr-run");
+    const start = define(button(trn("문자 인식"), run, "primary", "scan"), "ocr-run");
     const cancel = define(
-      button("중단", () => {
+      button(trn("중단"), () => {
         stop?.abort();
         void worker?.terminate();
       }),
@@ -140,12 +141,12 @@ export function setupOCR(ctx) {
     const record = el("div", "fields");
     record.hidden = true;
     const save = define(
-      button("교정 저장", () => apply(true), "primary"),
+      button(trn("교정 저장"), () => apply(true), "primary"),
       "ocr-save",
     );
-    const copy = button("복사", () => copyText(edit.value, hint), "quiet", "copy");
+    const copy = button(trn("복사"), () => copyText(edit.value, hint), "quiet", "copy");
     const send = button(
-      "번역",
+      trn("번역"),
       async () => {
         if (!edit.value.trim()) return;
         await apply(false);
@@ -160,9 +161,9 @@ export function setupOCR(ctx) {
       "quiet",
       "translate",
     );
-    record.append(label("인식한 쪽", selectPage), edit, row(copy, send, save));
+    record.append(label(trn("인식한 쪽"), selectPage), edit, row(copy, send, save));
     const current = button(
-      "현재 쪽",
+      trn("현재 쪽"),
       () => {
         pages.value = String(view.current);
         if (view.shelf.ocr[view.current - 1]) show(view.current);
@@ -170,7 +171,7 @@ export function setupOCR(ctx) {
       "quiet",
     );
     form.append(
-      label("인식 언어", langPick),
+      label(trn("인식 언어"), langPick),
       source,
       row(pages, current),
       row(start, cancel),
@@ -196,8 +197,8 @@ export function setupOCR(ctx) {
       );
       if (selected !== langPick.value) return;
       source.textContent = supported.every(Boolean)
-        ? "언어 데이터 설치됨  /  이 PC에서 인식"
-        : "언어 데이터 누락  /  Interpreter 다시 설치";
+        ? trn("언어 데이터 설치됨  /  이 PC에서 인식")
+        : trn("언어 데이터 누락  /  Interpreter 다시 설치");
       start.disabled = busy || !supported.every(Boolean);
     };
     langPick.onchange = check;
@@ -205,7 +206,7 @@ export function setupOCR(ctx) {
     function refreshList() {
       selectPage.replaceChildren();
       for (const key of Object.keys(view.shelf.ocr).sort((a, b) => a - b)) {
-        selectPage.add(new Option(Number(key) + 1 + "쪽", String(Number(key) + 1)));
+        selectPage.add(new Option(trn("{0}쪽", Number(key) + 1), String(Number(key) + 1)));
       }
       record.hidden = !selectPage.options.length;
     }
@@ -238,7 +239,7 @@ export function setupOCR(ctx) {
       const saved = await view.shelf.saveOCR(editing, updated);
       changed = false;
       redraw(editing);
-      if (alert && saved) hint("교정문 저장 완료");
+      if (alert && saved) hint(trn("교정문 저장 완료"));
     }
     async function run() {
       if (busy) return;
@@ -253,9 +254,9 @@ export function setupOCR(ctx) {
       if (
         selected.some((n) => view.shelf.ocr[n - 1]) &&
         !(await dialog(
-          "다시 인식할까요?",
-          "선택한 쪽의 기존 인식 결과와 교정 내용을 새 결과로 대체합니다.",
-          "다시 인식",
+          trn("다시 인식할까요?"),
+          trn("선택한 쪽의 기존 인식 결과와 교정 내용을 새 결과로 대체합니다."),
+          trn("다시 인식"),
         ))
       )
         return;
@@ -275,7 +276,7 @@ export function setupOCR(ctx) {
         skipped = 0;
       const language = langPick.value;
       try {
-        state.textContent = "인식기 준비 중";
+        state.textContent = trn("인식기 준비 중");
         const { default: T } = await import("./tesseract.js");
         token.throwIfAborted();
         const init = T.createWorker(language, 1, {
@@ -306,7 +307,7 @@ export function setupOCR(ctx) {
         for (const n of selected) {
           token.throwIfAborted();
           state.textContent =
-            n + "쪽 인식 중  /  " + selected.length + "쪽 중 " + (done + skipped) + "쪽 완료";
+            trn("{0}쪽 인식 중  /  {1}쪽 중 {2}쪽 완료", n, selected.length, done + skipped);
           const opts = await raster(view.pdf, n, 0, 2.8, 10000000, token);
           try {
             const original = await opts.page.getTextContent();
@@ -332,12 +333,12 @@ export function setupOCR(ctx) {
           }
         }
         state.textContent =
-          done + "쪽 인식 완료" + (skipped ? "  /  추가 본문이 없는 쪽 " + skipped + "개" : "");
+          trn("{0}쪽 인식 완료", done) + (skipped ? "  " + trn("/  추가 본문이 없는 쪽 {0}개", skipped) : "");
         bar.value = 1;
       } catch (e) {
         state.textContent = token.aborted
-          ? "중단  /  완료한 " + done + "쪽은 유지됩니다."
-          : reason(e, "문자를 인식할 수 없습니다. 언어 설정과 자료를 확인하세요.");
+          ? trn("중단  /  완료한 {0}쪽은 유지됩니다.", done)
+          : reason(e, trn("문자를 인식할 수 없습니다. 언어 설정과 자료를 확인하세요."));
       } finally {
         try {
           await worker?.terminate();

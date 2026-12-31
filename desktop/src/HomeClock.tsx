@@ -1,10 +1,12 @@
+import { useDayInk, type DateInk } from "./calendarInk";
 import { useEffect, useState } from "react";
 import { Check, ChevronRight, Maximize2, Palette } from "lucide-react";
 import { Modal, useCalix } from "./App";
-import { dateKey } from "./dates";
+import { useKoreanDay } from "./dayClock";
+export { useKoreanDay };
 import { formatFullDate } from "./dateEra";
 import { locale, t, useLanguage } from "./i18n";
-import { clockId, clockNames, clockParts, clockGroups, type ClockId, type ClockReading } from "./clockThemes";
+import { standardClocks, clockId, clockNames, clockParts, clockGroups, type ClockId, type ClockReading } from "./clockThemes";
 import { ClockFace } from "./ClockFace";
 import { ClockHarvest } from "./ClockLandscape";
 import { Backdrop, OrchardBackdrop } from "./ClockScenes";
@@ -12,39 +14,23 @@ import { defaultStyle, type ClockStyle } from "./clockStyle";
 import { ClockEditor, useClockPhoto } from "./ClockEditor";
 import type { Sky } from "./plannerData";
 import "./home-clock.css";
+import { SkyControl } from "./Valley";
+import { useCurrentWeather } from "./Weather";
+import { useGlassSettings } from "./glassTheme";
 
 const previewTime = clockParts(Date.UTC(2020, 0, 1, 1, 9, 36));
 
-export function useKoreanDay() {
-  const [day, setDay] = useState(() => dateKey());
-  useEffect(() => {
-    let timer: number;
-    const check = () => {
-      clearTimeout(timer);
-      const now = Date.now();
-      setDay(dateKey(new Date(now)));
-      timer = window.setTimeout(check, 86400000 - ((now + 9 * 3600000) % 86400000) + 20);
-    };
-    check();
-    window.addEventListener("focus", check);
-    document.addEventListener("visibilitychange", check);
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener("focus", check);
-      document.removeEventListener("visibilitychange", check);
-    };
-  }, []);
-  return day;
-}
 
 type StageProps = {
+  panorama?: boolean;
   clock: ClockId;
   weather?: Sky | "";
-  caption?: string;
+  caption?: ClockCaption;
   style?: ClockStyle;
   photo?: string;
 };
 function Stage({
+  panorama,
   clock,
   weather,
   caption,
@@ -59,13 +45,14 @@ function Stage({
     <span
       className="clock-artwork"
       data-model={clock}
+      data-standard={harvest || Object.hasOwn(standardClocks, clock) || undefined}
       data-ink={style.ink}
       data-align={style.align}
       data-compact={mini || undefined}
     >
-      <Background style={style} photo={photo} hour={reading.h} weather={weather} />
-      {harvest && <ClockHarvest small={mini} />}
-      {!mini && caption && <span className="clock-caption">{caption}</span>}
+      {!panorama && <Background style={style} photo={photo} hour={reading.h} weather={weather} />}
+      {!panorama && harvest && <ClockHarvest small={mini} />}
+      {!mini && caption && <span className="clock-caption">{caption.label}{"   "}<span data-calendar-ink={caption.tone}>{caption.weekday}</span></span>}
       <ClockFace clock={harvest ? "plain" : clock} reading={reading} preview={mini} />
     </span>
   );
@@ -116,7 +103,7 @@ function LiveClock(props: StageProps) {
   );
 }
 
-function Picker({ onClose, caption, weather }: { onClose: () => void; caption: string; weather?: Sky | "" }) {
+function Picker({ onClose, caption, weather }: { onClose: () => void; caption: ClockCaption; weather?: Sky | "" }) {
   useLanguage();
   const { data } = useCalix();
   const current = clockId(data.preferences.home_clock);
@@ -159,17 +146,21 @@ function Picker({ onClose, caption, weather }: { onClose: () => void; caption: s
     </ClockEditor>
   );
 }
-function useCaption(day: string) {
+type ClockCaption = {label:string; weekday:string; tone:DateInk | undefined};
+const weekdayNames = new Map<string, Intl.DateTimeFormat>();
+function useCaption(day: string): ClockCaption {
   useLanguage();
   const { data } = useCalix();
-  return (
-    formatFullDate(day, data.preferences.date_era) +
-    "   " +
-    new Intl.DateTimeFormat(locale(), {
-      weekday: "long",
-      timeZone: "UTC",
-    }).format(new Date(day + "T12:00:00Z"))
-  );
+  const ink=useDayInk(day);
+  const label=formatFullDate(day,data.preferences.date_era);
+  const language = locale();
+  let format = weekdayNames.get(language);
+  if (!format) {
+    format = new Intl.DateTimeFormat(language, { weekday: "long", timeZone: "UTC" });
+    weekdayNames.set(language, format);
+  }
+  const weekday = format.format(Date.parse(day + "T12:00:00Z"));
+  return {label,weekday,tone:ink(day)};
 }
 
 export function ClockSetting() {
@@ -192,25 +183,30 @@ export function ClockSetting() {
   );
 }
 
-export function HomeClock({ day, weather }: { day: string; weather?: Sky | "" }) {
+export function HomeClock({ day, weather: manual }: { day: string; weather?: Sky | "" }) {
   const caption = useCaption(day);
+  const live = useCurrentWeather();
+  const weather = live?.sky || manual;
   const { data } = useCalix();
   const clock = clockId(data.preferences.home_clock);
   const style = data.clockStyle ?? defaultStyle;
-  const { photo } = useClockPhoto(style.scene === "photo" ? style.photoKey : "");
   const [mode, setMode] = useState<"expand" | "pick" | null>(null);
+  const glass = useGlassSettings();
+  const panorama = glass.enabled && (style.scene === "auto" || glass.scene === "orchard");
+  const { photo } = useClockPhoto(style.scene === "photo" && (!panorama || mode === "expand") ? style.photoKey : "");
   return (
-    <section className="home-clock" aria-label={t("홈 시계")}>
+    <section className="home-clock" data-clock-align={style.align} aria-label={t("홈 시계")}>
       <button
         className="clock-enlarge"
         type="button"
         onClick={() => setMode("expand")}
         title={t("시계 크게 보기")}
-        aria-label={caption + " / " + t("시계 크게 보기")}
+        aria-label={caption.label + " " + caption.weekday + " / " + t("시계 크게 보기")}
       >
-        <LiveClock clock={clock} caption={caption} weather={weather} style={style} photo={photo} />
+        <LiveClock clock={clock} caption={caption} weather={weather} style={style} photo={photo} panorama={panorama} />
         <Maximize2 size={16} aria-hidden />
       </button>
+      <SkyControl/>
       <button
         type="button"
         className="icon-button clock-palette"

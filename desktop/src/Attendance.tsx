@@ -1,3 +1,4 @@
+import { Arc, EmptyDesk } from "./DeskReadouts";
 import { InlineError } from "./InlineError";
 import { locale, t, useLanguage } from "./i18n";
 import { PageHeading } from "./PageHeading";
@@ -98,23 +99,13 @@ export function AttendancePage() {
   useEffect(() => {
     if (course !== activeCourse) { setCourse(activeCourse); setIndex(0); }
   }, [course, activeCourse]);
-  const selected = useMemo(() => {
+  const ordered = useMemo(() => {
     const entries = rows ?? [];
-    const coursesWithItems = new Set(
-      entries.filter((row) => row.source === "item").map((row) => row.course_id),
-    );
-    const find = findDated(query);
-    return entries
-        .filter(
-          (r) =>
-            (!activeCourse || String(r.course_id) === activeCourse) &&
-            r.source === (source === "canvas"
-              ? (coursesWithItems.has(r.course_id) ? "item" : "lesson")
-              : source) &&
-            (!query.trim() || find(shownDay(r), r.title ?? "", r.course_name ?? "", t(labels[category(r.status)]),
-              r.week == null ? "" : t("{0}주차", [r.week]),
-              r.lesson == null ? "" : t(" / {0}차시", [r.lesson]))),
-        )
+    const itemCourses = source !== "canvas" ? null :
+      new Set(entries.filter(row => row.source === "item").map(row => row.course_id));
+    return entries.filter(row =>
+      (!activeCourse || String(row.course_id) === activeCourse) &&
+      row.source === (itemCourses ? (itemCourses.has(row.course_id) ? "item" : "lesson") : source))
         .sort((a, b) =>
           view === "date"
             ? (a.date || a.start_at || "9999").localeCompare(
@@ -127,7 +118,16 @@ export function AttendancePage() {
                 : (a.week ?? 999) - (b.week ?? 999) ||
                   (a.lesson ?? 999) - (b.lesson ?? 999)),
         );
-  }, [rows, activeCourse, view, source, query, language]);
+  }, [rows, activeCourse, view, source]);
+  const selected = useMemo(() => {
+    const text = query.trim();
+    if (!text) return ordered;
+    const find = findDated(text);
+    const byDate = /\d/.test(text.normalize("NFKC"));
+    return ordered.filter(r => find(byDate ? shownDay(r) : "", r.title ?? "", r.course_name ?? "",
+      t(labels[category(r.status)]), r.week == null ? "" : t("{0}주차", [r.week]),
+      r.lesson == null ? "" : t(" / {0}차시", [r.lesson])));
+  }, [ordered, query, language]);
   const totals = useMemo(() => {
     const counts = { attendance: 0, excused: 0, late: 0, absent: 0, none: 0 };
     for (const row of selected) counts[category(row.status)]++;
@@ -211,6 +211,7 @@ export function AttendancePage() {
             <span>{t(labels[s])}
               {status === s && <Check size={16} aria-hidden="true" />}
             </span>
+            <Arc value={totals[s]} total={selected.length}/>
             <strong><ChangedNumber value={rows === null && loading ? null : totals[s]} /></strong>
           </button>
         ))}
@@ -273,6 +274,7 @@ export function AttendancePage() {
           </table>
           {!filtered.length && (
             <div className="empty">
+              {!loading && <EmptyDesk/>}
               <CalendarDays size={32} />
               <p>{loading ? t("출결을 불러오는 중") : t(restricted ? "검색 결과 없음" : "출결 기록 없음")}</p>
               {restricted && !loading && <button type="button" onClick={reset}>{t("필터 초기화")}</button>}

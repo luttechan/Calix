@@ -11,9 +11,17 @@
     <link rel="stylesheet" href="./flow.css" />
     <link rel="stylesheet" href="./progress.css" />
     <link rel="stylesheet" href="./writer.css" />
+    <link rel="stylesheet" href="./appearance.css" media="screen" />
+    <link rel="stylesheet" href="./locale.css" />
     <script type="module" src="./reader.js"></script>
   </head>
   <body data-phase="launch">
+    <div class="tool-intro" aria-hidden="true" dir="ltr" lang="en">
+      <div class="tool-intro-pair">
+        <img src="./calix.svg" alt="" draggable="false" fetchpriority="high"/>
+        <span class="tool-intro-text"><b>Calix</b> Interpreter</span>
+      </div>
+    </div>
     <header id="titlebar">
       <div class="identity">
         <img src="./calix.svg" alt="" draggable="false" /><b>Calix Interpreter</b>
@@ -21,9 +29,11 @@
       <strong id="filename"></strong>
       <nav class="win" aria-label="창">
         <button id="theme" data-icon="moon" title="어두운 화면"></button>
-        <button id="min" data-icon="min" title="최소화"></button>
-        <button id="max" data-icon="max" title="최대화"></button>
-        <button id="close" data-icon="x" title="닫기"></button>
+        <div class="reader-controls">
+          <button id="min" data-light="minimize" data-icon="min" title="최소화"></button>
+          <button id="max" data-light="zoom" data-icon="max" title="최대화"></button>
+          <button id="close" data-light="close" data-icon="x" title="닫기"></button>
+        </div>
       </nav>
     </header>
     <section id="welcome">
@@ -66,16 +76,18 @@
             disabled
           ></button>
           <button id="previous" data-icon="left" title="이전 쪽"></button>
-          <input
-            id="page"
-            aria-label="쪽 이동"
-            title="쪽 이동  Ctrl G"
-            inputmode="numeric"
-            autocomplete="off"
-            value="1"
-            maxlength="5"
-          />
-          <label for="page">/ <span id="count">1</span></label>
+          <span class="page-counter" dir="ltr">
+            <input
+              id="page"
+              aria-label="쪽 이동"
+              title="쪽 이동  Ctrl G"
+              inputmode="numeric"
+              autocomplete="off"
+              value="1"
+              maxlength="5"
+            />
+            <label for="page">/ <span id="count">1</span></label>
+          </span>
           <button id="next" data-icon="right" title="다음 쪽"></button>
         </div>
         <div class="zoom-tools">

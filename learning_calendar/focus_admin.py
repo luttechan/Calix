@@ -17,6 +17,7 @@ APPROVED_KIT_SHA256 = "200e0488a0c4acdf1469361b1cea55076914d5ce3f912856b6d321e9e
 APPROVED_KIT_103_SHA256 = "b21fc2255fb762487bf6cbaf8352fd101ef94cb4d594d4c5ec98fc0a088ed724"
 APPROVED_KIT_104_SHA256 = "ade5d9fe16349d47c6a872d6f9e244e8d7ed9d2f46fcbe9911f012222271e899"
 APPROVED_KIT_105_SHA256 = "32496ac75bbe369d6940c7e815f213a8f910d5e9b949e461649f8e604e1883e5"
+APPROVED_KIT_106_SHA256 = "da9c0029944c3f75ef6f9b21b9b132e054b7a93790e61ff66eee61cf545ed317"
 PULSE_TTL = 6
 PULSE_RETRY_WINDOW = 18
 _ID = re.compile(r"[0-9a-f]{32}")
@@ -125,6 +126,7 @@ class FocusAdmin:
                     allowed = (
                         APPROVED_KIT_SHA256, APPROVED_KIT_103_SHA256,
                         APPROVED_KIT_104_SHA256, APPROVED_KIT_105_SHA256,
+                        APPROVED_KIT_106_SHA256,
                     )
                     if file_digest(executable, "sha256").hexdigest() not in allowed:
                         return None

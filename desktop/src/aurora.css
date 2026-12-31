@@ -1,0 +1,304 @@
+/*
+ * Aurora, desktop. All values are presentation tokens: no alternate hit boxes
+ * and no transform on a page, scrolling container or editable surface.
+ */
+:root[data-glass-look] {
+  --af-edge: color-mix(in srgb, var(--ink) 13%, transparent);
+  --af-key: color-mix(in srgb, var(--ink) 77%, var(--muted));
+  --af-face: color-mix(in srgb, var(--surface) 75%, transparent);
+  --af-field: color-mix(in srgb, var(--bg) 46%, transparent);
+  --af-ghost: color-mix(in srgb, var(--ink) 4.4%, transparent);
+  --af-rim: color-mix(in srgb, var(--ink) 19%, transparent);
+  --af-highlight: #ffffff15;
+  --af-shine: #ffffff49;
+  --af-low: #00010526;
+  --af-wheel: #91c8ff;
+  --af-shadow: 0 14px 38px -23px #01071987, 0 4px 12px -8px #05051942;
+  --af-rail: color-mix(in srgb, var(--bg) 70%, transparent);
+  --lens-stripe: #ffffff09;
+  --lens-face: #ffffff15;
+  --lens-inset: inset 0 1px 0 #ffffff0e, inset 0 -1px 0 #00000811;
+  --lens-depth: var(--lens-inset),var(--af-shadow);
+  --lens-etch: linear-gradient(130deg,#fff1, #ffffff05 28%, transparent 52%, #fff0 72%, #ffffff06);
+  --lens-card: var(--lens-etch),color-mix(in srgb, var(--surface) calc(var(--lens-alpha) * .66 + 28%), transparent);
+  --lens-frost: blur(19px) saturate(1.23);
+  --lens-modal: color-mix(in srgb, var(--surface) 94%, transparent);
+  --ui-radius: 20px;
+  --line: var(--af-edge);
+  --ui-border: var(--af-rim);
+  --ui-field: var(--af-field);
+}
+:root[data-glass-look="dusk"] {
+  --bg: #091022;
+  --surface: #1a2136;
+  --ink: #f7f8ff;
+  --muted: #bbc4da;
+  --halo: #56579b;
+  --halo2: #4964ba;
+  --lens-deep: #1d2441;
+  --lens-mist: #6573bd;
+  --lens-bloom: #d68794;
+  --lens-glow: #6053a8;
+  --lens-tint: #111526;
+  --lens-silk:
+    radial-gradient(ellipse 73% 55% at 84% -18%, #df8f94aa, transparent 86%),
+    radial-gradient(ellipse 61% 66% at -13% -7%, #465cabc9, transparent 88%),
+    radial-gradient(ellipse 42% 35% at 67% 110%, #63438d99, transparent 95%),
+    radial-gradient(ellipse 37% 60% at 114% 55%, #324580bb, transparent 94%),
+    linear-gradient(147deg,#1e2849 0%,#10182f 41%,#0a1020 70%,#171937 100%);
+}
+:root[data-glass-look="polar"] {
+  --surface: #11233a;
+  --muted: #b6cdde;
+  --lens-deep: #101e3a;
+  --lens-bloom:#38968e;
+  --lens-glow:#3e6bd5;
+}
+:root[data-glass-look="wine"] { --surface:#331e31; --muted:#e3c9d8; --lens-bloom:#d97075; }
+:root[data-glass-light=true] {
+  --af-wheel: #4270ab;
+  --af-highlight:#ffffffa6;
+  --af-shine:#fffe;
+  --af-ghost:#ffffff55;
+  --af-low:#2b3a6712;
+  --af-face: #ffffffa3;
+  --af-field: #ffffff79;
+  --af-rim: color-mix(in srgb, var(--ink) 19%,transparent);
+  --af-edge: color-mix(in srgb,var(--ink) 13%,transparent);
+  --af-shadow: 0 12px 34px -20px #273c723c,0 5px 14px -10px #17234323;
+  --af-rail: #ffffff75;
+  --lens-etch: linear-gradient(132deg,#ffffff85,#ffffff19 28%,#ffffff05 63%,#ffffff36);
+  --lens-face: #fff9;
+  --lens-stripe:#fff5;
+  --lens-inset:inset 0 1px 0 #fffe,inset 0 -1px 0 #ffffff62;
+  --lens-card: var(--lens-etch),color-mix(in srgb,var(--surface) calc(var(--lens-alpha) * .72 + 18%),transparent);
+  --lens-depth: var(--lens-inset),var(--af-shadow);
+}
+:root[data-glass-look] .app-shell {
+  --view-light: color-mix(in srgb,var(--af-wheel) 66%,var(--accent));
+  --view-warm: color-mix(in srgb,var(--accent) 75%,var(--lens-second));
+}
+:root[data-glass-look] .app-shell:is([data-view=calendar],[data-view=timetable],[data-view=planner],[data-view=study]) {
+  --view-light:color-mix(in srgb,#42d2d4 76%,var(--ink));
+}
+:root[data-glass-look] .app-shell:is([data-view=assignments],[data-view=practice],[data-view=deadlines],[data-view=diary]) {
+  --view-light:color-mix(in srgb,#f7868d 78%,var(--ink));
+}
+:root[data-glass-look] .app-shell:is([data-view=videos],[data-view=grades],[data-view=research],[data-view=my-page]) {
+  --view-light:color-mix(in srgb,#a58cf0 78%,var(--ink));
+}
+:root[data-glass-look] .app-shell:is([data-view=checklist],[data-view=courses],[data-view=attendance],[data-view=orchard]) {
+  --view-light:color-mix(in srgb,#49c293 78%,var(--ink));
+}
+:root[data-glass-look] .app-shell:not([data-omnium]) > .valley-distance { opacity:.27; }
+:root[data-glass-light=true] .app-shell:not([data-omnium]) > .valley-distance { opacity:.47; }
+.aurora-field { display:none; }
+:root[data-glass-look]:not([data-public],[data-performance="low"],[data-glass-art="photo"],[data-glass-art="plain"]) .aurora-field {
+  display:block;
+  position:fixed;
+  inset:0;
+  overflow:hidden;
+  z-index:-1;
+  pointer-events:none;
+  contain:strict;
+  background:
+    radial-gradient(ellipse 44% 60% at 65% -36%,color-mix(in srgb,var(--view-light) 14%,transparent),transparent);
+}
+.aurora-field svg { width:100%; height:100%; }
+:root[data-glass-light=true] .aurora-field { opacity:.83; }
+:root[data-glass-look] .app-shell:not([data-omnium]) > .sidebar::before {
+  background:linear-gradient(155deg,var(--af-highlight),transparent 36%,transparent 69%,var(--lens-stripe)),var(--af-rail);
+  border-radius:24px;
+  border-color:var(--af-edge);
+  border-top-color:var(--lens-rim);
+  box-shadow:var(--lens-inset),0 13px 38px -21px var(--af-low);
+}
+:root[data-glass-look] .app-shell:not([data-omnium]) .sidebar .brand img {
+  filter: drop-shadow(0 4px 9px #10061f27);
+  border-radius: 27%;
+}
+:root[data-glass-look] .app-shell .sidebar nav button {
+  color:var(--af-key);
+  font-weight:570;
+  border-radius:12px;
+}
+:root[data-glass-look] .app-shell:not([data-omnium]) .sidebar nav button > svg {
+  background:none;
+  box-shadow:none;
+  color:color-mix(in srgb,var(--ink) 40%,var(--muted));
+  stroke-width:1.72;
+  scale:1;
+  border-radius:0;
+}
+:root[data-glass-look] .app-shell .sidebar nav .nav-label {
+  letter-spacing:.024em;
+  color:var(--muted);
+  font-weight:560;
+}
+:root[data-glass-look] .app-shell .sidebar nav button.active { color:var(--ink); font-weight:715; }
+:root[data-glass-look] .app-shell:not([data-omnium]) .sidebar nav button:is(.active,:hover) > svg {
+  color:var(--accent);
+  stroke-width:1.97;
+}
+:root[data-glass-look] .app-shell .sidebar nav button small {
+  color:var(--ink);
+  background:var(--af-ghost);
+  border-radius:8px;
+  line-height:1.38;
+  font-size:11px;
+  padding:1px 5px;
+  font-variant-numeric:tabular-nums;
+}
+:root[data-glass-look] .app-shell .sidebar nav button.active small {
+  color:var(--lens-cta);
+  background:var(--accent);
+}
+@media (prefers-reduced-motion:no-preference) {
+  :root[data-glass-look]:not([data-reduce-motion]) .app-shell:not([data-omnium]) .sidebar nav[data-marked] .nav-motion-marker {
+    width:auto;
+    inset-inline:2px;
+    border-radius:12px;
+    background:
+      radial-gradient(ellipse 70% 85% at 23% 126%,color-mix(in srgb,var(--accent) 19%,transparent),transparent),
+      linear-gradient(121deg,color-mix(in srgb,var(--accent) 14%,transparent),var(--af-highlight) 70%,var(--lens-stripe));
+    box-shadow:inset 0 1px 0 var(--lens-rim), inset 0 0 0 1px var(--lens-floor),
+      0 3px 12px -8px var(--lens-shadow);
+    transition:transform 352ms cubic-bezier(.22,.96,.26,1), opacity 170ms ease,block-size 220ms ease;
+  }
+}
+:root[data-glass-look] .app-shell .workspace > .topbar {
+  background: linear-gradient(180deg,var(--lens-stripe),transparent 95%);
+  border-color:transparent;
+  box-shadow:inset 0 -1px var(--line);
+}
+:root[data-glass-look] .app-shell .workspace .calix-finder .workspace-search-trigger {
+  background:var(--af-field);
+  border-radius:14px;
+  border-color:var(--af-edge);
+  box-shadow:inset 0 1px 1px #070d2217,0 1px 0 var(--lens-face);
+  color:var(--af-key);
+}
+:root[data-glass-look] .app-shell .workspace .calix-finder .workspace-search-trigger:hover {
+  background:var(--af-ghost); border-color:var(--lens-rule);
+}
+:root[data-glass-look] .app-shell :is(.workspace-search-trigger,.workspace-search-list button) kbd {
+  color:var(--muted);
+  font-variant-numeric:tabular-nums;
+  background:var(--lens-stripe);
+  border-color:var(--af-edge);
+  border-radius:6px;
+}
+:root[data-glass-look] .app-shell .workspace > .statusbar {
+  background:color-mix(in srgb,var(--bg) 58%,transparent);
+  border-color:var(--line);
+  font-weight:530;
+}
+:root[data-glass-look] .app-shell:not([data-omnium]) .workspace main .page-heading:not(.garden-heading) > h1 {
+  font-weight:735;
+  letter-spacing:-.042em;
+  text-shadow: 0 1px 3px var(--lens-shadow-soft);
+  color:var(--ink);
+  font-feature-settings:"kern";
+}
+:root[data-glass-look] .app-shell .page-heading-actions button:not(.icon-button) {
+  font-weight:610;
+}
+:root[data-glass-look] :is(.app-shell,.modal) button.primary:not(.lens-swatches button),
+:root[data-glass-look] .grades-page .button.primary {
+  background:
+    linear-gradient(123deg,#ffffff1f,transparent 38%,#ffffff14 82%),
+    color-mix(in srgb, var(--accent) 94%, var(--lens-second));
+  color:var(--lens-cta);
+  border-color:color-mix(in srgb,var(--accent) 85%,white);
+  box-shadow:inset 0 1px 0 #fff3,inset 0 -2px 5px #080f240d,0 4px 17px -8px var(--lens-rule);
+  border-radius:12px;
+  font-weight:670;
+}
+:root[data-glass-light=true] :is(.app-shell,.modal) button.primary:not(.lens-swatches button),
+:root[data-glass-light=true] .grades-page .button.primary { background:linear-gradient(130deg,#ffffff06,transparent 64%),var(--accent); }
+:root[data-glass-look] :is(.app-shell,.modal) button.primary:not(:disabled,.lens-swatches button):hover {
+  box-shadow:0 2px 12px -4px var(--lens-rule),inset 0 1px 2px #fffa, inset 0 -1px 2px #11041922;
+  background-color:color-mix(in srgb,var(--accent) 97%,var(--ink));
+}
+:root[data-glass-look] :is(.app-shell,.modal) :is(.segmented,.academic-toggle,.exam-tabs,.plan-tabs,.section-tabs) {
+  font-size:14px;
+  font-variant-numeric:tabular-nums;
+}
+:root[data-glass-look] .app-shell:not([data-omnium]) :is(.segmented,.academic-toggle) {
+  background:var(--af-field); border-color:var(--af-edge); box-shadow:var(--lens-inset);
+}
+:root[data-glass-look] :is(.app-shell:not([data-omnium]),.modal) :is(.segmented,.academic-toggle) > button:is(.active,.selected,[aria-pressed=true],[aria-selected=true]) {
+  color:var(--ink);
+  background:linear-gradient(125deg,var(--lens-face),transparent 90%),var(--lens-hover);
+  border-color:var(--lens-rule);
+  box-shadow: inset 0 1px 0 var(--lens-face),0 2px 8px -5px var(--lens-shadow);
+}
+:root[data-glass-look] :is(.app-shell,.modal) .segmented button:not(.selected,.active,[aria-pressed=true],[aria-selected=true]) {
+  color:var(--af-key);
+}
+:root[data-glass-look] .workspace-search-dialog .workspace-search-list .calix-jumps {
+  gap:7px;
+}
+:root[data-glass-look] .workspace-search-dialog .calix-jumps button {
+  background:var(--af-ghost);
+  border-radius:12px;
+  box-shadow:var(--lens-inset);
+}
+:root[data-glass-look] .workspace-search-dialog .calix-jumps button > svg { color:var(--accent); }
+:root[data-glass-look] .workspace-search-dialog :is(.calix-jumps,.agenda-suggestions) button:hover {
+  border-color:var(--lens-rule);
+  background-color:var(--lens-hover);
+}
+:root[data-glass-look] .app-shell .workspace :is(.glass,.grade-table,.deadline-list,.agenda-tools,.exam-library,.exam-detail) {
+  --title-accent:color-mix(in srgb,var(--accent) 74%,var(--view-light));
+}
+:root[data-glass-look] .app-shell:not([data-omnium]) .workspace :is(.glass,.grade-table,.deadline-list,.exam-detail) :is(h2,h3,summary) > svg.lucide {
+  color:var(--title-accent);
+  stroke-width:1.82;
+}
+.aurora-ink { display:none; }
+:root[data-glass-look] .page-heading .aurora-ink {
+  flex:1 1 0%;
+  max-inline-size:174px;
+  container:inktrail / inline-size;
+  position:static;
+  min-inline-size:0;
+  pointer-events:none;
+  user-select:none;
+  display:block;
+  align-self:center;
+  height:32px;
+  overflow:hidden;
+  color:var(--accent);
+}
+:root[data-glass-look] .page-heading .aurora-ink > svg {
+  display:block;
+  box-sizing:border-box;
+  padding-inline-start:13px;
+  width:100%;
+  height:100%;
+  stroke-width:1.72;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+  opacity:.86;
+}
+:root[data-glass-look] .garden-heading.page-heading > i:has(.aurora-ink) { height:32px; background:none; display:flex; align-items:center; }
+:root[data-glass-look] .garden-heading.page-heading > i:has(.aurora-ink)::before { display:none; }
+@container inktrail (max-width:97px) { :root[data-glass-look] .page-heading .aurora-ink > svg { display:none; } }
+@media (min-width:1300px) {
+  :root[data-glass-look] .workspace .timetable-page > .page-heading {
+    grid-template-columns:minmax(max-content,1fr) fit-content(calc(100% - 150px));
+  }
+}
+.pen-main { opacity:.85; }
+.pen-detail { opacity:.62; }
+.pen-detail { stroke-linecap:round; }
+:root[data-glass-look]:is([data-performance=balanced],[data-performance=low]) {
+  --lens-card: color-mix(in srgb,var(--surface) 92%,transparent);
+  --lens-frost:none;
+  --lens-depth:var(--lens-inset);
+  --af-rail:color-mix(in srgb,var(--bg) 91%,transparent);
+}
+@media (forced-colors:active), print {
+  :root[data-glass-look] :is(.aurora-ink,.aurora-field) { display:none; }
+}

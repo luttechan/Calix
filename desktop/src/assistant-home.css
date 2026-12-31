@@ -3,7 +3,7 @@
 .home-room-name { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: min(50%, 430px); }
 .home-room-name > svg { color: var(--accent); flex: none; }
 .home-room-name > strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.home-name-form, .home-name-form label { display: grid; gap: 8px; }
+.home-name-form { display: grid; gap: 8px; }
 .home-name-form p { color: var(--muted); margin: 2px 0; }
 .home-name-form .dialog-actions { margin-top: 6px; }
 .home-scene.home-scene-loading { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
@@ -29,6 +29,30 @@
   border-radius: 13px;
   background: #68445c url("./assets/orchard-room-berrybow.webp") center / 100% 100% no-repeat;
   box-shadow: inset 0 0 0 1px #ffe1bb22;
+}
+.home-scene[data-room="lisette"] {
+  --wall-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1448 1086'%3E%3Cpath fill='white' fill-rule='evenodd' d='M219 723V227L255 163V186L273 174 289 187 277 101Q364 155 457 120Q565 167 657 103L668 125 680 120 685 137 712 101 744 103 765 139 775 117 794 130 788 107Q897 166 995 123Q1076 158 1174 104L1161 186 1178 176 1194 187 1190 161 1229 225V723Z M530 494V481L540 477V269H544Q564 139 723 118Q879 139 902 269H908V478L919 481V497H898V530H865V509H581V530H551V498Z'/%3E%3C/svg%3E");
+  background-image: url("./assets/orchard-companion-lisette-attic.webp");
+}
+.home-wallpaper-picker[data-room="lisette"] [data-wallpaper="original"]{
+  --wallpaper-color:#f2cb8a;
+  --wallpaper-pattern:radial-gradient(ellipse 8% 10%,#cd8621 81%,transparent 100%);
+}
+:is(.home-scene[data-room="lisette"][data-wallpaper="berry-milk"],.home-wallpaper-picker[data-room="lisette"] [data-wallpaper="berry-milk"]){
+  --wallpaper-color:#f6d890;
+  --wallpaper-pattern:repeating-linear-gradient(90deg,#fff0bd66 0 2px,transparent 2px 9px,#d0994324 9px 11px,transparent 11px 18px);
+}
+:is(.home-scene[data-room="lisette"][data-wallpaper="cocoa-check"],.home-wallpaper-picker[data-room="lisette"] [data-wallpaper="cocoa-check"]){
+  --wallpaper-color:#ffd58c;
+  --wallpaper-pattern:conic-gradient(#fff5cb80 25%,#d69a3344 0 50%,#fff5cb80 0 75%,#d69a3344 0);
+}
+:is(.home-scene[data-room="lisette"][data-wallpaper="pear-blossom"],.home-wallpaper-picker[data-room="lisette"] [data-wallpaper="pear-blossom"]){
+  --wallpaper-color:#9cc1a1;
+  --wallpaper-pattern:url("data:image/svg+xml,%3Csvg viewBox='0 0 54 54' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M27 38Q7 35 14 16Q28 17 27 38Q27 20 43 15Q49 31 27 38Z' fill='%23488167' opacity='.47'/%3E%3C/svg%3E");
+}
+:is(.home-scene[data-room="lisette"][data-wallpaper="blueberry-stars"],.home-wallpaper-picker[data-room="lisette"] [data-wallpaper="blueberry-stars"]){
+  --wallpaper-color:#20365b;
+  --wallpaper-pattern:url("data:image/svg+xml,%3Csvg viewBox='0 0 64 64' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M32 12L35 29L50 32L35 35L32 51L29 35L13 32L29 29Z' fill='%23ffdf88' opacity='.68'/%3E%3Ccircle cx='3' cy='3' r='2' fill='%2386deca'/%3E%3C/svg%3E");
 }
 .home-scene[data-room="gana"] {
   --wall-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1448 1086'%3E%3Cpath fill='white' fill-rule='evenodd' d='M273 661V125L272 43 284 20 271 0H1197V68L1200 149 1214 160V186L1201 202 1214 225 1215 247 1231 273V407L1201 416 1201 486 1184 494V522L1196 539V661Z M535 458V286L539 254 549 243Q574 117 686 91L681 69 762 69 761 92Q869 118 894 243L904 254V454L918 461V480L902 486 894 515 885 529 863 526 849 518 844 481H596L592 512 578 531 558 527 546 503 546 482 528 478V460Z'/%3E%3C/svg%3E");
@@ -246,6 +270,9 @@
   mask: var(--window-panes) center / 100% 100% no-repeat;
 }
 .home-window-view > .home-region-art { position: absolute; inset: 9% 25% auto; filter: brightness(.79) saturate(.83); }
+.home-scene[data-room="lisette"] {
+  --window-panes: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1448 1086'%3E%3Cpath fill='white' d='M719 158V234Q688 236 678 270H581Q589 230 630 196L681 245 688 238 640 190Q683 160 719 158ZM728 158Q776 159 807 190L758 238 765 246 817 197Q856 226 866 270H769Q757 235 728 234ZM688 269Q697 244 724 244 747 244 760 269Z M581 282h96v88h-96zm107 0h72v88h-72zm83 0h97v88h-97zM581 380h96v89h-96zm107 0h72v89h-72zm83 0h97v89h-97z'/%3E%3C/svg%3E");
+}
 .home-scene[data-room="clone"] {
   --window-panes: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1448 1086'%3E%3Cpath fill='white' d='M713 158V234Q681 239 669 265H584q9-42 41-70l56 56 8-7-56-56q38-27 80-30ZM729 158q56 2 88 31l-57 54 7 8 57-55q34 31 43 69h-92q-13-25-46-31ZM682 268q10-23 40-23 25 0 38 23ZM582 283h87v46h-87zm100 0h78v46h-78zm92 0h94v46h-94zM580 343h89v53h-89zm102 0h78v53h-78zm92 0h94v53h-94zM580 410h89v58h-89zm102 0h78v58h-78zm92 0h94v58h-94z'/%3E%3C/svg%3E");
 }

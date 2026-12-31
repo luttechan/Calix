@@ -1,0 +1,41 @@
+.app-shell .statusbar .app-shortcuts {
+  display:flex; align-items:center; gap:3px; flex:none; align-self:stretch;
+  margin-left:auto;
+}
+.app-shell .statusbar .status-update + .app-shortcuts {margin-left:4px}
+.app-shell .statusbar .app-shortcuts .workspace-action-hint {align-items:center; height:100%}
+.app-shell .statusbar .app-shortcuts .workspace-action-hint::after {
+  inset-block-end:calc(100% + 6px);
+  inset-inline-end:0;
+  white-space:nowrap;
+}
+.app-shell .workspace .statusbar .app-shortcuts button {
+  width:30px; height:100%; min-height:0; min-width:0; padding:0;
+  border:0; border-radius:7px; background:transparent; box-shadow:none;
+  display:grid;place-items:center;
+}
+.app-shell .statusbar .app-shortcuts img {display:block;width:21px;height:21px}
+.app-shell .workspace .statusbar .app-shortcuts button:is(:hover, :focus-visible) {
+  background:var(--ui-hover);
+}
+.app-shell .statusbar .app-shortcuts button:focus-visible {outline:2px solid var(--ui-focus);outline-offset:-2px}
+.app-shell .statusbar .app-shortcuts button[aria-busy=true] {cursor:progress;position:relative}
+.app-shell .statusbar .app-shortcuts button[aria-busy=true] img {visibility:hidden}
+.app-shell .app-shortcuts .shortcut-wait {
+  position:absolute;
+  width:18px; height:18px;
+  border:2px solid color-mix(in srgb, var(--accent) 25%, transparent);
+  border-top-color:var(--accent);
+  border-radius:50%;
+  animation:calix-wait-ring .8s linear infinite;
+}
+@media (prefers-reduced-motion:reduce) {
+  .app-shell .app-shortcuts .shortcut-wait {animation:none}
+}
+:root[data-reduce-motion] .app-shell .app-shortcuts .shortcut-wait {animation:none}
+:root[dir=rtl] .app-shell .statusbar .app-shortcuts {order:-1; margin-left:auto}
+:root[dir=rtl] .app-shell .statusbar .status-update {margin-inline:0}
+@media(max-width:930px) {
+  .app-shell .statusbar .app-shortcuts {gap:0}
+  .app-shell .workspace .statusbar .app-shortcuts button {width:26px}
+}

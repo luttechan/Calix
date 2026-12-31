@@ -1,19 +1,21 @@
 import { Suspense, lazy, Component, useLayoutEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, Archive, EyeOff, Image, PanelsTopLeft, Settings2, Users, BookOpen, Play } from "lucide-react";
+import { ArrowLeft, Archive, EyeOff, Image, PanelsTopLeft, Settings2, Users, BookOpen, Laugh, Play } from "lucide-react";
 import { t, useLanguage } from "../i18n";
 import { dragWindow } from "../windowDrag";
 import { WindowControls } from "../WindowControls";
+import { entrance } from "../glassScenes";
 import { LinkControl, PublicButton } from "./Buddy";
 import { useHost } from "./host";
 import { Theatre } from "./StageContext";
+import { MenuContext, MenuMute, useMenuSounds } from "./MenuSound";
 import type { Destination } from "./policy";
 import badge from "../../../asset/icons/companion.svg";
 import "./shell.css";
 
 const Stage=lazy(()=>import("./CompanionStage"));
 const tabs=[
-  ["home","동료",Users],["story","스토리",BookOpen],["gallery","갤러리",Image],
+  ["home","동료",Users],["story","스토리",BookOpen],["comedy","리제트의 업무일지",Laugh],["gallery","갤러리",Image],
   ["archive","기록 보관소",Archive],["settings","설정",Settings2],
 ] as const;
 class Boundary extends Component<{children:ReactNode; dismiss:()=>void}, {failed:boolean}> {
@@ -42,6 +44,7 @@ export function CompanionShell({message}:{message?:string}){
   const host=useHost();
   const {surface,hidden,back,link,prefs,staging,open}=host;
   const live=!!surface&&!hidden&&!staging&&link==="verified";
+  const { audio, events } = useMenuSounds(live);
   const frame=useRef<HTMLDivElement>(null);
   const main=useRef<HTMLElement>(null);
   const inside=!!surface;
@@ -55,6 +58,7 @@ export function CompanionShell({message}:{message?:string}){
     const leave=(event:KeyboardEvent)=>{
       if(event.key!=="Escape"||event.defaultPrevented||document.querySelector("dialog[open]"))return;
       event.preventDefault();
+      audio.play("back");
       back();
     };
     window.addEventListener("keydown",leave);
@@ -63,33 +67,38 @@ export function CompanionShell({message}:{message?:string}){
       if(app)app.inert=!!wasInert;
       if(prior instanceof HTMLElement&&prior.isConnected)prior.focus({preventScroll:true});
     };
-  },[inside,back]);
-  useLayoutEffect(()=>{main.current?.scrollTo(0,0)},[surface,live]);
+  },[inside,back,audio]);
+  useLayoutEffect(()=>{
+    main.current?.scrollTo(0,0);
+    if(surface && live) return entrance(main.current,surface);
+  },[surface,live]);
   if(!surface)return null;
   const tab=["bond","room","orchard","map"].includes(surface)?"home":surface==="graduation"?"archive":
     ["world-end","genesis","return-route"].includes(surface)?"story":surface;
-  return createPortal(<div className="co-frame" ref={frame} tabIndex={-1}
+  return createPortal(<MenuContext.Provider value={audio}><div {...events} className="co-frame" ref={frame} tabIndex={-1}
     role="region" aria-label="Calix Companion" data-place={prefs.companionTheme||prefs.theme}>
     <header className="co-bar" onMouseDown={dragWindow}>
-      <button type="button" className="co-return" onClick={back} title={t("Calix로 돌아가기")} aria-label={t("Calix로 돌아가기")}>
+      <button type="button" className="co-return" data-co-cue="back" onClick={back} title={t("Calix로 돌아가기")} aria-label={t("Calix로 돌아가기")}>
         <ArrowLeft size={16}/><span>Calix</span>
       </button>
       <div className="co-brand"><img alt="" src={badge}/><b>Companion</b></div>
       {live&&<nav aria-label="Calix Companion">
         {tabs.map(([key,label,Icon])=><button key={key} type="button" aria-current={key===tab?"page":undefined}
+          data-co-cue={surface===key?"silent":key==="comedy"?"diary":key}
           title={t(label)} aria-label={t(label)} onClick={()=>open(key)}><Icon size={16}/><span>{t(label)}</span></button>)}
       </nav>}
       <div className="co-gap" aria-hidden/>
+      {live&&<MenuMute/>}
       <PublicButton/>
       <WindowControls/>
     </header>
     <main className="co-viewport" ref={main} data-screen={surface}>
       {live?<Theatre.Provider value={true}><Boundary dismiss={back}>
         <Suspense fallback={<span className="co-busy" role="status"><PanelsTopLeft size={24}/>{t("불러오는 중")}</span>}>
-          <Stage key={surface+prefs.resident+host.ganaUnlocked} route={surface}/>
+          <Stage key={surface+prefs.resident+host.ganaUnlocked+host.vacant+host.scope} route={surface}/>
         </Suspense></Boundary></Theatre.Provider>
         :<Gate route={surface}/>}
     </main>
     {message&&live&&<div className="toast" role="status">{message}</div>}
-  </div>,document.body);
+  </div></MenuContext.Provider>,document.body);
 }

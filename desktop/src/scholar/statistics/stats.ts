@@ -1,3 +1,5 @@
+import { mathInput } from "../math/localNumber";
+import { tx } from "../labels";
 import { addAll, mean, quartile, sd, integer, clamp } from "../math/numeric";
 import {
   tTwo,
@@ -37,9 +39,9 @@ S24,C,58,78,5.0,0.78,yes`;
 export const missing = (s: string) =>
   !s?.trim() || /^(NA|N\/A|NULL|NAN|\.)$/i.test(s.trim());
 function decimal(s: string) {
-  return /^[+\-−]?(?:\d+\.?\d*|\.\d+)(?:[Ee][+-]?\d+)?$/.test(s.trim())
-    ? Number(s.trim().replace("−", "-"))
-    : NaN;
+  const value = mathInput(s.trim()).replaceAll("−", "-");
+  return /^[+\-]?(?:\d+\.?\d*|\.\d+)(?:[Ee][+-]?\d+)?$/.test(value)
+    ? Number(value) : NaN;
 }
 export function dataset(raw: string, header: boolean, delim: string) {
   const src = readCSV(raw, delim || undefined, 30001);
@@ -51,21 +53,25 @@ export function dataset(raw: string, header: boolean, delim: string) {
     src.length > 30000 ||
     names.length * src.length > 900000
   )
-    throw Error("자료 한도는 30,000행, 150열, 90만 칸입니다.");
+    throw Error(tx("자료 한도는 30,000행, 150열, 90만 칸입니다."));
   if (names.some((s) => !s) || new Set(names).size !== names.length)
-    throw Error("비어 있거나 중복되는 열 이름이 있습니다.");
-  if (!src.length) throw Error("값이 있는 행을 입력하세요.");
+    throw Error(tx("비어 있거나 중복되는 열 이름이 있습니다."));
+  if (!src.length) throw Error(tx("값이 있는 행을 입력하세요."));
   const fields = names.map((name, i) => {
-    const values = src.map((r) => r[i]).filter((s) => !missing(s));
-    const nonNumeric = values.filter(
-      (s) => !Number.isFinite(decimal(s)),
-    ).length;
+    const seen = new Set<string>();
+    let empty = 0, nonNumeric = 0;
+    for (const row of src) {
+      const value = row[i].trim();
+      if (missing(value)) { empty++; continue; }
+      seen.add(value);
+      if (!Number.isFinite(decimal(value))) nonNumeric++;
+    }
     return {
       name,
-      missing: src.length - values.length,
-      numeric: nonNumeric === 0 && !!values.length,
+      missing: empty,
+      numeric: nonNumeric === 0 && empty < src.length,
       nonNumeric,
-      levels: new Set(values.map((x) => x.trim())).size,
+      levels: seen.size,
     };
   });
   return {
@@ -85,14 +91,16 @@ export function columns(
 ) {
   const idx = selected.map((s) => d.names.indexOf(s));
   if (idx.some((i) => i < 0) || !idx.length)
-    throw Error("분석할 열을 선택하세요.");
+    throw Error(tx("분석할 열을 선택하세요."));
   if (new Set(idx).size < selected.length)
-    throw Error("같은 열을 두 번 선택했습니다.");
+    throw Error(tx("같은 열을 두 번 선택했습니다."));
   const rows: number[][] = [],
     texts: string[][] = [],
     ids: number[] = [],
     excluded: number[] = [];
   const sub = subset ? d.names.indexOf(subset[0]) : -1;
+  if (subset && sub < 0) throw Error(tx("분석할 열을 선택하세요."));
+  const text = selected.map(name => asText.includes(name));
   for (let i = 0; i < d.src.length; i++) {
     const r = d.src[i];
     if (subset && r[sub].trim() !== subset[1]) continue;
@@ -103,17 +111,17 @@ export function columns(
       continue;
     }
     const x = raw.map((s, j) => {
-      if (asText.includes(selected[j])) return NaN;
+      if (text[j]) return NaN;
       const v = decimal(s);
       if (!Number.isFinite(v) || Math.abs(v) > 1e70)
-        throw Error(id + "번째 레코드의 " + selected[j] + " 값을 확인하세요.");
+        throw Error(tx("{0}번째 레코드의 {1} 값을 확인하세요.", id, selected[j]));
       return v;
     });
     rows.push(x);
     texts.push(raw);
     ids.push(id);
   }
-  if (!rows.length) throw Error("선택한 열에 완전한 행이 없습니다.");
+  if (!rows.length) throw Error(tx("선택한 열에 완전한 행이 없습니다."));
   return {
     rows,
     texts,
@@ -126,7 +134,7 @@ export function columns(
 }
 export function describe(x: number[], level = 0.95) {
   const n = x.length;
-  if (!n) throw Error("표본이 없습니다.");
+  if (!n) throw Error(tx("표본이 없습니다."));
   const sorted = x.slice().sort((a, b) => a - b),
     q = (p: number) => quartile(sorted, p);
   const m = mean(x),
@@ -171,7 +179,12 @@ export function histogram(x: number[], count = 0) {
   const width = span ? span / n : 1,
     l = span ? a.min : a.min - 0.5;
   const freq = new Array<number>(n).fill(0);
-  for (const v of x) freq[clamp(Math.floor((v - l) / width), 0, n - 1)]++;
+  for (const v of x) {
+    const index = (v - l) / width;
+    const boundary = Math.round(index);
+    const atEdge = Math.abs(index - boundary) <= 4 * Number.EPSILON * Math.abs(index);
+    freq[clamp(atEdge ? boundary : Math.floor(index), 0, n - 1)]++;
+  }
   return freq.map((f, i) => [
     l + i * width,
     i === n - 1 && span ? a.max : l + (i + 1) * width,
@@ -191,7 +204,7 @@ export function compare(
     m = y.length;
   if (n < 2 || (type !== "one" && m < 2) || (type === "paired" && m !== n))
     throw Error(
-      "표본은 집단별 두 개 이상, 짝비교는 같은 수의 관측값이 필요합니다.",
+      tx("표본은 집단별 두 개 이상, 짝비교는 같은 수의 관측값이 필요합니다."),
     );
   const a = type === "paired" ? x.map((v, i) => v - y[i]) : x;
   const u = mean(a),
@@ -202,15 +215,16 @@ export function compare(
     div = sx;
   if (type === "welch") {
     const sy = sd(y),
-      v = (sx * sx) / n,
-      w = (sy * sy) / m;
+      scale = Math.max(sx,sy) || 1,
+      v = (sx/scale)**2 / n,
+      w = (sy/scale)**2 / m;
     df = (v + w) ** 2 / ((v * v) / (n - 1) + (w * w) / (m - 1));
-    se = Math.sqrt(v + w);
+    se = scale*Math.sqrt(v + w);
     estimate -= mean(y);
     div = Math.sqrt(((n - 1) * sx * sx + (m - 1) * sy * sy) / (n + m - 2));
   }
   if (!(se > 0))
-    throw Error("표준오차가 0입니다. 상수열 또는 일정한 차이를 확인하세요.");
+    throw Error(tx("표준오차가 0입니다. 상수열 또는 일정한 차이를 확인하세요."));
   const t = (estimate - mu) / se,
     h = tCritical(df, level) * se;
   const effect = (estimate - mu) / div;
@@ -228,6 +242,7 @@ export function compare(
   };
 }
 export function groupsOf(labels: string[], x: number[]) {
+  if(labels.length!==x.length) throw Error(tx("두 열의 길이가 일치해야 합니다."));
   const groups = new Map<string, number[]>();
   labels.forEach((key, i) => {
     const values = groups.get(key) || [];
@@ -239,7 +254,7 @@ export function groupsOf(labels: string[], x: number[]) {
 export function anova(groups: { name: string; values: number[] }[]) {
   const k = groups.length;
   if (k < 2 || k > 30 || groups.some((g) => g.values.length < 2))
-    throw Error("2 ~ 30개 집단, 집단별 2개 이상의 관측값이 필요합니다.");
+    throw Error(tx("2 ~ 30개 집단, 집단별 2개 이상의 관측값이 필요합니다."));
   const vars = groups.map((g) => ({
     name: g.name,
     n: g.values.length,
@@ -251,7 +266,7 @@ export function anova(groups: { name: string; values: number[] }[]) {
     m = mean(all);
   const between = addAll(vars.map((g) => g.n * (g.m - m) ** 2)),
     within = addAll(vars.map((g) => (g.n - 1) * g.s ** 2));
-  if (!(within > 0)) throw Error("집단 내 분산이 모두 0입니다.");
+  if (!(within > 0)) throw Error(tx("집단 내 분산이 모두 0입니다."));
   const df1 = k - 1,
     df2 = n - k,
     ms = within / df2,
@@ -309,12 +324,13 @@ export function ranks(x: number[]) {
   return out;
 }
 export function pearson(x: number[], y: number[]) {
+  if(x.length!==y.length) throw Error(tx("두 열의 길이가 일치해야 합니다."));
   const a = mean(x),
     b = mean(y);
   const xx = addAll(x.map((v) => (v - a) ** 2)),
     yy = addAll(y.map((v) => (v - b) ** 2));
   if (!(xx > 0 && yy > 0))
-    throw Error("상수열의 상관계수는 정의되지 않습니다.");
+    throw Error(tx("상수열의 상관계수는 정의되지 않습니다."));
   return clamp(
     addAll(x.map((v, i) => (v - a) * (y[i] - b))) /
       Math.sqrt(xx) /
@@ -325,7 +341,7 @@ export function pearson(x: number[], y: number[]) {
 }
 export function correlation(x: number[], y: number[], spearman = false) {
   if (x.length !== y.length || x.length < 3)
-    throw Error("같은 행에서 관측한 자료 세 쌍 이상이 필요합니다.");
+    throw Error(tx("같은 행에서 관측한 자료 세 쌍 이상이 필요합니다."));
   const n = x.length,
     a = spearman ? ranks(x) : x,
     b = spearman ? ranks(y) : y;
@@ -345,11 +361,13 @@ export function resample(
   level = 0.95,
 ) {
   integer(n, 100, 20000);
+  if (!x.length) throw Error(tx("표본이 없습니다."));
+  if (!(level>0 && level<1)) throw Error(tx("신뢰수준은 0과 1 사이여야 합니다."));
   if (
     x.length * n > 10_000_000 ||
     (kind === "median" && x.length * n > 2500000)
   )
-    throw Error("재표집 횟수를 줄이세요.");
+    throw Error(tx("재표집 횟수를 줄이세요."));
   const rng = prng(seed);
   const stat = (v: number[]) =>
     kind === "median"
@@ -375,12 +393,12 @@ export function contingency(a: string[], b: string[]) {
   const A = [...new Set(a)],
     B = [...new Set(b)];
   if (A.length < 2 || B.length < 2 || A.length > 64 || B.length > 64)
-    throw Error("각 열에 2 ~ 64개의 범주가 필요합니다.");
+    throw Error(tx("각 열에 2 ~ 64개의 범주가 필요합니다."));
   const n = a.length,
     rows = A.map(() => 0),
     cols = B.map(() => 0),
     counts = A.map(() => B.map(() => 0));
-  if (n !== b.length) throw Error("두 열의 길이가 일치해야 합니다.");
+  if (n !== b.length) throw Error(tx("두 열의 길이가 일치해야 합니다."));
   for (let i = 0; i < n; i++) {
     const j = A.indexOf(a[i]),
       k = B.indexOf(b[i]);

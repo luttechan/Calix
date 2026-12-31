@@ -1,3 +1,16 @@
+.startup-retry {
+  position: fixed;
+  bottom: 15vh;
+  z-index: 2;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: .8rem 1.3rem;
+  border: 1px solid #fff4;
+  border-radius: 1rem;
+  background: #302a36;
+  color: #fff;
+  cursor: pointer;
+}
 #calix-startup {
   position: fixed;
   inset: 0;
@@ -109,3 +122,121 @@
 :root[data-reduce-motion] .startup-aurora::after,
 :root[data-reduce-motion] .startup-logo,
 :root[data-reduce-motion] .startup-track i { animation: none; }
+
+/* The signet is centred first. Its own measured width, including the
+   wordmark, determines both resting positions at any DPI. */
+.aurora-signet { display: none; }
+html[data-calix-boot="prism"] { background: #09080c; }
+[data-calix-boot="prism"] #calix-startup,
+.aurora-veil {
+  background: radial-gradient(ellipse at 50% 50%, #140f17 0%, #0d0a10 42%, #08070a 100%);
+}
+[data-calix-boot="prism"] :is(.startup-content,.startup-aurora) { display: none; }
+[data-calix-boot="prism"] .aurora-signet, .aurora-exit .aurora-signet {
+  position: absolute;
+  display: grid;
+  --tile: min(25vw, clamp(76px, 12.8vmin, 138px));
+  width: max-content;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  transform-origin: calc(var(--tile) * .5) 50%;
+  pointer-events: none;
+}
+.aurora-pair {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--tile) * .186);
+}
+.aurora-tile {
+  z-index: 1;
+  display:block;
+  width: var(--tile);
+  height: var(--tile);
+  flex: none;
+  filter: drop-shadow(0 0.06em 0.45em #ef7cb01c);
+}
+.aurora-word {
+  display: block;
+  color: #fffbfd;
+  font-size: calc(var(--tile) * .873);
+  padding: .06em .065em .08em 0;
+  line-height: 1;
+  white-space: nowrap;
+}
+.aurora-word .calix-wordmark { display: block; transform-origin: left 55%; }
+.aurora-veil { position: absolute; inset: 0; }
+.aurora-exit {
+  display: block; position: fixed; max-width: none; max-height: none; overflow: hidden;
+  z-index: 2147483000; background: transparent;
+  inset: 0; width: 100%; height: 100%; padding: 0; margin: 0; border: 0;
+  pointer-events: none; transition: none; color-scheme: dark;
+}
+[data-receive-signet] { opacity: 0 !important; }
+.aurora-exit::backdrop { background: transparent; pointer-events: none; }
+.aurora-exit .aurora-line { display: none; }
+.aurora-line {
+  position: absolute;
+  top: calc(100% + clamp(26px, 4.7vmin, 54px));
+  left: 25%;
+  width: 50%;
+  height: 2px;
+  border-radius: 5px;
+  background: #ffffff24;
+  overflow: hidden;
+}
+.aurora-line i { display: block; height: 100%; background: #edcedf; border-radius: inherit; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion]) #calix-startup {
+    .aurora-pair {
+      animation: calix-unfold .715s .285s cubic-bezier(.26,.035,.09,1) both;
+    }
+    .aurora-tile {
+      animation: calix-pulse .405s cubic-bezier(.24,.74,.24,1) both;
+    }
+    .aurora-word {
+      animation: calix-unmask .584s .362s cubic-bezier(.32,.025,.13,1) both;
+    }
+    .aurora-word .calix-wordmark {
+      animation: calix-letter .612s .38s cubic-bezier(.22,.77,.18,1) both;
+    }
+    .aurora-line {
+      animation: calix-rail .31s 1.32s ease-out backwards;
+    }
+    .aurora-line i {
+      width: 46%;
+      animation: calix-indeterminate 1.34s 1.32s cubic-bezier(.43,.15,.47,.86) infinite both;
+    }
+  }
+}
+:root[data-cue-pending] #calix-startup .aurora-pair,
+:root[data-cue-pending] #calix-startup .aurora-pair * { animation-play-state: paused !important; }
+@keyframes calix-pulse {
+  0% { transform: scale(.58); opacity: .06; }
+  49% { transform: scale(1.032); opacity: 1; }
+  to { transform: scale(1); opacity: 1; }
+}
+@keyframes calix-unfold {
+  from { transform: translateX(calc((100% - var(--tile)) / 2)); }
+  to { transform: translateX(0); }
+}
+@keyframes calix-unmask {
+  0% { clip-path: inset(0 100% 0 0); opacity: .45; }
+  58% { opacity: 1; }
+  to { clip-path: inset(0 0 0 0); opacity: 1; }
+}
+@keyframes calix-letter {
+  from { transform: translateX(-.145em) scaleX(.79); }
+  to { transform: none; }
+}
+@keyframes calix-rail { from { opacity: 0; } }
+@keyframes calix-indeterminate {
+  0% { transform: translateX(-100%) scaleX(.68); }
+  54% { transform: translateX(56%) scaleX(1.14); }
+  100% { transform: translateX(217%) scaleX(.72); }
+}
+:root[data-reduce-motion] .aurora-line i { background: #ffffff55; }
+@media (prefers-reduced-motion: reduce) {
+  [data-calix-boot="prism"] #calix-startup { transition: none; }
+  .aurora-line i { background: #ffffff55; }
+}

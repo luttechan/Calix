@@ -106,8 +106,9 @@ class OrchardPack:
                 bundled = self.bundled()
                 if bundled and bundled.is_file() and bundled.stat().st_size == spec["size"]:
                     try:
+                        # The archive is shared by every profile. Only explicit
+                        # content removal should discard the offline installer.
                         self._install(bundled, scratch, spec)
-                        self._remove_bundled()
                         return
                     except (OSError, ValueError):
                         pass

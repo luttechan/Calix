@@ -1,0 +1,74 @@
+.closing-title {
+  position:absolute; inset:0; overflow:hidden;
+  container-type:size;
+  display:grid; place-items:center;
+  background:#000; color:#fff; pointer-events:none; user-select:none;
+}
+.closing-stack {
+  display:flex; flex-flow:column; align-items:center;
+  font-size:min(6.3cqw, 5.15cqh);
+  line-height:1; transform:translateY(-.13em);
+  animation:calixCloseOut 2.85s 13s ease-in-out forwards;
+}
+.closing-brand {
+  display:flex; align-items:center; gap:.355em; white-space:nowrap;
+  animation:calixUnfoldBrand 1.5s 1.35s cubic-bezier(.19,.77,.18,1) both,
+    calixRaiseBrand 1.65s 2.48s cubic-bezier(.34,.05,.13,1) both;
+}
+.closing-brand img {
+  display:block; width:1.52em; height:1.52em; image-rendering:auto;
+  animation:calixRevealMark 2.1s ease-in-out both;
+}
+.closing-brand > div {
+  display:flex; align-items:baseline; gap:.245em;
+  animation:calixPrintWordmark 1.5s 1.4s cubic-bezier(.17,.67,.22,1) both;
+}
+.closing-brand span:first-child {
+  font:880 1em/1.18 "Calix Wordmark", "Segoe UI", sans-serif;
+  letter-spacing:-.055em; color:#fff;
+}
+.closing-brand span+span {font-size:.72em;font-weight:570;letter-spacing:-.043em;color:#e4ebff;}
+.closing-ink {
+  display:block; flex:none;
+  width:12.85em; height:auto; max-width:none; max-height:none; margin-top:1.14em;
+  color:#fffaec; overflow:visible;
+}
+.closing-ink path {
+  stroke-dasharray:1 1;
+  animation:calixPenStroke linear both;
+}
+.closing-end {
+  margin-top:4em; padding-inline-start:.54em;
+  color:#f4e0b8; font-size:max(11px,.365em); font-weight:480;
+  line-height:1.4; letter-spacing:.54em; white-space:nowrap;
+  animation:calixLastLine 1.95s 8.95s ease-in-out both;
+}
+.closing-title[data-paused] * {animation-play-state:paused!important}
+.closing-title[data-still] * {animation:none!important}
+@keyframes calixRevealMark {
+  from {opacity:0;transform:scale(.88)}
+  to {opacity:1;transform:scale(1)}
+}
+@keyframes calixUnfoldBrand {
+  from {transform:translateX(calc(50% - .76em))}
+  to {transform:translateX(0)}
+}
+/* The badge starts at screen centre. Keep the title group centred at rest. */
+@keyframes calixRaiseBrand {
+  from {translate:0 calc(1.89em + max(.986em,29.7px))}
+  to {translate:0 0}
+}
+@keyframes calixPrintWordmark {
+  from {clip-path:inset(-.15em 100% -.15em -.02em);opacity:0;transform:translateX(-.18em)}
+  to {clip-path:inset(-.15em -.05em);opacity:1;transform:none}
+}
+@keyframes calixPenStroke {
+  0% {stroke-dashoffset:1;opacity:0}
+  12% {opacity:1}
+  100% {stroke-dashoffset:0;opacity:1}
+}
+@keyframes calixLastLine {
+  from {opacity:0;transform:translateY(.42em)}
+  to {opacity:1;transform:none}
+}
+@keyframes calixCloseOut {from{opacity:1}to{opacity:0}}

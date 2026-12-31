@@ -1,3 +1,4 @@
+import { tx } from "../labels";
 import { finite, integer, addAll, mean } from "../math/numeric";
 import { prng } from "./distributions";
 import { glm, randomIntercept } from "./advanced";
@@ -36,14 +37,14 @@ export function foldIndex(
     fold = y.map(() => -1);
   if (groups) {
     if (groups.length !== y.length || groups.some((t) => !t.trim()))
-      throw Error("분할 기준 열에 비어 있는 값이 있습니다.");
+      throw Error(tx("분할 기준 열에 비어 있는 값이 있습니다."));
     const map = new Map<string, number[]>();
     for (const i of ix) {
       const list = map.get(groups[i]);
       if (list) list.push(i);
       else map.set(groups[i], [i]);
     }
-    if (map.size < k) throw Error("개체 수보다 많은 폴드로 나눌 수 없습니다.");
+    if (map.size < k) throw Error(tx("개체 수보다 많은 폴드로 나눌 수 없습니다."));
     const sizes = Array(k).fill(0) as number[];
     const sets = shuffle(Array.from(map.values())).sort(
       (a, b) => b.length - a.length,
@@ -67,7 +68,7 @@ export function auc(truth: number[], score: number[]) {
     truth.some((y) => y !== 1 && y !== 0)
   )
     throw Error(
-      "AUC 계산에는 이진 반응과 짝을 이룬 유한한 예측값이 필요합니다.",
+      tx("AUC 계산에는 이진 반응과 짝을 이룬 유한한 예측값이 필요합니다."),
     );
   const order = score
     .map((s, i) => ({ s, y: truth[i] }))
@@ -103,10 +104,10 @@ export function validateModel(q: CVJob, step?: (i: number) => void) {
     poisson = model === "poisson";
   if (n < 4 || x.length !== n || n > 30000 || n * p * p * folds > 11000000)
     throw Error(
-      "교차검증 자료의 행 수, 설명변수 수 또는 분할 수를 조정하세요.",
+      tx("교차검증 자료의 행 수, 설명변수 수 또는 분할 수를 조정하세요."),
     );
   if (model === "mixed" && !groups)
-    throw Error("혼합효과 모형은 개체별로 나누세요.");
+    throw Error(tx("혼합효과 모형은 개체별로 나누세요."));
   if (
     y.some(
       (v) =>
@@ -115,20 +116,20 @@ export function validateModel(q: CVJob, step?: (i: number) => void) {
         (poisson && (v < 0 || !Number.isInteger(v))),
     )
   )
-    throw Error("반응변수를 확인하세요.");
+    throw Error(tx("반응변수를 확인하세요."));
   if (
     exposure &&
     (exposure.length !== n ||
       exposure.some((v) => v <= 0 || !Number.isFinite(v)))
   )
-    throw Error("노출량을 확인하세요.");
+    throw Error(tx("노출량을 확인하세요."));
   if (
     q.groups2 &&
     (model !== "mixed" ||
       q.groups2.length !== n ||
       q.groups2.some((s) => !s.trim()))
   )
-    throw Error("검증용 두 번째 식별자를 확인하세요.");
+    throw Error(tx("검증용 두 번째 식별자를 확인하세요."));
   const f = foldIndex(y, folds, seed, groups, bin);
   const prediction = Array(n).fill(0) as number[],
     base = [...prediction],
@@ -149,7 +150,7 @@ export function validateModel(q: CVJob, step?: (i: number) => void) {
       const select = <T>(a: T[]) => train.map((i) => a[i]);
       const xx = select(x),
         yy = select(y);
-      if (!test.length || !xx.length) throw Error("분할 수를 확인하세요.");
+      if (!test.length || !xx.length) throw Error(tx("분할 수를 확인하세요."));
       const sampleMean = mean(yy);
       const beta =
         model === "ols"
@@ -185,7 +186,7 @@ export function validateModel(q: CVJob, step?: (i: number) => void) {
         );
         base[i] = finite(rate * offset);
         if (poisson && (prediction[i] === 0 || base[i] === 0))
-          throw Error("0으로 수렴한 예측값을 확인하세요.");
+          throw Error(tx("0으로 수렴한 예측값을 확인하세요."));
         loss[i] = finite(
           bin
             ? softplus(y[i] ? -raw : raw)
@@ -211,7 +212,7 @@ export function validateModel(q: CVJob, step?: (i: number) => void) {
       step?.(fold + 1);
     } catch (e) {
       throw Error(
-        fold + 1 + "번 폴드의 학습 표본을 확인하세요. " + (e as Error).message,
+        tx("{0}번 폴드의 학습 표본을 확인하세요. {1}", fold + 1, (e as Error).message),
       );
     }
   }

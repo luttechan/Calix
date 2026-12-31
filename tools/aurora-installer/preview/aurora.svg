@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1248 732" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="light" x1="0" x2="1" y1="0" y2="0">
+      <stop stop-color="#7e4292"/>
+      <stop offset=".22" stop-color="#c284f9"/>
+      <stop offset=".48" stop-color="#f5accc"/>
+      <stop offset=".79" stop-color="#f9a1c7"/>
+      <stop offset="1" stop-color="#c04381"/>
+    </linearGradient>
+    <radialGradient id="pink">
+      <stop stop-color="#f86796" stop-opacity=".86"/>
+      <stop offset=".48" stop-color="#b83976" stop-opacity=".5"/>
+      <stop offset="1" stop-color="#853270" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="violet">
+      <stop stop-color="#9c75e9" stop-opacity=".72"/>
+      <stop offset=".4" stop-color="#7456ab" stop-opacity=".39"/>
+      <stop offset="1" stop-color="#462578" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="night" x2="0" y2="1">
+      <stop stop-color="#000" stop-opacity=".62"/>
+      <stop offset=".34" stop-color="#000" stop-opacity=".14"/>
+      <stop offset=".66" stop-color="#000" stop-opacity=".08"/>
+      <stop offset="1" stop-color="#000" stop-opacity=".92"/>
+    </linearGradient>
+    <linearGradient id="surface" x2="0" y2="1">
+      <stop stop-color="#140b14"/>
+      <stop offset=".36" stop-color="#0e0912"/>
+      <stop offset=".83" stop-color="#020203"/>
+      <stop offset="1" stop-color="#000"/>
+    </linearGradient>
+    <path id="rim" d="M-110 578C184 436 476 539 787 467C985 421 1080 292 1370 258"/>
+    <filter id="atmosphere" color-interpolation-filters="sRGB" x="-30%" y="-80%" width="160%" height="260%"><feGaussianBlur stdDeviation="42"/></filter>
+    <filter id="bloom" color-interpolation-filters="sRGB" x="-12%" y="-28%" width="124%" height="156%"><feGaussianBlur stdDeviation="9"/></filter>
+  </defs>
+  <rect width="1248" height="732" fill="#020203"/>
+  <ellipse cx="1072" cy="375" rx="615" ry="306" fill="url(#pink)" opacity=".54" transform="rotate(-26 1072 375)"/>
+  <ellipse cx="212" cy="482" rx="620" ry="264" fill="url(#violet)" opacity=".58" transform="rotate(8 212 482)"/>
+  <ellipse cx="758" cy="474" rx="456" ry="118" fill="url(#pink)" opacity=".51" transform="rotate(-13 758 474)"/>
+  <g fill="none" stroke="url(#light)">
+    <use href="#rim" stroke-width="110" opacity=".28" filter="url(#atmosphere)"/>
+    <use href="#rim" stroke-width="22" opacity=".46" filter="url(#bloom)"/>
+    <use href="#rim" stroke-width="4" opacity=".55"/>
+    <path d="M-110 572C164 406 492 533 787 467S1122 215 1390 254" stroke-width="1.4" opacity=".29"/>
+  </g>
+  <path fill="url(#surface)" d="M-110 578C184 436 476 539 787 467C985 421 1080 292 1370 258V820H-110Z"/>
+  <rect width="1248" height="732" fill="url(#night)"/>
+</svg>

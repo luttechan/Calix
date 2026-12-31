@@ -1,3 +1,4 @@
+import { tx } from "../labels";
 // Positive arguments only. Log-space normalisation and lower/upper tails
 // evaluated separately avoid subtractive cancellation near a small p-value.
 import { clamp, finite, integer, pos } from "../math/numeric";
@@ -35,7 +36,7 @@ function betaFraction(a: number, b: number, x: number) {
     F *= delta;
     if (Math.abs(delta - 1) < 4e-15) return F;
   }
-  throw Error("불완전 베타 함수가 수렴하지 않습니다.");
+  throw Error(tx("불완전 베타 함수가 수렴하지 않습니다."));
 }
 export function incBeta(x: number, a: number, b: number) {
   pos(a);
@@ -65,10 +66,13 @@ export function tTwo(t: number, df: number) {
 }
 export function tCritical(df: number, level = 0.95) {
   if (!(level > 0 && level < 1))
-    throw Error("신뢰수준은 0과 1 사이여야 합니다.");
+    throw Error(tx("신뢰수준은 0과 1 사이여야 합니다."));
   let lo = 0,
     hi = 2;
-  while (tTwo(hi, df) > 1 - level && hi < 1e9) hi *= 2;
+  while (tTwo(hi, df) > 1 - level) {
+    if (hi > Math.sqrt(Number.MAX_VALUE)/2) throw Error(tx("숫자 범위를 넘었습니다."));
+    hi *= 2;
+  }
   for (let i = 0; i < 68; i++) {
     const mid = (lo + hi) / 2;
     if (tTwo(mid, df) > 1 - level) lo = mid;
@@ -77,7 +81,7 @@ export function tCritical(df: number, level = 0.95) {
   return (lo + hi) / 2;
 }
 export function fUpper(f: number, d1: number, d2: number) {
-  if (f < 0) throw Error("F 통계량을 계산하지 못했습니다.");
+  if (f < 0) throw Error(tx("F 통계량을 계산하지 못했습니다."));
   return incBeta(d2 / (d2 + d1 * f), d2 / 2, d1 / 2);
 }
 export function gammaUpper(a: number, x: number) {
@@ -85,7 +89,7 @@ export function gammaUpper(a: number, x: number) {
   if (x === 0) return 1;
   if (x === Infinity) return 0;
   if (!Number.isFinite(x) || x < 0)
-    throw Error("감마 함수의 인수가 올바르지 않습니다.");
+    throw Error(tx("감마 함수의 인수가 올바르지 않습니다."));
   const p = Math.exp(a * Math.log(x) - x - logGamma(a));
   if (x < a + 1) {
     let v = 1 / a,
@@ -110,7 +114,7 @@ export function gammaUpper(a: number, x: number) {
       if (Math.abs(diff - 1) < 3e-15) return clamp(p * v, 0, 1);
     }
   }
-  throw Error("불완전 감마 함수가 수렴하지 않습니다.");
+  throw Error(tx("불완전 감마 함수가 수렴하지 않습니다."));
 }
 const logChoose = (n: number, k: number) =>
   logGamma(n + 1) - logGamma(k + 1) - logGamma(n - k + 1);
@@ -121,7 +125,7 @@ export function fisher(a: number, b: number, c: number, d: number) {
     k = a + c;
   const L = Math.max(0, r + k - n),
     H = Math.min(r, k);
-  if (H - L > 200000) throw Error("정확 검정 표본 수가 너무 많습니다.");
+  if (H - L > 200000) throw Error(tx("정확 검정 표본 수가 너무 많습니다."));
   const base = logChoose(n, r);
   const observed = logChoose(k, a) + logChoose(n - k, r - a) - base;
   let logP = logChoose(k, L) + logChoose(n - k, r - L) - base,

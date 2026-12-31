@@ -25,7 +25,7 @@ export type DeskProps = {
   study: (link: StudyLink) => void;
   planner: (day: string) => void;
 };
-export type Screen = { tab: ResearchTab; id?: string; serial: number };
+export type Screen = { tab: ResearchTab; id?: string; serial: number; noteAction?: ResearchVisit["noteAction"] };
 export const message = (e: unknown) =>
   t(e instanceof Error ? e.message : typeof e === "string" ? e : "요청을 처리하지 못했습니다.");
 const blank: Stacks = { entries: [], files: [], folders: [], job: "", graduate: false };
@@ -88,8 +88,8 @@ export function useWorkspace({ context, today, study, planner, visit }: DeskProp
     };
   }, [reload]);
   useEffect(() => {
-    go(visit.tab, visit.id);
-  }, [go, visit]);
+    setPage(prev => ({tab:visit.tab, id:visit.id, serial:prev.serial+1, noteAction:visit.noteAction}));
+  }, [visit]);
   useEffect(() => {
     if (!scanning) return;
     let current = true,
@@ -139,7 +139,7 @@ export function useWorkspace({ context, today, study, planner, visit }: DeskProp
       let params: Record<string, unknown>;
       if (id) params = id === "all" ? { all: true } : { id };
       else {
-        if (!isTauri()) throw new Error(t(single?"파일 추가는 Windows용 Calix에서 지원합니다.":"폴더 연결은 Windows용 Calix에서 지원합니다."));
+        if (!isTauri()) throw new Error(t(single?"파일 추가는 Windows용 Calix에서 지원합니다.":"폴더 연결은 Windows 앱 전용입니다."));
         const ticket = await invoke<string | null>("research_folder", { context, single });
         if (!ticket || !mounted.current) return;
         params = { ticket, single };
@@ -256,7 +256,7 @@ export function useWorkspace({ context, today, study, planner, visit }: DeskProp
       opening.current = false;
     }
   }
-  async function exportText(format: Output | "ics", body: string) {
+  async function exportText(format: Output | "ics" | "md", body: string) {
     try {
       if (await output(format, body)) notify(t("파일 저장 완료"));
     } catch (e) {

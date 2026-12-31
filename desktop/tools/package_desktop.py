@@ -24,7 +24,6 @@ def main():
             environment["PATH"] = str(Path(sys.executable).parent) + os.pathsep + os.environ["PATH"]
             subprocess.run([pnpm, "exec", "tauri", "build", "--ci", *options], cwd=desktop, env=environment, check=True)
             subprocess.run([sys.executable, __file__, *(["--lite"] if lite else [])], check=True)
-        subprocess.run([sys.executable, "-B", str(ROOT / "tools/calix-companion/build.py")], check=True)
         return
     release = Path(os.environ.get("CARGO_TARGET_DIR", desktop / "src-tauri/target")) / "release"
     output = desktop / ".build/packages"
@@ -58,6 +57,14 @@ def main():
             f"Calix {version}/calix-engine.exe",
         )
         z.write(desktop / "src-tauri/engine/Calix-Interpreter.exe", f"Calix {version}/Calix-Interpreter.exe")
+        z.write(desktop / "src-tauri/engine/Calix-Memoria.exe", f"Calix {version}/Calix-Memoria.exe")
+        memoria = desktop / "src-tauri/engine/memoria"
+        assert (memoria / "memoria-core.exe").is_file() and (memoria / "NOTICES.txt").is_file()
+        for file in sorted(memoria.rglob("*")):
+            if file.is_symlink() or file.is_junction():
+                raise ValueError("Unexpected link in Memoria")
+            if file.is_file():
+                z.write(file, f"Calix {version}/_internal/memoria/" + file.relative_to(memoria).as_posix())
         internal = desktop / "src-tauri/engine/_internal"
         assert not any(path.name.lower() == "qtwebengineprocess.exe" for path in internal.rglob("*.exe")), "Legacy Qt video browser is still bundled"
         for path in internal.rglob("*"):
@@ -68,7 +75,8 @@ def main():
                 )
         if not args.lite:
             z.write(orchard_pack, f"Calix {version}/calix-orchard.zip")
-        z.write(ROOT / "LICENSE", f"Calix {version}/LICENSE")
+        for notice in ("LICENSE", "LICENSES/MIT.txt", "docs/licensing.md", "THIRD_PARTY_NOTICES.md"):
+            z.write(ROOT / notice, f"Calix {version}/{notice}")
         z.write(
             ROOT / "asset/style/Pretendard-OFL.txt", f"Calix {version}/Pretendard-OFL.txt"
         )

@@ -3,15 +3,16 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || "playwright");
-const shelf = readFileSync(new URL("../web/shelf.js", import.meta.url), "utf8");
+const modules = new Map(["shelf.js", "language-ui.js"].map(name =>
+  ["/" + name, readFileSync(new URL("../web/" + name, import.meta.url), "utf8")]));
 const browser = await chromium.launch({executablePath:process.env.BROWSER_PATH || undefined});
 try {
   const page = await browser.newPage({serviceWorkers:"block"});
   await page.route("**/*", route => {
     const url = new URL(route.request().url());
     if (url.origin !== "http://127.0.0.1:31994") return route.abort();
-    return route.fulfill(url.pathname === "/shelf.js"
-      ? {body:shelf,contentType:"text/javascript"}
+    return route.fulfill(modules.has(url.pathname)
+      ? {body:modules.get(url.pathname),contentType:"text/javascript"}
       : {body:"<!doctype html><title>Study record migration</title>",contentType:"text/html"});
   });
   await page.goto("http://127.0.0.1:31994/");

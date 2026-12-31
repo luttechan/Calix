@@ -35,6 +35,7 @@ export function VesperPairing() {
   const { mutate } = useCalix();
   const [interfaces, setInterfaces] = useState<string[]>([]);
   const [host, setHost] = useState("");
+  const network = host || interfaces[0] || "";
   const [code, setCode] = useState<Code | null>(null);
   const [seconds, setSeconds] = useState(0);
   const [pending, setPending] = useState(false);
@@ -56,25 +57,46 @@ export function VesperPairing() {
   }, []);
 
   useEffect(() => {
-    if (!code || status.phase === "complete") return;
+    if (!code || pending || status.phase === "complete") return;
+    const generation = request.current;
     let open = true;
     let polling = false;
-    const update = () => {
-      const left = secondsLeft(code);
-      setSeconds(left);
-      if (left === 0) {
-        void rpc("vesper.transfer.close").catch(() => {});
-        setCode(null);
-        setStatus({ phase: "closed" });
-        setExpired(true);
-      }
+    const current = () => open && generation === request.current;
+    const expire = () => {
+      if (!current()) return;
+      open = false;
+      request.current++;
+      setCode(null);
+      setSeconds(0);
+      setShowLink(false);
+      setFailed(null);
+      setStatus({ phase: "closed" });
+      setExpired(true);
+      void rpc("vesper.transfer.close").catch(() => {});
     };
+    const update = () => {
+      if (!current()) return;
+      const left = secondsLeft(code);
+      if (left === 0) expire();
+      else if (status.phase === "waiting") setSeconds(left);
+    };
+    update();
     const poll = () => {
       update();
-      if (polling || secondsLeft(code) === 0) return;
+      if (polling || !current() || document.hidden) return;
       polling = true;
       void rpc<Status>("vesper.transfer.status").then(next => {
-        if (open && next && ["closed","waiting","approval","complete"].includes(next.phase)) setStatus(previous => previous.phase === "complete" ? previous : next);
+        if (!current() || !next) return;
+        if (next.phase === "closed" || !secondsLeft(code)) return expire();
+        if (next.phase === "complete") {
+          setCode(null);
+          setShowLink(false);
+          setStatus(next);
+        } else if (next.phase === "approval" || next.phase === "waiting") {
+          setStatus(prev => prev.phase === next.phase && prev.code === next.code &&
+            prev.name === next.name && prev.reader === next.reader &&
+            prev.readerOnly === next.readerOnly ? prev : next);
+        }
       }).catch(() => {}).finally(() => { polling = false; });
     };
     const timer = window.setInterval(poll, 1000);
@@ -86,27 +108,34 @@ export function VesperPairing() {
       document.removeEventListener("visibilitychange", update);
       window.removeEventListener("focus", update);
     };
-  }, [code, status.phase]);
+  }, [code, status.phase, pending]);
 
   const generate = async () => {
     const current = ++request.current;
     setPending(true);
+    setStatus({ phase: "closed" });
     setCode(null);
     setExpired(false);
     setFailed(null);
     setShowLink(false);
     try {
-      const next = prepareCode(await rpc<Preview>("vesper.transfer.start", { host }));
+      const next = prepareCode(await rpc<Preview>("vesper.transfer.start", { host: network }));
       if (current !== request.current) return;
       const left = secondsLeft(next);
-      if (left === 0) setExpired(true);
+      if (left === 0) {
+        setExpired(true);
+        void rpc("vesper.transfer.close").catch(() => {});
+      }
       else {
         setSeconds(left);
         setCode(next);
         setStatus({ phase: "waiting" });
       }
     } catch {
-      if (current === request.current) setFailed("code");
+      if (current === request.current) {
+        setFailed("code");
+        void rpc("vesper.transfer.close").catch(() => {});
+      }
     } finally {
       if (current === request.current) setPending(false);
     }
@@ -121,17 +150,20 @@ export function VesperPairing() {
     void rpc("vesper.transfer.close").catch(() => {});
   };
   const approve = async () => {
+    if (!code || pending || status.phase !== "approval" || !secondsLeft(code)) return;
+    const current = ++request.current;
     setPending(true);
     setFailed(null);
     try {
       const next = await mutate("vesper.transfer.approve", { reader: Boolean(status.reader && (status.readerOnly || reader)) }) as Status;
+      if (current !== request.current) return;
       if (!next || next.phase!=="complete") throw Error("Pairing incomplete");
       setCode(null);
       setStatus(next);
     } catch {
-      setFailed("approval");
+      if (current === request.current) setFailed("approval");
     } finally {
-      setPending(false);
+      if (current === request.current) setPending(false);
     }
   };
   const remaining = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
@@ -150,7 +182,7 @@ export function VesperPairing() {
           </div>
           <p className="vesper-pairing-status">{t("Vesper와 같은 Wi-Fi에 연결하세요.")}</p>
           {interfaces.length > 1 && <label>{t("네트워크 주소")}
-            <select value={host || interfaces[0]} disabled={!!code || pending} onChange={event => setHost(event.target.value)}>
+            <select value={network} disabled={!!code || pending} onChange={event => setHost(event.target.value)}>
               {interfaces.map(address => <option key={address}>{address}</option>)}
             </select>
           </label>}
@@ -178,11 +210,14 @@ export function VesperPairing() {
               </button>}
             {code && <button type="button" disabled={pending} onClick={close}>{t("QR 닫기")}</button>}
             {code && status.phase === "waiting" && <button type="button" onClick={() => {
-              void navigator.clipboard?.writeText(code.uri).catch(() => setShowLink(true));
+              const current = request.current;
+              void navigator.clipboard?.writeText(code.uri).catch(() => {
+                if (current === request.current) setShowLink(true);
+              });
               if (!navigator.clipboard) setShowLink(true);
             }}><Clipboard size={15} aria-hidden="true" />{t("연동 주소 복사")}</button>}
           </div>
-          {code && showLink && <input readOnly aria-label={t("연동 주소")} value={code.uri} onFocus={event => event.currentTarget.select()} />}
+          {code && showLink && status.phase === "waiting" && <input readOnly aria-label={t("연동 주소")} value={code.uri} onFocus={event => event.currentTarget.select()} />}
           {expired && <p role="status">{t("QR 코드가 만료됐습니다.")}</p>}
           {failed && <p className="danger" role="alert">{t(failed === "approval" ? "연동을 완료하지 못했습니다." : "QR 코드를 만들지 못했습니다.")}</p>}
         </div>

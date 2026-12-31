@@ -1,6 +1,8 @@
+import { acceptLabels } from "../labels";
 import { glm, randomIntercept } from "./advanced";
 import { crossedIntercept } from "./crossed";
 self.onmessage = (e) => {
+  if (acceptLabels(e.data)) return;
   const { x, y, model, reml, g, g2, level, exposure } = e.data;
   try {
     const result =

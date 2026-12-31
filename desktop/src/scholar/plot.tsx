@@ -1,3 +1,4 @@
+import { tx } from "./labels";
 import {
   useState,
   useEffect,
@@ -112,7 +113,7 @@ type Props = {
 };
 export function Plot({
   series,
-  title = "그래프",
+  title = tx("그래프"),
   labelX = "x",
   labelY = "y",
   x,
@@ -455,24 +456,24 @@ export function Plot({
       <div className="plot-head">
         <h3>{title}</h3>
         <Row>
-          <IconBtn label="확대" onClick={() => zoom(0.7)}>
+          <IconBtn label={tx("확대")} onClick={() => zoom(0.7)}>
             <Plus />
           </IconBtn>
-          <IconBtn label="축소" onClick={() => zoom(1 / 0.7)}>
+          <IconBtn label={tx("축소")} onClick={() => zoom(1 / 0.7)}>
             <Minus />
           </IconBtn>
-          <IconBtn label="범위 복원" onClick={() => apply(null)}>
+          <IconBtn label={tx("범위 복원")} onClick={() => apply(null)}>
             <Maximize />
           </IconBtn>
           {!noData && (
-            <IconBtn label="그래프 데이터 CSV" onClick={exportData}>
+            <IconBtn label={tx("그래프 데이터 CSV")} onClick={exportData}>
               <Download />
             </IconBtn>
           )}
-          <IconBtn label="그래프 PNG" onClick={() => save().catch(report)}>
+          <IconBtn label={tx("그래프 PNG")} onClick={() => save().catch(report)}>
             <ImageDown />
           </IconBtn>
-          <IconBtn label="그래프 SVG" onClick={() => save("svg").catch(report)}>
+          <IconBtn label={tx("그래프 SVG")} onClick={() => save("svg").catch(report)}>
             <FileChartLine />
           </IconBtn>
         </Row>

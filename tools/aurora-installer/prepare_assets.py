@@ -11,13 +11,15 @@ ASSETS = HERE.parents[1] / "asset"
 TARGET = HERE / "frontend/assets"
 TARGET.mkdir(parents=True, exist_ok=True)
 
-for source in ("icons/calix.svg", "style/CalixWordmark.woff2", "style/OFL-WantedSans.txt",
+for source in ("icons/calix.svg", "icons/aurora2.svg", "style/CalixWordmark.woff2", "style/OFL-WantedSans.txt",
                "style/Pretendard-OFL.txt"):
     copy2(ASSETS / source, TARGET / Path(source).name)
 
 # The same Tauri program is embedded twice (setup and uninstall). Only ship
 # glyphs for its fixed strings. Native OS error text can use the system font.
 texts = [HERE / "frontend/index.html", HERE / "frontend/setup.js", *sorted((HERE / "src").rglob("*.rs"))]
+if (HERE / "preview/index.html").is_file():
+    texts.append(HERE / "preview/index.html")
 letters = "".join(p.read_text(encoding="utf-8") for p in texts)
 font = TTFont(ASSETS / "style/PretendardVariable.ttf", recalcTimestamp=False)
 selector = subset.Subsetter()

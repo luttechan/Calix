@@ -41,7 +41,7 @@
 .anki-table-scroll table {width:100%;border-collapse:separate;border-spacing:0;table-layout:auto;}
 .anki-table-scroll :is(td,th){text-align:right;white-space:nowrap;padding:12px clamp(6px,1.2cqw,16px);font-size:14px;border-bottom:1px solid var(--plan-rule);}
 .anki-table-scroll thead th{position:sticky;z-index:1;top:0;background:color-mix(in srgb,var(--surface) 94%,var(--ink));color:var(--muted);font-size:13px;font-weight:590;}
-.anki-table-scroll :is(td,th):first-child {text-align:left;}
+.anki-table-scroll :is(td,th):first-child {text-align: start;}
 .anki-table-scroll th[scope=row]{width:42%;padding:0;min-width:150px;max-width:54cqw;}
 .anki-table-scroll th button {display:flex;align-items:center;justify-content:flex-start;gap:8px;min-height:40px;width:100%;text-align:start;
   background:none;border:none;color:var(--ink);font-size:14px;font-weight:550;padding:11px clamp(6px,1.2cqw,16px);white-space:normal;overflow-wrap:anywhere;word-break:keep-all;}

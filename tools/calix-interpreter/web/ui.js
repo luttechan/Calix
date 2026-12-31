@@ -1,3 +1,4 @@
+import { trn, messageFor } from "./language-ui.js";
 import { icon } from "./icons.js";
 export const $ = (id) => document.getElementById(id);
 export const invoke = (...args) => window.__TAURI__.core.invoke(...args);
@@ -64,9 +65,9 @@ export function define(node, name) {
   node.id = name;
   return node;
 }
-export function reason(e, fallback = "요청을 완료하지 못했습니다.") {
+export function reason(e, fallback = trn("요청을 완료하지 못했습니다.")) {
   const message = typeof e === "string" ? e : e?.message;
-  return /[가-힣]/.test(message) ? message : fallback;
+  return messageFor(message, fallback);
 }
 export function fitText(node, limit = 340) {
   node.style.height = "auto";
@@ -76,13 +77,13 @@ export async function copyText(text, hint) {
   if (!text) return;
   try {
     await navigator.clipboard.writeText(text);
-    hint("복사 완료");
+    hint(trn("복사 완료"));
   } catch {
-    hint("클립보드 접근 권한을 확인하세요.");
+    hint(trn("클립보드 접근 권한을 확인하세요."));
   }
 }
 export function busy(title) {
-  if (!$("busy").hidden) throw Error("진행 중인 작업이 끝난 후 다시 시도하세요.");
+  if (!$("busy").hidden) throw Error(trn("진행 중인 작업이 끝난 후 다시 시도하세요."));
   const signal = new AbortController();
   const box = $("busy"),
     message = box.querySelector('[role="status"]');
@@ -92,7 +93,7 @@ export function busy(title) {
   $("abort-job").onclick = () => {
     signal.abort();
     $("abort-job").disabled = true;
-    message.textContent = "중단 중";
+    message.textContent = trn("중단 중");
   };
   return {
     signal: signal.signal,

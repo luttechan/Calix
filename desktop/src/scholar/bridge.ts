@@ -1,3 +1,4 @@
+import { tx } from "./labels";
 import { make, type Project, type Id, type Bag, bag, stamp } from "./model";
 import { type Cell } from "./io";
 import { dataset } from "./statistics/stats";
@@ -25,25 +26,25 @@ export function tableProject(
   rows: Cell[][],
   detail = "",
 ) {
-  if (rows.length === 0) throw Error("분석할 관측값이 없습니다.");
+  if (rows.length === 0) throw Error(tx("분석할 관측값이 없습니다."));
   if (
     head.length > 150 ||
     rows.length > 30000 ||
     head.length * rows.length > 900000
   )
     throw Error(
-      "통계 분석 한도는 30,000행, 150열, 90만 칸입니다. 분석 범위를 줄이세요.",
+      tx("통계 분석 한도는 30,000행, 150열, 90만 칸입니다. 분석 범위를 줄이세요."),
     );
   if (rows.some((r) => r.length !== head.length))
-    throw Error("결과표에 열 수가 다른 행이 있습니다.");
+    throw Error(tx("결과표에 열 수가 다른 행이 있습니다."));
   // Internal transfer uses the original strings. Escaping for Excel applies
   // only at the external CSV boundary.
   const raw = [head, ...rows].map((r) => r.map(quote).join(",")).join("\r\n");
   if (raw.length > 8_000_000)
-    throw Error("원자료가 800만 자를 넘습니다. 분석 범위를 줄이세요.");
+    throw Error(tx("원자료가 800만 자를 넘습니다. 분석 범위를 줄이세요."));
   const d = dataset(raw, true, ",");
   if (d.src.length !== rows.length)
-    throw Error("완전히 비어 있는 행을 확인하세요.");
+    throw Error(tx("완전히 비어 있는 행을 확인하세요."));
   const link: Provenance = {
     id: source.id,
     title: source.title,

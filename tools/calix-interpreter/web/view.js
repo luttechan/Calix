@@ -1,3 +1,4 @@
+import { trn } from "./language-ui.js";
 import { TextLayer, pageView, canvasFor, dimensions } from "./pdf-source.js";
 import { withOCR } from "./ocr.js";
 import { capture, screenRects, edge, viewportRect } from "./geometry.js";
@@ -15,13 +16,31 @@ const cssSize = (el, width, height) => {
   el.style.height = height + "px";
 };
 
+// Each text layer is immutable after rendering. Keep UTF-16 offsets with
+// that layer, so a dense result page needs just one walk through its runs.
+const offsetCache = new WeakMap();
 function offset(nodes, value) {
-  for (const el of nodes) {
-    const text = el.firstChild;
-    if (!text || text.nodeType !== Node.TEXT_NODE) continue;
-    if (value <= text.length) return [text, value];
-    value -= text.length;
+  let runs = offsetCache.get(nodes);
+  if (!runs) {
+    runs = [];
+    let end = 0;
+    for (const el of nodes) {
+      const text = el.firstChild;
+      if (!text || text.nodeType !== Node.TEXT_NODE || !text.length) continue;
+      end += text.length;
+      runs.push({text, end});
+    }
+    offsetCache.set(nodes, runs);
   }
+  let lo = 0, hi = runs.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (runs[mid].end < value) lo = mid + 1;
+    else hi = mid;
+  }
+  if (lo === runs.length || value < 0) return;
+  const {text, end} = runs[lo];
+  return [text, text.length - (end - value), lo];
 }
 function dispose(tile) {
   tile.dead = true;
@@ -74,7 +93,7 @@ function scrollToQuote(first, tile) {
   if (!tile.flow) clip.scrollTop = Math.max(clip.scrollTop, tile.node.offsetTop - gap);
 }
 
-function paint(tile, data, kind, reveal) {
+function paint(tile, data, kind, batch, reveal) {
   if (data.rects?.length && tile.viewport) {
     let first;
     for (const box of screenRects(data, tile.viewport)) {
@@ -89,39 +108,37 @@ function paint(tile, data, kind, reveal) {
         mark.style[edge(box.turn)] =
           Math.max(1.6, tile.viewport.scale * 1.25) + "px solid " + data.color;
       }
-      tile.layer.append(mark);
+      batch.nodes.append(mark);
       first ||= mark;
     }
     if (first && data.note) first.classList.add("with-note");
-    if (first && reveal) scrollToQuote(first, tile);
+    if (first && reveal) batch.focus = first;
     return;
   }
   const a = offset(tile.text.textDivs, data.from),
     b = offset(tile.text.textDivs, data.to);
   if (!a || !b) return;
-  const range = new Range();
-  range.setStart(...a);
-  range.setEnd(...b);
-  const frame = tile.node.getBoundingClientRect();
+  const frame = (batch.frame ??= tile.node.getBoundingClientRect());
   let first;
-  // Nested reflowable paragraphs include block boxes in getClientRects.
-  // Iterate just the text nodes to avoid painting the full width twice.
   const segments = [];
+  const range = new Range();
   if (tile.flow) {
-    let cursor = 0;
-    for (const el of tile.text.textDivs) {
-      const text = el.firstChild,
-        end = cursor + text.length;
-      if (end > data.from && cursor < data.to) {
-        const r = new Range();
-        r.setStart(text, Math.max(0, data.from - cursor));
-        r.setEnd(text, Math.min(text.length, data.to - cursor));
-        segments.push(...r.getClientRects());
-      }
-      cursor = end;
-      if (cursor >= data.to) break;
+    // Skip unrelated paragraphs and their block boxes.
+    const runs = offsetCache.get(tile.text.textDivs);
+    for (let i = a[2]; i <= b[2]; i++) {
+      const {text} = runs[i];
+      const start = i === a[2] ? a[1] : 0;
+      const end = i === b[2] ? b[1] : text.length;
+      if (start === end) continue;
+      range.setStart(text, start);
+      range.setEnd(text, end);
+      segments.push(...range.getClientRects());
     }
-  } else segments.push(...range.getClientRects());
+  } else {
+    range.setStart(a[0], a[1]);
+    range.setEnd(b[0], b[1]);
+    segments.push(...range.getClientRects());
+  }
   for (const r of segments) {
     if (r.width < 0.2 || r.height < 0.2) continue;
     const el = element("i", kind + (data.kind ? " " + data.kind : ""));
@@ -134,11 +151,11 @@ function paint(tile, data, kind, reveal) {
     el.style.left = r.left - frame.left + "px";
     el.style.top = r.top - frame.top + "px";
     cssSize(el, r.width, r.height);
-    tile.layer.append(el);
+    batch.nodes.append(el);
     first ||= el;
   }
   if (first && data.note) first.classList.add("with-note");
-  if (first && reveal) scrollToQuote(first, tile);
+  if (first && reveal) batch.focus = first;
 }
 
 export class View {
@@ -162,14 +179,18 @@ export class View {
     this.forward = [];
     this.thumbnails = new Map();
     this.textCache = new Map();
-    this.scroller = () => this.refresh();
+    this.scroller = () => {
+      if (this.target && this.directTop !== undefined &&
+          Math.abs(this.scroll.scrollTop - this.directTop) > 0.75) this.target = null;
+      this.refresh();
+    };
     this.thumbing = () => this.renderThumbs();
     this.observer = new ResizeObserver(() => {
       if (
         this.scroll.clientWidth &&
         (this.w !== this.scroll.clientWidth || this.h !== this.scroll.clientHeight)
       )
-        this.reflow(this.target || this.anchor());
+        this.reflow(this.target || this.anchor(), true);
       this.renderThumbs();
     });
   }
@@ -194,6 +215,7 @@ export class View {
       if (!this.dim.has(n)) {
         try {
           const s = dimensions(await this.pdf.getPage(n));
+          if (this.disposed) return;
           this.dim.set(n, s);
           dirty ||= s.width !== this.standard.width || s.height !== this.standard.height;
         } catch {
@@ -202,13 +224,13 @@ export class View {
       }
       if (n % 32 === 0) {
         if (dirty) {
-          this.reflow(this.target || this.anchor());
+          this.reflow(this.target || this.anchor(), true);
           dirty = false;
         }
         await new Promise((resolve) => setTimeout(resolve, 16));
       }
     }
-    if (dirty) this.reflow(this.target || this.anchor());
+    if (dirty) this.reflow(this.target || this.anchor(), true);
   }
   position(top) {
     let a = 1,
@@ -240,19 +262,20 @@ export class View {
       tab: this.panel === "search" ? "pages" : this.panel || "",
     };
   }
-  reflow(anchor) {
+  reflow(anchor, reuse = false) {
     if (this.disposed || !this.standard || !this.scroll.clientWidth) return;
     const w = (this.w = this.scroll.clientWidth),
       h = (this.h = this.scroll.clientHeight);
+    const previous = this.layout;
     const sizes = (this.layout = [null]);
     let y = gap,
       width = w;
     const limit = Math.max(1000, 30000000 / this.length);
+    const available = Math.max(100, w - (w < 600 ? 22 : 70));
     for (let n = 1; n <= this.length; n++) {
       const original = this.dim.get(n) || this.standard;
       const [pw, ph] =
         this.turn % 180 ? [original.height, original.width] : [original.width, original.height];
-      const available = Math.max(100, w - (w < 600 ? 22 : 70));
       const scale =
         this.fit === "page"
           ? Math.min(available / pw, (h - 2 * gap) / ph)
@@ -265,13 +288,24 @@ export class View {
         w: Math.ceil(pw * effective),
         h: Math.ceil(ph * effective),
         scale: effective,
+        original,
       };
       sizes.push(page);
       y += page.h + gap;
       width = Math.max(width, page.w + 22);
     }
     cssSize(this.strip, width, y);
-    this.clearPages();
+    // Measuring other pages and resizing the sidebar can change placement
+    // without changing a page's pixels. Keep its text selection and canvas.
+    if (!reuse) this.clearPages();
+    else for (const [n, tile] of this.tiles) {
+      const old = previous[n], next = sizes[n];
+      if (old.scale !== next.scale || old.original.width !== next.original.width ||
+          old.original.height !== next.original.height || tile.failed) {
+        dispose(tile);
+        this.tiles.delete(n);
+      } else if (old.top !== next.top) tile.node.style.top = next.top + "px";
+    }
     this.go(anchor.page, anchor.offset, false);
     this.scroll.scrollLeft = Math.max(0, (width - w) * (anchor.left ?? 0.5));
   }
@@ -280,12 +314,14 @@ export class View {
     this.tiles.clear();
   }
   go(page, offset = 0, record = true) {
-    if (record && page !== this.current && this.layout.length) {
+    const n = clamp(Math.round(page) || 1, 1, this.length);
+    if (record) this.target = null;
+    if (record && n !== this.current && this.layout.length) {
       this.back.push(this.anchor());
       if (this.back.length > 100) this.back.shift();
       this.forward.length = 0;
     }
-    this.current = clamp(Math.round(page) || 1, 1, this.length);
+    this.current = n;
     const box = this.layout[this.current];
     if (!box) return;
     this.scroll.scrollTop = box.top - gap + box.h * clamp(offset || 0, 0, 1);
@@ -298,9 +334,11 @@ export class View {
     const to = direction === -1 ? this.forward : this.back;
     if (!from.length) return;
     to.push(this.anchor());
-    const { page, offset } = from.pop();
+    const { page, offset, left } = from.pop();
+    this.target = null;
     this.go(page, offset, false);
-    this.change();
+    if (Number.isFinite(left))
+      this.scroll.scrollLeft = Math.max(0, this.scroll.scrollWidth - this.scroll.clientWidth) * left;
   }
   refresh() {
     if (this.raf || this.disposed) return;
@@ -340,7 +378,7 @@ export class View {
     node.dataset.page = n;
     node.style.top = box.top + "px";
     cssSize(node, box.w, box.h);
-    node.setAttribute("aria-label", n + "쪽");
+    node.setAttribute("aria-label", trn("{0}쪽", n));
     const tag = element("span", "tag");
     tag.textContent = n + " / " + this.length;
     node.append(tag);
@@ -355,7 +393,7 @@ export class View {
       if (!this.dim.has(n)) {
         this.dim.set(n, size);
         if (size.width !== this.standard.width || size.height !== this.standard.height) {
-          this.reflow(this.target || this.anchor());
+          this.reflow(this.target || this.anchor(), true);
           return;
         }
       }
@@ -399,10 +437,12 @@ export class View {
       if (n === this.current) this.target = null;
     } catch (e) {
       if (tile.dead) return;
+      tile.failed = true;
+      if (n === this.current) this.target = null;
       if (!node.querySelector("canvas")) {
         node.classList.add("error");
-        node.textContent = n + "쪽을 표시하지 못했습니다.";
-      } else this.warn("해당 쪽의 텍스트를 읽지 못했습니다.");
+        node.textContent = trn("{0}쪽을 표시하지 못했습니다.", n);
+      } else this.warn(trn("해당 쪽의 텍스트를 읽지 못했습니다."));
       console.warn("page", n, e.name);
     }
   }
@@ -413,7 +453,7 @@ export class View {
       if (!Number.isInteger(index) || index < 0 || index >= this.length) throw Error();
       this.go(index + 1);
     } catch {
-      this.warn("해당 쪽을 찾지 못했습니다.");
+      this.warn(trn("해당 쪽을 찾지 못했습니다."));
     }
   }
   async internalLinks(tile, page, viewport) {
@@ -434,7 +474,7 @@ export class View {
         const [x, y, u, v] = viewportRect(viewport, item.rect);
         if (![x, y, u, v].every(Number.isFinite)) continue;
         const jump = element("button", "internal");
-        jump.title = "문서 안에서 이동";
+        jump.title = trn("문서 안에서 이동");
         jump.ariaLabel = jump.title;
         jump.style.left = Math.min(x, u) + "px";
         jump.style.top = Math.min(y, v) + "px";
@@ -448,10 +488,11 @@ export class View {
   }
   async content(n) {
     if (!this.textCache.has(n)) {
-      this.textCache.set(
-        n,
-        this.pdf.getPage(n).then((p) => p.getTextContent()),
-      );
+      const pending = this.pdf.getPage(n).then((p) => p.getTextContent());
+      this.textCache.set(n, pending);
+      pending.catch(() => {
+        if (this.textCache.get(n) === pending) this.textCache.delete(n);
+      });
       if (this.textCache.size > 28) this.textCache.delete(this.textCache.keys().next().value);
     }
     const content = await this.textCache.get(n);
@@ -460,21 +501,34 @@ export class View {
   async raw(n) {
     return (await this.content(n)).items.map((i) => i.str || "").join("");
   }
+  marksAt(n) {
+    const marks = this.shelf.marks;
+    if (this.indexedMarks !== marks) {
+      const index = new Map();
+      for (const mark of marks) {
+        if (!index.has(mark.page)) index.set(mark.page, []);
+        index.get(mark.page).push(mark);
+      }
+      this.indexedMarks = marks;
+      this.pageMarks = index;
+    }
+    return this.pageMarks.get(n) || [];
+  }
   decorate(n) {
     const tile = this.tiles.get(n);
     if (!tile?.ready) return;
-    tile.layer.replaceChildren();
+    const batch = { nodes: document.createDocumentFragment() };
     const upgrades = [];
-    for (const mark of this.shelf.marks) {
-      if (mark.page !== n || mark.from < 0) continue;
+    for (const mark of this.marksAt(n)) {
+      if (mark.from < 0) continue;
       if (!this.flow && this.shelf.initialized && !mark.rects?.length && !this.shelf.failed) {
         const spans = tile.text.textDivs,
           start = offset(spans, mark.from),
           end = offset(spans, mark.to);
         if (start && end) {
           const range = new Range();
-          range.setStart(...start);
-          range.setEnd(...end);
+          range.setStart(start[0], start[1]);
+          range.setEnd(end[0], end[1]);
           const rects = capture(range, tile.node);
           if (
             rects.length &&
@@ -486,12 +540,14 @@ export class View {
       }
       // A committed save replaces the objects in shelf.marks. Rows in the
       // sidebar can outlive those objects, so compare their persisted IDs.
-      paint(tile, mark, "saved", !!mark.id && mark.id === this.reveal?.id);
+      paint(tile, mark, "saved", batch, !!mark.id && mark.id === this.reveal?.id);
     }
     if (upgrades.length) void this.shelf.editMany(upgrades).catch(() => {});
     for (const found of this.hits.get(n) || [])
-      paint(tile, found, found === this.selectedHit ? "hit" : "match", this.reveal === found);
-    if (this.excerpt?.page === n) paint(tile, this.excerpt, "hit", this.excerpt === this.reveal);
+      paint(tile, found, found === this.selectedHit ? "hit" : "match", batch, this.reveal === found);
+    if (this.excerpt?.page === n) paint(tile, this.excerpt, "hit", batch, this.excerpt === this.reveal);
+    tile.layer.replaceChildren(batch.nodes);
+    if (batch.focus) scrollToQuote(batch.focus, tile);
     if (this.reveal?.page === n) {
       if (this.current === n && !this.flow) this.directTop = this.scroll.scrollTop;
       this.reveal = null;
@@ -563,14 +619,15 @@ export class View {
       node.classList.toggle("current", n === this.current);
       node.classList.toggle(
         "has-mark",
-        this.shelf.marks.some((m) => m.page === n && m.from === -1),
+        this.marksAt(n).some((m) => m.from === -1),
       );
-      node.setAttribute("aria-current", n === this.current ? "page" : "false");
+      const current = n === this.current ? "page" : "false";
+      if (node.getAttribute("aria-current") !== current) node.setAttribute("aria-current", current);
     }
   }
   async preview(container, n) {
     const node = element("button", "thumb");
-    node.ariaLabel = n + "쪽";
+    node.ariaLabel = trn("{0}쪽", n);
     node.style.cssText = "position:absolute;top:" + (n - 1) * 198 + "px;height:186px";
     node.dataset.thumb = n;
     node.onclick = () => {
@@ -602,6 +659,9 @@ export class View {
   }
   dispose() {
     this.disposed = true;
+    clearTimeout(this.excerptTimer);
+    this.pageMarks?.clear();
+    this.indexedMarks = null;
     this.observer.disconnect();
     this.scroll.removeEventListener("scroll", this.scroller);
     $("thumbs").removeEventListener("scroll", this.thumbing);

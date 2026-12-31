@@ -331,7 +331,7 @@ export function RoomEditor({
           {building.owned.length} / {building.total}
         </b>
       </span>
-      <button
+      <button data-co-cue="previous"
         type="button"
         className="icon-button"
         disabled={!past.length || busy}
@@ -342,7 +342,7 @@ export function RoomEditor({
       >
         <Undo2 size={17} />
       </button>
-      <button
+      <button data-co-cue="forward"
         type="button"
         className="icon-button"
         disabled={!future.length || busy}
@@ -397,7 +397,7 @@ export function RoomEditor({
           <div className="rb-look">
             <span className="rb-tones" role="group" aria-label={t("목재 색상")}>
               {palettes.map((key) => (
-                <button
+                <button data-co-cue="palette"
                   key={key}
                   type="button"
                   style={colors(key)}
@@ -413,7 +413,7 @@ export function RoomEditor({
             </span>
             <div className="rb-peek">
               {before?.frame && (
-                <button
+                <button data-co-cue="toggle"
                   type="button"
                   className="rb-frame"
                   title={t("덧틀")}
@@ -426,7 +426,7 @@ export function RoomEditor({
                   <span>{t("덧틀")}</span>
                 </button>
               )}
-              <button
+              <button data-co-cue="toggle"
                 type="button"
                 title={t("방만 보기")}
                 aria-label={t("방만 보기")}
@@ -436,7 +436,7 @@ export function RoomEditor({
                 <Eye size={15} />
                 <span>{t("방만 보기")}</span>
               </button>
-              <button
+              <button data-co-cue="toggle"
                 type="button"
                 title={t("비교")}
                 aria-label={t("비교")}
@@ -451,7 +451,7 @@ export function RoomEditor({
           </div>
           <div className="rb-kits" role="group" aria-label={t("추천 배치")}>
             {kits.map((kit, i) => (
-              <button
+              <button data-co-cue="place"
                 key={kit.plan}
                 type="button"
                 aria-pressed={samePlan(current, kit)}
@@ -491,7 +491,7 @@ export function RoomEditor({
           <div className="rb-caption">
             <span>{current?.[slot] ? partName(current[slot]) : current ? t("미적용") : t("기본 방")}</span>
             {slot !== "plan" && current?.[slot] && (
-              <button type="button" disabled={busy} onClick={() => update(setPart(p, slot))}>
+              <button data-co-cue="cancel" type="button" disabled={busy} onClick={() => update(setPart(p, slot))}>
                 <X size={13} />
                 {t("해제")}
               </button>
@@ -502,7 +502,7 @@ export function RoomEditor({
           </div>
           <div className="rb-choices" ref={options} role="group" aria-label={t(labels[slot])}>
             {unlocked.map((id) => (
-              <button
+              <button data-co-cue="place"
                 type="button"
                 key={id}
                 title={partName(id)}
@@ -522,7 +522,7 @@ export function RoomEditor({
               <div>
                 <SlidersHorizontal size={15} />
                 <strong>{t("세부 조정")}</strong>
-                <button
+                <button data-co-cue="cancel"
                   type="button"
                   onClick={undoAdjustments}
                   disabled={busy || !controls.some((k) => p[k])}
@@ -536,6 +536,7 @@ export function RoomEditor({
                   <span>{t(dimensions[key])}</span>
                   <input
                     type="range"
+                    dir={key === "shift" || key.endsWith("x") ? "ltr" : undefined}
                     min={adjustment[key][0]}
                     max={adjustment[key][1]}
                     value={p[key] ?? 0}
@@ -544,13 +545,13 @@ export function RoomEditor({
                     onChange={(e) => update(adjusted(p, key, e.currentTarget.valueAsNumber), "slide" + key)}
                     onBlur={() => set((state) => ({ ...state, merge: undefined }))}
                   />
-                  <output>{key === "zoom" ? 100 + (p[key] ?? 0) + "%" : (p[key] ?? 0)}</output>
+                  <output dir="ltr">{key === "zoom" ? 100 + (p[key] ?? 0) + "%" : (p[key] ?? 0)}</output>
                 </label>
               ))}
             </div>
           )}
           {slot === "platform" && canReverse(p.platform) && current && (
-            <button
+            <button data-co-cue="flip"
               type="button"
               className="rb-reflect"
               disabled={busy}
@@ -575,7 +576,7 @@ export function RoomEditor({
         </div>
       </div>
       <footer className="rb-footer">
-        <button
+        <button data-co-cue="cancel"
           type="button"
           className="rb-default"
           onClick={() => update(null)}
@@ -589,7 +590,7 @@ export function RoomEditor({
             {t(failed)}
           </span>
         )}
-        <button type="button" disabled={busy} onClick={close}>
+        <button data-co-cue="close" type="button" disabled={busy} onClick={close}>
           {t("취소")}
         </button>
         <button

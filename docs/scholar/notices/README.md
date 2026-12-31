@@ -4,7 +4,8 @@ Calix Project, 2026
 
 | 구성 | 출처 및 이용 조건 |
 | --- | --- |
-| 통사 수형도 초안, Calix 로고 | [Calix MIT](Calix-MIT.txt) |
+| 통사 수형도 초안 구현 | [AGPL-3.0-only](../../../LICENSE), [종전 코드 고지](../../../LICENSES/MIT.txt) |
+| Calix 로고 | [표장과 창작 자산](../../licensing.md) |
 | 본문 | [Pretendard](https://github.com/orioncactus/pretendard) / [OFL](../../../asset/style/Pretendard-OFL.txt) |
 | 음성 기호 | [Charis](https://software.sil.org/charis/) / [OFL](../../../desktop/public/licenses/Charis-OFL.txt) |
 | 수식 및 수식 서체 | [KaTeX](https://github.com/KaTeX/KaTeX) |

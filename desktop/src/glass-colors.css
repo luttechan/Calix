@@ -1,0 +1,227 @@
+/* Calix 2.0 preview. The legacy theme palette stays untouched in preferences.
+   A single, static layer paints the backdrop. No filters on the WebView or
+   workspace: fixed tools, selection, drag coordinates and type stay sharp. */
+:root[data-glass-look] {
+  color-scheme: dark;
+  --bg: #100c1c;
+  --surface: #2a2138;
+  --ink: #fff9ff;
+  --muted: #d0c4dd;
+  --accent: var(--lens-accent);
+  --accent-soft: color-mix(in srgb, var(--accent) 15%, var(--surface));
+  --halo: #714899;
+  --halo2: #ae587b;
+  --lens-deep: #251933;
+  --lens-glow: #9874e1;
+  --lens-bloom: #f3a3ae;
+  --lens-mist: #b3a1ec;
+  --lens-tint: #140d20;
+  --lens-stripe: #ffffff0b;
+  --lens-face: #ffffff13;
+  --lens-rim: #fff4ff3b;
+  --lens-floor: #fff4ff14;
+  --lens-shadow: #06031143;
+  --lens-shadow-soft: #05031025;
+  --lens-card-ink: var(--ink);
+  --lens-cta: #26182c;
+  --line: #f2ddff20;
+  --ui-border: #f2e5ff32;
+  --ui-radius: 18px;
+  --ui-focus: var(--accent);
+  --ui-panel: color-mix(in srgb, var(--surface) 94%, var(--ink));
+  --ui-field: color-mix(in srgb, var(--bg) 35%, transparent);
+  --ui-hover: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  --glass: color-mix(in srgb, var(--surface) var(--lens-alpha), transparent);
+  --rail: color-mix(in srgb, var(--bg) 47%, transparent);
+  --lens-etch: linear-gradient(
+    149deg,
+    var(--lens-face),
+    var(--lens-stripe) 34%,
+    transparent 68%
+  );
+  --lens-card: var(--lens-etch), var(--glass);
+  --lens-inset: inset 0 1px 0 var(--lens-stripe), inset 0 -1px 0 #130b2408;
+  --shadow: 0 14px 35px -21px var(--lens-shadow), 0 3px 10px -5px var(--lens-shadow-soft);
+  --lens-depth: var(--lens-inset), var(--shadow);
+  --lens-frost: blur(18px) saturate(1.2);
+  --lens-modal: color-mix(in srgb, var(--surface) 91%, transparent);
+  --lens-hover: color-mix(in srgb, var(--accent) 11%, transparent);
+  --lens-rule: color-mix(in srgb, var(--accent) 31%, var(--line));
+  --lens-tint-strength: 72%;
+  --lens-fade: color-mix(in srgb, var(--lens-tint) var(--lens-shade), transparent);
+  --lens-arrow: var(--accent);
+}
+:root[data-glass-light="true"] {
+  color-scheme: light;
+  --bg: #f9f2f7;
+  --surface: #fffafd;
+  --ink: #2d2138;
+  --muted: #615169;
+  --halo: #c2b4e8;
+  --halo2: #ffbba9;
+  --lens-deep: #f9e1e8;
+  --lens-glow: #b894e6;
+  --lens-bloom: #ffa893;
+  --lens-mist: #ca92bf;
+  --lens-tint: #fff8fc;
+  --lens-stripe: #ffffff2b;
+  --lens-face: #ffffff9c;
+  --lens-rim: #ffffffdc;
+  --lens-floor: #ffffff74;
+  --lens-shadow: #58346f37;
+  --lens-shadow-soft: #60225f15;
+  --lens-cta: #fff;
+  --line: #50385824;
+  --ui-border: #50385839;
+  --ui-field: #ffffff75;
+  --rail: #ffffff5e;
+  --lens-tint-strength: 76%;
+}
+:root[data-glass-look="air"] {
+  --bg: #e9f4ff;
+  --surface: #f8fcff;
+  --ink: #172942;
+  --muted: #425875;
+  --line: #264f8628;
+  --ui-border: #25477937;
+  --halo: #88d1e1;
+  --halo2: #b5c6ff;
+  --lens-deep: #d6e2fb;
+  --lens-glow: #70bfef;
+  --lens-bloom: #86a8f5;
+  --lens-mist: #8bdfcc;
+  --lens-tint: #f5faff;
+  --lens-shadow: #31477c30;
+}
+:root[data-glass-look="polar"] {
+  --bg: #060e20;
+  --surface: #13283f;
+  --ink: #f1fcff;
+  --muted: #bbd5ea;
+  --halo: #195d71;
+  --halo2: #4540a5;
+  --lens-deep: #0b1b35;
+  --lens-glow: #3b73eb;
+  --lens-bloom: #4adcb9;
+  --lens-mist: #c072eb;
+  --lens-tint: #081529;
+  --lens-cta: #081d2d;
+}
+:root[data-glass-look="wine"] {
+  --bg: #180b16;
+  --surface: #361b2c;
+  --ink: #fff6ef;
+  --muted: #e9c7cd;
+  --halo: #822e54;
+  --halo2: #b64445;
+  --lens-deep: #341025;
+  --lens-glow: #bc3a70;
+  --lens-bloom: #f89075;
+  --lens-mist: #cf88c6;
+  --lens-tint: #2a0d22;
+  --lens-cta: #300e24;
+}
+:root[data-glass-look] {
+  --lens-silk:
+    radial-gradient(
+      ellipse 48% 68% at -5% 107%,
+      color-mix(in srgb, var(--lens-glow) 80%, transparent),
+      transparent 80%
+    ),
+    radial-gradient(
+      ellipse 56% 78% at 85% -24%,
+      color-mix(in srgb, var(--lens-bloom) 81%, transparent),
+      transparent 78%
+    ),
+    radial-gradient(
+      ellipse 43% 57% at 16% 3%,
+      color-mix(in srgb, var(--lens-mist) 41%, transparent),
+      transparent 79%
+    ),
+    radial-gradient(
+      ellipse 100% 115% at 8% -43%,
+      transparent 57%,
+      color-mix(in srgb, var(--lens-bloom) 15%, transparent) 60%,
+      transparent 67%
+    ),
+    radial-gradient(
+      ellipse 64% 75% at 102% 102%,
+      color-mix(in srgb, var(--halo2) 39%, transparent),
+      transparent 76%
+    ),
+    linear-gradient(150deg, var(--lens-deep), var(--bg) 57%, var(--lens-deep));
+  --lens-mist-art:
+    radial-gradient(
+      ellipse 48% 92% at 80% -23%,
+      color-mix(in srgb, var(--lens-mist) 62%, transparent),
+      transparent 78%
+    ),
+    radial-gradient(
+      ellipse 67% 82% at 18% 5%,
+      color-mix(in srgb, var(--lens-bloom) 66%, transparent),
+      transparent 78%
+    ),
+    radial-gradient(
+      ellipse 57% 56% at 57% 102%,
+      color-mix(in srgb, var(--lens-glow) 68%, transparent),
+      transparent 83%
+    ),
+    linear-gradient(124deg, var(--lens-deep) 5%, var(--bg), var(--lens-deep));
+  --lens-tide:
+    radial-gradient(
+      ellipse 64% 112% at 102% -38%,
+      transparent 47%,
+      color-mix(in srgb, var(--lens-bloom) 56%, transparent) 62%,
+      transparent 75%
+    ),
+    radial-gradient(
+      ellipse 62% 95% at 72% -24%,
+      transparent 49%,
+      color-mix(in srgb, var(--lens-glow) 47%, transparent) 72%,
+      transparent 83%
+    ),
+    radial-gradient(
+      ellipse 93% 113% at 48% -26%,
+      transparent 56%,
+      color-mix(in srgb, var(--lens-mist) 27%, transparent) 65%,
+      transparent 75%
+    ),
+    radial-gradient(
+      ellipse 54% 69% at 4% 106%,
+      color-mix(in srgb, var(--lens-bloom) 51%, transparent),
+      transparent 77%
+    ),
+    linear-gradient(148deg, var(--lens-deep), var(--bg) 55%, var(--lens-deep));
+  --lens-orbit:
+    radial-gradient(
+      ellipse 48% 72% at 74% 85%,
+      var(--bg) 42%,
+      color-mix(in srgb, var(--lens-mist) 41%, var(--bg)) 54%,
+      color-mix(in srgb, var(--lens-bloom) 66%, transparent) 55%,
+      transparent 64%
+    ),
+    radial-gradient(ellipse at 79% 49%, var(--halo), transparent 60%),
+    radial-gradient(
+      ellipse at 13% 15%,
+      color-mix(in srgb, var(--lens-glow) 44%, transparent),
+      transparent 49%
+    ),
+    linear-gradient(151deg, var(--bg), var(--lens-deep));
+  --lens-plain: linear-gradient(var(--lens-deep), var(--lens-deep));
+  --lens-art: var(--lens-silk);
+}
+:root[data-glass-art="mist"] {
+  --lens-art: var(--lens-mist-art);
+}
+:root[data-glass-art="tide"] {
+  --lens-art: var(--lens-tide);
+}
+:root[data-glass-art="orbit"] {
+  --lens-art: var(--lens-orbit);
+}
+:root[data-glass-art="plain"] {
+  --lens-art: var(--lens-plain);
+}
+:root[data-glass-art="photo"]:not([data-public]) {
+  --lens-art: var(--lens-photo);
+}

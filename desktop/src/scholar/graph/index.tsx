@@ -1,3 +1,4 @@
+import { tx } from "../labels";
 import { useMemo, useState } from "react";
 import { Plus, Eye, EyeOff, Trash2, ArrowUpRight, Focus } from "lucide-react";
 import {
@@ -32,7 +33,6 @@ import {
   integer,
   number,
   slope,
-  integrate,
   attempt,
   finite,
   sample,
@@ -41,9 +41,10 @@ import { scalar, interval, pairs } from "../math/input";
 import { fn1 } from "../math/expressions";
 import { SyntaxHelp } from "../math/syntax-help";
 import { readText } from "../io";
-import { parametric, curve, contour } from "./curves";
+import { parametric, curve, contour, graphArea } from "./curves";
 import FitPanel from "./FitPanel";
 import Surface from "./Surface";
+import GraphDesk from "./GraphDesk";
 
 const base = {
   a: "1",
@@ -123,8 +124,8 @@ function Cartesian() {
         });
         const data = overlay ? pairs(obs) : [];
         if (!lines.length && !data.length)
-          throw Error("표시할 함수를 입력하거나 관측값을 추가하세요.");
-        return { box, lines, data };
+          throw Error(tx("표시할 함수를 입력하거나 관측값을 추가하세요."));
+        return { box, lines, data, vars:{a,b} };
       }),
     [u.a, u.b, u.mode, u.l, u.r, u.lo, u.hi, eq, even, obs, overlay, view],
   );
@@ -146,28 +147,28 @@ function Cartesian() {
           xy: number[][] = [];
         const cur = lines.find((x) => x.i === index) ?? lines[0];
         if (data.length)
-          series.push({ name: "관측값", data, dots: true, color: "#657188" });
+          series.push({ name: tx("관측값"), data, dots: true, color: "#657188" });
         const head = ["x", ...lines.map((l) => "f" + (l.i + 1) + "(x)")];
         const add = (x: number) => xy.push([x, ...lines.map((l) => l.f(x))]);
         let notice = "";
         try {
           if (!cur) {
-            info.push(["관측값", data.length, "쌍"]);
+            info.push([tx("관측값"), data.length, tx("쌍")]);
             return { box, series, marks, info, xy, head, notice };
           }
           const { f, i } = cur,
             title = "f" + (i + 1);
           if (mode === "values" || mode === "tangent") {
             const x = scalar(u.at, "x"),
-              y = finite(f(x), "이 점에서 함숫값이 정의되지 않습니다.");
+              y = finite(f(x), tx("이 점에서 함숫값이 정의되지 않습니다."));
             add(x);
             marks.push({ p: [x, y], text: fmt(x, 5) });
             info.push(["x", x], [title + "(x)", y]);
             if (mode === "tangent") {
               const m = slope(f, x);
-              info.push(["접선 기울기", m], ["y 절편", y - m * x]);
+              info.push([tx("접선 기울기"), m], [tx("y 절편"), y - m * x]);
               series.push({
-                name: "접선",
+                name: tx("접선"),
                 data: sample((t) => y + m * (t - x), ...box.x, 2),
                 dash: true,
                 color: "#8c67d3",
@@ -182,30 +183,26 @@ function Cartesian() {
                 if (diff.length)
                   info.push(
                     [
-                      "관측값 RMSE",
+                      tx("관측값 RMSE"),
                       Math.sqrt(
                         diff.reduce((s, d) => s + d * d, 0) / diff.length,
                       ),
                     ],
-                    ["비교한 점", diff.length],
+                    [tx("비교한 점"), diff.length],
                   );
               }
             }
           } else if (mode === "area") {
-            const [p, q] = interval(u.p, u.q, "적분 구간");
-            const val = integrate(f, p, q);
+            const {integral:val,area:total,highlight}=graphArea(cur.raw,u.p,u.q,computed.value.vars,u.mode==="deg",box.x);
             info.push(
-              ["정적분", val.value],
-              ["추정 오차", val.error],
-              ["함수 평가", val.calls, "회"],
+              [val.infinite||val.singular?tx("이상적분"):tx("정적분"), val.value],
+              [tx("추정 오차"), val.error],
+              [tx("함수 평가"), val.calls, tx("회")],
             );
-            const total = attempt(() =>
-              integrate((x) => Math.abs(f(x)), p, q, 1e-7),
-            );
-            if (total.ok) info.push(["넓이", total.value.value]);
-            series.push({
-              name: "적분 구간",
-              data: sample(f, p, q),
+            if (total.ok) info.push([tx("넓이"), total.value.value]);
+            if(highlight.length) series.push({
+              name: tx("적분 구간"),
+              data: highlight,
               area: 0,
               color: cur.color,
               quiet: true,
@@ -214,7 +211,7 @@ function Cartesian() {
             const second =
               mode === "cross" ? lines.find((l) => l.i !== cur.i) : null;
             if (mode === "cross" && !second)
-              throw Error("교점을 구할 두 번째 함수를 표시하세요.");
+              throw Error(tx("교점을 구할 두 번째 함수를 표시하세요."));
             const out = roots(
               second ? (x) => f(x) - second.f(x) : f,
               ...box.x,
@@ -227,23 +224,23 @@ function Cartesian() {
             info.push(
               [
                 second
-                  ? title + "와 f" + (second.i + 1) + " 교점"
-                  : title + "의 근",
+                  ? tx("{0}와 f{1} 교점", title, second.i + 1)
+                  : tx("{0}의 근", title),
                 out.length,
-                "개",
+                tx("개"),
               ],
-              ["x 최솟값", box.x[0]],
-              ["x 최댓값", box.x[1]],
+              [tx("x 최솟값"), box.x[0]],
+              [tx("x 최댓값"), box.x[1]],
             );
             notice =
-              "현재 x 구간에서 찾은 수치 근입니다. 128개까지 표시하며 중근과 가까운 근은 누락될 수 있습니다.";
+              tx("현재 x 구간에서 찾은 수치 근입니다. 128개까지 표시하며 중근과 가까운 근은 누락될 수 있습니다.");
           }
         } catch (e) {
           notice = e instanceof Error ? e.message : String(e);
         }
         return { box, series, marks, info, xy, head, notice };
       }),
-    [computed, u.at, u.p, u.q, mode, index],
+    [computed, u.at, u.p, u.q, u.mode, mode, index],
   );
   return (
     <Split
@@ -251,11 +248,11 @@ function Cartesian() {
       controls={
         <>
           <Panel
-            title="함수"
+            title={tx("함수")}
             actions={
               <>
                 <Seg
-                  label="각도 단위"
+                  label={tx("각도 단위")}
                   items={[
                     ["rad", "RAD"],
                     ["deg", "DEG"],
@@ -278,7 +275,7 @@ function Cartesian() {
             {eq.map(({ raw, show }, i) => (
               <div className="function-entry" key={i}>
                 <IconBtn
-                  label={"함수 " + (i + 1) + (show ? " 숨기기" : " 표시")}
+                  label={tx("함수 {0}", i + 1) + (show ? (" " + tx("숨기기")) : (" " + tx("표시")))}
                   style={{ color: show ? palette[i] : "var(--dim)" }}
                   onClick={() => update(i, { show: !show })}
                 >
@@ -288,14 +285,14 @@ function Cartesian() {
                   f<sub>{i + 1}</sub>
                 </span>
                 <input
-                  aria-label={"함수 " + (i + 1)}
+                  aria-label={tx("함수 {0}", i + 1)}
                   className="mono"
                   placeholder="f(x)"
                   value={raw}
                   onChange={(e) => update(i, { raw: e.target.value })}
                 />
                 <IconBtn
-                  label={"함수 " + (i + 1) + " 삭제"}
+                  label={tx("함수 {0} 삭제", i + 1)}
                   disabled={eq.length === 1}
                   onClick={() => write(eq.filter((_, j) => i !== j))}
                 >
@@ -310,32 +307,36 @@ function Cartesian() {
                 onClick={() => write([...eq, { raw: "", show: true }])}
                 disabled={eq.length >= 6}
               >
-                함수 추가
+                {tx("함수 추가")}
               </Btn>
               <Btn
                 icon={<ArrowUpRight />}
                 disabled={!eq[index]?.raw || !computed.ok || u.mode === "deg"}
                 title={
                   u.mode === "deg"
-                    ? "미적분에서는 라디안을 사용합니다."
-                    : "선택한 식을 미적분에서 열기"
+                    ? tx("미적분에서는 라디안을 사용합니다.")
+                    : tx("선택한 식을 미적분에서 열기")
                 }
                 onClick={() => {
                   if (computed.ok)
                     route("mathematics", "calculus", {
                       "mathematics.calcRaw": eq[index].raw,
                       "mathematics.calcParams": { a: u.a, b: u.b },
+                      "mathematics.calc": { l:mode==="area"?u.p:u.l,r:mode==="area"?u.q:u.r,x:u.at,tol:"1e-8" },
+                      "mathematics.operator": {
+                        g:eq.find((row,i)=>i!==index&&row.show&&row.raw.trim())?.raw??"0",expr:"f(x)",points:"",
+                      },
                     });
                 }}
               >
-                미적분
+                {tx("미적분")}
               </Btn>
             </Row>
             {(["a", "b"] as const).map((k) => (
               <label className="parameter" key={k}>
                 <b>{k}</b>
                 <input
-                  aria-label={"계수 " + k + " 슬라이더"}
+                  aria-label={tx("계수 {0} 슬라이더", k)}
                   type="range"
                   min="-10"
                   max="10"
@@ -344,7 +345,7 @@ function Cartesian() {
                   onChange={(e) => set(k, e.target.value)}
                 />
                 <input
-                  aria-label={"계수 " + k}
+                  aria-label={tx("계수 {0}", k)}
                   className="mono"
                   value={u[k]}
                   onChange={(e) => set(k, e.target.value)}
@@ -353,11 +354,11 @@ function Cartesian() {
             ))}
           </Panel>
           <Panel
-            title="표시 범위"
+            title={tx("표시 범위")}
             actions={
               view ? (
                 <IconBtn
-                  label="보이는 범위로 저장"
+                  label={tx("보이는 범위로 저장")}
                   onClick={() => {
                     patch({
                       l: String(view.x[0]),
@@ -377,20 +378,17 @@ function Cartesian() {
               fields={u}
               set={ranges}
               items={[
-                ["l", "x 시작"],
-                ["r", "x 끝"],
-                ["lo", "y 시작"],
-                ["hi", "y 끝"],
+                ["l", tx("x 시작")],
+                ["r", tx("x 끝")],
+                ["lo", tx("y 시작")],
+                ["hi", tx("y 끝")],
               ]}
             />
-            <Check label="x, y 축척 통일" checked={even} set={evenly} />
-            {view && (
-              <small>이동한 범위는 위의 범위 저장 버튼으로 고정합니다.</small>
-            )}
+            <Check label={tx("x, y 축척 통일")} checked={even} set={evenly} />
           </Panel>
           <Panel
-            title="관측값"
-            actions={<Check label="겹쳐 보기" checked={overlay} set={toggle} />}
+            title={tx("관측값")}
+            actions={<Check label={tx("겹쳐 보기")} checked={overlay} set={toggle} />}
           >
             {overlay && (
               <>
@@ -402,7 +400,7 @@ function Cartesian() {
                     change(s);
                   }}
                 >
-                  두 열 가져오기
+                  {tx("두 열 가져오기")}
                 </FileBtn>
                 <Field
                   mono
@@ -411,7 +409,7 @@ function Cartesian() {
                   value={obs}
                   placeholder={"x,y\n0,0\n1,0.82"}
                   set={change}
-                  help="쉼표 또는 탭으로 구분한 자료 5,000쌍까지"
+                  help={tx("쉼표 또는 탭으로 구분한 자료 5,000쌍까지")}
                 />
               </>
             )}
@@ -423,7 +421,7 @@ function Cartesian() {
       {analysis.ok ? (
         <>
           <Plot
-            title="직교 좌표"
+            title={tx("직교 좌표")}
             h={428}
             series={analysis.value.series}
             bounds={analysis.value.box}
@@ -436,11 +434,11 @@ function Cartesian() {
             }}
           />
           <Panel
-            title="분석"
+            title={tx("분석")}
             actions={
               <Pick
                 compact
-                label="기준 함수"
+                label={tx("기준 함수")}
                 items={eq.flatMap((l, i) =>
                   l.show && l.raw.trim()
                     ? [[String(i), "f" + (i + 1) + "(x)"]]
@@ -452,13 +450,13 @@ function Cartesian() {
             }
           >
             <Seg
-              label="분석 종류"
+              label={tx("분석 종류")}
               items={[
-                ["values", "함숫값"],
-                ["tangent", "접선"],
-                ["zero", "근"],
-                ["cross", "교점"],
-                ["area", "넓이"],
+                ["values", tx("함숫값")],
+                ["tangent", tx("접선")],
+                ["zero", tx("근")],
+                ["cross", tx("교점")],
+                ["area", tx("넓이")],
               ]}
               value={mode}
               set={choose}
@@ -468,20 +466,19 @@ function Cartesian() {
                 fields={u}
                 set={set}
                 items={[
-                  ["p", "하한"],
-                  ["q", "상한"],
+                  ["p", tx("하한")],
+                  ["q", tx("상한")],
                 ]}
               />
             ) : mode === "values" || mode === "tangent" ? (
               <Row>
                 <Field
-                  label="x 좌표"
+                  label={tx("x 좌표")}
                   mono
                   style={{ maxWidth: 158 }}
                   value={u.at}
                   set={(v) => set("at", v)}
                 />
-                <small>그래프에서 선택 가능</small>
               </Row>
             ) : null}
             {!!analysis.value.info.length && (
@@ -495,7 +492,7 @@ function Cartesian() {
           </Panel>
           {!!analysis.value.xy.length && (
             <DataTable
-              title="함숫값 비교"
+              title={tx("함숫값 비교")}
               head={analysis.value.head}
               rows={analysis.value.xy}
               name="function-values"
@@ -506,13 +503,12 @@ function Cartesian() {
       ) : (
         <InfoBox error>{analysis.error}</InfoBox>
       )}
-      <Method title="그래프 읽기">
+      <Method title={tx("그래프 읽기")}>
         <p>
-          마우스 휠로 확대하고 드래그로 이동합니다. 두 번 눌러 범위를
-          복원합니다. 교점은 기준 함수와 그 외 첫 번째 표시 함수를 비교합니다.
+          {tx("교점 계산 대상은 기준 함수와 그 외 첫 번째 표시 함수입니다.")}
         </p>
         <p>
-          극점, 좁은 진동 구간, 불연속점은 그래프에서 누락될 수 있습니다. 근과 넓이는 원식으로 수치 계산합니다.
+          {tx("극점, 좁은 진동 구간, 불연속점은 그래프에서 누락될 수 있습니다. 근과 넓이는 원식으로 수치 계산합니다.")}
         </p>
       </Method>
     </Split>
@@ -532,7 +528,7 @@ function Param({ polar }: { polar: boolean }) {
       controls={
         <>
           <Panel
-            title={polar ? "극좌표식" : "매개변수식"}
+            title={polar ? tx("극좌표식") : tx("매개변수식")}
             actions={<Reset onClick={() => patch(defaults)} />}
           >
             <Field
@@ -540,7 +536,7 @@ function Param({ polar }: { polar: boolean }) {
               mono
               value={f.x}
               set={(v) => set("x", v)}
-              help={polar ? "θ 대신 t 입력 가능" : undefined}
+              help={polar ? tx("θ 대신 t 입력 가능") : undefined}
             />
             {!polar && (
               <Field label="y(t)" value={f.y} mono set={(v) => set("y", v)} />
@@ -549,12 +545,12 @@ function Param({ polar }: { polar: boolean }) {
               fields={f}
               set={set}
               items={[
-                ["a", "시작"],
-                ["b", "끝"],
+                ["a", tx("시작")],
+                ["b", tx("끝")],
               ]}
             />
-            <Field label="표본 수" value={f.n} set={(v) => set("n", v)} />
-            <small>각도 단위는 라디안입니다.</small>
+            <Field label={tx("표본 수")} value={f.n} set={(v) => set("n", v)} />
+            <small>{tx("각도 단위 rad")}</small>
           </Panel>
           <SyntaxHelp />
         </>
@@ -585,12 +581,12 @@ function Param({ polar }: { polar: boolean }) {
                   )
               : NaN;
           if (!good.length)
-            return <InfoBox error>정의된 점이 없습니다.</InfoBox>;
+            return <InfoBox error>{tx("정의된 점이 없습니다.")}</InfoBox>;
           return (
             <>
               <Plot
                 h={448}
-                title={polar ? "극좌표 곡선" : "매개 곡선"}
+                title={polar ? tx("극좌표 곡선") : tx("매개 곡선")}
                 equal
                 series={[
                   {
@@ -601,10 +597,10 @@ function Param({ polar }: { polar: boolean }) {
               />
               <Metrics
                 rows={[
-                  ["유효 표본", good.length],
+                  [tx("유효 표본"), good.length],
                   [
-                    "꺾은선 길이",
-                    Number.isFinite(length) ? length : "계산 불가",
+                    tx("꺾은선 길이"),
+                    Number.isFinite(length) ? length : tx("계산 불가"),
                   ],
                 ]}
               />
@@ -646,7 +642,7 @@ function Implicit() {
               set={(v) => set("expr", v)}
             />
             <Field
-              label="등위값 k"
+              label={tx("등위값 k")}
               mono
               value={f.value}
               set={(v) => set("value", v)}
@@ -655,14 +651,14 @@ function Implicit() {
               fields={f}
               set={set}
               items={[
-                ["a", "x 시작"],
-                ["b", "x 끝"],
-                ["c", "y 시작"],
-                ["d", "y 끝"],
+                ["a", tx("x 시작")],
+                ["b", tx("x 끝")],
+                ["c", tx("y 시작")],
+                ["d", tx("y 끝")],
               ]}
             />
             <Pick
-              label="격자 간격 수"
+              label={tx("격자 간격 수")}
               value={f.n}
               items={[
                 ["65", "64"],
@@ -697,7 +693,7 @@ function Implicit() {
         {(r) => (
           <>
             <Plot
-              title="등고선"
+              title={tx("등고선")}
               h={470}
               x={r.x}
               y={r.y}
@@ -705,16 +701,14 @@ function Implicit() {
               series={[{ name: f.expr + " = " + f.value, data: r.data }]}
             />
             <DataTable
-              title="등고선 선분"
+              title={tx("등고선 선분")}
               head={["x₁", "y₁", "x₂", "y₂"]}
               name="contours"
               rows={r.segments}
             />
             <Method>
               <p>
-                격자 모서리의 부호가 바뀌는 곳을 찾아 등위선으로 잇습니다. 셀
-                내부의 닫힌 곡선과 부호가 바뀌지 않는 접점은 나타나지 않을 수
-                있습니다. 격자 수를 바꿔 비교하세요.
+                {tx("격자 모서리의 부호가 바뀌는 곳을 찾아 등위선으로 잇습니다. 셀 내부의 닫힌 곡선과 부호가 바뀌지 않는 접점은 나타나지 않을 수 있습니다. 격자 수를 바꿔 비교하세요.")}
               </p>
             </Method>
           </>
@@ -725,42 +719,45 @@ function Implicit() {
 }
 export default {
   tabs: [
+    { id: "board", get title() { return tx("그래프 계산기"); }, get detail() { return tx("수식, 슬라이더, 점, 부등식, 표와 회귀"); } },
     {
       id: "cartesian",
-      title: "함수 비교",
-      detail: "그래프를 클릭해 값을 읽고 근과 교점, 접선, 넓이를 구합니다.",
+      get title() { return tx("함수 비교"); },
+      get detail() { return tx("그래프를 클릭해 값을 읽고 근과 교점, 접선, 넓이를 구합니다."); },
     },
     {
       id: "parametric",
-      title: "매개변수",
-      detail: "시간이나 각도를 매개로 평면 궤적을 그립니다.",
+      get title() { return tx("매개변수"); },
+      get detail() { return tx("시간이나 각도를 매개로 평면 궤적을 그립니다."); },
     },
     {
       id: "polar",
-      title: "극좌표",
-      detail: "반지름과 각도로 곡선을 나타냅니다.",
+      get title() { return tx("극좌표"); },
+      get detail() { return tx("반지름과 각도로 곡선을 나타냅니다."); },
     },
     {
       id: "implicit",
-      title: "음함수",
-      detail: "두 변수의 식에서 등위 곡선을 추적합니다.",
+      get title() { return tx("음함수"); },
+      get detail() { return tx("두 변수의 식에서 등위 곡선을 추적합니다."); },
       advanced: true,
     },
     {
       id: "fit",
-      title: "곡선 맞춤",
-      detail: "비선형 최소제곱, 측정 오차 가중치, 잔차와 신뢰구간",
+      get title() { return tx("곡선 맞춤"); },
+      get detail() { return tx("비선형 최소제곱, 측정 오차 가중치, 잔차와 신뢰구간"); },
       advanced: true,
     },
     {
       id: "surface",
-      title: "3차원 곡면",
-      detail: "곡면을 회전하며 두 변수가 함숫값에 미치는 영향을 비교합니다.",
+      get title() { return tx("3차원 곡면"); },
+      get detail() { return tx("곡면을 회전하며 두 변수가 함숫값에 미치는 영향을 비교합니다."); },
       advanced: true,
     },
   ],
   Panel: ({ tab }) =>
-    tab === "fit" ? (
+    tab === "board" ? (
+      <GraphDesk />
+    ) : tab === "fit" ? (
       <FitPanel />
     ) : tab === "surface" ? (
       <Surface />

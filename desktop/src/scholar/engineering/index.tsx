@@ -1,3 +1,4 @@
+import { tx } from "../labels";
 import {
   Panel,
   Split,
@@ -41,22 +42,22 @@ function Flow() {
       controls={
         <>
           <Panel
-            title="원형 관로"
+            title={tx("원형 관로")}
             actions={<Reset onClick={() => reset(pipeData)} />}
           >
             <Fields
               fields={f}
               set={set}
               items={[
-                ["diameter", "내경", "mm"],
-                ["length", "길이", "m"],
-                ["roughness", "절대 조도", "mm"],
-                ["flow", "체적 유량", "L/s"],
-                ["rho", "밀도", "kg/m³"],
-                ["mu", "점도", "mPa s"],
-                ["minor", "국부 손실계수 합"],
-                ["lift", "높이 차", "m"],
-                ["eff", "펌프 효율", "%"],
+                ["diameter", tx("내경"), "mm"],
+                ["length", tx("길이"), "m"],
+                ["roughness", tx("절대 조도"), "mm"],
+                ["flow", tx("체적 유량"), "L/s"],
+                ["rho", tx("밀도"), "kg/m³"],
+                ["mu", tx("점도"), "mPa s"],
+                ["minor", tx("국부 손실계수 합")],
+                ["lift", tx("높이 차"), "m"],
+                ["eff", tx("펌프 효율"), "%"],
               ]}
             />
           </Panel>
@@ -64,8 +65,7 @@ function Flow() {
             <TeX
               math={String.raw`h_L=\left(f\frac{L}{D}+\sum K\right)\frac{v^2}{2g}`}
             />
-            동일 내경인 원형 관을 가득 채우는 정상 비압축성 뉴턴 유체를
-            가정합니다. 2,300 ≤ Re &lt; 4,000은 천이 구간으로 비워 둡니다.
+            {tx("동일 내경인 원형 관을 가득 채우는 정상 비압축성 뉴턴 유체를 가정합니다. 2,300 ≤ Re < 4,000은 천이 구간으로 비워 둡니다.")}
           </Method>
         </>
       }
@@ -87,46 +87,45 @@ function Flow() {
           <>
             <Metrics
               rows={[
-                ["레이놀즈수", p.re],
-                ["유동", p.regime],
-                ["평균 속도", p.speed, "m/s"],
-                ["Darcy 계수", p.f ?? "—"],
+                [tx("레이놀즈수"), p.re],
+                [tx("유동"), tx(p.regime)],
+                [tx("평균 속도"), p.speed, "m/s"],
+                [tx("Darcy 계수"), p.f ?? "—"],
               ]}
             />
             {p.f === null && (
               <InfoBox>
-                천이 구간입니다. 층류식과 난류식으로 마찰 손실을 정하기
-                어렵습니다.
+                {tx("천이 구간입니다. 층류식과 난류식으로 마찰 손실을 정하기 어렵습니다.")}
               </InfoBox>
             )}
             <Seg
-              label="선도"
+              label={tx("선도")}
               items={[
-                ["pump", "관로 수두"],
-                ["friction", "마찰계수"],
-                ["loss", "손실 압력"],
+                ["pump", tx("관로 수두")],
+                ["friction", tx("마찰계수")],
+                ["loss", tx("손실 압력")],
               ]}
               value={chart}
               set={pick}
             />
             {chart === "friction" ? (
               <Plot
-                title="마찰계수와 레이놀즈수"
+                title={tx("마찰계수와 레이놀즈수")}
                 logX
                 labelX="Re"
                 labelY="Darcy f"
                 series={[
                   {
-                    name: "입력 조도",
+                    name: tx("입력 조도"),
                     data: moody.map((r) => [Math.log10(r.re), r.f ?? NaN]),
                   },
                   {
-                    name: "매끈한 관",
+                    name: tx("매끈한 관"),
                     dash: true,
                     data: moody.map((r) => [Math.log10(r.re), r.smooth ?? NaN]),
                   },
                   {
-                    name: "현재 조건",
+                    name: tx("현재 조건"),
                     data: [[Math.log10(p.re), p.f ?? NaN]],
                     dots: true,
                     weight: 5,
@@ -137,14 +136,14 @@ function Flow() {
               <Plot
                 key={chart}
                 title={
-                  chart === "pump" ? "유량별 필요 수두" : "유량별 손실 압력"
+                  chart === "pump" ? tx("유량별 필요 수두") : tx("유량별 손실 압력")
                 }
                 labelX="Q (L/s)"
                 labelY={chart === "pump" ? "H (m)" : "Δp (kPa)"}
                 series={[
                   {
                     name:
-                      chart === "pump" ? "높이 차 + 손실" : "마찰 + 국부 손실",
+                      chart === "pump" ? tx("높이 차 + 손실") : tx("마찰 + 국부 손실"),
                     data: series.map((t) => [
                       t.Q * 1000,
                       chart === "pump"
@@ -153,7 +152,7 @@ function Flow() {
                     ]),
                   },
                   {
-                    name: "현재 조건",
+                    name: tx("현재 조건"),
                     data: [
                       [
                         p.Q * 1000,
@@ -170,37 +169,37 @@ function Flow() {
             )}
             <Metrics
               rows={[
-                ["마찰 수두", p.hf ?? "—", "m"],
-                ["국부 손실", p.head, "m"],
+                [tx("마찰 수두"), p.hf ?? "—", "m"],
+                [tx("국부 손실"), p.head, "m"],
                 [
-                  "손실 압력",
+                  tx("손실 압력"),
                   p.pressure === null ? "—" : p.pressure / 1000,
                   "kPa",
                 ],
-                ["필요 수두", p.H ?? "—", "m"],
-                ["펌프 입력 동력", p.power ?? "—", "W"],
+                [tx("필요 수두"), p.H ?? "—", "m"],
+                [tx("펌프 입력 동력"), p.power ?? "—", "W"],
               ]}
             />
             <DataTable
               name="flow"
-              title="관로 특성"
+              title={tx("관로 특성")}
               head={[
-                "유량 (L/s)",
-                "속도 (m/s)",
+                tx("유량 (L/s)"),
+                tx("속도 (m/s)"),
                 "Re",
-                "영역",
+                tx("영역"),
                 "f",
-                "마찰 (m)",
-                "국부 (m)",
-                "필요 수두 (m)",
-                "손실 (Pa)",
-                "입력 (W)",
+                tx("마찰 (m)"),
+                tx("국부 (m)"),
+                tx("필요 수두 (m)"),
+                tx("손실 (Pa)"),
+                tx("입력 (W)"),
               ]}
               rows={series.map((t) => [
                 t.Q * 1000,
                 t.speed,
                 t.re,
-                t.regime,
+                tx(t.regime),
                 t.f,
                 t.hf,
                 t.head,
@@ -210,9 +209,7 @@ function Flow() {
               ])}
             />
             <Method>
-              층류는 64/Re, 난류는 Colebrook 식에서 1/√f를 이분법으로 구합니다.
-              양 끝의 압력과 유속은 같다고 놓고 높이 차에 손실 수두를 더합니다.
-              필요 수두가 음수이면 펌프 입력은 비워 둡니다.
+              {tx("층류는 64/Re, 난류는 Colebrook 식에서 1/√f를 이분법으로 구합니다. 양 끝의 압력과 유속은 같다고 놓고 높이 차에 손실 수두를 더합니다. 필요 수두가 음수이면 펌프 입력은 비워 둡니다.")}
             </Method>
           </>
         )}
@@ -229,14 +226,14 @@ function RLC() {
       controls={
         <>
           <Panel
-            title="직렬 RLC"
+            title={tx("직렬 RLC")}
             actions={<Reset onClick={() => reset(circuit)} />}
           >
             <svg
               viewBox="0 0 300 104"
               style={{ width: "100%", maxHeight: 136 }}
               role="img"
-              aria-label="교류 전원과 직렬로 연결한 RLC 회로"
+              aria-label={tx("교류 전원과 직렬로 연결한 RLC 회로")}
             >
               <g
                 fill="none"
@@ -265,18 +262,17 @@ function RLC() {
               fields={f}
               set={set}
               items={[
-                ["R", "저항 R", "Ω"],
-                ["L", "인덕턴스 L", "mH"],
-                ["C", "정전용량 C", "μF"],
-                ["f", "주파수", "Hz"],
-                ["volts", "전원 실효값", "V"],
+                ["R", tx("저항 R"), "Ω"],
+                ["L", tx("인덕턴스 L"), "mH"],
+                ["C", tx("정전용량 C"), "μF"],
+                ["f", tx("주파수"), "Hz"],
+                ["volts", tx("전원 실효값"), "V"],
               ]}
             />
           </Panel>
-          <Method title="정현파 정상상태" open>
+          <Method title={tx("정현파 정상상태")} open>
             <TeX math={String.raw`Z=R+j(\omega L-1/\omega C)`} />
-            저항 양단의 전압을 출력으로 둡니다. 위상은 전원 전압을 기준으로 한
-            전류의 위상입니다.
+            {tx("저항 양단의 전압을 출력으로 둡니다. 위상은 전원 전압을 기준으로 한 전류의 위상입니다.")}
           </Method>
         </>
       }
@@ -291,33 +287,33 @@ function RLC() {
           <>
             <Metrics
               rows={[
-                ["공진 주파수", f0, "Hz"],
-                ["품질 계수 Q", Q],
-                ["반전력 대역폭", width, "Hz"],
-                ["임피던스 크기", q.Z, "Ω"],
+                [tx("공진 주파수"), f0, "Hz"],
+                [tx("품질 계수 Q"), Q],
+                [tx("반전력 대역폭"), width, "Hz"],
+                [tx("임피던스 크기"), q.Z, "Ω"],
               ]}
             />
             <Seg
-              label="응답"
+              label={tx("응답")}
               value={view}
               set={pick}
               items={[
-                ["gain", "저항 전압 이득"],
-                ["phase", "위상"],
-                ["v", "소자 전압"],
+                ["gain", tx("저항 전압 이득")],
+                ["phase", tx("위상")],
+                ["v", tx("소자 전압")],
               ]}
             />
             {view === "v" ? (
               <Plot
-                title="소자별 전압"
+                title={tx("소자별 전압")}
                 logX
                 labelX="f (Hz)"
                 labelY="V (RMS)"
                 series={(
                   [
-                    ["저항", "VR"],
-                    ["코일", "VL"],
-                    ["커패시터", "VC"],
+                    [tx("저항"), "VR"],
+                    [tx("코일"), "VL"],
+                    [tx("커패시터"), "VC"],
                   ] as const
                 ).map(([name, k]) => ({
                   name,
@@ -327,20 +323,20 @@ function RLC() {
             ) : (
               <Plot
                 key={view}
-                title={view === "phase" ? "전류 위상" : "대역 통과 응답"}
+                title={view === "phase" ? tx("전류 위상") : tx("대역 통과 응답")}
                 labelX="f (Hz)"
-                labelY={view === "phase" ? "위상 (°)" : "이득 (dB)"}
+                labelY={view === "phase" ? tx("위상 (°)") : tx("이득 (dB)")}
                 logX
                 series={[
                   {
-                    name: view === "phase" ? "위상" : "출력 이득",
+                    name: view === "phase" ? tx("위상") : tx("출력 이득"),
                     data: sweep.map((t) => [
                       Math.log10(t.hz),
                       view === "phase" ? t.phase : t.gain,
                     ]),
                   },
                   {
-                    name: "현재 조건",
+                    name: tx("현재 조건"),
                     dots: true,
                     data: [
                       [Math.log10(q.hz), view === "phase" ? q.phase : q.gain],
@@ -352,19 +348,19 @@ function RLC() {
             )}
             <Metrics
               rows={[
-                ["전류 실효값", q.I, "A"],
-                ["위상", q.phase, "°"],
-                ["역률", q.PF],
-                ["유효전력", q.P, "W"],
-                ["무효전력", q.reactive, "var"],
-                ["피상전력", q.q, "VA"],
-                ["하한 주파수", low, "Hz"],
-                ["상한 주파수", high, "Hz"],
+                [tx("전류 실효값"), q.I, "A"],
+                [tx("위상"), q.phase, "°"],
+                [tx("역률"), q.PF],
+                [tx("유효전력"), q.P, "W"],
+                [tx("무효전력"), q.reactive, "var"],
+                [tx("피상전력"), q.q, "VA"],
+                [tx("하한 주파수"), low, "Hz"],
+                [tx("상한 주파수"), high, "Hz"],
               ]}
             />
             <DataTable
               name="circuit"
-              title="주파수별 응답"
+              title={tx("주파수별 응답")}
               head={[
                 "f (Hz)",
                 "|Z| (Ω)",
@@ -373,8 +369,8 @@ function RLC() {
                 "V_R",
                 "V_L",
                 "V_C",
-                "이득 (dB)",
-                "위상 (°)",
+                tx("이득 (dB)"),
+                tx("위상 (°)"),
                 "P (W)",
                 "Q (var)",
               ]}
@@ -416,30 +412,30 @@ export default {
       <RLC />
     ),
   tabs: [
-    { id: "rlc", title: "교류 회로", detail: "직렬 RLC 공진, 전압과 전력" },
+    { id: "rlc", get title() { return tx("교류 회로"); }, get detail() { return tx("직렬 RLC 공진, 전압과 전력"); } },
     {
       id: "beam",
-      title: "보 해석",
-      detail: "집중하중과 등분포하중, 처짐과 굽힘 응력",
+      get title() { return tx("보 해석"); },
+      get detail() { return tx("집중하중과 등분포하중, 처짐과 굽힘 응력"); },
     },
-    { id: "stress", title: "평면 응력", detail: "주응력, 모어 원, 등가응력" },
-    { id: "pipe", title: "관로", detail: "층류와 난류, 압력 손실, 펌프 동력" },
+    { id: "stress", get title() { return tx("평면 응력"); }, get detail() { return tx("주응력, 모어 원, 등가응력"); } },
+    { id: "pipe", get title() { return tx("관로"); }, get detail() { return tx("층류와 난류, 압력 손실, 펌프 동력"); } },
     {
       id: "control",
-      title: "제어계",
-      detail: "전달함수, 계단 응답, 보드 선도, 근궤적",
+      get title() { return tx("제어계"); },
+      get detail() { return tx("전달함수, 계단 응답, 보드 선도, 근궤적"); },
       advanced: true,
     },
     {
       id: "state",
-      title: "상태공간",
-      detail: "다입력 다출력(MIMO), 상태 피드백, 제어 가능성과 관측 가능성",
+      get title() { return tx("상태공간"); },
+      get detail() { return tx("다입력 다출력(MIMO), 상태 피드백, 제어 가능성과 관측 가능성"); },
       advanced: true,
     },
     {
       id: "signal",
-      title: "신호 분석",
-      detail: "시계열, FFT, 주기도와 Welch 전력 스펙트럼",
+      get title() { return tx("신호 분석"); },
+      get detail() { return tx("시계열, FFT, 주기도와 Welch 전력 스펙트럼"); },
       advanced: true,
     },
   ],

@@ -1,6 +1,7 @@
+import { tx } from "../labels";
 import { readCSV } from "../io";
 export const baseGloss = {
-  source: "예문 1",
+  get source() { return tx("예문 1"); },
   surface: "학생이 책을 읽었다.",
   seg: "학생-이 책-을 읽-었-다",
   gloss: "student-NOM book-ACC read-PST-DECL",
@@ -54,12 +55,12 @@ export const tags: Record<string, string> = {
   PL: "복수",
   POSS: "소유",
   PROG: "진행",
-  PRS: "현재",
-  PRF: "완료",
+  PRS: "현재 시제",
+  PRF: "완료 시제",
   PST: "과거",
   Q: "의문",
   REFL: "재귀",
-  REL: "관계",
+  REL: "관계 표지",
   S: "자동사 주어",
   SG: "단수",
   TOP: "화제",
@@ -69,9 +70,9 @@ export function alignGloss(g: Gloss) {
   const tokens = (s: string) => s.trim().split(/\s+/).filter(Boolean);
   const a = tokens(g.seg),
     b = tokens(g.gloss);
-  if (!a.length || !b.length) throw Error("분절과 풀이를 입력하세요.");
+  if (!a.length || !b.length) throw Error(tx("분절과 풀이를 입력하세요."));
   if (Math.max(a.length, b.length) > 350)
-    throw Error("한 예문은 350어절까지 지원합니다.");
+    throw Error(tx("한 예문은 350어절까지 지원합니다."));
   function marks(s: string) {
     return s.match(/[-=~]/g)?.join("") || "";
   }
@@ -80,12 +81,12 @@ export function alignGloss(g: Gloss) {
       meaning = b[i] || "";
     const issue =
       !form || !meaning
-        ? "어절 수 불일치"
+        ? tx("어절 수 불일치")
         : marks(form) !== marks(meaning)
-          ? "경계 불일치"
+          ? tx("경계 불일치")
           : /(^[-=~]|[-=~]$|[-=~]{2})/.test(form) ||
               /(^[-=~]|[-=~]$|[-=~]{2})/.test(meaning)
-            ? "빈 형태소"
+            ? tx("빈 형태소")
             : "";
     return { form, meaning, issue };
   });
@@ -171,16 +172,27 @@ export function ipaSegments(raw: string, stress: boolean, manual: boolean) {
   }
   return out.map((t) => t.normalize("NFC"));
 }
+// The first row of a saved word list can outlive the UI language that created it.
+const ipaHeaders = new Set([
+  "wort,transkription",
+  "palabra,transcripción",
+  "mot,transcription",
+  "palavra,transcrição",
+  "từ,phiên âm",
+  "слово,транскрипция",
+  "كلمة,نسخ صوتي",
+]);
 export function minimalPairs(raw: string, stress: boolean, manual: boolean) {
   const lines = readCSV(raw, undefined, 4001);
+  const [word, phonetics] = lines[0].slice(0, 2).map(s => s.trim());
   if (
-    /^(word|form|표제어|단어)$/i.test(lines[0][0]) &&
-    /^(IPA|전사|발음)$/i.test(lines[0][1])
+    (/^(word|form|표제어|단어)$/i.test(word) && /^(IPA|전사|발음)$/i.test(phonetics)) ||
+    ipaHeaders.has([word, phonetics].join(",").toLowerCase())
   )
     lines.shift();
   if (!lines.length || lines.length > 4000 || ![2, 3].includes(lines[0].length))
     throw Error(
-      "단어와 전사 두 열을 입력하세요. 세 번째 열은 뜻입니다. 단어는 4,000개까지 분석합니다.",
+      tx("단어와 전사 두 열을 입력하세요. 세 번째 열은 뜻입니다. 단어는 4,000개까지 분석합니다."),
     );
   const words = lines.map(([word, ipa, gloss], i) => {
     const tokens = ipaSegments(ipa, stress, manual);
@@ -190,7 +202,7 @@ export function minimalPairs(raw: string, stress: boolean, manual: boolean) {
       !word.trim() ||
       ipa.length > 256
     )
-      throw Error(i + 1 + "번째 단어와 전사를 확인하세요.");
+      throw Error(tx("{0}번째 단어와 전사를 확인하세요.", i + 1));
     return { word, ipa, gloss, tokens };
   });
   const groups = new Map<string, number[]>(),
@@ -225,7 +237,7 @@ export function minimalPairs(raw: string, stress: boolean, manual: boolean) {
           (tokens[j - 1] || "#") + " __ " + (tokens[j + 1] || "#"),
         ]);
         if (results.length > 30000)
-          throw Error("최소대립 후보가 3만 쌍을 넘었습니다. 목록을 나누세요.");
+          throw Error(tx("최소대립 후보가 3만 쌍을 넘었습니다. 목록을 나누세요."));
       }
       ids.push(i);
       groups.set(key, ids);

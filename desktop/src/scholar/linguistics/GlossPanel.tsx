@@ -1,3 +1,4 @@
+import { tx } from "../labels";
 import { useRef, useState, useMemo } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import {
@@ -46,30 +47,30 @@ export function Glossing() {
   const [question, ask] = useState(-1);
   function add() {
     if (glosses.length >= 1000) {
-      alertUser("예문은 프로젝트당 1,000개까지 보관합니다.", true);
+      alertUser(tx("예문은 프로젝트당 1,000개까지 보관합니다."), true);
       return;
     }
     keep([g, ...glosses]);
-    alertUser("예문을 보관했습니다.");
+    alertUser(tx("예문을 보관했습니다."));
   }
   const aligned = attempt(() => alignGloss(g)),
     ready = aligned.ok && !aligned.value.errors;
   return (
     <div className="stack">
       <Panel
-        title="형태소 대역"
+        title={tx("형태소 대역")}
         actions={
           <>
-            <Btn onClick={() => patch(empty)}>입력 비우기</Btn>
+            <Btn onClick={() => patch(empty)}>{tx("입력 비우기")}</Btn>
             <Btn icon={<Plus />} look="primary" disabled={!ready} onClick={add}>
-              예문 보관
+              {tx("예문 보관")}
             </Btn>
           </>
         }
       >
         <Row className="bottom">
           <Field
-            label="원문"
+            label={tx("원문")}
             value={g.surface}
             style={{ flex: 2 }}
             set={(s) => {
@@ -77,24 +78,24 @@ export function Glossing() {
               patch({ surface: text, source: source || g.source });
             }}
           />
-          <Field label="출처" value={g.source} set={(s) => set("source", s)} />
+          <Field label={tx("출처")} value={g.source} set={(s) => set("source", s)} />
         </Row>
         <div className="grid-2">
           <Field
-            label="형태소 분절"
+            label={tx("형태소 분절")}
             value={g.seg}
             set={(s) => set("seg", s)}
             area={2}
           />
           <Field
-            label="글로스"
+            label={tx("글로스")}
             value={g.gloss}
             set={(s) => set("gloss", s)}
             area={2}
           />
         </div>
         <Field
-          label="번역"
+          label={tx("번역")}
           value={g.translation}
           set={(s) => set("translation", s)}
         />
@@ -104,11 +105,11 @@ export function Glossing() {
       ) : (
         <>
           <Panel
-            title="정렬 결과"
+            title={tx("정렬 결과")}
             actions={
               <>
                 <Copy
-                  label="예문 복사"
+                  label={tx("예문 복사")}
                   value={[g.surface, g.seg, g.gloss, g.translation, g.source]
                     .filter(Boolean)
                     .join("\n")}
@@ -116,7 +117,7 @@ export function Glossing() {
                 <CSV
                   name="gloss"
                   rows={[
-                    ["어절", "풀이", "검사"],
+                    [tx("어절"), tx("풀이"), tx("검사")],
                     ...aligned.value.rows.map((q) => [
                       q.form,
                       q.meaning,
@@ -141,18 +142,17 @@ export function Glossing() {
             <small>{g.source}</small>
             {aligned.value.errors > 0 ? (
               <InfoBox error>
-                {aligned.value.errors}개 어절의 대응을 확인하세요.
+                {tx("어절 {0}개의 대응을 확인하세요.", aligned.value.errors)}
               </InfoBox>
             ) : (
               <small>
-                {aligned.value.rows.length}어절 / 분절 {aligned.value.morphemes}
-                개
+                {tx("{0}어절 / 분절 {1}개", aligned.value.rows.length, aligned.value.morphemes)}
               </small>
             )}
             <Row>
               {aligned.value.abbr.map((x) => (
                 <span className="gloss-label" key={x}>
-                  <b>{x}</b> {tags[x] || "사용자 약호"}
+                  <b>{x}</b> {tags[x] ? tx(tags[x]) : tx("사용자 약호")}
                 </span>
               ))}
             </Row>
@@ -160,12 +160,12 @@ export function Glossing() {
         </>
       )}
       <Panel
-        title={"보관한 예문  " + glosses.length}
+        title={tx("보관한 예문  {0}", glosses.length)}
         actions={
           <CSV
             name="interlinear"
             rows={[
-              ["원문", "분절", "글로스", "번역", "출처"],
+              [tx("원문"), tx("분절"), tx("글로스"), tx("번역"), tx("출처")],
               ...glosses.map((x) => [
                 x.surface,
                 x.seg,
@@ -180,41 +180,38 @@ export function Glossing() {
         {glosses.length ? (
           <Grid
             pageSize={8}
-            head={["원문", "글로스", "출처", ""]}
+            head={[tx("원문"), tx("글로스"), tx("출처"), ""]}
             rows={glosses.map((x, i) => [
               x.surface || x.seg,
               x.gloss,
               x.source,
               <Row className="tight">
-                <Btn onClick={() => patch(x)}>열기</Btn>
-                <IconBtn label="예문 삭제" onClick={() => ask(i)}>
+                <Btn onClick={() => patch(x)}>{tx("열기")}</Btn>
+                <IconBtn label={tx("예문 삭제")} onClick={() => ask(i)}>
                   <Trash2 />
                 </IconBtn>
               </Row>,
             ])}
           />
         ) : (
-          <Empty>경계를 확인한 예문을 한데 모아 내보낼 수 있습니다.</Empty>
+          <Empty>{tx("저장한 예문 없음")}</Empty>
         )}
       </Panel>
-      <Method title="라이프치히 표기 기준">
+      <Method title={tx("라이프치히 표기 기준")}>
         <p>
-          공백은 어절, 하이픈(-)은 형태소, 등호(=)는 접어, 물결표(~)는 중첩
-          경계로 봅니다. 한 형태소에 여러 문법 범주를 표시할 때는 마침표를
-          사용합니다. 예를 들면 3.SG입니다.
+          {tx("공백은 어절, 하이픈(-)은 형태소, 등호(=)는 접어, 물결표(~)는 중첩 경계로 봅니다. 한 형태소에 여러 문법 범주를 표시할 때는 마침표를 사용합니다. 예를 들면 3.SG입니다.")}
         </p>
         <p>
-          이 검사는 분절과 글로스의 경계만 비교합니다. 약호와 분석의 타당성은
-          연구자가 판단합니다.
+          {tx("이 검사는 분절과 글로스의 경계만 비교합니다. 약호와 분석의 타당성은 연구자가 판단합니다.")}
         </p>
       </Method>
       {question >= 0 && (
         <Dialog
-          title="보관한 예문을 삭제할까요?"
+          title={tx("보관한 예문을 삭제할까요?")}
           close={() => ask(-1)}
           actions={
             <>
-              <Btn onClick={() => ask(-1)}>취소</Btn>
+              <Btn onClick={() => ask(-1)}>{tx("취소")}</Btn>
               <Btn
                 look="danger"
                 onClick={() => {
@@ -222,23 +219,24 @@ export function Glossing() {
                   ask(-1);
                 }}
               >
-                삭제
+                {tx("삭제")}
               </Btn>
             </>
           }
         >
           <p>{glosses[question]?.seg}</p>
+          <p>{tx("되돌릴 수 없습니다.")}</p>
         </Dialog>
       )}
     </div>
   );
 }
-const words =
-  "단어,전사\npin,pɪn\nbin,bɪn\npen,pɛn\nten,tɛn\nsin,sɪn\nsing,sɪŋ\nship,ʃɪp\nsheep,ʃiːp\nchip,t͡ʃɪp";
+const words = () => tx("단어,전사") +
+  "\npin,pɪn\nbin,bɪn\npen,pɛn\nten,tɛn\nsin,sɪn\nsing,sɪŋ\nship,ʃɪp\nsheep,ʃiːp\nchip,t͡ʃɪp";
 export function IPA() {
   const [s, change] = useCell("ipa", "t͡ʃɪp"),
     [group, pick] = useCell("ipaGroup", "자음");
-  const [raw, set] = useCell("ipaList", words),
+  const [raw, set] = useCell("ipaList", words()),
     [stress, toggle] = useCell("stress", false),
     [mode, manual] = useCell("segments", false);
   const [contrast, filter] = useState("");
@@ -270,8 +268,8 @@ export function IPA() {
   return (
     <div className="stack">
       <Panel
-        title="IPA 전사"
-        sub="입력칸이나 단어 목록에 커서를 놓고 발음 기호를 선택하세요."
+        title={tx("IPA 전사")}
+        sub={tx("입력칸이나 단어 목록에 커서를 놓고 발음 기호를 선택하세요.")}
         actions={
           <>
             <Btn onClick={() => change(s.normalize("NFC"))}>NFC</Btn>
@@ -282,7 +280,7 @@ export function IPA() {
       >
         <input
           className="ipa-input"
-          aria-label="IPA 전사"
+          aria-label={tx("IPA 전사")}
           ref={ref}
           value={s}
           spellCheck={false}
@@ -299,10 +297,10 @@ export function IPA() {
             .join("　")}
         </small>
         <Seg
-          label="기호 분류"
+          label={tx("기호 분류")}
           value={group}
           set={pick}
-          items={Object.keys(ipaGroups)}
+          items={Object.keys(ipaGroups).map(k => [k, tx(k)] as const)}
         />
         <div className="ipa-keys">
           {(ipaGroups[group] || ipaGroups["자음"]).map((a, i) => (
@@ -321,7 +319,7 @@ export function IPA() {
       </Panel>
       <div className="grid-2">
         <Panel
-          title="단어 목록"
+          title={tx("단어 목록")}
           actions={
             <FileBtn
               accept=".csv,.txt,.tsv"
@@ -330,12 +328,12 @@ export function IPA() {
                 filter("");
               }}
             >
-              가져오기
+              {tx("가져오기")}
             </FileBtn>
           }
         >
           <label className="field">
-            <span>단어, 전사, 뜻 (생략 가능)</span>
+            <span>{tx("단어, 전사, 뜻 (생략 가능)")}</span>
             <textarea
               rows={8}
               className="ipa-input"
@@ -346,29 +344,29 @@ export function IPA() {
               onChange={(e) => set(e.target.value)}
             />
           </label>
-          <Check label="강세와 음절 경계 포함" checked={stress} set={toggle} />
-          <Check label="직접 분절 (공백 기준)" checked={mode} set={manual} />
+          <Check label={tx("강세와 음절 경계 포함")} checked={stress} set={toggle} />
+          <Check label={tx("직접 분절 (공백 기준)")} checked={mode} set={manual} />
         </Panel>
         {result.ok ? (
           <Panel
-            title="분절음 분포"
+            title={tx("분절음 분포")}
             actions={
               <CSV
                 name="segments"
-                rows={[["분절음", "빈도"], ...result.value.inventory]}
+                rows={[[tx("분절음"), tx("빈도")], ...result.value.inventory]}
               />
             }
           >
             <Metrics
               rows={[
-                ["단어", result.value.words.length],
-                ["분절음", result.value.inventory.length],
-                ["대립 후보", result.value.results.length],
+                [tx("단어"), result.value.words.length],
+                [tx("분절음"), result.value.inventory.length],
+                [tx("대립 후보"), result.value.results.length],
               ]}
             />
             <Grid
               className="ipa-grid"
-              head={["분절음", "빈도"]}
+              head={[tx("분절음"), tx("빈도")]}
               rows={result.value.inventory}
               pageSize={6}
             />
@@ -380,15 +378,15 @@ export function IPA() {
       {result.ok && (
         <>
           <Panel
-            title="최소대립 후보"
+            title={tx("최소대립 후보")}
             actions={
               <>
                 <Pick
-                  label="대립 쌍"
+                  label={tx("대립 쌍")}
                   compact
                   value={contrast}
                   items={[
-                    ["", "전체"],
+                    ["", tx("전체")],
                     ...result.value.contrasts.map(
                       ([k, n]) => [k, k + "  (" + n + ")"] as const,
                     ),
@@ -399,14 +397,14 @@ export function IPA() {
                   name="minimal-pairs"
                   rows={[
                     [
-                      "단어 A",
-                      "전사 A",
-                      "단어 B",
-                      "전사 B",
+                      tx("단어 A"),
+                      tx("전사 A"),
+                      tx("단어 B"),
+                      tx("전사 B"),
                       "A",
                       "B",
-                      "위치",
-                      "환경",
+                      tx("위치"),
+                      tx("환경"),
                     ],
                     ...pairs,
                   ]}
@@ -417,23 +415,23 @@ export function IPA() {
             <Grid
               className="ipa-grid"
               head={[
-                "단어 A",
-                "전사 A",
-                "단어 B",
-                "전사 B",
+                tx("단어 A"),
+                tx("전사 A"),
+                tx("단어 B"),
+                tx("전사 B"),
                 "A",
                 "B",
-                "위치",
-                "환경",
+                tx("위치"),
+                tx("환경"),
               ]}
               rows={pairs}
               pageSize={12}
             />
           </Panel>
           <DataTable
-            title="분절 확인"
+            title={tx("분절 확인")}
             name="transcriptions"
-            head={["단어", "전사", "분절", "뜻"]}
+            head={[tx("단어"), tx("전사"), tx("분절"), tx("뜻")]}
             rows={result.value.words.map((w) => [
               w.word,
               w.ipa,
@@ -443,13 +441,12 @@ export function IPA() {
           />
         </>
       )}
-      <Method title="후보 선정 기준">
+      <Method title={tx("후보 선정 기준")}>
         <p>
-          분절 수가 같고 한 위치에서만 다른 쌍입니다. 결합 부호, 장음, 연결선으로 묶은 파찰음은 앞 분절과 함께 처리합니다. 언어별 음소 체계에 맞춰 분절을 조정한 뒤 의미와 발음 환경을 확인하세요.
+          {tx("분절 수가 같고 한 위치에서만 다른 쌍입니다. 결합 부호, 장음, 연결선으로 묶은 파찰음은 앞 분절과 함께 처리합니다. 언어별 음소 체계에 맞춰 분절을 조정한 뒤 의미와 발음 환경을 확인하세요.")}
         </p>
         <p>
-          기호는 Charis 서체로 표시합니다. 키보드는 국제음성기호 일부와 전사에
-          자주 쓰는 기호로 구성했습니다.
+          {tx("기호는 Charis 서체로 표시합니다. 키보드는 국제음성기호 일부와 전사에 자주 쓰는 기호로 구성했습니다.")}
         </p>
       </Method>
     </div>

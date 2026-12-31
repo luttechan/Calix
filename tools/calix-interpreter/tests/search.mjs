@@ -31,10 +31,10 @@ try {
     const results = [];
     const view = {
       length: 1, hits: new Map(), repaint() {}, decorate() {}, locate() {},
-      content: async () => ({ items: [{ str: "🎓 Oﬃce  A\u030Angstro\u0308m  가\u200b나  한글  Ｃａｌｉｘ  パン\n" }] }),
+      content: async () => ({ items: [{ str: "🎓 Oﬃce  A\u030Angstro\u0308m  가\u200b나  한글  Ｃａｌｉｘ  パン ΟΣ\n" }] }),
     };
     const search = new Finder(view);
-    for (const key of ["office", "Ångström", "가나", "한글", "calix", "パン"]) {
+    for (const key of ["office", "Ångström", "가나", "한글", "calix", "パン", "ΟΣ"]) {
       document.querySelector("#query").value = key;
       search.queue(true);
       await new Promise(done => setTimeout(done, 45));
@@ -55,7 +55,7 @@ try {
   assert.equal(caret, 0);
   assert.equal(reopened, "2 / 5건");
   assert.deepEqual(matches.results.map(h => h.map(([s]) => s)), [
-    ["Oﬃce"], ["A\u030Angstro\u0308m"], ["가\u200b나"], ["한글"], ["Ｃａｌｉｘ"], ["パン"],
+    ["Oﬃce"], ["A\u030Angstro\u0308m"], ["가\u200b나"], ["한글"], ["Ｃａｌｉｘ"], ["パン"], ["ΟΣ"],
   ]);
   assert.deepEqual(matches.results[0][0].slice(1), [3, 7]);
   assert(matches.mounted < 250);

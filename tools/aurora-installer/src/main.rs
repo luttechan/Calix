@@ -1,5 +1,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(feature = "preview")]
+mod preview_launch;
+#[cfg(feature = "preview")]
+mod legacy;
+
 use sha2::{Digest, Sha256};
 use std::{
     collections::hash_map::RandomState,
@@ -21,7 +26,20 @@ use windows_sys::Win32::System::Registry::{
 };
 
 const WORKER: &str = "calix-remove-core.exe";
+#[cfg(not(feature = "preview"))]
 const REMOVE_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Calix";
+#[cfg(feature = "preview")]
+const REMOVE_KEY: &str = concat!(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\", env!("CALIX_PREVIEW_GROUP"));
+#[cfg(not(feature = "preview"))]
+const PRODUCT: &str = "Calix Aurora";
+#[cfg(feature = "preview")]
+const PRODUCT: &str = env!("CALIX_PREVIEW_GROUP");
+const MAIN_EXE: &str = if cfg!(feature = "preview") { "Calix.exe" } else { "calix-desktop.exe" };
+const APPLICATIONS: &[&str] = if cfg!(feature = "preview") {
+    &[MAIN_EXE, "calix-engine.exe", "Calix-Interpreter.exe", "Calix-Memoria.exe", r"_internal\memoria\memoria-core.exe"]
+} else {
+    &[MAIN_EXE, "calix-engine.exe"]
+};
 
 const FOOTER: &[u8; 16] = b"CALIX-NSIS-BIN\0\0";
 const FOOTER_SIZE: u64 = 56;
@@ -50,7 +68,7 @@ fn show_error(message: &str) {
         MessageBoxW(
             std::ptr::null_mut(),
             wide(message).as_ptr(),
-            wide("Calix Aurora").as_ptr(),
+            wide(PRODUCT).as_ptr(),
             0x10,
         );
     }
@@ -60,7 +78,11 @@ struct SetupLock(*mut c_void);
 
 impl SetupLock {
     fn acquire() -> io::Result<Option<Self>> {
-        let name = wide("Local\\LuteinStudio.Calix.Aurora.Setup.WebView2");
+        let name = wide(if cfg!(feature = "preview") {
+            "Local\\LuteinStudio.Calix.Aurora.Preview.Setup"
+        } else {
+            "Local\\LuteinStudio.Calix.Aurora.Setup.WebView2"
+        });
         let (handle, error) = unsafe {
             SetLastError(0);
             let handle = CreateMutexW(std::ptr::null_mut(), 0, name.as_ptr());
@@ -110,15 +132,18 @@ struct Options {
 
 impl Options {
     fn read() -> Self {
+        Self::parse(original_arguments(), env::args_os().skip(1))
+    }
+    fn parse(raw: OsString, args: impl Iterator<Item=OsString>) -> Self {
         let mut options = Self {
-            raw: original_arguments(),
+            raw,
             silent: false,
             passive: false,
             advanced: false,
             update: false,
             removing: false,
         };
-        for arg in env::args_os().skip(1) {
+        for arg in args {
             let arg = arg.to_string_lossy();
             if arg.starts_with("/D=") {
                 break;
@@ -192,16 +217,27 @@ fn invalid_payload() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, "설치 파일이 손상됐습니다. 다시 다운로드하세요.")
 }
 
-fn phase(path: &Path) -> Option<&'static str> {
-    match fs::read_to_string(path).ok()?.lines().last()?.trim_end_matches('\r') {
-        "runtime" => Some("runtime"),
-        "checking" => Some("checking"),
-        "installing" => Some("installing"),
-        "finishing" => Some("finishing"),
-        "complete" => Some("complete"),
-        "removing" => Some("removing"),
-        _ => None,
+fn parse_phase(value: &str) -> Option<&str> {
+    match value {
+        "runtime" | "checking" | "installing" | "finishing" | "complete" | "removing" => Some(value),
+        _ => {
+            let percent = value.strip_prefix("copy:")?;
+            if percent.len() <= 3 && percent.bytes().all(|b| b.is_ascii_digit())
+                && percent.parse::<u8>().ok()? <= 100
+            {
+                Some(value)
+            } else {
+                None
+            }
+        }
     }
+}
+
+fn phase(path: &Path) -> Option<String> {
+    let log = fs::read_to_string(path).ok()?;
+    // Only completed lines are authoritative, including when polled mid-write.
+    let (lines, _) = log.rsplit_once('\n')?;
+    parse_phase(lines.lines().next_back()?.trim_end_matches('\r')).map(str::to_owned)
 }
 
 fn run_package(options: &Options, foreground: bool, report: impl Fn(&str)) -> io::Result<ExitStatus> {
@@ -213,28 +249,34 @@ fn run_package(options: &Options, foreground: bool, report: impl Fn(&str)) -> io
     if foreground && !options.silent {
         command.arg("/S");
     }
-    if foreground && !options.passive {
+    if !cfg!(feature = "preview") && foreground && !options.passive {
         command.arg("/R");
     }
     if !options.raw.is_empty() {
         command.raw_arg(&options.raw);
     }
-    watch_package(command.spawn()?, &status_path, report)
+    let result = watch_package(command.spawn()?, &status_path, report)?;
+    #[cfg(feature = "preview")]
+    if result.success() && !options.removing && !preview_launch::automatic(options) {
+        // Passive deployments have no interactive session to wait for.
+        preview_launch::finish();
+    }
+    Ok(result)
 }
 
 fn watch_package(mut installer: process::Child, status_path: &Path, report: impl Fn(&str)) -> io::Result<ExitStatus> {
     let mut previous = None;
     loop {
         if let Some(status) = installer.try_wait()? {
-            if status.success() && phase(status_path) != Some("complete") {
+            if status.success() && phase(status_path).as_deref() != Some("complete") {
                 return Err(io::Error::other("작업이 끝나기 전에 종료됐습니다."));
             }
             return Ok(status);
         }
         if let Some(current) = phase(status_path) {
-            if previous != Some(current) {
+            if previous.as_ref() != Some(&current) {
+                report(&current);
                 previous = Some(current);
-                report(current);
             }
         }
         thread::sleep(Duration::from_millis(90));
@@ -300,7 +342,7 @@ fn run_removal(report: impl Fn(&str)) -> io::Result<ExitStatus> {
     {
         return Err(io::Error::other("제거 파일이 일치하지 않습니다. 제거 창을 다시 여세요."));
     }
-    for name in ["calix-desktop.exe", "calix-engine.exe"] {
+    for name in APPLICATIONS {
         let binary = root.join(name);
         if binary.exists() && OpenOptions::new().write(true).open(binary).is_err() {
             return Err(io::Error::other("Calix를 종료한 뒤 다시 시도하세요."));
@@ -315,8 +357,8 @@ fn run_removal(report: impl Fn(&str)) -> io::Result<ExitStatus> {
         .creation_flags(CREATE_NO_WINDOW).env("CALIX_SETUP_STATUS", &status_path)
         .env_remove("CALIX_UNINSTALL_DIR").spawn()?;
     let status = watch_package(process, &status_path, report)?;
-    if status.success() && ["calix-desktop.exe", "calix-engine.exe", "uninstall.exe", WORKER]
-        .iter().any(|name| root.join(name).exists())
+    if status.success() && APPLICATIONS.iter().copied().chain(["uninstall.exe", WORKER])
+        .any(|name| root.join(name).exists())
     {
         return Err(io::Error::other("일부 파일을 제거하지 못했습니다. Calix를 종료한 뒤 다시 시도하세요."));
     }
@@ -335,7 +377,7 @@ fn launch_removal(exe: &Path, options: &Options) -> io::Result<()> {
         let mut target = OsString::from("_?=");
         target.push(root);
         let result = stage.args(["/S", "/P", "/UPDATE"]).raw_arg(target).status()?;
-        if !result.success() || root.join("calix-desktop.exe").exists() {
+        if !result.success() || root.join(MAIN_EXE).exists() {
             return Err(io::Error::other("이전 버전 정리에 실패했습니다."));
         }
         fs::remove_file(root.join(WORKER))?;
@@ -361,12 +403,12 @@ struct Setup {
 }
 
 #[tauri::command]
-fn setup_mode(setup: tauri::State<'_, Setup>) -> &'static str {
-    if setup.options.removing { "remove" } else { "install" }
+fn setup_mode(setup: tauri::State<'_, Setup>) -> (&'static str, &'static str) {
+    (if setup.options.removing { "remove" } else { "install" }, PRODUCT)
 }
 
 #[tauri::command]
-async fn perform_setup(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Result<(), String> {
+async fn perform_setup(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Result<bool, String> {
     check_origin(&window)?;
     let setup = app.state::<Setup>();
     setup.stage.compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire)
@@ -390,21 +432,66 @@ async fn perform_setup(app: tauri::AppHandle, window: tauri::WebviewWindow) -> R
     setup.stage.store(if setup.options.removing && !successful { 0 } else { 2 }, Ordering::Release);
     let status = status?;
     if status.success() {
-        Ok(())
+        #[cfg(feature = "preview")]
+        return Ok(preview_launch::automatic(&setup.options));
+        #[cfg(not(feature = "preview"))]
+        return Ok(false);
+    } else if cfg!(feature = "preview") {
+        let message = match code {
+            10 => "Windows 10 이상 64비트 환경이 필요합니다.",
+            11 => "Microsoft Edge WebView2 런타임을 설치한 후 다시 시도하세요.",
+            12 => "설치 위치에 다른 파일이 있습니다. 해당 폴더를 확인하세요.",
+            13 => "Calix와 열려 있는 문서 도구를 닫고 다시 시도하세요.",
+            14 => "설치 공간과 폴더 쓰기 권한을 확인하세요.",
+            15 => "Windows에 프로그램을 등록하지 못했습니다.",
+            16 => "Calix 설치 경로를 확인할 수 없습니다.",
+            _ => "설치 파일과 실행 중인 프로그램을 확인하세요.",
+        };
+        Err(format!("{message} (오류 {code})"))
     } else {
         Err(format!("Calix를 종료한 뒤 다시 시도하세요. (오류 {code})"))
     }
 }
 
 #[tauri::command]
+async fn launch_installed(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Result<&'static str, String> {
+    check_origin(&window)?;
+    #[cfg(feature = "preview")]
+    {
+        let setup = app.state::<Setup>();
+        if !preview_launch::automatic(&setup.options) || setup.exit_code.load(Ordering::Acquire) != 0 {
+            return Err("설치 상태를 확인하세요.".into());
+        }
+        // The app handles legacy retirement after its own profile checks.
+        setup.stage.compare_exchange(2, 3, Ordering::AcqRel, Ordering::Acquire)
+            .map_err(|_| "설치 상태를 확인하세요.")?;
+        let result = tauri::async_runtime::spawn_blocking(move || {
+            preview_launch::launch()?;
+            Ok(preview_launch::finish())
+        }).await.unwrap_or_else(|_| Err("Calix 실행 상태를 확인하지 못했습니다.".into()));
+        setup.stage.store(if result.is_ok() { 4 } else { 2 }, Ordering::Release);
+        result
+    }
+    #[cfg(not(feature = "preview"))]
+    { let _ = app; Err("지원하지 않는 작업입니다.".into()) }
+}
+
+#[tauri::command]
 fn close_setup(app: tauri::AppHandle) {
     let setup = app.state::<Setup>();
-    if setup.stage.load(Ordering::Acquire) != 1 {
+    if !matches!(setup.stage.load(Ordering::Acquire), 1 | 3) {
         app.exit(setup.exit_code.load(Ordering::Acquire));
     }
 }
 
 fn main() {
+    #[cfg(feature = "preview")]
+    preview_launch::reset_environment();
+    #[cfg(feature = "preview")]
+    if env::args_os().nth(1).is_some_and(|s| s == "/CALIX-HANDOFF-V1") {
+        // This mode never enters either the installer or the 2.0 uninstaller.
+        process::exit(if preview_launch::handoff().is_ok() { 0 } else { 17 });
+    }
     let options = Options::read();
     let entry = env::current_exe().unwrap_or_default();
     let installed = entry.file_name().is_some_and(|n| n.eq_ignore_ascii_case("uninstall.exe"));
@@ -443,19 +530,19 @@ fn main() {
         .manage(Setup { options, stage: AtomicU8::new(0), exit_code: AtomicI32::new(0) })
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
-                if window.state::<Setup>().stage.load(Ordering::Acquire) == 1 {
+                if matches!(window.state::<Setup>().stage.load(Ordering::Acquire), 1 | 3) {
                     api.prevent_close();
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![setup_mode, perform_setup, close_setup])
+        .invoke_handler(tauri::generate_handler![setup_mode, perform_setup, launch_installed, close_setup])
         .build(tauri::generate_context!());
 
     match app {
         Ok(app) => {
             if let Some(window) = app.get_webview_window("main") {
                 if removing {
-                    let _ = window.set_title("Calix Aurora 제거");
+                    let _ = window.set_title(&format!("{PRODUCT} 제거"));
                 }
             }
             app.run(|_, _| {});
@@ -464,8 +551,8 @@ fn main() {
             // An installed machine may have had WebView2 removed separately.
             let confirm = unsafe { MessageBoxW(
                 std::ptr::null_mut(),
-                wide("Calix Aurora를 제거할까요? 일정, 학습 기록과 설정은 이 PC에 보관합니다.").as_ptr(),
-                wide("Calix Aurora 제거").as_ptr(),
+                wide(&format!("{PRODUCT}를 제거할까요? 일정, 학습 기록과 설정은 이 PC에 보관합니다.")).as_ptr(),
+                wide(&format!("{PRODUCT} 제거")).as_ptr(),
                 0x124,
             ) };
             if confirm == 6 {
@@ -476,10 +563,19 @@ fn main() {
             }
         }
         Err(_) => {
-            // On PCs without WebView2, the payload installs the runtime before Calix.
-            let result = run_package(&Options::read(), true, |_| {});
+            // The main channel can install the runtime. An offline preview checks it.
+            let options = Options::read();
+            let result = run_package(&options, true, |_| {});
             match result {
-                Ok(status) if status.success() => {}
+                Ok(status) if status.success() => {
+                    #[cfg(feature = "preview")]
+                    if preview_launch::automatic(&options) {
+                        match preview_launch::launch() {
+                            Ok(()) => { preview_launch::finish(); }
+                            Err(message) => show_error(&message),
+                        }
+                    }
+                }
                 _ => {
                     show_error("설치 실패. WebView2 런타임과 설치 파일을 확인하세요.");
                     process::exit(2);

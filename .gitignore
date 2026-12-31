@@ -25,3 +25,9 @@ asset/startup.png
 asset/icons/github*.png
 asset/icons/paypal*.png
 /desktop/src-tauri/gen/schemas/
+
+# Restored from the independent Calix-Companion release (see desktop/tools).
+/desktop/src/assets/orchard-companion-*
+/desktop/src/assets/orchard-genesis-*.png
+/desktop/src/assets/orchard-film-*.mp3
+/desktop/src/assets/orchard-memo-*.png

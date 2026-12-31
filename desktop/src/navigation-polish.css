@@ -23,8 +23,18 @@
 .learning-page.orchard-page .orchard-stage .focus-game-grid{align-items:start;grid-template-rows:minmax(0,1fr)}
 .orchard-page .orchard-stage{--scene-height:min(var(--scene-available,calc(100dvh - 200px)),780px)}
 .focus-game-grid .focus-game-field{container-type:size;min-width:0}
-.focus-game-grid .focus-game-field .focus-orchard-cast{--orchard-pixel:round(down,clamp(2px,min(1.1cqw,1.3cqh),6px),1px)}
-.focus-game-grid .focus-game-field .focus-orchard-cast[data-illustrated-motion]{--orchard-pixel:clamp(2px,min(1.1cqw,1.3cqh),6px)}
+/* One shared scale keeps feet, contact shadows and interaction targets aligned. */
+.focus-game-grid .focus-game-field .focus-orchard-cast {
+  --orchard-pixel:clamp(2px,min(1.02cqw,1.21cqh),7.5px);
+  justify-self:center;
+}
+.focus-game-grid .focus-game-field .focus-orchard-cast[data-solo] {
+  /* The 40 px sprite has equipment extending beyond both sides. */
+  --orchard-pixel:clamp(2.5px,min(1cqw,1.1cqh),8px);
+  width:calc(40 * var(--orchard-pixel));
+  margin-bottom:clamp(0px,4cqh,44px);
+  --cast-gap:0px;
+}
 @container (max-width:520px){
  .focus-game-field .focus-orchard-cast{margin-bottom:max(0px,66px - 5cqh)}
 }
@@ -78,21 +88,20 @@
 /* Account for optional attendance and both label and icon-only layouts.
    Larger type still scrolls rather than reducing the hit areas further. */
 .app-shell .sidebar nav {container:calix-nav / size}
-@container calix-nav (max-height:830px) {
- .app-shell .sidebar nav .navigation-group {gap:0}
- .app-shell .sidebar nav .navigation-group+.navigation-group {margin-top:3px}
- .app-shell .sidebar nav .nav-label {padding-block:2px 1px;line-height:16px}
- .app-shell .sidebar nav button {min-height:clamp(24px,calc((100cqh - 86px) / var(--nav-items)),38px);padding-block:2px}
+/* Grow the whitespace only after every button fits. Never switch to a
+   smaller desktop row when a taller viewport crosses a breakpoint. */
+@container calix-nav (min-height:0px) {
+ .app-shell .sidebar nav .navigation-group {gap:clamp(0px, calc(1cqh - 7.4px), 1px)}
+ .app-shell .sidebar nav .navigation-group+.navigation-group {margin-top:clamp(3px,calc(4cqh - 26.6px),7px)}
+ .app-shell .sidebar nav .nav-label {
+   padding-block:clamp(1px,calc(1cqh - 4.7px),5px) clamp(1px,calc(2cqh - 13.8px),3px);
+   line-height:16px
+ }
+ .app-shell .sidebar nav button {min-height:clamp(28px,calc((100cqh - 86px) / var(--nav-items)),38px);padding-block:2px}
 }
-@container calix-nav (max-height:500px) {
- .app-shell .sidebar nav .nav-label {padding-block:0;line-height:14px}
- .app-shell .sidebar nav .navigation-group+.navigation-group {margin-top:2px}
- .app-shell .sidebar nav button {min-height:clamp(24px,calc((100cqh - 63px) / var(--nav-items)),30px);padding-block:1px}
- .app-shell .sidebar nav button.active::before {inset-block:5px}
-}
-@container calix-nav (max-width:90px) and (max-height:830px) {
+@container calix-nav (max-width:90px) {
  .app-shell .sidebar nav .navigation-group+.navigation-group {padding-top:2px;margin-top:2px}
- .app-shell .sidebar nav button {min-height:clamp(24px,calc((100cqh - 16px) / var(--nav-items)),36px);padding-block:0}
+ .app-shell .sidebar nav button {min-height:clamp(32px,calc((100cqh - 16px) / var(--nav-items)),36px);padding-block:0}
 }
 @media(max-height:685px) {
  .app-shell[data-compact-nav]>.sidebar .brand {min-height:35px;padding-bottom:2px}
@@ -100,7 +109,6 @@
  .app-shell[data-compact-nav]>.sidebar .workspace-system-actions button {height:30px;min-height:30px}
 }
 @media(max-height:685px) and (max-width:900px) {
- .app-shell>.sidebar .workspace-system-actions button {height:32px;min-height:32px}
  .app-shell>.sidebar {gap:4px;padding-block:9px}
  .app-shell>.sidebar .brand {min-height:35px;padding-bottom:1px}
  .app-shell>.sidebar .brand-lockup {display:none}
@@ -121,12 +129,24 @@
  justify-content:center;align-items:center;max-width:calc(100% + 16px);
  padding:5px 8px;font-size:12px;line-height:1.25;text-align:center;word-break:keep-all;overflow-wrap:anywhere;
 }
-.focus-game-hud .focus-game-levels ol{grid-template-columns:repeat(auto-fit,minmax(min(100%,158px),1fr))}
-.focus-game-hud .focus-game-levels>ol{grid-template-columns:repeat(auto-fit,minmax(min(100%,116px),1fr))}
+.focus-game-hud .focus-game-levels ol{grid-template-columns:repeat(auto-fit,minmax(min(100%,208px),1fr))}
+.focus-game-hud .focus-game-levels>ol{grid-template-columns:repeat(auto-fit,minmax(min(100%,176px),1fr))}
+:root:lang(en) .focus-game-hud .focus-game-levels ol{grid-template-columns:repeat(auto-fit,minmax(min(100%,254px),1fr))}
 .focus-game-hud .focus-game-levels li{min-height:36px}
 .focus-game-hud .focus-game-levels>ol li{gap:4px;padding-inline:4px}
-.home-layout .home-scene .home-fruit{bottom:calc(12% + 30px)}
-.focus-game-hud .focus-game-levels li > .focus-stage-name{font-size:13px}
+.home-layout .home-scene .home-actor{width:25%;left:27%;bottom:10%}
+.home-layout .home-scene[data-room]:not([data-solo]) .home-fruit{
+  width:21%;left:53%;right:auto;bottom:calc(10% + 32px);
+}
+.home-layout .cottage-theatre .home-scene[data-room]:not([data-solo]) .home-fruit{bottom:10%}
+.home-layout .home-scene[data-room][data-solo] .home-fruit{
+  width:28%;left:36%;right:auto;bottom:14%;
+}
+.focus-game-hud[data-hud] .focus-game-levels li > .focus-stage-name{font-size:13px;white-space:nowrap;overflow-wrap:normal;word-break:normal;line-height:1.3}
+.focus-game-hud .focus-game-levels li>button.focus-stage-replay{margin-inline-start:auto}
 .focus-game-hud .focus-game-levels li > .focus-stage-replay{flex:none}
 .focus-game-hud .focus-game-levels li > button{width:30px;height:30px;min-height:30px}
-.focus-game-hud .focus-transcendence-row strong{min-width:0;overflow-wrap:anywhere}
+.focus-game-hud .focus-transcendence-row strong{min-width:0}
+.focus-game-hud .focus-game-levels li .stage-number{min-width:2ch;text-align:end;font-variant-numeric:tabular-nums}
+.focus-game-hud .focus-game-levels li .fruit-stamp{flex:none}
+.focus-game-hud .focus-game-levels .focus-late-levels li {gap:7px;min-height:42px;padding:4px 8px}

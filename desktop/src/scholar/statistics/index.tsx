@@ -1,3 +1,4 @@
+import { tx } from "../labels";
 import { useMemo } from "react";
 import { Btn, InfoBox, useCell, useLab, type Tool } from "../kit";
 import { attempt } from "../math/numeric";
@@ -25,7 +26,7 @@ function Workspace({ tab }: { tab: string }) {
     return (
       <InfoBox error>
         {parsed.error}{" "}
-        <Btn onClick={() => route("statistics", "data")}>자료 확인</Btn>
+        <Btn onClick={() => route("statistics", "data")}>{tx("자료 확인")}</Btn>
       </InfoBox>
     );
   const d = parsed.value;
@@ -52,48 +53,47 @@ export default {
   tabs: [
     {
       id: "data",
-      title: "자료",
-      detail: "엑셀 표 붙여넣기, CSV 및 TSV 가져오기",
+      get title() { return tx("자료"); },
+      get detail() { return tx("엑셀 표 붙여넣기, CSV 및 TSV 가져오기"); },
     },
     {
       id: "summary",
-      title: "기술통계",
-      detail: "집단별 중심과 산포, 평균 신뢰구간, 히스토그램",
+      get title() { return tx("기술통계"); },
+      get detail() { return tx("집단별 중심과 산포, 평균 신뢰구간, 히스토그램"); },
     },
     {
       id: "test",
-      title: "평균 비교",
-      detail: "단일 표본, 대응표본, Welch t 검정과 효과크기",
+      get title() { return tx("평균 비교"); },
+      get detail() { return tx("단일 표본, 대응표본, Welch t 검정과 효과크기"); },
     },
     {
       id: "group",
-      title: "분산 분석",
-      detail: "일원 ANOVA, 집단 쌍별 검정과 Holm 보정",
+      get title() { return tx("분산 분석"); },
+      get detail() { return tx("일원 ANOVA, 집단 쌍별 검정과 Holm 보정"); },
       advanced: true,
     },
     {
       id: "freq",
-      title: "교차표",
-      detail: "χ², Fisher 정확 검정과 Cramér’s V",
+      get title() { return tx("교차표"); },
+      get detail() { return tx("χ², Fisher 정확 검정과 Cramér’s V"); },
     },
-    { id: "cor", title: "상관", detail: "Pearson, Spearman 상관과 산점도" },
+    { id: "cor", get title() { return tx("상관"); }, get detail() { return tx("Pearson, Spearman 상관과 산점도"); } },
     {
       id: "reg",
-      title: "회귀",
-      detail:
-        "다중회귀, HC3, 로지스틱, 포아송 GLM, 단일 및 교차 임의 절편 (ML / REML)",
+      get title() { return tx("회귀"); },
+      get detail() { return tx("다중회귀, HC3, 로지스틱, 포아송 GLM, 단일 및 교차 임의 절편 (ML / REML)"); },
       advanced: true,
     },
     {
       id: "pca",
-      title: "주성분",
-      detail: "주성분 분석 (PCA), 설명 분산과 점수",
+      get title() { return tx("주성분"); },
+      get detail() { return tx("주성분 분석 (PCA), 설명 분산과 점수"); },
       advanced: true,
     },
     {
       id: "boot",
-      title: "부트스트랩",
-      detail: "재표집에 의한 평균과 중앙값 추정",
+      get title() { return tx("부트스트랩"); },
+      get detail() { return tx("재표집에 의한 평균과 중앙값 추정"); },
       advanced: true,
     },
   ],

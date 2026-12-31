@@ -10,7 +10,7 @@ import "./study-album.css";
 function message(e: unknown) {
   return e instanceof Error && e.message ? t(e.message) : t("사진을 확인하세요.");
 }
-export function useStudyAlbum(context: string, month: string) {
+export function useStudyAlbum(context: string, month: string, visible = true) {
   const [data, setData] = useState<{ key: string; photos: MonthPhotos }>();
   const [issue, setIssue] = useState("");
   const [pending, setPending] = useState(false);
@@ -19,7 +19,11 @@ export function useStudyAlbum(context: string, month: string) {
   const inflight = useRef(false);
   const key = context + "/" + month;
   const photos = data?.key === key ? data.photos : undefined;
+  // The sleep panel shares this hook but needs no image data. Once open,
+  // keep the current month available during edits and tab switches.
+  const active = visible || !!photos || pending;
   useEffect(() => {
+    if (!active) return;
     const id = ++seq.current;
     setIssue("");
     setPending(false);
@@ -34,7 +38,7 @@ export function useStudyAlbum(context: string, month: string) {
     return () => {
       seq.current++;
     };
-  }, [context, month, key, refresh]);
+  }, [active, context, month, key, refresh]);
   async function edit(day: string, command: "add" | "cover" | "remove", value: File[] | string) {
     if (!photos || inflight.current || day.slice(0, 7) !== month) return false;
     const current = seq.current;
@@ -126,7 +130,7 @@ function PhotoViewer({
       <div className="album-view-actions">
         {confirm ? (
           <>
-            <span>{t("이 사진을 삭제할까요?")}</span>
+            <span role="status">{t("이 사진을 삭제할까요?")} {t("되돌릴 수 없습니다.")}</span>
             <button type="button" disabled={pending} onClick={() => setConfirm(false)}>
               {t("취소")}
             </button>

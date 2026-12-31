@@ -1,0 +1,85 @@
+/* Calendar entries never display pay figures or private notes. */
+.calendar-event.ledger-event,
+.work-day-detail > button.ledger-day-row {
+  color: color-mix(in srgb, var(--ink) 62%, #9863ed);
+  background: color-mix(in srgb, #9863ed 12%, transparent);
+  gap: 5px;
+  min-width: 0;
+  text-align: start;
+}
+.calendar-event.ledger-event {
+  width: 100%;
+}
+.calendar-event.ledger-event:hover,
+.work-day-detail > button.ledger-day-row:hover {
+  background: color-mix(in srgb, #9863ed 21%, transparent);
+}
+.ledger-event .calendar-event-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.ledger-event > svg {
+  flex-shrink: 0;
+}
+.calendar-toolbar:has(.calendar-to-study) {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.calendar-toolbar .calendar-toolbar-meta {
+  flex-wrap: wrap;
+}
+.calendar-event.work-event,
+.work-day-detail > button.work-day-row {
+  min-inline-size: 0;
+  flex: 1;
+  gap: 5px;
+  color: color-mix(in srgb, var(--ink) 65%, #099b83);
+  background: color-mix(in srgb, #18ac8d 12%, transparent);
+  align-items: center;
+  text-align: start;
+}
+.calendar-event.work-event {
+  inline-size: 100%;
+  flex: none;
+}
+.calendar-event.work-event:hover,
+.work-day-detail > button.work-day-row:hover {
+  background: color-mix(in srgb, #18ac8d 21%, transparent);
+}
+:is(.work-event, .work-day-row) .calendar-event-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 620;
+}
+:is(.work-event, .work-day-row) bdi {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+.work-day-detail,
+.work-read-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-block: 8px;
+  min-width: 0;
+}
+.work-day-detail > button.work-day-row {
+  flex-basis: min(100%, 180px);
+}
+.work-day-detail > button {
+  font-size: 13px;
+  min-height: 36px;
+  padding: 7px 10px;
+}
+.work-read-error {
+  grid-column: 1/-1;
+  color: color-mix(in srgb, #ee6e50 55%, var(--ink));
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}

@@ -1,3 +1,4 @@
+import { tx, primeWorker } from "../labels";
 import { useEffect, useRef, useState } from "react";
 import { Square, Play } from "lucide-react";
 import {
@@ -83,7 +84,7 @@ export function Validation({
               d.src[id - (d.header ? 2 : 1)][d.names.indexOf(groups)].trim(),
             )
           : undefined;
-      if (by?.some(missing)) throw Error("분할 기준 열의 결측값을 확인하세요.");
+      if (by?.some(missing)) throw Error(tx("분할 기준 열의 결측값을 확인하세요."));
       const job: CVJob = {
         x: design.matrix,
         y: design.y,
@@ -98,6 +99,7 @@ export function Validation({
       const w = new Worker(new URL("./cv.worker.ts", import.meta.url), {
         type: "module",
       });
+      primeWorker(w);
       ref.current = w;
       step(0);
       w.onmessage = (e) => {
@@ -113,7 +115,7 @@ export function Validation({
       w.onerror = () => {
         if (w === ref.current) {
           stop();
-          warn("교차검증을 중지했습니다. 모형과 자료 크기를 확인하세요.");
+          warn(tx("교차검증을 중지했습니다. 모형과 자료 크기를 확인하세요."));
         }
       };
       w.postMessage(job);
@@ -122,25 +124,25 @@ export function Validation({
       warn((e as Error).message);
     }
   }
-  const unit = bin ? "로그 손실" : count ? "평균 이탈도" : "평균제곱오차";
+  const unit = bin ? tx("로그 손실") : count ? tx("평균 이탈도") : tx("평균제곱오차");
   const method = mixed
     ? crossed
-      ? key + " 기준"
-      : "개체별"
+      ? tx("{0} 기준", key)
+      : tx("개체별")
     : groups
-      ? groups + " 기준"
+      ? tx("{0} 기준", groups)
       : bin
-        ? "사건별 층화"
-        : "무작위";
+        ? tx("사건별 층화")
+        : tx("무작위");
   return (
-    <Method title="교차검증">
+    <Method title={tx("교차검증")}>
       <div aria-busy={progress !== null} className="stack">
         <Row className="bottom">
-          <Field label="폴드 수" value={f.folds} set={(v) => set("folds", v)} />
-          <Field label="분할 시드" value={f.seed} set={(v) => set("seed", v)} />
+          <Field label={tx("폴드 수")} value={f.folds} set={(v) => set("folds", v)} />
+          <Field label={tx("분할 시드")} value={f.seed} set={(v) => set("seed", v)} />
           {crossed && (
             <Pick
-              label="분할 단위"
+              label={tx("분할 단위")}
               items={[design.response.cluster!, design.response.cluster2!]}
               value={key}
               set={(v) => set("group", v)}
@@ -148,29 +150,29 @@ export function Validation({
           )}
           {!mixed && (
             <Pick
-              label="분할 단위"
-              items={[["", bin ? "행 (사건별 층화)" : "행"], ...choices]}
+              label={tx("분할 단위")}
+              items={[["", bin ? tx("행 (사건별 층화)") : tx("행")], ...choices]}
               value={groups}
               set={(v) => set("group", v)}
             />
           )}
           {progress !== null ? (
             <Btn icon={<Square />} onClick={stop}>
-              중지 {progress} / {f.folds}
+              {tx("중지")} {progress} / {f.folds}
             </Btn>
           ) : (
             <Btn look="primary" icon={<Play />} onClick={run}>
-              교차검증 실행
+              {tx("교차검증 실행")}
             </Btn>
           )}
         </Row>
         <small>
           {crossed
-            ? "선택한 식별자를 기준으로 폴드를 나눕니다. 다른 식별자는 여러 폴드에 나타날 수 있습니다. 두 분산을 학습 표본에서 추정하고 고정효과만으로 예측합니다."
+            ? tx("선택한 식별자를 기준으로 폴드를 나눕니다. 다른 식별자는 여러 폴드에 나타날 수 있습니다. 두 분산을 학습 표본에서 추정하고 고정효과만으로 예측합니다.")
             : mixed
-              ? "같은 개체의 기록은 한 폴드에 둡니다. 새 개체에 대한 예측에는 고정효과만 사용합니다."
-              : "반복 측정 자료는 화자나 참가자 단위로 나누면 같은 사람의 관측이 학습과 검증에 동시에 쓰이지 않습니다."}{" "}
-          분할은 2 ~ 10개입니다. 매번 나머지 폴드로 모형을 다시 추정합니다.
+              ? tx("같은 개체의 기록은 한 폴드에 둡니다. 새 개체에 대한 예측에는 고정효과만 사용합니다.")
+              : tx("반복 측정 자료는 화자나 참가자 단위로 나누면 같은 사람의 관측이 학습과 검증에 동시에 쓰이지 않습니다.")}{" "}
+          {tx("분할은 2 ~ 10개입니다. 매번 나머지 폴드로 모형을 다시 추정합니다.")}
         </small>
         {issue && <InfoBox error>{issue}</InfoBox>}
         {result && (
@@ -178,9 +180,9 @@ export function Validation({
             <Metrics
               rows={[
                 [unit, result.score],
-                ["기준 모형", result.reference],
+                [tx("기준 모형"), result.reference],
                 [
-                  "오차 감소율",
+                  tx("오차 감소율"),
                   result.skill === null ? "—" : 100 * result.skill,
                   "%",
                 ],
@@ -189,20 +191,19 @@ export function Validation({
                   bin ? (result.auc ?? "—") : result.rmse,
                 ],
                 [
-                  bin ? "Brier 점수" : "MAE",
+                  bin ? tx("Brier 점수") : "MAE",
                   bin ? (result.brier ?? "—") : result.mae,
                 ],
               ]}
             />
             <small data-record="cv">
-              {method} 분할 / {f.folds}개 / 시드 {f.seed} / 각 검증 행에 같은
-              가중치를 둡니다.
+              {tx("{0} 분할 / {1}개 / 시드 {2} / 각 검증 행에 같은 가중치를 둡니다.", method, f.folds, f.seed)}
             </small>
             <DataTable
               name="cv-folds"
-              title="폴드별 검증 결과"
+              title={tx("폴드별 검증 결과")}
               expand
-              head={["폴드", "학습", "검증", unit, "기준 모형"]}
+              head={[tx("폴드"), tx("학습"), tx("검증"), unit, tx("기준 모형")]}
               rows={result.parts.map((v) => [
                 v.fold,
                 v.training,
@@ -213,15 +214,15 @@ export function Validation({
             />
             <DataTable
               name="cv-records"
-              title="검증 표본 예측"
+              title={tx("검증 표본 예측")}
               head={[
-                "레코드",
-                "폴드",
-                "관측",
-                "예측",
-                "기준 예측",
-                "손실",
-                "기준 손실",
+                tx("레코드"),
+                tx("폴드"),
+                tx("관측"),
+                tx("예측"),
+                tx("기준 예측"),
+                tx("손실"),
+                tx("기준 손실"),
               ]}
               rows={design.rows.ids.map((v, i) => [
                 v,
@@ -234,15 +235,11 @@ export function Validation({
               ])}
             />
             <small>
-              기준 모형은 학습 폴드의{" "}
-              {bin
-                ? "사건 비율"
+              {tx("기준 모형은 학습 폴드의 {0}을 사용합니다. 오차 감소율이 음수면 기준 모형보다 손실이 큽니다. 변수 선택이나 변환을 전체 자료에 맞췄다면 이 결과를 독립적인 성능 추정으로 해석하지 마세요.", bin
+                ? tx("사건 비율")
                 : count
-                  ? "총사건 수를 총노출량으로 나눈 비율"
-                  : "반응변수 평균"}
-              을 사용합니다. 오차 감소율이 음수면 기준 모형보다 손실이 큽니다.
-              변수 선택이나 변환을 전체 자료에 맞췄다면 이 결과를 독립적인 성능
-              추정으로 해석하지 마세요.
+                  ? tx("총사건 수를 총노출량으로 나눈 비율")
+                  : tx("반응변수 평균"))}
             </small>
           </>
         )}

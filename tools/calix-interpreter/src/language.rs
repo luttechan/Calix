@@ -151,6 +151,7 @@ fn language_name(code: &str) -> Outcome<&'static str> {
         "TR" => Ok("Turkish"),
         "UK" => Ok("Ukrainian"),
         "AR" => Ok("Arabic"),
+        "VI" => Ok("Vietnamese"),
         _ => Err(BAD),
     }
 }

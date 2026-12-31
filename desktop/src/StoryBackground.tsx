@@ -1,3 +1,4 @@
+import { dayStamp } from "./dateEra";
 import { useRef, type ChangeEvent } from "react";
 import { Check, ImagePlus, RotateCcw, X } from "lucide-react";
 import { t } from "./i18n";
@@ -5,20 +6,12 @@ import { rpc } from "./bridge";
 import { canEquipScene, inventoryScenes, storyLandscape } from "./FocusScenery";
 import { spacePictureUrl } from "./AssistantSpaceMap";
 import { transcendenceStages } from "./transcendencePreview";
-import { renderWorldEnd } from "./worldEndArt";
 import { loadSurface, localImage } from "./studyPhotos";
 import { effects, type StoryBook, type StoryCard, type VisualEffect } from "./storyModel";
 import type { useStoryBackground } from "./useStoryMedia";
 import desk from "../../asset/style/stories/study-window.webp";
 
 async function spaceScene(id: string) {
-  if (id === "first-sky") {
-    const frame = document.createElement("canvas");
-    frame.width = 384;
-    frame.height = 216;
-    renderWorldEnd(frame.getContext("2d")!, "sky", 0);
-    return frame;
-  }
   return await loadSurface(spacePictureUrl(id));
 }
 async function levelScene(index: number) {
@@ -133,8 +126,8 @@ export default function StoryBackground({
                 key={p.id}
                 type="button"
                 aria-pressed={id === p.id}
-                aria-label={p.date + " (" + (p.index + 1) + ")"}
-                title={p.date + " (" + (p.index + 1) + ")"}
+                aria-label={dayStamp(p.date) + " (" + (p.index + 1) + ")"}
+                title={dayStamp(p.date) + " (" + (p.index + 1) + ")"}
                 onClick={() =>
                   choose(p.id, async () =>
                     loadSurface(await rpc<string>("album.photo", { context, day: p.date, id: p.id })),

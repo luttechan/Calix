@@ -274,7 +274,7 @@ function RunningClock({ timer }: { timer: ExamController }) {
             <span>
               {t(
                 active.action === "next"
-                  ? "남은 시간을 건너뛰고 다음 구간으로 이동합니다."
+                  ? "남은 시간을 건너뛰고 다음 구간으로 넘어갑니다."
                   : "지금까지의 풀이 시간만 기록합니다.",
               )}
             </span>

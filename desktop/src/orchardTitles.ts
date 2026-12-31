@@ -4,7 +4,7 @@ import {
 } from "lucide-react";
 import { focusScenes, hyperRewards, oathScenes } from "./FocusScenery";
 import { earnedOrchardBadges, type Counts } from "./OrchardBadges";
-import { currentLanguage, t } from "./i18n";
+import { catalogName, currentLanguage, t } from "./i18n";
 import { produce } from "./orchardPets";
 import { objects, letters, titles as memoryNames } from "./memoryStories";
 import { label, outfits, type Outfit, type Text } from "./regaliaCatalog";
@@ -169,7 +169,7 @@ export function earnedTitles(data: Ledger): Honor[] {
   for (const place of data.destinations) {
     const words = epithets[place.id];
     add("space",place.id,words ? label([place.title,...words]) : place.title,
-      currentLanguage() === "ko" ? place.name : place.latin,[7,6,9,12,14][place.chapter]);
+      catalogName(currentLanguage(),place.name,place.latin),[7,6,9,12,14][place.chapter]);
   }
   if (data.departure) add("space","departure",label(["궤도 개척자","Orbit Pioneer","軌道の開拓者","轨道先锋","軌道先鋒"]),t("첫 출항"));
   finale.slice(0,data.route).forEach(([scene,name],i) => add("story",String(i+1),label(name),t(scene),i<4?18:19));

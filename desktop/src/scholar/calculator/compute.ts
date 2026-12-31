@@ -1,3 +1,5 @@
+import { tx } from "../labels";
+import { mathInput } from "../math/localNumber";
 import Complex from "complex.js";
 import {
   parse,
@@ -8,6 +10,7 @@ import {
   tex,
 } from "../math/expressions";
 import { finite, fmt, engineering, integer } from "../math/numeric";
+import { isScientific, scientific, type ScientificContext } from "../math/scientific";
 
 export type Num = { re: number; im: number };
 export const zero = { re: 0, im: 0 };
@@ -20,7 +23,7 @@ function ceval(tree: Node, ans: Num, deg: boolean): Complex {
   }
   const args = tree.args.map((t) => ceval(t, ans, deg));
   if (args.some((z) => !Number.isFinite(z.re) || !Number.isFinite(z.im)))
-    throw Error("연산 도중 유한하지 않은 값이 생겼습니다.");
+    throw Error(tx("연산 도중 유한하지 않은 값이 생겼습니다."));
   const [a, b] = args,
     k = tree.key,
     d = deg ? Math.PI / 180 : 1;
@@ -42,7 +45,7 @@ function ceval(tree: Node, ans: Num, deg: boolean): Complex {
       return a.pow(b);
     case "arg":
       if (a.re === 0 && a.im === 0)
-        throw Error("0의 편각은 정의되지 않습니다.");
+        throw Error(tx("0의 편각은 정의되지 않습니다."));
       return new Complex(a.arg() / d);
     case "abs":
       return new Complex(a.abs());
@@ -54,7 +57,7 @@ function ceval(tree: Node, ans: Num, deg: boolean): Complex {
       return a.conjugate();
     case "polar":
       if (a.im !== 0 || b.im !== 0 || a.re < 0)
-        throw Error("크기는 0 이상의 실수, 위상은 실수여야 합니다.");
+        throw Error(tx("크기는 0 이상의 실수, 위상은 실수여야 합니다."));
       return new Complex(a.re * Math.cos(d * b.re), a.re * Math.sin(d * b.re));
     case "sqrt":
       return a.sqrt();
@@ -67,6 +70,7 @@ function ceval(tree: Node, ans: Num, deg: boolean): Complex {
     case "ln":
       return a.log();
     case "log":
+      if (b && b.re === 0 && b.im === 0) throw Error(tx("결과가 정의되지 않거나 계산 범위를 벗어납니다."));
       return a.log().div(b ? b.log() : Math.LN10);
     case "log10":
       return a.log().div(Math.LN10);
@@ -95,24 +99,35 @@ function ceval(tree: Node, ans: Num, deg: boolean): Complex {
       return a[k]();
     default:
       if (a.im !== 0 || (b && b.im !== 0))
-        throw Error(k + "의 인수는 실수여야 합니다.");
+        throw Error(tx("{0}의 인수는 실수여야 합니다.", k));
       return new Complex(realOp(k, a.re, b?.re, deg));
   }
+}
+function usesAnswer(tree: Node): boolean {
+  return tree.op === "name" ? tree.key === "ans" : tree.op === "call" && tree.args.some(usesAnswer);
 }
 export function calculate(
   raw: string,
   deg = false,
   complex = false,
   ans: Num = zero,
+  context: ScientificContext = {},
 ) {
+  if (isScientific(raw)) {
+    if (complex) throw Error(tx("실수 모드에서 계산하세요."));
+    const details = scientific(raw, deg, ans.im ? NaN : ans.re, context);
+    const re = finite(details.value);
+    return { re, im:0, magnitude:Math.abs(re),
+      phase:re===0?undefined:re>0?0:deg?180:Math.PI, tex:details.tex, details };
+  }
   const tree = parse(raw, complex ? ["i", "j", "ans"] : ["ans"]);
-  if (!complex && ans.im !== 0 && /\bans\b/i.test(raw))
-    throw Error("이전 값은 복소수입니다.");
+  if (!complex && ans.im !== 0 && usesAnswer(tree))
+    throw Error(tx("이전 값은 복소수입니다."));
   const z: Num = complex
     ? ceval(tree, ans, deg)
     : { re: compile(tree, deg)({ ans: ans.re }), im: 0 };
   if (!(Number.isFinite(z.re) && Number.isFinite(z.im)))
-    throw Error("결과가 정의되지 않거나 계산 범위를 벗어납니다.");
+    throw Error(tx("결과가 정의되지 않거나 계산 범위를 벗어납니다."));
   const magnitude = Math.hypot(z.re, z.im);
   return {
     re: z.re,
@@ -122,6 +137,7 @@ export function calculate(
       ? Math.atan2(z.im, z.re) * (deg ? 180 / Math.PI : 1)
       : undefined,
     tex: tex(tree),
+    details: undefined,
   };
 }
 export function renderNum(z: Num, mode = "auto", digits = 12) {
@@ -143,8 +159,11 @@ export function literal(z: Num) {
 }
 export function radix(raw: string, base: number, width = 32, signed = false) {
   if (![2, 8, 10, 16].includes(base) || ![8, 16, 32, 64, 128].includes(width))
-    throw Error("진법과 비트 수를 선택하세요.");
-  const s = raw.trim().replaceAll("_", "").replace(/^\+/, "");
+    throw Error(tx("진법과 비트 수를 선택하세요."));
+  const input=mathInput(raw.trim()).replace(/^−/, "-");
+  if(!/^[+-]?[a-fA-F0-9]+(?:_[a-fA-F0-9]+)*$/.test(input))
+    throw Error(tx("선택한 진법에 맞춰 정수를 입력하세요. 0x 등의 접두사는 생략합니다."));
+  const s = input.replaceAll("_", "").replace(/^\+/, "");
   const neg = s.startsWith("-"),
     digits = s.slice(neg ? 1 : 0);
   if (
@@ -153,7 +172,7 @@ export function radix(raw: string, base: number, width = 32, signed = false) {
     ![...digits].every((k) => Number.isInteger(parseInt(k, base)))
   )
     throw Error(
-      "선택한 진법에 맞춰 정수를 입력하세요. 0x 등의 접두사는 생략합니다.",
+      tx("선택한 진법에 맞춰 정수를 입력하세요. 0x 등의 접두사는 생략합니다."),
     );
   const n =
     BigInt(
@@ -163,7 +182,7 @@ export function radix(raw: string, base: number, width = 32, signed = false) {
   const N = 2n ** BigInt(width),
     min = signed ? -N / 2n : 0n,
     max = signed && base === 10 ? N / 2n - 1n : N - 1n;
-  if (n < min || n > max) throw Error(width + "비트 범위를 벗어났습니다.");
+  if (n < min || n > max) throw Error(tx("{0}비트 범위를 벗어났습니다.", width));
   const u = BigInt.asUintN(width, n),
     i = BigInt.asIntN(width, n);
   return {
@@ -378,12 +397,12 @@ export const units: Record<string, Units> = {
 export function convert(group: string, from: string, to: string, x: number) {
   const u = units[group];
   if (!u || !Object.hasOwn(u, from) || !Object.hasOwn(u, to))
-    throw Error("단위를 선택하세요.");
+    throw Error(tx("단위를 선택하세요."));
   const pair = (f: Units[string]) => (typeof f === "number" ? [f, 0] : f);
   const [a, b] = pair(u[from]),
     [c, d] = pair(u[to]);
   const base = a * x + b;
-  if (group === "온도" && base < -1e-10) throw Error("절대영도 미만입니다.");
+  if (group === "온도" && base < -1e-10) throw Error(tx("절대영도 미만입니다."));
   const v = finite((base - d) / c);
   return Math.abs(base - d) <
     Number.EPSILON * Math.max(Math.abs(base), Math.abs(d), Math.abs(b)) * 2
@@ -391,8 +410,8 @@ export function convert(group: string, from: string, to: string, x: number) {
     : v;
 }
 export function decibel(x: number, src: string, R: number) {
-  if (!["dBm", "dBW", "W", "mW", "V", "dBV", "dBu"].includes(src) || !(R > 0))
-    throw Error("단위와 실수 저항을 확인하세요.");
+  if (!["dBm", "dBW", "W", "mW", "V", "dBV", "dBu"].includes(src) || !(R > 0) || !Number.isFinite(R))
+    throw Error(tx("단위와 실수 저항을 확인하세요."));
   const W =
     src === "dBm"
       ? 10 ** ((x - 30) / 10)
@@ -402,14 +421,12 @@ export function decibel(x: number, src: string, R: number) {
           ? x
           : src === "mW"
             ? x / 1000
-            : (src === "V"
+            : ((src === "V"
                 ? x
-                : (src === "dBu" ? Math.sqrt(0.6) : 1) * 10 ** (x / 20)) **
-                2 /
-              R;
+                : (src === "dBu" ? Math.sqrt(0.6) : 1) * 10 ** (x / 20)) / Math.sqrt(R)) ** 2;
   if (!(W > 0) || !Number.isFinite(W) || (x <= 0 && src === "V"))
-    throw Error("전력과 RMS 전압은 양수여야 합니다.");
-  const V = finite(Math.sqrt(W * R));
+    throw Error(tx("전력과 RMS 전압은 양수여야 합니다."));
+  const V = finite(Math.sqrt(W) * Math.sqrt(R));
   return {
     W,
     mW: finite(W * 1e3),

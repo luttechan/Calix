@@ -1,0 +1,137 @@
+.graduation-screen .gana-review {
+  --gr-border: #d2d3d5;
+  --gr-paper: #fff;
+  --gr-bar: #f5f5f6;
+  --gr-ink: #26282b;
+  --gr-type: "Segoe UI", "맑은 고딕", "Malgun Gothic", sans-serif;
+  display: grid;
+  width: 100%;
+  height: 100%;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  background: var(--gr-paper);
+  position: relative;
+  color: var(--gr-ink);
+  font: normal 14px / 1.4 var(--gr-type);
+  letter-spacing: normal;
+  outline: none;
+  color-scheme: light;
+  user-select: none;
+  isolation: isolate;
+}
+.gana-review .gr-tools, .gana-review .gr-rack {
+  background: var(--gr-bar);
+  gap: 8px;
+  align-items: center;
+  display: flex;
+  padding-inline: 16px;
+  justify-content: center;
+  color: var(--gr-ink);
+}
+.gana-review .gr-tools {
+  border-bottom: 1px solid var(--gr-border);
+  min-height: 49px;
+  font-size: 15px;
+  gap: clamp(10px, 2vw, 28px);
+  font-weight: 600;
+}
+.gana-review .gr-tools span { display:inline-flex; align-items:center; gap:6px; }
+.gana-review .gr-tools svg { color: #537398; }
+.gana-review .gr-note {
+  min-height: 0;
+  overflow: auto;
+  padding: 20px;
+  background: var(--gr-paper);
+  font: 400 clamp(19px, 2cqw, 24px) / 1.55 Arial, "Malgun Gothic", sans-serif;
+  text-align: center;
+  cursor: default;
+}
+.gana-review .gr-note hr { margin: 1em auto; border: 0; height: 1px; background: #ccc; }
+.gana-review .gr-note p { font: inherit; margin: 0; color: inherit; text-wrap: pretty; }
+.gana-review .gr-rack {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto minmax(0,1fr);
+  border-top: 1px solid var(--gr-border);
+  padding-block: 8px 12px;
+  min-height: 82px;
+}
+.gr-rack .gr-side:first-child { justify-self: start; }
+.gr-rack .gr-side:last-child { justify-self: end; }
+.gr-rack .gr-grades { display: flex; gap: 7px; }
+.gr-rack .gr-reveal, .gr-rack .gr-grades > div {
+  text-align: center; display: grid; gap: 3px; font-size: 13px;
+}
+.gr-rack .gr-grades > div > span { color: #404448; }
+.gr-counts > span:first-child { color:#0045dc; }
+.gr-counts > span:nth-child(2) { color:#cf163c; }
+.gr-counts > span:last-child { color:#15803b; }
+.gr-counts > span[data-current=true] { text-decoration:underline; text-underline-offset:1px; }
+dialog.graduation-screen .gana-review button {
+  color: var(--gr-ink);
+  background: linear-gradient(#fff, #f2f2f3);
+  border: 1px solid #c6c7ca;
+  border-radius: 6px;
+  padding: 5px 12px;
+  font: 400 14px / 1.25 var(--gr-type);
+  min-height: 30px;
+  gap: 5px;
+  box-shadow: 0 1px 1px #0000000f;
+  display:inline-flex;
+  justify-content: center;
+  align-items: center;
+  margin: 0;
+  width: auto;
+  translate: none;
+  transform: none;
+  transition: background-color .1s;
+  white-space:nowrap;
+  letter-spacing: 0;
+  animation:none;
+  backdrop-filter:none;
+  text-shadow:none;
+}
+dialog.graduation-screen .gana-review .gr-grades button { min-width:78px; height:34px; }
+dialog.graduation-screen .gana-review .gr-grades > div:nth-child(3) button { border-color:#749cd0; }
+dialog.graduation-screen .gana-review .gr-reveal button { min-width:128px; height:34px; }
+dialog.graduation-screen .gana-review button:is(:hover,:focus-visible) {
+  border-color:#92b1de; background:#e8f2ff; color:#142a40; outline-color:#4673a9;
+}
+dialog.graduation-screen .gana-review button:disabled { opacity:.55; }
+dialog.graduation-screen .gana-review .gr-voice {
+  width: min(80%, 500px); min-height:64px; border:0;
+  margin: min(25vh,138px) auto 0;
+  font: 500 clamp(18px,2cqw,25px) / 1.6 var(--gr-type);
+  color: #414750; box-shadow: none; background: transparent;
+  animation: gr-whisper .5s both;
+}
+.gana-review .gr-other { display:grid; gap:16px; justify-items:center; margin-block: 6vh; }
+.gr-wait, .gr-cover { position:absolute; inset:0; z-index:4; display:grid; place-items:center; }
+.gr-cover { background:#0002; }
+.gr-cover > section, .gr-cover .gr-list {
+  border: 1px solid var(--gr-border); box-shadow: 0 6px 24px #15192320;
+  border-radius:8px; background:var(--gr-bar); padding:16px;
+  max-height: 95%; max-width:min(95%,600px); overflow:auto; color:var(--gr-ink);
+}
+.gr-cover > section header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px; }
+.gr-cover > section p { background:white; padding:9px; border:1px solid var(--gr-border); margin:5px 0; white-space:pre-line; }
+.gr-cover .gr-list { place-self:end; margin: 0 16px 75px; display:grid; padding:5px; }
+dialog.graduation-screen .gana-review .gr-list button {
+  justify-content: space-between; gap: 25px; background: none; border-color:transparent; box-shadow:none;
+}
+dialog.graduation-screen .gana-review .gr-list button:hover { background:#e1ebfa; }
+.gr-cover kbd { font:inherit; font-size:12px; color:#59636d; }
+.gr-wait { background:#000; color:#dadada; font-size:19px; letter-spacing:.06em; animation: gr-whisper .25s; }
+@keyframes gr-whisper { from {opacity:0} to {opacity:1} }
+@container (max-width:640px) {
+  .gana-review .gr-rack { padding-inline: 8px; gap:5px; }
+  .gr-rack .gr-grades { gap:4px; }
+  dialog.graduation-screen .gana-review .gr-grades button { min-width:58px; padding-inline:6px; }
+  dialog.graduation-screen .gana-review .gr-side { padding-inline:6px; font-size:13px; }
+  .gana-review .gr-tools { font-size:14px; padding-inline:8px; gap:16px; }
+}
+@container (max-width:433px) {
+  .gana-review .gr-rack { grid-template-columns:1fr 1fr; }
+  .gana-review .gr-rack > :nth-child(2) { grid-row:1; grid-column:span 2; justify-self:center; }
+}
+@media (prefers-reduced-motion:reduce) {
+  dialog.graduation-screen .gana-review .gr-voice, .gr-wait {animation:none;}
+}

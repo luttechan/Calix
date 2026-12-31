@@ -78,11 +78,10 @@ fn prepare(app:&AppHandle,payload:Value)->Result<u64,String>{
         window
     } else {
         let developer = app.state::<crate::DeveloperState>().0.load(std::sync::atomic::Ordering::SeqCst);
-        let mut builder = WebviewWindowBuilder::new(app, "reminder", WebviewUrl::App("reminder.html".into()))
+        let mut builder = crate::ui_window(app, "reminder", "reminder.html")
             .title("Calix").inner_size(REMINDER_WIDTH, height).decorations(false).resizable(false)
             .visible(false).focused(false).skip_taskbar(true).always_on_top(!developer)
-            .transparent(true).background_color(tauri::window::Color(0, 0, 0, 0))
-            .additional_browser_args(UI_ARGS);
+            .transparent(true).background_color(tauri::window::Color(0, 0, 0, 0));
         if checking {
             builder = builder.data_directory(std::env::temp_dir().join(format!("calix-media-check-{}", std::process::id())));
         }

@@ -142,3 +142,52 @@ def test_required_graduation_profile_on_new_and_existing_accounts(tmp_path):
         assert after["nickname"] == before["nickname"] and after["onboarding_complete"]
     finally:
         api.close()
+
+
+@pytest.mark.parametrize("reset_primary", [False, True])
+def test_reset_is_scoped_to_one_calix_profile(tmp_path, reset_primary):
+    from engine_profiles import ACTIVE, OWNER, PRIMARY, PROFILES, account_id
+
+    root = tmp_path / "device"
+    root.mkdir()
+    primary_id = account_id("first-profile")
+    second_id = account_id("second-profile")
+    second = root / PROFILES / second_id
+    second.mkdir(parents=True)
+    (root / OWNER).write_text(primary_id, encoding="ascii")
+    (second / OWNER).write_text(second_id, encoding="ascii")
+    other, active = (second_id, PRIMARY) if reset_primary else (PRIMARY, second_id)
+
+    def open_profile(tag):
+        (root / ACTIVE).write_text(tag, encoding="ascii")
+        return EngineAPI(root)
+
+    def seed(api, title):
+        return api.dispatch(
+            "event.add", {"title": title, "type_id": api.bootstrap()["types"][0]["id"]}
+        )
+
+    saved = open_profile(other)
+    try:
+        key = seed(saved, "별도 프로필")
+    finally:
+        saved.close()
+
+    current = open_profile(active)
+    backup = tmp_path / "export.calix"
+    try:
+        seed(current, "현재 프로필")
+        current.dispatch("backup.export", {"path": str(backup)})
+        exported = backup.read_bytes()
+        assert exported
+        current.dispatch("data.reset", {"confirmation": "초기화"})
+        assert not current.bootstrap()["events"]
+        assert backup.read_bytes() == exported
+    finally:
+        current.close()
+
+    reopened = open_profile(other)
+    try:
+        assert reopened.event(key).title == "별도 프로필"
+    finally:
+        reopened.close()

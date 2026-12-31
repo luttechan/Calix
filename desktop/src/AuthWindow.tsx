@@ -3,12 +3,15 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ArrowUpRight, Check, LoaderCircle, RefreshCw, X } from "lucide-react";
-import { setLanguage, t, useLanguage } from "./i18n";
+import { prepareLanguage, setLanguage, t, useLanguage } from "./i18n";
 import { dragWindow } from "./windowDrag";
+import { useWindowLights, WindowControls } from "./WindowControls";
 import { defaultTheme } from "./ThemePicker";
+import { windowBase } from "./glassWindows";
 
 export function AuthWindow() {
   useLanguage();
+  const lights = useWindowLights();
   const host = useRef<HTMLDivElement>(null),
     [loaded, setLoaded] = useState(false),
     [busy, setBusy] = useState(false),
@@ -18,10 +21,18 @@ export function AuthWindow() {
   }, [error]);
   useEffect(() => {
     const params = new URLSearchParams(location.search);
-    if (params.has("language")) setLanguage(params.get("language"));
-    document.documentElement.dataset.theme = params.get("theme") || defaultTheme;
+    let request = 0;
+    const changeLanguage = (language: string) => {
+      const generation = ++request;
+      const finish = () => { if (generation === request) setLanguage(language); };
+      const ready = prepareLanguage(language);
+      if (ready) void ready.then(finish, finish);
+      else finish();
+    };
+    const initial = params.get("language");
+    if (initial) changeLanguage(initial);
+    windowBase(params.get("theme") || defaultTheme, true);
     document.documentElement.dataset.font = params.get("font") || "pretendard";
-    document.documentElement.dataset.glass = "true";
     if (!isTauri()) {
       setLoaded(true);
       return;
@@ -41,8 +52,8 @@ export function AuthWindow() {
       [
         "auth:theme",
         (value: { theme: string; font: string; language: string }) => {
-          setLanguage(value.language);
-          if (value.theme) document.documentElement.dataset.theme = value.theme;
+          changeLanguage(value.language);
+          if (value.theme) windowBase(value.theme, true);
           if (value.font) document.documentElement.dataset.font = value.font;
         },
       ],
@@ -71,6 +82,7 @@ export function AuthWindow() {
     window.addEventListener("resize", resize);
     resize();
     return () => {
+      ++request;
       active = false;
       cancelAnimationFrame(frame);
       observer.disconnect();
@@ -98,14 +110,14 @@ export function AuthWindow() {
             <span className="calix-wordmark">Calix</span>
             <small>{t("로그인")}</small>
           </div>
-          <button
+          {lights && isTauri() ? <WindowControls closeLogin={close}/> : <button
             className="icon-button"
             aria-label={t("닫기")}
             title={t("닫기")}
             onClick={close}
           >
             <X size={20} />
-          </button>
+          </button>}
         </header>
         <section className="auth-heading">
           <div>
@@ -135,8 +147,7 @@ export function AuthWindow() {
         </div>
         <footer className="auth-footer">
           <div role="status" className={error ? "danger" : "muted"}>
-            {(error && t(error)) ||
-              (busy ? t("로그인 확인 중") : t("학교 계정으로 로그인한 뒤 ‘로그인 완료’를 누르세요."))}
+            {error ? t(error) : busy ? t("로그인 확인 중") : null}
           </div>
           <button
             className="quiet"

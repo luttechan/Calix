@@ -2,7 +2,7 @@ import type { Souvenir } from "./PocketArt";
 import type { AssistantId } from "./AssistantBond";
 import { t } from "./i18n";
 
-export const pages = ["cup", "umbrella", "blossom"] as const;
+export const pages = ["cup", "umbrella"] as const;
 export const letters = ["stamp", "negative", "frame"] as const;
 export type Page = typeof pages[number] | typeof letters[number];
 
@@ -37,12 +37,32 @@ export const conditions: Record<string, string> = {
 };
 
 export const titles: Record<Page, string> = {
-  cup: "맞은편 자리", umbrella: "우산이 기운 쪽", blossom: "접힌 꽃잎",
+  cup: "맞은편 자리", umbrella: "우산이 기운 쪽",
   stamp: "주소 없는 엽서", negative: "서른여섯 번째 컷", frame: "두 번째 봄",
 };
 
 // The speaker is the player. The companion never recites or remembers the old world.
 export function story(page: Page, assistant: AssistantId): string[] {
+  if (assistant === "lisette") {
+    switch (page) {
+      case "cup": return [
+        "리제트가 맞은편에서 레몬차를 홀짝였다. 내가 문제를 풀 때마다 찻잔을 조금씩 밀어 왔다.",
+        "마지막 문제를 풀었을 땐 손등에 잔이 닿았다.",
+        "찻잔 밑에 쪽지가 있었다. ‘다 풀면 저랑 한 바퀴만 돌아요.’",
+      ];
+      case "umbrella": return [
+        "정류장까지 뛰어오느라 리제트의 운동화가 흠뻑 젖었다.",
+        "우산을 반씩 쓰자길래 손잡이를 같이 잡았다. 녀석은 자꾸만 내 쪽으로 밀었다.",
+        "집 앞에 와서야 눈치챘다. 머리핀에 달린 병아리에서 빗물이 뚝뚝 떨어졌다.",
+      ];
+      case "frame": return [
+        "리제트가 사진 속 울타리를 찾아냈다. 이번엔 자기가 찍혀 볼 차례라며 내 손에 카메라를 쥐여 줬다.",
+        "토마토가 울타리 위로 불쑥 고개를 내밀었다.",
+        "뒤늦게 옆을 돌아본 리제트가 웃음을 터뜨렸다. 찰칵.",
+        "사진 뒷면에 날짜를 썼다. 리제트는 귀퉁이에 사과꽃을 그렸다. 한쪽 꽃잎을 접어서.",
+      ];
+    }
+  }
   const gana = assistant === "gana";
   switch(page) {
     case "cup": return gana ? [
@@ -62,15 +82,6 @@ export function story(page: Page, assistant: AssistantId): string[] {
       "우산은 하나였다. 클로네는 내가 가방부터 챙기는 게 불만인 눈치였다.",
       "자꾸 우산이 내 쪽으로 기울었다. 클로네는 팔이 아픈지 벌써 두 번이나 손을 바꿨다.",
       "정류장에 도착하니 클로네의 한쪽 어깨가 다 젖어 있었다. 돌아올 땐 내가 우산을 들었다.",
-    ];
-    case "blossom": return gana ? [
-      "가나는 떨어진 사과꽃 중에 꽃잎 하나가 접힌 걸 골랐다.",
-      "노트에 끼우고 그 옆에 연필로 꽃 모양을 따라 그렸다.",
-      "접힌 부분을 펴 주려다 말았다. 그래야 나중에도 이 꽃을 알아볼 테니까.",
-    ] : [
-      "클로네가 두꺼운 책을 전부 가져오랬다. 사과꽃 한 송이에 전공 책 세 권을 얹었다.",
-      "일주일 뒤, 노트 속 꽃을 본 클로네가 입술을 삐죽였다. 꽃잎 하나가 접혀 있었다.",
-      "나는 그 모양 그대로 노트에 따라 그렸다. 다른 꽃이랑 헷갈리지 않게.",
     ];
     case "stamp": return [
       "우편함 바닥에 낡은 엽서 한 장이 붙어 있었다.",

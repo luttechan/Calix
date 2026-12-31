@@ -1,6 +1,13 @@
 import { t } from "./i18n";
 import fontkitLicense from "../../tools/calix-interpreter/web/fontkit-LICENSE.txt?raw";
+import { isTauri } from "@tauri-apps/api/core";
+import { useState } from "react";
+import { rpc } from "./bridge";
 import project from "../../LICENSE?raw";
+import earlier from "../../LICENSES/MIT.txt?raw";
+import terms from "../../docs/licensing.md?raw";
+import packages from "../../THIRD_PARTY_NOTICES.md?raw";
+import creditLicenses from "./ending/creditLicenses.json";
 import csat from "../../asset/sound/korean_sat/LICENSE.txt?raw";
 import pretendard from "../../asset/style/Pretendard-OFL.txt?raw";
 import pretendardJP from "../../asset/style/PretendardJP-OFL.txt?raw";
@@ -20,7 +27,6 @@ import lucide from "../node_modules/lucide-react/LICENSE?raw";
 import tauriMit from "../node_modules/@tauri-apps/api/LICENSE-MIT?raw";
 import tauriApache from "../node_modules/@tauri-apps/api/LICENSE-APACHE-2.0?raw";
 
-import cinzel from "../public/fonts/cinzel/OFL.txt?raw";
 
 import jua from "../../asset/style/growth/Jua-OFL.txt?raw";
 import gowun from "../../asset/style/growth/GowunBatang-OFL.txt?raw";
@@ -28,11 +34,12 @@ import gowun from "../../asset/style/growth/GowunBatang-OFL.txt?raw";
 import instrument from "../../asset/style/stories/OFL-InstrumentSerif.txt?raw";
 import wantedSans from "../../asset/style/stories/OFL-WantedSans.txt?raw";
 
-import charis from "../public/licenses/Charis-OFL.txt?raw";
 import katexLicense from "../node_modules/katex/LICENSE?raw";
 import complexLicense from "../node_modules/complex.js/LICENSE?raw";
 import matrixLicense from "../node_modules/ml-matrix/LICENSE?raw";
 import papaLicense from "../node_modules/papaparse/LICENSE?raw";
+declare const __CALIX_PUBLIC_OFL__: { cinzel: string; charis: string };
+const { cinzel, charis } = __CALIX_PUBLIC_OFL__;
 const fonts = [
   ["Charis", "SIL International (SIL OFL 1.1)", charis],
   ["Instrument Serif", "The Instrument Serif Project Authors (SIL OFL 1.1)", instrument],
@@ -75,22 +82,47 @@ function LicenseList({ entries }: { entries: string[][] }) {
 }
 
 export function CreditNotices() {
+  const [showSource, setShowSource] = useState(false);
+  const source = `https://github.com/luttechan/Calix/archive/refs/tags/v${__CALIX_VERSION__}.zip`;
   return <section className="credit-thanks credit-notices" aria-labelledby="credit-notices-title">
     <h3 id="credit-notices-title">{t("제작 및 저작권")}</h3>
     <dl>
       <div><dt>{t("그래픽 및 연출")}</dt><dd>Calix Project, Lutein Studio</dd></div>
       <div><dt>{t("과수원, 소꿉집, 별의 항로와 엔딩")}</dt><dd>{t("Calix 제작 및 제공 자료 기반")}</dd></div>
-      <div><dt>{t("졸업 엔딩 음악")}</dt><dd>{t("Calix (앱 내 합성)")}</dd></div>
+      <div><dt>{t("졸업 엔딩 음악")}</dt><dd>“Until Tomorrow”</dd></div>
+      <div><dt>Programming Tools</dt><dd>OpenAI Codex · ChatGPT</dd></div>
       <div><dt>Calix Genesis</dt><dd>Chiptune / Calix Project</dd></div>
       <div><dt>Adagio sostenuto</dt><dd>L. van Beethoven, Op. 27 No. 2<br/>Gio. Cappi 879 (1802)</dd></div>
       <div><dt>Binaural Beats</dt><dd>PureBinaural, RadioOAF</dd></div>
       <div><dt>{t("수능 시험장 방송")}</dt><dd>CSAT Simulator / 알파</dd></div>
       <div><dt>{t("기본 알림음")}</dt><dd>Universfield</dd></div>
+      <div><dt>{t("부팅음")}</dt><dd>Clear Mobile Notification (Universfield)</dd></div>
     </dl>
-    <LicenseList entries={[["Calix", "© 2026 Lutté Laurent / MIT", project]]} />
+    <LicenseList entries={[
+      ["Calix Aurora", "© 2026 Lutté Laurent / AGPL-3.0-only", project],
+      [t("사용권 적용 범위"), "Lutein Studio", terms],
+      [t("이전 배포분의 고지"), "© 2026 Lutté Laurent / MIT", earlier],
+      [t("외부 구성 요소"), "Third-party notices", packages],
+    ]} />
+    <div className="credit-source">
+      <a href={source} target="_blank" rel="noreferrer" onClick={(event) => {
+        if (!isTauri()) return;
+        event.preventDefault();
+        void rpc<boolean>("app.open", { page: "sourceCode" })
+          .then((opened) => setShowSource(!opened))
+          .catch(() => setShowSource(true));
+      }}>{t("이 버전의 소스 코드")} <span>v{__CALIX_VERSION__} ↗</span></a>
+      {showSource && <code role="status">{source}</code>}
+    </div>
     <h3>{t("사용 서체")}</h3>
     <LicenseList entries={fonts} />
     <h3>{t("오픈 소스 및 데이터")}</h3>
-    <LicenseList entries={components} />
+    <LicenseList entries={[
+      ...components,
+      ["Licenses & Notices",t("외부 구성 요소"),Object.entries(creditLicenses).map(([license,items])=>
+        [license, ...Object.entries(items).map(([name,versions])=>
+          "    "+name+(versions.length?"   "+versions.join(", "):""))].join("\n")
+      ).join("\n\n")],
+    ]} />
   </section>;
 }

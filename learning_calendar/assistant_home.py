@@ -768,7 +768,7 @@ def _unseal(count, owned, groups, stats, region, destination, patterns=None):
 
 
 def visit(store, assistant, level, study_days, action="read", item_id=None, *, growth=0,
-          departure_assistant=None, earned_progress=None, receipt=None, reserved=None):
+          departure_assistant=None, earned_progress=None, receipt=None, reserved=None, vacant=False):
     star_level, star_growth = earned_progress or (level, growth)
     departure_assistant = assistant if departure_assistant is None else departure_assistant
     if assistant not in ASSISTANTS or action not in ("read", "star_site", "star_up", *OPEN_ACTIONS, "equip", "clear", "wallpaper", "region", "space",
@@ -937,7 +937,7 @@ def visit(store, assistant, level, study_days, action="read", item_id=None, *, g
                 changed = True
         if action == "apply_preset":
             # Score the applied furnishings, not the previous state of this room.
-            memories = home_memories.visit(store, record, assistant, study_days, action, item_id, day=day)
+            memories = home_memories.visit(store, record, assistant, study_days, action, item_id, day=day, vacant=vacant)
             room = record["rooms"][assistant]
             changed = True
 
@@ -963,7 +963,7 @@ def visit(store, assistant, level, study_days, action="read", item_id=None, *, g
             event = "read" if action == "world_end" and before["route_done"] == record["route_done"] else action
             if action in ("star_site", "star_up"):
                 event = "read"
-            memories = home_memories.visit(store, record, assistant, study_days, event, item_id, day=day)
+            memories = home_memories.visit(store, record, assistant, study_days, event, item_id, day=day, vacant=vacant)
         if route is not None:
             route["bookmark"] = memories["pressed"] or memories["pin"] or "pencil"
         if action in home_interiors.ACTIONS:

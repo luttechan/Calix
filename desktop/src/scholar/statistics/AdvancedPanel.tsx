@@ -1,3 +1,4 @@
+import { tx, txSuffix, primeWorker } from "../labels";
 import { useEffect, useMemo, useState } from "react";
 import {
   Source,
@@ -10,7 +11,7 @@ import {
 import { missing, type Data } from "./stats";
 import { useDesign, DesignSummary } from "./DesignControls";
 import { Validation } from "./Validation";
-import { design } from "./design";
+import { design, interceptHeader } from "./design";
 import { type glm } from "./advanced";
 import type { MixedFit } from "./crossed";
 import {
@@ -57,7 +58,7 @@ export function RegressionDesk({ d }: { d: Data }) {
   const [model, select] = useCell("model", "ols");
   return (
     <div className="stack">
-      <Seg label="회귀모형" items={models} value={model} set={select} />
+      <Seg label={tx("회귀모형")} items={models.map(([k,v]) => [k, tx(v)] as const)} value={model} set={select} />
       {model === "ols" ? (
         <Regression d={d} />
       ) : (
@@ -133,12 +134,12 @@ function Advanced({ d, model }: { d: Data; model: Model }) {
         if (!y)
           throw Error(
             bin
-              ? "값이 두 종류인 반응변수가 필요합니다. 예를 들어 정답과 오답을 한 열에 입력하세요."
-              : "수치 반응변수를 선택하세요.",
+              ? tx("값이 두 종류인 반응변수가 필요합니다. 예를 들어 정답과 오답을 한 열에 입력하세요.")
+              : tx("수치 반응변수를 선택하세요."),
           );
         if (mixed && !group)
           throw Error(
-            "여러 번 관측한 개체를 구분할 열이 필요합니다. 화자 번호나 실험 단위를 지정하세요.",
+            tx("여러 번 관측한 개체를 구분할 열이 필요합니다. 화자 번호나 실험 단위를 지정하세요."),
           );
         const fit = design(d, spec, {
           column: y,
@@ -177,6 +178,7 @@ function Advanced({ d, model }: { d: Data; model: Model }) {
         worker = new Worker(new URL("./advanced.worker.ts", import.meta.url), {
           type: "module",
         });
+        primeWorker(worker);
         worker.onmessage = (e) => {
           reply({ ...e.data, setup });
           worker?.terminate();
@@ -184,13 +186,13 @@ function Advanced({ d, model }: { d: Data; model: Model }) {
         worker.onerror = () => {
           reply({
             setup,
-            error: "계산을 완료하지 못했습니다. 모형과 표 크기를 확인하세요.",
+            error: tx("계산을 완료하지 못했습니다. 모형과 표 크기를 확인하세요."),
           });
           worker?.terminate();
         };
         worker.postMessage(setup.value.job);
       } catch (e) {
-        reply({ setup, error: "분석 작업을 열 수 없습니다." });
+        reply({ setup, error: tx("분석 작업을 열 수 없습니다.") });
       }
     }, 160);
     return () => {
@@ -202,7 +204,8 @@ function Advanced({ d, model }: { d: Data; model: Model }) {
   const [observed, sample] = useCell(k + "diagnostic", "resid");
   const error = setup.ok ? current?.error : setup.error;
   const fit = current?.result;
-  const coef = ["절편", ...(setup.ok ? setup.value.fit.labels : [])];
+  const terms = setup.ok ? setup.value.fit.labels : [];
+  const coef = [interceptHeader(terms), ...terms];
   return (
     <Split
       controls={
@@ -211,18 +214,18 @@ function Advanced({ d, model }: { d: Data; model: Model }) {
           <Panel
             title={
               bin
-                ? "이항 로지스틱 회귀"
+                ? tx("이항 로지스틱 회귀")
                 : mixed
-                  ? "선형 혼합모형"
-                  : "포아송 회귀"
+                  ? tx("선형 혼합모형")
+                  : tx("포아송 회귀")
             }
           >
             {yChoices.length > 0 && (
-              <Pick label="반응변수" items={yChoices} value={y} set={setY} />
+              <Pick label={tx("반응변수")} items={yChoices} value={y} set={setY} />
             )}
             {bin && events.length === 2 && (
               <Pick
-                label="사건으로 볼 값 (1)"
+                label={tx("사건으로 볼 값 (1)")}
                 value={positive}
                 items={events}
                 set={setEvent}
@@ -230,7 +233,7 @@ function Advanced({ d, model }: { d: Data; model: Model }) {
             )}
             {mixed && groups.length > 0 && (
               <Pick
-                label="개체 식별자"
+                label={tx("개체 식별자")}
                 items={groups}
                 value={group}
                 set={(v) => {
@@ -241,11 +244,11 @@ function Advanced({ d, model }: { d: Data; model: Model }) {
             )}
             {mixed && groups.length > 1 && (
               <Pick
-                label="교차 식별자 (선택)"
+                label={tx("교차 식별자 (선택)")}
                 value={second}
                 set={setOther}
                 items={[
-                  ["", "사용 안 함"],
+                  ["", tx("사용 안 함")],
                   ...groups.filter((t) => t !== group),
                 ]}
               />
@@ -253,8 +256,8 @@ function Advanced({ d, model }: { d: Data; model: Model }) {
 
             {count && (
               <Pick
-                label="노출량 (양수)"
-                items={[["", "동일한 노출량"], ...d.num.filter((v) => v !== y)]}
+                label={tx("노출량 (양수)")}
+                items={[["", tx("동일한 노출량")], ...d.num.filter((v) => v !== y)]}
                 value={ex}
                 set={setOffset}
               />
@@ -262,7 +265,7 @@ function Advanced({ d, model }: { d: Data; model: Model }) {
             {controls}
             {mixed && (
               <Seg
-                label="분산 추정"
+                label={tx("분산 추정")}
                 items={[
                   ["reml", "REML"],
                   ["ml", "ML"],
@@ -273,37 +276,27 @@ function Advanced({ d, model }: { d: Data; model: Model }) {
             )}
             {field}
           </Panel>
-          <Method title="모형 선택과 해석" open>
+          <Method title={tx("모형 선택과 해석")} open>
             {bin ? (
               <p>
-                한 행에 한 시행을 입력합니다. 선택한 사건의 로그 오즈를
-                모형화합니다. 계수를 지수화한 값은 다른 변수가 같을 때 설명변수
-                1단위당 오즈비입니다.
+                {tx("한 행에 한 시행을 입력합니다. 선택한 사건의 로그 오즈를 모형화합니다. 계수를 지수화한 값은 다른 변수가 같을 때 설명변수 1단위당 오즈비입니다.")}
               </p>
             ) : count ? (
               <p>
-                행마다 사건 횟수를 입력합니다. 관측 시간이나 총 토큰 수가 다르면
-                노출량 열을 선택하세요. 그 자연로그가 계수 1인 오프셋이 됩니다.
-                계수를 지수화하면 발생률비입니다.
+                {tx("행마다 사건 횟수를 입력합니다. 관측 시간이나 총 토큰 수가 다르면 노출량 열을 선택하세요. 그 자연로그가 계수 1인 오프셋이 됩니다. 계수를 지수화하면 발생률비입니다.")}
               </p>
             ) : (
               <>
                 <p>
-                  한 행에 한 번의 관측을 넣습니다. 개체마다 절편이 다르다고
-                  가정하며, 기울기는 공통입니다. 조건부 예측은 개체별 절편의
-                  예측값(BLUP)을 포함합니다. 여러 화자가 같은 문항에 답했다면
-                  개체는 화자, 교차 식별자는 문항으로 지정하세요.
+                  {tx("한 행에 한 번의 관측을 넣습니다. 개체마다 절편이 다르다고 가정하며, 기울기는 공통입니다. 조건부 예측은 개체별 절편의 예측값(BLUP)을 포함합니다. 여러 화자가 같은 문항에 답했다면 개체는 화자, 교차 식별자는 문항으로 지정하세요.")}
                 </p>
                 <p>
-                  REML은 분산 성분의 제한최대우도 추정입니다. 고정효과 구성이
-                  다른 모형의 우도를 비교할 때는 같은 관측 행으로 ML을
-                  선택하세요.
+                  {tx("REML은 분산 성분의 제한최대우도 추정입니다. 고정효과 구성이 다른 모형의 우도를 비교할 때는 같은 관측 행으로 ML을 선택하세요.")}
                 </p>
               </>
             )}
             <p>
-              ‘범주형 설명변수’에서 열과 대비 방식을 고릅니다. 설명변수를 모두
-              해제하면 절편만 추정합니다.
+              {tx("‘범주형 설명변수’에서 열과 대비 방식을 고릅니다. 설명변수를 모두 해제하면 절편만 추정합니다.")}
             </p>
           </Method>
         </>
@@ -313,7 +306,7 @@ function Advanced({ d, model }: { d: Data; model: Model }) {
         <InfoBox error>{error}</InfoBox>
       ) : !setup.ok || !fit ? (
         <div aria-busy="true">
-          <Empty>모형을 추정하는 중입니다.</Empty>
+          <Empty>{tx("모형을 추정하는 중입니다.")}</Empty>
         </div>
       ) : (
         <>
@@ -382,41 +375,39 @@ function GLMView({
     <>
       <Metrics
         rows={[
-          [bin ? "사건 (" + positive + ")" : "사건 합계", events],
-          ["로그우도", r.ll],
+          [bin ? tx("사건 ({0})", positive) : tx("사건 합계"), events],
+          [tx("로그우도"), r.ll],
           ["AIC", r.aic],
           ["BIC", r.bic],
-          ["이탈도", r.deviance],
+          [tx("이탈도"), r.deviance],
           ["Pearson χ² / df", r.dispersion],
         ]}
       />
-      <Panel title="절편 모형과 비교">
+      <Panel title={tx("절편 모형과 비교")}>
         <Row>
-          <span>우도비 χ² = {fmt(r.lr)}</span>
+          <span>{tx("우도비 χ² =")} {fmt(r.lr)}</span>
           <span>df = {coef.length - 1}</span>
           <b>
             p {r.p === 0 ? "" : "= "}
             {pval(r.p)}
           </b>
-          <small>반복 {r.iter}회</small>
+          <small>{tx("반복")} {r.iter}{txSuffix("회")}</small>
         </Row>
       </Panel>
       {!bin && r.dispersion > 1.5 && (
         <InfoBox>
-          관측 산포가 포아송 가정보다 큽니다. 표준오차가 작게 추정될 수 있으므로
-          개체별 반복이나 누락한 변수를 확인하세요.
+          {tx("관측 산포가 포아송 가정보다 큽니다. 표준오차가 작게 추정될 수 있으므로 개체별 반복이나 누락한 변수를 확인하세요.")}
         </InfoBox>
       )}
       {bin && Math.min(events, r.n - events) < coef.length * 5 && (
         <InfoBox>
-          한쪽 범주의 관측이 모수 수에 비해 적습니다. 추정치와 신뢰구간이
-          불안정할 수 있습니다.
+          {tx("한쪽 범주의 관측이 모수 수에 비해 적습니다. 추정치와 신뢰구간이 불안정할 수 있습니다.")}
         </InfoBox>
       )}
       <DataTable
-        title={"모형 계수 / Wald " + label + " 신뢰구간"}
+        title={tx("모형 계수 / Wald {0} 신뢰구간", label)}
         name="glm-coefficients"
-        head={["변수", "계수", "SE", "z", "양측 p", "하한", "상한"]}
+        head={[tx("변수"), tx("계수"), "SE", "z", tx("양측 p"), tx("하한"), tx("상한")]}
         rows={r.coef.map((c, i) => [
           coef[i],
           c.value,
@@ -430,9 +421,9 @@ function GLMView({
       />
       {coef.length > 1 && (
         <DataTable
-          title={bin ? "오즈비" : "발생률비"}
+          title={bin ? tx("오즈비") : tx("발생률비")}
           name="effect-ratios"
-          head={["변수", bin ? "OR" : "IRR", label + " 하한", label + " 상한"]}
+          head={[tx("변수"), bin ? "OR" : "IRR", tx("{0} 하한", label), tx("{0} 상한", label)]}
           rows={r.coef
             .slice(1)
             .map((c, i) => [
@@ -446,20 +437,20 @@ function GLMView({
       )}
       <Diagnostics
         {...{ job, observed, sample }}
-        labelY={bin ? "사건 확률" : "기대 건수"}
-        residual="Pearson 잔차"
+        labelY={bin ? tx("사건 확률") : tx("기대 건수")}
+        residual={tx("Pearson 잔차")}
         fit={means}
         resid={r.pearson}
       />
       <DataTable
         name="glm-prediction"
-        title="레코드별 예측"
+        title={tx("레코드별 예측")}
         head={[
-          "레코드",
-          "관측",
-          bin ? "사건 확률" : "기대 건수",
-          "Pearson 잔차",
-          ...(job.exposure ? ["노출량", "단위당 기대 건수"] : []),
+          tx("레코드"),
+          tx("관측"),
+          bin ? tx("사건 확률") : tx("기대 건수"),
+          tx("Pearson 잔차"),
+          ...(job.exposure ? [tx("노출량"), tx("단위당 기대 건수")] : []),
         ]}
         rows={ids.map((id, i) => [
           id,
@@ -473,9 +464,7 @@ function GLMView({
       />
       <Method>
         <p>
-          로그우도를 최대화합니다. 모형 기반 표준오차, 양측 Wald z 검정, 점근
-          신뢰구간을 사용합니다. 반복 관측 사이의 의존성은 반영하지 않습니다.
-          사건이 완전히 분리되거나 추정이 수렴하지 않으면 결과를 숨깁니다.
+          {tx("로그우도를 최대화합니다. 모형 기반 표준오차, 양측 Wald z 검정, 점근 신뢰구간을 사용합니다. 반복 관측 사이의 의존성은 반영하지 않습니다. 사건이 완전히 분리되거나 추정이 수렴하지 않으면 결과를 숨깁니다.")}
         </p>
       </Method>
     </>
@@ -496,19 +485,19 @@ function MixedView({
         <>
           <Metrics
             rows={[
-              ["개체 수", r.effects.length],
-              ["교차 수준 수", r.second.effects.length],
-              ["관측한 조합", r.second.pairs],
-              ["잔차분산", r.sigma2],
-              [r.reml ? "제한 로그우도" : "로그우도", r.ll],
-              ["AIC", r.aic ?? "ML 전용"],
+              [tx("개체 수"), r.effects.length],
+              [tx("교차 수준 수"), r.second.effects.length],
+              [tx("관측한 조합"), r.second.pairs],
+              [tx("잔차분산"), r.sigma2],
+              [r.reml ? tx("제한 로그우도") : tx("로그우도"), r.ll],
+              ["AIC", r.aic ?? tx("ML 전용")],
             ]}
           />
           <DataTable
             expand
             name="crossed-variance"
-            title="교차 임의 절편의 분산"
-            head={["항", "수준 수", "분산", "전체 분산 비율"]}
+            title={tx("교차 임의 절편의 분산")}
+            head={[tx("항"), tx("수준 수"), tx("분산"), tx("전체 분산 비율")]}
             rows={[
               [job.primary, r.effects.length, r.variance, r.icc],
               [
@@ -518,7 +507,7 @@ function MixedView({
                 r.second.icc,
               ],
               [
-                "잔차",
+                tx("잔차"),
                 null,
                 r.sigma2,
                 r.sigma2 / (r.sigma2 + r.variance + r.second.variance),
@@ -526,40 +515,37 @@ function MixedView({
             ]}
           />
           <small>
-            한 식별자만 같은 두 관측의 상관은 해당 분산 비율입니다. 두 식별자가
-            모두 같으면 두 비율을 더합니다.
+            {tx("한 식별자만 같은 두 관측의 상관은 해당 분산 비율입니다. 두 식별자가 모두 같으면 두 비율을 더합니다.")}
           </small>
         </>
       ) : (
         <Metrics
           rows={[
-            ["개체 수", r.effects.length],
-            ["개체 간 분산", r.variance],
-            ["잔차분산", r.sigma2],
-            ["급내상관 (ICC)", r.icc],
-            [r.reml ? "제한 로그우도" : "로그우도", r.ll],
-            ["AIC", r.aic ?? "ML 전용"],
+            [tx("개체 수"), r.effects.length],
+            [tx("개체 간 분산"), r.variance],
+            [tx("잔차분산"), r.sigma2],
+            [tx("급내상관 (ICC)"), r.icc],
+            [r.reml ? tx("제한 로그우도") : tx("로그우도"), r.ll],
+            ["AIC", r.aic ?? tx("ML 전용")],
           ]}
         />
       )}
       {(!r.variance || r.second?.variance === 0) && (
         <InfoBox>
-          분산이 0으로 추정된 임의 절편이 있습니다. 해당 항을 뺀 모형과
-          비교하세요.
+          {tx("분산이 0으로 추정된 임의 절편이 있습니다. 해당 항을 뺀 모형과 비교하세요.")}
         </InfoBox>
       )}
       {Math.min(r.effects.length, r.second?.effects.length ?? Infinity) <
         10 && (
         <InfoBox>
-          식별자의 수준 수가 적습니다. 분산 성분과 점근 z 검정에 불확실성이
-          큽니다.
+          {tx("식별자의 수준 수가 적습니다. 분산 성분과 점근 z 검정에 불확실성이 큽니다.")}
         </InfoBox>
       )}
       <DataTable
         name="fixed-effects"
-        title={"고정효과 / Wald " + label + " 신뢰구간"}
-        description="추정한 분산 성분을 고정한 모형 기반 SE입니다."
-        head={["변수", "계수", "SE", "z", "양측 p", "하한", "상한"]}
+        title={tx("고정효과 / Wald {0} 신뢰구간", label)}
+        description={tx("추정한 분산 성분을 고정한 모형 기반 SE입니다.")}
+        head={[tx("변수"), tx("계수"), "SE", "z", tx("양측 p"), tx("하한"), tx("상한")]}
         rows={r.coef.map((c, i) => [
           coef[i],
           c.value,
@@ -573,16 +559,16 @@ function MixedView({
       />
       <DataTable
         name="random-intercepts"
-        title={r.second ? job.primary + " / 임의 절편" : "개체별 임의 절편"}
-        head={["개체", "관측 수", "절편 편차 (BLUP)", "조건부 SD"]}
+        title={r.second ? tx("{0} / 임의 절편", job.primary) : tx("개체별 임의 절편")}
+        head={[tx("개체"), tx("관측 수"), tx("절편 편차 (BLUP)"), tx("조건부 SD")]}
         rows={r.effects.map((q) => [q.name, q.n, q.value, q.conditionalSD])}
         expand={!r.second}
       />
       {r.second && (
         <DataTable
           name="crossed-intercepts"
-          title={job.secondary + " / 임의 절편"}
-          head={["식별자", "관측 수", "절편 편차 (BLUP)", "조건부 SD"]}
+          title={tx("{0} / 임의 절편", job.secondary)}
+          head={[tx("식별자"), tx("관측 수"), tx("절편 편차 (BLUP)"), tx("조건부 SD")]}
           rows={r.second.effects.map((q) => [
             q.name,
             q.n,
@@ -593,21 +579,21 @@ function MixedView({
       )}
       <Diagnostics
         {...{ job, observed, sample }}
-        labelY="조건부 예측"
-        residual="조건부 잔차"
+        labelY={tx("조건부 예측")}
+        residual={tx("조건부 잔차")}
         fit={r.fitted}
         resid={r.resid}
       />
       <DataTable
         name="mixed-predictions"
-        title="레코드별 예측"
+        title={tx("레코드별 예측")}
         head={[
-          "레코드",
-          ...(r.second ? [job.primary, job.secondary] : ["개체"]),
-          "관측",
-          "고정효과 예측",
-          "조건부 예측",
-          "조건부 잔차",
+          tx("레코드"),
+          ...(r.second ? [job.primary, job.secondary] : [tx("개체")]),
+          tx("관측"),
+          tx("고정효과 예측"),
+          tx("조건부 예측"),
+          tx("조건부 잔차"),
         ]}
         rows={ids.map((id, i) => [
           id,
@@ -621,14 +607,10 @@ function MixedView({
       />
       <Method>
         <p>
-          선형 임의 절편 모형의 분산비를 프로파일 우도로 추정합니다. 고정효과의
-          표준오차는 (XᵀV⁻¹X)⁻¹의 대각성분에서 구합니다. 소표본 자유도 보정은
-          적용하지 않습니다.
+          {tx("선형 임의 절편 모형의 분산비를 프로파일 우도로 추정합니다. 고정효과의 표준오차는 (XᵀV⁻¹X)⁻¹의 대각성분에서 구합니다. 소표본 자유도 보정은 적용하지 않습니다.")}
         </p>
         <p>
-          임의 절편과 오차는 독립 정규분포, 잔차분산은 동일하다고 가정합니다. 두
-          식별자를 지정하면 서로 독립인 두 임의 절편을 추정합니다. 임의 기울기,
-          중첩 구조나 시계열 상관이 필요한 자료에는 별도 모형을 사용하세요.
+          {tx("임의 절편과 오차는 독립 정규분포, 잔차분산은 동일하다고 가정합니다. 두 식별자를 지정하면 서로 독립인 두 임의 절편을 추정합니다. 임의 기울기, 중첩 구조나 시계열 상관이 필요한 자료에는 별도 모형을 사용하세요.")}
         </p>
       </Method>
     </>
@@ -656,25 +638,25 @@ function Diagnostics({
   return (
     <>
       <Seg
-        label="적합 진단"
+        label={tx("적합 진단")}
         items={[
-          ["resid", "잔차 확인"],
-          ["observed", "관측과 예측"],
+          ["resid", tx("잔차 확인")],
+          ["observed", tx("관측과 예측")],
         ]}
         value={observed}
         set={sample}
       />
       <Plot
-        title={obs ? "관측과 예측" : "잔차 분포"}
+        title={obs ? tx("관측과 예측") : tx("잔차 분포")}
         h={300}
         series={[{ name: obs ? labelY : residual, dots: true, data: points }]}
-        labelX={obs ? "관측" : labelY}
+        labelX={obs ? tx("관측") : labelY}
         labelY={obs ? labelY : residual}
         filename="residuals"
       />
       {step > 1 && (
         <small>
-          그래프는 {step}행마다 한 점씩 표시합니다. 표에 전체 행이 있습니다.
+          {tx("그래프는 {0}행마다 한 점씩 표시합니다. 표에 전체 행이 있습니다.", step)}
         </small>
       )}
     </>

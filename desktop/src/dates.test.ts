@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { dateKey, dueText, localInput, monthGrid, normalizeEventTiming, nextDeadlineChange, remaining, status, weeklyMetrics } from "./dates";
+import { dateKey, deadlineDay, orderByDeadline, dueText, localInput, monthGrid, normalizeEventTiming, nextDeskRows, nextDeadlineChange, remaining, status, weeklyMetrics } from "./dates";
 import type { EventItem } from "./types";
 const event = (values: Partial<EventItem> = {}): EventItem => ({
   key: "a",
@@ -21,6 +21,31 @@ const event = (values: Partial<EventItem> = {}): EventItem => ({
   ...values,
 });
 describe("calendar dates", () => {
+  it("reorders at the actual start of a class and leaves a quiet desk asleep", () => {
+    const now = Date.parse("2027-02-01T00:00Z");
+    const rows = [{stamp:""}, {stamp:"08:30"}, {stamp:"09:00"}, {stamp:"09:30",done:true}, {stamp:"11:00"}];
+    const atStart = nextDeskRows(rows, "2027-02-01", now);
+    expect(atStart.next).toBe(now);
+    expect(atStart.ordered).toEqual([rows[2],rows[4],rows[0],rows[1],rows[3]]);
+    const after = nextDeskRows(rows, "2027-02-01", now + 1);
+    expect(after.ordered[0]).toBe(rows[4]);
+    expect(after.next).toBe(now + 7200000);
+    expect(nextDeskRows(rows, "2027-02-01", now + 7200001)).toEqual({ ordered: rows, next: undefined });
+  });
+  it("sorts stably across time zones, keeps undated events and updates edited deadlines", () => {
+    const a = event({ due_at: "2026-11-01T15:00:00Z" });
+    const b = event({ due_at: "2026-11-02T00:00:00+09:00" });
+    const none = event({ due_at: null });
+    const invalid = event({ due_at: "unknown" });
+    const rows = [none, a, invalid, b];
+    expect(orderByDeadline(rows)).toEqual([a, b, none, invalid]);
+    expect(rows[0]).toBe(none);
+    expect(deadlineDay(a)).toBe("2026-11-02");
+    expect(deadlineDay(invalid)).toBe("");
+    a.due_at = "2026-11-01T14:59:00Z";
+    expect(deadlineDay(a)).toBe("2026-11-01");
+    expect(remaining(rows, Date.parse(a.due_at))).toEqual([none, invalid, b]);
+  });
   it("counts local submissions and viewings until revoked, excluding unverified LMS completions", () => {
     const manual = event({ completed: true, completion_verified: false, manually_completed: true });
     const metrics = weeklyMetrics([

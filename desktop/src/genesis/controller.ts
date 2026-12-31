@@ -106,7 +106,7 @@ export class Bookmark {
   private last:Line|undefined;
   private job=0;
   constructor(private stage:number, private passport:Passport) {}
-  private args(){return {stage:this.stage,context:this.passport.context};}
+  private args(){return {stage:this.stage,context:this.passport.context,route:this.passport.route};}
   stop(){window.clearTimeout(this.job)}
   save(line:Line){
     this.stop();

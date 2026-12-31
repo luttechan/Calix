@@ -1,3 +1,5 @@
+import { StoryButton } from "./companion/episodes/StoryButton";
+import { dayStamp } from "./dateEra";
 import { OrchardIcon } from "./OrchardIcon";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BookOpen, Check, ChevronRight, CircleHelp, Camera, LockKeyhole, Mail, Pin, PinOff, RotateCcw, Star } from "lucide-react";
@@ -22,16 +24,16 @@ function PostcardBack({data,cast}:{data:Drawer;cast:Cast}) {
   const [flipped,setFlipped]=useState(false);
   const portrait=usePlate(cast,"spring");
   const pressed=data.pressed || data.pin || "pencil";
-  return <button type="button" className="memo-photo" data-back={flipped}
+  return <button data-co-cue="flip" type="button" className="memo-photo" data-back={flipped}
     onClick={()=>setFlipped(v=>!v)} aria-label={t("사진 뒤집기")} aria-pressed={flipped}>
     {flipped ? <span className="memo-back">
-      <span>{data.firstDay?.replaceAll("-",". ")}<i/>{data.spring?.photo?.replaceAll("-",". ")}</span>
+      <span>{dayStamp(data.firstDay, ". ")}<i/>{dayStamp(data.spring?.photo, ". ")}</span>
       <PocketArt id={pressed}/><b>{objectName(pressed)}</b>
       <svg viewBox="0 0 100 100" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
         <path d="M49 51C5 0 62 0 55 44C96 6 103 65 58 51C108 74 62 110 53 57C47 109 1 87 42 55C-10 65 7 14 49 51ZM9 48L28 46L17 36M49 51l4-4 4 4-3 5-5-5Z"/>
       </svg>
     </span> : portrait.url ? <img src={portrait.url} alt={t("두 번째 봄")}/> : <PocketArt id="frame"/>}
-    <span className="memo-print-date">{data.spring?.photo?.replaceAll("-",". ")} <RotateCcw size={14}/></span>
+    <span className="memo-print-date">{dayStamp(data.spring?.photo, ". ")} <RotateCcw size={14}/></span>
   </button>;
 }
 
@@ -39,7 +41,7 @@ function Episode({page,index,data,cast,open}:{page:Page; index:number;data:Drawe
   const entry=data.tray.find(slot=>slot.id===page);
   const unlocked=!!entry?.id;
   const art=usePageImage(cast,page,unlocked);
-  const locked=data.tray[page==="cup"?1:page==="umbrella"?2:8];
+  const locked=data.tray[page==="cup"?1:2];
   const hintText=locked && !locked.id ? hint(locked):"";
   return <button className="memo-episode" type="button" disabled={!unlocked} onClick={open}
     aria-label={unlocked?t(titles[page]):hintText}>
@@ -60,7 +62,7 @@ function Afterword({cast,data,read}:{cast:Cast; data:Drawer;read:(p:Page)=>void}
   return <section className="memo-after" aria-label={t("후일담")}>
     <header><h3><Mail size={16}/>{t("후일담")}</h3><span>{spring.done} / 3</span></header>
     <div className="memo-after-list">
-      {letters.slice(0,i).map((p,n)=><button type="button" key={p} onClick={()=>read(p)}>
+      {letters.slice(0,i).map((p,n)=><button data-co-cue="notebook" type="button" key={p} onClick={()=>read(p)}>
         <PocketArt id={p}/><b>0{n+1}</b>{t(titles[p])}<Check size={15}/></button>)}
     </div>
     <button className="memo-feature" type="button" disabled={!ready} onClick={()=>read(shown)}>
@@ -109,13 +111,13 @@ export function MemoryDrawer({ data,cast,busy,write }:DrawerProps) {
         {id ? <>
           {id==="frame" && data.spring?.photo ? <PostcardBack data={data} cast={cast}/> : <PocketArt id={id}/>}
           <div className="memo-text"><strong>{objectName(id)}</strong>
-            {id==="pencil" && data.firstDay && <time>{data.firstDay.replaceAll("-",". ")}</time>}
+            {id==="pencil" && data.firstDay && <time>{dayStamp(data.firstDay, ". ")}</time>}
             <p>{t(objects[id][1])}</p>
             {data.pressed===id && <small><Check size={12}/>{t("노트에 남긴 기념품")}</small>}
           </div>
           <div className="memo-pin-actions">
-            {page && <button type="button" onClick={()=>setReading(page)}><BookOpen size={14}/>{t("읽기")}</button>}
-            <button type="button" disabled={busy} onClick={()=>void onPin()} aria-pressed={!!isPinned}>
+            {page && <button data-co-cue="notebook" type="button" onClick={()=>setReading(page)}><BookOpen size={14}/>{t("읽기")}</button>}
+            <button data-co-cue={isPinned ? "off" : "pin"} type="button" disabled={busy} onClick={()=>void onPin()} aria-pressed={!!isPinned}>
               {isPinned?<PinOff size={14}/>:<Pin size={14}/>}{t(isPinned?"전시 해제":"방에 전시")}</button>
           </div>
           {error && <span role="alert">{t("기록을 저장하지 못했습니다.")}</span>}
@@ -126,9 +128,11 @@ export function MemoryDrawer({ data,cast,busy,write }:DrawerProps) {
       </div>
     </section>
     <section className="memo-episodes">
-      <header><h3><BookOpen size={16}/>{t("한 장의 추억")}</h3><span>{data.seen.length} / 3</span></header>
+      <header><h3><BookOpen size={16}/>{t("한 장의 추억")}</h3><span>{pages.filter(p=>data.seen.includes(p)).length} / {pages.length}</span></header>
       <div className="memo-prints">{pages.map((episode,index)=><Episode key={episode} page={episode}
-        index={index} data={data} cast={cast} open={()=>setReading(episode)}/>)}</div>
+        index={index} data={data} cast={cast} open={()=>setReading(episode)}/>)}
+        <StoryButton assistant={cast.id}/>
+      </div>
     </section>
     {data.spring && <Afterword data={data} cast={cast} read={setReading}/>}
     {reading && <MemoryTheatre data={data} cast={cast} busy={busy} write={write} page={reading} close={()=>setReading(undefined)}/>}
@@ -176,7 +180,7 @@ export function OrchardMemories({cast,minute,points,care}:{cast:Cast;minute:numb
     </button>
     {open && <Modal title={t("추억 서랍")} className="memo-panel" onClose={()=>setOpen(false)}>
       {data?<MemoryDrawer data={data} cast={cast} busy={busy} write={write}/>:
-        failed?<button type="button" onClick={refresh}>{t("다시 시도")}</button>:<p role="status">{t("불러오는 중")}</p>}
+        failed?<button data-co-cue="sync" type="button" onClick={refresh}>{t("다시 시도")}</button>:<p role="status">{t("불러오는 중")}</p>}
     </Modal>}
   </>;
 }

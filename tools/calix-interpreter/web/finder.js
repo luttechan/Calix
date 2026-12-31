@@ -1,13 +1,15 @@
+import { trn } from "./language-ui.js";
 const $ = (id) => document.getElementById(id);
 // Folding may expand a glyph (ﬁ), combine Hangul jamo or remove a line break.
 // The PDF text layer and its range API still address the original UTF-16 units.
 const skip = /[\s\u00ad\u200b\ufeff]/gu;
-const clean = (value) => value.normalize("NFKC").toLowerCase().replace(skip, "");
+const fold = (s) => s.toLowerCase().replaceAll("ς", "σ");
+const clean = (value) => fold(value.normalize("NFKC")).replace(skip, "");
 const clusters = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 function indexText(raw) {
   const normalized = raw.normalize("NFKC");
-  const folded = normalized.toLowerCase();
+  const folded = fold(normalized);
   const starts = [], ends = [];
   if (folded.length === raw.length && raw === normalized) {
     const text = folded.replace(skip, "");
@@ -46,9 +48,13 @@ function occurrences(items, key, page, max) {
     if (item.hasEOL) breaks.add(cursor);
   }
   function excerpt(start, end) {
+    let i = Math.max(start, 0);
+    let stop = Math.min(end, raw.length);
+    if (i && /[\udc00-\udfff]/.test(raw[i])) i--;
+    if (stop < raw.length && /[\udc00-\udfff]/.test(raw[stop])) stop++;
+    if (!breaks.size) return raw.slice(i, stop).replace(/\s+/g, " ");
     let v = "";
-    for (let i = Math.max(start, 0); i < Math.min(end, raw.length); i++)
-      v += (breaks.has(i) ? " " : "") + raw[i];
+    for (; i < stop; i++) v += (breaks.has(i) ? " " : "") + raw[i];
     return v.replace(/\s+/g, " ");
   }
   const { text: haystack, starts, ends } = indexText(raw);
@@ -96,9 +102,10 @@ export class Finder {
     this.running = false;
     this.capped = false;
     this.skipped = 0;
+    const decorated = this.view.hits.size || this.view.selectedHit || this.view.reveal;
     this.view.hits.clear();
     this.view.selectedHit = this.view.reveal = null;
-    this.view.repaint();
+    if (decorated) this.view.repaint();
     $("results").replaceChildren();
     $("results").scrollTop = 0;
   }
@@ -111,8 +118,9 @@ export class Finder {
       try {
         raw = (await v.content(n)).items;
       } catch {
-        if (generation === this.generation) this.skipped++;
-        continue;
+        if (generation !== this.generation) return;
+        this.skipped++;
+        raw = [];
       }
       if (generation !== this.generation) return;
       const hits = occurrences(raw, key, n, limit - this.hits.length);
@@ -164,7 +172,7 @@ export class Finder {
       const hit = this.hits[index];
       const button = document.createElement("button");
       const title = document.createElement("b");
-      title.textContent = this.view.label?.(hit.page, hit.from) || hit.page + "쪽";
+      title.textContent = this.view.label?.(hit.page, hit.from) || trn("{0}쪽", hit.page);
       const span = document.createElement("span");
       const mark = document.createElement("mark");
       mark.textContent = hit.match;
@@ -208,17 +216,14 @@ export class Finder {
     $("clear").hidden = !asked;
     $("before").disabled = $("after").disabled = !count;
     $("matches").textContent = count
-      ? (this.index < 0 ? "…" : (this.index + 1).toLocaleString()) +
-        " / " +
-        count.toLocaleString() +
-        (this.capped ? "+" : "") +
-        "건" +
-        (this.running ? " …" : "")
+      ? trn("{0} / {1}{2}건{3}", this.index < 0 ? "…" : (this.index + 1).toLocaleString(), count.toLocaleString(), this.capped ? "+" : "", this.running ? " …" : "")
       : this.running
-        ? "찾는 중…"
+        ? trn("찾는 중…")
         : asked
-          ? "검색 결과 없음"
+          ? trn("검색 결과 없음")
           : "";
+    if (count && this.skipped && !this.running)
+      $("matches").textContent += " (" + trn(this.view.flow ? "{0}장 누락" : "{0}쪽 누락", this.skipped) + ")";
     $("progress").classList.toggle("done", !this.running);
     $("progress").firstElementChild.style.width = (100 * this.count) / this.view.length + "%";
     if (!count && !this.running) {
@@ -226,9 +231,9 @@ export class Finder {
         $("results"),
         asked
           ? this.skipped
-            ? this.skipped + (this.view.flow ? "개 장" : "쪽") + "을 검색하지 못했습니다."
-            : "일치하는 문구 없음"
-          : "검색어를 입력하세요.",
+            ? trn(this.view.flow ? "{0}개 장을 검색하지 못했습니다." : "{0}쪽을 검색하지 못했습니다.", this.skipped)
+            : trn("일치하는 문구 없음")
+          : trn("검색어를 입력하세요."),
       );
     }
   }
@@ -265,15 +270,16 @@ export async function outline(v) {
   } catch {
     roots = [];
   }
+  if (v.disposed) return;
   if (!roots?.length) {
-    empty(list, "이 문서에 목차가 없습니다.");
+    empty(list, trn("이 문서에 목차가 없습니다."));
     return;
   }
   const stack = roots.map((item) => ({ item, depth: 0 })).reverse();
   while (stack.length && list.childElementCount < 5000) {
     const { item, depth } = stack.pop();
     const button = document.createElement("button");
-    button.textContent = item.title || "제목 없음";
+    button.textContent = item.title || trn("제목 없음");
     button.style.paddingLeft = 10 + Math.min(6, depth) * 12 + "px";
     button.disabled = !item.dest;
     button.onclick = () => v.destination(item.dest);

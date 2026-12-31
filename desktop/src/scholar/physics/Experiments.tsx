@@ -1,3 +1,4 @@
+import { tx } from "../labels";
 import {
   Fields,
   Panel,
@@ -37,33 +38,31 @@ export function Flight() {
       controls={
         <>
           <Panel
-            title="초기 조건"
+            title={tx("초기 조건")}
             actions={<Reset onClick={() => reset(starting)} />}
           >
             <Fields
               fields={f}
               set={set}
               items={[
-                ["speed", "초속력", "m/s"],
-                ["angle", "초기 각도", "°"],
-                ["start", "높이", "m"],
-                ["g", "중력 가속도", "m/s²"],
-                ["mass", "질량", "kg"],
-                ["area", "기준 면적", "m²"],
-                ["drag", "항력계수"],
-                ["density", "공기 밀도", "kg/m³"],
-                ["wind", "수평 풍속", "m/s"],
-                ["step", "시간 간격", "s"],
+                ["speed", tx("초속력"), "m/s"],
+                ["angle", tx("초기 각도"), "°"],
+                ["start", tx("높이"), "m"],
+                ["g", tx("중력 가속도"), "m/s²"],
+                ["mass", tx("질량"), "kg"],
+                ["area", tx("기준 면적"), "m²"],
+                ["drag", tx("항력계수")],
+                ["density", tx("공기 밀도"), "kg/m³"],
+                ["wind", tx("수평 풍속"), "m/s"],
+                ["step", tx("시간 간격"), "s"],
               ]}
             />
           </Panel>
-          <Method title="저항 모형" open>
+          <Method title={tx("저항 모형")} open>
             <TeX
               math={String.raw`\mathbf{F}_D=-\tfrac{1}{2}\rho C_D A\,|\mathbf{u}|\,\mathbf{u}`}
             />
-            공기에 대한 상대속도 u를 사용합니다. 진행 방향으로 부는 바람은
-            양수입니다. 바람과 밀도, 항력계수는 일정하며 회전과 양력은
-            무시합니다.
+            {tx("공기에 대한 상대속도 u를 사용합니다. 진행 방향으로 부는 바람은 양수입니다. 바람과 밀도, 항력계수는 일정하며 회전과 양력은 무시합니다.")}
           </Method>
         </>
       }
@@ -73,55 +72,55 @@ export function Flight() {
           <>
             <Metrics
               rows={[
-                ["비행시간", r.end.t, "s"],
-                ["수평 변위", r.end.v[0], "m"],
-                ["최고점", r.top.v[1], "m"],
-                ["도착 속력", Math.hypot(...r.end.v.slice(2)), "m/s"],
+                [tx("비행시간"), r.end.t, "s"],
+                [tx("수평 변위"), r.end.v[0], "m"],
+                [tx("최고점"), r.top.v[1], "m"],
+                [tx("도착 속력"), Math.hypot(...r.end.v.slice(2)), "m/s"],
               ]}
             />
             <Seg
-              label="관측량"
+              label={tx("관측량")}
               value={view}
               set={setView}
               items={[
-                ["xy", "궤적"],
-                ["y", "시간과 높이"],
-                ["vel", "속도 성분"],
+                ["xy", tx("궤적")],
+                ["y", tx("시간과 높이")],
+                ["vel", tx("속도 성분")],
               ]}
             />
             {view === "vel" ? (
               <Plot
                 key={view}
-                title="속도 성분"
+                title={tx("속도 성분")}
                 labelX="t (s)"
                 labelY="v (m/s)"
                 series={[
-                  { name: "수평", data: r.path.map((t) => [t.t, t.v[2]]) },
-                  { name: "수직", data: r.path.map((t) => [t.t, t.v[3]]) },
+                  { name: tx("수평"), data: r.path.map((t) => [t.t, t.v[2]]) },
+                  { name: tx("수직"), data: r.path.map((t) => [t.t, t.v[3]]) },
                 ]}
               />
             ) : (
               <Plot
                 key={view}
-                title="공기 저항 비교"
+                title={tx("공기 저항 비교")}
                 labelX={view === "xy" ? "x (m)" : "t (s)"}
                 labelY="y (m)"
                 marks={[
                   {
                     p: [view === "xy" ? r.top.v[0] : r.top.t, r.top.v[1]],
-                    text: "최고점",
+                    text: tx("최고점"),
                   },
                 ]}
                 series={[
                   {
-                    name: "공기 중",
+                    name: tx("공기 중"),
                     data: r.path.map((t) => [
                       view === "xy" ? t.v[0] : t.t,
                       t.v[1],
                     ]),
                   },
                   {
-                    name: "진공",
+                    name: tx("진공"),
                     dash: true,
                     data: r.vacuum.map((t) => [
                       view === "xy" ? t.v[0] : t.t,
@@ -133,21 +132,21 @@ export function Flight() {
             )}
             <Metrics
               rows={[
-                ["진공 수평 변위", r.range, "m"],
-                ["최고점 도달", r.top.t, "s"],
-                ["낙하 종단속력", r.terminal ?? "—", "m/s"],
+                [tx("진공 수평 변위"), r.range, "m"],
+                [tx("최고점 도달"), r.top.t, "s"],
+                [tx("낙하 종단속력"), r.terminal ?? "—", "m/s"],
               ]}
             />
             <DataTable
               name="flight"
-              title="운동 기록"
+              title={tx("운동 기록")}
               head={[
                 "t (s)",
                 "x (m)",
                 "y (m)",
                 "vx (m/s)",
                 "vy (m/s)",
-                "속력 (m/s)",
+                tx("속력 (m/s)"),
               ]}
               rows={r.path.map((t) => [
                 t.t,
@@ -156,9 +155,7 @@ export function Flight() {
               ])}
             />
             <Method>
-              4차 Runge–Kutta 적분 후 지면과 만나는 시각과 최고점을 이분법으로
-              좁힙니다. 최대 간격은 입력값과 진공 비행시간의 1/45 중 작은
-              값입니다.
+              {tx("4차 Runge–Kutta 적분 후 지면과 만나는 시각과 최고점을 이분법으로 좁힙니다. 최대 간격은 입력값과 진공 비행시간의 1/45 중 작은 값입니다.")}
             </Method>
           </>
         )}
@@ -185,29 +182,28 @@ export function Oscillator() {
       controls={
         <>
           <Panel
-            title="진동계"
+            title={tx("진동계")}
             actions={<Reset onClick={() => reset(oscillator)} />}
           >
             <Fields
               fields={f}
               set={set}
               items={[
-                ["mass", "질량", "kg"],
-                ["k", "용수철 상수", "N/m"],
-                ["b", "점성 감쇠계수", "N s/m"],
-                ["drive", "외력 진폭", "N"],
-                ["freq", "가진 주파수", "Hz"],
-                ["duration", "관측 시간", "s"],
-                ["x0", "초기 변위", "m"],
-                ["v0", "초기 속도", "m/s"],
-                ["steps", "분할 수"],
+                ["mass", tx("질량"), "kg"],
+                ["k", tx("용수철 상수"), "N/m"],
+                ["b", tx("점성 감쇠계수"), "N s/m"],
+                ["drive", tx("외력 진폭"), "N"],
+                ["freq", tx("가진 주파수"), "Hz"],
+                ["duration", tx("관측 시간"), "s"],
+                ["x0", tx("초기 변위"), "m"],
+                ["v0", tx("초기 속도"), "m/s"],
+                ["steps", tx("분할 수")],
               ]}
             />
           </Panel>
-          <Method title="선형 진동 방정식" open>
+          <Method title={tx("선형 진동 방정식")} open>
             <TeX math={String.raw`m\ddot{x}+b\dot{x}+kx=F_0\cos(2\pi ft)`} />
-            외력 진폭을 0으로 입력하면 자유 진동을 볼 수 있습니다. 주파수 응답은
-            외력에 의한 정상 상태 해입니다.
+            {tx("외력 진폭을 0으로 입력하면 자유 진동을 볼 수 있습니다. 주파수 응답은 외력에 의한 정상 상태 해입니다.")}
           </Method>
         </>
       }
@@ -217,54 +213,54 @@ export function Oscillator() {
           <>
             <Metrics
               rows={[
-                ["고유 주파수", r.f0, "Hz"],
-                ["감쇠비 ζ", r.zeta],
-                ["품질 계수 Q", r.Q],
+                [tx("고유 주파수"), r.f0, "Hz"],
+                [tx("감쇠비 ζ"), r.zeta],
+                [tx("품질 계수 Q"), r.Q],
                 [
-                  "진폭 최대 주파수",
+                  tx("진폭 최대 주파수"),
                   r.wr === null ? "—" : r.wr / (2 * Math.PI),
                   "Hz",
                 ],
               ]}
             />
             <Seg
-              label="분석"
+              label={tx("분석")}
               value={view}
               set={setView}
               items={[
-                ["time", "시간 응답"],
-                ["phase", "위상 궤적"],
-                ["sweep", "주파수 응답"],
-                ["energy", "에너지"],
+                ["time", tx("시간 응답")],
+                ["phase", tx("위상 궤적")],
+                ["sweep", tx("주파수 응답")],
+                ["energy", tx("에너지")],
               ]}
             />
             {view === "time" ? (
               <Plot
                 key={view}
-                title="시간 응답"
+                title={tx("시간 응답")}
                 labelX="t (s)"
                 labelY="x (m)"
-                series={[{ name: "변위", data: r.data.map((s) => [s.t, s.x]) }]}
+                series={[{ name: tx("변위"), data: r.data.map((s) => [s.t, s.x]) }]}
               />
             ) : view === "phase" ? (
               <Plot
                 key={view}
-                title="위상 궤적"
+                title={tx("위상 궤적")}
                 labelX="x (m)"
                 labelY="v (m/s)"
                 series={[
-                  { name: "변위와 속도", data: r.data.map((s) => [s.x, s.v]) },
+                  { name: tx("변위와 속도"), data: r.data.map((s) => [s.x, s.v]) },
                 ]}
               />
             ) : view === "energy" ? (
               <Plot
                 key={view}
-                title="역학적 에너지"
+                title={tx("역학적 에너지")}
                 labelX="t (s)"
                 labelY="E (J)"
                 series={[
                   {
-                    name: "탄성 에너지 + 운동 에너지",
+                    name: tx("탄성 에너지 + 운동 에너지"),
                     data: r.data.map((s) => [s.t, s.E]),
                   },
                 ]}
@@ -272,25 +268,25 @@ export function Oscillator() {
             ) : (
               <>
                 <Plot
-                  title="변위 주파수 응답"
+                  title={tx("변위 주파수 응답")}
                   labelX="f (Hz)"
-                  labelY="진폭 (m)"
+                  labelY={tx("진폭 (m)")}
                   h={250}
                   series={[
                     {
-                      name: "진폭",
+                      name: tx("진폭"),
                       data: r.sweep.map((s) => [s.hz, s.amplitude ?? NaN]),
                     },
                   ]}
                 />
                 <Plot
-                  title="위상 응답"
+                  title={tx("위상 응답")}
                   labelX="f (Hz)"
-                  labelY="각도 (°)"
+                  labelY={tx("각도 (°)")}
                   h={215}
                   series={[
                     {
-                      name: "외력에 대한 위상",
+                      name: tx("외력에 대한 위상"),
                       data: r.sweep.map((s) => [s.hz, s.phase ?? NaN]),
                     },
                   ]}
@@ -298,44 +294,42 @@ export function Oscillator() {
               </>
             )}
             {r.zeta === 0 && +f.drive !== 0 && (
-              <InfoBox>무감쇠 공진점에는 유한한 정상 진폭이 없습니다.</InfoBox>
+              <InfoBox>{tx("무감쇠 공진점에는 유한한 정상 진폭이 없습니다.")}</InfoBox>
             )}
             <Metrics
               rows={[
                 [
-                  "감쇠 고유 주파수",
+                  tx("감쇠 고유 주파수"),
                   r.wd === null ? "—" : r.wd / (2 * Math.PI),
                   "Hz",
                 ],
-                ["입력 주파수의 진폭", r.response ?? "—", "m"],
+                [tx("입력 주파수의 진폭"), r.response ?? "—", "m"],
                 [
-                  "감쇠 상태",
+                  tx("감쇠 상태"),
                   Math.abs(r.zeta - 1) < 1e-12
-                    ? "임계감쇠"
+                    ? tx("임계감쇠")
                     : r.zeta > 1
-                      ? "과감쇠"
+                      ? tx("과감쇠")
                       : r.zeta === 0
-                        ? "무감쇠"
-                        : "부족감쇠",
+                        ? tx("무감쇠")
+                        : tx("부족감쇠"),
                 ],
               ]}
             />
             <DataTable
-              title="시간 응답"
+              title={tx("시간 응답")}
               name="motion"
               head={["t (s)", "x (m)", "v (m/s)", "E (J)"]}
               rows={r.data.map((s) => [s.t, s.x, s.v, s.E])}
             />
             <DataTable
-              title="주파수 응답"
+              title={tx("주파수 응답")}
               name="oscillator"
-              head={["f (Hz)", "변위 진폭 (m)", "위상 (°)"]}
+              head={["f (Hz)", tx("변위 진폭 (m)"), tx("위상 (°)")]}
               rows={r.sweep.map((s) => [s.hz, s.amplitude, s.phase])}
             />
             <Method>
-              시간 응답에는 4차 Runge–Kutta 적분을 사용합니다. 분할 수를 두 배로
-              늘려서 관심 구간의 결과를 비교하세요. 감쇠비가 1/√2 이상이면 양의
-              주파수에서 변위 진폭의 극댓값이 없습니다.
+              {tx("시간 응답에는 4차 Runge–Kutta 적분을 사용합니다. 분할 수를 두 배로 늘려서 관심 구간의 결과를 비교하세요. 감쇠비가 1/√2 이상이면 양의 주파수에서 변위 진폭의 극댓값이 없습니다.")}
             </Method>
           </>
         )}
@@ -359,28 +353,28 @@ export function Optics() {
       controls={
         <>
           <Panel
-            title="프라운호퍼 회절"
+            title={tx("프라운호퍼 회절")}
             actions={<Reset onClick={() => reset(aperture)} />}
           >
             <Fields
               fields={f}
               set={set}
               items={[
-                ["lambda", "파장", "nm"],
-                ["count", "슬릿 수"],
-                ["width", "슬릿 폭", "μm"],
-                ["spacing", "중심 간격", "μm"],
-                ["L", "스크린 거리", "m"],
-                ["bound", "화면 반폭", "mm"],
+                ["lambda", tx("파장"), "nm"],
+                ["count", tx("슬릿 수")],
+                ["width", tx("슬릿 폭"), "μm"],
+                ["spacing", tx("중심 간격"), "μm"],
+                ["L", tx("스크린 거리"), "m"],
+                ["bound", tx("화면 반폭"), "mm"],
               ]}
             />
           </Panel>
-          <Method title="모형" open>
+          <Method title={tx("모형")} open>
             <TeX
               math={String.raw`\frac{I}{I_0}=\left(\frac{\sin\beta}{\beta}\right)^2\left(\frac{\sin N\alpha}{N\sin\alpha}\right)^2`}
             />
             <p>
-              α = πd sin θ / λ, β = πa sin θ / λ. a는 슬릿 폭, d는 중심 간격입니다. 단일 슬릿에서는 회절 포락선만 나타납니다.
+              {tx("α = πd sin θ / λ, β = πa sin θ / λ. a는 슬릿 폭, d는 중심 간격입니다. 단일 슬릿에서는 회절 포락선만 나타납니다.")}
             </p>
           </Method>
         </>
@@ -415,26 +409,26 @@ export function Optics() {
             <Metrics
               rows={[
                 [
-                  "첫 회절 영점",
+                  tx("첫 회절 영점"),
                   r.firstNull === null ? "—" : r.firstNull * 1e3,
                   "mm",
                 ],
                 [
-                  "간섭 1차 위치",
+                  tx("간섭 1차 위치"),
                   r.firstOrder === null ? "—" : r.firstOrder * 1e3,
                   "mm",
                 ],
-                ["개구 폭", r.D * 1e6, "μm"],
+                [tx("개구 폭"), r.D * 1e6, "μm"],
                 ["D² / λL", r.fresnel],
               ]}
             />
             <Panel
-              title="스크린"
-              sub="밝기의 제곱근을 표시합니다. 가시광선 밖은 흰색입니다."
+              title={tx("스크린")}
+              sub={tx("밝기의 제곱근을 표시합니다. 가시광선 밖은 흰색입니다.")}
             >
               <div
                 role="img"
-                aria-label="슬릿 회절 무늬"
+                aria-label={tx("슬릿 회절 무늬")}
                 style={{
                   height: 98,
                   backgroundColor: "#060713",
@@ -444,15 +438,15 @@ export function Optics() {
               />
             </Panel>
             <Plot
-              title="정규화 세기"
+              title={tx("정규화 세기")}
               series={[
                 {
-                  name: "합성 무늬",
+                  name: tx("합성 무늬"),
                   area: 0,
                   data: r.data.map((p) => [p.y * 1e3, p.intensity]),
                 },
                 {
-                  name: "회절 포락선",
+                  name: tx("회절 포락선"),
                   dash: true,
                   data: r.data.map((p) => [p.y * 1e3, p.envelope]),
                 },
@@ -463,14 +457,13 @@ export function Optics() {
             />
             {r.fresnel > 0.1 && (
               <InfoBox>
-                개구 폭과 거리에 비해 D² / λL이 큽니다. 원거리 근사의 오차가
-                커질 수 있습니다.
+                {tx("개구 폭과 거리에 비해 D² / λL이 큽니다. 원거리 근사의 오차가 커질 수 있습니다.")}
               </InfoBox>
             )}
             <DataTable
-              title="스크린 강도"
+              title={tx("스크린 강도")}
               name="diffraction"
-              head={["위치 (mm)", "각도 (rad)", "회절", "간섭", "정규화 세기"]}
+              head={[tx("위치 (mm)"), tx("각도 (rad)"), tx("회절"), tx("간섭"), tx("정규화 세기")]}
               rows={r.data.map((p) => [
                 p.y * 1e3,
                 p.angle,
@@ -480,9 +473,7 @@ export function Optics() {
               ])}
             />
             <Method>
-              동일한 직사각형 슬릿에 단색 평면파가 수직 입사합니다. 간섭 1차
-              위치는 간섭항만의 극대이며 회절에 의해 실제 극대와 차이가 날 수
-              있습니다. 화면 색은 파장 구분용 근사색입니다.
+              {tx("동일한 직사각형 슬릿에 단색 평면파가 수직 입사합니다. 간섭 1차 위치는 간섭항만의 극대이며 회절에 의해 실제 극대와 차이가 날 수 있습니다. 화면 색은 파장 구분용 근사색입니다.")}
             </Method>
           </>
         )}
@@ -524,34 +515,33 @@ export function Engine() {
       controls={
         <>
           <Panel
-            title="이상기체 열기관"
+            title={tx("이상기체 열기관")}
             actions={<Reset onClick={() => reset(engine)} />}
           >
             <Seg
-              label="순환"
+              label={tx("순환")}
               value={kind}
               set={select}
               items={[
-                ["carnot", "카르노"],
-                ["otto", "오토"],
+                ["carnot", tx("카르노")],
+                ["otto", tx("오토")],
               ]}
             />
             <Fields
               fields={f}
               set={set}
               items={[
-                ["n", "기체 몰수", "mol"],
-                ["gamma", "비열비"],
-                ["Tc", "최저 온도", "K"],
-                ["Th", "최고 온도", "K"],
-                ["volume", "최소 부피", "L"],
-                ["ratio", kind === "carnot" ? "등온 팽창비" : "압축비"],
+                ["n", tx("기체 몰수"), "mol"],
+                ["gamma", tx("비열비")],
+                ["Tc", tx("최저 온도"), "K"],
+                ["Th", tx("최고 온도"), "K"],
+                ["volume", tx("최소 부피"), "L"],
+                ["ratio", kind === "carnot" ? tx("등온 팽창비") : tx("압축비")],
               ]}
             />
           </Panel>
           <InfoBox>
-            기체에 들어오는 열 Q와 기체가 하는 일 W를 양수로 둡니다. 비열은
-            일정하다고 가정합니다.
+            {tx("기체에 들어오는 열 Q와 기체가 하는 일 W를 양수로 둡니다. 비열은 일정하다고 가정합니다.")}
           </InfoBox>
         </>
       }
@@ -574,24 +564,24 @@ export function Engine() {
             <>
               <Metrics
                 rows={[
-                  ["열효율", r.efficiency * 100, "%"],
-                  ["카르노 한계", r.limit * 100, "%"],
-                  ["순환당 일", r.work, "J"],
-                  ["유입 열", r.Qin, "J"],
+                  [tx("열효율"), r.efficiency * 100, "%"],
+                  [tx("카르노 한계"), r.limit * 100, "%"],
+                  [tx("순환당 일"), r.work, "J"],
+                  [tx("유입 열"), r.Qin, "J"],
                 ]}
               />
               <Seg
-                label="상태도"
+                label={tx("상태도")}
                 items={[
-                  ["pv", "압력과 부피"],
-                  ["ts", "온도와 엔트로피"],
+                  ["pv", tx("압력과 부피")],
+                  ["ts", tx("온도와 엔트로피")],
                 ]}
                 value={view}
                 set={pick}
               />
               <Plot
                 key={view}
-                title={view === "pv" ? "압력과 부피" : "온도와 엔트로피 변화"}
+                title={view === "pv" ? tx("압력과 부피") : tx("온도와 엔트로피 변화")}
                 labelX={view === "pv" ? "V (L)" : "S − Sₐ (J/K)"}
                 labelY={view === "pv" ? "P (kPa)" : "T (K)"}
                 marks={r.states.map((s, i) => ({ p: point(s), text: ids[i] }))}
@@ -603,8 +593,8 @@ export function Engine() {
               <DataTable
                 expand
                 name="thermo"
-                title="상태량"
-                head={["지점", "T (K)", "V (L)", "P (kPa)", "ΔS (J/K)"]}
+                title={tx("상태량")}
+                head={[tx("지점"), "T (K)", "V (L)", "P (kPa)", "ΔS (J/K)"]}
                 rows={r.states.map((s, i) => [
                   ids[i],
                   s.t,
@@ -615,9 +605,9 @@ export function Engine() {
               />
               <DataTable
                 expand
-                title="열과 일"
+                title={tx("열과 일")}
                 name="cycles"
-                head={["구간", "과정", "Q (J)", "W (J)", "ΔU (J)"]}
+                head={[tx("구간"), tx("과정"), "Q (J)", "W (J)", "ΔU (J)"]}
                 rows={r.legs.map((s, i) => [
                   ids[i] + " → " + ids[i + 1],
                   s.kind,
@@ -627,10 +617,7 @@ export function Engine() {
                 ])}
               />
               <Method>
-                상태 A의 엔트로피를 0으로 둡니다. 단열 구간에서는 TV^(γ−1)이
-                일정합니다. 카르노는 등온 팽창부터, 오토는 단열 압축부터
-                시작합니다. 한 주기의 에너지 수지 잔차는 {fmt(r.closure)}{" "}
-                J입니다.
+                {tx("상태 A의 엔트로피를 0으로 둡니다. 단열 구간에서는 TV^(γ−1)이 일정합니다. 카르노는 등온 팽창부터, 오토는 단열 압축부터 시작합니다. 한 주기의 에너지 수지 잔차는 {0} J입니다.", fmt(r.closure))}
               </Method>
             </>
           );

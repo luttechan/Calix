@@ -156,6 +156,6 @@ export function paperSlice(p: Paper, from: number, one: boolean): Paper {
           rule: p.rule === "band" ? "band" : "separate",
         }
       : {}),
-    title: (p.title + " / " + p.stages[start].name + (one ? "" : "…")).slice(0, 90),
+    title: Array.from(p.title + " / " + p.stages[start].name + (one ? "" : "…")).slice(0, 90).join(""),
   };
 }

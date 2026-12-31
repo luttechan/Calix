@@ -238,7 +238,19 @@
   isolation: isolate;
   background: var(--surface);
 }
-.focus-dock > .focus-brand { padding-inline-end: 36px; }
+.focus-dock > .focus-brand { padding-inline-end: 30px; min-width: 0; }
+.focus-dock .focus-brand > .dock-activity, .focus-card .anki-study-label bdi {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.focus-dock .dock-clock .dock-avatar { flex: none; }
+.focus-card .anki-study-label, .focus-brand .activity-badge,
+.anki-record-title .activity-badge, .anki-study-label .activity-badge {
+  display:flex;align-items:center;gap:5px;
+}
+.anki-record-badge.activity-badge {flex:none;white-space:nowrap}
+.anki-record-badge.activity-badge:not([data-kind=anki]){
+  color:var(--accent);background:var(--accent-soft);border:1px solid color-mix(in srgb,var(--accent) 36%,transparent)
+}
 .focus-dock[data-resting] > .focus-brand > span { color: var(--accent); }
 .focus-dock .focus-collapse {
   position: absolute;
@@ -593,12 +605,8 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-reduce-motion]) .focus-game-field .focus-pet-figure { animation: focus-pixel-arrive 330ms steps(6, end); }
-  :root:not([data-reduce-motion]) .focus-pixel-idle:not(:has([data-pulling])) { animation: focus-pixel-idle-step 3.6s steps(1, end) infinite; }
-}
-@keyframes focus-pixel-idle-step {
-  0%, 16%, 72%, 100% { transform: none; }
-  39% { transform: translateY(calc(-2 * var(--orchard-pixel))); }
-  60% { transform: translateY(calc(-1 * var(--orchard-pixel))); }
+  .focus-pixel-idle[data-bob="2"]:not(:has([data-pulling])) { transform: translateY(calc(-2 * var(--orchard-pixel))); }
+  .focus-pixel-idle[data-bob="1"]:not(:has([data-pulling])) { transform: translateY(calc(-1 * var(--orchard-pixel))); }
 }
 @keyframes focus-pixel-arrive {
   from { opacity: .3; transform: translateY(10px); }
@@ -748,7 +756,7 @@
   background: #182d37;
   clip-path: polygon(14% 0,86% 0,86% 30%,100% 30%,100% 70%,86% 70%,86% 100%,14% 100%,14% 70%,0 70%,0 30%,14% 30%);
 }
-/* The buffer resolution changes with the performance preset, never the layout. */
+/* Registered sprites keep this footprint at every source resolution. */
 .focus-assistant-sprite { position: relative; min-width: 0; width: 100%; aspect-ratio: 76 / 96; }
 .focus-orchard-assistant .focus-assistant-sprite canvas {
   position: absolute;
@@ -1202,8 +1210,6 @@ dialog.focus-ending {
 }
 @keyframes hyper-scenery-drift { to { transform: translate(5%, -3%); opacity: .58; } }
 
-.focus-game > header:has(.focus-inventory-trigger) { gap: 8px; }
-.focus-game > header:has(.focus-inventory-trigger) h2 { margin-inline-end: auto; }
 dialog.focus-inventory-dialog { width: min(698px, calc(100vw - 32px)); }
 .focus-inventory-body { padding: 0 var(--dialog-gutter) var(--dialog-gutter); }
 .focus-inventory-body > p { color: var(--muted); font-size: 13px; margin: 12px 0 0; }
@@ -1565,7 +1571,9 @@ dialog.focus-inventory-dialog { width: min(698px, calc(100vw - 32px)); }
 .study-progress progress::-webkit-progress-value { background: var(--accent); border-radius: inherit; }
 .study-progress progress::-moz-progress-bar { background: var(--accent); border-radius: inherit; }
 .orchard-rewards h2 { margin-bottom: 16px; }
-.orchard-oath-header, .focus-goal-header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+.orchard-oath-header, .focus-goal-header { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.orchard-oath-header { flex-wrap:wrap; }
+.focus-goal-header h2 { min-width:0; overflow-wrap:anywhere; text-wrap:balance; }
 .orchard-oath-header h2, .focus-goal-header h2 { display:flex; align-items:center; gap:8px; margin:0; font-size:16px; }
 .orchard-oath ol { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px),1fr)); margin: 14px 0 0; }
 .orchard-oath li { gap: 13px; padding: 14px; align-content: start; }
@@ -1574,7 +1582,7 @@ dialog.focus-inventory-dialog { width: min(698px, calc(100vw - 32px)); }
 .orchard-oath li > header svg { flex: none; color: var(--accent); }
 .focus-goal { display:grid; gap: 10px; padding: 14px 18px; }
 .focus-goal-header h2 svg { color:var(--accent); flex:none; }
-.focus-goal-header > button { width:32px; height:32px; padding:0; }
+.focus-goal-header > button { flex:none; width:32px; height:32px; padding:0; }
 .focus-goal-actions { padding: 6px var(--dialog-gutter) var(--dialog-gutter); gap: 12px; }
 .focus-goal-fields { grid-template-columns:minmax(0, 1fr) minmax(72px, .7fr); }
 .focus-goal-fields input, .focus-goal-fields select { min-width: 0; width: 100%; }
@@ -1720,6 +1728,23 @@ dialog.focus-inventory-dialog { width: min(698px, calc(100vw - 32px)); }
     padding: 4px 6px;
   }
   .study-page .focus-weekly-days li time { justify-self: start; }
+  .study-page .focus-weekly-days:is(:lang(vi), :lang(ar)) li {
+    grid-template-columns: max-content minmax(0, 1fr) 15px;
+  }
+  .study-page .focus-weekly-days:is(:lang(vi), :lang(ar)) li time { white-space: nowrap; }
+}
+@container weekly (max-width: 268px) {
+  .study-page .focus-weekly-days:is(:lang(vi), :lang(ar)) li[data-recorded] {
+    grid-template-columns: minmax(0, 1fr) 15px;
+  }
+  .study-page .focus-weekly-days:is(:lang(vi), :lang(ar)) li[data-recorded] > span {
+    grid-column: 1;
+    justify-self: start;
+  }
+  .study-page .focus-weekly-days:is(:lang(vi), :lang(ar)) li[data-recorded] > svg {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
 }
 @container weekly (min-width: 348px) and (max-width: 389px) {
   .study-page .focus-weekly-days li span { font-size: 10.5px; }
@@ -2127,7 +2152,7 @@ dialog.focus-inventory-dialog { width: min(698px, calc(100vw - 32px)); }
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px 12px;
+  gap: 8px;
   min-inline-size: 0;
   max-inline-size: 100%;
 }
@@ -2135,7 +2160,6 @@ dialog.focus-inventory-dialog { width: min(698px, calc(100vw - 32px)); }
   margin-block-end: 15px;
 }
 .orchard-qa-badge { display: flex; align-items: center; gap: 8px; min-inline-size: 0; }
-.orchard-qa-badge > img { min-inline-size: 0; }
 .orchard-qa-badge > svg { flex: none; color: var(--muted); }
 .orchard-qa-badge[data-granted="true"] > svg { color: var(--accent); }
 .qa-wordmark {
@@ -2145,7 +2169,7 @@ dialog.focus-inventory-dialog { width: min(698px, calc(100vw - 32px)); }
   height: auto;
   image-rendering: auto;
 }
-.orchard-qa-badge:not([data-granted="true"]) .qa-wordmark { opacity: .72; }
+.orchard-qa-badge:not([data-granted="true"]) .calix-qa-badge { opacity: .72; }
 
 .orchard-badge-group[data-category="hardcore"] li {
   --badge-ink: #efd298;
@@ -2166,20 +2190,32 @@ dialog.focus-inventory-dialog { width: min(698px, calc(100vw - 32px)); }
 .orchard-badge-group[data-category="hardcore"] li[data-design="3"] .orchard-medal::before { filter: hue-rotate(-35deg); }
 .orchard-badge-group[data-category="hardcore"] li[data-design="4"] .orchard-medal::before { filter: hue-rotate(92deg); }
 
-.calix-developer-badge {
+.calix-role-badge {
   display: inline-flex;
-  width: fit-content;
-  max-width: 100%;
   align-items: center;
-  gap: 8px;
-  padding: 5px 12px 5px 6px;
-  border: 1px solid #d9526f;
+  justify-content: center;
+  gap: 7px;
+  min-block-size: 34px;
+  padding: 6px 11px 6px 8px;
+  max-inline-size: 100%;
+  border: 1px solid var(--badge-edge);
   border-radius: 10px;
-  background: linear-gradient(115deg, #582033, #401b2c);
-  color: #fff3f5;
+  background: var(--badge-fill);
+  color: #fff;
+  white-space: nowrap;
   line-height: 1.2;
 }
-.calix-developer-badge img { display: block; flex: none; }
-.calix-developer-badge strong { font-size: 12px; font-weight: 720; }
-.calix-developer-badge strong span { color: #ffbfca; font-weight: 650; }
+.calix-role-badge :is(img,svg) { display: block; flex: none; color: var(--badge-ink); }
+.calix-role-badge strong { font-size: 12px; font-weight: 720; letter-spacing: -.01em; }
+.calix-role-badge strong span { color: var(--badge-ink); font-weight: 650; }
+.calix-qa-badge {
+  --badge-edge: #375c68;
+  --badge-fill: linear-gradient(115deg, #15353e, #13252f);
+  --badge-ink: #91e6d4;
+}
+.calix-developer-badge {
+  --badge-edge: #a64560;
+  --badge-fill: linear-gradient(115deg, #582033, #401b2c);
+  --badge-ink: #ffbfca;
+}
 .hyper-progress { display: grid; gap: 6px; min-width: 0; }

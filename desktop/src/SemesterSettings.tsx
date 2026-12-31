@@ -1,3 +1,4 @@
+import { currentDateEra } from "./dateEra";
 import { semesterName, t, useLanguage } from "./i18n";
 import { useState } from "react";
 import { inProgram, programOf, programTerms, type Program } from "./academicProgram";
@@ -60,14 +61,14 @@ function FinishSemester({ destination, onClose, onBack }: {
       <div><small>{t("변경할 학기")}</small><strong>{semesterName(name)}</strong></div>
     </div>
     <p className="semester-explain"><Archive size={18} aria-hidden="true" />
-      <span>{t(changing ? "과목, 시간표, 학점은 과정별로 관리합니다." : "현재 학기의 과목과 학습 기록을 이 PC에 보관합니다.")}
+      <span>{t(changing ? "과목, 시간표, 학점은 과정별로 관리합니다." : "이번 학기 과목과 학습 기록을 이 PC에 보관합니다.")}
         <small>{t("누적 집중 시간과 과수원 보상 유지")}</small>
       </span>
     </p>
     <p className="semester-destination">{returning
       ? t("선택한 학기의 과목과 시간표를 불러옵니다.")
-      : t("새 학기는 등록된 과목과 시간표 없이 시작합니다.")}</p>
-    <InlineError message={pending ? t("학기 변경 전 학습 타이머를 종료하세요. 누적 집중 시간은 유지됩니다.") : error} />
+      : t("새 학기는 과목과 시간표가 비어 있습니다.")}</p>
+    <InlineError message={pending ? t("학기를 변경하려면 학습 타이머를 종료하세요. 누적 집중 시간은 유지됩니다.") : error} />
     <div className="dialog-actions">
       {onBack && <button type="button" className="semester-back" disabled={saving} onClick={onBack}>{t("이전")}</button>}
       <button type="button" disabled={saving} onClick={onClose}>{t("취소")}</button>
@@ -229,7 +230,8 @@ export function TermEditor({ setup, onClose, onSaved, onDraft, initial, program 
   const { data, mutate } = useCalix();
   const today = new Date();
   const programId = program ?? programOf(data.mainTerm);
-  const suggested = setup || program ? null : nextRegularTerm(data.mainTerm);
+  const firstTerm = program && !data.timetableTerms.some(entry => programOf(entry.name) === program);
+  const suggested = setup || firstTerm ? null : nextRegularTerm(data.mainTerm);
   const [year, setYear] = useState(initial?.year ?? suggested?.year ?? today.getFullYear());
   const [term, setTerm] = useState(String(initial?.term ?? suggested?.term ?? (today.getMonth() < 7 ? "1" : "2")));
   const name = (programId === "graduate" ? "대학원 " : "") + String(year) + "학년도 " + term + (term === "1" || term === "2" ? "학기" : " 계절학기");
@@ -237,7 +239,7 @@ export function TermEditor({ setup, onClose, onSaved, onDraft, initial, program 
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   return (
-    <Modal title={program ? t(program === "graduate" ? "대학원 첫 학기" : "학부 첫 학기") : setup ? t("메인 학기 설정") : t("학기 추가")} onClose={() => { if (!saving) onClose(); }}>
+    <Modal title={firstTerm ? t(program === "graduate" ? "대학원 첫 학기" : "학부 첫 학기") : setup ? t("메인 학기 설정") : t("학기 추가")} onClose={() => { if (!saving) onClose(); }}>
       <form onSubmit={(event) => {
         event.preventDefault();
         if (saving || exists) return;
@@ -254,13 +256,14 @@ export function TermEditor({ setup, onClose, onSaved, onDraft, initial, program 
           <span>{t("기존 시간표와 학점을 이 학기에 연결합니다.")}</span>
         </p>}
         <div className="form-grid">
-          <label>{t("학년도")}<NumberField aria-label={t("학년도")} onFocus={e=>e.currentTarget.select()} min={1900} max={2200}
+          <label>{t("학년도")}{currentDateEra() !== "gregorian" && " · " + t("서력")}<NumberField aria-label={t("학년도")} onFocus={e=>e.currentTarget.select()} min={1900} max={2200}
             step={1} required value={year} onValueChange={setYear} /></label>
           <label>{t("학기")}<select value={term} onChange={(event) => setTerm(event.target.value)}>
             <option value="1">{t("1학기")}</option><option value="2">{t("2학기")}</option>
             <option value="여름">{t("여름 계절학기")}</option><option value="겨울">{t("겨울 계절학기")}</option>
           </select></label>
         </div>
+        {currentDateEra() !== "gregorian" && <output>{semesterName(name)}</output>}
         <InlineError message={exists ? t("이미 등록된 학기입니다.") : error} />
         <div className="dialog-actions">
           <span />

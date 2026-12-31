@@ -1,3 +1,4 @@
+import { dayStamp } from "./dateEra";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight,ArrowDownToLine,Images,Check, RefreshCw, ShieldCheck } from "lucide-react";
 import { readDisplay, restoreDisplay } from "./cloudDisplay";
@@ -11,7 +12,7 @@ import { CloudEmblem, cloudSignal } from "./CloudShortcut";
 import { rpc, settleCloud as settled, stopEngine } from "./bridge";
 import { isTauri, invoke } from "@tauri-apps/api/core";
 import { AccountActions, type AccountPreview, type AccountTool } from "./AccountActions";
-import { useLanguage } from "./i18n";
+import { inlineText, t, useLanguage } from "./i18n";
 import "./calix-cloud.css";
 
 type View = LockChallenge & SyncTimes & {
@@ -59,7 +60,7 @@ export async function acceptMailLink(code: unknown): Promise<"signedIn"|"failed"
 type CloudParams=Record<string,string|string[]|boolean>;
 function CalendarDelivery({context,busy,send,view}:{context:string;busy:boolean;send:(params:CloudParams)=>void;view:View}) {
   const language=useLanguage();
-  const local=(ko:string,en:string,ja:string,cn:string,tw:string)=>({ko,en,ja,"zh-Hans":cn,"zh-Hant":tw})[language];
+  const local=(ko:string,en:string,ja:string,cn:string,tw:string)=>inlineText(language, ko, en, ja, cn, tw);
   const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Seoul"}).format(new Date());
   const [day,setDay]=useState(today);
   const [open,setOpen]=useState(false);
@@ -95,7 +96,7 @@ function CalendarDelivery({context,busy,send,view}:{context:string;busy:boolean;
       {rows&&rows.length===0&&<small>{local("이날 첨부한 사진이 없습니다.","No photos for this date.","写真なし","无照片","沒有照片")}</small>}
         {rows?.map((item,i)=><button type="button" key={item.id} aria-pressed={selected.includes(item.id)} disabled={busy}
           onClick={()=>setSelected(ids=>ids.includes(item.id)?ids.filter(key=>key!==item.id):[...ids,item.id])}>
-          <img src={item.thumb} alt={day+" / "+(i+1)} width={64} height={64}/>{selected.includes(item.id)&&<Check aria-hidden="true" size={16} strokeWidth={3}/>}</button>)}
+          <img src={item.thumb} alt={dayStamp(day)+" / "+(i+1)} width={64} height={64}/>{selected.includes(item.id)&&<Check aria-hidden="true" size={16} strokeWidth={3}/>}</button>)}
       </div>
       <button type="button" className="primary" disabled={busy||!selected.length} onClick={()=>send({mode:"send",day,context,ids:selected})}>
         <ArrowUpRight size={16} aria-hidden="true"/>{local("iPhone에 보내기","Send to iPhone","iPhoneに送信","发送到 iPhone","傳送至 iPhone")} <span className="delivery-count">{selected.length}</span></button>
@@ -115,6 +116,8 @@ export function CloudDialog(props:QuickView) {
 
 export function CalixCloud({back,quick}:{back?:()=>void; quick?:QuickView} = {}) {
   const emailField = useRef<HTMLInputElement>(null);
+  const openLogin = useRef<HTMLButtonElement>(null);
+  const openSignup = useRef<HTMLButtonElement>(null);
   const { mutate, data, refresh, notify, draft, leave } = useCalix();
   const [tool, setTool] = useState<AccountTool|null>(null);
   const [opened, setOpened] = useState(false);
@@ -126,7 +129,7 @@ export function CalixCloud({back,quick}:{back?:()=>void; quick?:QuickView} = {})
     : (bytes / 1000000).toLocaleString(language,{maximumFractionDigits:3})+" MB";
   const language = useLanguage();
   const tr = (kr: string, en: string, ja: string, cn: string, tw: string) =>
-    ({ ko: kr, en, ja, "zh-Hans": cn, "zh-Hant": tw })[language];
+    inlineText(language, kr, en, ja, cn, tw);
   const mobileTitle = tr("Vesper 동기화","Sync Vesper","Vesper と同期","同步 Vesper","同步 Vesper");
   const [view, setView] = useState<View>({state: "busy"});
   const [form, setForm] = useState<"signup"|"login"|"email"|null>(null);
@@ -153,7 +156,7 @@ export function CalixCloud({back,quick}:{back?:()=>void; quick?:QuickView} = {})
     cloudSignal(signal, logged && !switching ? view.syncedAt : undefined);
   }, [view.state, view.error, view.syncedAt, switching, busy, choosing, logged]);
   useEffect(()=>{
-    if (compact && (form==="login" || form==="signup")) emailField.current?.focus({preventScroll:true});
+    if (form==="login" || form==="signup") emailField.current?.focus({preventScroll:compact});
   },[compact,form]);
   useEffect(()=>{
     if (compact) return;
@@ -213,11 +216,10 @@ export function CalixCloud({back,quick}:{back?:()=>void; quick?:QuickView} = {})
     offlineLogout: tr("이 PC에서 로그아웃 완료","Signed out locally only.","このPCのみログアウトしました。","仅本机退出。","僅本機登出。"),
     conflict: tr("기록 병합 실패. 원본은 변경되지 않았습니다.","Sync stopped to keep both copies safe.","両方の記録を残して同期を中止しました。","合并失败，已保留两份记录。","合併失敗，已保留兩份紀錄。"),
     overlap: tr("두 기기의 수업 시간이 겹칩니다. 시간표를 확인하세요.","Resolve overlapping classes before syncing.","重なる授業を確認してください。","请检查时间冲突的课程。","請檢查時間衝突的課程。"),
-    photoPending:tr("기기 저장 완료. 다음 연결 시 서버 삭제를 재시도합니다.","Saved. Server deletion will retry.","保存済み。サーバー削除は再試行します。","已保存，稍后重试服务器删除。","已儲存，稍後重試伺服器刪除。"),
+    photoPending:tr("기기에 저장했습니다. 다음 연결 시 서버 사본 삭제를 재시도합니다.","Saved. Server deletion will retry.","保存済み。サーバー削除は再試行します。","已保存，稍后重试服务器删除。","已儲存，稍後重試伺服器刪除。"),
     photoData:tr("받을 사진을 확인하세요.","The photo could not be verified.","写真を確認してください。","请检查照片。","請檢查照片。"),
     photoPair:tr("먼저 Vesper 동기화를 실행하세요.","Sync Vesper first.","先に Vesper と同期してください。","请先同步 Vesper。","請先同步 Vesper。"),
     photoSchema:tr("사진 전송 서버가 준비되지 않았습니다.","Photo transfer is unavailable.","写真転送を利用できません。","照片传输不可用。","照片傳輸無法使用。"),
-    readerUnavailable:tr("Interpreter 기록을 확인하지 못했습니다. Interpreter를 열고 다시 동기화하세요.","Open Interpreter and retry sync to check your study records.","Interpreter を開いてから同期を再試行してください。","请先打开 Interpreter 再重试同步。","請先開啟 Interpreter 再重試同步。"),
     photoCodec:tr("사진 변환 실패","Photo conversion failed","写真の変換に失敗","照片转换失败","照片轉換失敗"),
     photoSize:tr("사진 또는 임시 보관함 용량 초과","Photo or queue too large","サイズ超過","超出容量","容量超限"),
     photoLimit: tr("해당 날짜의 사진이 4장을 초과합니다. 빈자리를 확보한 뒤 다시 받으세요.","Combined photos exceed four for one day.","1日の写真が4枚を超えます。","合并后单日照片超过4张。","合併後單日照片超過4張。"),
@@ -225,6 +227,10 @@ export function CalixCloud({back,quick}:{back?:()=>void; quick?:QuickView} = {})
     stale: tr("기록이 바뀌었습니다. 다시 동기화하세요.","Records changed. Check again.","記録が変更されました。再確認してください。","记录已更改，请重新检查。","紀錄已變更，請重新檢查。"),
     account: tr("로그인 정보가 바뀌었습니다. 다시 로그인하세요.","Sign in again to verify the account.","もう一度ログインしてください。","请重新登录。","請重新登入。"),
     profileConflict: tr("계정과 로컬 기록의 소유자가 달라 동기화를 중단했습니다.","Account ownership could not be verified.","所有者の確認に失敗しました。","账号与本地记录不匹配。","帳號和本機紀錄不符。"),
+    financeReview: tr("가계부를 합칠 수 없습니다. 양쪽의 근무 시간, 중복 입금과 상환액을 확인하세요.",
+      "Unable to merge finances. Check shifts, duplicate deposits and repayments on both PCs.",
+      "家計簿を統合できません。両方の勤務時間、重複入金、返済額を確認してください。",
+      "账本无法合并。请检查两端的工作时段、重复收款和还款。","帳本無法合併。請檢查兩端的工作時段、重複收款和還款。"),
     inventoryConflict: tr("아이템 사용량이 보유 수량을 초과합니다.","Combined spending exceeds the balance. Both copies are intact.","合計使用数が所持数を超えています。両方の記録を保管しました。","合计使用量超出库存，已保留两端记录。","合計使用量超出庫存，已保留兩端紀錄。"),
     mobileWorkspace: tr("연결한 iPhone의 기록을 확인하세요.","Check the linked iPhone workspace.","連携済みの iPhone を確認してください。","请检查已连接的 iPhone。","請檢查連結的 iPhone。"),
     verifyAccount: tr("계정 이메일과 비밀번호를 확인하세요.","Check the email and password.","メールとパスワードを確認してください。","请核对邮箱和密码。","請核對信箱和密碼。"),
@@ -457,7 +463,12 @@ export function CalixCloud({back,quick}:{back?:()=>void; quick?:QuickView} = {})
     setTool(null);
     resetToReady(view);
   }
-  return <section className="glass settings-panel cloud-panel" aria-label="Calix Account" aria-busy={busy}>
+  function closeCredentials() {
+    const button = signup ? openSignup : openLogin;
+    reset();
+    requestAnimationFrame(() => button.current?.focus());
+  }
+  return <section className="glass settings-panel cloud-panel" data-resolving={choosing || undefined} aria-label="Calix Account" aria-busy={busy}>
     <div className="cloud-head">
       <span className="cloud-icon"><CloudEmblem size={compact ? 33 : 28}/></span>
       <div><h3>{compact ? logged ? "Calix Account" : signup ? create : form==="login" ? login : "CalixCloud" : "Calix Account"}</h3>
@@ -465,8 +476,8 @@ export function CalixCloud({back,quick}:{back?:()=>void; quick?:QuickView} = {})
       </div>
       <div className="cloud-actions">
         {view.state === "disabled" ? <button className="primary" onClick={()=>setPrivacy(true)}>{tr("클라우드 설정","Cloud settings","クラウド設定","云端设置","雲端設定")}</button> : !logged && !form && !challenge && <>
-          <button disabled={busy} onClick={() => setForm("signup")}>{create}</button>
-          <button className="primary" disabled={busy} onClick={() => setForm("login")}>{login}</button>
+          <button ref={openSignup} disabled={busy} onClick={() => setForm("signup")}>{create}</button>
+          <button ref={openLogin} className="primary" disabled={busy} onClick={() => setForm("login")}>{login}</button>
         </>}
         {logged && !choosing && !tool && !challenge && !view.review && view.state!=="restart" && view.state!=="disabled" && <>
           <button disabled={busy} onClick={() => void send("logout")}>{tr("로그아웃","Sign out","ログアウト","退出","登出")}</button>
@@ -476,11 +487,11 @@ export function CalixCloud({back,quick}:{back?:()=>void; quick?:QuickView} = {})
     </div>
     {logged && available && <CloudSyncTimes syncedAt={view.syncedAt} savedAt={view.savedAt}/>}
     {!compact && !switching && !tool && !choosing && !view.review && form!=="email" && <p className="cloud-scope"><ShieldCheck size={16}/>
-      {tr("학업과 연구 기록, 일기, 과수원, 소꿉집, 화면 설정을 동기화합니다. 건강 기록은 별도 동의가 필요합니다. 사진, 음원, 문서 원본은 제외합니다.",
-        "Sync study and research records, journals, orchard, rooms and preferences. Health data requires consent. Photos, audio and source files stay on this device.",
-        "学習・研究記録、日記、果樹園、部屋、画面設定を同期します。健康記録は別途同意が必要です。写真、音声、文書ファイルは対象外です。",
-        "同步学业和研究记录、日记、果园、小屋和显示设置。健康记录需要另行授权。照片、音频和原始文件不参与同步。",
-        "同步學業與研究紀錄、日記、果園、小屋和顯示設定。健康紀錄需另行授權。照片、音訊和原始檔案不參與同步。")}
+      {tr("학업과 연구 기록, 일기, 과수원, 소꿉집, 화면 설정을 동기화합니다. 가계부와 건강 기록은 각각 동의한 경우에만 포함합니다. 사진, 음원, 문서 원본은 제외합니다.",
+        "Sync study and research records, journals, orchard, rooms and preferences. Finances and health records each require separate consent. Photos, audio and source files stay on this device.",
+        "学習・研究記録、日記、果樹園、部屋、画面設定を同期します。家計簿と健康記録には個別の同意が必要です。写真、音声、文書ファイルは対象外です。",
+        "同步学业和研究记录、日记、果园、小屋和显示设置。账本和健康记录各需单独授权。照片、音频和原始文件不参与同步。",
+        "同步學業與研究紀錄、日記、果園、小屋和顯示設定。帳本與健康紀錄各需單獨授權。照片、音訊和原始檔案不參與同步。")}
     </p>}
     {!compact && view.state!=="disabled" && !switching && !tool && !choosing && !view.review && form!=="email" && <div className="cloud-actions">
       <button className="cloud-change" disabled={busy} onClick={()=>setPrivacy(true)}>{tr("개인정보 설정","Privacy settings","プライバシー設定","隐私设置","隱私設定")}</button>
@@ -492,11 +503,12 @@ export function CalixCloud({back,quick}:{back?:()=>void; quick?:QuickView} = {})
         act={(method,params)=>void send(method,params)} apply={()=>void send("apply",{token:view.token!,confirmImport:true})}/>}
     {!compact && logged && !back && available && <div className="cloud-box">
       <strong>Calix Vesper</strong>
-      <label><input type="checkbox" checked={withAnki} disabled={busy} onChange={e=>setWithAnki(e.currentTarget.checked)}/> {tr("Anki 덱 이름과 복습 수 포함","Include Anki deck names and review counts","Anki のデッキ名と復習件数を含める","包含 Anki 牌组名称和复习数量","包含 Anki 牌組名稱和複習數量")}</label>
-      <label><input type="checkbox" checked={withPosition} disabled={busy} onChange={e=>setWithPosition(e.currentTarget.checked)}/> {tr("PDF 읽기 위치 포함 (문서 식별자와 진도)","Include PDF progress and document IDs","PDF の識別子と読書位置を含める","包含 PDF 标识和阅读进度","包含 PDF 識別碼和閱讀進度")}</label>
-      <span>{tr("일정, 학점, 일반 일기, 학기 기록, 연구 노트와 학습 자료를 iPhone과 교환합니다. 사진은 아래에서 따로 전송하며 음원, 원본 파일, 비밀 일기는 제외합니다.",
-        "Exchange academic records, journals and research notes with iPhone. No media, files or private journals.",
-        "学習記録・成績・日記・研究ノートを同期。画像・添付・秘密日記を除外。","同步学习、成绩、日记与研究笔记，不含附件与私密日记。","同步學習、成績、日記與研究筆記，不含附件與私密日記。")}</span>
+      <div className="cloud-vesper-options" role="group" aria-label="Calix Vesper">
+        <label><input type="checkbox" checked={withAnki} disabled={busy} onChange={e=>setWithAnki(e.currentTarget.checked)}/><span>{tr("Anki 덱 이름과 복습 수 포함","Include Anki deck names and review counts","Anki のデッキ名と復習件数を含める","包含 Anki 牌组名称和复习数量","包含 Anki 牌組名稱和複習數量")}</span></label>
+        <label><input type="checkbox" checked={withPosition} disabled={busy} onChange={e=>setWithPosition(e.currentTarget.checked)}/><span>{tr("PDF 읽기 위치 포함 (문서 식별자와 진도)","Include PDF progress and document IDs","PDF の識別子と読書位置を含める","包含 PDF 标识和阅读进度","包含 PDF 識別碼和閱讀進度")}</span></label>
+      </div>
+      <span>{t("iPhone과 동기화 · 일정, 학점, 일반 일기, 학기 기록, 연구 노트, 학습 자료")}<br />
+        {t("사진은 따로 전송합니다. 음원·원본 파일·비밀 일기는 제외됩니다.")}</span>
       {view.error==="mobileKey" && <input type="password" autoComplete="off" maxLength={43} value={phoneKey} aria-label="iPhone" onChange={e=>setPhoneKey(e.target.value)}/>}
       {view.mobileKey && view.mobileQR && <div style={{display:"flex",flexWrap:"wrap",gap:18,alignItems:"center"}}>
         <svg width="184" height="184" role="img" aria-label="Vesper QR" viewBox={`-4 -4 ${view.mobileQR.length+8} ${view.mobileQR.length+8}`} shapeRendering="crispEdges">
@@ -525,7 +537,12 @@ export function CalixCloud({back,quick}:{back?:()=>void; quick?:QuickView} = {})
       onChangeAddress={()=>leaveMail("signup")}
       onResend={email=>void send("resendEmail",{email})}
       onLogin={()=>leaveMail("login")} onCancel={()=>leaveMail(null)}/>}
-    {!logged && (form==="login" || form==="signup") && <form key={form} className="cloud-box" onSubmit={e=>{
+    {!logged && (form==="login" || form==="signup") && <form key={form} className="cloud-box cloud-account-form" onKeyDown={e=>{
+      if (e.key !== "Escape" || e.nativeEvent.isComposing || compact || busy) return;
+      e.preventDefault();
+      e.stopPropagation();
+      closeCredentials();
+    }} onSubmit={e=>{
       e.preventDefault();
       const values = new FormData(e.currentTarget);
       const secret = String(values.get("password"));
@@ -550,7 +567,7 @@ export function CalixCloud({back,quick}:{back?:()=>void; quick?:QuickView} = {})
           {tr("인증 메일 재전송","Resend email","認証メールを再送","重新发送验证邮件","重新寄送認證信")}
         </button>
         <div className="cloud-actions"><button type="button" className={compact?"cloud-change":""} disabled={busy} onClick={()=>{
-            if (!compact) return reset();
+            if (!compact) return closeCredentials();
             setView({state:"ready"});setForm(signup?"login":"signup");
           }}>{compact ? signup ? login : create : cancel}</button>
           <button className="primary" disabled={busy} type="submit">{signup?create:login}</button></div>

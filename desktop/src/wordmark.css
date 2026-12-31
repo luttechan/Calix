@@ -7,6 +7,7 @@
 
 /* The masthead uses Wanted Sans at 880. Limit it to the five logo letters. */
 .startup-logo .calix-wordmark,
+.aurora-signet .calix-wordmark,
 .app-shell .sidebar .brand-name > span,
 .auth-brand span.calix-wordmark,
 .setup-brand .calix-wordmark,

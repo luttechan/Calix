@@ -57,3 +57,27 @@ export function invalidateMenuReads(...methods: MenuRead[]) {
   if (methods.length === 0) entries.clear();
   else for (const method of methods) entries.delete(method);
 }
+
+// The header, dock and active page react to the same event. Coalesce only
+// subscribers in this dispatch. A subsequent event must fetch fresh values
+// even if an earlier read has not resolved yet.
+export function liveRead<T>(load: () => Promise<T>, publish: (value: T) => void) {
+  let batch: Promise<T> | undefined;
+  let latest: Promise<T> | undefined;
+  return {
+    async refresh(active: () => boolean) {
+      if (!batch) {
+        const request = load();
+        latest = batch = request;
+        queueMicrotask(() => { if (batch === request) batch = undefined; });
+      }
+      const current = batch;
+      const value = await current;
+      if (latest === current && active()) {
+        latest = undefined;
+        publish(value);
+      }
+    },
+    invalidate() { latest = batch = undefined; },
+  };
+}

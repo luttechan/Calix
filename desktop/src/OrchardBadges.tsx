@@ -1,12 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { watchOrchardReport } from "./orchardReport";
 import {
   Aperture, Apple, Archive, Banana, Bed, BookOpen, Bookmark, CalendarHeart, Check, Clock4, Coffee, Compass,
   CookingPot, Flame, Flower2, Footprints, Handshake, HeartHandshake,
   Hourglass, Leaf, LibraryBig, Lock, MoonStar, Orbit, ShoppingBasket, Sprout,
   Sun, Ticket, TreeDeciduous, TreePine, Trees, Trophy, Infinity as InfinityIcon, Telescope, KeyRound, Gem, type LucideIcon,
 } from "lucide-react";
-import qaWordmark from "./assets/calix-qa-tester-wordmark.svg";
-import { DeveloperBadge } from "./DeveloperBadge";
+import { DeveloperBadge, QaTesterBadge } from "./DeveloperBadge";
 import badgeNames from "../../learning_calendar/orchard_badge_catalog.json";
 import { rpc } from "./bridge";
 import { locale, t, useLanguage } from "./i18n";
@@ -115,39 +115,29 @@ export function OrchardBadges() {
   const [counts, setCounts] = useState<Counts>();
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
-  useEffect(() => {
-    let live = true;
-    let request = 0;
-    const load = () => {
-      const current = ++request;
-      void rpc<Counts>("focus.orchard.badges").then(result => {
-        if (live && current === request) { setCounts(result); setFailed(false); }
-      }).catch(() => { if (live && current === request) setFailed(true); });
-    };
-    load();
-    const timer = setInterval(load, 60000);
-    window.addEventListener("calix:focus-rewards-changed", load);
-    return () => {
-      live = false;
-      clearInterval(timer);
-      window.removeEventListener("calix:focus-rewards-changed", load);
-    };
-  }, [retry]);
-  if (!counts) return failed ? <div className="orchard-journal-retry">
+  useEffect(() => watchOrchardReport(60000,
+    () => rpc<Counts>("focus.orchard.badges"),
+    result => { setCounts(result); setFailed(false); },
+    () => setFailed(true)), [retry]);
+  const progress = useMemo(() => counts && categories.map(group => ({
+    ...group,
+    badges: group.badges.map((badge, index) => ({ badge, index, done: isEarned(badge, counts) })),
+  })), [counts]);
+  if (!counts || !progress) return failed ? <div className="orchard-journal-retry">
     <p role="status">{t("기념 배지를 불러오지 못했습니다.")}</p>
     <button type="button" onClick={() => { setFailed(false); setRetry(value => value + 1); }}>{t("다시 시도")}</button>
   </div> : <p role="status">{t("불러오는 중")}</p>;
 
   const total = categories.reduce((sum, group) => sum + group.badges.length, 0);
-  const earned = categories.reduce((sum, group) => sum + group.badges.filter(badge => isEarned(badge, counts)).length, 0);
+  const earned = progress.reduce((sum, group) => sum + group.badges.reduce((n,b) => n + Number(b.done), 0), 0);
   const format = new Intl.NumberFormat(locale(), { maximumFractionDigits: 1 });
-  const groups = categories.filter(group => !category || group.id === category);
-  const hasVisible = groups.some(group => !earnedOnly || group.badges.some(badge => isEarned(badge, counts)));
+  const groups = progress.filter(group => !category || group.id === category);
+  const hasVisible = groups.some(group => !earnedOnly || group.badges.some(badge => badge.done));
 
   return <section className="orchard-journal-panel orchard-badges">
     <div className="calix-special-badges orchard-special-badges">
       <aside className="orchard-qa-badge" data-granted={counts.qa_tester}>
-        <img className="qa-wordmark" src={qaWordmark} alt="Calix QA Tester" />
+        <QaTesterBadge />
         {counts.qa_tester ? <Check size={17} aria-label={t("획득")} /> : <Lock size={15} aria-label={t("잠김")} />}
       </aside>
       {counts.overrides?.["calix-developer"] === "grant" && <DeveloperBadge />}
@@ -167,8 +157,7 @@ export function OrchardBadges() {
         {t("획득한 배지만")}</label>
     </div>
     {groups.map(group => {
-      const badges = group.badges.map((badge, index) => ({ badge, index, done: isEarned(badge, counts) }))
-        .filter(({ done }) => !earnedOnly || done);
+      const badges = earnedOnly ? group.badges.filter(badge => badge.done) : group.badges;
       return badges.length > 0 && <section className="orchard-badge-group" key={group.id} data-category={group.id}>
         <h4>{t(group.label)}</h4>
         <ul className="orchard-badge-list">

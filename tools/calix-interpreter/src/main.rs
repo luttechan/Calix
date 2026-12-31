@@ -2,6 +2,7 @@
 //! A standalone Tauri reader. A webview can request bytes from the current
 //! handle, never submit a filesystem path for the native process to open.
 mod analysis;
+mod dialog_labels;
 mod language;
 mod output;
 mod progress;
@@ -9,7 +10,39 @@ mod recent;
 mod records;
 #[path = "../../../desktop/src-tauri/src/account_profile.rs"]
 mod account_profile;
+#[cfg(windows)]
+#[path = "../../../desktop/src-tauri/src/preview_location.rs"]
+mod preview_location;
+#[path = "../../../desktop/src-tauri/src/glass_settings.rs"]
+mod glass_settings;
 mod study;
+
+#[tauri::command]
+fn window_theme() -> Option<glass_settings::Glass> {
+    glass_settings::read()
+}
+fn interface_code(name: &str) -> Option<String> {
+    let path = glass_settings::path()?.with_file_name(name);
+    let meta = std::fs::symlink_metadata(&path).ok()?;
+    if !meta.is_file() || meta.len() > 12 { return None; }
+    std::fs::read_to_string(&path).ok()
+}
+
+fn window_language() -> Option<String> {
+    let code = interface_code("interface-language.txt")?;
+    if !matches!(code.as_str(), "ko" | "en" | "ja" | "zh-Hans" | "zh-Hant" |
+        "de" | "es" | "fr" | "pt-BR" | "vi" | "ru" | "ar") { return None; }
+    Some(code)
+}
+
+#[tauri::command]
+fn window_locale() -> (Option<String>, Option<String>) {
+    let era = interface_code("date-era.txt").filter(|s| {
+        matches!(s.as_str(), "gregorian" | "japanese" | "buddhist" | "dangi")
+    });
+    (window_language(), era)
+}
+
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::{
@@ -283,11 +316,12 @@ async fn open_pending(state: State<'_, Library>) -> Outcome<Option<Info>> {
 async fn pick_pdf(window: WebviewWindow, state: State<'_, Library>) -> Outcome<Option<Info>> {
     let reader = Arc::clone(&state);
     tauri::async_runtime::spawn_blocking(move || {
+        let labels = dialog_labels::titles();
         let selected = rfd::FileDialog::new()
             .set_parent(&window)
-            .set_title("문서 열기")
-            .add_filter("지원하는 문서", &["pdf", "epub", "txt", "docx", "md", "markdown"])
-            .add_filter("전자책과 글", &["epub", "txt", "docx", "md", "markdown"])
+            .set_title(labels.open)
+            .add_filter(labels.documents, &["pdf", "epub", "txt", "docx", "md", "markdown"])
+            .add_filter(labels.books, &["epub", "txt", "docx", "md", "markdown"])
             .add_filter("PDF", &["pdf"])
             .pick_file();
         match selected {
@@ -326,7 +360,41 @@ fn forget_handle(state: State<'_, Library>) -> Outcome<()> {
     Ok(())
 }
 
+// An Explorer launch does not inherit the Aurora sidecar's isolated profile.
+// Resolve the same verified copy before Tauri, WebView2 or account caches start.
+#[cfg(windows)]
+fn prepare_explorer_profile() -> std::io::Result<()> {
+    let exe = std::env::current_exe()?;
+    let channel = exe.with_file_name("aurora-preview.id");
+    match std::fs::read_to_string(channel) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e),
+        Ok(id) if id == "io.github.luttechan.calix.aurorapreview" => {},
+        Ok(_) => return Ok(()),
+    }
+    let (local, old, base, active) = preview_location::locations()?;
+    for sub in ["Local", "Roaming", "WebView"] {
+        let folder = active.join(sub);
+        std::fs::create_dir_all(&folder)?;
+        preview_location::directory(&folder)?;
+    }
+    std::env::set_var("CALIX_V1_LOCAL", local);
+    std::env::set_var("CALIX_V1_ROAMING", old);
+    std::env::set_var("CALIX_PREVIEW_ROOT", base);
+    std::env::set_var("LOCALAPPDATA", active.join("Local"));
+    std::env::set_var("APPDATA", active.join("Roaming"));
+    std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", active.join("WebView"));
+    Ok(())
+}
+
 fn main() {
+    #[cfg(windows)]
+    if prepare_explorer_profile().is_err() {
+        rfd::MessageDialog::new().set_title("Calix Interpreter")
+            .set_description("Calix 2.0 기록 폴더를 확인할 수 없습니다. Calix에서 이관 상태를 확인하세요.")
+            .set_level(rfd::MessageLevel::Error).show();
+        return;
+    }
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     let mut config = tauri::generate_context!();
     if args.len() == 1 && args[0] == "--prepare-study-records" {
@@ -355,6 +423,8 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            window_theme,
+            window_locale,
             open_pending,
             pick_pdf,
             read_range,
@@ -417,6 +487,21 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    // Aurora and Interpreter share the profile containing legacy study records.
+    // WebView2 rejects a second environment with different options (0x8007139F).
+    #[test]
+    fn packaged_webview_matches_both_aurora_profiles() {
+        fn browser_args(config: &str) -> String {
+            let config: serde_json::Value = serde_json::from_str(config).unwrap();
+            let main = config["app"]["windows"].as_array().unwrap().iter()
+                .find(|w| w["label"] == "main").unwrap();
+            main["additionalBrowserArgs"].as_str().unwrap().to_owned()
+        }
+        let reader = browser_args(include_str!("../tauri.conf.json"));
+        assert_eq!(reader, browser_args(include_str!("../../../desktop/src-tauri/tauri.conf.json")));
+        assert_eq!(reader, browser_args(include_str!("../../../desktop/preview.local.json")));
+    }
+
     fn args(a: &[&str]) -> Outcome<Option<Request>> {
         arguments(&a.iter().map(OsString::from).collect::<Vec<_>>())
     }
@@ -424,6 +509,9 @@ mod tests {
     #[test]
     fn direct_shell_and_library_page() {
         assert!(args(&[]).unwrap().is_none());
+        let doc = args(&[r"C:\Users\공부 자료\2 학기 메모.md"]).unwrap().unwrap();
+        assert_eq!(format_of(&doc.path), Some("md"));
+        assert_eq!(doc.path, std::path::PathBuf::from(r"C:\Users\공부 자료\2 학기 메모.md"));
         assert!(args(&["논문.pdf"]).unwrap().unwrap().page.is_none());
         assert_eq!(
             args(&["--page", "328", "메모 & 원문.pdf"])

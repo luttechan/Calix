@@ -1,3 +1,4 @@
+import { tx } from "../labels";
 import { finite, pos, integer, clamp, addAll } from "./numeric";
 export type Samples = Float32Array | Float64Array | number[];
 export function powerOf2(n: number) {
@@ -6,7 +7,7 @@ export function powerOf2(n: number) {
 export function fft(re: Float64Array, im: Float64Array, inverse = false) {
   const n = re.length;
   if (!n || n !== im.length || n & (n - 1) || n > 2 ** 22)
-    throw Error("FFT 길이는 2의 거듭제곱이어야 합니다.");
+    throw Error(tx("FFT 길이는 2의 거듭제곱이어야 합니다."));
   for (let i = 1, j = 0; i < n; i++) {
     let k = n >> 1;
     while (j & k) {
@@ -64,7 +65,7 @@ export function windowFn(n: number, kind: string) {
       case "rect":
         return 1;
       default:
-        throw Error("창 함수를 선택하세요.");
+        throw Error(tx("창 함수를 선택하세요."));
     }
   });
 }
@@ -77,7 +78,7 @@ export function spectrum(
 ) {
   integer(values.length, 4, 262144);
   integer(nfft, values.length, 524288);
-  pos(fs, "표본화 주파수");
+  pos(fs, tx("표본화 주파수"));
   const n = values.length,
     w = windowFn(n, kind);
   let sum = 0,
@@ -99,7 +100,7 @@ export function spectrum(
     const factor = i === 0 || i === nfft / 2 ? 1 : 2;
     const mag = finite(
       Math.hypot(re[i], im[i]),
-      "스펙트럼 계산 범위를 벗어났습니다.",
+      tx("스펙트럼 계산 범위를 벗어났습니다."),
     );
     const amplitude = (factor * mag) / wSum,
       psd = finite((factor * mag ** 2) / (fs * power));
@@ -136,7 +137,7 @@ export function welch(
     nfft = powerOf2(segment),
     count = 1 + Math.floor((values.length - segment) / step);
   if (count * segment > 1500000)
-    throw Error("계산 구간 수가 많습니다. 중첩률을 낮추세요.");
+    throw Error(tx("계산 구간 수가 많습니다. 중첩률을 낮추세요."));
   const power = new Float64Array(nfft / 2 + 1);
   for (let i = 0; i < count; i++) {
     const r = spectrum(
@@ -161,15 +162,15 @@ export function resampleBandlimited(
   source: number,
   target: number,
 ) {
+  if (!(source > 0 && target > 0 && target <= source && Number.isFinite(source)))
+    throw Error(tx("표본 주파수를 확인하세요."));
   if (source === target) return Float64Array.from(x);
-  if (!(source > 0 && target > 0 && target <= source))
-    throw Error("표본 주파수를 확인하세요.");
   const ratio = source / target,
     radius = Math.ceil(12 * ratio);
   const n = Math.floor(x.length / ratio),
     out = new Float64Array(n);
   if (radius > 256 || n > 1_500_000)
-    throw Error("분석할 구간을 짧게 지정하세요.");
+    throw Error(tx("분석할 구간을 짧게 지정하세요."));
   const coeffs = new Map<number, Float64Array>();
   for (let i = 0; i < n; i++) {
     const t = i * ratio,
@@ -207,7 +208,7 @@ export function resampleBandlimited(
 export function waveFile(data: Samples, rate: number) {
   integer(rate, 1, 768000);
   if (data.length > 30_000_000 || !data.length)
-    throw Error("WAV 범위를 확인하세요.");
+    throw Error(tx("WAV 범위를 확인하세요."));
   const n = 44 + data.length * 2,
     b = new Uint8Array(n),
     v = new DataView(b.buffer);
@@ -250,7 +251,7 @@ export function parsePCM(buffer: ArrayBuffer) {
     const label = tag(i),
       len = v.getUint32(i + 4, true);
     i += 8;
-    if (i + len > b.length) throw Error("WAV 데이터 길이가 맞지 않습니다.");
+    if (i + len > b.length) throw Error(tx("WAV 데이터 길이가 맞지 않습니다."));
     if (label === "fmt " && len >= 16) {
       format = v.getUint16(i, true);
       nc = v.getUint16(i + 2, true);
@@ -274,7 +275,7 @@ export function parsePCM(buffer: ArrayBuffer) {
         (len / align) * nc > 32_000_000 ||
         !len
       )
-        throw Error("WAV의 표본 수, 채널 수 또는 헤더를 확인하세요.");
+        throw Error(tx("WAV의 표본 수, 채널 수 또는 헤더를 확인하세요."));
       const channels = Array.from(
         { length: nc },
         () => new Float32Array(len / align),

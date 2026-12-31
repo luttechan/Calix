@@ -1,3 +1,7 @@
+import { displayMonth, currentDateEra } from "./dateEra";
+import { useWeekStart } from "./WeekBeginning";
+import { weekColumn, weekOrders } from "./weekOrder";
+import { useDayInk, weekdayInk } from "./calendarInk";
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
   ArrowUpRight,
@@ -17,7 +21,7 @@ import { t, locale } from "./i18n";
 import { addDays, dateFrom, endOfMonth, formatDate, weekday } from "./plannerData";
 import { useDesk } from "./researchController";
 import { calendarText } from "./researchIO";
-import { dueText, kinds, meetingTypes, type Entry, type Kind } from "./researchData";
+import { dueText, kinds, meetingTypes, nextResearchDates, type Entry, type Kind } from "./researchData";
 import { Empty, Small } from "./ResearchParts";
 
 const filters = [
@@ -77,18 +81,30 @@ function Row({ item }: { item: Entry }) {
 export function ResearchCalendar() {
   const { today, entries, stack, projects, edit, exportText } = useDesk();
   const [day, setDay] = useState(today);
+  const dateInk = useDayInk(day);
   const [selected, filter] = useState<Filter>("all");
   const [project, assign] = useState("");
   const [activeOnly, toggle] = useState(false);
   const grid = useRef<HTMLDivElement>(null);
   const month = day.slice(0, 7);
   const date = month + "-01";
-  const first = addDays(date, -weekday(date));
-  const heading = dateFrom(date).toLocaleDateString(locale(), {
-    year: "numeric",
-    month: "long",
-    timeZone: "UTC",
-  });
+  const origin = useWeekStart();
+  const offset = weekColumn(weekday(date),origin);
+  const first = addDays(date, -offset);
+  const language = locale();
+  const era = currentDateEra();
+  const heading = displayMonth(day);
+  const { weekLabels, dates } = useMemo(() => {
+    const formatWeek = new Intl.DateTimeFormat(language, { weekday: "short", timeZone: "UTC" });
+    const length = Math.ceil((offset + Number(endOfMonth(month).slice(-2))) / 7) * 7;
+    return {
+      weekLabels: Array.from({ length: 7 }, (_, i) => formatWeek.format(dateFrom(addDays(first, i)))),
+      dates: Array.from({ length }, (_, i) => {
+        const key = addDays(first, i);
+        return { key, label: formatDate(key, "long") };
+      }),
+    };
+  }, [date, first, language, month, offset, era]);
   const choice = projects.get(project)?.archived || !projects.has(project) ? "" : project;
   const filtered = useMemo(
     () =>
@@ -120,7 +136,7 @@ export function ResearchCalendar() {
     return data;
   }, [filtered]);
   const current = byDay.get(day) || [];
-  const monthly = filtered.filter((e) => e.day.startsWith(month));
+  const monthly = useMemo(() => filtered.filter(e => e.day.startsWith(month)), [filtered, month]);
   const focus = (next: string, move = false) => {
     if (next < "1900-01-01" || next > "2200-12-31") return;
     setDay(next);
@@ -130,27 +146,28 @@ export function ResearchCalendar() {
       );
   };
   function navigate(event: KeyboardEvent<HTMLButtonElement>) {
+    const anchor = event.currentTarget.dataset.day || day;
     const offset: Record<string, number> = {
       ArrowRight: 1,
       ArrowLeft: -1,
       ArrowUp: -7,
       ArrowDown: 7,
-      Home: -weekday(day),
-      End: 6 - weekday(day),
+      Home: -weekColumn(weekday(anchor),origin),
+      End: 6 - weekColumn(weekday(anchor),origin),
     };
     const target = Object.hasOwn(offset, event.key)
-      ? addDays(day, offset[event.key])
+      ? addDays(anchor, offset[event.key])
       : event.key === "PageDown"
-        ? stepMonth(day, 1)
+        ? stepMonth(anchor, 1)
         : event.key === "PageUp"
-          ? stepMonth(day, -1)
+          ? stepMonth(anchor, -1)
           : "";
     if (target) {
       event.preventDefault();
       focus(target, true);
     }
   }
-  const starts = filtered.filter((e) => e.day > day && e.status !== "done").slice(0, 4);
+  const starts = nextResearchDates(filtered, day);
   function add(kind: "task" | "meeting") {
     if (selected !== "all" && selected !== group(kind)) filter("all");
     edit({ kind, project: choice, day });
@@ -218,55 +235,46 @@ export function ResearchCalendar() {
             </label>
           </div>
           <div ref={grid} className="lab-dates" role="group" aria-label={heading}>
-            {Array.from({ length: 7 }, (_, i) => (
-              <span key={i}>
-                {dateFrom(addDays(first, i)).toLocaleDateString(locale(), {
-                  timeZone: "UTC",
-                  weekday: "short",
-                })}
-              </span>
+            {weekLabels.map((label, i) => (
+              <span key={i} data-calendar-ink={weekdayInk(weekOrders[origin][i])}>{label}</span>
             ))}
-            {Array.from(
-              { length: Math.ceil((weekday(date) + Number(endOfMonth(month).slice(-2))) / 7) * 7 },
-              (_, i) => {
-                const key = addDays(first, i);
-                const list = byDay.get(key) || [];
-                return (
-                  <button
-                    type="button"
-                    key={key}
-                    data-day={key}
-                    aria-pressed={key === day}
-                    data-out={!key.startsWith(month)}
-                    aria-current={key === today ? "date" : undefined}
-                    disabled={key < "1900-01-01" || key > "2200-12-31"}
-                    aria-label={formatDate(key, "long") + ", " + t("일정 {0}건", [list.length])}
-                    tabIndex={key === day ? 0 : -1}
-                    onClick={() => focus(key)}
-                    onKeyDown={navigate}
-                  >
-                    <b>{Number(key.slice(-2))}</b>
-                    {list.slice(0, 2).map((e) => (
-                      <span
-                        key={e.id}
-                        data-category={group(e.kind)}
-                        title={e.title}
-                        data-done={e.status === "done"}
-                      >
-                        <i />
-                        {e.at ? e.at + " " : ""}
-                        {e.title}
-                      </span>
-                    ))}
-                    {list.length > 2 && <small>+{list.length - 2}</small>}
-                  </button>
-                );
-              },
-            )}
+            {dates.map(({ key, label }) => {
+              const list = byDay.get(key) || [];
+              return (
+                <button
+                  type="button"
+                  key={key}
+                  data-day={key}
+                  aria-pressed={key === day}
+                  data-out={!key.startsWith(month)}
+                  aria-current={key === today ? "date" : undefined}
+                  disabled={key < "1900-01-01" || key > "2200-12-31"}
+                  aria-label={label + ", " + t("일정 {0}건", [list.length])}
+                  tabIndex={key === day ? 0 : -1}
+                  onClick={() => focus(key)}
+                  onKeyDown={navigate}
+                >
+                  <b data-calendar-ink={dateInk(key)}>{Number(key.slice(-2))}</b>
+                  {list.slice(0, 2).map((e) => (
+                    <span
+                      key={e.id}
+                      data-category={group(e.kind)}
+                      title={e.title}
+                      data-done={e.status === "done"}
+                    >
+                      <i />
+                      {e.at ? e.at + " " : ""}
+                      {e.title}
+                    </span>
+                  ))}
+                  {list.length > 2 && <small>+{list.length - 2}</small>}
+                </button>
+              );
+            })}
           </div>
         </section>
         <aside className="glass lab-day">
-          <h3>{formatDate(day, "long")}</h3>
+          <h3 data-calendar-ink={dateInk(day)}>{formatDate(day, "long")}</h3>
           <div className="lab-line">
             <button type="button" className="primary" onClick={() => add("meeting")}>
               <Plus size={15} />

@@ -6,11 +6,11 @@ from json import dumps, loads
 from .models import KST
 
 KEY = "assistant_bonds"
-ASSISTANTS = ("clone", "gana")
+ASSISTANTS = ("clone", "gana", "lisette")
 RANKS = (0, 20, 55, 110, 185)
 POINTS = {"greet": 2, "walk": 3, "gift": 2, "study": 4}
 GIFTS = ("ribbon", "chocolate", "bookmark")
-FAVORITES = {"clone": "ribbon", "gana": "chocolate"}
+FAVORITES = {"clone": "ribbon", "gana": "chocolate", "lisette": "bookmark"}
 STUDY_SECONDS = 600
 
 

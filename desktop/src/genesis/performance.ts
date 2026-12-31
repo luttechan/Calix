@@ -29,6 +29,7 @@ for(const [n,row] of Object.entries(acting)){
 }
 
 export function expression(line:Line) {
+  if(line.route==="lisette")return line.expression??0;
   if(line.speaker==="가나"||line.speaker==="클로네") return beats.get(key(line))??0;
   if(line.art==="snow" || line.text.includes("울어")) return 5;
   if(line.text.includes("하하")||line.text.includes("……응!")) return 6;

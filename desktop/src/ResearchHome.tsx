@@ -1,38 +1,45 @@
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { ArrowUpRight, BookOpen, CalendarDays, GraduationCap, Microscope, Pin } from "lucide-react";
 import { rpc } from "./bridge";
 import { t, useLanguage } from "./i18n";
 import { dueText, tabOf, type ResearchTab, type Brief } from "./researchData";
-import "./research-home.css";
 
 export default function ResearchHome({
   context,
   today,
+  slots,
+  loading,
   open,
 }: {
   context: string;
   today: string;
+  slots: { current: number };
+  loading: ReactNode;
   open: (tab: ResearchTab, id?: string) => void;
 }) {
   useLanguage();
-  const [brief, setBrief] = useState<Brief>();
+  const [brief, setBrief] = useState<Brief|null>();
   useEffect(() => {
     let current = true;
     void rpc<Brief>("research.brief", { context }).then(
       (value) => {
         if (current) setBrief(value);
       },
-      () => {},
+      () => { if(current)setBrief(null); },
     );
     return () => {
       current = false;
     };
   }, [context, today]);
-  if (!brief) return null;
-  const list = [...brief.upcoming, ...(brief.recent ? [brief.recent] : []), ...brief.pinned]
+  const list = !brief ? [] : [...brief.upcoming, ...(brief.recent ? [brief.recent] : []), ...brief.pinned]
     .filter((r, i, a) => a.findIndex((x) => x.id === r.id) === i)
     .slice(0, 3);
-  if (!brief.graduate && !list.length) return null;
+  const count = Math.min(3, list.length + (brief?.graduate ? 1 : 0));
+  useEffect(() => {
+    if (brief) slots.current = count;
+  }, [brief, slots, count]);
+  if (!brief) return brief === undefined ? loading : null;
+  if (!count) return null;
   return (
     <section className="glass research-home" aria-label={t("연구실")}>
       <button type="button" onClick={() => open("library-papers")}>

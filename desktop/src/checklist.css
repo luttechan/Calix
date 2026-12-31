@@ -1,3 +1,15 @@
+.checklist-draft .task-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 8px;
+}
+.checklist-table .checklist-draft .task-title input {
+  flex: 1; min-width: 0; padding: 8px 12px; min-height: 38px;
+  border: 1px solid var(--ui-border); background: var(--ui-field);
+  font-size: 14px;
+}
+.checklist-draft .task-title button { flex: none; min-height: 36px; padding: 6px 14px; }
 .checklist-tools { gap: 10px 16px; flex-wrap: wrap; }
 .checklist-tools > input { border-color: var(--ui-border); background: var(--ui-field); }
 .checklist-tools .checkbox-label { padding: 5px 8px; border-radius: 7px; }

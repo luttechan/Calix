@@ -1,6 +1,13 @@
+import { useGuideSection } from "./MenuGuide";
+import { weekdayInk } from "./calendarInk";
 import { sortedTerms } from "./academicProgram";
 import { EnrollmentPage } from "./EnrollmentPage";
-import { semesterName, t, useLanguage } from "./i18n";
+import { AreaStamp, Classroom } from "./CourseLabels";
+import { courseArea, linkedCourse } from "./catalogDesk";
+import { courseText } from "./catalogPlan";
+import type { PlanRead, Sheet } from "./enrollment";
+import { rpc } from "./bridge";
+import { isolateLtr, semesterName, t, useLanguage } from "./i18n";
 import { PageHeading } from "./PageHeading";
 import { SetMainSemester } from "./SemesterSettings";
 import { ColorField } from "./ColorField";
@@ -10,13 +17,16 @@ import { CalendarPlus, Plus, Sun, Trash2, Monitor, ArrowUpRight, Paintbrush, Spa
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Modal, TypeBadge, useCalix, useDraftExit } from "./App";
-import { weekdays, dueText, status } from "./dates";
+import { weekdays, dueText, status, eventResolved, deadlineTime } from "./dates";
+import { slotAt, type TimetableSeed } from "./deskData";
+import { useKoreanDay } from "./HomeClock";
+import { useGlassSettings } from "./glassTheme";
 import { useTimetableScale } from "./useTimetableScale";
 import { TimeField } from "./TimeField";
 import { ChangedNumber } from "./ChangedNumber";
 import { TimetableThemePicker } from "./TimetableThemePicker";
 import type { Session, TimetableAppearance, TimetableColors } from "./types";
-import { automaticTimetableAppearance, defaultTimetableColors, matchingTimetableTheme, timetableCourseColor, timetableCourseKey, timetablePalette, timetableThemes } from "./timetableThemes";
+import { automaticTimetableAppearance, defaultTimetableColors, recommendedTimetableTheme, timetableCourseColor, timetableCourseKey, timetablePalette, timetableThemes } from "./timetableThemes";
 
 const minute = (value: string) => {
   const [h, m] = value.split(":").map(Number);
@@ -91,6 +101,7 @@ type TimetableProps = {
 export function TimetablePage(props: TimetableProps) {
   const {data} = useCalix();
   const [planning, setPlanning] = useState("");
+  useGuideSection("timetable", planning ? "enroll" : undefined);
   if (planning) return <EnrollmentPage initial={planning} onClose={semester=>{
     const saved = props.viewState.current;
     props.viewState.current = {
@@ -141,6 +152,11 @@ function TimetableBoard({ onOpenHome, viewState, plan }: TimetableProps & {plan:
   const [density, setDensity] = useState(previousView?.density ?? 0);
   const [densityDialog, setDensityDialog] = useState(false);
   const [mode, setMode] = useState<"view" | "edit">("view");
+  const [seed, setSeed] = useState<TimetableSeed>();
+  const glass = useGlassSettings();
+  const beta = glass.enabled;
+  const today=useKoreanDay();
+  const weekday=(new Date(today+"T00:00:00Z").getUTCDay()+6)%7;
   const [semester, setSemester] = useState(previousView?.semester ?? data.mainTerm);
   const [viewing, setViewing] = useState<Session | null>(null);
   const term =
@@ -149,8 +165,28 @@ function TimetableBoard({ onOpenHome, viewState, plan }: TimetableProps & {plan:
     { name: data.mainTerm, offDays: [] };
   const offDays = term.offDays;
   const sessions = useMemo(() => data.sessions.filter(s => s.semester === term.name), [data.sessions, term.name]);
+  const [planData, setPlan] = useState<{ key:string; sheet:Sheet }>();
+  const planKey = JSON.stringify([data.plannerContext, term.name]);
+  const hasLocal = sessions.some(s=>!s.course_id && s.title);
+  useEffect(()=>{
+    if (!hasLocal) return;
+    let alive = true;
+    void rpc<PlanRead>("timetable.plan.read", {context:data.plannerContext, semester:term.name})
+      .then(({sheet})=>{ if(alive) setPlan(sheet ? {key:planKey,sheet} : undefined); })
+      .catch(()=>{ if(alive) setPlan(undefined); });
+    return ()=>{alive=false;};
+  }, [planKey, hasLocal, term.name, data.plannerContext]);
+  const linked = useMemo(()=>{
+    const map = new Map<number, {area:ReturnType<typeof courseArea>; section:string; memo:string; department:string}>();
+    if (planData?.key === planKey) for (const s of sessions) {
+      if (s.course_id) continue;
+      const row = linkedCourse(planData.sheet,s);
+      if (row) map.set(s.id, {area:courseArea(row,planData.sheet,term.name),section:row.section,memo:courseText(row).note,department:courseText(row).department});
+    }
+    return map;
+  }, [sessions,planData,planKey,term.name]);
   const colors = data.preferences.timetable_colors ?? defaultTimetableColors;
-  const recommendation = matchingTimetableTheme[data.preferences.theme] ?? 0;
+  const recommendation = recommendedTimetableTheme(data.preferences.theme, glass);
   const appearance = colors.terms[term.name] ?? colors.base;
   const selectedPreset = useMemo(() => {
     if (appearance.mode !== "custom") return "";
@@ -188,6 +224,10 @@ function TimetableBoard({ onOpenHome, viewState, plan }: TimetableProps & {plan:
   };
   const choose = (s: Session) => (mode === "edit" ? setEdit(s) : setViewing(s));
   const [edit, setEdit] = useState<Session | null | undefined>();
+  const newSession = (point?:TimetableSeed) => {
+    setSeed(point);
+    setEdit(null);
+  };
   const [off, setOff] = useState(false);
   const [selectedDays, setSelectedDays] = useState(offDays);
   const [deleteId, setDeleteId] = useState<number | null>(null);
@@ -213,7 +253,17 @@ function TimetableBoard({ onOpenHome, viewState, plan }: TimetableProps & {plan:
     const element = panel.current;
     if (!element) return;
     const sameSemester = saved?.mainTerm === data.mainTerm && saved.semester === term.name;
-    element.scrollTo({ left: sameSemester ? saved.scrollLeft : 0, top: sameSemester ? saved.scrollTop : 0, behavior: "instant" });
+    // A new panel starts at zero. Read the saved offset now, then restore it
+    // after the first fitted row sizes, before the scrollport is painted.
+    const left = sameSemester ? saved.scrollLeft : 0;
+    const top = sameSemester ? saved.scrollTop : 0;
+    const observer = new ResizeObserver(() => {
+      observer.disconnect();
+      if (left || top || element.scrollLeft || element.scrollTop)
+        element.scrollTo({ left, top, behavior: "instant" });
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
   }, [data.mainTerm, data.timetableConfigured, panel, term.name, viewState]);
   useLayoutEffect(() => {
     if (!data.timetableConfigured) return;
@@ -235,8 +285,8 @@ function TimetableBoard({ onOpenHome, viewState, plan }: TimetableProps & {plan:
     const counts = new Map<number, { assignment: number; movie: number }>();
     let next = Infinity;
     for (const event of data.events) {
-      if (event.completed || (event.kind !== "assignment" && event.kind !== "movie")) continue;
-      const deadline = event.due_at ? Date.parse(event.due_at) : Infinity;
+      if (eventResolved(event) || (event.kind !== "assignment" && event.kind !== "movie")) continue;
+      const deadline = deadlineTime(event) ?? Infinity;
       if (deadline <= now) continue;
       if (deadline < next) next = deadline;
       const row = counts.get(event.course_id) || { assignment: 0, movie: 0 };
@@ -269,6 +319,11 @@ function TimetableBoard({ onOpenHome, viewState, plan }: TimetableProps & {plan:
   return (
     <section className="timetable-page" data-expanded={expanded || undefined}>
       <PageHeading title={t("시간표")}>
+        {data.timetableConfigured && !sessions.length && mode === "view" && (
+          <button type="button" className="primary session-create" aria-haspopup="dialog" onClick={()=>newSession()}>
+            <Plus size={16} aria-hidden />{t("수업 추가")}
+          </button>
+        )}
         <button type="button" className="ep-entry" onClick={()=>plan(term.name)}>
           <CalendarPlus size={16} aria-hidden/>{t("수강신청 계획표")}
         </button>
@@ -318,7 +373,7 @@ function TimetableBoard({ onOpenHome, viewState, plan }: TimetableProps & {plan:
               <button type="button" className="icon-button" aria-haspopup="dialog" aria-label={t("공강 설정")}
                 data-tooltip={t("공강 설정")} onClick={() => { setSelectedDays(offDays); setOff(true); }}><Sun size={17} /></button>
               <button type="button" className="icon-button primary" aria-haspopup="dialog" aria-label={t("수업 추가")}
-                data-tooltip={t("수업 추가")} onClick={() => setEdit(null)}><Plus size={18} /></button>
+                data-tooltip={t("수업 추가")} onClick={() => newSession()}><Plus size={18} /></button>
             </>}
             <button type="button" className="icon-button timetable-expand" aria-pressed={expanded}
               aria-label={t(expanded ? "시간표 복원" : "시간표 최대화")} data-tooltip={t(expanded ? "시간표 복원" : "시간표 최대화")}
@@ -366,6 +421,8 @@ function TimetableBoard({ onOpenHome, viewState, plan }: TimetableProps & {plan:
               {weekdays.slice(0, days).map((day, i) => (
                 <div
                   key={day}
+                  data-calendar-ink={weekdayInk(i)}
+                  aria-current={beta && term.name===data.mainTerm && i===weekday?"date":undefined}
                   className={offDays.includes(i) ? "off-header" : ""}
                 >
                   {t(day)}
@@ -387,13 +444,15 @@ function TimetableBoard({ onOpenHome, viewState, plan }: TimetableProps & {plan:
                   className={`week-column ${offDays.includes(i) ? "off-column" : ""}`}
                   onDoubleClick={(event) => {
                     if (
-                      mode === "edit" &&
+                      (mode === "edit" || beta) &&
                       event.target === event.currentTarget &&
                       !offDays.includes(i)
                     )
-                      setEdit(null);
+                      newSession(slotAt(i,event.clientY-event.currentTarget.getBoundingClientRect().top,unit,start,end));
                   }}
                 >
+                  {beta && term.name===data.mainTerm && i===weekday &&
+                    <TimetableNow unit={unit} start={start} end={end}/>}
                   {!offDays.includes(i) && (
                     scheduled
                       .filter((s) => s.day === i)
@@ -405,26 +464,27 @@ function TimetableBoard({ onOpenHome, viewState, plan }: TimetableProps & {plan:
                           <button
                             key={s.id}
                             className={`session-card ${size < 90 ? "compact" : ""} ${size < 68 ? "short" : ""} ${size < 44 ? "tiny" : ""}`}
-                            title={`${name(s)} / ${s.start_time}–${s.end_time} / ${[s.professor, s.room].filter(Boolean).join(" / ")}`}
+                            title={`${name(s)} / ${isolateLtr(s.start_time + "–" + s.end_time)} / ${[s.professor, s.room].filter(Boolean).join(" / ")}`}
                             style={{
                               top: ((minute(s.start_time) - start) / 60) * unit,
                               height: Math.max(minimumCardHeight, size - 4),
-                              left: `calc(${(lanes.get(s.id)?.lane || 0) * 100 / (lanes.get(s.id)?.count || 1)}% + 3px)`,
-                              right: "auto",
+                              insetInlineStart: `calc(${(lanes.get(s.id)?.lane || 0) * 100 / (lanes.get(s.id)?.count || 1)}% + 3px)`,
+                              insetInlineEnd: "auto",
                               width: `calc(${100 / (lanes.get(s.id)?.count || 1)}% - 6px)`,
                               "--course-color": sessionColor(s),
                             } as CSSProperties}
                             onClick={() => choose(s)}
                           >
                             <strong>{name(s)}</strong>
+                            {size>=68 && linked.get(s.id)?.department && <small className="cd-department">{linked.get(s.id)?.department}</small>}
                             <small className="session-time">
-                              {s.start_time} – {s.end_time}
+                              <span dir="ltr">{s.start_time}–{s.end_time}</span>
+                              {s.room && <Classroom room={s.room} />}
                             </small>
-                            {(s.professor || s.room) && (
+                            {(s.professor || (size >= 120 && linked.has(s.id))) && (
                               <small className="session-detail">
-                                {[s.professor, s.room]
-                                  .filter(Boolean)
-                                  .join(" / ")}
+                                {size >= 120 && linked.has(s.id) && <AreaStamp {...linked.get(s.id)!.area} />}
+                                {s.professor}
                               </small>
                             )}
                             {work(s)}
@@ -462,6 +522,7 @@ function TimetableBoard({ onOpenHome, viewState, plan }: TimetableProps & {plan:
                       <strong>{name(s)}</strong>
                       <ArrowUpRight size={15} />
                     </span>
+                    {linked.get(s.id)?.department && <small className="cd-department">{linked.get(s.id)?.department}</small>}
                     {s.professor && (
                       <small title={s.professor}>{s.professor}</small>
                     )}
@@ -479,6 +540,7 @@ function TimetableBoard({ onOpenHome, viewState, plan }: TimetableProps & {plan:
         <SessionViewer
           session={viewing}
           name={name(viewing)}
+          info={linked.get(viewing.id)}
           onClose={() => setViewing(null)}
         />
       )}
@@ -490,6 +552,7 @@ function TimetableBoard({ onOpenHome, viewState, plan }: TimetableProps & {plan:
         <SessionEditor
           key={edit?.id ?? "new"}
           session={edit}
+          seed={!edit?seed:undefined}
           semester={term.name}
           onClose={() => setEdit(undefined)}
           onDelete={() => edit && setDeleteId(edit.id)}
@@ -501,6 +564,7 @@ function TimetableBoard({ onOpenHome, viewState, plan }: TimetableProps & {plan:
             {weekdays.map((day, i) => (
               <button
                 key={day}
+                data-calendar-ink={weekdayInk(i)}
                 className={selectedDays.includes(i) ? "selected" : ""}
                 onClick={() =>
                   setSelectedDays((value) =>
@@ -532,10 +596,12 @@ function TimetableBoard({ onOpenHome, viewState, plan }: TimetableProps & {plan:
         </Modal>
       )}
       {deleteId !== null && (
-        <Modal title={t("선택한 항목을 삭제할까요?")} onClose={() => setDeleteId(null)}>
+        <Modal title={t("시간표에서 수업을 삭제할까요?")} onClose={() => setDeleteId(null)}>
+          {edit?.id === deleteId && <p>{name(edit)}{!edit.is_online && <> · {t(weekdays[edit.day])} <bdi dir="ltr">{edit.start_time}–{edit.end_time}</bdi></>}</p>}
+          <p className="muted">{t("되돌릴 수 없습니다.")}</p>
           <div className="dialog-actions">
             <span />
-            <button onClick={() => setDeleteId(null)}>{t("취소")}</button>
+            <button autoFocus onClick={() => setDeleteId(null)}>{t("취소")}</button>
             <button
               className="danger"
               onClick={() =>
@@ -555,10 +621,12 @@ function TimetableBoard({ onOpenHome, viewState, plan }: TimetableProps & {plan:
 }
 
 function SessionViewer({
+  info,
   session,
   name,
   onClose,
 }: {
+  info?: {area:ReturnType<typeof courseArea>; section:string; memo:string; department:string};
   session: Session;
   name: string;
   onClose: () => void;
@@ -580,10 +648,14 @@ function SessionViewer({
     : t("{0}요일 {1}–{2}", [t(weekdays[session.day]), session.start_time, session.end_time]);
   return (
     <Modal title={name} onClose={onClose} wide={courseEvents.length > 0} className="session-viewer">
+      {info?.department && <p className="cd-department">{info.department}</p>}
       <dl className="session-facts">
+        {info && <div><dt>{t("이수 구분")}</dt><dd><AreaStamp {...info.area}/> {info.area.name}</dd></div>}
+        {info?.section && <div><dt>{t("분반")}</dt><dd>{info.section}</dd></div>}
         <div><dt>{t("교수명")}</dt><dd>{session.professor?.trim() || t("미등록")}</dd></div>
         <div><dt>{t("시간")}</dt><dd>{schedule}</dd></div>
-        <div><dt>{t("강의실")}</dt><dd>{session.room?.trim() || (session.is_online ? t("온라인") : t("미등록"))}</dd></div>
+        <div><dt>{t("강의실")}</dt><dd>{session.room?.trim() ? <Classroom room={session.room}/> : session.is_online ? t("온라인") : t("미등록")}</dd></div>
+        {info?.memo && <div className="cd-memo"><dt>{t("비고")}</dt><dd>{info.memo}</dd></div>}
       </dl>
       {courseEvents.length > 0 && <div className="segmented session-event-filters" aria-label={t("수업 일정 상태")}>
         {(
@@ -628,7 +700,7 @@ function SessionViewer({
                       <small>{dueText(e.due_at)}</small>
                       <small
                         className={
-                          !e.completed &&
+                          !eventResolved(e) &&
                           e.due_at &&
                           new Date(e.due_at).getTime() < Date.now()
                             ? "danger"
@@ -644,7 +716,7 @@ function SessionViewer({
             </section>
           );
         })}
-      </div> : <p className="session-events-empty" role="status">
+      </div> : info && session.course_id <= 0 ? null : <p className="session-events-empty" role="status">
         {session.course_id <= 0 ? t("연결된 강의 없음") :
           session.semester !== data.mainTerm && data.semesterArchives?.some(row => row.name === session.semester)
             ? t("지난 과제와 영상은 ‘학기 기록’에서 확인하세요.") : courseEvents.length === 0 ? t("과제, 영상 없음") : filter === "pending" ? t("미완료 일정 없음") : t("완료 일정 없음")}
@@ -653,13 +725,33 @@ function SessionViewer({
   );
 }
 
+function TimetableNow({unit,start,end}:{unit:number;start:number;end:number}) {
+  const [now,at]=useState(Date.now);
+  useEffect(()=>{
+    const sync=()=>at(Date.now());
+    const id=window.setTimeout(sync,60_000-now%60_000+100);
+    window.addEventListener("focus",sync);
+    document.addEventListener("visibilitychange",sync);
+    return ()=>{
+      window.clearTimeout(id);
+      window.removeEventListener("focus",sync);
+      document.removeEventListener("visibilitychange",sync);
+    };
+  },[now]);
+  const current=Math.floor(now/60_000+9*60)%1440;
+  if(current<start||current>=end)return null;
+  return <i aria-hidden="true" className="af-week-now" style={{top:unit*(current-start)/60}}/>;
+}
+
 function SessionEditor({
+  seed,
   session,
   semester,
   onClose,
   onDelete,
 }: {
   session: Session | null;
+  seed?:TimetableSeed;
   semester: string;
   onClose: () => void;
   onDelete: () => void;
@@ -676,9 +768,9 @@ function SessionEditor({
       courses.find((c) => c.id === session?.course_id)?.name ||
       "",
     is_online: !!session?.is_online,
-    day: session?.day || 0,
-    start_time: session?.start_time || "09:00",
-    end_time: session?.end_time || "10:30",
+    day: session?.day ?? seed?.day ?? 0,
+    start_time: session?.start_time || seed?.start_time || "09:00",
+    end_time: session?.end_time || seed?.end_time || "10:30",
     professor: session?.professor || "",
     room: session?.room || "",
     color: session?.color || "#af527f",
@@ -791,7 +883,7 @@ function SessionEditor({
                   }
                 >
                   {weekdays.map((day, i) => (
-                    <option key={day} value={i}>
+                    <option key={day} value={i} data-calendar-ink={weekdayInk(i)}>
                       {t(day)}{t("요일")}{" "}</option>
                   ))}
                 </select>
@@ -830,7 +922,7 @@ function SessionEditor({
                       }
                     >
                       {weekdays.map((day, i) => (
-                        <option key={day} value={i}>
+                        <option key={day} value={i} data-calendar-ink={weekdayInk(i)}>
                           {t(day)}{t("요일")}{" "}</option>
                       ))}
                     </select>

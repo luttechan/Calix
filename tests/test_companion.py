@@ -24,6 +24,26 @@ def change(p, **fields):
     return cp.update(p.folder, p.store, load(p)["revision"], fields)
 
 
+def test_story_bookmarks_survive_restart_and_are_private_to_profile(profile, monkeypatch):
+    monkeypatch.setattr(cp.focus_assistant, "has_gana_patch", lambda path: False)
+    def namespace(folder):
+        context = cp.planner.context(profile.store)
+        return cp.dispatch(folder, profile.store, "companion.read", {"context": context})["storyKey"]
+
+    key = namespace(profile.folder)
+    assert len(key) == 32 and int(key, 16) > 0
+    del profile.store._planner_context
+    assert namespace(profile.folder) == key
+    assert namespace(profile.folder / "second") != key
+    profile.store.values["canvas_user_id"] = "second"
+    assert namespace(profile.folder) != key
+    del profile.store.values["canvas_user_id"]
+    assert namespace(profile.folder) == key
+    with pytest.raises(ValueError):
+        change(profile, storyKey=key)
+    assert "storyKey" not in load(profile)
+
+
 def test_default_is_not_the_equipped_pet(profile):
     profile.store.values["focus_pet_appearance"] = "1"
     assert load(profile)["buddy"] == "0"
@@ -92,10 +112,10 @@ def test_grant_is_local_and_revocation_is_non_destructive(profile, monkeypatch):
     assert dispatch("save", device, revision=0, patch=choose)["ganaUnlocked"]
     assert "ganaUnlocked" not in load(profile)
     locked = dispatch("read", wrong)
-    assert locked["resident"] == locked["assistant"] == "clone"
+    assert locked["resident"] == locked["assistant"] == "lisette"
     assert locked["revision"] == 1
     result = dispatch("save", wrong, revision=1, patch={"theme": "cottage"})
-    assert not result["ganaUnlocked"] and result["resident"] == "clone"
+    assert not result["ganaUnlocked"] and result["resident"] == "lisette"
     restored = dispatch("read", device)
     assert restored["resident"] == restored["assistant"] == "gana"
     assert restored["theme"] == "cottage" and restored["revision"] == 2
@@ -160,5 +180,11 @@ def test_install_needs_local_receipt_and_intact_descriptor(tmp_path):
         flag.touch()
         assert not cp._registered(folder, index)
         flag.unlink()
+    # Same version label, different signed-off content index. Do not match by version alone.
+    preview = b'{"manifest":"432fbc861bf8f1936096bca4011af039c07f3248b61d63b3d1f24d9917279878","product":"Calix Companion","version":"1.0.2"}'
+    descriptor.write_bytes(preview)
+    assert cp._registered(folder, index)
+    descriptor.write_bytes(preview.replace(b"432f", b"432e"))
+    assert not cp._registered(folder, index)
     descriptor.write_bytes(b"[]")
     assert not cp._registered(folder, index)

@@ -36,7 +36,6 @@ class Cloud:
         self.mobile = None
         self.photos = None
         self.automatic = False
-        self.migrate_library = None
         self.ui = {}
         self.stage = None
         self.clips = {}
@@ -120,7 +119,6 @@ class Cloud:
     def launch(self, action, *args):
         # Network jobs keep no reference to the API or to a database connection.
         account = self.account.copy()
-        library = self.migrate_library if self.records_only else None
         result = {}
 
         def run():
@@ -192,8 +190,6 @@ class Cloud:
                 elif action == "switchProfile":
                     result["switch"] = account["uid"]
                 elif action == "importAccount":
-                    from learning_calendar import cloud_workspace
-                    cloud_workspace.prepare_reader(library)
                     result.update(imports.read_both(account, *args))
                 elif action == "resolve":
                     choice, direction = args
@@ -201,8 +197,6 @@ class Cloud:
                     if choice["reason"] == "unlinked":
                         choice["key"] = account_keys.upload_key(account, choice["revision"])
                 elif action == "check":
-                    from learning_calendar import cloud_workspace
-                    cloud_workspace.prepare_reader(library)
                     saved, automatic = args
                     result["head"] = client.head(account["access"])
                     if automatic and account.get("seal"):
@@ -695,6 +689,9 @@ class Cloud:
             if mode != "current" or not rev:
                 raise CloudError("syncFirst")
             target, review = imports.combine(api, local, importing, local)
+            remote_book = remote["records"].get("transfer", {}).get("finance")
+            if remote_book is not None:
+                target["records"]["transfer"]["finance"] = remote_book
             mode = "merge"
         if mode == "current":
             sizes = client.measure(local)
@@ -966,6 +963,7 @@ class Cloud:
                     answered=bool(consent),
                     allowed=bool(consent.get("allowed")),
                     health=bool(consent.get("health")),
+                    finance=bool(consent.get("finance")),
                 )
             if action == "consent":
                 if self.job or p.get("version") != snap.NOTICE or type(p.get("allowed")) is not bool:
@@ -974,9 +972,8 @@ class Cloud:
                 if allow and (p.get("transfer") is not True or p.get("age") is not True):
                     raise CloudError("consent")
                 self.clear_preview()
-                if not allow or (consent.get("health") and p.get("health") is not True):
-                    with api.store.db:
-                        api.store.db.execute("DELETE FROM meta WHERE key IN (?,?)", (snap.CACHE, snap.RETRY))
+                finance = allow and p.get("finance", consent.get("finance")) is True
+                changed = finance != bool(consent.get("finance"))
                 if not allow:
                     # Consent withdrawal invalidates credentials and cancels the
                     # transfer. It must not destroy the only key to a legacy vault.
@@ -991,9 +988,20 @@ class Cloud:
                     transfer=allow,
                     age=allow,
                     health=allow and p.get("health") is True,
+                    finance=finance,
                     at=datetime.now().astimezone().isoformat(),
                 )
-                api.store.set_meta(snap.CONSENT, json.dumps(data))
+                with api.store.db:
+                    if not allow or (consent.get("health") and not data["health"]):
+                        api.store.db.execute("DELETE FROM meta WHERE key IN (?,?)", (snap.CACHE, snap.RETRY))
+                    elif changed:
+                        api.store.db.execute("DELETE FROM meta WHERE key=?", (snap.RETRY,))
+                    if changed and api.store.get_meta(snap.LINK):
+                        # Invalidate only the book. Other subjects still need their
+                        # common revision for independent edits on different PCs.
+                        marker = json.loads(api.store.get_meta(snap.LINK))
+                        api.store.set_meta(snap.LINK, json.dumps(dict(marker, local="", financeReset=True)), _commit=False)
+                    api.store.set_meta(snap.CONSENT, json.dumps(data), _commit=False)
                 return self.status("saved")
             if not consent.get("allowed"):
                 return self.status("disabled", error="consent" if action != "status" else "")
@@ -1025,8 +1033,6 @@ class Cloud:
                     raise CloudError("invalid")
                 return dict(state="accepted", part=parts[index])
             if action in ("check", "unlock", "verify", "resolve", "apply", "measure", "importAccount") and not self.job:
-                if action not in ("apply", "unlock"):
-                    self.migrate_library = getattr(api, "reader_library", None) if api.folder == api.device_folder else None
                 if self.records_only and p.get("stage"):
                     raise CloudError("schema")
                 self.ui = snap.cloud_portable.browser(p.get("display", {}))

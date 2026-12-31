@@ -1,3 +1,4 @@
+import { dayStamp, datePrinter } from "./dateEra";
 import { inProgram } from "./academicProgram";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Archive, BookOpen, CheckCircle2, ChevronDown, Clock3, FileText, Search, Video, X } from "lucide-react";
@@ -33,7 +34,7 @@ function WorkRow({ item }: { item: Work }) {
       <strong>{item.title}</strong>
       {(item.week || item.due || item.removed) && <small>
         {item.week && <span>{item.week}</span>}{item.due && <span>{dueText(item.due)}</span>}
-        {item.removed && <span>{t("이클래스에서 내려간 항목")}</span>}
+        {item.removed && <span>{t("이클래스 게시 종료 항목")}</span>}
       </small>}
       {item.note && <p>{item.note}</p>}
     </div>
@@ -80,7 +81,7 @@ function SavedCourseRow({ course, seconds, searching }: {
         <summary>{t("출결")} ({course.attendance.length})</summary>
         <Pages rows={course.attendance} label={t("출결")} render={(item, i) =>
           <li key={i}>
-            <time>{item.date?.slice(0, 10)}</time><strong>{item.title}</strong>
+            <time>{dayStamp(item.date?.slice(0, 10))}</time><strong>{item.title}</strong>
             <span>{t(labels[item.status] ?? "미확인")}</span>
           </li>} />
       </details>}
@@ -135,7 +136,7 @@ function RecordBody({ record }: { record: SemesterRecord }) {
         <h3><Clock3 size={16} aria-hidden="true" />{t("학습 기록")}</h3>
         <Pages rows={filtered.study} label={t("학습 기록 페이지")} render={(row, i) =>
           <li key={i}>
-            <time dateTime={row.day}>{row.day}</time><strong>{row.title || untitled}</strong><span>{duration(row.seconds)}</span>
+            <time dateTime={row.day}>{dayStamp(row.day)}</time><strong>{row.title || untitled}</strong><span>{duration(row.seconds)}</span>
           </li>} />
       </section>}
       {empty && <p role="status" className="semester-empty">
@@ -154,7 +155,7 @@ function ArchiveDialog({ entries, onClose }: { entries: ArchiveKey[]; onClose: (
   const [retry, setRetry] = useState(0);
   const names = [...new Set(entries.map(entry => entry.name))];
   const versions = entries.filter(entry => entry.name === term);
-  const fmt = new Intl.DateTimeFormat(locale(), { dateStyle: "medium", timeStyle: "medium" });
+  const fmt = datePrinter({ dateStyle: "medium", timeStyle: "medium" });
   useEffect(() => {
     let current = true;
     setError("");

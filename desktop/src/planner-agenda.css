@@ -478,19 +478,27 @@
   position: relative;
   margin: 25px 0 13px;
   --axis: 58px;
-  height: clamp(calc(var(--rail-hours) * 18px), 100vh - 416px, calc(var(--rail-hours) * 29px));
+  --rail-room: calc(100dvh - 360px);
+  --rail-step: clamp(24px, var(--rail-room) / var(--rail-hours), 40px);
   isolation: isolate;
+}
+.rail-part {
+  position: relative;
+  min-width: 0;
+  height: calc(var(--rail-span) * var(--rail-step));
+  container: rail-column / inline-size;
 }
 .rail-spine {
   position: absolute;
-  inset: 0 auto 0 var(--axis);
+  inset-block: 0;
+  inset-inline-start: var(--axis);
   width: 1px;
   background: var(--plan-rule);
 }
-.rail-spine i[data-tone] {
+.rail-spine > :is(i, span)[data-tone] {
   background: var(--tone);
 }
-.rail-spine i {
+.rail-spine > :is(i, span) {
   position: absolute;
   z-index: 1;
   left: -2px;
@@ -508,9 +516,10 @@
   grid-template-columns: calc(var(--axis) - 14px) 5px minmax(0, 1fr);
   align-items: center;
   column-gap: 12px;
-  line-height: 16px;
-  font-size: 12px;
+  line-height: 18px;
+  font-size: 12.5px;
   color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 .rail-hour > time {
   text-align: end;
@@ -686,7 +695,6 @@
 }
 @container (max-width: 940px) {
   .study-rail {
-    height: clamp(calc(var(--rail-hours) * 18px), 100vh - 454px, calc(var(--rail-hours) * 26px));
     --axis: 51px;
   }
   .rail-hour {
@@ -711,9 +719,6 @@
   .agenda-notebook > :not(.agenda-tools, .agenda-week, .agenda-list) {
     order: 1;
   }
-  .study-rail {
-    height: calc(var(--rail-hours) * 21px);
-  }
   .plan-quick button.plan-quick-detail > span {
     display: inline;
   }
@@ -734,9 +739,9 @@
     flex: 1 1 125px;
   }
 }
-/* Keep the last hour within short desktop windows without hiding sessions. */
+/* Compact the controls, not the timeline. */
 @media (max-height: 790px) {
-  .planner-page:has(.agenda-layout) > .page-heading {
+  .planner-page[data-tab="agenda"] > .page-heading {
     margin-block-end: 9px;
   }
   .planner-content:has(.agenda-layout) {
@@ -758,21 +763,12 @@
     margin-bottom: 8px;
     padding-block: 3px;
   }
-  .agenda-layout .study-rail {
-    margin: 16px 0 10px;
-    height: clamp(calc(var(--rail-hours) * 16px), 100vh - 365px, calc(var(--rail-hours) * 23px));
-  }
   .agenda-actual .rail-totals strong {
     font-size: 23px;
   }
   .agenda-actual .rail-foot {
     padding-top: 8px;
     margin-top: 16px;
-  }
-  @container (max-width: 940px) {
-    .agenda-layout .study-rail {
-      height: clamp(calc(var(--rail-hours) * 16px), 100vh - 394px, calc(var(--rail-hours) * 22px));
-    }
   }
 }
 @container (min-width: 681px) and (max-width: 758px) {
@@ -791,34 +787,12 @@
   }
 }
 
-@media (max-height: 680px) {
-  .agenda-layout .study-rail {
-    height: clamp(calc(var(--rail-hours) * 14px), 100vh - 351px, calc(var(--rail-hours) * 18px));
-  }
-  .agenda-actual .rail-hour {
-    line-height: 14px;
-  }
-  .agenda-actual .rail-hour > time {
-    font-size: 11px;
-  }
-  .agenda-actual .rail-session b {
-    font-size: 12px;
-  }
-  .agenda-actual:has(.rail-untimed) .study-rail {
-    margin-top: 11px;
-    height: clamp(calc(var(--rail-hours) * 13.5px), 100vh - 368px, calc(var(--rail-hours) * 16px));
-  }
-  .agenda-actual .rail-untimed {
-    margin-top: 1px;
-    line-height: 14px;
-  }
-}
 
 @container (max-width: 970px) {
-  .rail-session .rail-short {
+  .rail-session .rail-short[data-brief="true"] {
     display: inline;
   }
-  .rail-session .rail-exact {
+  .rail-session .rail-exact[data-brief="true"] {
     display: none;
   }
   .agenda-tools {
@@ -858,7 +832,7 @@
     margin-inline: 1px 3px;
   }
   .rail-hour[data-tone] .rail-session {
-    padding: 1px 6px;
+    padding-inline: 6px;
   }
 }
 @container (max-width: 760px) {
@@ -911,12 +885,6 @@
     background: var(--cover-bg);
   }
 }
-@media (max-height: 860px) {
-  .rail-hour[data-tone] .rail-session {
-    padding-block: 1px;
-    min-height: 0;
-  }
-}
 @media (max-height: 755px) {
   .agenda-tools {
     min-height: 112px;
@@ -925,9 +893,6 @@
   }
   .agenda-tools .date-field time {
     font-size: 26px;
-  }
-  .rail-hour[data-tone] .rail-session {
-    padding-block: 0;
   }
 }
 @media (max-height: 690px) {
@@ -941,28 +906,55 @@
   }
 }
 
-/* Fit 00–24 in compact windows without clipping the last label. */
-@media (max-height: 740px) {
-  .agenda-layout .agenda-actual[data-early="true"] {
-    padding-block-start: 9px;
+/* Keep midnight above the window controls without compressing a full day. */
+@media (max-height: 930px) {
+  .agenda-actual .study-rail {
+    display: grid;
+    gap: 14px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    --rail-step: clamp(22px, var(--rail-room) / var(--rail-half), 41px);
   }
-  .agenda-layout .agenda-actual[data-early="true"] > header {
-    margin-bottom: 2px;
-  }
-  .agenda-actual[data-early="true"] .rail-totals {
-    min-height: 28px;
-  }
-  .agenda-actual[data-early="true"] .rail-totals strong {
-    font-size: 21px;
-  }
+}
+@media (min-height: 931px) and (max-height: 1070px) {
   .agenda-actual[data-early="true"] .study-rail {
-    margin-top: 11px;
+    display: grid;
+    gap: 20px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    --rail-step: 44px;
   }
-  .agenda-actual[data-early="true"] .rail-hour {
-    line-height: 13px;
-    font-size: 11px;
+}
+@container rail-column (max-width: 228px) {
+  .rail-hour {
+    column-gap: 7px;
+    grid-template-columns: calc(var(--axis) - 9px) 5px minmax(0, 1fr);
+    font-size: 12px;
   }
-  .agenda-actual[data-early="true"] .rail-session b {
-    font-size: 11.5px;
+  .rail-hour[data-tone] .rail-session {
+    min-height: 20px;
+    padding: 1px 4px;
+    gap: 3px;
+  }
+  .rail-session .rail-exact {
+    display: none;
+  }
+  .rail-session .rail-short {
+    display: inline;
+  }
+  .rail-session time {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+@container rail-column (max-width: 159px) {
+  .rail-session b,
+  .rail-session small {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .rail-session time {
+    margin-inline: auto;
   }
 }

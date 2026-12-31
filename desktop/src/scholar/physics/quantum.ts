@@ -1,3 +1,4 @@
+import { tx } from "../labels";
 import { finite, integer, addAll, pos, number, type Fx } from "../math/numeric";
 import { constants } from "../math/expressions";
 export const electronMass = 9.1093837139e-31;
@@ -27,22 +28,22 @@ export function stationary({
 }: Potential) {
   integer(parts, 40, 4096);
   integer(count, 1, Math.min(16, Math.floor(parts / 5)));
-  number(mass, "유효질량", 1e-7, 1e7);
-  const h = pos((right - left) / parts, "공간 간격"),
+  number(mass, tx("유효질량"), 1e-7, 1e7);
+  const h = pos((right - left) / parts, tx("공간 간격")),
     n = parts - 1;
   const c = finite(hbar2Over2me / mass / (h * h)),
     xs = Array.from({ length: n }, (_, i) => left + (i + 1) * h);
   if (!(c > 0) || xs[0] === left || xs[n - 1] === right)
-    throw Error("공간 간격을 조정하세요.");
+    throw Error(tx("공간 간격을 조정하세요."));
   const V = xs.map((x) =>
-    finite(potential(x), "격자 내부에서 퍼텐셜이 정의되지 않습니다."),
+    finite(potential(x), tx("격자 내부에서 퍼텐셜이 정의되지 않습니다.")),
   );
   const offset = Math.min(...V),
     diag = V.map((v) => 2 + (v - offset) / c);
   const upper = Math.max(...diag) + 2;
   if (!Number.isFinite(upper) || upper > 1e11)
     throw Error(
-      "행렬 원소의 척도 차이가 너무 큽니다. 길이와 퍼텐셜을 확인하세요.",
+      tx("행렬 원소의 척도 차이가 너무 큽니다. 길이와 퍼텐셜을 확인하세요."),
     );
   const divisor = (q: number) => (Math.abs(q) < 1e-28 ? -1e-28 : q);
   function below(x: number) {
@@ -98,7 +99,7 @@ export function stationary({
       const length = Math.sqrt(dot(rhs, rhs));
       if (!(length > 0 && Number.isFinite(length)))
         throw Error(
-          "고유상태를 분리하기 어렵습니다. 격자 수나 퍼텐셜을 조정하세요.",
+          tx("고유상태를 분리하기 어렵습니다. 격자 수나 퍼텐셜을 조정하세요."),
         );
       v = rhs.map((x) => x / length);
     }
@@ -113,7 +114,7 @@ export function stationary({
       !Number.isFinite(residual) ||
       residual > 1e-7 * c * Math.max(1, Math.abs(q))
     )
-      throw Error("고유상태 잔차가 큽니다. 계산 구간과 격자 수를 조정하세요.");
+      throw Error(tx("고유상태 잔차가 큽니다. 계산 구간과 격자 수를 조정하세요."));
     const energy = finite(q * c + offset),
       prob = v.map((t) => t * t),
       psi = v.map((t) => t / Math.sqrt(h));
@@ -141,7 +142,7 @@ export function stationary({
 }
 export function gridCheck(o: Potential) {
   if (o.parts % 2)
-    throw Error("성긴 격자와 비교하려면 짝수 분할을 입력하세요.");
+    throw Error(tx("성긴 격자와 비교하려면 짝수 분할을 입력하세요."));
   integer(o.parts, 160, 4096);
   const solution = stationary(o),
     other = stationary({ ...o, parts: o.parts / 2 });

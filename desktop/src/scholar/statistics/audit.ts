@@ -1,4 +1,5 @@
-import type { Design } from "./design";
+import { tx } from "../labels";
+import { sourceIntercept, type Design } from "./design";
 import type { ols } from "./regression";
 import type { glm } from "./advanced";
 import type { MixedFit } from "./crossed";
@@ -22,8 +23,9 @@ export function modelPacket(d: Design, result: SourceFit, level: number) {
     secondary.length > 0 !==
     Boolean(result.type === "mixed" && result.value.second)
   )
-    throw Error("교차 모형과 두 번째 식별자 구성이 맞지 않습니다.");
-  const labels = ["절편", ...d.labels];
+    throw Error(tx("교차 모형과 두 번째 식별자 구성이 맞지 않습니다."));
+  // Reproducible data files retain the original intercept label across UI locales.
+  const labels = [sourceIntercept, ...d.labels];
   const parameters =
     result.type === "ols"
       ? result.value.coefficients.map((c) => [c.estimate, c.se])
@@ -44,7 +46,7 @@ export function modelPacket(d: Design, result: SourceFit, level: number) {
     d.rows.n !== d.matrix.length ||
     parameters.length !== labels.length
   )
-    throw Error("설계행렬과 추정 결과의 크기가 일치하지 않습니다.");
+    throw Error(tx("설계행렬과 추정 결과의 크기가 일치하지 않습니다."));
   const meta = {
     family: model,
     method,

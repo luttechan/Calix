@@ -1,4 +1,4 @@
-import { dateKey } from "./dates";
+import { dateKey, deadlineDay } from "./dates";
 import type { EventItem } from "./types";
 
 export type CalendarRange = { start: string; end: string };
@@ -19,7 +19,7 @@ export function shiftCalendarDay(day: string, offset: number): string {
 export function calendarPeriod(event: EventItem): CalendarPeriod | null {
   if (!event.manual || !event.start_at || !event.due_at) return null;
   const start = dateKey(event.start_at);
-  const end = dateKey(event.due_at);
+  const end = deadlineDay(event);
   return start < end ? { start, end, event } : null;
 }
 

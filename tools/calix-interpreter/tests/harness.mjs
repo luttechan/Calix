@@ -110,6 +110,9 @@ await context.route("**/*", async (route) => {
 });
 await context.addInitScript(() => {
   const noop = async () => false;
+  const testLanguage = new URL(location.href).searchParams.get("locale");
+  if (testLanguage) window.__TAURI_INTERNALS__ = {};
+  const records = new Map();
   window.calls = [];
   window.translations = [];
   window.recent = [];
@@ -123,6 +126,16 @@ await context.addInitScript(() => {
   window.__TAURI__ = {
     core: {
       invoke: async (method, args) => {
+        if (testLanguage) {
+          if (method === "window_locale") return [testLanguage, new URL(location.href).searchParams.get("era")];
+          if (method === "window_theme") return null;
+          if (method === "reader_study_status") return { migrate:false, hidden:false };
+          if (method === "reader_record") return {record: structuredClone(records.get(args.key)), version:0};
+          if (method === "save_reader_record") {
+            records.set(args.key,structuredClone(args.edit));
+            return true;
+          }
+        }
         if (method === "open_pending" || method === "pick_pdf")
           return (await fetch("./initial")).json();
         if (method === "read_range")

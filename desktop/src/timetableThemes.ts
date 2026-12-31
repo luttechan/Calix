@@ -1,3 +1,4 @@
+import { glassLooks, type GlassSettings } from "./glassTheme";
 import type { Session, ThemeId, TimetableAppearance, TimetableColors } from "./types";
 
 type Theme = { label: string; surface: string; accent: string; hues: number[]; dark: boolean };
@@ -44,6 +45,20 @@ export const matchingTimetableTheme: Record<ThemeId, number> = {
   olive: 14,
   lavender: 5,
 };
+
+// Pairs of saved timetable palette IDs, for light and dark glass respectively.
+// Never change a term's active palette until the user applies the suggestion.
+const glassMatches: Record<GlassSettings["palette"], readonly [number, number]> = {
+  peach: [10, 0], rose: [4, 11], iris: [5, 0], blue: [2, 3],
+  mint: [6, 7], lime: [14, 7], apricot: [9, 0], lake: [2, 3],
+  lilac: [5, 11], cherry: [4, 11], tea: [6, 7], silver: [12, 13],
+};
+
+export function recommendedTimetableTheme(theme: ThemeId, glass: Pick<GlassSettings, "enabled" | "look" | "palette">): number {
+  if (!glass.enabled) return matchingTimetableTheme[theme] ?? 0;
+  const look = glassLooks.find(option => option.id === glass.look) ?? glassLooks[0];
+  return glassMatches[glass.palette][look.light ? 0 : 1];
+}
 
 export function timetableCourseKey(session: Session) {
   return session.course_id > 0 ? `course:${session.course_id}` : `title:${session.title.trim().slice(0, 200)}`;

@@ -78,6 +78,7 @@ pub async fn save_references(
         "csv" => "CSV",
         "ics" => "iCalendar",
         "txt" => "Text",
+        "md" => "Markdown",
         _ => return Err("파일 형식을 확인하세요.".into()),
     };
     if contents.is_empty() || contents.len() > 20 * 1024 * 1024 || contents.contains('\0') {

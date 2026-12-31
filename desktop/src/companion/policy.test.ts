@@ -21,12 +21,12 @@ describe("Companion installation",()=>{
       expect(effective(p,state,false)).toBe("fruit");
     }
     expect(effective(p,"verified",true)).toBe("off");
-    expect(effective(p,"verified",false)).toBe("clone");
+    expect(effective(p,"verified",false)).toBe("lisette");
     expect(effective(p,"verified",false,true)).toBe("gana");
     expect(installLink({...p,disconnected:true},probe)).toBe("unlinked");
   });
   it("keeps the local cast and room while waiting for a matching Companion",()=>{
-    for (const assistant of ["clone", "gana", "fruit", "off"] as const) {
+    for (const assistant of ["clone", "lisette", "gana", "fruit", "off"] as const) {
       const p:Preferences={...saved,assistant,generation:gen,companionTheme:"cottage"};
       const waiting=transition(p,"outdated","");
       expect(waiting).toEqual(p);
@@ -53,13 +53,15 @@ describe("Companion installation",()=>{
   });
   it("keeps a private resident out of unpatched profiles and legacy imports",()=>{
     const p:Preferences={...saved,resident:"gana",assistant:"gana"};
-    expect(residents(false)).toEqual(["clone"]);
-    expect(residents(true)).toEqual(["clone","gana"]);
-    expect(visiblePreferences(p,false)).toMatchObject({resident:"clone",assistant:"clone"});
+    expect(residents(false)).toEqual(["clone","lisette"]);
+    expect(residents(true)).toEqual(["clone","gana","lisette"]);
+    expect(visiblePreferences(p,false)).toMatchObject({resident:"lisette",assistant:"lisette"});
     expect(visiblePreferences(p,true)).toBe(p);
     expect(p.resident).toBe("gana");
+    expect(visiblePreferences({...p,resident:"clone"},false)).toMatchObject({assistant:"lisette",resident:"clone"});
+    expect(visiblePreferences({...p,assistant:"lisette"},false)).toMatchObject({assistant:"lisette",resident:"lisette"});
     for(const actor of ["custom","gana"]){
-      expect(migrate(defaults,{hidden:false,actor,buddy:null},1,false)).toMatchObject({resident:"clone",assistant:"clone"});
+      expect(migrate(defaults,{hidden:false,actor,buddy:null},1,false)).toMatchObject({resident:"lisette",assistant:"lisette"});
     }
   });
   it("honours explicit legacy choices and re-imports idempotently",()=>{

@@ -15,6 +15,9 @@ export function PlannerTimeline({ plan, items, study }: Props) {
   const hasPlan = planned > 0 || scheduled.length > 0;
   const preview = future || (showPlan && hasPlan);
   const rail = dailyRail(preview ? scheduled : (plan.focusIntervals ?? []), preview ? planned : seconds);
+  const hours = rail.hours.length - 1;
+  const pivot = Math.ceil(hours / 2);
+  const columns = [rail.hours.slice(0, pivot), rail.hours.slice(pivot)];
   const tones = subjectTones(items, rail.entries);
   const detailsId = useId();
   const [details, setDetails] = useState(false);
@@ -57,57 +60,78 @@ export function PlannerTimeline({ plan, items, study }: Props) {
       )}
       <div
         className="study-rail"
-        style={{ "--rail-hours": rail.hours.length - 1 } as CSSProperties}
+        style={{ "--rail-hours": hours, "--rail-half": pivot } as CSSProperties}
         role="list"
         aria-label={t(preview ? "계획 시간" : "집중 시간")}
       >
-        <div className="rail-spine" aria-hidden>
-          {rail.bands.map((b) => (
-            <i
-              key={b.start}
-              data-tone={b.title === null ? undefined : tones.get(b.title)}
-              style={{
-                top: rail.position(b.start) + "%",
-                height: rail.position(b.end) - rail.position(b.start) + "%",
-              }}
-            />
-          ))}
-        </div>
-        {rail.hours.map(({ at, entries, active }) => {
-          const first = entries[0];
+        {columns.map((rows, index) => {
+          const start = rows[0].at;
+          const end = index === 0 ? columns[1][0].at : 24 * hour;
+          const offset = (at: number) => ((at - start) / (end - start)) * 100 + "%";
           return (
             <div
-              className="rail-hour"
-              key={at}
-              role="listitem"
-              data-tone={first && tones.get(first.title)}
-              data-active={active}
-              data-major={at % (3 * hour) === 0 || at === rail.hours[0].at}
-              style={{ top: rail.position(at) + "%" }}
+              key={start}
+              className="rail-part"
+              role="presentation"
+              style={{ "--rail-span": (end - start) / hour } as CSSProperties}
             >
-              <time>{clockTime(at / 60)}</time>
-              <i aria-hidden />
-              {first ? (
-                <span
-                  className="rail-session"
-                  title={entries.map((s) => timeRange(s) + "  " + subject(s.title)).join("\n")}
-                >
-                  <b>{subject(first.title)}</b>
-                  {entries.length > 1 && <small>+{entries.length - 1}</small>}
-                  <time aria-label={timeRange(first)}>
-                    {first.end - first.start > 0 && first.end - first.start < 60 ? (
-                      <>
-                        <span className="rail-exact">{timeRange(first)}</span>
-                        <span className="rail-short">{duration(first.end - first.start)}</span>
-                      </>
+              <div className="rail-spine" aria-hidden>
+                {rail.bands.map((band) => {
+                  if (band.start >= end || band.end <= start) return null;
+                  const Mark = band.start < start ? "span" : "i";
+                  const from = Math.max(start, band.start);
+                  const through = Math.min(end, band.end);
+                  return (
+                    <Mark
+                      key={band.start}
+                      data-tone={band.title === null ? undefined : tones.get(band.title)}
+                      style={{ top: offset(from), height: ((through - from) / (end - start)) * 100 + "%" }}
+                    />
+                  );
+                })}
+              </div>
+              {rows.map(({ at, entries, active }) => {
+                const first = entries[0];
+                return (
+                  <div
+                    className="rail-hour"
+                    key={at}
+                    role="listitem"
+                    data-tone={first && tones.get(first.title)}
+                    data-active={active}
+                    data-major={at % (3 * hour) === 0 || at === rail.hours[0].at}
+                    style={{ top: offset(at) }}
+                  >
+                    <time>{clockTime(at / 60)}</time>
+                    <i aria-hidden />
+                    {first ? (
+                      <span
+                        className="rail-session"
+                        title={entries.map((s) => timeRange(s) + "  " + subject(s.title)).join("\n")}
+                      >
+                        <b>{subject(first.title)}</b>
+                        {entries.length > 1 && <small>+{entries.length - 1}</small>}
+                        <time aria-label={timeRange(first)}>
+                          {first.end > first.start ? (
+                            <>
+                              <span className="rail-exact" data-brief={first.end - first.start < 60}>{timeRange(first)}</span>
+                              <span className="rail-short" data-brief={first.end - first.start < 60}>
+                                {first.end - first.start < 60
+                                  ? duration(first.end - first.start)
+                                  : t("{0}분", [Math.floor((first.end - first.start) / 60)])}
+                              </span>
+                            </>
+                          ) : (
+                            timeRange(first)
+                          )}
+                        </time>
+                      </span>
                     ) : (
-                      timeRange(first)
+                      <span className="rail-rule" aria-hidden />
                     )}
-                  </time>
-                </span>
-              ) : (
-                <span className="rail-rule" aria-hidden />
-              )}
+                  </div>
+                );
+              })}
             </div>
           );
         })}

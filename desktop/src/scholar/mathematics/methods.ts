@@ -1,3 +1,4 @@
+import { tx } from "../labels";
 import {
   type Pt,
   number,
@@ -5,7 +6,6 @@ import {
   finite,
   rk4,
   lin,
-  integrate,
   attempt,
   slope,
   addAll,
@@ -18,32 +18,69 @@ import {
   expression,
   tex,
 } from "../math/expressions";
-import { scalar, interval } from "../math/input";
+import { scalar } from "../math/input";
+import { quadrature } from "../math/quadrature";
+import { argumentsOf, bound, displayRange, evalOn, expandFormula, integralInput, integrationHints, nearEndpoint, sinePeriod, sourceOf } from "../math/functionInput";
+import { integralMath } from "../math/scientific";
 import { rk45, type Tolerance } from "./adaptive";
 
 export function calculus(
   raw: string,
   settings: { l: string; r: string; x: string; tol: string },
   { a, b }: { a: string; b: string },
+  options: { g?:string; expr?:string; points?:string } = {},
 ) {
-  const [l, r] = interval(settings.l, settings.r),
-    x = scalar(settings.x, "x₀"),
-    tol = scalar(settings.tol, "허용 오차", 1e-12, 0.01);
-  const vars = { a: scalar(a), b: scalar(b) },
-    node = parse(raw, ["x", "a", "b"]),
-    f = fn1(raw, vars);
-  const at = attempt(() => finite(f(x)));
-  const value = attempt(() => integrate(f, l, r, tol));
-  const diff = attempt(() => slope(f, x));
+  const x = settings.x.trim() ? scalar(settings.x, "x₀") : NaN,
+    tol = scalar(settings.tol, tx("허용 오차"), 1e-12, 0.01);
+  const expr = options.expr ?? "f(x)";
+  const direct = integralInput(raw, "");
+  const input = direct ?? integralInput(expr) ?? {
+    integrand:expr,lower:settings.l,upper:settings.r,variable:"x"
+  };
+  const defs = { f:direct?undefined:raw, g:options.g };
+  const {node,formula,used,references} = expandFormula(input.integrand,defs,["a","b"],input.variable);
+  const parameter = (key: string, value: string) => {
+    if (references.has(key)) return scalar(value, key);
+    const result = attempt(() => scalar(value, key));
+    return result.ok ? result.value : NaN;
+  };
+  const vars = { a: parameter("a", a), b: parameter("b", b) };
+  const f=evalOn(node,vars);
+  const from=bound(input.lower,vars), to=bound(input.upper,vars);
+  const features:number[]=[];
+  const hints=integrationHints(node,vars,from,to,features);
+  const [l,r]=displayRange(from,to,features);
+  const points = options.points?.trim() ? argumentsOf(options.points).map(p=>bound(p,vars)) : [];
+  const math=integralMath(input,formula,["a","b"]);
+  const at = attempt(() => finite(f(finite(x))));
+  const value = attempt(() => quadrature(f,from,to,tol,{points,hints,period:sinePeriod(node,vars),near:nearEndpoint(node,vars)}));
+  // Only a direct f(x)-g(x) or g(x)-f(x) measures the gap between these
+  // curves. A composition like f(g(x))-g(x) has a different meaning.
+  const positive=formula.op==="call"&&formula.key==="abs";
+  const gap=positive?formula.args[0]:formula;
+  let area:number | undefined;
+  if (value.ok && gap.op==="call" && gap.key==="-" && used.size===2 &&
+    gap.args.every(arg=>arg.op==="call" && (arg.key==="f"||arg.key==="g") &&
+      arg.args[0].op==="name" && arg.args[0].key===input.variable) &&
+    gap.args[0].op==="call" && gap.args[1].op==="call" && gap.args[0].key!==gap.args[1].key) {
+    if(positive) area=Math.abs(value.value.value);
+    else {
+      const size=attempt(()=>quadrature(t=>Math.abs(f(t)),Math.min(from,to),Math.max(from,to),
+        tol,{points,hints,near:nearEndpoint(node,vars,false,true),maxCalls:45000}));
+      if(size.ok) area=size.value.value;
+    }
+  }
+  const diff = attempt(() => slope(f, finite(x)));
   const analytic = attempt(() => {
     const d = derive(node),
       expr = compile(d);
     const f = (x: number) => expr({ x, ...vars });
-    const symbolic = attempt(() => finite(f(x)));
+    const symbolic = attempt(() => finite(f(finite(x))));
     const dd = attempt(() => derive(d));
     return { d: tex(d), dd: dd.ok ? tex(dd.value) : null, f, symbolic };
   });
-  return { x, l, r, node, f, at, value, diff, analytic };
+  return { x, l, r, from, to, node, f, at, value, diff, analytic, math,
+    used, defs, vars, input, features, area, source:sourceOf(node) };
 }
 export function solveSystem(
   sources: string[],
@@ -62,7 +99,7 @@ export function solveSystem(
     sources.length > 4 ||
     sources.length !== initial.length
   )
-    throw Error("미분식과 초기값 수를 확인하세요.");
+    throw Error(tx("미분식과 초기값 수를 확인하세요."));
   const args: Record<string, number> = { ...params, t: 0 };
   const fs = sources.map((s) =>
     expression(s, [
@@ -98,10 +135,10 @@ export function fourier(
 ) {
   integer(n, 32, 8192);
   integer(h, 1, Math.min(150, Math.floor(n / 2) - 1));
-  if (!(b > a)) throw Error("주기 범위를 확인하세요.");
+  if (!(b > a)) throw Error(tx("주기 범위를 확인하세요."));
   const f = fn1(raw),
     xs = lin(a, b, n + 1).slice(0, n),
-    ys = xs.map((x) => finite(f(x), "표본에 정의되지 않은 점이 있습니다."));
+    ys = xs.map((x) => finite(f(x), tx("표본에 정의되지 않은 점이 있습니다.")));
   const coeffs = Array.from({ length: h + 1 }, (_, k) => {
     const A = finite(
       (addAll(ys.map((y, i) => y * Math.cos((2 * Math.PI * k * i) / n))) * 2) /
@@ -144,7 +181,7 @@ export function taylor(raw: string, x0: number, degree: number, at: number) {
     coefficients.push(
       finite(
         compile(d)({ x: x0 }) / den,
-        "중심점에서 도함수가 정의되지 않습니다.",
+        tx("중심점에서 도함수가 정의되지 않습니다."),
       ),
     );
   }
@@ -169,13 +206,13 @@ export function minimize(raw: string, start: Pt, limit = 200, tol = 1e-7) {
       [0, 1],
     ];
   integer(limit, 1, 500);
-  number(tol, "수렴 문턱", 1e-11, 0.01);
+  number(tol, tx("수렴 문턱"), 1e-11, 0.01);
   const norm = (v: Pt) => Math.hypot(...v);
   const path = [{ p, z, gradient: norm(g), step: 0 }];
-  let reason = "반복 한도";
+  let reason = tx("반복 한도");
   for (let k = 0; k < limit; k++) {
     if (norm(g) <= tol) {
-      reason = "기울기 수렴";
+      reason = tx("기울기 수렴");
       break;
     }
     const q = product(inv, g);
@@ -192,7 +229,7 @@ export function minimize(raw: string, start: Pt, limit = 200, tol = 1e-7) {
       if (j === 47) fv = Infinity;
     }
     if (!Number.isFinite(fv)) {
-      reason = "하강 방향 탐색 중단";
+      reason = tx("하강 방향 탐색 중단");
       break;
     }
     const gn = vectorGradient(f, next),
@@ -218,11 +255,11 @@ export function minimize(raw: string, start: Pt, limit = 200, tol = 1e-7) {
     g = gn;
     path.push({ p, z, gradient: norm(g), step: trial });
     if (norm(s) < 1e-14 * (1 + norm(p))) {
-      reason = "이동량 한계";
+      reason = tx("이동량 한계");
       break;
     }
   }
-  if (norm(g) <= tol) reason = "기울기 수렴";
+  if (norm(g) <= tol) reason = tx("기울기 수렴");
   const hessian = attempt(() => {
     const [x, y] = p,
       h = 1e-4 * (1 + Math.abs(x)),

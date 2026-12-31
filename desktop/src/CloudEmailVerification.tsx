@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { MailOpen, Send } from "lucide-react";
-import { useLanguage } from "./i18n";
+import { inlineText, useLanguage } from "./i18n";
 
 type Props = {
   email: string;
@@ -19,7 +19,7 @@ export function CloudEmailVerification({
 }: Props) {
   const language = useLanguage();
   const tr = (ko:string, en:string, ja:string, cn:string, tw:string) =>
-    ({ko, en, ja, "zh-Hans":cn, "zh-Hant":tw})[language];
+    inlineText(language, ko, en, ja, cn, tw);
   const [, setNow] = useState(Date.now);
   useEffect(() => {
     if (sentUntil <= Date.now()) return;
@@ -35,7 +35,7 @@ export function CloudEmailVerification({
   const cancel = tr("취소","Cancel","キャンセル","取消","取消");
   const login = tr("로그인","Sign in","ログイン","登录","登入");
 
-  if (!waiting) return <form className="cloud-box cloud-email-confirm" onSubmit={e => {
+  if (!waiting) return <form className="cloud-box cloud-account-form cloud-email-confirm" onSubmit={e => {
     e.preventDefault();
     if (!busy && !wait && email.trim()) onResend(email.trim());
   }}>
@@ -65,7 +65,7 @@ export function CloudEmailVerification({
             {tr("주소 변경","Change email","アドレス変更","更改邮箱","更改信箱")}
           </button>
         </div>
-        <p>{tr("이 PC에서 메일의 인증 링크를 열고 ‘Calix 열기’를 선택하면 자동으로 로그인됩니다.",
+        <p>{tr("이 PC에서 인증 메일의 링크를 열고 ‘Calix 열기’를 선택하면 자동으로 로그인됩니다.",
           "Open the email link on this PC and choose Open Calix to sign in automatically.",
           "このPCでメールの認証リンクを開き、Calixを開くと自動でログインします。",
           "在此电脑上打开邮件的验证链接，选择打开 Calix 即可自动登录。",

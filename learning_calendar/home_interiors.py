@@ -34,7 +34,7 @@ def validate(state):
             or len(set(owned)) != len(owned)
             or type(state["misses"]) is not int or not 0 <= state["misses"] < GUARANTEE
             or not isinstance(state["rooms"], dict) or not isinstance(state["presets"], dict)
-            or not (state["rooms"].keys() | state["presets"].keys()) <= {"clone", "gana"}
+            or not (state["rooms"].keys() | state["presets"].keys()) <= {"clone", "gana", "lisette"}
             or not all(equipped(row) for row in state["rooms"].values())
             or not all(isinstance(table, dict) and table.keys() <= {"1", "2", "3"}
                        and all(equipped(row) for row in table.values()) for table in state["presets"].values())):

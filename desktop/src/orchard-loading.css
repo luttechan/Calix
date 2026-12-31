@@ -9,6 +9,20 @@
   background: radial-gradient(ellipse at 50% 46%, var(--accent-soft), var(--bg) 72%);
   color: var(--ink);
 }
+/* Until the room snapshot arrives there is no positioned scene to contain
+   the loader. Keep this first phase in flow, clear of the app's controls. */
+.orchard-home-page :is(.home-page-loading, .home-layout) > .orchard-loading {
+  position: relative;
+  inset: auto;
+  min-height: min(54dvh, 480px);
+  border-radius: 13px;
+  animation: room-loader-in .12s .18s backwards;
+}
+@keyframes room-loader-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .orchard-home-page :is(.home-page-loading, .home-layout) > .orchard-loading { animation: none; }
+}
+:root[data-reduce-motion] .orchard-home-page :is(.home-page-loading, .home-layout) > .orchard-loading { animation: none; }
 .orchard-loading-scene {
   display: grid;
   justify-items: center;

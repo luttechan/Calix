@@ -54,7 +54,7 @@
 .overview-items > button {
   display: flex;
   gap: 10px;
-  text-align: left;
+  text-align: start;
   padding: 12px;
   align-items: center;
   background: var(--bg);
@@ -63,6 +63,12 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+.overview-items > .overview-more {
+  justify-content: center;
+  color: var(--accent);
+  font-weight: 650;
+}
+.overview-more small { font-variant-numeric: tabular-nums; }
 .overview-items > .overview-event {
   display: grid;
   grid-template-columns: 70px minmax(0, 1fr) minmax(85px, auto) 15px;
@@ -115,15 +121,6 @@
   margin-bottom: 12px;
   font-size: 13px;
 }
-.sidebar nav {
-  min-height: 0;
-  overflow-y: auto;
-  flex: 1;
-}
-.sidebar-bottom {
-  flex-shrink: 0;
-}
-
 .planning-panel {
   margin: 0 0 16px;
   align-items: start;
@@ -253,19 +250,8 @@
   text-align: center;
   color: var(--muted);
 }
-.timetable-panel .week-headers {
-  position: sticky;
-  top: 0;
-  z-index: 4;
-}
-.timetable-panel.with-online {
-  max-height: max(300px, calc(100dvh - 290px));
-}
 .overview-items > button > span:nth-child(2) {
   min-width: 0;
-}
-.timetable-panel .session-card strong {
-  overflow-wrap: anywhere;
 }
 
 .overview-event .overview-event-copy strong {

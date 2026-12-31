@@ -1,3 +1,4 @@
+import { tx } from "../labels";
 import { number, pos, finite, lin, logSpan, bisect } from "../math/numeric";
 import { constants } from "../math/expressions";
 
@@ -21,11 +22,11 @@ export function beam({
   uniform: w,
   support,
 }: Beam) {
-  pos(L, "길이");
-  pos(E, "탄성계수");
-  pos(I, "단면 2차 모멘트");
-  pos(c, "중립축 거리");
-  number(a, "하중 위치", 0, L);
+  pos(L, tx("길이"));
+  pos(E, tx("탄성계수"));
+  pos(I, tx("단면 2차 모멘트"));
+  pos(c, tx("중립축 거리"));
+  number(a, tx("하중 위치"), 0, L);
   finite(P);
   finite(w);
   const simple = support === "simple",
@@ -94,8 +95,8 @@ export function beam({
 }
 
 export function darcy(re: number, roughness: number) {
-  pos(re, "레이놀즈수");
-  number(roughness, "상대 조도", 0, 0.1);
+  pos(re, tx("레이놀즈수"));
+  number(roughness, tx("상대 조도"), 0, 0.1);
   if (re < 2300) return { f: 64 / re, regime: "층류" as const };
   if (re < 4000) return { f: null, regime: "천이 구간" as const };
   const inv = bisect(
@@ -132,9 +133,9 @@ export function pipe({
   pos(rho);
   pos(mu);
   pos(q);
-  number(eps, "관 조도", 0, D * 0.1);
-  number(K, "부차 손실계수", 0);
-  number(eff, "효율", 0.001, 1);
+  number(eps, tx("관 조도"), 0, D * 0.1);
+  number(K, tx("부차 손실계수"), 0);
+  number(eff, tx("효율"), 0.001, 1);
   const g = constants.g0,
     area = (Math.PI * D * D) / 4;
   function at(Q: number) {
@@ -178,11 +179,11 @@ export type Circuit = {
   volts: number;
 };
 export function seriesRLC({ R, L, C, f, volts }: Circuit) {
-  pos(R, "저항");
-  pos(L, "인덕턴스");
-  pos(C, "커패시턴스");
-  pos(f, "주파수");
-  pos(volts, "실효전압");
+  pos(R, tx("저항"));
+  pos(L, tx("인덕턴스"));
+  pos(C, tx("커패시턴스"));
+  pos(f, tx("주파수"));
+  pos(volts, tx("실효전압"));
   const f0 = pos(1 / (2 * Math.PI * Math.sqrt(L * C))),
     width = pos(R / (2 * Math.PI * L));
   const high = (Math.hypot(width, 2 * f0) + width) / 2,

@@ -1,3 +1,4 @@
+import { datePrinter } from "./dateEra";
 import { useRef, useState } from "react";
 import {
   BookOpenCheck,
@@ -11,7 +12,7 @@ import {
 } from "lucide-react";
 import { Modal } from "./App";
 import { rpc } from "./bridge";
-import { t, locale } from "./i18n";
+import { t } from "./i18n";
 import { duration } from "./plannerData";
 import {
   type Paper,
@@ -29,7 +30,7 @@ import { errorText, type ExamController } from "./usePracticeTimer";
 const korea = 9 * 60 * minute;
 const when = (s: number) => new Date(s + korea).toISOString().slice(0, 16);
 export const stampText = (stamp: number) =>
-  new Intl.DateTimeFormat(locale(), {
+  datePrinter({
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -128,7 +129,7 @@ function SubjectMark({ f, m, update, row, band }: GradeRow) {
       </div>
       {shown && compare && (
         <div className="exam-answers">
-          <p>{t("문항 순서대로 입력하세요. 무응답은 ‘-’로 표시하고 두 자리 이상인 답은 공백으로 구분하세요.")}</p>
+          <p>{t("무응답은 ‘-’, 두 자리 이상인 답은 공백으로 구분")}</p>
           <label>
             {t("정답")}
             <textarea
@@ -373,11 +374,11 @@ export function AssessmentDialog({
           {paper.target > 0 && <small>{t("기준 {0}점", [paper.target])}</small>}
         </div>
         {paper.fields.some((f) => f.method === "scale") && (
-          <p className="exam-hint">{t("성적표 또는 해당 회차의 공식 환산표 기준으로 입력하세요.")}</p>
+          <p className="exam-hint">{t("성적표 또는 해당 회차의 공식 환산표 기준")}</p>
         )}
         {paper.fields.some((f) => f.method === "points") && (
           <p className="exam-hint">
-            {t("배점 입력 시 자동 채점. 배점을 모르면 점수를 직접 입력하세요.")}
+            {t("배점 입력 시 자동 채점 · 미입력 시 점수 직접 입력")}
           </p>
         )}
         {paper.rule === "rating" ? (

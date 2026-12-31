@@ -34,14 +34,22 @@
 .calc-prev {
   color: var(--sub);
   padding-inline: 3px;
-  min-height: 30px;
+  min-width: 0;
+  min-height: 34px;
   max-height: 115px;
   overflow: auto;
 }
-.calc-prev > .equation {
-  max-width: 100%;
-  font-size: 15px;
-  padding-block: 3px;
+/* Only the outer preview scrolls. A nested scrollbar steals just enough
+   width on Windows to wrap the radical and crop a fraction's denominator. */
+.calc-prev > .equation.inline {
+  display: block;
+  width: max-content;
+  max-width: none;
+  overflow: visible;
+  white-space: nowrap;
+  text-align: start;
+  font-size: 16px;
+  padding: 6px 2px;
 }
 .calc-value,
 .ans-line,
@@ -78,6 +86,24 @@
   font-size: 14px;
   padding: 2px;
   height: 36px;
+}
+.keypad.science-keys {gap:6px}
+.keypad.science-keys .btn {padding:3px;min-height:32px;height:auto;font-size:16px}
+.keypad.science-keys .btn:nth-child(-n+5) {font-weight:700}
+.calc-estimate {color:var(--sub);font-size:12px;display:flex;gap:6px;flex-wrap:wrap}
+.calc-estimate span {margin-inline-start:auto}
+.calc-functions input {direction:ltr;text-align:left}
+.calc-functions .btn {font:13px var(--mono);min-height:32px;padding:5px 9px}
+.calc-templates {display:grid;gap:5px;min-width:0;border-top:var(--hair);padding-top:8px}
+.calc-templates button {color:var(--sub);text-align:left;font:12px/1.45 var(--mono);padding:6px 4px;border-radius:6px;overflow-wrap:anywhere}
+.calc-templates button:hover {color:var(--accent);background:var(--hover)}
+.calc-value strong {min-width:0;overflow-wrap:anywhere;user-select:text}
+.calculator-display .calc-value {min-height:clamp(32px,2.76vw,43.2px)}
+.calculator-display .calc-prev[aria-hidden=true] {visibility:hidden}
+.history-list small {overflow-wrap:anywhere}
+.calc-desk .keypad.extra .btn {min-width:0}
+@media (max-width: 700px) {
+  .calc-desk .keypad.extra .btn {font-size:12px}
 }
 .ans-line b {
   font-size: 13px;

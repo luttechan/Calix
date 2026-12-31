@@ -1,6 +1,6 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { t } from "./i18n";
-import { cite, clip, tagList, type Draft, type Entry, type Paper } from "./researchData";
+import { authorNames, cite, clip, tagList, type Draft, type Entry, type Paper } from "./researchData";
 
 export type Output = "bib" | "ris" | "csv" | "txt";
 
@@ -70,7 +70,7 @@ export function paperText(rows: Paper[], format: Output) {
       .map((p, i) => {
         const fields = [
           ["title", p.title],
-          ["author", p.author.split(/;\s*/).join(" and ")],
+          ["author", authorNames(p.author).join(" and ")],
           ["year", p.year],
           ["journal", p.venue],
           ["doi", p.doi],
@@ -95,7 +95,7 @@ export function paperText(rows: Paper[], format: Output) {
       [
         ["TY", p.venue ? "JOUR" : "GEN"],
         ["TI", p.title],
-        ...p.author.split(/\s+and\s+|;\s*/).map((a) => ["AU", a]),
+        ...authorNames(p.author).map((a) => ["AU", a]),
         ["PY", p.year],
         ["JO", p.venue],
         ["DO", p.doi],
@@ -140,7 +140,7 @@ export function notesText(entries: Entry[]) {
     .join("\n\n--------------------\n\n");
 }
 
-export async function output(format: Output | "ics", contents: string) {
+export async function output(format: Output | "ics" | "md", contents: string) {
   if (!contents || new Blob([contents]).size > 20 * 1024 * 1024)
     throw new Error(t("내보낼 항목 수를 줄이세요."));
   if (isTauri()) return invoke<boolean>("save_references", { format, contents });
@@ -151,7 +151,7 @@ export async function output(format: Output | "ics", contents: string) {
           ? "text/csv;charset=utf-8"
           : format === "ics"
             ? "text/calendar;charset=utf-8"
-            : "text/plain;charset=utf-8",
+            : format === "md" ? "text/markdown;charset=utf-8" : "text/plain;charset=utf-8",
     }),
   );
   const a = document.createElement("a");
@@ -162,13 +162,19 @@ export async function output(format: Output | "ics", contents: string) {
   return true;
 }
 
+const doiLink = /^https?:\/\/(?:dx\.)?doi\.org\//i;
+const preprintLink = /^https?:\/\/(?:www\.)?arxiv\.org\/(?:abs|pdf)\/((?:[0-9]{4}\.[0-9]{4,5}|[a-zA-Z][a-zA-Z0-9.-]{0,39}\/[0-9]{7})(?:v[1-9][0-9]{0,4})?)(?:\.pdf)?(?:[?#].*)?$/i;
+function risValue(raw: string) {
+  return oneLine(raw.replace(/(?!\u200d)[\p{Cf}\p{Cs}\p{Co}\p{Cn}]/gu, " "));
+}
+
 export function readRIS(source: string, existing: Paper[]) {
   const rows: Draft[] = [];
   const canonical = (value:string)=>value.toLowerCase().replace(/v\d+$/,"");
   const identifiers = new Set(existing.flatMap(p=>p.arxiv?[canonical(p.arxiv)]:[]));
   const dois = new Set(existing.filter((p) => p.doi).map((p) => p.doi.toLowerCase()));
-  const key = (p: Draft) =>
-    [p.title, p.author, p.year].join("|").toLowerCase().normalize("NFKC").replace(/\s/g, "");
+  const key = (p: Draft) => JSON.stringify([p.title, p.author, p.year].map(
+    (v) => (v || "").toLowerCase().normalize("NFKC").replace(/\s/g, "")));
   const titles = new Set(existing.map(key));
   let fields = new Map<string, string[]>(),
     discarded = 0,
@@ -176,12 +182,13 @@ export function readRIS(source: string, existing: Paper[]) {
     shortened = 0;
   function finish() {
     if (!fields.size) return;
-    const get = (...ids: string[]) => ids.map((k) => fields.get(k)?.[0]).find(Boolean) || "";
+    const get = (...ids: string[]) => ids.map((k) => fields.get(k)?.find(Boolean)).find(Boolean) || "";
     const title = get("TI", "T1", "CT");
-    const doi = get("DO").replace(/^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)/i, "");
-    const arxiv = get("UR").match(/^https?:\/\/arxiv\.org\/abs\/((?:[0-9]{4}\.[0-9]{4,5}|[a-zA-Z][a-zA-Z0-9.-]{0,39}\/[0-9]{7})(?:v[1-9][0-9]{0,4})?)$/i)?.[1];
-    const authors = fields.get("AU") || fields.get("A1") || [];
-    const author = authors.join("; ");
+    const links = fields.get("UR") || [];
+    const doi = (get("DO") || links.find(url => doiLink.test(url))?.split(/[?#]/)[0] || "")
+      .replace(/^doi:\s*/i, "").replace(doiLink, "");
+    const arxiv = links.find(url => preprintLink.test(url))?.match(preprintLink)?.[1].replace(/V(?=\d+$)/, "v");
+    const author = [...new Set(fields.get("AU")?.filter(Boolean))].join("; ");
     const venue = get("JF", "JO", "T2", "JA");
     const year = get("PY", "Y1", "DA").match(/\b[12][0-9]{3}\b/)?.[0] || "";
     const tags = tagList((fields.get("KW") || []).join(","));
@@ -224,18 +231,19 @@ export function readRIS(source: string, existing: Paper[]) {
     const parts = line.match(/^([A-Z0-9]{2})\s{1,4}-\s?(.*)$/);
     if (!parts) {
       const last = fields.get(previous);
-      if (last?.length && /^\s+\S/.test(line)) last[last.length - 1] += " " + oneLine(line);
+      if (last?.length && /^\s+\S/.test(line)) last[last.length - 1] = (last.at(-1) + " " + risValue(line)).trim();
       continue;
     }
-    const [, field, raw] = parts;
+    const [, tag, raw] = parts;
+    const field = tag === "A1" ? "AU" : tag;
     if (field === "TY" || field === "ER") {
       finish();
       previous = "";
       continue;
     }
     previous = field;
-    if (!/^TI|^T1|^CT|^DO|^AU|^A1|^JF|^JO|^T2|^JA|^PY|^Y1|^DA|^KW|^UR/.test(field)) continue;
-    const value = oneLine(raw.replace(/[\p{Cf}\p{Cs}\p{Co}\p{Cn}]/gu, " "));
+    if (!/^(TI|T1|CT|DO|AU|JF|JO|T2|JA|PY|Y1|DA|KW|UR)$/.test(field)) continue;
+    const value = risValue(raw);
     if (!fields.has(field)) fields.set(field, []);
     fields.get(field)!.push(value);
   }

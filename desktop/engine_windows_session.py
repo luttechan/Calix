@@ -1,6 +1,41 @@
-"""Read the lock state of the Windows session hosting the engine."""
+"""Windows session, sleep clock and active study timer power requests."""
 
+import logging
 import sys
+
+
+ES_CONTINUOUS = 0x80000000
+ES_SYSTEM_REQUIRED = 0x00000001
+ES_DISPLAY_REQUIRED = 0x00000002
+
+
+class TimerPower:
+    """Owned by the engine's Qt thread, independent of webview visibility."""
+
+    def __init__(self, set_state=None):
+        if set_state is None and sys.platform == "win32":
+            from ctypes import WinDLL
+            from ctypes.wintypes import DWORD
+
+            set_state = WinDLL("kernel32").SetThreadExecutionState
+            set_state.argtypes = [DWORD]
+            set_state.restype = DWORD
+        self._set = set_state
+        self._previous = None
+        self._reported = False
+
+    def __call__(self, active):
+        if self._set is None or active == (self._previous is not None):
+            return
+        flags = ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED if active else self._previous
+        previous = self._set(ES_CONTINUOUS | flags)
+        if not previous:
+            if not self._reported:
+                logging.warning("Could not change the Windows timer power request")
+                self._reported = True
+            return
+        self._reported = False
+        self._previous = previous if active else None
 
 
 def make_sleep_clock():

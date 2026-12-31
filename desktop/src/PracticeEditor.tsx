@@ -191,7 +191,10 @@ function GradeFields({ paper, patch }: { paper: Paper; patch: TimetableProps["pa
                   {t("집계")}
                   <select
                     value={paper.rule}
-                    onChange={(e) => patch({ rule: e.target.value as Paper["rule"] })}
+                    onChange={(e) => {
+                      const rule = e.target.value as Paper["rule"];
+                      patch(rule === "separate" ? { rule, target: 0 } : { rule });
+                    }}
                   >
                     <option value="sum">{t("합계")}</option>
                     <option value="mean">{t("평균")}</option>

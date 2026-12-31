@@ -1,0 +1,227 @@
+/* The transfer occupies the WebView, including the area normally used by
+   the sidebar. Keep it independent of light, glass and orchard palettes. */
+dialog.legacy-transfer {
+  --text: #f9f8fa;
+  --muted: #b9b7bf;
+  --line: #38373f;
+  --accent: #ffb1d1;
+  --accent-soft: #452437;
+  --panel: #141419;
+  --input: #151419;
+  --ui-hover: #27252c;
+  --legacy-ease: cubic-bezier(.18,.82,.25,1);
+  color-scheme: dark;
+  box-sizing: border-box;
+  margin: 0;
+  inset: 0;
+  padding: 0;
+  inline-size: 100%;
+  max-inline-size: none;
+  block-size: 100dvh;
+  max-block-size: none;
+  position: fixed;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: #000;
+  color: var(--text);
+  outline: 0;
+  text-align: center;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  isolation: isolate;
+}
+dialog.legacy-transfer::backdrop { background: #000; }
+.legacy-transfer[open] { display: flex; flex-direction: column; }
+.legacy-bar {
+  height: 46px;
+  position: sticky;
+  flex: none;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  background: #000;
+  user-select: none;
+}
+.legacy-content {
+  width: min(33rem, calc(100% - 44px));
+  flex: none;
+  margin: auto;
+  padding: 18px 0 clamp(52px, 10dvh, 96px);
+}
+.legacy-brand {
+  display: inline-flex;
+  position: relative;
+  align-items: center;
+  gap: .29em;
+  margin: 0 auto clamp(29px, 5.4dvh, 52px);
+  font-size: clamp(42px, 8dvh, 70px);
+  user-select: none;
+}
+.legacy-brand img {
+  display: block;
+  width: 1.12em;
+  height: 1.12em;
+  filter: drop-shadow(0 6px 24px rgb(248 108 174 / 14%));
+}
+.legacy-brand .calix-wordmark {
+  font: 880 1em/1 "Calix Wordmark", "Segoe UI", sans-serif;
+  letter-spacing: -.055em;
+  color: #fff;
+  font-synthesis: none;
+}
+.legacy-transfer[data-entry=false] .legacy-content-detail { min-height: 276px; }
+.legacy-content h1 {
+  margin: 0;
+  padding: 0;
+  line-height: 1.32;
+  font-size: clamp(21px, 3.45dvh, 30px);
+  letter-spacing: -.04em;
+  color: #fff;
+  font-weight: 680;
+}
+.legacy-content p { font-size: .99rem; line-height: 1.65; letter-spacing: -.012em; }
+.legacy-content .legacy-description {
+  color: #c1bfc8;
+  max-width: 29em;
+  margin: 14px auto 0;
+}
+.legacy-content .legacy-fine {
+  margin: 8px 0 0;
+  font-size: .86rem;
+  color: #9997a3;
+}
+.legacy-content .legacy-error, .legacy-content [role=alert] { margin: 14px 0 0; color: #ffadba; }
+.legacy-actions {
+  display: flex;
+  justify-content: center;
+  align-items: stretch;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: clamp(22px, 4dvh, 38px) auto 0;
+}
+.legacy-transfer :where(.legacy-actions button, .legacy-alt, .credential-prompt > .primary) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: 128px;
+  min-height: 46px;
+  padding: 10px 24px;
+  font-size: .95rem;
+  line-height: 1.32;
+  font-weight: 620;
+  white-space: normal;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #141416;
+  color: var(--text);
+  box-shadow: none;
+  transition: background-color 160ms ease, color 160ms ease, transform 190ms var(--legacy-ease);
+}
+.legacy-transfer .legacy-actions button.legacy-go,
+.legacy-transfer .credential-prompt > button.primary {
+  background: #fcfafc;
+  border-color: transparent;
+  color: #151116;
+}
+.legacy-transfer .legacy-actions .legacy-go:hover,
+.legacy-transfer .credential-prompt > button.primary:enabled:hover { background: #ffe6f1; }
+.legacy-transfer .legacy-stay:hover { background: var(--ui-hover); }
+.legacy-transfer button.legacy-alt {
+  min-width: 0;
+  min-height: 38px;
+  margin-top: 10px;
+  padding: 7px 14px;
+  border: 0;
+  background: transparent;
+  color: #aaa7b2;
+  font-size: .86rem;
+}
+.legacy-transfer button.legacy-alt:hover { color: #fff; background: #18171c; }
+.legacy-transfer :is(button, input):focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.legacy-meter {
+  max-width: min(300px, 82%);
+  margin: 27px auto 0;
+  display: grid;
+  gap: 14px;
+  font-variant-numeric: tabular-nums;
+  font-size: .9rem;
+  color: var(--muted);
+}
+.legacy-meter > span { min-height: 1.6em; }
+.legacy-meter .legacy-progress {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  border: 0;
+  overflow: hidden;
+  background: #2b282e;
+  appearance: none;
+  accent-color: #ffb1d1;
+}
+.legacy-progress::-webkit-progress-bar { background: #2b282e; }
+.legacy-progress::-webkit-progress-value {
+  background: linear-gradient(90deg, #ee85b1, #ffe6f3);
+  border-radius: 999px;
+  transition: width 160ms linear;
+}
+.legacy-transfer .legacy-progress:indeterminate::-webkit-progress-bar {
+  background: linear-gradient(100deg, #332c34 26%, #f7c0d9 50%, #332c34 74%) 50% 0 / 260% 100%;
+}
+.legacy-transfer .credential-prompt {
+  width: min(100%, 308px);
+  margin: 22px auto 0;
+  text-align: left;
+}
+.legacy-transfer .credential-prompt input:not(.pin-reader input) {
+  width: 100%;
+  border-radius: 13px;
+  border: 1px solid var(--line);
+  background: #17161b;
+  color: var(--text);
+  min-height: 46px;
+  padding-inline: 15px;
+}
+.legacy-transfer .credential-prompt :is(.pin-keypad, [role=alert]) { text-align: center; }
+.legacy-transfer .credential-prompt:has(.pin-keypad) { grid-template-rows: auto minmax(38px, auto); }
+.legacy-transfer .credential-prompt .inline-error { margin: 0; }
+.legacy-transfer .pin-keys { --key-size: clamp(42px, 7.2dvh, 56px); gap: 9px 16px; }
+.legacy-transfer .pin-keypad .pin-keys > button { color: #fff; background: #17161a; border-color: #3b383f; }
+.legacy-transfer[data-entry=true] .legacy-brand { font-size: clamp(31px, 6.3dvh, 50px); margin-bottom: 22px; }
+.legacy-transfer[data-entry=true] .legacy-actions { margin-top: 16px; }
+.legacy-transfer[data-entry=true]:has(.pin-keypad) .legacy-actions { margin-top: 8px; }
+.legacy-transfer[data-entry=true] .legacy-stay { min-height: 36px; min-width: 94px; padding: 6px 16px; }
+@media (max-height: 710px) {
+  .legacy-transfer[data-entry=true] .legacy-content { padding-block: 4px 22px; }
+  .legacy-transfer[data-entry=true] .legacy-brand { margin-bottom: 12px; }
+  .legacy-transfer .credential-prompt { margin-top: 12px; }
+  .legacy-transfer .pin-keys { gap: 6px 16px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-performance=low],[data-no-motion]) .legacy-transfer[open] .legacy-brand img {
+    animation: legacy-logo-in .6s var(--legacy-ease) backwards;
+  }
+  :root:not([data-performance=low],[data-no-motion]) .legacy-transfer[open] .calix-wordmark {
+    animation: legacy-word-in .58s .12s var(--legacy-ease) backwards;
+  }
+  :root:not([data-performance=low],[data-no-motion]) .legacy-transfer[open] .legacy-content-detail {
+    animation: legacy-detail-in .55s .38s var(--legacy-ease) backwards;
+  }
+  :root:not([data-performance=low],[data-no-motion]) .legacy-progress:indeterminate::-webkit-progress-bar {
+    animation: legacy-scan 1.5s linear infinite;
+  }
+  .legacy-transfer .legacy-actions button:enabled:active { transform: scale(.975); }
+}
+@keyframes legacy-logo-in { from { opacity: 0; } }
+@keyframes legacy-word-in { from { opacity: 0; transform: translateX(-.19em); clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes legacy-detail-in { from { opacity: 0; transform: translateY(10px); } }
+@keyframes legacy-scan { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .legacy-transfer *, .legacy-transfer *::before, .legacy-transfer *::after { transition: none !important; animation: none !important; }
+}

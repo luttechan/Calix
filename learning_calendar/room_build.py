@@ -69,7 +69,7 @@ def validate(state, frames):
             or len(set(state["owned"])) != len(state["owned"])
             or type(state["count"]) is not int or not 0 <= state["count"] < INTERVAL
             or not isinstance(state["rooms"], dict) or not isinstance(state["presets"], dict)
-            or not (state["rooms"].keys() | state["presets"].keys()) <= {"clone", "gana"}):
+            or not (state["rooms"].keys() | state["presets"].keys()) <= {"clone", "gana", "lisette"}):
         raise ValueError("방 개조 기록을 확인하세요.")
     available = set(STARTERS).union(state["owned"])
     if (not all(_valid_plan(plan, available, frames) for plan in state["rooms"].values())

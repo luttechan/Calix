@@ -541,6 +541,38 @@ def _scholar(ident, text):
     ])
 
 
+def test_sync_without_interpreter_and_recover_missing_native_library(pc, server, monkeypatch):
+    a, b = pc("home"), pc("lab")
+    ws = _workspace(a)
+    _workspace(b)
+    for dev in (a, b):
+        dev.reader_library.mkdir(parents=True, exist_ok=True)
+        (dev.reader_library / "aurora-link").write_text("test")
+        login(dev)
+    # Simulate a packaged installation without the companion executable.
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(a.folder / "calix-engine.exe"))
+    add(a, 1820)
+    assert sync(a)["state"] == "uploaded"
+    assert sync(b)["state"] == "downloaded"
+    digest = "a" * 64
+    data = {digest: {"version": 2, "marks": [dict(
+        id="mark", documentId=digest, pageIndex=1, note="읽기", text="example", kind="note", updatedAt=100)]}}
+    secure_session.save_session(a.reader_library / ws.READER, client.canonical(data))
+    assert sync(a)["state"] == "uploaded"
+    assert sync(b)["state"] == "downloaded"
+    assert ws.capture(b)["reader"] == data
+    (b.reader_library / ws.READER).unlink()
+    add(b, 600)
+    sync(b)
+    assert _remote(a, server)["records"]["transfer"]["workspace"]["reader"] == data
+    assert ws.capture(b)["reader"] == data
+    sync(a)
+    assert times(a) == times(b) == [600, 1820]
+    for dev in (a, b):
+        assert not (dev.reader_library / "study-migrated-v1").exists()
+
+
 def test_full_record_sync_skips_every_file_and_keeps_receiver_media(pc, server, monkeypatch):
     from learning_calendar import (semester_archive, research, paper_library, clock_style, study_photos,
                                    cloud_records, reader_progress)

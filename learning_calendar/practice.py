@@ -147,7 +147,10 @@ def _grade(obj, field):
         _int(hits, count)
     result = dict(value=value, hits=hits)
     for k in ("answers", "key", "weights"):
-        result[k] = _text(obj.get(k, ""), count * 12 + 150, empty=True, lines=True)
+        text = obj.get(k, "")
+        _require(isinstance(text, str) and len(text) <= count * 12 + 150)
+        text = text.replace("\t", " ").replace("\r\n", "\n").replace("\r", "\n")
+        result[k] = _text(text, count * 12 + 150, empty=True, lines=True)
     return result
 
 
@@ -158,7 +161,7 @@ def _assessment(obj, plan):
     overall = obj.get("overall")
     if overall is not None:
         fields = [f["full"] for f in plan["fields"]]
-        _number(overall, sum(fields) if plan["rule"] == "sum" else max(fields))
+        _number(overall, round(math.fsum(fields), 3) if plan["rule"] == "sum" else max(fields))
     return dict(stars=_int(obj.get("stars", 0), 5), note=_text(obj.get("note", ""), 2500, empty=True, lines=True),
                 overall=overall, rating=_text(obj.get("rating", ""), 32, empty=True),
                 marks=[_grade(v, f) for v, f in zip(marks, plan["fields"])])
@@ -339,9 +342,15 @@ def has_active(store):
     return bool(store.db.execute("SELECT 1 FROM practice_items WHERE kind='active' LIMIT 1").fetchone())
 
 
-def counting(store):
+def remaining_ms(store):
     run = _get(store.db, "active")
-    return bool(run and run["since"] and elapsed(run, _now()) < total(run["paper"]))
+    if not run or not run["since"]:
+        return 0
+    return total(run["paper"]) - elapsed(run, _now())
+
+
+def counting(store):
+    return remaining_ms(store) > 0
 
 
 def dispatch(store, method, p, *, study_site=None):
@@ -376,6 +385,14 @@ def dispatch(store, method, p, *, study_site=None):
             db.execute("BEGIN IMMEDIATE")
             current = _current(db, "active", p)
             result = dict(_control(db, p, now), now=now)
+            if result.get("finished") and result["finished"]["spent"] > 0:
+                from datetime import datetime
+                from .models import KST
+                from .graduation_album import capture
+
+                day = datetime.fromtimestamp(now / 1000, KST).date().isoformat()
+                capture(store, day, "practice")
+                capture(store, day, "exam")
             if result.get("finished") and current.get("study_site"):
                 # Spent excludes preparation, breaks and skipped sections. A
                 # manually entered score never goes through this path.

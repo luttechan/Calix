@@ -7,6 +7,17 @@
 .ep-page .page-heading {
   margin-bottom: 0;
 }
+:root:is(:lang(de), :lang(es), :lang(pt), :lang(fr), :lang(vi), :lang(ru), :lang(ar)) .workspace .ep-page > .page-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+}
+:root:is(:lang(de), :lang(es), :lang(pt), :lang(fr), :lang(vi), :lang(ru), :lang(ar)) .ep-page > .page-heading > h1 {
+  flex: 1 0 max-content;
+  max-width: 100%;
+}
+.ep-page > .page-heading > .page-heading-actions { max-width: 100%; }
 .ep-inline,
 .ep-row,
 .ep-check,
@@ -44,7 +55,7 @@
   border-radius: 16px;
   font-size: 13px;
   line-height: 1.45;
-  text-align: left;
+  text-align: start;
   font-variant-numeric: tabular-nums;
 }
 .ep-variants button[aria-pressed="true"] {
@@ -76,7 +87,7 @@
 }
 .ep-variants button > svg {
   flex: none;
-  margin-left: auto;
+  margin-inline-start: auto;
   color: var(--accent);
 }
 .ep-layout {
@@ -156,6 +167,8 @@
 }
 .ep-course button.ep-open {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  white-space: normal;
   justify-items: start;
   text-align: start;
   justify-content: stretch;
@@ -170,6 +183,10 @@
   color: var(--muted);
   gap: 4px;
   font-size: 14px;
+}
+.ep-course .ep-open > * {
+  min-width: 0;
+  max-width: 100%;
 }
 .ep-course[data-picked] .ep-open strong {
   color: var(--ink);
@@ -304,61 +321,6 @@
   width: 17px;
   height: 17px;
   accent-color: var(--accent);
-}
-.ep-scrollweek {
-  overflow: auto;
-  scrollbar-width: thin;
-  border: 1px solid var(--ui-border);
-  border-radius: 13px;
-}
-.ep-week {
-  padding: 0 8px 6px 32px;
-}
-.ep-weekdays {
-  display: flex;
-  height: 36px;
-  align-items: center;
-}
-.ep-weekdays span {
-  flex: 1;
-  text-align: center;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 700;
-}
-.ep-cells {
-  position: relative;
-}
-.ep-hour {
-  position: absolute;
-  inset-inline: 0;
-  border-top: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-}
-.ep-hour span {
-  position: absolute;
-  inset-inline-end: calc(100% + 8px);
-  top: 3px;
-}
-.ep-block {
-  position: absolute;
-  display: flex;
-  flex-direction: column;
-  border-inline-start: 3px solid;
-  border-radius: 6px;
-  line-height: 1.35;
-  font-size: 11px;
-  padding: 3px 4px;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-.ep-block span {
-  opacity: 0.75;
-}
-.ep-block[data-existing] {
-  color: var(--muted);
 }
 .ep-review {
   padding: 0;
@@ -514,7 +476,7 @@ dialog.enroll-edit.modal {
   }
   .ep-variants button > svg {
     position: absolute;
-    right: 7px;
+    inset-inline-end: 7px;
     top: 12px;
   }
   .ep-variants button strong {

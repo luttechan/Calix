@@ -1,7 +1,27 @@
-import { describe, expect, it } from "vitest";
+import { setLanguage } from "./i18n";
+import { afterEach, describe, expect, it } from "vitest";
 import { findDated, pageNumber, quickFind } from "./quickFind";
 
+afterEach(() => setLanguage("ko"));
 describe("finding items and destinations", () => {
+  it("normalizes local input in search only, preserving Hangul and kana", () => {
+    for (const [a,b] of [["STRASSE","Straße"],["dien thoai","Điện thoại"],["cafe","café"],
+      ["учеба","учёба"],["اليوم","الْيَوْم"],["الاسبوع","الأسبوع"], ["15","١٥"]])
+      expect(quickFind(a)(b)).toBe(true);
+    expect(quickFind("か")("が")).toBe(false);
+    expect(quickFind("ㅂㄱ")("보고서")).toBe(true);
+    expect(pageNumber("٢٤", 1, 80)).toBe(24);
+  });
+  it("accepts date order from the selected language without swapping ISO or literal titles", () => {
+    for(const lang of ["de","es","fr","pt-BR","vi","ru","ar"]) {
+      setLanguage(lang);
+      for(const word of ["٣/١٢/٢٠٢٦", "3.12.2026", "3.12.", "2026-12-03","03/12"]) {
+        expect(findDated(word)("2026-12-03")).toBe(true);
+        expect(findDated(word)("2026-03-12")).toBe(false);
+      }
+      expect(findDated("3.12")("2026-04-05","ver. 3.12")).toBe(true);
+    }
+  });
   it("supports Korean initials and optional spacing", () => {
     expect(quickFind("ㅈㄷㅈㅈ")("자동 저장 주기")).toBe(true);
     expect(quickFind("자동저장")("자동 저장 주기")).toBe(true);

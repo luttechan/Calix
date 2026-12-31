@@ -1,7 +1,7 @@
 import type { Destination } from "./AssistantSpaceMap";
 import type { Relic } from "./GenesisRelics";
 import type { Souvenir } from "./PocketArt";
-import { sections, chapterTitle, chapterSubtitle } from "./genesis/chapters";
+import { sectionsFor, chapterTitle, chapterSubtitle } from "./genesis/chapters";
 import { cover } from "./genesis/library";
 import redshift from "./assets/orchard-route-redshift.webp";
 import horizon from "./assets/orchard-route-fading-horizon.webp";
@@ -30,7 +30,7 @@ export type FinalRoute = {
   totalHours?: number;
 };
 export type RouteFinish = (stage: number, stops?: string[]) => Promise<void>;
-const stageList=(unlocked:boolean)=>sections.map(([chapter],i)=>[
+const stageList=(unlocked:boolean)=>sectionsFor(unlocked).map(([chapter],i)=>[
   chapterTitle(chapter,unlocked),chapterSubtitle(chapter,unlocked),cover(chapter,unlocked)||landscapes[i],
 ] as const);
 const soloStages=stageList(false);

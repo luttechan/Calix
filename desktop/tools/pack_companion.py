@@ -5,8 +5,8 @@ from pathlib import Path
 import re
 from shutil import copyfile
 
-VERSION = "1.0.2"
-ASSET = re.compile(r"[a-zA-Z0-9_-]{1,180}\.(?:js|css|bin|png|webp|svg|mp3)")
+VERSION = "1.0.3"
+ASSET = re.compile(r"[a-zA-Z0-9_-]{1,180}\.(?:png|webp|mp3|json)")
 
 
 def describe(path):
@@ -47,13 +47,14 @@ def split(desktop):
     table = {p.name: describe(p) for p in paths}
     if len({k.lower() for k in table}) != len(paths):
         raise ValueError("Duplicate path")
-    for group in ("Reader-", "CompanionStage-", "Graduation-"):
-        if not any(k.startswith(group) and k.endswith(".js") for k in table):
-            raise ValueError("Missing module " + group)
-    for group in ("orchard-genesis-", "orchard-film-", "orchard-companion-"):
-        for original in (desktop / "src/assets").glob(group + "*"):
-            if not any(k.startswith(original.stem+"-") for k in table):
-                raise ValueError("Missing artwork: " + original.name)
+    # Do not distribute scripts or style sheets as independently updatable data.
+    spec = json.loads((desktop / "tools/companion-media.json").read_text(encoding="utf-8"))
+    actual = {re.sub(r"-[0-9A-Za-z_-]{8}$", "", Path(k).stem) for k in table}
+    expected = {Path(k).stem for k in spec["files"]}
+    if len(actual) != len(table) or actual != expected:
+        raise ValueError(f"Companion media mismatch: {sorted(actual ^ expected)}")
+    if not any(k.startswith("orchard-companion-poses-") and k.endswith(".json") for k in table):
+        raise ValueError("Missing Companion frame layout")
     build = desktop / ".build"
     stage = build / "companion"
     stage.mkdir(parents=True, exist_ok=True)

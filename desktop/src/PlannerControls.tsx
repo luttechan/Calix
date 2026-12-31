@@ -14,6 +14,30 @@ import {
   type PlanView,
 } from "./plannerData";
 
+// Only the counter tracks unacknowledged taps. The rest of the page keeps
+// its focus and interactive state while the engine persists the check-in.
+export function useWaterCount({ plan, actions }: PlanView) {
+  const [pending, show] = useState<{ day: string; value: number }>();
+  const waitingFor = useRef<Promise<void> | undefined>(undefined);
+  const value = pending?.day === plan.day ? pending.value : plan.journal[plan.day]?.water ?? 0;
+  const step = (delta: 1 | -1) => {
+    const batch = actions.water(delta);
+    if (!batch) return;
+    const hint = { day: plan.day, value: batch.value };
+    show(hint);
+    // A burst of taps shares one save. Release the preview once per batch.
+    if (waitingFor.current !== batch.done) {
+      waitingFor.current = batch.done;
+      void batch.done.then(() => {
+        if (waitingFor.current !== batch.done) return;
+        waitingFor.current = undefined;
+        show(undefined);
+      });
+    }
+  };
+  return { value, step };
+}
+
 export function PlanError({ actions, inline = false }: { actions: PlanActions; inline?: boolean }) {
   if (!actions.error) return null;
   return (
@@ -118,17 +142,17 @@ export function ConfirmRemove({
       </button>
       {open && (
         <Modal
-          title={t("선택한 기록을 삭제할까요?")}
+          title={t("삭제할까요?")}
           className="plan-confirm"
           onClose={() => {
             if (!actions.busy) setOpen(false);
           }}
         >
           <p>{title}</p>
-          {detail && <p className="muted">{t(detail)}</p>}
+          <p className="muted">{detail && <>{t(detail)} </>}{t("되돌릴 수 없습니다.")}</p>
           <PlanError actions={actions} inline />
           <div className="dialog-actions">
-            <button type="button" onClick={() => setOpen(false)} disabled={actions.busy}>
+            <button autoFocus type="button" onClick={() => setOpen(false)} disabled={actions.busy}>
               {t("취소")}
             </button>
             <button

@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { getCurrentWindow } from "@tauri-apps/api/window";
-import { isTauri } from "@tauri-apps/api/core";
+import { usePresentationScreen } from "./usePresentationScreen";
 import { rpc } from "./bridge";
 import { invalidateMenuReads } from "./menuReads";
 import { type Paper, type Run, type RunResponse, type Action, type Attempt, revision } from "./practiceModel";
-import { type Clip, type Schedule, schedule, elapsedAt, phaseAt, dueCue } from "./practiceTime";
+import { type Clip, type Schedule, schedule, elapsedAt, phaseAt, dueCue, cueAfter, nextExamTick } from "./practiceTime";
 import {
   type SoundPrefs,
   ExamPlayer,
@@ -14,50 +13,6 @@ import {
   listCues,
   saveCue,
 } from "./practiceAudio";
-
-// Enter on the button gesture. Only undo fullscreen that we entered ourselves.
-function useExamScreen() {
-  const [expanded, setExpanded] = useState(false);
-  const claim = useRef<Promise<"app" | "browser" | undefined> | undefined>(undefined);
-  const leave = useCallback(() => {
-    setExpanded(false);
-    const active = claim.current;
-    claim.current = undefined;
-    void active
-      ?.then(async (mode) => {
-        if (mode === "app") await getCurrentWindow().setFullscreen(false);
-        if (mode === "browser" && document.fullscreenElement) await document.exitFullscreen();
-      })
-      .catch(() => {});
-  }, []);
-  const enter = () => {
-    if (claim.current) return;
-    setExpanded(true);
-    claim.current = (async () => {
-      if (isTauri()) {
-        const w = getCurrentWindow();
-        if (await w.isFullscreen()) return;
-        await w.setFullscreen(true);
-        return "app" as const;
-      }
-      if (!document.fullscreenElement && document.fullscreenEnabled) {
-        await document.documentElement.requestFullscreen();
-        return "browser" as const;
-      }
-    })().catch(() => undefined);
-  };
-  useEffect(() => {
-    const onExit = () => {
-      if (!document.fullscreenElement) leave();
-    };
-    document.addEventListener("fullscreenchange", onExit);
-    return () => {
-      document.removeEventListener("fullscreenchange", onExit);
-      leave();
-    };
-  }, [leave]);
-  return { expanded, enter, leave };
-}
 
 export const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 export type CueFiles = Record<string, string>;
@@ -72,7 +27,7 @@ export function usePracticeTimer(context: string, finished: (a: Attempt) => void
   const [now, tick] = useState(Date.now);
   const [error, setError] = useState("");
   const [notice, warn] = useState("");
-  const screen = useExamScreen();
+  const screen = usePresentationScreen();
   const profile = useRef("");
   const prefs = useRef<SoundPrefs>(initialSound);
   const player = useRef<ExamPlayer | undefined>(undefined);
@@ -123,8 +78,8 @@ export function usePracticeTimer(context: string, finished: (a: Attempt) => void
       const cue = dueCue(h.clock, h.last, elapsed);
       h.last = Math.max(h.last, elapsed);
       if (cue) play(cue.clip);
-      const next = h.clock.cues.find((c) => c.at > elapsed);
-      if (next && next.at !== h.next && next.at - elapsed < 30000) {
+      const next = h.clock.cues[cueAfter(h.clock.cues, elapsed)];
+      if (next && next.at !== h.next && next.at - elapsed <= 30000) {
         h.next = next.at;
         player.current?.prime(next.clip);
       }
@@ -252,11 +207,19 @@ export function usePracticeTimer(context: string, finished: (a: Attempt) => void
   latest.current = send;
   useEffect(() => {
     if (!run?.since) return;
+    let id: number | undefined;
     const check = () => {
+      window.clearTimeout(id);
       const h = head.current;
-      if (!h || h.run !== run || action.current) return;
+      if (!h || h.run !== run) return;
+      if (action.current) {
+        id = window.setTimeout(check, 175);
+        return;
+      }
       const at = Date.now(),
         ms = elapsedAt(h.run, at);
+      // Recompute against the wall clock after sleep, focus changes and lag.
+      id = window.setTimeout(check, nextExamTick(h.clock, ms));
       pump(h, at);
       if (ms >= h.clock.end && at >= retry.current) {
         retry.current = at + 500;
@@ -265,11 +228,10 @@ export function usePracticeTimer(context: string, finished: (a: Attempt) => void
       tick((prev) => (Math.floor(elapsedAt(run, prev) / 1000) !== Math.floor(ms / 1000) ? at : prev));
     };
     check();
-    const id = window.setInterval(check, 175);
     window.addEventListener("focus", check);
     document.addEventListener("visibilitychange", check);
     return () => {
-      window.clearInterval(id);
+      window.clearTimeout(id);
       window.removeEventListener("focus", check);
       document.removeEventListener("visibilitychange", check);
     };

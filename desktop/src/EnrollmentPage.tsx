@@ -1,3 +1,6 @@
+import { AreaStamp, CourseTimes } from "./CourseLabels";
+import { courseArea } from "./catalogDesk";
+import { CourseWeek } from "./CourseWeek";
 import {
   ArrowLeft,
   BookOpenCheck,
@@ -8,6 +11,7 @@ import {
   Clock3,
   Copy,
   GraduationCap,
+  WandSparkles,
   Pencil,
   Plus,
   RefreshCw,
@@ -21,7 +25,6 @@ import { TermEditor } from "./SemesterSettings";
 import { weekdays } from "./dates";
 import { semesterName, t, useLanguage } from "./i18n";
 import { sortedTerms, programOf } from "./academicProgram";
-import { sessionLanes } from "./planningState";
 import { BufsEditor } from "./BufsEditor";
 import { Summary } from "./BufsResults";
 import { courseInfo, included } from "./bufsPlan";
@@ -40,6 +43,8 @@ import {
   type Sheet,
 } from "./enrollment";
 import "./enrollment.css";
+import { CourseGuide } from "./CourseGuide";
+import { courseText, type Catalog } from "./catalogPlan";
 
 const credits = (value: number) => t("{0}학점", [value]);
 const modeName = (row: Candidate) =>
@@ -52,101 +57,24 @@ const schedule = (row: Candidate) =>
         )
         .join(", ")
     : modeName(row);
-const time = (value: string) =>
-  Number(value.slice(0, 2)) * 60 + Number(value.slice(-2));
-const tint = ["#57acb1", "#a089e8", "#de9658", "#589bd5", "#de769d", "#7cb777"];
-
-function Week({
-  rows,
-  kept,
-  live,
-}: {
-  rows: Candidate[];
-  kept: Set<string>;
-  live: Registered[];
+function Week({doc, term, rows, kept, live}:{
+  doc:Sheet; term:string; rows:Candidate[]; kept:Set<string>; live:Registered[];
 }) {
-  const blocks = [
-    ...live
-      .filter((s) => !s.is_online)
-      .map((s) => ({ ...s, existing: true, color: "var(--muted)" })),
-    ...rows.flatMap((r, i) =>
-      kept.has(r.id)
-        ? []
-        : r.slots.map((s) => ({
-            existing: false,
-            title: r.title,
-            room: s.room,
-            day: s.day,
-            start_time: s.start,
-            end_time: s.end,
-            professor: r.professor,
-            is_online: 0,
-            color: tint[i % tint.length],
-          })),
-    ),
-  ].map((s, id) => ({ ...s, id, semester: "", course_id: 0 }));
-  if (!blocks.length)
-    return (
-      <div className="ep-no-clock">
-        <Clock3 size={20} />
-        {t("시간 지정 과목 없음")}
-      </div>
-    );
-  const start = Math.min(
-    9,
-    ...blocks.map((b) => Math.floor(time(b.start_time) / 60)),
+  const [id, show] = useState("");
+  const active = rows.find(r => r.id === id);
+  if (!rows.some(r=>r.slots.length) && !live.some(s=>!s.is_online)) return (
+    <div className="ep-no-clock"><Clock3 size={20} />{t("시간 지정 과목 없음")}</div>
   );
-  const end = Math.max(
-    17,
-    ...blocks.map((b) => Math.ceil(time(b.end_time) / 60)),
-  );
-  const days = blocks.some((b) => b.day >= 5) ? 7 : 5;
-  const lanes = sessionLanes(blocks, 20);
-  return (
-    <div className="ep-scrollweek" tabIndex={0} aria-label={t("주간 미리보기")}>
-      <div className="ep-week" style={{ minWidth: days * 62 + 35 }}>
-        <div className="ep-weekdays">
-          {weekdays.slice(0, days).map((w) => (
-            <span key={w}>{t(w)}</span>
-          ))}
-        </div>
-        <div className="ep-cells" style={{ height: (end - start) * 42 }}>
-          {Array.from({ length: end - start }, (_, n) => (
-            <div key={n} className="ep-hour" style={{ top: n * 42 }}>
-              <span>{start + n}</span>
-            </div>
-          ))}
-          {blocks.map((b) => {
-            const a = lanes.get(b.id)!;
-            const label = `${b.title}  ${b.start_time}–${b.end_time}  ${b.room}`;
-            return (
-              <div
-                key={b.id}
-                className="ep-block"
-                title={label}
-                aria-label={label}
-                data-existing={b.existing || undefined}
-                style={{
-                  left: `calc(${((b.day + a.lane / a.count) / days) * 100}% + 2px)`,
-                  width: `calc(${100 / days / a.count}% - 4px)`,
-                  top: (time(b.start_time) - start * 60) * 0.7 + 1,
-                  height: Math.max(
-                    14,
-                    (time(b.end_time) - time(b.start_time)) * 0.7 - 2,
-                  ),
-                  borderColor: b.color,
-                  backgroundColor: `color-mix(in srgb, ${b.color} 22%,var(--surface))`,
-                }}
-              >
-                <strong>{b.title}</strong>
-                <span>{b.room || b.start_time}</span>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    </div>
-  );
+  return <>
+    <CourseWeek {...{doc,term,rows,kept,live}} selected={id} pick={row=>show(row.id===id?"":row.id)}/>
+    {active && <div className="cd-selection">
+      <b>{active.title}</b>
+      <span className="cd-department">{courseText(active).department}</span>
+      <span><AreaStamp {...courseArea(active,doc,term)}/>{active.section && t("{0}분반",[active.section])} {active.professor}</span>
+      <CourseTimes course={active}/>
+      <span>{courseText(active).note}</span>
+    </div>}
+  </>;
 }
 
 function Bar({
@@ -203,8 +131,11 @@ type Editor =
 function PlanBody({
   term,
   live,
-  back,
+  back, guide, openTerm, closeGuide,
 }: {
+  guide?:{catalog?:Catalog};
+  openTerm:(destination:string,source:Catalog)=>void;
+  closeGuide:()=>void;
   term: string;
   live: Registered[];
   back: () => void;
@@ -313,6 +244,7 @@ function PlanBody({
         "학수번호",
         "분반",
         "과목명",
+        "개설 학과",
         "학점",
         "이수 구분",
         "담당 교수",
@@ -325,11 +257,12 @@ function PlanBody({
         r.code,
         r.section,
         r.title,
+        courseText(r).department,
         String(r.credits),
         areaName(r),
         r.professor,
         schedule(r),
-        r.memo,
+        courseText(r).note,
       ]),
     ];
     try {
@@ -399,15 +332,16 @@ function PlanBody({
                   disabled={busy}
                   onClick={() => open({ view: "edit", row })}
                 >
-                  <strong>
+                  <strong className="cd-title">
                     {row.title} <Pencil size={12} />
                   </strong>
-                  <small>
+                  {courseText(row).department && <span className="cd-department">{courseText(row).department}</span>}
+                  <small><AreaStamp {...courseArea(row,doc,term)}/>
                     {[
+                      row.section && t("{0}분반",[row.section]),
                       areaName(row),
                       credits(row.credits),
                       row.code,
-                      row.section && t("{0}분반", [row.section]),
                       row.professor,
                       row.retake ? t("재수강") : "",
                       school && included(row, school) ? t("사정표 반영") : "",
@@ -417,7 +351,8 @@ function PlanBody({
                       .filter(Boolean)
                       .join(" / ")}
                   </small>
-                  <small>{schedule(row)}</small>
+                  <small><CourseTimes course={row}/></small>
+                  {courseText(row).note && <small className="cd-memo">{t("비고")}　{courseText(row).note.split("\n").join(" / ")}</small>}
                 </button>
                 <div className="ep-pillset">
                   {options.map((c) => (
@@ -595,7 +530,7 @@ function PlanBody({
             <h2>{t("주간 미리보기")}</h2>
             <span className="ep-stamp">{option}</span>
           </header>
-          <Week rows={selected.rows} kept={selected.kept} live={live} />
+          <Week key={option} doc={doc} term={term} rows={selected.rows} kept={selected.kept} live={live} />
           {live.length > 0 && (
             <p className="ep-meta">{t("계획표에 선택한 과목만 합산")}</p>
           )}
@@ -609,6 +544,17 @@ function PlanBody({
             ))}
         </section>
       </div>
+      {guide&&<CourseGuide term={term} live={live} context={context} doc={doc} option={option}
+        busy={busy} close={closeGuide} openTerm={openTerm} initial={guide.catalog}
+        week={(rows,kept)=><Week doc={doc} term={term} rows={rows} kept={kept} live={live}/>}
+        save={async(sheet,choice,stay)=>{
+          if(!await save(sheet))return false;
+          choose(choice);
+          if(stay)return true;
+          closeGuide();
+          notify(t("{0}안에 추가했습니다.",[choice]));
+          return true;
+        }}/>}
       {dialog?.view === "edit" && (
         <CourseEditor
           doc={doc}
@@ -647,8 +593,9 @@ function PlanBody({
           onClose={close}
         >
           <p>{dialog.row.title}</p>
+          <p className="muted">{t("되돌릴 수 없습니다.")}</p>
           <div className="dialog-actions">
-            <button type="button" disabled={busy} onClick={close}>
+            <button autoFocus type="button" disabled={busy} onClick={close}>
               {t("취소")}
             </button>
             <button
@@ -684,7 +631,8 @@ function PlanBody({
               .map((r) => (
                 <li key={r.id}>
                   <b>{r.title}</b>
-                  <span>{schedule(r)}</span>
+                  {courseText(r).department && <span className="cd-department">{courseText(r).department}</span>}
+                  <CourseTimes course={r}/>
                 </li>
               ))}
           </ul>
@@ -719,6 +667,9 @@ export function EnrollmentPage({
   const { data } = useCalix();
   const [name, select] = useState(initial);
   const [adding, setAdding] = useState(false);
+  const [guide, setGuide] = useState<{catalog?:Catalog}>();
+  const [incoming, queue] = useState<{catalog:Catalog;term:string}>();
+  const [afterSetup, startGuide] = useState(false);
   const terms = sortedTerms(data);
   const term = terms.some((r) => r.name === name) ? name : data.mainTerm;
   const setup = !data.timetableConfigured;
@@ -737,6 +688,10 @@ export function EnrollmentPage({
     <section className="ep-page">
       <PageHeading title={t("수강신청 계획표")}>
         <div className="ep-inline">
+          <button type="button" className="primary ep-wizard" onClick={()=>{
+            if(setup){startGuide(true);setAdding(true)}
+            else setGuide({});
+          }}><WandSparkles size={16}/>{t("수강신청 도우미")}</button>
           <button type="button" onClick={() => onClose(term)}>
             <ArrowLeft size={16} />
             {t("시간표")}
@@ -763,9 +718,17 @@ export function EnrollmentPage({
       {adding && (
         <TermEditor
           setup={setup}
-          onClose={() => setAdding(false)}
+          initial={incoming?.term ? { name:incoming.term, year:+incoming.catalog.term.slice(0,4),
+            term:incoming.term.endsWith("1학기") ? 1 : incoming.term.endsWith("2학기") ? 2 :
+              incoming.term.includes("여름") ? "여름" : "겨울" } : undefined}
+          program={incoming?.term ? programOf(incoming.term) : undefined}
+          onClose={() => {setAdding(false);queue(undefined);startGuide(false)}}
           onSaved={(s) => {
             setAdding(false);
+            if(incoming)setGuide({catalog:incoming.catalog});
+            if(afterSetup)setGuide({});
+            startGuide(false);
+            queue(undefined);
             select(s);
           }}
         />
@@ -778,6 +741,15 @@ export function EnrollmentPage({
           term={term}
           live={live}
           back={() => onClose(term)}
+          guide={guide}
+          closeGuide={()=>setGuide(undefined)}
+          openTerm={(destination,catalog)=>{
+            if(terms.some(s=>s.name===destination)){
+              select(destination);setGuide({catalog});
+            }else{
+              queue({term:destination,catalog});setAdding(true);
+            }
+          }}
         />
       )}
     </section>

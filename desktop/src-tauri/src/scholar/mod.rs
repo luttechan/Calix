@@ -19,7 +19,7 @@ const RECOVER: &str =
 const CONFLICT: &str = "다른 창에서 연구 자료를 수정했습니다. 먼저 현재 작업을 파일로 내보내세요.";
 
 #[cfg(windows)]
-fn protect(bytes: &[u8], wrap: bool) -> Answer<Vec<u8>> {
+pub(crate) fn protect(bytes: &[u8], wrap: bool) -> Answer<Vec<u8>> {
     use windows::{
         core::PCWSTR,
         Win32::{
@@ -318,11 +318,13 @@ pub(crate) async fn export_scholar(view: tauri::Webview, request: Request<'_>) -
 // Reuse the same Windows user vault and revision checks as the preview.
 // No project data is read, written, or migrated at Calix startup.
 pub(crate) fn register(app: &tauri::App) -> tauri::Result<()> {
-    let root = std::env::var_os("WEBVIEW2_USER_DATA_FOLDER")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .map(|p| p.join("CalixScholar"))
-        .unwrap_or(app.path().local_data_dir()?.join("io.github.luttechan.calix.scholar"));
+    // A valid custom WebView root is sufficient on a redirected Windows profile.
+    // Do not resolve the system known folder eagerly when it is unavailable.
+    let root = match crate::account_profile::tool_root().filter(|p| p.is_absolute())
+    {
+        Some(path) => path.join("CalixScholar"),
+        None => app.path().local_data_dir()?.join("io.github.luttechan.calix.scholar"),
+    };
     app.manage(Vault(crate::account_profile::scoped(root).join("projects"), Mutex::new(())));
     Ok(())
 }

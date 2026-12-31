@@ -1,3 +1,4 @@
+import { dayStamp } from "./dateEra";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { ArrowLeft, ArrowRight, Camera, Check, Eye, EyeOff, Mail, RotateCcw, Volume2, VolumeX, X } from "lucide-react";
@@ -8,15 +9,17 @@ import { isUnlocked, type Action, type Drawer } from "./memoryTypes";
 import { letters, objectName, pages, story, titles, type Page } from "./memoryStories";
 import { usePlate, type Cast } from "./usePlate";
 import { startRouteAudio } from "./routeScore";
+import { DialoguePlayer, rememberSound, soundEnabled } from "./companion/dialogueAudio";
+import { memoryCue } from "./companion/memoryEffects";
 import postbox from "./assets/orchard-memo-postbox.png";
 import darkroom from "./assets/orchard-memo-darkroom.png";
 import failedPhoto from "./assets/orchard-memo-empty-film.png";
 import "./memory-theatre.css";
 
 type Props = { cast:Cast; data:Drawer; page:Page; busy:boolean; write:Action; close:()=>void };
-const short = { cup:"lamp", umbrella:"rain", blossom:"blossom", frame:"spring" } as const;
+const short = { cup:"lamp", umbrella:"rain", frame:"spring" } as const;
 const two = (n:number) => String(n).padStart(2,"0");
-const places = { cup:"밤의 책상", umbrella:"정류장", blossom:"사과나무 아래", stamp:"과수원 우편함", negative:"암실", frame:"사과나무 아래" } as const;
+const places = { cup:"밤의 책상", umbrella:"정류장", stamp:"과수원 우편함", negative:"암실", frame:"사과나무 아래" } as const;
 
 export function usePageImage(cast:Cast,page:Page,enabled=true) {
   const art = usePlate(cast,enabled && page in short ? short[page as keyof typeof short] : undefined);
@@ -59,7 +62,8 @@ export function MemoryTheatre({cast,data,page,busy,write,close}:Props) {
   const [kept,setKept]=useState(false);
   const [stop,setStop]=useState(data.spring?.stop ?? "");
   const audio=useRef<AudioContext | undefined>(undefined);
-  const [quiet,setQuiet]=useState(false);
+  const [sounds]=useState(()=>new DialoguePlayer());
+  const [quiet,setQuiet]=useState(()=>!soundEnabled() || document.documentElement.hasAttribute("data-public"));
   const lines=story(page,cast.id);
   const shot=usePageImage(cast,page);
   const chapter=letters.findIndex(p=>p===page);
@@ -80,7 +84,7 @@ export function MemoryTheatre({cast,data,page,busy,write,close}:Props) {
     : page==="negative" && index===1 ? "마지막 사진 현상하기"
     : last ? (replay ? "닫기" : chapter<0 ? "덮기" : page==="frame" ? "사진 간직하기" : "필름 챙기기") : "계속";
   const closeIfIdle=()=>{ if(!busy) close(); };
-  const goBack=()=>{setFailed(false); setIndex(n=>Math.max(n-1,0));};
+  const goBack=()=>{stopSound(); setFailed(false); setIndex(n=>Math.max(n-1,0));};
   useLayoutEffect(()=>{
     const node=dialog.current!;
     node.showModal();
@@ -88,17 +92,26 @@ export function MemoryTheatre({cast,data,page,busy,write,close}:Props) {
     return ()=>node.close();
   },[]);
   function stopSound() {
+    sounds.close();
     const old=audio.current;
     audio.current=undefined;
     if(old) void old.close().catch(()=>{});
   }
-  useEffect(()=>stopSound,[]);
+  useEffect(()=>{
+    if (soundEnabled() && !document.documentElement.hasAttribute("data-public")) {
+      sounds.next(memoryCue(cast.id,page,0));
+    }
+    const suspend=()=>{if(document.hidden)stopSound()};
+    document.addEventListener("visibilitychange",suspend);
+    return ()=>{document.removeEventListener("visibilitychange",suspend);stopSound()};
+  },[cast.id,page,sounds]);
   async function next() {
     if(busy) return;
     if(kept){ close();return; }
     if(disabled)return;
     setFailed(false);
     if(!last){
+      if(!quiet) sounds.next(memoryCue(cast.id,page,index+1));
       if(shutter && !quiet) {
         audio.current ??= startRouteAudio();
         if(audio.current) expose(audio.current);
@@ -139,9 +152,9 @@ export function MemoryTheatre({cast,data,page,busy,write,close}:Props) {
       <header className="memo-hud">
         <div><small>{location}</small><strong>{t(titles[page])}</strong></div>
         <div>
-          {page==="frame" && <button type="button" title={t("연출 음소거")} aria-label={t("연출 음소거")} aria-pressed={quiet}
-            onClick={()=>{if(!quiet)stopSound();setQuiet(value=>!value);}}>
-            {quiet?<VolumeX/>:<Volume2/>}</button>}
+          <button type="button" title={t("연출 음소거")} aria-label={t("연출 음소거")} aria-pressed={quiet}
+            onClick={()=>{if(!quiet)stopSound();rememberSound(quiet);setQuiet(!quiet);}}>
+            {quiet?<VolumeX/>:<Volume2/>}</button>
           <button type="button" title={t("그림만 보기")} aria-label={t("그림만 보기")} onClick={()=>setHidden(true)}><EyeOff/></button>
           <button type="button" aria-label={t("닫기")} onClick={closeIfIdle} disabled={busy}><X/></button>
         </div>
@@ -153,7 +166,7 @@ export function MemoryTheatre({cast,data,page,busy,write,close}:Props) {
         <figcaption><span>36</span>{location}<span>◇</span></figcaption></figure>}
       {page==="stamp" && index>0 && !kept && <div className="memo-mail" data-choose={send || undefined}>
         <div className="memo-mail-head"><span><Mail size={16}/>{t(send ? "필름을 찾을 역" : "귀환의 소인")}</span>
-          <span>{data.firstDay?.replaceAll("-"," / ")}</span></div>
+          <span>{dayStamp(data.firstDay, " / ")}</span></div>
         <div className="memo-postmarks">{placesShown.map((place,i)=><button type="button" key={place.id}
           aria-pressed={stop===place.id} disabled={busy || replay || !send} onClick={()=>setStop(place.id)}>
           <img src={spacePictureUrl(place.id)} alt=""/><span>{two(i+1)}</span><strong>{destinationName(place,language)}</strong>

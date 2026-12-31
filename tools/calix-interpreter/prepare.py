@@ -97,7 +97,27 @@ def assets():
     for item in (READER / "web").iterdir():
         if item.is_file():
             shutil.copyfile(item, WEB / item.name)
-    shutil.copyfile(ROOT / "asset/icons/calix.svg", WEB / "calix.svg")
+    shutil.copyfile(ROOT / "asset/icons/interpreter.svg", WEB / "calix.svg")
+    shutil.copyfile(DESKTOP / "src/tool-intro.css", WEB / "tool-intro.css")
+    for name in ("CalixWordmark.woff2", "OFL-WantedSans.txt"):
+        shutil.copyfile(ROOT / "asset/style" / name, WEB / name)
+    version = json.loads((DESKTOP / "package.json").read_text(encoding="utf-8"))["version"]
+    (WEB / "Calix-source.txt").write_text(
+        f"Calix Aurora {version} / AGPL-3.0-only\n"
+        f"https://github.com/luttechan/Calix/archive/refs/tags/v{version}.zip\n\n"
+        + (ROOT / "docs/licensing.md").read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    shutil.copyfile(ROOT / "LICENSE", WEB / "Calix-AGPL-3.0-only.txt")
+    shutil.copyfile(ROOT / "LICENSES/MIT.txt", WEB / "Calix-earlier-MIT.txt")
+    shutil.copyfile(ROOT / "THIRD_PARTY_NOTICES.md", WEB / "Calix-components.txt")
+    # Ship the desktop palette in the screen-only stylesheet. The source
+    # document remains readable offline even before the bundle is prepared.
+    # Preserve source line endings so build.rs can verify both inputs byte-for-byte.
+    palette = (DESKTOP / "src/glass-colors.css").read_bytes()
+    appearance = (READER / "web/appearance.css").read_bytes()
+    lights = (DESKTOP / "src/window-lights.css").read_bytes()
+    (WEB / "appearance.css").write_bytes(palette + b"\n" + lights + b"\n" + appearance)
     # Fontkit can switch from long loca to short loca during subsetting.
     # A short offset addresses two-byte words. Align the staged glyphs first
     # so that an odd original offset cannot shift the next outline by a byte.

@@ -1,3 +1,5 @@
+import { tx } from "./labels";
+import { isScientific, notebook } from "./math/notebook";
 export const names = [
   "graph",
   "calculator",
@@ -40,7 +42,7 @@ export interface Workspace {
 }
 export const uid = () => crypto.randomUUID();
 export const stamp = () => new Date().toISOString();
-export function make(title = "첫 연구 노트", tool: Id = "graph"): Project {
+export function make(title = tx("첫 연구 노트"), tool: Id = "graph"): Project {
   return {
     id: uid(),
     title,
@@ -126,9 +128,8 @@ function project(x: unknown): x is Project {
     )
   );
 }
-export function decode(s: string): Workspace {
-  const x: unknown = JSON.parse(s);
-  if (
+function validWorkspace(x: unknown): x is Workspace {
+  return !(
     !safeGraph(x) ||
     !bag(x) ||
     x.format !== "calix.scholar.v1" ||
@@ -142,10 +143,12 @@ export function decode(s: string): Workspace {
     !x.projects.every(project) ||
     new Set(x.projects.map((p) => p.id)).size !== x.projects.length ||
     !x.projects.some((p) => p.id === x.current)
-  )
-    throw Error("저장 형식이나 버전이 다릅니다.");
-  x.projects = x.projects.map(unpack);
-  return x as unknown as Workspace;
+  );
+}
+export function decode(s: string): Workspace {
+  const x: unknown = JSON.parse(s.replace(/^\ufeff/, ""));
+  if (!validWorkspace(x)) throw Error(tx("저장 형식이나 버전이 다릅니다."));
+  return { ...x, projects: x.projects.map(unpack) };
 }
 export function readProject(s: string): Project {
   const x: unknown = JSON.parse(s.replace(/^\ufeff/, ""));
@@ -155,12 +158,13 @@ export function readProject(s: string): Project {
     !safeGraph(x) ||
     !project(x.project)
   )
-    throw Error("Scholar 프로젝트 파일을 선택하세요.");
+    throw Error(tx("Scholar 프로젝트 파일을 선택하세요."));
   return { ...unpack(x.project), id: uid(), updated: stamp() };
 }
 // Each captured input is immutable. Reuse unchanged datasets within the same
 // project. References can only point to the same field in an earlier entry.
 export function pack(p: Project) {
+  checkNoteIds(p);
   const seen = new Map<string, Map<unknown, number>>();
   const encode = (data: Bag, i: number) => {
     const own: Bag = {},
@@ -199,14 +203,17 @@ export function pack(p: Project) {
     }),
   };
 }
-function unpack(p: Project) {
+function checkNoteIds(p: Project) {
   if (new Set(p.notes.map((n) => n.id)).size !== p.notes.length)
-    throw Error("기록 식별자가 중복되었습니다.");
+    throw Error(tx("기록 식별자가 중복되었습니다."));
+}
+function unpack(p: Project) {
+  checkNoteIds(p);
   const inputs = [p.data];
   const notes = p.notes.map((n) => {
     const { inputRefs, ...note } = n as Note & { inputRefs?: unknown };
     if (inputRefs !== undefined) {
-      if (!bag(inputRefs)) throw Error("기록의 입력 자료가 올바르지 않습니다.");
+      if (!bag(inputRefs)) throw Error(tx("기록의 입력 자료가 올바르지 않습니다."));
       for (const [field, i] of Object.entries(inputRefs)) {
         if (
           !field.startsWith(note.tool + ".") ||
@@ -217,7 +224,7 @@ function unpack(p: Project) {
           Object.hasOwn(note.input, field) ||
           !Object.hasOwn(inputs[i], field)
         )
-          throw Error("기록의 원본 자료를 찾을 수 없습니다.");
+          throw Error(tx("기록의 원본 자료를 찾을 수 없습니다."));
         note.input[field] = inputs[i][field];
       }
     }
@@ -227,7 +234,9 @@ function unpack(p: Project) {
   return { ...p, notes };
 }
 export function exportProject(p: Project) {
-  return JSON.stringify({ kind: "calix.scholar.project/1", project: pack(p) });
+  const data = pack(p);
+  if (!safeGraph(data) || !project(data)) throw Error(tx("저장 형식이나 버전이 다릅니다."));
+  return JSON.stringify({ kind: "calix.scholar.project/1", project: data });
 }
 export function compatible(shape: unknown, input: unknown): boolean {
   if (Array.isArray(shape))
@@ -252,6 +261,14 @@ export function capture(
   title: string,
   summary: string,
 ): Note {
+  const input = Object.fromEntries(
+    Object.entries(p.data).filter(([k]) => k.startsWith(tool + ".")),
+  );
+  const raw = input["calculator.raw"];
+  if (tool === "calculator" && tab === "standard" && typeof raw === "string" &&
+      isScientific(raw) && !input["calculator.functionSnapshot"]) {
+    input["calculator.functionSnapshot"] = notebook(p.data);
+  }
   return {
     id: uid(),
     at: stamp(),
@@ -259,9 +276,7 @@ export function capture(
     tab,
     title,
     summary: summary.slice(0, 8000),
-    input: Object.fromEntries(
-      Object.entries(p.data).filter(([k]) => k.startsWith(tool + ".")),
-    ),
+    input,
     memo: "",
   };
 }
@@ -277,7 +292,7 @@ export function restore(p: Project, note: Note): Project {
     id: uid(),
     created: stamp(),
     updated: stamp(),
-    title: p.title.slice(0, 85) + " 복원본",
+    title: tx("{0} 복원본", p.title.slice(0, 85)),
     tool: note.tool,
     tabs: { ...p.tabs, [note.tool]: note.tab },
     data: { ...data, ...input },
@@ -304,9 +319,9 @@ export function printable(p: Project) {
 }
 export function workspaceText(w: Workspace) {
   const packed = { ...w, projects: w.projects.map(pack) };
-  if (!safeGraph(packed) || !packed.projects.every(project))
+  if (!validWorkspace(packed))
     throw Error(
-      "입력 자료가 저장 범위를 벗어났습니다. 프로젝트를 내보낸 뒤 크기와 형식을 확인하세요.",
+      tx("입력 자료가 저장 범위를 벗어났습니다. 프로젝트를 내보낸 뒤 크기와 형식을 확인하세요."),
     );
   return JSON.stringify(packed);
 }

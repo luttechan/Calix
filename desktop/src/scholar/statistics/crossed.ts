@@ -1,3 +1,4 @@
+import { tx } from "../labels";
 import { Matrix } from "ml-matrix";
 import { addAll, mean, finite } from "../math/numeric";
 import {
@@ -13,7 +14,7 @@ export type MixedFit = BaseFit & {
 
 function indices(values: string[], n: number) {
   if (values.length !== n || values.some((t) => !t.trim()))
-    throw Error("두 식별자에 값이 있는 행만 선택하세요.");
+    throw Error(tx("두 식별자에 값이 있는 행만 선택하세요."));
   const ids = new Map<string, number>();
   const counts: number[] = [];
   const codes = values.map((name) => {
@@ -27,7 +28,7 @@ function indices(values: string[], n: number) {
   });
   if (counts.length < 2 || counts.length >= n)
     throw Error(
-      "두 식별자 모두 서로 다른 값이 2개 이상이고 반복 관측이 있어야 합니다.",
+      tx("두 식별자 모두 서로 다른 값이 2개 이상이고 반복 관측이 있어야 합니다."),
     );
   return { names: [...ids.keys()], counts, codes, size: counts.length };
 }
@@ -47,7 +48,7 @@ function maximize(evaluate: (u: number, v: number) => number) {
   };
   const zero = f(0, 0);
   if (!Number.isFinite(zero.value))
-    throw Error("잔차가 0에 가깝거나 고정효과의 열이 선형종속입니다.");
+    throw Error(tx("잔차가 0에 가깝거나 고정효과의 열이 선형종속입니다."));
   const grid = [0, 0.7, 2.1, 4, 6.5, 10, 14.5, bound];
   const coarse = grid.flatMap((u) => grid.map((v) => f(u, v)));
   const sort = (a: Point, b: Point) => b.value - a.value;
@@ -121,7 +122,7 @@ function maximize(evaluate: (u: number, v: number) => number) {
       }
     }
     throw Error(
-      "두 분산 성분이 분리되지 않습니다. 식별자 조합과 자료 분포를 확인하세요.",
+      tx("두 분산 성분이 분리되지 않습니다. 식별자 조합과 자료 분포를 확인하세요."),
     );
   }
   let best = simplex(seed);
@@ -136,7 +137,7 @@ function maximize(evaluate: (u: number, v: number) => number) {
   if (best.value - zero.value < 1e-8) best = zero;
   if (best.u > bound - 1e-4 || best.v > bound - 1e-4)
     throw Error(
-      "분산비의 안정적인 최댓값을 찾지 못했습니다. 모형과 잔차를 확인하세요.",
+      tx("분산비의 안정적인 최댓값을 찾지 못했습니다. 모형과 잔차를 확인하세요."),
     );
   return { best, zero };
 }
@@ -197,12 +198,12 @@ export function crossedIntercept(
     df = reml ? n - p : n;
   if (a.size > 5000 || q > 96 || n - p < 3)
     throw Error(
-      "두 식별자의 수준 수는 작은 쪽 96개, 큰 쪽 5,000개까지입니다. 잔차 자유도는 3 이상이어야 합니다.",
+      tx("두 식별자의 수준 수는 작은 쪽 96개, 큰 쪽 5,000개까지입니다. 잔차 자유도는 3 이상이어야 합니다."),
     );
   const center = mean(y),
     scale = Math.sqrt(addAll(y.map((v) => (v - center) ** 2)) / n);
   if (!(scale > 0 && Number.isFinite(scale)))
-    throw Error("반응변수의 단위를 확인하세요.");
+    throw Error(tx("반응변수의 단위를 확인하세요."));
   const base = new Float64Array(w * w);
   const sums = Array.from({ length: a.size }, () => new Float64Array(w));
   for (let i = 0; i < n; i++) {
@@ -224,10 +225,10 @@ export function crossedIntercept(
   const pairs = nz.reduce((s, l) => s + l.filter((j) => j < q).length, 0);
   if (pairs <= a.size)
     throw Error(
-      "두 식별자가 교차하지 않습니다. 같은 화자가 여러 문항에 답하고 같은 문항에 여러 화자가 답했는지 확인하세요.",
+      tx("두 식별자가 교차하지 않습니다. 같은 화자가 여러 문항에 답하고 같은 문항에 여러 화자가 답했는지 확인하세요."),
     );
   if (nz.reduce((s, l) => s + l.length ** 2, 0) > 2800000)
-    throw Error("두 식별자의 조합 수가 많습니다. 모형의 열 수를 줄이세요.");
+    throw Error(tx("두 식별자의 조합 수가 많습니다. 모형의 열 수를 줄이세요."));
   const L = new Float64Array(w * w);
   let lastU = -1,
     ldA = 0;

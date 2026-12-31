@@ -12,12 +12,25 @@ const format = (hour: number, minute: number) => `${pad(hour)}:${pad(minute)}`;
 const hour12 = (hour: number) => hour % 12 || 12;
 
 export function readTime(text: string, reference: string): string | null {
-  let input = text.trim();
-  const prefix = input.match(/^(오전|오후|午前|午後|上午|下午|AM|PM)/i);
-  const period = prefix ?? input.match(/(오전|오후|午前|午後|上午|下午|AM|PM)$/i);
-  const afternoon = /^(오후|午後|下午|PM)$/i.test(period?.[1] ?? "");
-  if (period) input = (prefix ? input.slice(period[0].length) : input.slice(0, -period[0].length)).trim();
+  let input = text.normalize("NFKC").replace(/[٠-٩۰-۹]/g, d => String(d.charCodeAt(0) & 15))
+    .replace(/[\u061c\u200e\u200f\u2066-\u2069]/g, "").trim().toLowerCase();
+  const labels = [
+    [t("오전"), "오전", "午前", "上午", "AM"],
+    [t("오후"), "오후", "午後", "下午", "PM"],
+  ];
+  let afternoon = false;
+  let period = false;
+  for (const [i, names] of labels.entries()) {
+    const token = names.map(name => name.normalize("NFKC").toLowerCase())
+      .find(name => name && (input.startsWith(name) || input.endsWith(name)));
+    if (!token) continue;
+    afternoon = i === 1;
+    period = true;
+    input = (input.startsWith(token) ? input.slice(token.length) : input.slice(0, -token.length)).trim();
+    break;
+  }
   if (period && !input) {
+    if (!/^(?:[01]?\d|2[0-3]):[0-5]\d$/.test(reference)) return null;
     const [hour, minute] = reference.split(":").map(Number);
     return format(hour % 12 + (afternoon ? 12 : 0), minute);
   }

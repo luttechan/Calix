@@ -1,3 +1,4 @@
+import { dayStamp } from "./dateEra";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   ArrowDownRight,
@@ -17,6 +18,7 @@ import {
   ListChecks,
   Mic2,
   NotebookPen,
+  Network,
   Pencil,
   Plus,
   Search,
@@ -108,7 +110,7 @@ function FilterRow({
   );
 }
 export function DetailsCard({ row }: { row: Entry }) {
-  const { entries, all, byId, projects, edit, jump, exportText, today } = useDesk();
+  const { entries, all, byId, projects, edit, jump, go, exportText, today } = useDesk();
   const project = projects.get(row.project);
   const papers = all.filter((p) => !p.archived && p.project === row.id);
   const attached = [...new Set([...row.links, ...papers.map((p) => p.id)])];
@@ -137,6 +139,9 @@ export function DetailsCard({ row }: { row: Entry }) {
       <div className="lab-line">
         <span className="lab-label">{kindName(row)}</span>
         <span className="lab-flex" />
+        {!row.archived && (row.kind === "meeting" || row.kind === "note") && (
+          <Small label="연결 노트" onClick={() => go("linked-notes", row.id)}><Network size={15} /></Small>
+        )}
         <Small label="텍스트로 저장" onClick={() => void exportText("txt", notesText([row]))}>
           <Download size={15} />
         </Small>
@@ -222,7 +227,7 @@ export function DetailsCard({ row }: { row: Entry }) {
                 <button key={item.id} type="button" className="lab-relation" onClick={() => jump(item)}>
                   <span>{item.title}</span>
                   <small>
-                    {kindName(item)} {item.day}
+                    {kindName(item)} {dayStamp(item.day)}
                   </small>
                 </button>
               )}
@@ -255,7 +260,7 @@ function matches(q: string) {
 
 export function Projects() {
   const { page, entries, projects, edit, today, update, all } = useDesk();
-  const first = entries.find((r) => r.id === page.id);
+  const first = useMemo(() => entries.find(r => r.id === page.id), [entries,page.id]);
   const [filter, choose] = useState(first?.kind === "project" ? first.id : first?.project || "");
   const [q, search] = useState("");
   const [archive, toggle] = useState(!!first?.archived);
@@ -263,7 +268,7 @@ export function Projects() {
   const [drag, setDrag] = useState("");
   const [over, setOver] = useState("");
   useEffect(() => {
-    const entry = entries.find((r) => r.id === page.id);
+    const entry = first;
     if (entry) {
       select(entry.id);
       choose(entry.kind === "project" ? entry.id : entry.project);
@@ -271,21 +276,29 @@ export function Projects() {
       search("");
     }
   }, [page.serial]);
-  const list = [...projects.values()]
-    .filter((p) => p.archived === archive)
-    .sort((a, b) => Number(b.pinned) - Number(a.pinned) || byDue(a, b));
-  const project = list.find((p) => p.id === filter);
-  const tasks = entries
-    .filter((r) => r.kind === "task" && r.archived === archive && (!project || project.id === r.project))
-    .filter(matches(q))
-    .sort(byDue);
+  const list = useMemo(() => [...projects.values()]
+    .filter(p => p.archived === archive)
+    .sort((a, b) => Number(b.pinned) - Number(a.pinned) || byDue(a, b)), [projects, archive]);
+  const project = list.find(p => p.id === filter);
+  const shownProjects = useMemo(() => list.filter(matches(q)), [list, q]);
+  const {tasks, lanes, deadlines} = useMemo(() => {
+    const tasks = entries
+      .filter(r => r.kind === "task" && r.archived === archive && (!project || project.id === r.project))
+      .filter(matches(q)).sort(byDue);
+    const lanes: Record<Phase,Entry[]> = {todo:[],doing:[],done:[]};
+    const deadlines: Entry[] = [];
+    for (const row of tasks) {
+      lanes[row.status]?.push(row);
+      if (row.status !== "done" && row.day && deadlines.length < 3) deadlines.push(row);
+    }
+    return {tasks,lanes,deadlines};
+  }, [entries, archive, project, q]);
   const active = tasks.find((x) => x.id === id) || project || tasks[0] || list[0];
   const assigned = project?.id || "";
-  const done = tasks.filter((r) => r.status === "done").length;
-  const deadlines = tasks.filter((r) => r.status !== "done" && r.day);
-  const papers = all.filter(
-    (p) => !p.archived && !!p.project && (!assigned || p.project === assigned),
-  ).length;
+  const done = lanes.done.length;
+  const papers = useMemo(() => all.filter(
+    p => !p.archived && !!p.project && (!assigned || p.project === assigned),
+  ).length, [all,assigned]);
   const addTask = (status: Phase = "todo") => edit({ kind: "task", project: assigned, status });
   const drop = (to: Phase) => {
     const task = tasks.find((x) => x.id === drag);
@@ -330,7 +343,7 @@ export function Projects() {
         >
           {t("전체")}
         </button>
-        {list.filter(matches(q)).map((row) => (
+        {shownProjects.map((row) => (
           <button
             type="button"
             key={row.id}
@@ -373,7 +386,7 @@ export function Projects() {
                 <Meter label={t("진행률")} value={done} total={tasks.length} />
                 {deadlines.length > 0 && (
                   <div className="lab-upcoming">
-                    {deadlines.slice(0, 3).map((task) => (
+                    {deadlines.map((task) => (
                       <button key={task.id} onClick={() => select(task.id)}>
                         <span>{task.title}</span>
                         <DateTag row={task} />
@@ -385,13 +398,16 @@ export function Projects() {
             )}
             <div className="lab-board">
               {phases.map((s) => {
-                const group = tasks.filter((row) => row.status === s);
+                const group = lanes[s];
                 return (
                   <section
                     className="lab-lane"
                     key={s}
                     data-over={over === s}
                     data-phase={s}
+                    onDragLeave={(event) => {
+                      if (over === s && !event.currentTarget.contains(event.relatedTarget as Node | null)) setOver("");
+                    }}
                     onDragOver={(e) => {
                       if (drag && !archive) {
                         e.preventDefault();

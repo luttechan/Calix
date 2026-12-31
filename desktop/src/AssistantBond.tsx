@@ -1,6 +1,7 @@
 import { OrchardIcon } from "./OrchardIcon";
 import { useEffect, useRef, useState } from "react";
-import { BookHeart, Heart, LockKeyhole } from "lucide-react";
+import { Heart } from "lucide-react";
+import { StoryButton } from "./companion/episodes/StoryButton";
 import { Modal } from "./App";
 import { OrchardProgress } from "./OrchardProgress";
 import { rpc } from "./bridge";
@@ -9,7 +10,7 @@ import { dateKey } from "./dates";
 import { t, useLanguage } from "./i18n";
 import "./assistant-bond.css";
 
-export type AssistantId = "clone" | "gana";
+export type AssistantId = import("./companion/policy").Resident;
 type BondAction = "greet" | "walk" | "gift" | "study";
 type GiftId = "ribbon" | "chocolate" | "bookmark";
 type Bond = {
@@ -33,20 +34,6 @@ const gifts = [
 ] as const;
 
 export const rankNames = ["첫 만남", "낯익은 사이", "과수원 친구", "든든한 동료", "오랜 단짝"] as const;
-const memories = {
-  clone: [
-    ["리본의 주인", "이 리본, 내 거야. 잘 어울리는 건… 알고 있었거든?"],
-    ["산책 약속", "오늘도 먼저 왔네. 딱히 기다린 건 아니지만, 한 바퀴 돌래?"],
-    ["옆자리", "이쪽 자리 비워 뒀어. 오늘 한 페이지는 나랑 같이 넘겨."],
-    ["우리만 아는 길", "네가 길 찾는 건 영 못 미더워. 앞으로도 내가 같이 가줄게."],
-  ],
-  gana: [
-    ["코코아 한 잔", "왔어? 초콜릿 녹여서 코코아 만들어 뒀어. 네 잔은 여기."],
-    ["느린 걸음", "오늘은 여기까지만 걸을까? 돌아가는 길은 천천히 가자."],
-    ["나란히 읽기", "네가 책을 펴면 나도 조용히 읽게 돼. 이 시간이 좋아."],
-    ["남겨 둔 자리", "얼마 만에 와도 괜찮아. 네 자리는 늘 여기야."],
-  ],
-} as const;
 
 export function useAssistantBond(assistant: AssistantId, studyMinute: number, notify: (message: string, error?: boolean) => void,enabled=true) {
   const {ganaUnlocked,grantCheck}=useHost();
@@ -110,7 +97,7 @@ export function useAssistantBond(assistant: AssistantId, studyMinute: number, no
         setLoadFailed(undefined);
         setRecord(next);
         if (next.earned) {
-          const text = next.rank > (state?.rank ?? 1) ? t("{0} 달성! 새 추억 해금", [t(rankNames[next.rank - 1])])
+          const text = next.rank > (state?.rank ?? 1) ? t("{0} 달성!", [t(rankNames[next.rank - 1])])
             : next.favorite ? t("좋아하는 선물로 호감도 +{0}", [next.earned])
             : t("호감도 +{0}", [next.earned]);
           setMessage({ assistant, text });
@@ -135,7 +122,7 @@ export function AssistantBond({ assistant, name, bond, onGift }: {
   onGift?: (variant: number) => void;
 }) {
   useLanguage();
-  const [dialog, setDialog] = useState<"gift" | "memories">();
+  const [dialog, setDialog] = useState<"gift">();
   const { state, act, pending, message, failed, retry } = bond;
   const canGrow = state != null && state.next !== null;
   const studyReady = state != null && state.study_seconds >= state.study_target;
@@ -154,7 +141,7 @@ export function AssistantBond({ assistant, name, bond, onGift }: {
       <strong>{name}</strong>
     </header>
       <div className="assistant-bond-rank">
-        <span>{state ? t(rankNames[rank - 1]) : failed ? <button type="button" onClick={retry}>{t("다시 시도")}</button> : t("불러오는 중")}</span>
+        <span>{state ? t(rankNames[rank - 1]) : failed ? <button data-co-cue="sync" type="button" onClick={retry}>{t("다시 시도")}</button> : t("불러오는 중")}</span>
         <span className="assistant-bond-hearts" aria-label={t("호감도 {0}단계", [rank])} role="img">
           {rankNames.map((label, index) => <Heart key={label} size={12} fill={index < rank ? "currentColor" : "none"} aria-hidden="true" />)}
         </span>
@@ -165,19 +152,18 @@ export function AssistantBond({ assistant, name, bond, onGift }: {
       <div className="assistant-bond-footer">
         <small>{state ? state.next === null ? t("최고 단계") : t("다음 단계까지 {0}", [state.next - state.points]) : "—"}</small>
         <div className="assistant-bond-buttons">
-          <button type="button" className="icon-button focus-tooltip" data-tooltip-above
+          <button data-co-cue="gift" type="button" className="icon-button focus-tooltip" data-tooltip-above
             aria-label={t(giftDone ? "오늘 선물 완료" : "선물하기")} data-tooltip={t(giftDone ? "오늘 선물 완료" : "선물하기")}
             aria-disabled={giftUnavailable} tabIndex={giftUnavailable ? -1 : undefined}
             onClick={() => { if (!giftUnavailable) setDialog("gift"); }}>
             <OrchardIcon name={giftDone ? "check" : "gift"} size={30} />
           </button>
-          <button type="button" className="icon-button focus-tooltip" data-tooltip-above
+          <button data-co-cue="prize" type="button" className="icon-button focus-tooltip" data-tooltip-above
             aria-label={state?.study_claimed ? studyTitle : t("집중 보상 받기")} data-tooltip={studyTitle}
             disabled={pending || !canGrow || !studyReady || state?.study_claimed} onClick={() => void act("study")}>
             <OrchardIcon name={state?.study_claimed ? "check" : "stopwatch"} size={30} />
           </button>
-          <button type="button" className="icon-button focus-tooltip" data-tooltip-above aria-label={t("함께한 추억")}
-            data-tooltip={t("함께한 추억")} disabled={!state} onClick={() => setDialog("memories")}><OrchardIcon name="book" size={30} /></button>
+          <StoryButton assistant={assistant} compact/>
         </div>
       </div>
     <div className="assistant-bond-notice">
@@ -187,7 +173,7 @@ export function AssistantBond({ assistant, name, bond, onGift }: {
     </div>
     {dialog === "gift" && <Modal title={t("{0}에게 선물하기", [name])} onClose={() => setDialog(undefined)}>
       <div className="assistant-bond-gifts">
-        {gifts.map((gift, variant) => <button key={gift.id} type="button" disabled={pending} onClick={() => {
+        {gifts.map((gift, variant) => <button data-co-cue="give" key={gift.id} type="button" disabled={pending} onClick={() => {
           void act("gift", gift.id).then(success => {
             if (!success) return;
             setDialog(undefined);
@@ -195,18 +181,6 @@ export function AssistantBond({ assistant, name, bond, onGift }: {
           });
         }}><OrchardIcon name={gift.id} size={40} />{t(gift.label)}</button>)}
       </div>
-    </Modal>}
-    {dialog === "memories" && <Modal title={t("{0}와 함께한 추억", [name])} onClose={() => setDialog(undefined)}>
-      <ol className="assistant-bond-memories">
-        {memories[assistant].map(([title, text], index) => {
-          const unlocked = rank >= index + 2;
-          return <li key={title} data-locked={!unlocked}>
-            <header>{unlocked ? <OrchardIcon name="book" size={30} /> : <LockKeyhole size={15} aria-hidden="true" />}
-              <strong>{t(title)}</strong><small>{t("{0}단계", [index + 2])}</small></header>
-            {unlocked && <p>{t(text)}</p>}
-          </li>;
-        })}
-      </ol>
     </Modal>}
   </section>;
 }

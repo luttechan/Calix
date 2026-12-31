@@ -12,8 +12,10 @@ from engine_logging import SecretSafeFormatter
 
 
 class Diagnostics(logging.Handler):
-    def __init__(self):
+    def __init__(self, *, trace_requests=False):
         super().__init__()
+        self.trace_requests = trace_requests
+        self._restore = None
         self.enabled = False
         self.started = time.monotonic()
         self.rows = deque(maxlen=600)
@@ -23,6 +25,13 @@ class Diagnostics(logging.Handler):
 
     def set_enabled(self, enabled):
         with self.lock_rows:
+            # Avoid importing requests during startup. An app lock and a
+            # manual stop must both detach the optional diagnostic hook.
+            if self.trace_requests and enabled is True and self._restore is None:
+                self._restore = self.install_http_trace()
+            elif enabled is not True and self._restore:
+                self._restore()
+                self._restore = None
             self.enabled = enabled is True
             self.rows.clear()
         return self.enabled
@@ -110,4 +119,8 @@ class Diagnostics(logging.Handler):
             return response
 
         requests.Session.send = send
-        return lambda: setattr(requests.Session, "send", original)
+
+        def restore():
+            if requests.Session.send is send:
+                requests.Session.send = original
+        return restore

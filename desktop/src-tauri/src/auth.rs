@@ -47,16 +47,31 @@ pub async fn auth_open(app: AppHandle, webview: Webview, theme: Option<String>, 
     let theme = theme.filter(|t| crate::THEMES.contains(&t.as_str())).unwrap_or_else(|| crate::DEFAULT_THEME.into());
     let font = if font.as_deref() == Some("windows") { "windows" } else { "pretendard" };
     let page = format!("login.html?theme={theme}&font={font}&language={language}");
-    WebviewWindowBuilder::new(&app, "login", WebviewUrl::App(page.into()))
-        .additional_browser_args(crate::reminder::UI_ARGS).title("Calix 로그인").inner_size(1040.0, 780.0).min_inner_size(820.0, 600.0)
+    crate::ui_window(&app, "login", page)
+        .title("Calix 로그인").inner_size(1040.0, 780.0).min_inner_size(820.0, 600.0)
         .decorations(false).always_on_top(!app.state::<crate::DeveloperState>().0.load(std::sync::atomic::Ordering::SeqCst)).center().build()
-        .map_err(|error| format!("로그인 창을 열지 못했습니다. ({error})"))?;
+        .map_err(|error| {
+            eprintln!("Sign-in window: {error}");
+            "로그인 창을 열지 못했습니다."
+        })?;
     crate::focus_developer(&app);
     Ok(())
 }
 
 #[derive(Deserialize)]
 pub struct Bounds { x: f64, y: f64, width: f64, height: f64 }
+
+pub(crate) fn school_view(
+    label: &str,
+    url: url::Url,
+    directory: std::path::PathBuf,
+) -> WebviewBuilder<tauri::Wry> {
+    WebviewBuilder::new(label, WebviewUrl::External(url))
+        .data_directory(directory)
+        .additional_browser_args(crate::campus::ARGS)
+        .incognito(false)
+        .general_autofill_enabled(false)
+}
 
 #[tauri::command]
 pub async fn auth_mount(app: AppHandle, webview: Webview, bounds: Bounds) -> Result<(), String> {
@@ -76,8 +91,7 @@ pub async fn auth_mount(app: AppHandle, webview: Webview, bounds: Bounds) -> Res
     let directory = crate::campus::directory(&app)?;
     let page_app = app.clone();
     let popup_app = app.clone();
-    let builder = WebviewBuilder::new("school-login", WebviewUrl::External("https://canvas.bufs.ac.kr/login".parse().unwrap()))
-        .data_directory(directory).additional_browser_args(crate::campus::ARGS).incognito(false).general_autofill_enabled(false)
+    let builder = school_view("school-login", "https://canvas.bufs.ac.kr/login".parse().unwrap(), directory)
         .on_navigation(campus)
         .on_page_load(move |_view, payload| {
             let _ = page_app.emit_to("login", "auth:page", json!({"loaded":matches!(payload.event(),PageLoadEvent::Finished)}));
@@ -92,7 +106,10 @@ pub async fn auth_mount(app: AppHandle, webview: Webview, bounds: Bounds) -> Res
             NewWindowResponse::Deny
         });
     window.add_child(builder, LogicalPosition::new(bounds.x,bounds.y), LogicalSize::new(bounds.width,bounds.height))
-        .map_err(|error| format!("학교 로그인 화면을 열지 못했습니다. ({error})"))?;
+        .map_err(|error| {
+            eprintln!("School sign-in WebView: {error}");
+            "학교 로그인 화면을 불러오지 못했습니다."
+        })?;
     crate::focus_developer(&app);
     Ok(())
 }
@@ -101,9 +118,9 @@ pub async fn auth_mount(app: AppHandle, webview: Webview, bounds: Bounds) -> Res
 pub async fn auth_complete(app: AppHandle, webview: Webview) -> Result<(), String> {
     trusted(&webview, &["login"])?;
     let identity = crate::campus::identity_internal(&app).await.map_err(|error| {
-        if error.contains("AUTH_REQUIRED") { "학교 계정으로 로그인한 후 ‘로그인 완료’를 누르세요.".to_string() }
-        else if error.contains("INVALID_JSON") { "학교 서버의 응답을 읽지 못했습니다. 잠시 후 다시 시도하세요.".to_string() }
-        else { format!("학교 로그인 상태를 확인하지 못했습니다. ({error})") }
+        if error.contains("AUTH_REQUIRED") { "학교 계정에 로그인하지 않았습니다.".to_string() }
+        else if error.contains("INVALID_JSON") { "학교 서버의 응답을 읽지 못했습니다.".to_string() }
+        else { "학교 로그인 상태를 확인하지 못했습니다.".to_string() }
     })?;
     app.emit_to("main", "auth:identity", identity).map_err(|_| "로그인 정보를 전달하지 못했습니다.".into())
 }

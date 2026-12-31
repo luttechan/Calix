@@ -1,0 +1,85 @@
+.reminder-settings > form[hidden],
+.reminder-settings .alarm-enable[hidden],
+.reminder-settings .boot-tone input[hidden]{display:none!important}
+.reminder-settings .boot-sound .alarm-fields{
+  container:boot-panel/inline-size;padding:16px 22px;scrollbar-gutter:stable both-edges;
+}
+.boot-sound .boot-tone{
+  --chime:var(--accent,#db719f);--hush:var(--muted);
+  width:min(810px,100%);min-width:0;display:grid;align-content:start;gap:12px;
+  margin:0 auto;text-align:left;
+}
+.boot-heading,.boot-heading>div,.boot-limits,.boot-item{display:flex;align-items:center;gap:10px;min-width:0}
+.boot-heading,.boot-limits{justify-content:space-between}
+.boot-heading h3{font-size:16px;line-height:1.4;margin:0;letter-spacing:-.02em}
+.boot-heading span,.boot-limits,.boot-only{color:var(--hush);font-size:12px;font-weight:540}
+.boot-only{margin:0}
+.boot-tone button.boot-switch{
+  width:43px;height:25px;min-height:25px;display:flex;justify-content:flex-start;align-items:center;
+  border-radius:19px;border:0;background:color-mix(in srgb,currentColor 30%,transparent);
+  padding:3px;box-shadow:inset 0 0 0 1px #0001;
+}
+.boot-switch i{display:block;height:19px;width:19px;border-radius:50%;background:#fff;box-shadow:0 1px 4px #0003}
+.boot-tone button.boot-switch[aria-checked=true]{background:var(--chime)}
+.boot-tone button.boot-switch[aria-checked=true] i{translate:18px;background:var(--accent-ink,#fff)}
+@media (prefers-reduced-motion:no-preference){
+  :root:not([data-no-motion],[data-reduce-motion],[data-performance=low]) .boot-switch i{transition:translate .22s cubic-bezier(.25,.8,.22,1)}
+}
+.boot-choice{
+  display:grid;gap:10px;min-width:0;padding:14px 18px 10px;
+  border:1px solid var(--line);border-radius:18px;
+  background:radial-gradient(ellipse at 0 0,#e47bb224,transparent 66%),color-mix(in srgb,var(--surface) 46%,transparent);
+}
+.boot-clip{display:grid;align-items:center;gap:14px;grid-template-columns:auto minmax(0,1fr) auto}
+.boot-clip div{display:grid;gap:3px}
+.boot-clip strong,.boot-option span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.boot-clip strong{font-size:17px;letter-spacing:-.02em;line-height:1.4}
+.boot-clip span{font-size:12px;color:var(--hush);font-variant-numeric:tabular-nums}
+.boot-tone button.boot-preview{width:41px;height:41px;border-radius:50%;padding:0;justify-content:center}
+.boot-choice[data-playing=true] button.boot-preview{color:var(--chime);border-color:var(--chime)}
+.reminder-settings .boot-volume{display:flex;flex-direction:row;align-items:center;gap:13px;min-width:0;color:var(--hush)}
+.boot-volume output{font-size:13px;min-width:3.1em;text-align:right;font-variant-numeric:tabular-nums}
+.reminder-settings .boot-volume input{
+  flex:1;min-width:0;min-height:24px;padding:0;background:transparent;margin:0;box-shadow:none;border:none;accent-color:var(--chime)
+}
+.boot-presets{display:grid;border-radius:16px;border:1px solid var(--line);min-width:0}
+.boot-item{gap:4px;padding:1px 6px}
+.boot-item+.boot-item{border-top:1px solid var(--line)}
+.boot-tone button.boot-option{
+  flex:1;border-radius:10px;padding:8px 10px;border:1px solid transparent;background:transparent;
+  justify-content:flex-start;display:flex;min-width:0;color:inherit;gap:10px;min-height:38px;font-size:14px;
+}
+.boot-tone button.boot-option:hover{background:color-mix(in srgb,var(--chime) 10%,transparent)}
+.boot-option span{flex:1;text-align:left}
+.boot-option i{flex:none;width:14px;height:14px;border-radius:50%;background:linear-gradient(145deg,#fbb5d0,#a84b7d)}
+.boot-option[data-tone=classic] i{background:linear-gradient(145deg,#a2b6ff,#5a5ea2)}
+.boot-tone button.boot-option[aria-pressed=true]{font-weight:735}
+.boot-option[aria-pressed=true] svg:last-child{color:var(--chime)}
+.boot-tone .boot-item button.quiet{padding:5px;width:34px;min-height:34px;height:34px}
+.boot-limits{flex-wrap:wrap;row-gap:4px}
+.boot-failure{color:var(--danger);overflow-wrap:anywhere}
+.reminder-settings .alarm-tabs{flex-wrap:wrap;row-gap:1px}
+@container boot-panel (min-width:550px) {
+  .boot-sound .boot-tone{grid-template-columns:minmax(0,1.35fr) minmax(212px,1fr);column-gap:16px;row-gap:10px}
+  .boot-heading,.boot-limits,.boot-only{grid-column:1/-1}
+  .boot-sound .boot-choice{align-content:center;gap:17px}
+  .boot-tone .boot-item{padding-block:1px}
+  .boot-tone button.boot-option{min-height:34px}
+  .boot-clip strong{font-size:15px;white-space:normal;word-break:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+}
+@media (max-height:740px) {
+  .workspace main:has(#alarm-pane-boot:not([hidden])) {overflow-y:auto}
+  .workspace main > #settings-pane-alarms:not([hidden]):has(#alarm-pane-boot:not([hidden])){min-height:378px;overflow:visible}
+  .reminder-settings .boot-sound .alarm-fields {padding:10px 15px}
+}
+@media(max-width:965px){
+  .reminder-settings .alarm-tabs button{padding-inline:10px}
+  .boot-choice{padding:14px}
+  .boot-clip{gap:8px}
+  .boot-clip img{width:40px;height:40px}
+  .boot-clip strong{font-size:15px}
+}
+@media(forced-colors:active){
+  .boot-tone button.boot-switch{border:1px solid ButtonText}
+  .boot-tone .boot-switch i{background:ButtonText!important}
+}

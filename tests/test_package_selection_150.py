@@ -19,11 +19,17 @@ def prepare(tmp_path):
         'desktop/src-tauri/binaries/calix-engine-x86_64-pc-windows-msvc.exe':'current-engine',
         'desktop/src-tauri/engine/_internal/runtime.txt':'current-runtime',
         'desktop/src-tauri/engine/Calix-Interpreter.exe':'current-reader',
+        'desktop/src-tauri/engine/Calix-Memoria.exe':'current-memoria',
+        'desktop/src-tauri/engine/memoria/memoria-core.exe':'current-memoria-core',
+        'desktop/src-tauri/engine/memoria/NOTICES.txt':'memoria-notices',
         'desktop/src-tauri/engine/calix-maintenance.exe':'MZ-current-Tauri-shell',
         'desktop/.build/packages/Calix-1.5.0-Orchard.zip':'fixture-orchard-pack',
         'tools/aurora-installer/pack_installer.py':(ROOT/'tools/aurora-installer/pack_installer.py').read_text(encoding='utf-8'),
         'desktop/src-tauri/target/release/bundle/nsis/Calix_1.4.21_x64-setup.exe':'old-cached-installer',
         'LICENSE':'license','asset/style/Pretendard-OFL.txt':'font license',
+        'LICENSES/MIT.txt':'retained notice',
+        'docs/licensing.md':'scope',
+        'THIRD_PARTY_NOTICES.md':'components',
         'asset/style/PretendardJP-OFL.txt':'Japanese font license',
     }
     for name,text in files.items():
@@ -44,6 +50,11 @@ def test_cached_installer_from_old_version_is_never_selected(tmp_path,monkeypatc
     assert wrapper[:-56] == b'MZ-current-Tauri-shell' + payload
     with ZipFile(tmp_path/'desktop/.build/packages/Calix-1.5.0-Windows-x64.zip') as archive:
         assert archive.read('Calix 1.5.0/Calix-Interpreter.exe') == b'current-reader'
+        assert archive.read('Calix 1.5.0/Calix-Memoria.exe') == b'current-memoria'
+        assert archive.read('Calix 1.5.0/_internal/memoria/memoria-core.exe') == b'current-memoria-core'
+        assert archive.read('Calix 1.5.0/_internal/memoria/NOTICES.txt') == b'memoria-notices'
+        for name in ('LICENSE', 'LICENSES/MIT.txt', 'docs/licensing.md', 'THIRD_PARTY_NOTICES.md'):
+            assert archive.read('Calix 1.5.0/' + name) == (tmp_path / name).read_bytes()
         assert archive.read('Calix 1.5.0/PretendardJP-OFL.txt') == b'Japanese font license'
 
 def test_missing_current_installer_never_falls_back_to_old_version(tmp_path,monkeypatch):

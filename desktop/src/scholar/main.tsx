@@ -1,3 +1,4 @@
+import { tx, txSuffix, scholarLocale } from "./labels";
 import React, {
   useState,
   useEffect,
@@ -9,7 +10,10 @@ import React, {
 import { ArrowLeft } from "lucide-react";
 import { dragWindow } from "../windowDrag";
 import { useCalix } from "../App";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { useGlassSettings, glassLooks } from "../glassTheme";
+import { entrance } from "../glassScenes";
+import { motionReduced } from "../motion";
+import { WindowControls } from "../WindowControls";
 import {
   Activity,
   Atom,
@@ -28,7 +32,6 @@ import {
   History,
   Languages,
   LibraryBig,
-  Minus,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
@@ -38,10 +41,8 @@ import {
   Search,
   Settings2,
   Sigma,
-  Square,
   Sun,
   Trash2,
-  X,
   NotebookPen,
 } from "lucide-react";
 import {
@@ -96,7 +97,7 @@ import {
 import { Capacity, ImportPanel } from "./ArchivePanel";
 import { NoteBody, describe } from "./Notes";
 import catalog from "./catalog.json";
-import logo from "./assets/calix.svg";
+import logo from "../../../asset/icons/scholar.svg";
 
 const icons = {
   graph: Activity,
@@ -117,9 +118,12 @@ const all: Record<Id, () => Promise<{ default: Tool }>> = {
   statistics: () => import("./statistics"),
 };
 const cache = new Map<Id, Tool>();
-const tool = (key: Id) => catalog.find((d) => d.id === key)!;
+const tool = (key: Id) => {
+  const entry = catalog.find((d) => d.id === key)!;
+  return { ...entry, title: tx(entry.title), summary: tx(entry.summary), advanced: tx(entry.advanced) };
+};
 const when = (date: string) =>
-  new Date(date).toLocaleString("ko-KR", {
+  new Date(date).toLocaleString(scholarLocale(), {
     month: "short",
     day: "numeric",
     hour: "2-digit",
@@ -137,32 +141,19 @@ type Popup =
   | "remove"
   | null;
 type Disk = { state: Workspace; revision: string; recovery?: boolean };
-function Win({ close, children }: { close: () => void; children?: ReactNode }) {
-  const win = getCurrentWindow();
+function Win({ close, children, backLabel }: { close: () => void; children?: ReactNode; backLabel?: string }) {
   return (
     <header className="titlebar" onMouseDown={dragWindow}>
-      <button type="button" className="btn flat back" title="연구실로 돌아가기" aria-label="연구실로 돌아가기" onClick={close}>
-        <ArrowLeft size={16} /><span>연구실</span>
+      <button type="button" className="btn flat back" title={backLabel ?? tx("연구실로 돌아가기")} aria-label={backLabel ?? tx("연구실로 돌아가기")} onClick={close}>
+        <ArrowLeft size={16} /><span>{backLabel ? "Calix" : tx("연구실")}</span>
       </button>
       <div className="brand">
-        <img src={logo} />
+        <img src={logo} alt="" />
         <b>Calix</b> Scholar
       </div>
       {children}
       <div className="spacer" />
-      {win && (
-        <div className="winctl">
-          <IconBtn label="최소화" onClick={() => void win.minimize().then(() => window.dispatchEvent(new Event("calix:window-minimized"))).catch(report)}>
-            <Minus />
-          </IconBtn>
-          <IconBtn label="크기 전환" onClick={() => void win.toggleMaximize()}>
-            <Square />
-          </IconBtn>
-          <IconBtn label="Scholar 닫기" onClick={close}>
-            <X />
-          </IconBtn>
-        </div>
-      )}
+      <WindowControls closeDesk={close}/>
     </header>
   );
 }
@@ -176,18 +167,18 @@ class Catch extends Component<
   }
   render() {
     return this.state.e ? (
-      <Panel title="입력 자료를 확인하세요">
+      <Panel title={tx("입력 자료를 확인하세요")}>
         <InfoBox error>{this.state.e}</InfoBox>
-        <Btn onClick={() => this.setState({ e: undefined })}>다시 시도</Btn>
-        <Btn onClick={this.props.reset}>새 프로젝트</Btn>
+        <Btn onClick={() => this.setState({ e: undefined })}>{tx("다시 시도")}</Btn>
+        <Btn onClick={this.props.reset}>{tx("새 프로젝트")}</Btn>
       </Panel>
     ) : (
       this.props.children
     );
   }
 }
-type Host = { closeDesk: () => void };
-export default function Shell({closeDesk}: Host) {
+type Host = { closeDesk: () => void; onGuide: () => void; backLabel?: string };
+export default function Shell({closeDesk, onGuide, backLabel}: Host) {
   const [initial, set] = useState<Disk | null>(null),
     [error, fail] = useState("");
   async function start(recovery = false) {
@@ -204,28 +195,28 @@ export default function Shell({closeDesk}: Host) {
   if (!initial)
     return (
       <div className="scholar-sheet">
-        <Win close={closeDesk} />
+        <Win backLabel={backLabel} close={closeDesk} />
         <div className="startup">
           {error ? (
-            <Panel title="연구 자료를 열 수 없습니다">
+            <Panel title={tx("연구 자료를 열 수 없습니다")}>
               <InfoBox error>{error}</InfoBox>
-              <p>저장본 변경 없음</p>
+              <p>{tx("저장본 변경 없음")}</p>
               <Row>
-                <Btn onClick={() => void start()}>다시 시도</Btn>
+                <Btn onClick={() => void start()}>{tx("다시 시도")}</Btn>
                 <Btn look="primary" onClick={() => void start(true)}>
-                  이전 저장본 열기
+                  {tx("이전 저장본 열기")}
                 </Btn>
               </Row>
             </Panel>
           ) : (
-            <img src={logo} />
+            <img src={logo} alt="" />
           )}
         </div>
       </div>
     );
-  return <App initial={initial} closeDesk={closeDesk} />;
+  return <App initial={initial} closeDesk={closeDesk} onGuide={onGuide} backLabel={backLabel} />;
 }
-function App({ initial, closeDesk }: { initial: Disk } & Host) {
+function App({ initial, closeDesk, onGuide, backLabel }: { initial: Disk } & Host) {
   const { leave } = useCalix();
   const [w, set] = useState(initial.state);
   const [popup, open] = useState<Popup>(initial.recovery ? "shelf" : null);
@@ -242,7 +233,7 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
     [title, changeTitle] = useState(""),
     [selected, select] = useState(""),
     [lost, loss] = useState("");
-  const [saved, mark] = useState(initial.recovery ? "이전 저장본" : "저장됨");
+  const [saved, mark] = useState(initial.recovery ? tx("이전 저장본") : tx("저장됨"));
   const [quit, askQuit] = useState(false);
   const rev = useRef(initial.revision),
     last = useRef(initial.state),
@@ -261,8 +252,13 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
   const [commandItems, index] = useState<{ tool: Id; tab: Tab }[]>([]);
   const mod = cache.get(id);
   const tab = mod?.tabs.find((v) => v.id === project.tabs[id]) || mod?.tabs[0];
-  const dark = w.theme === "dark" || (w.theme === "system" && osDark);
+  const glass = useGlassSettings();
+  const hostDark = !glassLooks.find(x => x.id === glass.look)!.light;
+  const dark = w.theme === "dark" || (w.theme === "system" && (glass.enabled ? hostDark : osDark));
   const main = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (glass.enabled && tab) return entrance(main.current,"scholar");
+  }, [glass.enabled,id,tab?.id]);
   useEffect(() => {
     const q = matchMedia("(prefers-color-scheme:dark)"),
       f = () => osToggle(q.matches);
@@ -329,7 +325,7 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
     if (saving.current) return saving.current;
     const run = async () => {
       while (last.current !== present.current || recover.current) {
-        mark("저장 중");
+        mark(tx("저장 중"));
         const next = present.current;
         try {
           const version = await saveData(
@@ -340,11 +336,11 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
           rev.current = version;
           last.current = next;
           recover.current = false;
-          mark("저장됨");
+          mark(tx("저장됨"));
           loss("");
         } catch (e) {
           loss(human(e));
-          mark("저장 실패");
+          mark(tx("저장 실패"));
           throw e;
         }
       }
@@ -356,13 +352,13 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
   }
   function clickSave() {
     void persist()
-      .then(() => alertUser("변경 사항을 저장했습니다."))
+      .then(() => alertUser(tx("변경 사항을 저장했습니다.")))
       .catch(report);
   }
   useLayoutEffect(() => {
     present.current = w;
     if (recover.current || w === last.current) return;
-    mark("저장 대기");
+    mark(tx("저장 대기"));
     const t = setTimeout(() => {
       void persist().catch(() => {});
     }, 500);
@@ -438,7 +434,7 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
     set(next);
     queueArchive(null);
     open(null);
-    alertUser("프로젝트 " + chosen.size + "개를 추가했습니다.");
+    alertUser(tx("프로젝트 {0}개를 추가했습니다.", chosen.size));
   }
   async function importFile([f]: File[]) {
     const job = ++importPending.current;
@@ -479,15 +475,15 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
     if (!tab || !main.current) return;
     const content = main.current;
     if (content.querySelector('[aria-busy="true"]')) {
-      alertUser("분석 완료 후 기록 가능", true);
+      alertUser(tx("분석 완료 후 기록 가능"), true);
       return;
     }
     if (content.querySelector(".info.warn")) {
-      alertUser("입력값을 확인하세요.", true);
+      alertUser(tx("입력값을 확인하세요."), true);
       return;
     }
     if (project.notes.length >= 500) {
-      alertUser("프로젝트당 기록은 최대 500개입니다.", true);
+      alertUser(tx("프로젝트당 기록은 최대 500개입니다."), true);
       return;
     }
     const n = capture(
@@ -498,12 +494,13 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
       describe(content) || tab.detail,
     );
     patch((p) => ({ ...p, notes: [n, ...p.notes] }));
-    alertUser("연구 기록에 추가했습니다.");
+    alertUser(tx("연구 기록에 추가했습니다."));
   }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.repeat)
-        return;
+      if (e.defaultPrevented || e.isComposing || e.altKey || e.shiftKey || e.repeat) return;
+      const guide = e.key === "F1" && !(e.ctrlKey || e.metaKey);
+      if (!guide && !(e.ctrlKey || e.metaKey)) return;
       const root = main.current?.getRootNode();
       if (!(root instanceof ShadowRoot)) return;
       // Chromium returns focus to the host dialog or body on non-focusable text.
@@ -511,6 +508,11 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
       const blank = frame && (e.target === frame || (e.target === document.body &&
         document.querySelectorAll("dialog:modal").length === 1));
       if (!blank && !e.composedPath().includes(root)) return;
+      if (guide) {
+        e.preventDefault();
+        if (!root.querySelector("dialog[open]")) onGuide();
+        return;
+      }
       if (e.key.toLowerCase() === "s") {
         e.preventDefault();
         if (recover.current) open("shelf");
@@ -580,8 +582,11 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
           ),
       }}
     >
-      <div className={"app scholar-sheet" + (small ? " folded" : "")} data-theme={dark ? "dark" : "light"} style={{"--tone": active.color} as React.CSSProperties}>
-        <Win close={() => void close()}>
+      <div className={"app scholar-sheet" + (small ? " folded" : "")} data-theme={dark ? "dark" : "light"}
+        data-glass={glass.enabled ? (hostDark === dark ? "inherit" : "independent") : undefined}
+        data-animate={glass.enabled && !motionReduced() || undefined}
+        style={{"--tone": active.color} as React.CSSProperties}>
+        <Win backLabel={backLabel} close={() => void close()}>
           <button className="current-project" onClick={() => open("shelf")}>
             <FolderClosed />
             <span>{project.title}</span>
@@ -593,29 +598,29 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
           </span>
           <div className="spacer" />
           <IconBtn
-            label="도구 찾기  Ctrl K"
+            label={tx("도구 찾기  Ctrl K")}
             onClick={findTool}
           >
             <Search />
           </IconBtn>
           <IconBtn
-            label={dark ? "밝은 화면" : "어두운 화면"}
+            label={dark ? tx("밝은 화면") : tx("어두운 화면")}
             onClick={() =>
               set((x) => ({ ...x, theme: dark ? "light" : "dark" }))
             }
           >
             {dark ? <Sun /> : <Moon />}
           </IconBtn>
-          <IconBtn label="사용 안내" onClick={() => open("help")}>
+          <IconBtn label={tx("사용 안내")} onClick={() => open("help")}>
             <BookOpen />
           </IconBtn>
         </Win>
         <div className="body">
           <aside className="navrail">
             <div className="rail-heading">
-              <span>연구 도구</span>
+              <span>{tx("연구 도구")}</span>
               <IconBtn
-                label="메뉴 접기 또는 펼치기"
+                label={tx("메뉴 접기 또는 펼치기")}
                 onClick={() => fold((v) => !v)}
               >
                 {small ? <PanelLeftOpen /> : <PanelLeftClose />}
@@ -645,29 +650,29 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
             <div className="spacer" />
             <nav>
               <button
-                title="연구 기록"
-                aria-label="연구 기록"
+                title={tx("연구 기록")}
+                aria-label={tx("연구 기록")}
                 onClick={() => open("notes")}
               >
                 <NotebookPen />
-                <span>연구 기록</span>
+                <span>{tx("연구 기록")}</span>
                 {day.length > 0 && <small>{day.length}</small>}
               </button>
               <button
-                title="프로젝트"
-                aria-label="프로젝트"
+                title={tx("프로젝트")}
+                aria-label={tx("프로젝트")}
                 onClick={() => open("shelf")}
               >
                 <LibraryBig />
-                <span>프로젝트</span>
+                <span>{tx("프로젝트")}</span>
               </button>
               <button
-                title="도구 관리"
-                aria-label="도구 관리"
+                title={tx("도구 관리")}
+                aria-label={tx("도구 관리")}
                 onClick={() => open("tools")}
               >
                 <Settings2 />
-                <span>도구 관리</span>
+                <span>{tx("도구 관리")}</span>
               </button>
             </nav>
           </aside>
@@ -675,9 +680,9 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
             {recover.current && !lost && (
               <div className="save-error recovery">
                 <History />
-                <span>이전 저장본 미리보기 / 자동 저장 중지</span>
+                <span>{tx("이전 저장본 미리보기 / 자동 저장 중지")}</span>
                 <Btn look="primary" onClick={clickSave}>
-                  이전본 사용
+                  {tx("이전본 사용")}
                 </Btn>
               </div>
             )}
@@ -685,23 +690,22 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
               <div className="save-error">
                 <CircleAlert />
                 <span>{lost}</span>
-                <Btn onClick={clickSave}>다시 시도</Btn>
-                <Btn onClick={() => backup()}>내보내기</Btn>
+                <Btn onClick={clickSave}>{tx("다시 시도")}</Btn>
+                <Btn onClick={() => backup()}>{tx("내보내기")}</Btn>
               </div>
             )}
             <div className="page">
               <div className="page-top">
                 <div>
                   <h1>{active.title}</h1>
-                  <p>{tab?.detail || active.summary}</p>
                 </div>
                 <Btn
                   icon={<BookPlus />}
                   onClick={note}
-                  title="현재 분석 기록  Ctrl J"
+                  title={tx("현재 분석 기록  Ctrl J")}
                   disabled={!tab || !mod}
                 >
-                  기록 추가
+                  {tx("기록 추가")}
                 </Btn>
               </div>
               {loadError ? (
@@ -711,12 +715,11 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
                   <div
                     className="tabs"
                     role="navigation"
-                    aria-label={active.title + " 도구"}
+                    aria-label={tx("{0} 도구", active.title)}
                   >
                     {mod.tabs.map((z) => (
                       <button
                         key={z.id}
-                        title={z.detail}
                         aria-current={tab.id === z.id ? "page" : undefined}
                         onClick={() => route(id, z.id)}
                       >
@@ -729,18 +732,18 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
                   </Catch>
                 </>
               ) : (
-                <div className="blank">도구를 여는 중</div>
+                <div className="blank">{tx("도구를 여는 중")}</div>
               )}
             </div>
           </main>
         </div>
       {popup === "new" || popup === "rename" ? (
         <Dialog
-          title={popup === "new" ? "새 프로젝트" : "프로젝트 이름"}
+          title={popup === "new" ? tx("새 프로젝트") : tx("프로젝트 이름")}
           close={closePop}
           actions={
             <>
-              <Btn onClick={closePop}>취소</Btn>
+              <Btn onClick={closePop}>{tx("취소")}</Btn>
               <Btn
                 look="primary"
                 disabled={!titleFor(title)}
@@ -750,13 +753,13 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
                   closePop();
                 }}
               >
-                {popup === "new" ? "만들기" : "저장"}
+                {popup === "new" ? tx("만들기") : tx("저장")}
               </Btn>
             </>
           }
         >
           <Field
-            label="프로젝트 이름"
+            label={tx("프로젝트 이름")}
             value={title}
             set={changeTitle}
             maxLength={90}
@@ -765,26 +768,25 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
       ) : null}
       {popup === "shelf" && (
         <Dialog
-          title="프로젝트"
+          title={tx("프로젝트")}
           close={closePop}
           actions={
             <>
               <Btn icon={<Download />} onClick={saveAll}>
-                전체 백업
+                {tx("전체 백업")}
               </Btn>
               <FileBtn accept=".json" onFiles={importFile}>
-                불러오기
+                {tx("불러오기")}
               </FileBtn>
               <Btn look="primary" icon={<Plus />} onClick={newProject}>
-                새 프로젝트
+                {tx("새 프로젝트")}
               </Btn>
             </>
           }
         >
           {recover.current && (
             <InfoBox error>
-              자동 저장이 중지되었습니다. 이전본을 사용하면 손상된 파일은 따로
-              보관합니다. <Btn onClick={clickSave}>이전본 사용</Btn>
+              {tx("자동 저장이 중지되었습니다. 이전본을 사용하면 손상된 파일은 따로 보관합니다.")} <Btn onClick={clickSave}>{tx("이전본 사용")}</Btn>
             </InfoBox>
           )}
           <Capacity w={w} />
@@ -805,13 +807,13 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
                 >
                   <b>{p.title}</b>
                   <small>
-                    {tool(p.tool).title} / 기록 {p.notes.length}개 /{" "}
+                    {tool(p.tool).title} {tx("/ 기록")} {p.notes.length}{txSuffix("개 /")}{" "}
                     {when(p.updated)}
                   </small>
                 </button>
                 {p.id === w.current && (
                   <IconBtn
-                    label="이름 변경"
+                    label={tx("이름 변경")}
                     onClick={() => {
                       changeTitle(p.title);
                       open("rename");
@@ -821,12 +823,12 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
                   </IconBtn>
                 )}
                 <IconBtn
-                  label="복제"
+                  label={tx("복제")}
                   onClick={() =>
                     add({
                       ...p,
                       id: uid(),
-                      title: p.title.slice(0, 77) + " 복사본",
+                      title: tx("{0} 복사본", p.title.slice(0, 77)),
                       created: stamp(),
                       updated: stamp(),
                     })
@@ -834,11 +836,11 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
                 >
                   <Copy />
                 </IconBtn>
-                <IconBtn label="프로젝트 내보내기" onClick={() => backup(p)}>
+                <IconBtn label={tx("프로젝트 내보내기")} onClick={() => backup(p)}>
                   <Download />
                 </IconBtn>
                 <IconBtn
-                  label="프로젝트 삭제"
+                  label={tx("프로젝트 삭제")}
                   disabled={w.projects.length === 1}
                   onClick={() => {
                     select(p.id);
@@ -851,7 +853,7 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
             ))}
           </div>
           <p className="muted">
-            자동 저장본은 현재 Windows 계정에서만 열립니다. 전체 백업과 개별 JSON의 원문과 입력값은 암호화되지 않습니다.
+            {tx("자동 저장본은 현재 Windows 계정에서만 열립니다. 전체 백업과 개별 JSON의 원문과 입력값은 암호화되지 않습니다.")}
           </p>
         </Dialog>
       )}
@@ -867,11 +869,11 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
       )}
       {popup === "remove" && (
         <Dialog
-          title="프로젝트를 삭제할까요?"
+          title={tx("프로젝트를 삭제할까요?")}
           close={closePop}
           actions={
             <>
-              <Btn onClick={closePop}>취소</Btn>
+              <Btn onClick={closePop}>{tx("취소")}</Btn>
               <Btn
                 look="danger"
                 onClick={() => {
@@ -889,39 +891,39 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
                   closePop();
                 }}
               >
-                삭제
+                {tx("삭제")}
               </Btn>
             </>
           }
         >
           <b>{w.projects.find((p) => p.id === selected)?.title}</b>
-          <p>이 프로젝트의 입력 자료와 연구 기록이 함께 삭제됩니다.</p>
+          <p>{tx("이 프로젝트의 입력 자료와 연구 기록이 함께 삭제됩니다.")} {tx("되돌릴 수 없습니다.")}</p>
         </Dialog>
       )}
       {popup === "tools" && (
         <Dialog
           wide
-          title="도구 관리"
+          title={tx("도구 관리")}
           close={closePop}
           actions={
             <>
               <Btn onClick={() => set((x) => ({ ...x, enabled: [...names] }))}>
-                모두 표시
+                {tx("모두 표시")}
               </Btn>
               <Btn look="primary" onClick={closePop}>
-                완료
+                {tx("완료")}
               </Btn>
             </>
           }
         >
           <Row>
-            <span>화면</span>
+            <span>{tx("화면")}</span>
             <Seg
-              label="화면"
+              label={tx("화면")}
               items={[
-                ["system", "시스템"],
-                ["light", "밝게"],
-                ["dark", "어둡게"],
+                ["system", tx("시스템")],
+                ["light", tx("밝게")],
+                ["dark", tx("어둡게")],
               ]}
               value={w.theme}
               set={(t) =>
@@ -929,9 +931,6 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
               }
             />
           </Row>
-          <p className="muted">
-            도구를 숨겨도 연구 기록은 유지됩니다.
-          </p>
           <div className="tools-grid">
             {names.map((k) => {
               const m = tool(k),
@@ -941,7 +940,6 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
                   <I style={{ color: m.color }} />
                   <div>
                     <b>{m.title}</b>
-                    <p>{m.summary}</p>
                     <small>{m.advanced}</small>
                   </div>
                   <input
@@ -957,16 +955,16 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
         </Dialog>
       )}
       {popup === "search" && (
-        <Dialog title="도구 찾기" close={closePop}>
+        <Dialog title={tx("도구 찾기")} close={closePop}>
           <input
             autoFocus
             role="combobox"
-            aria-label="도구 찾기"
+            aria-label={tx("도구 찾기")}
             aria-controls="tool-matches"
             aria-expanded
             aria-autocomplete="list"
             aria-activedescendant={cursor >= 0 ? "tool-option-" + cursor : undefined}
-            placeholder="회귀, FFT, 미분, 연어…"
+            placeholder={tx("회귀, FFT, 미분, 연어…")}
             value={query}
             onChange={(e) => {
               search(e.target.value);
@@ -984,24 +982,23 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
               }
             }}
           />
-          <div className="finder" id="tool-matches" ref={finder} role="listbox" aria-label="검색 결과">
+          <div className="finder" id="tool-matches" ref={finder} role="listbox" aria-label={tx("검색 결과")}>
             {filtered.map(({ tool: id, tab }, i) => (
               <button key={id + tab.id} role="option" tabIndex={-1} id={"tool-option-" + i}
                 aria-selected={i === cursor} onClick={() => route(id, tab.id)}>
                 <span>{tool(id).title}</span>
                 <b>{tab.title}</b>
-                <small>{tab.detail}</small>
               </button>
             ))}
             {!filtered.length && (
-              <Empty>표시 중인 도구에서 찾지 못했습니다.</Empty>
+              <Empty>{tx("표시 중인 도구에서 찾지 못했습니다.")}</Empty>
             )}
           </div>
         </Dialog>
       )}
       {popup === "notes" && (
         <Dialog
-          title="연구 기록"
+          title={tx("연구 기록")}
           close={closePop}
           wide
           actions={
@@ -1010,29 +1007,27 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
                 icon={<Download />}
                 onClick={() =>
                   void download(
-                    project.title + "-노트",
+                    tx("{0}-노트", project.title),
                     "md",
                     printable(project),
                   )
                 }
               >
-                노트 내보내기
+                {tx("노트 내보내기")}
               </Btn>
               <Btn look="primary" onClick={closePop}>
-                닫기
+                {tx("닫기")}
               </Btn>
             </>
           }
         >
           <Field
-            label="프로젝트 메모"
+            label={tx("프로젝트 메모")}
             area={3}
             value={project.memo}
             set={(memo) => patch((p) => ({ ...p, memo }))}
           />
-          <p className="muted">
-            복원본은 새 프로젝트로 열립니다. 노트에는 요약과 메모, 프로젝트에는 입력 자료도 저장합니다. 원음은 별도 보관.
-          </p>
+          <p className="muted">{tx("복원 시 새 프로젝트 생성. 원음 제외.")}</p>
           {day.map((n, i) => (
             <details key={n.id} className="record">
               <summary>
@@ -1041,7 +1036,7 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
               </summary>
               <NoteBody current={n} all={day} index={i} />
               <Field
-                label="관찰 메모"
+                label={tx("관찰 메모")}
                 area={2}
                 value={n.memo}
                 set={(v) => changeMemo(n, v)}
@@ -1051,9 +1046,10 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
                   onClick={() => add(restore(project, n))}
                   icon={<RotateCcw />}
                 >
-                  복원본 열기
+                  {tx("복원본 열기")}
                 </Btn>
-                <Btn onClick={() => void copy(n.summary)}>결과 복사</Btn>
+                <Btn onClick={() => void copy(n.summary)}>{tx("결과 복사")}</Btn>
+                {selected === n.id && <small role="status">{tx("되돌릴 수 없습니다.")}</small>}
                 <Btn
                   look={selected === n.id ? "danger" : "subtle"}
                   onClick={() => {
@@ -1066,58 +1062,58 @@ function App({ initial, closeDesk }: { initial: Disk } & Host) {
                     } else select(n.id);
                   }}
                 >
-                  {selected === n.id ? "기록 삭제 확인" : "삭제"}
+                  {selected === n.id ? tx("기록 삭제 확인") : tx("삭제")}
                 </Btn>
               </Row>
             </details>
           ))}
           {day.length === 0 && (
-            <Empty>연구 기록 없음</Empty>
+            <Empty>{tx("연구 기록 없음")}</Empty>
           )}
         </Dialog>
       )}
       {popup === "help" && (
         <Dialog title="Calix Scholar" close={closePop}>
           <div className="help">
-            <b>연구 프로젝트</b>
-            <p>입력값 자동 저장. ‘기록 추가’로 결과 비교.</p>
-            <p>초기 자료는 실습용입니다. 정밀 수치는 CSV로 내보내세요.</p>
-            <b>단축키</b>
+            <Btn look="primary" onClick={() => { closePop(); onGuide(); }}>
+              {tx("메뉴 안내　F1")}
+            </Btn>
+            <b>{tx("단축키")}</b>
             <p>
-              Ctrl K　도구 찾기
+              {tx("Ctrl K　도구 찾기")}
               <br />
-              Ctrl N　새 프로젝트
+              {tx("Ctrl N　새 프로젝트")}
               <br />
-              Ctrl S 저장
+              {tx("Ctrl S 저장")}
               <br />
-              Ctrl J　현재 분석 기록
+              {tx("Ctrl J　현재 분석 기록")}
             </p>
-            <b>저장 및 이전</b>
-            <p>프로젝트 저장 한도 24 MiB</p>
-            <p>다른 PC로 이전할 때는 프로젝트 → 전체 백업을 이용하세요.</p>
+            <b>{tx("저장 및 이전")}</b>
+            <p>{tx("프로젝트 저장 한도 24 MiB")}</p>
+            <p>{tx("PC 이전　프로젝트 → 전체 백업")}</p>
           </div>
         </Dialog>
       )}
       {quit && (
         <Dialog
-          title="저장하지 않은 변경 사항"
+          title={tx("저장하지 않은 변경 사항")}
           close={() => askQuit(false)}
           actions={
             <>
-              <Btn onClick={() => askQuit(false)}>계속 작업</Btn>
-              <Btn onClick={saveAll}>전체 백업</Btn>
-              <Btn onClick={() => backup()}>프로젝트 내보내기</Btn>
+              <Btn onClick={() => askQuit(false)}>{tx("계속 작업")}</Btn>
+              <Btn onClick={saveAll}>{tx("전체 백업")}</Btn>
+              <Btn onClick={() => backup()}>{tx("프로젝트 내보내기")}</Btn>
               <Btn
                 look="danger"
                 onClick={closeDesk}
               >
-                저장하지 않고 닫기
+                {tx("저장하지 않고 닫기")}
               </Btn>
             </>
           }
         >
           <InfoBox error>
-            {lost || "이전 저장본의 변경 내용을 확인하세요."}
+            {lost || tx("이전 저장본의 변경 내용을 확인하세요.")}
           </InfoBox>
         </Dialog>
       )}

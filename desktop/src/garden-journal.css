@@ -1,0 +1,1270 @@
+/* Garden journals. All UI outside the viewport is clipped by the dialog,
+   never the individual controls. Preserve focus and scroll on draft edits. */
+:root .modal.garden-world {
+  --garden-tint: color-mix(in srgb, var(--ink) 5%, transparent);
+  --garden-paper:
+    linear-gradient(155deg, var(--lens-face), transparent 73%),
+    color-mix(in srgb, var(--surface) 61%, transparent);
+  --garden-round: 16px;
+  width: min(1100px, 96vw);
+  max-height: min(94dvh, 1010px);
+  padding: 0;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  overscroll-behavior: contain;
+  scrollbar-gutter: auto;
+}
+:root .modal.garden-world > header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0;
+  padding: 16px 23px 14px;
+  border-bottom: 1px solid var(--line);
+}
+:root .modal.garden-world > header h2 {
+  margin: 0 auto 0 0;
+  letter-spacing: -0.045em;
+  font-size: 20px;
+  font-weight: 740;
+}
+:root .modal.garden-world > form {
+  display: block;
+  gap: 0;
+}
+:root .garden-world:not(.garden-bookmarks) :is(h3, p, small, span) {
+  margin: 0;
+  line-height: 1.45;
+}
+.garden-world h3 {
+  font-size: 16px;
+  letter-spacing: -0.038em;
+  font-weight: 720;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.garden-world h3 svg {
+  color: var(--accent);
+}
+.garden-world small,
+.garden-world :is(header, time) small {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 560;
+}
+.garden-world :is(strong, b) {
+  font-weight: 690;
+  letter-spacing: -0.025em;
+}
+.garden-world :is(input, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+  line-height: 1.5;
+}
+.garden-world button {
+  font-size: 13px;
+}
+.garden-world button.icon-button {
+  height: 32px;
+  min-height: 32px;
+  width: 32px;
+  min-width: 32px;
+  padding: 0;
+}
+.garden-world :where(.plan-alert) {
+  margin: 0 20px 14px;
+}
+.garden-world :is(.life-pages, .balance-grid) section > header,
+.garden-dayline,
+.garden-footer,
+.garden-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.garden-world :is(.life-pages, .balance-grid) section > header h3 {
+  margin-inline-end: auto;
+}
+:root .garden-world:not(.garden-bookmarks) :is(.life-pages, .balance-grid) section > header h3 {
+  margin-right: auto;
+}
+.garden-dayline {
+  justify-content: center;
+  margin: 15px 0;
+}
+.garden-dayline strong {
+  min-width: 168px;
+  text-align: center;
+  letter-spacing: -0.038em;
+  font-size: 16px;
+}
+.garden-dayline button:last-child {
+  min-height: 32px;
+  padding: 6px 12px;
+}
+.garden-world .garden-footer {
+  padding: 14px 22px 18px;
+  border-top: 1px solid var(--line);
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.garden-world .garden-footer :is(strong, span) {
+  margin-right: auto;
+  font-size: 13px;
+}
+.garden-world :is([role="alert"], .garden-footer strong) {
+  color: var(--danger);
+}
+.garden-world .garden-footer button {
+  min-width: 74px;
+  min-height: 39px;
+}
+.garden-world .garden-footer .primary {
+  min-width: 100px;
+}
+.garden-strip {
+  margin-bottom: 12px;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+:root[data-glass-look] .garden-strip > button,
+.modal .garden-breathe {
+  position: relative;
+  min-height: 34px;
+  gap: 7px;
+  border: 1px solid var(--lens-rim);
+  font-size: 13px;
+  padding: 7px 12px;
+  border-radius: 30px;
+  background: color-mix(in srgb, var(--surface) 56%, transparent);
+}
+:root[data-glass-look] .garden-strip > button:is(:hover, :focus-visible),
+.modal .garden-breathe:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.garden-strip > button svg,
+.modal .garden-breathe svg {
+  color: var(--accent);
+}
+:root .garden-segment {
+  display: flex;
+  padding: 3px;
+  gap: 2px;
+  align-items: stretch;
+  min-height: 34px;
+  background: var(--ui-field);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+}
+:root .garden-segment > button {
+  flex: 1 0 auto;
+  border: none;
+  padding: 4px 13px;
+  font-size: 12px;
+  font-weight: 660;
+  min-height: 28px;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+}
+:root .garden-segment > button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  color: var(--accent);
+  box-shadow: var(--lens-inset);
+}
+:root .garden-segment > button:not(:disabled):hover {
+  color: var(--ink);
+  background: var(--lens-floor);
+}
+/* Match the destination before either the data or the lazy view arrives. */
+.garden-pending {
+  display: grid;
+  place-content: center;
+  height: min(calc(94dvh - 63px), var(--journal-height, 644px));
+}
+.day-log .garden-pending { --journal-height: 735px; }
+.photo-log .garden-pending { --journal-height: 582px; }
+.week-log .garden-pending { --journal-height: calc(clamp(300px, 46dvh, 425px) + 206px); }
+.calm-log .garden-pending { --journal-height: calc(clamp(138px, 94dvh - 339px, 309px) + 260px); }
+@media (max-height: 700px) {
+  .week-log .garden-pending { --journal-height: calc(min(320px, 48dvh) + 194px); }
+}
+.life-pages {
+  display: grid;
+  grid-template-columns: minmax(250px, 1fr) minmax(320px, 1.28fr) minmax(252px, 1fr);
+  gap: 14px;
+  margin: 0 20px 20px;
+}
+.life-pages > section,
+.balance-grid > section,
+.week-overview > div,
+.week-notes > label {
+  background: var(--garden-paper);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  box-shadow: var(--lens-inset);
+  border-radius: var(--garden-round);
+  padding: 17px;
+}
+:root .life-pages > .lunar-log {
+  --muted: #e2e2ff;
+  --accent: #ffe4af;
+  --ink: #fefaff;
+  color: var(--ink);
+  color-scheme: dark;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  background:
+    radial-gradient(ellipse 100% 32% at 35% 91%, #cf9fdd41, transparent),
+    radial-gradient(ellipse 90% 70% at 97% 3%, #967ed742, transparent),
+    radial-gradient(circle at 53% 38%, #735d954d, transparent 54%),
+    linear-gradient(160deg, #1d183a, #373369 65%, #292345);
+  box-shadow: inset 0 1px #fff2;
+}
+:root .lunar-log button.icon-button {
+  background: #b5aeee1b;
+  color: #f8f5ff;
+  border: 1px solid #ffffff22;
+}
+:root .lunar-log button.icon-button:not(:disabled):hover {
+  background: #ffffff2a;
+}
+.lunar-log .lunar-scene {
+  position: relative;
+  flex: auto;
+  display: grid;
+  align-content: center;
+  background:
+    radial-gradient(1px 1px at 9% 26%, #fff, transparent),
+    radial-gradient(1.4px 1.4px at 92% 17%, #fff, transparent),
+    radial-gradient(1px 1px at 21% 85%, #fff, transparent),
+    radial-gradient(1px 1px at 76% 55%, #fff8, transparent);
+}
+.lunar-scene > div {
+  position: absolute;
+  inset: 19% 10% 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.lunar-scene > div strong {
+  font-size: clamp(19px, 1.95vw, 28px);
+  letter-spacing: -0.05em;
+  text-shadow: 0 1px 16px #eec8ff70;
+}
+.lunar-scene > div small {
+  font-size: 13px;
+  transform: rotate(-12deg);
+  font-weight: 720;
+  letter-spacing: 0.08em;
+}
+.lunar-scene > div small span {
+  font-size: 17px;
+}
+.lunar-scene > div > span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.moon-dial {
+  width: 100%;
+  display: block;
+  overflow: visible;
+  user-select: none;
+  cursor: grab;
+  touch-action: none;
+  border-radius: 14px;
+}
+.moon-dial:active {
+  cursor: grabbing;
+}
+.moon-dial:focus:not(:focus-visible) {
+  outline: none;
+}
+.moon-dial:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.lunar-edit {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+:root .modal .lunar-edit label,
+:root .modal .life-pages label.log-field {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.lunar-edit label > span,
+.log-field > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+:root[data-glass-look] .modal.garden-world .lunar-edit input[type="time"] {
+  padding: 6px 4px;
+  font-size: 12px;
+  line-height: 1.3;
+  color: #f8f4ff;
+  background: #ece6ff13;
+  border: 1px solid #fffbff27;
+  box-shadow: none;
+}
+.lunar-edit input::-webkit-calendar-picker-indicator {
+  padding: 0;
+  margin: 0;
+  max-width: 12px;
+}
+.moon-week {
+  display: flex;
+  gap: 6px;
+  align-items: end;
+  justify-content: space-around;
+  margin-top: auto;
+  padding: 16px 4px 0;
+  border-top: 1px solid #ffffff20;
+}
+.moon-week > div {
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+}
+.moon-week i {
+  height: 48px;
+  width: 12px;
+  border-radius: 20px;
+  background: #d8e7ff1f;
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+}
+.moon-week b {
+  display: block;
+  width: 100%;
+  border-radius: 20px;
+  background: linear-gradient(#fff2ce, #ffc3e4 42%, #b48be7);
+}
+.moon-week small {
+  font-size: 11px;
+}
+.day-moods {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mood-faces {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+:root .life-pages .mood-faces > button {
+  border-color: transparent;
+  border-radius: 13px;
+  background: transparent;
+  gap: 6px;
+  display: flex;
+  flex-direction: column;
+  padding: 9px 0;
+  min-width: 0;
+  font-size: 11px;
+  letter-spacing: -0.03em;
+  line-height: 1.25;
+}
+.life-pages .mood-faces svg {
+  color: color-mix(in srgb, var(--bud) 80%, var(--ink));
+}
+:root .life-pages .mood-faces > button:is(:hover, [aria-pressed="true"]) {
+  background: color-mix(in srgb, var(--bud) 18%, transparent);
+  border-color: color-mix(in srgb, var(--bud) 50%, transparent);
+}
+:root .life-pages .log-energy {
+  margin-bottom: 9px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+:root .modal .life-pages .log-energy label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex: 1;
+  gap: 7px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+:root .modal .life-pages .log-energy input {
+  flex: 1;
+  min-height: 24px;
+  padding: 0;
+  accent-color: var(--accent);
+  background: transparent;
+  box-shadow: none;
+}
+.log-energy small {
+  min-width: 35px;
+  text-align: right;
+}
+:root .modal .life-pages label.life-favor {
+  position: relative;
+  display: block;
+}
+.life-favor > span {
+  display: inline-block;
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--accent);
+  font-size: 12px;
+  letter-spacing: 0.03em;
+}
+:root .modal .life-pages label.life-favor input {
+  padding-left: 41px;
+}
+:root .modal .life-pages :is(.log-field, .life-favor) input {
+  min-height: 38px;
+  height: 38px;
+  font-size: 14px;
+}
+:root .modal .life-pages label.log-field {
+  margin-top: auto;
+  padding-top: 10px;
+}
+:root .modal .life-pages .log-field > span {
+  font-size: 15px;
+  letter-spacing: -0.03em;
+}
+.mood-calendar {
+  display: flex;
+  flex-direction: column;
+}
+.mood-cells {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-auto-rows: minmax(25px, 1fr);
+  gap: 4px;
+  flex: auto;
+  margin-top: 9px;
+}
+.mood-cells small {
+  align-self: center;
+  text-align: center;
+}
+:root .mood-cells button {
+  flex-direction: column;
+  min-width: 0;
+  min-height: 35px;
+  gap: 0;
+  padding: 2px 0;
+  border-radius: 9px;
+  letter-spacing: -0.03em;
+  font-size: 12px;
+  background: var(--garden-tint);
+  border: 1px solid transparent;
+  color: var(--muted);
+}
+:root .mood-cells button:not([data-color=""]) {
+  color: color-mix(in srgb, var(--bud) 45%, var(--ink));
+  background: color-mix(in srgb, var(--bud) 18%, transparent);
+}
+:root .mood-cells button:is([aria-pressed="true"], :hover:not(:disabled)) {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+.album-current {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+}
+.album-current textarea {
+  resize: vertical;
+}
+.album-shelf {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.album-shelf > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(115px, 100%), 1fr));
+  gap: 10px;
+  max-height: 385px;
+  overflow: auto;
+  padding: 2px;
+}
+:root button.garden-photo {
+  display: flex;
+  text-align: left;
+  flex-direction: column;
+  gap: 6px;
+  white-space: normal;
+  padding: 8px 8px 12px;
+  align-items: stretch;
+  justify-content: flex-start;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+:root button.garden-photo[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.garden-photo time {
+  font-size: 11px;
+  color: var(--accent);
+}
+.garden-photo > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+}
+.garden-photo :is(img, .photo-page) {
+  width: 100%;
+  aspect-ratio: 1.4;
+  object-fit: cover;
+  border-radius: 8px;
+}
+.photo-page {
+  background:
+    repeating-linear-gradient(180deg, #ffffff27 0 1px, transparent 1px 13px),
+    linear-gradient(120deg, #e5accc58, #8899ed4d);
+  display: grid;
+  place-items: center;
+}
+:root .modal.garden-bookmarks {
+  width: min(680px, 94vw);
+}
+.garden-bookmarks > .book-detail {
+  margin: 16px;
+}
+.garden-bookmarks .quote-list {
+  max-height: 31dvh;
+}
+:root .goal-marks {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 4px;
+}
+:root .goal-marks button {
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  aspect-ratio: 1;
+  padding: 0;
+  background: var(--lens-floor);
+  border-radius: 12px;
+  border-color: transparent;
+}
+:root .goal-marks button:is([aria-pressed="true"], :hover) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.goal-purpose {
+  margin: 5px 0 11px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-weight: 480;
+  opacity: 0.88;
+}
+
+/* Four stages use one fixed reading area. Only long goal and plan lists scroll. */
+:root .modal.week-log {
+  width: min(840px, 95vw);
+}
+.week-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  padding: 0 22px;
+}
+:root .week-log .week-steps > button {
+  height: 37px;
+  font-size: 13px;
+  font-weight: 620;
+  gap: 7px;
+  border: 0;
+  border-bottom: 2px solid var(--line);
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+}
+:root .week-log .week-steps > button:is([aria-current="step"], :hover) {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+:root .week-log .week-steps > button[data-past] {
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.week-steps span {
+  font-size: 11px;
+}
+.week-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  height: clamp(300px, 46dvh, 425px);
+  margin: 18px 20px;
+  overflow: auto;
+  padding: 4px;
+}
+.week-overview,
+.week-notes {
+  display: grid;
+  grid-template-columns: 1.62fr 1fr;
+  gap: 13px;
+  flex: 1;
+}
+.week-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.week-bars > strong {
+  font-size: clamp(22px, 2vw, 31px);
+  letter-spacing: -0.06em;
+}
+.week-bars > div {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  flex: 1;
+}
+.week-bars > div > div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+}
+.week-bars i {
+  width: min(100%, 28px);
+  border-radius: 7px;
+  background: var(--line);
+}
+.week-bars [data-on] i {
+  background: linear-gradient(160deg, var(--accent), var(--lens-glow));
+  box-shadow: inset 0 1px 0 #fffffe40;
+}
+.week-bars span {
+  font-size: 12px;
+}
+.week-counts {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.week-counts > div {
+  flex: 1;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 12px;
+  align-content: center;
+  padding-inline: 8px;
+}
+.week-counts > div + div {
+  border-top: 1px solid var(--line);
+}
+.week-counts svg {
+  grid-row: span 2;
+  align-self: center;
+  box-sizing: content-box;
+  padding: 10px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--bud) 18%, transparent);
+  color: color-mix(in srgb, var(--bud) 70%, var(--ink));
+}
+.week-counts span {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 13px;
+}
+.week-counts b {
+  font-size: 21px;
+}
+.week-notes {
+  height: min-content;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto 1fr;
+}
+:root .week-notes > label {
+  font-size: 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.week-notes textarea {
+  resize: vertical;
+  flex: 1;
+  min-height: 130px;
+  max-height: 225px;
+}
+.week-quotes {
+  grid-column: 1/-1;
+  border-radius: 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.week-quotes p {
+  font-size: 13px;
+  line-height: 1.6;
+  display: flex;
+  gap: 20px;
+  overflow-wrap: anywhere;
+}
+.week-quotes time {
+  min-width: 88px;
+  color: var(--muted);
+}
+.week-goals {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(310px, 100%), 1fr));
+  gap: 12px;
+}
+:root .week-goals button {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  gap: 10px;
+  background: var(--garden-paper);
+  padding: 16px;
+  text-align: left;
+  border-radius: 15px;
+  min-height: 90px;
+  white-space: normal;
+}
+:root .week-goals button:is(:hover, [aria-pressed="true"]) {
+  border-color: color-mix(in srgb, var(--bud) 72%, var(--ink));
+  box-shadow: 0 0 0 1px var(--bud);
+}
+.week-goals svg {
+  color: color-mix(in srgb, var(--bud) 70%, var(--ink));
+}
+.week-goals > button > div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+.week-goals strong {
+  font-size: 16px;
+}
+.week-goals i,
+.week-goals b {
+  display: block;
+  height: 5px;
+  background: var(--line);
+  border-radius: 7px;
+  margin-top: 4px;
+}
+.week-goals b {
+  margin-top: 0;
+  background: var(--bud);
+}
+:root .week-log :is(button.week-add, button.week-seed) {
+  align-self: flex-start;
+  background: var(--garden-tint);
+  max-width: 100%;
+  white-space: normal;
+  padding: 7px 12px;
+}
+.week-intents {
+  display: grid;
+  gap: 10px;
+}
+.week-intents > div {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(135px, 1fr) 130px 132px 114px 34px;
+  gap: 10px;
+}
+:root .week-intents label:has(input) {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.week-intents label:has(input) {
+  white-space: nowrap;
+}
+:root .week-intents input[type="number"] {
+  min-width: 0;
+  width: 0;
+  flex: 1 1 auto;
+  padding-inline: 7px;
+}
+/* Small history cells have one keyboard stop. Navigate by row or by week. */
+:root .garden-metrics {
+  --bud: #d5aced;
+}
+.balance-grid {
+  display: grid;
+  grid-template-columns: 32% minmax(0, 1fr);
+  gap: 14px;
+  margin: 20px;
+}
+.balance-rings > div {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  flex: 1;
+}
+.balance-rings > div > svg {
+  width: 45%;
+  max-width: 164px;
+}
+.balance-rings > div > div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 11px;
+}
+:root .balance-rings p {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+.balance-rings p i {
+  height: 8px;
+  width: 8px;
+  background: var(--bud);
+  border-radius: 50%;
+}
+.balance-rings p strong {
+  margin-left: auto;
+  color: var(--ink);
+}
+:root .balance-rings button.balance-today {
+  width: 100%;
+  gap: 8px;
+  border-color: var(--line);
+  background: var(--garden-tint);
+  padding: 5px 12px;
+}
+.balance-today i {
+  width: 1px;
+  background: var(--line);
+  height: 16px;
+  margin-inline: 8px;
+}
+.balance-today svg {
+  color: var(--accent);
+}
+.balance-today svg:last-child {
+  margin-left: auto;
+}
+:root .balance-rings,
+.balance-history {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+.balance-total,
+.balance-preview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+}
+.balance-total strong {
+  font-size: 27px;
+  letter-spacing: -0.058em;
+}
+.forty-weeks {
+  display: grid;
+  grid-template: repeat(7, 1fr) / repeat(40, 1fr);
+  grid-auto-flow: column;
+  align-items: center;
+  gap: 4px;
+  --dot: var(--accent);
+  margin: auto 0;
+}
+.forty-weeks[data-mode="pages"] {
+  --dot: color-mix(in srgb, var(--ink) 12%, #91b8fa);
+}
+:root[data-glass-look] .modal.garden-metrics .forty-weeks button {
+  --level: 0%;
+  background: color-mix(in srgb, var(--dot) var(--level), var(--garden-tint));
+  aspect-ratio: 1;
+  min-width: 0;
+  min-height: 0;
+  height: auto;
+  max-height: none;
+  width: 100%;
+  padding: 0;
+  gap: 0;
+  border: 0;
+  box-shadow: inset 0 0 0 1px var(--line);
+  border-radius: 3px;
+}
+:root[data-glass-look] .modal.garden-metrics .forty-weeks button[data-level="1"] {
+  --level: 23%;
+}
+:root[data-glass-look] .modal.garden-metrics .forty-weeks button[data-level="2"] {
+  --level: 46%;
+}
+:root[data-glass-look] .modal.garden-metrics .forty-weeks button[data-level="3"] {
+  --level: 68%;
+}
+:root[data-glass-look] .modal.garden-metrics .forty-weeks button[data-level="4"] {
+  --level: 100%;
+}
+:root[data-glass-look] .modal.garden-metrics .forty-weeks button[aria-pressed="true"] {
+  outline: 1px solid var(--ink);
+  outline-offset: 1px;
+}
+.balance-preview {
+  color: var(--muted);
+  font-size: 12px;
+}
+:root .balance-preview > button {
+  padding: 3px 0;
+  min-height: 30px;
+  background: none;
+  border: 0;
+  color: var(--muted);
+}
+.balance-preview b {
+  color: var(--ink);
+  padding-left: 5px;
+}
+.balance-medals {
+  grid-column: 1/-1;
+}
+.balance-medals header button {
+  font-size: 12px;
+  min-height: 30px;
+  padding: 6px 9px;
+}
+.balance-medals > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 13px;
+}
+:root .balance-medals > div > button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 12px;
+  padding: 10px 14px;
+  background: var(--garden-tint);
+  border: 1px solid transparent;
+  min-width: 0;
+  border-radius: 14px;
+  white-space: normal;
+}
+.balance-medals > div > button i {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: var(--bud-ink);
+  background: linear-gradient(160deg, #ffffff70, transparent), var(--bud);
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  box-shadow:
+    inset 0 1px 2px #ffffff90,
+    0 0 21px color-mix(in srgb, var(--bud) 34%, transparent);
+}
+:root .balance-medals > div > button:disabled {
+  opacity: 0.67;
+  filter: none;
+}
+.balance-medals > div > button:disabled i {
+  background: var(--garden-tint);
+  box-shadow: none;
+  color: var(--muted);
+}
+.balance-medals > div > button > div {
+  display: grid;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+.balance-medals > div > button:not(:disabled):is(:hover, :focus-visible) {
+  border-color: var(--bud);
+}
+.garden-world.calm-log.modal {
+  width: min(560px, 94vw);
+}
+.breath-space {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 21px;
+  padding: 25px 16px;
+  background:
+    radial-gradient(ellipse 80% 60% at 50% 39%, #b7f8ff27, transparent),
+    radial-gradient(ellipse 140% 45% at 93% 103%, #436c9470, transparent),
+    linear-gradient(130deg, #191a37e8, #162c3af7);
+  color: #fcfaff;
+}
+.breath-space .garden-segment {
+  background: #fff1;
+  border: 1px solid #fff2;
+}
+:root .breath-space .garden-segment button {
+  color: #fff9ff;
+}
+:root .breath-space .garden-segment button[aria-pressed="true"] {
+  background: #dbcaf942;
+}
+.breath-flower {
+  position: relative;
+  width: clamp(138px, 94dvh - 339px, 309px);
+  aspect-ratio: 1;
+  flex: none;
+}
+.breath-petals {
+  overflow: clip;
+  overflow-clip-margin: 22px;
+}
+.breath-flower > svg,
+.breath-petals,
+.breath-petals > div {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.breath-petals i {
+  position: absolute;
+  left: 27%;
+  top: 5%;
+  width: 46%;
+  height: 52%;
+  border-radius: 52% 48% 62% 38% / 60% 55% 45% 40%;
+  background: radial-gradient(ellipse at 48% 98%, #3630702b 26%, #bc9df84c 64%, #8dfadeb3 105%);
+  border: 1px solid #f3fffe4f;
+  transform-origin: 50% 87%;
+}
+@keyframes petal-air {
+  0%,
+  100% {
+    transform: scale(0.6) rotate(-27deg);
+  }
+  40% {
+    transform: scale(1) rotate(14deg);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion]) .breath-space:not([data-done]) .breath-petals i {
+    animation: petal-air 10s ease-in-out infinite;
+  }
+  :root:not([data-reduce-motion]) .breath-space[data-running="false"] .breath-petals i {
+    animation-play-state: paused;
+  }
+}
+.breath-cue {
+  position: absolute;
+  inset: 26%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, #18243cc9 10%, #17233b77 60%, transparent 73%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  text-shadow: 0 1px 9px #231d59;
+}
+.breath-cue b {
+  font-size: 18px;
+}
+.breath-cue strong {
+  font-size: 28px;
+  line-height: 1;
+}
+.breath-left {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  font-size: 13px;
+  opacity: 0.96;
+}
+.breath-left time {
+  font-size: 31px;
+  letter-spacing: -0.045em;
+  font-weight: 720;
+}
+.breath-tools {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 13px;
+}
+:root .breath-tools button.icon-button {
+  background: #cfddff10;
+  border-color: #ffffff24;
+  color: #eef2ff;
+}
+.breath-tools button.primary {
+  min-width: 130px;
+}
+@media (max-width: 980px) {
+  .life-pages {
+    grid-template-columns: minmax(249px, 0.85fr) minmax(320px, 1.16fr);
+    gap: 11px;
+    margin-inline: 13px;
+  }
+  .life-pages .mood-calendar {
+    grid-column: 1/-1;
+  }
+  .life-pages .mood-cells {
+    grid-template-columns: repeat(7, 1fr);
+    gap: 4px;
+  }
+  .mood-calendar .mood-cells > button {
+    min-height: 0;
+    flex-direction: row;
+    gap: 9px;
+  }
+  .balance-grid {
+    gap: 10px;
+    margin: 12px;
+    grid-template-columns: 35% minmax(0, 1fr);
+  }
+  .balance-grid > section {
+    padding: 12px;
+  }
+  .balance-rings > div {
+    gap: 10px;
+  }
+  .balance-rings > div > div {
+    gap: 8px;
+  }
+  :root .balance-rings p {
+    font-size: 12px;
+  }
+  .balance-medals > div {
+    gap: 7px;
+  }
+  :root .balance-medals > div > button {
+    gap: 9px;
+    padding: 8px 9px;
+  }
+  .forty-weeks {
+    gap: 3px;
+  }
+}
+@media (max-height: 760px) {
+  .breath-space {
+    gap: 13px;
+    padding-block: 13px;
+  }
+  .breath-flower {
+    width: min(48dvh, 300px);
+  }
+  .breath-cue b {
+    font-size: 16px;
+  }
+  .garden-world.calm-log > header {
+    padding-block: 10px;
+  }
+  .garden-world.garden-metrics .balance-grid {
+    margin-block: 10px;
+  }
+}
+@media (max-height: 700px) {
+  .week-log .week-sheet {
+    height: min(320px, 48dvh);
+  }
+  .garden-world .garden-dayline {
+    margin: 9px 0;
+  }
+  .garden-world .life-pages > section {
+    padding: 13px;
+  }
+  .garden-world .life-pages .day-moods {
+    gap: 6px;
+  }
+  .garden-world .life-pages .mood-cells {
+    gap: 3px;
+  }
+}
+@media (max-height: 570px) {
+  .breath-space {
+    gap: 10px;
+    padding-block: 10px;
+  }
+  .breath-flower {
+    width: clamp(150px, 94dvh - 240px, 270px);
+  }
+  .breath-left time {
+    font-size: 23px;
+  }
+}
+@media (max-width: 760px) {
+  .balance-grid,
+  .life-pages,
+  .week-notes,
+  .week-overview {
+    grid-template-columns: 1fr;
+  }
+  .balance-rings > div {
+    justify-content: space-evenly;
+  }
+  .balance-rings > div > div {
+    max-width: 180px;
+  }
+  .balance-medals > div {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .lunar-scene > svg {
+    max-height: 180px;
+  }
+  .week-intents > div {
+    grid-template-columns: 1fr 1fr minmax(78px, 0.75fr) 32px;
+  }
+  .week-intents > div > input:first-child {
+    grid-column: 1/-1;
+  }
+}
+
+/* Keep the active day and the save action in view while browsing a small window. */
+:root .modal.garden-world.day-log[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+:root .modal.garden-world.day-log > form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+}
+.day-log .garden-dayline,
+.day-log .garden-footer {
+  flex: none;
+}
+.day-log .life-pages {
+  overflow: auto;
+  min-height: 112px;
+  overscroll-behavior: contain;
+  padding: 3px 7px 10px;
+  margin-bottom: 0;
+  grid-auto-rows: max-content;
+}
+@media (max-height: 700px) {
+  .day-log .garden-footer {
+    padding-block: 10px;
+  }
+}

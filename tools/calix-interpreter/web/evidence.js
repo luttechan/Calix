@@ -1,3 +1,4 @@
+import { trn } from "./language-ui.js";
 import { paragraphRuns } from "./passage.js";
 
 const encoder = new TextEncoder();
@@ -23,7 +24,7 @@ export function sourceSentences(items, page, selection) {
       source += row.text[i - row.from];
       positions.push(i);
     }
-    if (source.length > 1500000) throw Error("본문이 너무 깁니다. 구절을 직접 선택하세요.");
+    if (source.length > 1500000) throw Error(trn("본문이 너무 깁니다. 구절을 직접 선택하세요."));
   }
   for (const value of gram.segment(source)) {
     const raw = value.segment,
@@ -141,29 +142,29 @@ export function studyLocally(rows, kind, limit = 4) {
         .trim();
       const clue =
         rest && after.length > 2
-          ? "‘" + rest + "’와 ‘" + after + "’ 사이"
+          ? trn("‘{0}’와 ‘{1}’ 사이", rest, after)
           : rest
-            ? "‘" + rest + "’ 뒤"
-            : "‘" + after + "’ 앞";
+            ? trn("‘{0}’ 뒤", rest)
+            : trn("‘{0}’ 앞", after);
       return {
         source: e,
         question,
         answer,
-        explanation: clue + "에 들어가는 원문 표현은 ‘" + answer + "’입니다.",
+        explanation: trn("{0}에 들어가는 원문 표현은 ‘{1}’입니다.", clue, answer),
       };
     })
     .filter(Boolean);
 }
 export function verifyAnswers(reply, batch, kind) {
   if (!Array.isArray(reply?.items) || !reply.items.length || reply.items.length > 3)
-    throw Error("응답 형식을 확인하지 못했습니다.");
+    throw Error(trn("응답 형식을 확인하지 못했습니다."));
   return reply.items.map((it) => {
     if (!Number.isInteger(it?.source) || it.source < 1 || it.source > batch.length)
-      throw Error("지정한 범위에 없는 출처입니다.");
+      throw Error(trn("지정한 범위에 없는 출처입니다."));
     const item = { source: batch[it.source - 1] };
     for (const key of kind === "summary" ? ["summary"] : ["question", "answer", "explanation"]) {
       if (typeof it[key] !== "string" || !it[key].trim() || it[key].length > 1800)
-        throw Error("내용이 빠진 응답입니다.");
+        throw Error(trn("내용이 빠진 응답입니다."));
       item[key] = it[key].trim();
     }
     return item;

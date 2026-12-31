@@ -1,3 +1,4 @@
+import { datePrinter, currentDateEra } from "./dateEra";
 import type { Nutrition } from "./nutrition";
 import { locale, t } from "./i18n";
 
@@ -16,7 +17,10 @@ export const metrics = {
   steps: "단계별 목표",
 } as const;
 export type Metric = keyof typeof metrics;
+export type GoalSymbol = "target" | "book" | "graduation" | "coffee" | "sprout" | "languages" | "run" | "music" | "star" | "plane" | "code" | "heart";
 export type Goal = {
+  icon?: GoalSymbol;
+  why?: string;
   id: string;
   title: string;
   color: Color;
@@ -76,7 +80,11 @@ export type Measurement = { at: string; note: string } & (
   | { kind: "pressure"; systolic: number; diastolic: number; pulse: number | null }
   | { kind: "glucose"; value: number; unit: GlucoseUnit; context: ReadingContext }
 );
+export type WeeklyReview = { highlight: string; thoughts: string; goal: string };
 export type CheckIn = {
+  gratitude?: string[];
+  energy?: number;
+  reflection?: WeeklyReview;
   alcohol: Alcohol;
   readings: Measurement[];
   doses: Dose[];
@@ -116,10 +124,12 @@ export type Block = {
   category: Mode;
   done: boolean;
   priority: boolean;
+  urgent?: boolean;
+  project?: string;
   color: Color;
   note: string;
 };
-export type StudyLink = Pick<Block, "category" | "title" | "subject">;
+export type StudyLink = Pick<Block, "category" | "title" | "subject"> & {id?:string};
 export type StudyLaunch = (item?: StudyLink) => void;
 export const shelves = { reading: "읽는 중", later: "읽을 책", finished: "읽은 책" } as const;
 export type Shelf = keyof typeof shelves;
@@ -184,11 +194,15 @@ export type PlannerEntities = {
 };
 export type Kind = keyof PlannerEntities;
 export type PlanActions = {
+  toggleHabit: (id: string) => void;
+  setAlcohol: (value: Alcohol) => { done: Promise<void>; failed?: Error } | undefined;
+  water: (delta: 1 | -1) => { value: number; done: Promise<void> } | undefined;
   read: (day?: string) => void;
   retry: () => void;
   save: <K extends Kind>(kind: K, item: Partial<PlannerEntities[K]>) => Promise<Planner | null>;
   wake: (origin: string, wake: string) => Promise<Planner | null>;
   schedule: (items: Partial<Block>[]) => Promise<Planner | null>;
+  review: (monday: string, reflection: WeeklyReview, items: Partial<Block>[]) => Promise<Planner | null>;
   remove: (kind: Kind, id: string) => Promise<Planner | null>;
   busy: boolean;
   error: string;
@@ -206,13 +220,21 @@ export function dayDiff(from: string, to: string) {
   return Math.round((dateFrom(to).getTime() - dateFrom(from).getTime()) / 86400000);
 }
 export const weekday = (day: string) => (dateFrom(day).getUTCDay() + 6) % 7;
+const dateFormats = new Map<string, ReturnType<typeof datePrinter>>();
 export function formatDate(day: string, detail: "long" | "small" | "short" = "short") {
-  return new Intl.DateTimeFormat(locale(), {
-    month: detail === "small" ? "numeric" : "short",
-    day: "numeric",
-    timeZone: "UTC",
-    ...(detail === "long" ? { year: "numeric", weekday: "short" } : {}),
-  }).format(dateFrom(day));
+  const language = locale();
+  const key = language + "/" + detail + (detail === "long" ? currentDateEra() : "");
+  let format = dateFormats.get(key);
+  if (!format) {
+    format = datePrinter({
+      month: detail === "small" ? "numeric" : "short",
+      day: "numeric",
+      timeZone: "UTC",
+      ...(detail === "long" ? { year: "numeric", weekday: "short" } : {}),
+    }, language, detail === "long" ? currentDateEra() : "gregorian");
+    dateFormats.set(key,format);
+  }
+  return format.format(dateFrom(day));
 }
 export function endOfMonth(month: string) {
   const [year, n] = month.split("-").map(Number);

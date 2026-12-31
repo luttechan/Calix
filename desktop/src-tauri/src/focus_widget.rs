@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, Webview, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, Webview};
 
 pub const WINDOW: &str = "focus-widget";
 const WIDTH: f64 = 306.0;
@@ -16,6 +16,10 @@ pub struct FocusSnapshot {
     pub language: String,
     #[serde(default)]
     pub actor: Option<String>,
+    #[serde(default)]
+    pub source: Option<String>,
+    #[serde(default)]
+    pub activity: Option<String>,
     pub tier: u8,
     pub grape: bool,
     pub notice: bool,
@@ -54,7 +58,10 @@ fn sample(app: &AppHandle) -> Result<Option<FocusSnapshot>, String> {
 
 fn update(app: &AppHandle, value: Option<FocusSnapshot>) -> Result<(), String> {
     if let Some(ref value) = value {
-        if value.actor.as_deref().is_some_and(|a| !matches!(a,"off"|"fruit"|"clone"|"gana"))
+        if value.actor.as_deref().is_some_and(|a| !matches!(a,"off"|"fruit"|"clone"|"gana"|"lisette"))
+            || value.source.as_deref().is_some_and(|s| !matches!(s,
+                "anki"|"checklist"|"calendar"|"timetable"|"planner"|"library"|"research"|"assignment"|"home"))
+            || value.activity.as_deref().is_some_and(|s| value.source.is_none() || s.chars().count() > 160 || s.chars().any(char::is_control))
             || (!value.count_up && value.seconds > 10800) || value.tier > 29 || value.running != value.next_tick_at.is_some()
             || value.napping != value.nap_tick_at.is_some() || (value.napping && value.running)
             || !crate::LANGUAGES.contains(&value.language.as_str()) {
@@ -75,11 +82,10 @@ fn update(app: &AppHandle, value: Option<FocusSnapshot>) -> Result<(), String> {
     let monitor = app.get_webview_window("main")
         .and_then(|window| window.current_monitor().ok().flatten())
         .or_else(|| app.primary_monitor().ok().flatten());
-    let mut builder = WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::App("focus-widget.html".into()))
+    let mut builder = crate::ui_window(app, WINDOW, "focus-widget.html")
         .title("Calix Focus").inner_size(WIDTH, HEIGHT).decorations(false).shadow(false).resizable(false)
         .visible(false).focused(false).skip_taskbar(true).always_on_top(true)
-        .transparent(true).background_color(tauri::window::Color(0, 0, 0, 0))
-        .additional_browser_args(crate::reminder::UI_ARGS);
+        .transparent(true).background_color(tauri::window::Color(0, 0, 0, 0));
     if std::env::args().any(|arg| arg == "--reminder-check") {
         builder = builder.data_directory(std::env::temp_dir().join(format!("calix-media-check-{}", std::process::id())));
     }
@@ -143,6 +149,8 @@ pub async fn focus_widget_action(app: AppHandle, webview: Webview, action: Strin
         } else { Ok(()) };
     }
     match (action.as_str(), current.running) {
+        ("stop", _) if current.count_up && current.source.as_deref().is_some_and(|s| s != "anki") =>
+            app.emit_to("main", "focus-widget:action", action).map_err(|error| error.to_string()),
         ("pause", true) | ("start", false) | ("nap_start", _) => app.emit_to("main", "focus-widget:action", action).map_err(|error| error.to_string()),
         _ => Ok(()),
     }
@@ -151,7 +159,7 @@ pub async fn focus_widget_action(app: AppHandle, webview: Webview, action: Strin
 pub async fn self_check(app: AppHandle) -> Result<(), String> {
     use std::time::{Duration, Instant};
     update_safely(app.clone(), Some(FocusSnapshot {
-        seconds: 17, next_tick_at: None, running: false, phase: Phase::Focus, language: "ko".into(), actor: Some("fruit".into()), tier: 19, grape: false, notice: false, alert_only: false, count_up: false, speech: "계속 집중".into(), study_label: Some(StudyLabel::Pomodoro), napping: false, nap_seconds: 0, nap_tick_at: None,
+        seconds: 17, next_tick_at: None, running: false, phase: Phase::Focus, language: "ko".into(), actor: Some("fruit".into()), source: None, activity: None, tier: 19, grape: false, notice: false, alert_only: false, count_up: false, speech: "계속 집중".into(), study_label: Some(StudyLabel::Pomodoro), napping: false, nap_seconds: 0, nap_tick_at: None,
     })).await?;
     let window = app.get_webview_window(WINDOW).ok_or("FOCUS_WIDGET_WINDOW_MISSING")?;
     let result = async {

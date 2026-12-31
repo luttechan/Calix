@@ -769,6 +769,28 @@ def test_begin_preserves_a_session_paused_before_one_second(clock, monkeypatch):
     assert resumed["activity"] == "발표 초안"
 
 
+def test_focus_keeps_course_and_kind_separate_from_the_private_title(clock):
+    timer, _, _ = clock
+    params = dict(action="begin", mode="pomodoro", work=25, short=5, long=15,
+                  activity="비공개 과제, 연구 메모", study_subject="법학, 경제학", study_kind="review")
+    for unsafe in ({"study_kind": "메모"}, {"study_subject": "비밀\n메모"}, {"study_subject": 1}):
+        with pytest.raises(ValueError):
+            timer.command({**params, **unsafe})
+    result = timer.command(params)
+    assert result["study_subject"] == "법학, 경제학" and result["study_kind"] == "review"
+    timer.command({"action": "pause"})
+    assert timer.command({"action": "start"})["study_subject"] == "법학, 경제학"
+    rest = timer.command({"action": "next"})
+    assert rest["study_subject"] == rest["study_kind"] == ""
+    timer.command({"action": "next"})
+    assert timer.command({"action": "start"})["study_kind"] == "review"
+    stopped = timer.command({"action": "reset"})
+    assert stopped["study_subject"] == stopped["study_kind"] == ""
+    result = timer.command(dict(action="begin", mode="free", work=25, short=5, long=15,
+                                activity="숨길 제목, 비고"))
+    assert result["study_subject"] == result["study_kind"] == ""
+
+
 def test_nap_stops_focus_credit_then_resumes(clock, monkeypatch):
     timer, clock_date, _ = clock
     ticks = [100.]
@@ -1291,6 +1313,8 @@ def test_feed_switches_equipped_current_form_at_every_boundary(clock,target,monk
     assert after["tier"]==after["earnedTier"]==target
     assert after["appearance"] is None
     assert after["current"]==focus.FRUIT_TIERS[target]
+    photo = json.loads(store.get_meta("grad.photo/2026-12-02/harvest"))
+    assert photo["stage"] == target and not photo["appearance"]
     assert focus.FocusClock(lambda:store).rewards()["appearance"] is None
 
 

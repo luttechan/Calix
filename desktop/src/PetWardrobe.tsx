@@ -47,7 +47,7 @@ export function PetWardrobe({
     const selected = reward.appearance === id;
     const name = t(special ? "포도" : produce[tier]);
     return (
-      <button
+      <button data-co-cue="wear"
         type="button"
         key={id}
         aria-pressed={selected}
