@@ -36,9 +36,9 @@ async function examPage(data={}){
         <div class="bank-search">
         <select id="examDeck" aria-label="덱">${deckOptions(exam.deck,true)}</select>
         <select id="examField" aria-label="검색 필드">${opt("","전체 필드",exam.field)}${fields.map(f=>opt(f,fieldLabel(f,fields),exam.field)).join("")}</select>
-        <label class="mini-search">${ico("search",15)}<input id="examSearch" aria-label="연습 카드 검색" placeholder="단어 또는 뜻" maxlength="1800" value="${h(exam.q)}"></label></div>
+        <label class="mini-search">${ico("search",15)}<input type="search" autocomplete="off" id="examSearch" aria-label="연습 카드 검색" placeholder="단어 또는 뜻" maxlength="1800" value="${h(exam.q)}"></label></div>
         </div><div class="bank-footer">${tickbox("examHidden","숨긴 카드와 보류한 카드 포함",exam.includeHidden)}<div class="flex gap" id="examSelection"></div></div></div>
-        <div id="examList" aria-live="polite"></div>`);
+        <span id="examCount" class="sr-only" role="status"></span><div id="examList" aria-busy="true"></div>`);
     await examList();
 }
 function examSelection(){
@@ -55,6 +55,17 @@ function examSelection(){
     }
     for(const el of all("[data-exam-pick]"))el.checked=exam.ids.has(el.dataset.examPick);
     one("[data-cmd=examSetup]").disabled=!n;
+}
+function emptyBank(){
+    const searched=exam.q.trim()||exam.field;
+    const title=searched?"검색 결과 없음":exam.group==="today"?"오늘 학습한 카드 없음":
+        exam.group==="seen"?"학습한 카드 없음":exam.group==="miss"?"최근 7일간 오답 없음":
+        exam.group==="unknown"?"모름으로 표시한 카드 없음":"이 범위에 카드 없음";
+    const action=searched?button("examReset","검색 초기화","sync","outline"):
+        exam.group!=="all"?button("examAll","모든 카드 보기","right","outline"):
+        exam.deck?button("examDecks","모든 덱 보기","decks","outline"):
+        !exam.includeHidden?button("examHiddenCards","숨긴 카드와 보류한 카드 포함","eye","outline"):button("add","카드 추가","plus","outline");
+    return `<div class="empty">${ico(searched?"search":"decks",32)}<h2>${title}</h2>${action}</div>`;
 }
 function paintBank(){
     const {total,items,limit,offset}=exam.result;
@@ -74,25 +85,49 @@ function paintBank(){
         </button>
         <span>${h(i.last||"—")}</span><span>${h(dueLabel(i))}</span>
         ${small("repeatOne","이 카드만 반복","play","dim",`data-id="${i.id}"`)}</div>`).join("")}</div>`:
-        `<div class="empty">${ico("decks",36)}<h2>이 범위에는 카드가 없습니다</h2>
-        <p>${exam.q?"검색어나 필드를 바꿔 보세요.":exam.group==="today"?"오늘 정규 학습한 카드가 없습니다.":exam.group==="seen"?"새 카드까지 포함해 연습할 수 있습니다.":"다른 범위에서 다시 선택하세요."}</p>
-        ${button("examAll","모든 카드 보기","right","outline")}</div>`);
+        emptyBank());
+    one("#examCount").textContent=`${examGroups[exam.group]} ${count(total)}장`;
     examSelection();
 }
 async function examList(){
+    const parent=one("#examList"), selection=one("#examSelection");
+    if(!parent)return;
     const id=++examGeneration;
-    const result=await api("examList",examQuery());
-    if(id!==examGeneration||!one("#examList"))return;
-    exam.result=result;
-    paintBank();
+    const current=()=>id===examGeneration&&parent.isConnected;
+    parent.inert=true;
+    selection.inert=true;
+    parent.setAttribute("aria-busy","true");
+    one("[data-cmd=examSetup]").disabled=true;
+    try{
+        const result=await api("examList",examQuery());
+        if(!current())return;
+        exam.result=result;
+        paintBank();
+    }catch(e){
+        if(!current())return;
+        exam.result=null;
+        selection.replaceChildren();
+        parent.innerHTML=`<div class="empty"><p role="alert">${h(e?.message||"카드를 불러오지 못했습니다.")}</p>${button("examRetry","다시 검색","sync","outline")}</div>`;
+    }finally{
+        if(current()){
+            parent.inert=false;
+            selection.inert=false;
+            parent.removeAttribute("aria-busy");
+            selection.removeAttribute("aria-busy");
+        }
+    }
 }
 function changeBank(delay=0){
     exam.ids.clear();exam.offset=0;examGeneration++;
     clearTimeout(examTimer);
-    if(one("#examSelection"))one("#examSelection").innerHTML="";
-    if(one("[data-cmd=examSetup]"))one("[data-cmd=examSetup]").disabled=true;
-    if(one("#examList"))one("#examList").replaceChildren();
-    examTimer=setTimeout(()=>{if(state.page==="exam")examList().catch(fail);},delay);
+    const parent=one("#examList"), selection=one("#examSelection");
+    if(!parent)return;
+    parent.inert=true;
+    parent.setAttribute("aria-busy","true");
+    selection.inert=true;
+    selection.setAttribute("aria-busy","true");
+    one("[data-cmd=examSetup]").disabled=true;
+    examTimer=setTimeout(()=>{if(parent.isConnected)examList().catch(fail);},delay);
 }
 function examSetup(){
     const size=exam.ids.size||exam.result.total;
@@ -105,9 +140,9 @@ function examSetup(){
        ${optionBox("examGoal","통과 기준",pickOption({1:"한 번 맞히기",2:"연속 2회 정답",3:"연속 3회 정답"},exam.goal))}
      </div>
      <div class="exam-checks">${tickbox("examShuffle","순서 섞기",exam.shuffle)}
-       ${tickbox("examTyped","직접 써 보고 비교",exam.typed,"표현이 달라도 스스로 정답을 판단합니다.")}
+       ${tickbox("examTyped","답을 입력한 뒤 직접 채점",exam.typed)}
        ${tickbox("examReverse","뜻을 보고 단어 떠올리기",exam.reverse,"두 번째 필드가 있는 기본 카드만 뒤집습니다.")}
-     </div><p class="tip">한 바퀴 뒤에 틀린 카드만 다시 풀 수 있습니다. 정규 복습일과 FSRS에는 반영되지 않습니다.</p>`,
+     </div><p class="tip">시험 결과는 복습일과 FSRS에 반영되지 않습니다.</p>`,
      button("cancel","취소","","subtle")+button("examGo","시작","play","primary"));
 }
 async function goExam(id,custom){
@@ -131,7 +166,7 @@ function showExam(q){
         <p class="kicker">${count(m.round)}회차  /  복습 일정 유지</p>
         <h1>${count(m.total)}장 중 ${count(passed)}장 정답</h1>
         <div class="progress-bar"><i style="width:${100*passed/m.total}%"></i></div>
-        <p>${m.unfinished?(m.goal===1?"다시 풀 카드가 "+count(m.unfinished)+"장 남았습니다.":"연속 "+m.goal+"회 정답까지 "+count(m.unfinished)+"장 남았습니다."):"목표를 달성했습니다."}</p>
+        ${m.unfinished?`<p>${m.goal>1?"연속 "+m.goal+"회 정답까지 ":""}남은 카드 ${count(m.unfinished)}장</p>`:""}
         <div class="flex wrap gap">${m.missed?button("examWrong",`틀린 ${count(m.missed)}장만`,"sync","primary"):""}
         ${m.unfinished&&m.unfinished!==m.missed?button("examNextRound","남은 카드 계속","play",m.missed?"outline":"primary"):""}
         ${button("examAllAgain","전부 다시","sync",m.unfinished?"outline":"primary")}</div>
@@ -159,14 +194,24 @@ function examFlip(){
     }
 }
 function examGrades(){
-    return `<div class="grades practice">
-        ${button("examNo","다시 볼래요  1","sync","outline")}${button("examYes","맞혔어요  2","check","primary")}
+    return `<div class="grades practice" role="group" aria-label="시험 채점">
+        <button type="button" class="btn outline" data-cmd="examNo" aria-keyshortcuts="1">오답 <kbd aria-hidden="true">1</kbd></button>
+        <button type="button" class="btn primary" data-cmd="examYes" aria-keyshortcuts="2">정답 <kbd aria-hidden="true">2</kbd></button>
     </div>`;
 }
 async function examCmd(cmd,data){
     switch(cmd){
         case "exam":return examPage(data);
-        case "examAll":return examPage({group:"all",deck:exam.deck});
+        case "examReset":
+            exam.q=exam.field="";
+            one("#examField").value="";
+            one("#examSearch").value="";
+            one("#examSearch").focus();
+            return changeBank();
+        case "examRetry":return examList();
+        case "examDecks":exam.deck="";one("#examDeck").value="";return changeBank();
+        case "examHiddenCards":exam.includeHidden=one("#examHidden").checked=true;return changeBank();
+        case "examAll":return examCmd("examTab",{key:"all"});
         case "examTab":exam.group=data.key;one("#examMore").value="";
             all("[data-cmd=examTab]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.key===exam.group));return changeBank();
         case "examSetup":return examSetup();
@@ -198,7 +243,8 @@ document.addEventListener("change",e=>{
     }else if(el.id==="examCheck"){
         for(const i of exam.result.items)el.checked?exam.ids.add(i.id):exam.ids.delete(i.id);
         examSelection();
-    }else if(el.id==="examMore"&&el.value){
+    }else if(el.id==="examMore"){
+        if(!el.value){el.value=exam.group;return;}
         exam.group=el.value;
         all("[data-cmd=examTab]").forEach(b=>b.setAttribute("aria-pressed","false"));changeBank();
     }else if(["examDeck","examField","examHidden"].includes(el.id)){

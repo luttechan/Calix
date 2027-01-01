@@ -214,11 +214,16 @@
   line-height:1.17;letter-spacing:-.045em;font-weight:690;font-variant-numeric:tabular-nums;
 }
 :is(.grade-summary article,.attendance-total) > .af-arc {
-  position:absolute;right:12px;bottom:15px;width:48px;height:48px;color:var(--meter);
+  position:absolute;inset-inline-end:12px;bottom:15px;width:48px;height:48px;color:var(--meter);pointer-events:none;
 }
-@container metric (max-width: 194px) {
-  :is(.grade-summary article,.attendance-total) > .af-arc {width:29px;height:29px;right:12px;bottom:auto;top:9px}
+@container metric (width > 194px) {
+  :is(.grade-summary article,.attendance-total) > :is(span,strong) {padding-inline-end:48px;overflow-wrap:anywhere}
 }
+@container metric (135px < width <= 194px) {
+  :is(.grade-summary article,.attendance-total) > .af-arc {width:29px;height:29px;bottom:auto;top:9px}
+  :is(.grade-summary article,.attendance-total) > span {padding-inline-end:35px;min-height:23px;overflow-wrap:anywhere}
+}
+:root[dir=rtl] .grade-summary article:first-child strong {direction:ltr;justify-content:flex-end}
 @container metric (max-width: 135px) {
   :is(.grade-summary article,.attendance-total) > .af-arc {display:none}
 }

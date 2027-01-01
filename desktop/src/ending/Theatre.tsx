@@ -1,3 +1,4 @@
+import type { Writing } from "../companion/TypedLine";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Check, ChevronRight, Pause, Play, SkipForward, Volume2, VolumeX, X } from "lucide-react";
 import { useAutoSave, useCalix } from "../App";
@@ -50,7 +51,11 @@ export function Theatre({story,album,binding,ending,start,exit,preview}:Props) {
   const endingCard=beat.type==="end";
   const toBlack=cast==="lisette" && head.line===2147;
   const {prefs, automatic,back}=useHost();
-  const {audible, toggle, action}=useFoley(cast,head,paused || busy,roll || archive, prefs.publicMode || automatic);
+  const {audible, toggle, action, player}=useFoley(cast,head,paused || busy,roll || archive, prefs.publicMode || automatic);
+  const writing=useRef<Writing>(null);
+  const [instantAt,setInstantAt]=useState<number>();
+  const typing={player, writing, paused:paused||busy, instant:preview||instantAt===head.line,
+    volume:audible&&!prefs.publicMode&&!automatic?1:0};
   const soundLabel=t(audible?"소리 끄기":"소리 켜기");
   const volumeIcon=audible?<Volume2 size={17}/>:<VolumeX size={17}/>;
   const choice=beat.type==="choice";
@@ -153,11 +158,13 @@ export function Theatre({story,album,binding,ending,start,exit,preview}:Props) {
   const move=(delta:1|-1,reply?:number)=>{
     if(ticket.current)return;
     if(preview){exit(null);return}
+    if(delta===1 && reply===undefined && writing.current?.finish())return;
     if(delta===1 && endingCard){void leave(true);return}
     const current=playhead.current;
     const next=step(current,story.beats,delta,reply);
     if(next===current)return;
     if(delta<0)run(false);
+    setInstantAt(delta<0?next.line:undefined);
     mark(next);
     freeze(false);
   };
@@ -191,7 +198,7 @@ export function Theatre({story,album,binding,ending,start,exit,preview}:Props) {
   useEffect(()=>{
     if(paused||(!auto&&!toBlack)||choice||review||roll||archive||endingCard)return;
     const duration=toBlack?1400:beat.type==="card"?2100:Math.max(2100,1500+125*Array.from(beat.text).length);
-    const timer=window.setTimeout(()=>controls.current.advance(),duration);
+    const timer=window.setTimeout(()=>{writing.current?.finish();controls.current.advance()},duration);
     return ()=>window.clearTimeout(timer);
   },[auto,paused,choice,roll,archive,review,beat,endingCard,toBlack]);
   useEffect(()=>{
@@ -229,9 +236,9 @@ export function Theatre({story,album,binding,ending,start,exit,preview}:Props) {
       }}>
       {roll ? <CreditRoll {...{cast,album,snap,paused,audible}} elapsed={head.elapsed} saveTime={stamp} next={advance}/>
        : archive ? <Memories {...{story,album,snap,paused}} elapsed={head.elapsed} saveTime={stamp} next={advance}/>
-       : review ? <ReviewScene story={story.review!} head={head} update={mark} finish={advance}
+       : review ? <ReviewScene typing={typing} story={story.review!} head={head} update={mark} finish={advance}
           {...{auto,paused,action}} onPause={pause}/>
-       : toBlack ? null : <Scene {...{story,beat,head,paused,blackout}} next={advance} reply={v=>move(1,v)} />}
+       : toBlack ? null : <Scene {...{story,beat,head,paused,blackout,typing}} next={advance} reply={v=>move(1,v)} />}
       {!roll && !review && !blackout &&
         <nav className="film-nav" aria-label={t("재생 제어")}>
           <button type="button" disabled={atStart} aria-label={t("이전")} title={t("이전")} onClick={()=>move(-1)}>

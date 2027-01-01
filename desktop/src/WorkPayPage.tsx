@@ -1,8 +1,6 @@
 import { useMemo, useState } from "react";
 import {
-  ArchiveRestore,
   BriefcaseBusiness,
-  CalendarPlus,
   Check,
   ChevronDown,
   Clock3,
@@ -10,38 +8,29 @@ import {
   GraduationCap,
   Pencil,
   Plus,
-  Trash2,
   Calculator,
 } from "lucide-react";
 import { PageLoading } from "./PageLoading";
 import { displayYear } from "./dateEra";
 import { t, useLanguage } from "./i18n";
-import { formatDate, weekday } from "./plannerData";
+import { formatDate } from "./plannerData";
 import type { WorkStore } from "./useWorkPay";
 import {
   formatMinutes,
   minimumOn,
-  overlap,
-  paid,
   payPeriod,
   rateLabels,
   readRateCode,
-  reasonLabels,
-  shiftLabel,
-  shiftParts,
-  workedDates,
   termsOn,
   won,
   type Job,
-  type Shift,
   type WorkData,
   type WorkSeries,
-  type Range,
   type PayLine,
 } from "./workPay";
-import { Breakdown, Choices, JobEditor, rateText, WorkError, YearBreakdown } from "./WorkPayTerms";
+import { Breakdown, JobEditor, rateText, WorkError, YearBreakdown } from "./WorkPayTerms";
 import { WorkPayDialogs } from "./WorkPayDialogs";
-import { weekdays } from "./dates";
+import { WorkAgenda } from "./WorkAgenda";
 import { PeriodSelect, inPeriod, type PeriodState } from "./FinancePeriod";
 import { wageReceipts, paymentsBySite, newEntry, type Entry } from "./ledgerData";
 
@@ -294,220 +283,10 @@ function MonthlySummary({
   );
 }
 
-function ShiftRow({
-  shift: s,
-  range,
-  owner,
-  store,
-  long,
-  today,
-}: {
-  shift: Shift;
-  range?: Range;
-  owner: Job;
-  store: WorkStore;
-  long: boolean;
-  today: string;
-}) {
-  const term = termsOn(owner, s.day);
-  const parts = shiftParts(owner, s, store.data!.rates).filter((p) => inPeriod(p.day, range));
-  const amount = parts.some((p) => p.amount === undefined)
-    ? undefined
-    : parts.reduce((sum, p) => sum + (p.amount ?? 0), inPeriod(s.day, range) ? s.adjustment : 0);
-  const [restoreError, setError] = useState("");
-  async function restore() {
-    const restored: Shift = { ...s, reason: "" };
-    if (overlap(store.data!.shifts, [restored])) {
-      setError("같은 시간에 다른 근무가 있습니다. 먼저 시간을 조정하세요.");
-      return;
-    }
-    setError("");
-    await store.save({ shifts: [restored] });
-  }
-  return (
-    <li className="wp-row" data-done={s.done} data-removed={!!s.reason}>
-      <div className="wp-date" data-dow={weekday(s.day)}>
-        <strong>{Number(s.day.slice(-2))}</strong>
-        <small>{t(weekdays[weekday(s.day)])}</small>
-      </div>
-      <div className="wp-row-name">
-        <strong>
-          {s.day === today && !s.reason ? t("오늘") + " / " : long ? s.day.slice(0, 7) + " / " : ""}
-          {owner.name}
-        </strong>
-        <div>
-          <bdi dir="ltr">{shiftLabel(s)}</bdi>
-          {s.cover && <small className="wp-tag">{t("대타")}</small>}
-          {s.overtime && <small className="wp-tag">{t("연장 {0}", [formatMinutes(paid(s.overtime))])}</small>}
-          {s.reason && <small>{t(reasonLabels[s.reason])}</small>}
-        </div>
-        {s.note && <small className="wp-note">{s.note}</small>}
-      </div>
-      <div className="wp-row-pay">
-        {!s.reason && (
-          <strong>
-            {term.basis === "hour"
-              ? amount === undefined
-                ? t("시급 미등록")
-                : won(amount)
-              : rateText(term, s.day, store.data!.rates)}
-          </strong>
-        )}
-        <small>{formatMinutes(parts.reduce((sum, part) => sum + part.minutes, 0))}</small>
-      </div>
-      <div className="wp-row-buttons">
-        {s.reason ? (
-          <button type="button" onClick={() => void restore()} disabled={store.busy}>
-            <ArchiveRestore size={15} />
-            {t("복구")}
-          </button>
-        ) : (
-          <>
-            {s.done ? (
-              <span className="wp-done">
-                <Check size={14} />
-                {t("완료")}
-              </span>
-            ) : (
-              <button
-                type="button"
-                className="wp-checkout-btn"
-                onClick={() => store.open({ kind: "finish", shift: s.id, day: s.day })}
-              >
-                {t("근무 완료")}
-              </button>
-            )}
-            <button
-              type="button"
-              className="icon-button"
-              aria-label={t("근무 수정")}
-              title={t("근무 수정")}
-              onClick={() => store.open({ kind: "edit", shift: s.id, day: s.day })}
-            >
-              <Pencil size={15} />
-            </button>
-            <button
-              type="button"
-              className="icon-button"
-              aria-label={t("근무 삭제")}
-              title={t("근무 삭제")}
-              onClick={() => store.open({ kind: "remove", shift: s.id, day: s.day })}
-            >
-              <Trash2 size={15} />
-            </button>
-          </>
-        )}
-      </div>
-      {restoreError && (
-        <small className="wp-warn" role="alert">
-          {t(restoreError)}
-        </small>
-      )}
-    </li>
-  );
-}
-
-function ShiftList({
-  store,
-  data,
-  day,
-  site,
-  range,
-  today,
-}: {
-  store: WorkStore;
-  data: WorkData;
-  day: string;
-  site: string;
-  range?: Range;
-  today: string;
-}) {
-  const [mode, select] = useState<"all" | "planned" | "done" | "removed">("all");
-  const [limit, show] = useState(40);
-  const owners = useMemo(() => new Map(data.jobs.map((j) => [j.id, j])), [data.jobs]);
-  const candidates = useMemo(
-    () =>
-      data.shifts
-        .filter((s) => (!site || s.job === site) && workedDates(s, range))
-        .sort(
-          (a, b) =>
-            Number(b.day === today && !b.done) - Number(a.day === today && !a.done) ||
-            a.day.localeCompare(b.day) ||
-            a.start.localeCompare(b.start),
-        ),
-    [data.shifts, site, range, today],
-  );
-  const hidden = candidates.filter((s) => s.reason).length;
-  const rows = candidates.filter((s) =>
-    mode === "removed" ? !!s.reason : !s.reason && (mode === "all" || (mode === "done") === s.done),
-  );
-  return (
-    <section className="wp-section glass">
-      <div className="wp-inline">
-        <h2>
-          {t("근무 내역")} <small>{rows.length}</small>
-        </h2>
-        <Choices
-          label="근무 내역"
-          value={mode}
-          choose={select}
-          items={[
-            ["all", "전체"],
-            ["planned", "예정"],
-            ["done", "완료"],
-            ["removed", t("제외 내역") + (hidden ? " " + hidden : "")],
-          ]}
-        />
-      </div>
-      {rows.length ? (
-        <ul className="wp-list">
-          {rows.slice(0, limit).map((row) => (
-            <ShiftRow
-              range={range}
-              long={!range || !inPeriod(row.day, range) || range.to.slice(0, 7) !== range.from.slice(0, 7)}
-              today={today}
-              key={row.id}
-              store={store}
-              shift={row}
-              owner={owners.get(row.job)!}
-            />
-          ))}
-          {rows.length > limit && (
-            <li className="wp-more">
-              <button type="button" onClick={() => show(limit + 40)}>
-                {t("더 보기")} ({rows.length - limit})
-              </button>
-            </li>
-          )}
-        </ul>
-      ) : (
-        <div className="wp-none">
-          <CalendarPlus size={24} />
-          <span>
-            {t(
-              mode === "removed"
-                ? "제외된 근무가 없습니다."
-                : mode === "done"
-                  ? "완료한 근무가 없습니다."
-                  : "등록된 근무가 없습니다.",
-            )}
-          </span>
-          {mode !== "removed" && mode !== "done" && (
-            <button type="button" onClick={() => store.open({ kind: "add", day, job: site })}>
-              <Plus size={15} />
-              {t("근무 추가")}
-            </button>
-          )}
-        </div>
-      )}
-    </section>
-  );
-}
-
 export function WorkPayPage({ store, period, deposit }: Props) {
   useLanguage();
   const { data } = store;
-  const { day, today, range, mode } = period;
+  const { day, today, range } = period;
   const [site, choose] = useState("");
   const minimum = data && minimumOn(day, data.rates);
   if (!data) return store.error ? <WorkError store={store} /> : <PageLoading />;
@@ -525,6 +304,7 @@ export function WorkPayPage({ store, period, deposit }: Props) {
       <button
         type="button"
         className="wp-site-name"
+        data-duty={job.kind === "scholarship" ? "work" : "part"}
         onClick={() => store.open({ kind: "job", day, job: job.id })}
         title={t("근무지 수정")}
       >
@@ -578,6 +358,7 @@ export function WorkPayPage({ store, period, deposit }: Props) {
           <button
             type={data.jobs.length ? "button" : "submit"}
             form={!data.jobs.length ? "first-workplace" : undefined}
+            disabled={!!site && !!data.jobs.find((job) => job.id === site)?.archived}
             className="primary work-add-shift"
             onClick={data.jobs.length ? () => add(site) : undefined}
           >
@@ -595,8 +376,13 @@ export function WorkPayPage({ store, period, deposit }: Props) {
       ) : (
         <>
           <MonthlySummary data={data} store={store} filter={site} period={period} deposit={deposit} />
-          <div className="wp-layout">
-            <ShiftList store={store} data={data} site={site} day={day} range={range} today={today} />
+          <WorkAgenda
+            key={site + ":" + store.generation}
+            store={store}
+            data={data}
+            site={site}
+            period={period}
+          >
             <section className="wp-section glass wp-sites">
               <div className="wp-inline">
                 <h2>{t("근무지")}</h2>
@@ -620,7 +406,7 @@ export function WorkPayPage({ store, period, deposit }: Props) {
                 </details>
               )}
             </section>
-          </div>
+          </WorkAgenda>
         </>
       )}
       <WorkPayDialogs today={today} store={store} />

@@ -50,6 +50,9 @@ def main():
                             from learning_calendar import planner
                             date = planner._day(p["plannerDay"])
                             planner.today_key = lambda: date
+                        if p.get("highForm"):
+                            api.store.set_meta("focus_stage", "29")
+                            api.focus.set_pet_appearance("19")
                         if p.get("legacyFruit"):
                             # Already promoted by a pre-fix build. No new food
                             # and no wardrobe click should be needed on reopen.
@@ -82,6 +85,8 @@ def main():
                         if p.get("pin"):
                             api.dispatch("security.setup", dict(password="0193", mode="pin4",
                                 policy=dict(main=True, grades=True, timetable=True, idle_minutes=5)))
+                    elif method == "@previewLevel":
+                        result = api.focus.set_tier_override(p["tier"])
                     elif method == "@studySpans":
                         from learning_calendar import focus_timeline
                         from uuid import uuid4

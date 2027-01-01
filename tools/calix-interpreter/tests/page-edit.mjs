@@ -79,9 +79,12 @@ try {
   await drag(tile(1), tile(5));
   await order("2 4 5 3 1");
   await id("page-location").fill("0");
+  assert.equal(await id("page-location").getAttribute("aria-invalid"), "true");
+  assert.match(await id("recipe-status").textContent(), /1~4/);
   await click("move-to");
   await order("2 4 5 3 1");
   await id("page-location").fill("2");
+  assert.equal(await id("page-location").getAttribute("aria-invalid"), null);
   await click("move-to");
   await order("2 3 1 4 5");
   await click("unselect");

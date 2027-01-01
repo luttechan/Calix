@@ -1,5 +1,6 @@
 // Interpreter interface. User documents are never translated here.
 export default {
+  "끌어서 순서 변경, 두 번 클릭해 수정": "Kéo để sắp xếp, nhấp đúp để chỉnh sửa",
   "되돌릴 수 없습니다.": "Không thể hoàn tác.",
   "지금 닫으면 저장하지 못한 주석과 읽기 위치가 사라집니다.": "Các chú thích và vị trí đọc chưa lưu sẽ bị mất.",
   "비밀번호가 일치하지 않습니다.": "Mật khẩu không đúng.",

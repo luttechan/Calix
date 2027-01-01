@@ -240,10 +240,10 @@
       <button id="reset">이 문서의 읽기 기록 지우기</button>
       <button id="licenses">오픈소스 라이선스</button>
     </div>
-    <dialog id="dialog">
+    <dialog id="dialog" aria-labelledby="dialog-title">
       <form method="dialog">
         <div class="dialog-head">
-          <h2></h2>
+          <h2 id="dialog-title"></h2>
           <button data-icon="x" title="닫기" value="cancel" type="button" id="dismiss"></button>
         </div>
         <div id="dialog-body"></div>

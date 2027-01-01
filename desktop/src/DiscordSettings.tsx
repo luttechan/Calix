@@ -149,7 +149,7 @@ function DiscordPanel({scope}: {scope: string}) {
         </fieldset>
       </div>
       <div className="discord-scene">
-        <div className="discord-summary"><span>{t("미리보기")}{dirty && " · " + t("적용 전")}</span>
+        <div className="discord-summary"><span>{t("미리보기")}{dirty && " (" + t("적용 전") + ")"}</span>
           <span role="status" data-status={state}>{t(states[state])}</span></div>
         <div className="discord-sample">
           <img src={art[picture]} alt={t(names[picture])} width="80" height="80"/>

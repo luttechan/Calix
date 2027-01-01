@@ -257,8 +257,14 @@ try {
   assert(!(await id("retry").isVisible()));
   await click("extras");
   await click("reset");
-  assert.match(await id("dialog-body").innerText(), /원본.*단어장.*문자 인식 결과.*남습니다.*되돌릴 수 없습니다/);
-  await click("cancel");
+  const warning = await id("dialog-body").innerText();
+  assert.match(warning, /책갈피.*형광펜.*밑줄.*메모.*읽기 위치.*삭제합니다/);
+  assert.match(warning, /원본.*단어장.*문자 인식 결과.*보존합니다/);
+  assert.match(warning, /되돌릴 수 없습니다/);
+  assert.equal(await id("dialog").getAttribute("aria-describedby"), "dialog-body");
+  assert(await id("cancel").evaluate((b) => b === document.activeElement));
+  await page.keyboard.press("Enter");
+  await id("dialog").waitFor({ state: "hidden" });
   assert((await id("marks").textContent()).includes("다시 저장"));
   await open("protected.pdf", 0);
   await page.locator("#dialog input").fill("sample-123");

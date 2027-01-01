@@ -1,3 +1,4 @@
+import type { Writing } from "../companion/TypedLine";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { X } from "lucide-react";
 import type { ReminderSettings } from "../types";
@@ -35,6 +36,7 @@ export function ReturnGate({context,initial,alarm,guard,quit,transition}:Props) 
   const node=useRef<HTMLDialogElement>(null);
   const alive=useRef(false);
   const active=useRef(false);
+  const writing=useRef<Writing>(null);
   const bell=useRef<HTMLAudioElement|undefined>(undefined);
   const scene=view.phase==="reunion" || view.phase==="complete";
   const request=view.phase==="requested";
@@ -55,6 +57,7 @@ export function ReturnGate({context,initial,alarm,guard,quit,transition}:Props) 
   },[initial,view]);
   const run=async(attempt:Attempt)=>{
     if(active.current)return;
+    if(attempt.name==="advance" && attempt.reply===undefined && writing.current?.finish())return;
     active.current=true;
     busy(true);fail(undefined);
     const {name,reply}=attempt;
@@ -116,7 +119,7 @@ export function ReturnGate({context,initial,alarm,guard,quit,transition}:Props) 
         }
       }}>
     {scene?<Suspense fallback={<div className="reunion-fade"/>}>
-      <Reunion view={view} disabled={working||!!failed} volume={quiet||!alarm.sound||!alarm.enabled?0:alarm.volume}
+      <Reunion writing={writing} view={view} disabled={working||!!failed} volume={quiet||!alarm.sound||!alarm.enabled?0:alarm.volume}
         advance={reply=>void run({name:"advance",reply})} quit={()=>void run({name:"quit"})}/>
     </Suspense>:<>
       <header className="reminder-brand"><span className="calix-wordmark">Calix</span>

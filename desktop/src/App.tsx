@@ -168,7 +168,10 @@ import { PageLoading } from "./PageLoading";
 import { deferredPage } from "./deferredPage";
 import { useWorkPay } from "./useWorkPay";
 import { ledgerIcon, ledgerIds, ledgerTab, ledgerTabs, type LedgerTab } from "./ledgerMenu";
-import { shiftLabel, type Shift } from "./workPay";
+import { shiftLabel, shiftTags, shiftTag, shiftsByTag, repeatDays, type Shift } from "./workPay";
+import { WorkFeedback } from "./WorkFeedback";
+import { useCalendarWork } from "./CalendarWorkTools";
+import { addDays } from "./plannerData";
 import { scheduleItems, type AgendaRecords, type Due } from "./ledgerSchedule";
 import "./work-calendar.css";
 // Request code only, never a user's documents, when a menu is targeted.
@@ -652,6 +655,9 @@ function WorkspaceSearch({ events, upcoming, onClose, onSelect, menu, onNavigate
             list.current?.querySelector("button")?.click();
           }
         }} />
+        {query && <button type="button" aria-label={t("검색어 지우기")} onClick={() => hint("")}>
+          <X size={16} aria-hidden />
+        </button>}
     </div>
     {!settingsOnly && !action && !needle && <div className="agenda-suggestions" role="group" aria-label={t("빠른 검색")}>
       {["오늘","내일","이번 주","미완료"].map(label=>
@@ -835,7 +841,6 @@ export function App() {
   const [qaTester, setQaTester] = useState(false);
   const masterKit = useMasterKitConnection(Boolean(data?.preferences.developer_mode) && !data?.security?.locked);
   const masterKitLabel = masterKit.issue ? kitIssueLabel(masterKit.issue) : t("Dev Kit 연결됨");
-  const lastQaNotice = useRef("");
   const timetableView = useRef<TimetableViewState | null>(null);
   const [studyEntry, setStudyEntry] = useState<StudyEntry>();
   const studyView = useMemo<{ current: StudyDraft | null }>(() => ({ current: null }),
@@ -1327,10 +1332,6 @@ export function App() {
   useEffect(() => {
     if (!readyForReminders) return;
     let live = true;
-    const key = "calix.qa-tester-notice";
-    if (!lastQaNotice.current) {
-      try { lastQaNotice.current = localStorage.getItem(key) ?? ""; } catch { /* Session fallback. */ }
-    }
     let checking = false;
     const allowed = () => live && !document.hidden && !lockRequest.current && !privacyLocked.current && !exitLock.current;
     const refreshQa = async () => {
@@ -1340,11 +1341,6 @@ export function App() {
         const receipt = await rpc<string | null>("focus.qa.status");
         if (!allowed()) return;
         setQaTester(Boolean(receipt));
-        if (receipt && receipt !== lastQaNotice.current) {
-          lastQaNotice.current = receipt;
-          try { localStorage.setItem(key, receipt); } catch { /* Session fallback. */ }
-          notify("테스트에 함께해 주셔서 감사합니다.", false, true);
-        }
       } catch { /* Retry only while the unlocked app is visible. */ }
       finally { checking = false; }
     };
@@ -1355,7 +1351,7 @@ export function App() {
       timer = window.setInterval(refreshQa, resourceMode === "low" ? 10_000 : resourceMode === "balanced" ? 5000 : 2000);
     });
     return () => { live = false; cancel(); clearInterval(timer); window.removeEventListener("focus", refreshQa); };
-  }, [readyForReminders, notify, resourceMode]);
+  }, [readyForReminders, resourceMode]);
   useEffect(() => {
     if (isTauri() && readyForReminders)
       void rpc("reminders.ready").catch(() => {});
@@ -1778,7 +1774,7 @@ export function App() {
         onOpenError={consoleOpenError}
       />
       <aside className="sidebar">
-        <a className="brand" href="#" aria-label={`Calix · ${t("홈")}`}
+        <a className="brand" href="#" aria-label={`Calix ${t("홈")}`}
           onClick={event => {
             event.preventDefault();
             void navigate("home");
@@ -2290,7 +2286,13 @@ function EventListPage({
   const groups = useMemo(() => view === "course" ? groupByCourse(filtered) : [], [filtered, view]);
   useVisibleSelection(filtered);
   const courseName=courses.find(c=>String(c.id)===activeCourse)?.name;
-  const reset=()=>{setCourse("all");setFilter("all");};
+  const searchInput = useRef<HTMLInputElement>(null);
+  function reset() {
+    setCourse("all");
+    setFilter("all");
+    setQuery("");
+    searchInput.current?.focus();
+  }
   const date=dateChip(query);
   const filtersOn=activeCourse!=="all"||filter!=="all";
   const options: [EventFilter, string][] = [
@@ -2338,7 +2340,7 @@ function EventListPage({
           </select>
           <div className="event-list-search">
             <Search size={16} aria-hidden="true" />
-            <input type="search" autoComplete="off" value={query} aria-label={t("일정, 과목 검색")}
+            <input ref={searchInput} type="search" autoComplete="off" value={query} aria-label={t("일정, 과목 검색")}
               placeholder={t("일정, 과목 검색")} onChange={e => setQuery(e.currentTarget.value)} />
           </div>
         </div>
@@ -2370,8 +2372,7 @@ function EventListPage({
           <EmptyDesk/>
           <span role="status">{t(reason==="empty" ? "등록된 일정이 없습니다." : reason==="query" ? "검색 결과가 없습니다." : "조건에 맞는 일정이 없습니다.")}</span>
           {reason==="empty" && <button type="button" onClick={onAdd}><Plus size={15}/>{t("일정 추가")}</button>}
-          {query.trim() && <button type="button" onClick={()=>setQuery("")}>{t("검색어 지우기")}</button>}
-          {filtersOn && <button type="button" onClick={reset}>{t("필터 초기화")}</button>}
+          {query.trim() && <button type="button" onClick={() => { setQuery(""); searchInput.current?.focus(); }}>{t("검색어 지우기")}</button>}
         </div>
       ) : view === "all" ? (
         <section className="glass list-panel">
@@ -2593,6 +2594,7 @@ function CalendarPage({
     [month, setMonth] = useState(day.slice(0, 7)),
     [kind, setKind] = useState("all");
   const work = useWorkPay(data.plannerContext);
+  const workSelection=useCalendarWork(work,month,kind==="work");
   const [agenda,setAgenda]=useState<AgendaRecords>();
   const [agendaFailure,failAgenda]=useState("");
   const [refreshAgenda,reread]=useState(0);
@@ -2605,7 +2607,7 @@ function CalendarPage({
     return ()=>{active=false;};
   },[data.plannerContext,refreshAgenda]);
   const workIndex = useMemo(() => {
-    const jobs = new Map(work.data?.jobs.map(job => [job.id, job.name]));
+    const jobs = new Map(work.data?.jobs.map(job => [job.id, job]));
     const days = new Map<string, Shift[]>();
     for (const shift of work.data?.shifts ?? []) {
       if (shift.reason) continue;
@@ -2620,7 +2622,7 @@ function CalendarPage({
   const dailyShifts = showingWork ? workIndex.days.get(day) : undefined;
   const addWork = (date:string) => {
     setDay(date);
-    work.open({kind:"add",day:date});
+    work.open({kind:"add",day:date,record:kind==="work"});
   };
   const weekStart = useWeekStart();
   const [calendarPrefs, openPrefs] = useState(false);
@@ -2815,10 +2817,11 @@ function CalendarPage({
     setMenu({ ...position, day: key });
   }, menu?.day === key && !menu.event && !menu.shift);
 
-  const shiftButton = (row:Shift, detail=false) => {
-    const name=workIndex.jobs.get(row.job);
-    const label=[t(row.cover?"대타":"근무"), name, shiftLabel(row), row.done?t("완료"):""].filter(Boolean).join(", ");
-    return <button type="button" key={row.id} className={detail?"work-day-row":"calendar-event work-event"}
+  const shiftButton = (row:Shift) => {
+    const owner=workIndex.jobs.get(row.job);
+    const name=owner?.name, tag=shiftTag(row,owner);
+    const label=[t(shiftTags[tag]), name, shiftLabel(row), t(row.done?"완료":"예정")].filter(Boolean).join(", ");
+    return <button type="button" key={row.id} className="work-day-row" data-duty={tag}
       title={label} aria-label={label} data-shift-id={row.id}
       {...contextTrigger(label,position=>{
         peek.close();
@@ -2827,12 +2830,13 @@ function CalendarPage({
       },menu?.shift?.id===row.id)}
       onClick={event=>{
         event.stopPropagation();
+        if(workSelection.enabled&&row.day.startsWith(month)){workSelection.toggle([row]);return;}
         setDay(row.day);
         work.open({kind:"edit",day:row.day,shift:row.id});
       }}>
       {row.done?<Check size={13}/>:<BriefcaseBusiness size={13}/>}
-      <span className="calendar-event-title">{row.cover?t("대타")+"  ":""}{name}</span>
-      <bdi dir="ltr">{detail?shiftLabel(row):row.start}</bdi>
+      <strong>{t(shiftTags[tag])}</strong><span className="calendar-event-title">{name}</span>
+      <bdi dir="ltr">{shiftLabel(row)}</bdi>
     </button>;
   };
 
@@ -2844,13 +2848,42 @@ function CalendarPage({
     });
   };
 
+  const workChip=(date:string,rows:Shift[])=>{
+    if(!rows.length)return null;
+    return shiftsByTag(rows,workIndex.jobs).map(({tag,rows:group})=>{
+      const single=group.length===1?group[0]:undefined;
+      const completed=group.filter(row=>row.done).length;
+      const label=dayStamp(date)+" "+t(shiftTags[tag])+"\n"+group.map(row=>[
+        workIndex.jobs.get(row.job)?.name,shiftLabel(row),t(row.done?"완료":"예정")
+      ].filter(Boolean).join(" ")).join("\n");
+      const pick=workSelection.enabled&&date.startsWith(month);
+      const count=pick?group.filter(r=>workSelection.checked.has(r.id)).length:0;
+      return <button key={tag} type="button" className="work-event work-chip" data-duty={tag}
+        aria-pressed={pick?(count===group.length?true:count>0?"mixed":false):undefined}
+        title={label} aria-label={label} data-shift-id={single?.id}
+        data-state={completed===group.length?"done":completed?"part":"plan"}
+        {...contextTrigger(label,position=>{
+          peek.close();finishDrag();
+          setMenu({...position, day:date,shift:single});
+        },menu?.day===date&&!menu.event&&menu.shift?.id===single?.id)}
+        onClick={event=>{
+          event.stopPropagation();peek.close();
+          if(workSelection.enabled){if(pick){setDay(date);workSelection.toggle(group);}return;}
+          if(!single){viewDay(date);return;}
+          setDay(date);work.open({kind:"edit",day:date,shift:single.id});
+        }}>
+        {!pick&&completed===group.length && <Check size={11} aria-hidden="true"/>}
+        <span>{t(shiftTags[tag])}</span>{group.length>1 && <bdi dir="ltr">×{group.length}</bdi>}
+      </button>;
+    });
+  };
   const beginDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
     peek.close();
     if (event.button !== 0 || event.pointerType !== "mouse" || !event.isPrimary) return;
     ignoreClick.current = false;
     if (moving.current || !(event.target instanceof Element)) return;
     const button = event.target.closest("button");
-    if (button && !button.hasAttribute("data-calendar-add") && !button.hasAttribute("data-calendar-move")) return;
+    if (button && !(workSelection.enabled&&button.classList.contains("work-chip")) && !button.hasAttribute("data-calendar-add") && !button.hasAttribute("data-calendar-move")) return;
     const cell = calendarCellAt(event.currentTarget, event.clientX, event.clientY);
     const origin = cell?.dataset.calendarDate;
     if (!origin || origin < `${firstCalendarYear}-01-01` || origin > `${lastCalendarYear}-12-31`) return;
@@ -2903,7 +2936,10 @@ function CalendarPage({
     }
     const { start, end } = orderedRange(current.origin, target);
     setDay(start);
-    onAdd(end, start);
+    if(workSelection.enabled){workSelection.range(start,end);return;}
+    if(kind==="work") {
+      work.open({kind:"add",day:start,days:repeatDays(start,end,[0,1,2,3,4,5,6]),record:true});
+    } else onAdd(end, start);
   };
   return (
     <>
@@ -2984,6 +3020,8 @@ function CalendarPage({
         <button type="button" onClick={()=>reread(n=>n+1)}>{t("다시 불러오기")}</button></div>}
       {work.error && !work.intent && <div className="work-read-error" role="alert">{t(work.error)}
         <button type="button" onClick={()=>void work.retry()}>{t("다시 불러오기")}</button></div>}
+      {workSelection.controls}
+      <WorkFeedback store={work}/>
       {work.intent && <Suspense fallback={<PageLoading/>}><WorkDialogs store={work} today={today}/></Suspense>}
       {calendarPrefs && <Modal title={t("달력 설정")} className="calendar-settings" onClose={() => openPrefs(false)}>
         <WeekBeginning/>
@@ -3012,14 +3050,14 @@ function CalendarPage({
             const shifts = showingWork ? workIndex.days.get(key) ?? [] : [];
             const items = buckets.get(key) ?? [];
             const money = dueLedger.get(key)??[];
-            const extra = Math.max(0, shifts.length + items.length + money.length - 3) + week.hidden[weekday];
+            const extra = Math.max(0, items.length + money.length - 3) + week.hidden[weekday];
             return (
             <div
               key={key}
               data-calendar-date={key}
               data-edge-ink={!key.startsWith(month) && dayInk(key, dates.holidays) || undefined}
               className={`day-cell ${key.startsWith(month) ? "" : "outside"} ${key === day ? "day-selected" : ""}`}
-              onClick={() => setDay(key)}
+              onClick={() => {setDay(key);if(workSelection.enabled)workSelection.toggle(shifts);}}
               onContextMenu={event => {
                 const anchor = event.currentTarget.querySelector<HTMLButtonElement>("[data-calendar-add]");
                 if (!anchor) return;
@@ -3029,35 +3067,35 @@ function CalendarPage({
                 setMenu({ day: key, label: t("{0} 일정", [dayStamp(key)]), anchor, x: event.clientX, y: event.clientY });
               }}
               onDoubleClick={(e) => {
-                if (!e.target || !(e.target instanceof Element) || e.target.closest("button")) return;
-                onAdd(key);
+                if (workSelection.enabled || !e.target || !(e.target instanceof Element) || e.target.closest("button")) return;
+                if(kind==="work")addWork(key);else onAdd(key);
               }}
             >
-              <div className="day-heading">
+              <div className="day-heading" data-long-day={labels[key]?.length>4||undefined}>
                 <button
                   data-calendar-add=""
                   data-calendar-ink={dayInk(key, dates.holidays)}
                   aria-current={key===today?"date":undefined}
                   aria-description={labels[key]}
                   {...dayContext(key)}
-                  aria-label={t("{0} 일정 추가", [dayStamp(key)])}
+                  aria-label={t(workSelection.enabled?"{0} 근무 선택":kind==="work"?"{0} 근무 추가":"{0} 일정 추가", [dayStamp(key)])}
                   className={key === today ? "date-today" : ""}
                   onClick={(e) => {
                     e.stopPropagation();
-                    setDay(key);
-                    onAdd(key);
+                    if(workSelection.enabled){if(key.startsWith(month)){setDay(key);workSelection.toggle(shifts);}return;}
+                    if(kind==="work")addWork(key);else {setDay(key);onAdd(key);}
                   }}
                 >
                   {Number(key.slice(8))}
                 </button>
                 <span className="holiday-name" data-calendar-ink={dates.holidays[key] ? "holiday" : undefined} title={labels[key]}>{labels[key]}</span>
+                {workChip(key,shifts)}
                 {due.has(key)&&<button type="button" className="calendar-tasks" title={t("체크리스트")+" "+dayStamp(key)} aria-label={t("체크리스트")+" "+dayStamp(key)}
                   onClick={e=>{e.stopPropagation();setDay(key);requestAnimationFrame(()=>dayDetail.current?.scrollIntoView({block:"nearest"}))}}>
                   <ListChecks size={13}/>{due.get(key)?.length}</button>}
               </div>
               <div className="day-events">
-                {shifts.slice(0,3).map(s=>shiftButton(s))}
-                {items.slice(0, Math.max(0,3-shifts.length)).map((e) => (
+                {items.slice(0,3).map((e) => (
                   <button
                     key={e.key}
                     {...contextActions(e, key)}
@@ -3079,7 +3117,7 @@ function CalendarPage({
                       <span data-calendar-edge="end" aria-hidden="true" /></>}
                   </button>
                 ))}
-                {money.slice(0,Math.max(0,3-shifts.length-items.length)).map(r=>moneyRow(r))}
+                {money.slice(0,Math.max(0,3-items.length)).map(r=>moneyRow(r))}
                 {extra > 0 && (
                   <button
                     className="more-events"
@@ -3123,7 +3161,7 @@ function CalendarPage({
               data-continues-before={bar.continuesBefore || undefined} data-continues-after={bar.continuesAfter || undefined}
               style={{ width: bar.width, transform: `translate3d(${bar.x}px, ${bar.y}px, 0)`,
                 "--event-color": preview.event?.type_color || "var(--accent)" } as CSSProperties}>
-              <i /><span className="calendar-event-title">{preview.event?.title ?? t("일정 추가")}</span>
+              <i /><span className="calendar-event-title">{preview.event?.title ?? t(kind==="work"?"근무":"일정 추가")}</span>
             </div>)}
           </div>}
         </div>
@@ -3146,10 +3184,14 @@ function CalendarPage({
         </div>
         {labels[day] && <p className="day-observance">{labels[day]}</p>}
         {dailyShifts?.map(s=><div key={s.id} className="work-day-detail">
-          {shiftButton(s,true)}
-          {!s.done && <button type="button" onClick={()=>work.open({kind:"finish",day,shift:s.id})}><Check size={14}/>{t("근무 완료")}</button>}
+          {workSelection.enabled&&s.day.startsWith(month)&&<input type="checkbox" checked={workSelection.checked.has(s.id)}
+            aria-label={t("{0} {1} 선택",[workIndex.jobs.get(s.job)?.name??"",shiftLabel(s)])} onChange={()=>workSelection.toggle([s])}/>}
+          {shiftButton(s)}
+          {!workSelection.enabled&&<>
+          {s.done?<button type="button" disabled={work.busy} onClick={()=>void work.save({editShifts:[{...s,done:false}]})}>{t("예정으로 변경")}</button>: <button type="button" onClick={()=>work.open({kind:"finish",day,shift:s.id})}><Check size={14}/>{t("근무 완료")}</button>}
           <button type="button" className="icon-button" aria-label={t("근무 삭제")} onClick={()=>work.open({kind:"remove",day,shift:s.id})}>
             <Trash2 size={15}/></button>
+          </>}
         </div>)}
         {dueLedger.has(day)&&<div className="work-day-detail">{dueLedger.get(day)?.map(r=>moneyRow(r,true))}</div>}
         {kind!=="work"&&kind!=="ledger"&&due.has(day)&&<section className="calendar-check"><h3>{t("체크리스트")}</h3>
@@ -3173,7 +3215,9 @@ function CalendarPage({
         if (shift) return [
           {label:"근무 수정", icon:<Pencil size={15}/>, run:()=>work.open({kind:"edit",day:menu.day,shift:shift.id})},
           {label:shift.done?"예정으로 변경":"근무 완료", icon:<Check size={15}/>,run:()=>shift.done
-            ? void work.save({shifts:[{...shift,done:false}]}) : work.open({kind:"finish",day:menu.day,shift:shift.id})},
+            ? void work.save({editShifts:[{...shift,done:false}]}) : work.open({kind:"finish",day:menu.day,shift:shift.id})},
+          ...(menu.day<"2200-12-31"&&!work.data?.jobs.find(j=>j.id===shift.job)?.archived?[{label:"근무 복사",icon:<Copy size={15}/>,
+            run:()=>work.open({kind:"add",day:addDays(menu.day,1),job:shift.job,copyOf:shift.id})}]:[]),
           addShift,deleteShift,
         ];
         if (!item) return [

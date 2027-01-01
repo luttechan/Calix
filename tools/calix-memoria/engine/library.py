@@ -2,8 +2,6 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
-import hashlib
-import json
 import os
 from pathlib import Path
 import re
@@ -18,11 +16,11 @@ from anki.scheduler.v3 import CardAnswer
 if __package__:
     from .profiles import Libraries, Problem, backup, ordinary, require, sibling_media
     from .mediafiles import MediaImport, attach, plain, render, style_references, clipboard_image, pasted_markup, image_fields
-    from . import decktools, memoryplan, rehearsal, irisdeck, linking, study_options, bulk, exchange
+    from . import decktools, memoryplan, rehearsal, irisdeck, linking, study_options, bulk, exchange, note_edit
 else:
     from profiles import Libraries, Problem, backup, ordinary, require, sibling_media
     from mediafiles import MediaImport, attach, plain, render, style_references, clipboard_image, pasted_markup, image_fields
-    import decktools, memoryplan, rehearsal, irisdeck, linking, study_options, bulk, exchange
+    import decktools, memoryplan, rehearsal, irisdeck, linking, study_options, bulk, exchange, note_edit
 
 UNKNOWN = "Memoria::모름"
 FILTERS = {
@@ -53,11 +51,6 @@ def label(value, limit=150, empty=False):
 
 def key():
     return secrets.token_hex(16)
-
-
-def note_version(note):
-    data = json.dumps([note.id, note.fields, note.tags, note.mid], ensure_ascii=False).encode()
-    return hashlib.sha256(data).hexdigest()
 
 
 def field_literal(col, field, text):
@@ -269,11 +262,11 @@ class Library:
 
     def edit(self, data):
         if data.get("id"):
-            card = self.col.get_card(number(data["id"]))
-            note = card.note()
-            return dict(id=str(card.id), nid=str(note.id), deck=str(card.did), model=str(note.mid),
-                        fields=fill_fields(note), tags=" ".join(note.tags), version=note_version(note),
-                        cardCount=len(note.card_ids()), masks=image_fields(self.col,note.note_type(),note.fields))
+            model = number(data["model"]) if "model" in data else None
+            current = note_edit.Existing(self.col, number(data["id"]), model)
+            if "version" in data:
+                require(current.version == data["version"], note_edit.STALE)
+            return current.form()
         model = self.col.models.get(number(data.get("model")))
         require(model, "노트 유형을 선택하세요.")
         note = self.col.new_note(model)
@@ -285,21 +278,26 @@ class Library:
         c = self.col
         is_edit = bool(data.get("id"))
         if is_edit:
-            note = c.get_card(number(data["id"])).note()
-            require(note_version(note) == data.get("version"), "노트가 바뀌었습니다. 다시 열어 주세요.")
+            target = number(data["model"]) if "model" in data else None
+            current = note_edit.Existing(c, number(data["id"]), target)
+            require(current.version == data.get("version"), note_edit.STALE)
+            deck = self.deck(data, normal=True)["id"] if "deck" in data else current.deck
+            model = current.model
         else:
-            deck = self.deck(data, normal=True)
+            deck = self.deck(data, normal=True)["id"]
             model = c.models.get(number(data.get("model")))
             require(model, "노트 유형을 선택하세요.")
-            note = c.new_note(model)
+        note = c.new_note(model)
         fields = data.get("fields", [])
         require(isinstance(fields, list) and len(fields)==len(note.fields), RELOAD)
         for i, value in enumerate(fields):
             require(isinstance(value,str) and len(value)<=2_000_000 and
                     not any(ch in value for ch in ("\x00","\x1f","\x1e")), "입력한 내용을 확인하세요.")
             note.fields[i] = value
-        require(plain(note.fields[0]) or "<img" in note.fields[0].lower(), "첫 번째 필드를 입력하세요.", "empty")
         note.tags = label(data.get("tags", ""), 8192, True).split()
+        content_changed = not is_edit or current.change or note.fields != current.note.fields
+        if content_changed:
+            require(plain(note.fields[0]) or "<img" in note.fields[0].lower(), "첫 번째 필드를 입력하세요.", "empty")
         if not is_edit:
             from anki.notes import NoteFieldsCheckResult
             check = note.fields_check()
@@ -307,10 +305,11 @@ class Library:
                 raise Problem("첫 필드가 같은 노트가 있습니다. 한 장 더 추가할까요?", "duplicate")
             require(check in (NoteFieldsCheckResult.NORMAL, NoteFieldsCheckResult.DUPLICATE),
                     "빈칸 표기와 필드 내용을 확인하세요. 예: {{c1::정답}}")
-            c.add_note(note, deck["id"])
+            c.add_note(note, deck)
         else:
-            bulk.check_cloze(note)
-            c.update_note(note)
+            if content_changed:
+                bulk.check_cloze(note)
+            note = current.save(data, deck, note)
         self.changed()
         return dict(id=str(note.id), cards=len(note.card_ids()), **self.undo_status())
 
@@ -519,17 +518,24 @@ class Library:
         if action == "syncInfo":
             from handoff import sync_info
             require(not self.hosted)
-            return sync_info(self.libs,self.path)
+            from sync_progress import last_sync
+            return dict(sync_info(self.libs,self.path), **last_sync(c))
         if action == "sync":
             from handoff import official_app, ready_for_anki, launch, install_link, sync_info, start_request
             require(not self.hosted)
             exe = official_app()
-            require(exe, "AnkiWeb 연결에는 공식 Windows용 Anki가 필요합니다.", "anki")
+            require(exe, "PC 서재 동기화에는 Windows용 Anki가 필요합니다.", "anki")
             path = self.path
             ready_for_anki(self.libs, path)
-            if data.get("installLink") is True:
-                install_link(self.libs,path)
-            auto = data.get("openDialog") is True and sync_info(self.libs,path)["link"]
+            info = sync_info(self.libs, path)
+            automatic = data.get("autoLink") is True
+            if data.get("installLink") is True or (automatic and (info["install"] or info.get("update"))):
+                try:
+                    install_link(self.libs, path, upgrade=bool(automatic and info.get("update")))
+                except OSError:
+                    raise Problem("Memoria Link를 설치하지 못했습니다. Anki만 열어 직접 동기화하세요.") from None
+                info = sync_info(self.libs, path)
+            auto = data.get("openDialog") is True and info["link"]
             self.close()
             self.handoff = start_request(path,key(),auto)
             try:

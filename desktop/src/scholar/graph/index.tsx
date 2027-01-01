@@ -28,20 +28,22 @@ import {
 import { Plot, palette, type Bounds, type Line } from "../plot";
 import {
   type Pt,
-  roots,
   fmt,
   integer,
   number,
-  slope,
   attempt,
-  finite,
   sample,
 } from "../math/numeric";
 import { scalar, interval, pairs } from "../math/input";
-import { fn1 } from "../math/expressions";
+import { bound, sourceOf } from "../math/functionInput";
+import { nextName } from "../math/named";
+import { graphSource, prepareCurves, removeAndRenumber, intersections, pointAnalysis } from "./analysis";
+import type { Solution, PairPoint } from "./exactMeetings";
+import { integratePair } from "./integratePair";
+import { IntegralLines, MeetingList, ValueLines, perPage } from "./FormulaResults";
 import { SyntaxHelp } from "../math/syntax-help";
 import { readText } from "../io";
-import { parametric, curve, contour, graphArea } from "./curves";
+import { parametric, curve, contour } from "./curves";
 import FitPanel from "./FitPanel";
 import Surface from "./Surface";
 import GraphDesk from "./GraphDesk";
@@ -70,7 +72,7 @@ function Cartesian() {
     (v: any) =>
       Array.isArray(v) &&
       v.length > 0 &&
-      v.length <= 6 &&
+      v.length <= 256 &&
       v.every(
         (e) => typeof e?.raw === "string" && typeof e?.show === "boolean",
       ),
@@ -80,168 +82,137 @@ function Cartesian() {
   const [obs, change] = useCell("observed", "");
   const [mode, choose] = useCell("inspect", "values");
   const [rawIndex, setIndex] = useCell("index", "0");
-  const index =
-    eq[Number(rawIndex)]?.show && eq[Number(rawIndex)].raw.trim()
-      ? Number(rawIndex)
-      : Math.max(
-          0,
-          eq.findIndex((e) => e.show && e.raw.trim()),
-        );
+  const [compare, setCompare] = useCell("compare", "");
+  const [baseline, setBaseline] = useCell("areaAgainst", "");
+  const [picked, pick] = useState(0);
+  const [position,locate]=useState<{point:PairPoint;curve:ReturnType<typeof prepareCurves>["lines"][number]}>();
+  const [removeWarning,warn] = useState("");
   const [overlay, toggle] = useCell("overlay", false);
   const [even, evenly] = useCell("equal", false);
   const { route } = useLab();
-  const computed = useMemo(
-    () =>
-      attempt(() => {
-        const a = scalar(u.a, "a"),
-          b = scalar(u.b, "b");
-        const box = view ?? {
-          x: interval(u.l, u.r, "x"),
-          y: interval(u.lo, u.hi, "y"),
-        };
-        const lines = eq.flatMap(({ show, raw }, i) => {
-          if (!raw.trim() || !show) return [];
-          const f = fn1(raw, { a, b }, u.mode === "deg");
-          return [
-            {
-              i,
-              raw,
-              f,
-              name: "f" + (i + 1) + "  =  " + raw,
-              data: curve(
-                f,
-                even
-                  ? [
-                      box.x[0] - 2 * (box.y[1] - box.y[0]),
-                      box.x[1] + 2 * (box.y[1] - box.y[0]),
-                    ]
-                  : box.x,
-                even ? 2161 : 1161,
-              ),
-              color: palette[i],
-            },
-          ];
-        });
-        const data = overlay ? pairs(obs) : [];
-        if (!lines.length && !data.length)
-          throw Error(tx("표시할 함수를 입력하거나 관측값을 추가하세요."));
-        return { box, lines, data, vars:{a,b} };
-      }),
-    [u.a, u.b, u.mode, u.l, u.r, u.lo, u.hi, eq, even, obs, overlay, view],
-  );
-  function update(i: number, p: Partial<Eq>) {
-    write((es) => es.map((v, j) => (i === j ? { ...v, ...p } : v)));
+  const degrees=u.mode==="deg";
+  const prepared=useMemo(()=>attempt(()=>{
+    const vars={a:scalar(u.a,"a"),b:scalar(u.b,"b")};
+    return {...prepareCurves(eq,vars,{a:u.a,b:u.b},degrees),vars};
+  }),[eq,u.a,u.b,degrees]);
+  const lines=prepared.ok?prepared.value.lines:[];
+  const current=lines.find(l=>l.i===Number(rawIndex))??lines[0];
+  const index=current?.i??-1;
+  const options=lines.filter(l=>l.i!==index);
+  const comparison=options.find(l=>String(l.i)===compare)??options[0];
+  const reference=options.find(l=>String(l.i)===baseline);
+  const other=mode==="cross"?comparison:mode==="area"?reference:undefined;
+  const computed = useMemo(()=>attempt(()=>{
+    if (!prepared.ok) throw Error(prepared.error);
+    const box=view??{x: interval(u.l,u.r,"x"), y:interval(u.lo,u.hi,"y")};
+    const series=prepared.value.lines.map(({f,raw,i})=>({
+      name:"f"+(i+1)+"(x) = "+graphSource(raw,i),
+      data:curve(f,even?[box.x[0]-2*(box.y[1]-box.y[0]),box.x[1]+2*(box.y[1]-box.y[0])]:box.x,even?2161:1161),
+      color:palette[i%palette.length],
+    }));
+    const data = overlay ? pairs(obs) : [];
+    if (!series.length && !data.length)
+      throw Error(prepared.value.issues.size?[...prepared.value.issues.values()][0]:tx("표시할 함수를 입력하거나 관측값을 추가하세요."));
+    return {box,series,data,vars:prepared.value.vars,lines:prepared.value.lines};
+  }),[prepared,u.l,u.r,u.lo,u.hi,even,obs,overlay,view]);
+  function update(i:number,p:Partial<Eq>) {
+    warn("");pick(0);
+    write(es=>es.map((v,j)=>i===j?{...v,...p}:v));
   }
-  function ranges(k: string, v: string) {
-    pan(null);
-    set(k as keyof typeof u, v);
+  function remove(i:number) {
+    const remaining=removeAndRenumber(eq,i);
+    if(!remaining){warn(tx("f{0}(x)를 사용하는 식을 먼저 수정하세요.",i+1));return;}
+    function shift(value:string) {
+      if (!value) return "";
+      return Number(value)===i?"":String(Number(value)>i?Number(value)-1:Number(value));
+    }
+    setIndex(shift(rawIndex)||"0"); setCompare(shift(compare)); setBaseline(shift(baseline));
+    pick(0); warn(""); write(remaining);
   }
-  const analysis = useMemo(
-    () =>
-      attempt(() => {
-        if (!computed.ok) throw Error(computed.error);
-        const { box, lines, data } = computed.value;
-        const series: Line[] = [...lines];
-        const marks: { p: Pt; text: string }[] = [],
-          info: Measure[] = [],
-          xy: number[][] = [];
-        const cur = lines.find((x) => x.i === index) ?? lines[0];
-        if (data.length)
-          series.push({ name: tx("관측값"), data, dots: true, color: "#657188" });
-        const head = ["x", ...lines.map((l) => "f" + (l.i + 1) + "(x)")];
-        const add = (x: number) => xy.push([x, ...lines.map((l) => l.f(x))]);
-        let notice = "";
-        try {
-          if (!cur) {
-            info.push([tx("관측값"), data.length, tx("쌍")]);
-            return { box, series, marks, info, xy, head, notice };
-          }
-          const { f, i } = cur,
-            title = "f" + (i + 1);
-          if (mode === "values" || mode === "tangent") {
-            const x = scalar(u.at, "x"),
-              y = finite(f(x), tx("이 점에서 함숫값이 정의되지 않습니다."));
-            add(x);
-            marks.push({ p: [x, y], text: fmt(x, 5) });
-            info.push(["x", x], [title + "(x)", y]);
-            if (mode === "tangent") {
-              const m = slope(f, x);
-              info.push([tx("접선 기울기"), m], [tx("y 절편"), y - m * x]);
-              series.push({
-                name: tx("접선"),
-                data: sample((t) => y + m * (t - x), ...box.x, 2),
-                dash: true,
-                color: "#8c67d3",
-              });
-            } else {
-              const d = attempt(() => slope(f, x));
-              if (d.ok) info.push([title + "′(x)", d.value]);
-              if (data.length) {
-                const diff = data
-                  .map(([a, b]) => b - f(a))
-                  .filter(Number.isFinite);
-                if (diff.length)
-                  info.push(
-                    [
-                      tx("관측값 RMSE"),
-                      Math.sqrt(
-                        diff.reduce((s, d) => s + d * d, 0) / diff.length,
-                      ),
-                    ],
-                    [tx("비교한 점"), diff.length],
-                  );
-              }
-            }
-          } else if (mode === "area") {
-            const {integral:val,area:total,highlight}=graphArea(cur.raw,u.p,u.q,computed.value.vars,u.mode==="deg",box.x);
-            info.push(
-              [val.infinite||val.singular?tx("이상적분"):tx("정적분"), val.value],
-              [tx("추정 오차"), val.error],
-              [tx("함수 평가"), val.calls, tx("회")],
-            );
-            if (total.ok) info.push([tx("넓이"), total.value.value]);
-            if(highlight.length) series.push({
-              name: tx("적분 구간"),
-              data: highlight,
-              area: 0,
-              color: cur.color,
-              quiet: true,
-            });
-          } else {
-            const second =
-              mode === "cross" ? lines.find((l) => l.i !== cur.i) : null;
-            if (mode === "cross" && !second)
-              throw Error(tx("교점을 구할 두 번째 함수를 표시하세요."));
-            const out = roots(
-              second ? (x) => f(x) - second.f(x) : f,
-              ...box.x,
-              1501,
-            );
-            out.forEach((x, i) => {
-              if (i < 16) marks.push({ p: [x, f(x)], text: fmt(x, 4) });
-              add(x);
-            });
-            info.push(
-              [
-                second
-                  ? tx("{0}와 f{1} 교점", title, second.i + 1)
-                  : tx("{0}의 근", title),
-                out.length,
-                tx("개"),
-              ],
-              [tx("x 최솟값"), box.x[0]],
-              [tx("x 최댓값"), box.x[1]],
-            );
-            notice =
-              tx("현재 x 구간에서 찾은 수치 근입니다. 128개까지 표시하며 중근과 가까운 근은 누락될 수 있습니다.");
-          }
-        } catch (e) {
-          notice = e instanceof Error ? e.message : String(e);
+  function ranges(k:string,v:string) {
+    pick(0);pan(null);
+    set(k as keyof typeof u,v);
+  }
+  const analysis=useMemo(()=>attempt(()=>{
+    if(!computed.ok) throw Error(computed.error);
+    const {box,lines,data,vars}=computed.value;
+    const series: Line[]=[...computed.value.series];
+    const marks:{p:Pt;text:string}[]=[];
+    const info:Measure[]=[], xy:number[][]=[];
+    const head=["x",...lines.map(l=>"f"+(l.i+1)+"(x)")];
+    const add=(x:number)=>xy.push([x,...lines.map(l=>l.f(x))]);
+    if (data.length) series.push({name:tx("관측값"),data,dots:true,color:"#657188"});
+    const out:{meeting?:Solution; value?:ReturnType<typeof pointAnalysis>;area?:ReturnType<typeof integratePair>;notice?:string}={};
+    try {
+      if(!current) info.push([tx("관측값"),data.length,tx("쌍")]);
+      else if (mode==="values"||mode==="tangent") {
+        const x=bound(u.at,vars,degrees);
+        if(!Number.isFinite(x)) throw Error(tx("이 점에서 함숫값이 정의되지 않습니다."));
+        const result=pointAnalysis(current,u.at,x,degrees,position?.curve===current?position.point:undefined), y=result.point.y.value;
+        out.value=result;
+        add(x);marks.push({p:[x,y],text:fmt(x,6)});
+        info.push(["x",x],["f"+(index+1)+"(x)",y]);
+        if(mode==="tangent" && result.m && result.b && result.tangent){
+          const m=result.m.value;
+          info.push([tx("접선 기울기"),m],[tx("y 절편"),result.b.value]);
+          series.push({name:tx("접선"),data:sample(t=>y+m*(t-x),...box.x,2),dash:true,color:"#8c67d3"});
         }
-        return { box, series, marks, info, xy, head, notice };
-      }),
-    [computed, u.at, u.p, u.q, u.mode, mode, index],
-  );
+        if(data.length) {
+          const diff=data.map(([a,b])=>b-current.f(a)).filter(Number.isFinite);
+          if(diff.length) info.push([tx("관측값 RMSE"),Math.sqrt(diff.reduce((s,d)=>s+d*d,0)/diff.length)],[tx("비교한 점"),diff.length]);
+        }
+      } else if(mode==="area") {
+        const result=integratePair(current,other,u.p,u.q,vars,degrees,box.x);
+        out.area=result;
+        const val=result.integral;
+        info.push([val.infinite||val.singular?tx("이상적분"):tx("정적분"),val.value]);
+        if(result.area.ok) info.push([tx("넓이"),result.area.value.value]);
+        info.push([tx("추정 오차"),val.error],[tx("함수 평가"),val.calls,tx("회")]);
+        if(result.polygon.length) series.unshift({
+          name:tx("적분 구간"),data:result.polygon,fillRegion:true,quiet:true,color:palette[index%palette.length]
+        });
+      } else {
+        if (mode==="cross"&&!other) throw Error(tx("교점을 구할 두 번째 함수를 표시하세요."));
+        out.meeting=intersections(current,other,box.x,degrees);
+        out.meeting.points.forEach(({x})=>add(x.value));
+      }
+    } catch(error) {
+      out.notice=error instanceof Error ? error.message:String(error);
+    }
+    return {box,series,marks,info,xy,head,...out};
+  }),[computed,u.at,u.p,u.q,degrees,mode,current,other,index,position]);
+  const points=analysis.ok?analysis.value.meeting?.points:undefined;
+  const selected=points?.[picked]?picked:0;
+  const pageOffset=Math.floor(selected/perPage)*perPage;
+  const marks=points?.slice(pageOffset,pageOffset+perPage).map(({x,y},j)=>({
+    p:[x.value,y.value] as Pt,text:"P"+(pageOffset+j+1),active:pageOffset+j===selected,
+  }));
+  function startMode(next:string){
+    pick(0);choose(next);
+  }
+  function changePrimary(next:string) {
+    if (other && next===String(other.i)) {
+      if (mode==="area") setBaseline(String(index));
+      else setCompare(String(index));
+    }
+    pick(0);setIndex(next);
+  }
+  function transfer(){
+    if(!current||!computed.ok||degrees)return;
+    const {box}=computed.value;
+    const order=[current,...(other?[other]:[]),...lines.filter(l=>l!==current&&l!==other)];
+    const extras:Record<string,string>={};
+    order.slice(2).forEach(l=>{extras[nextName(extras)]=sourceOf(l.node);});
+    route("mathematics","calculus",{
+      "mathematics.calcRaw":sourceOf(current.node),
+      "mathematics.calcParams":{a:u.a,b:u.b},
+      "mathematics.calc":{l:mode==="area"?u.p:view?String(box.x[0]):u.l,r:mode==="area"?u.q:view?String(box.x[1]):u.r,
+        x:points?.[selected]?.x.text??u.at,tol:"1e-8"},
+      "mathematics.operator":{g:order[1]?sourceOf(order[1].node):"0",
+        expr:other?"f(x)-g(x)":"f(x)",points:""},
+      "mathematics.functions":extras,"mathematics.opLeft":"f","mathematics.opRight":"g",
+    });
+  }
   return (
     <Split
       side={324}
@@ -265,7 +236,8 @@ function Cartesian() {
                     write(defaults);
                     patch(base);
                     pan(null);
-                    choose("values");
+                    startMode("values");
+                    setBaseline("");setIndex("0");setCompare("");warn("");
                     evenly(false);
                   }}
                 />
@@ -276,58 +248,56 @@ function Cartesian() {
               <div className="function-entry" key={i}>
                 <IconBtn
                   label={tx("함수 {0}", i + 1) + (show ? (" " + tx("숨기기")) : (" " + tx("표시")))}
-                  style={{ color: show ? palette[i] : "var(--dim)" }}
+                  style={{ color: show ? palette[i % palette.length] : "var(--dim)" }}
                   onClick={() => update(i, { show: !show })}
                 >
                   {show ? <Eye /> : <EyeOff />}
                 </IconBtn>
-                <span style={{ color: palette[i] }}>
+                <span style={{ color: palette[i % palette.length] }}>
                   f<sub>{i + 1}</sub>
                 </span>
                 <input
                   aria-label={tx("함수 {0}", i + 1)}
                   className="mono"
-                  placeholder="f(x)"
+                  placeholder="f(x)" maxLength={600}
+                  aria-invalid={prepared.ok && prepared.value.issues.has(i)}
                   value={raw}
                   onChange={(e) => update(i, { raw: e.target.value })}
                 />
                 <IconBtn
                   label={tx("함수 {0} 삭제", i + 1)}
                   disabled={eq.length === 1}
-                  onClick={() => write(eq.filter((_, j) => i !== j))}
+                  onClick={() => remove(i)}
                 >
                   <Trash2 />
                 </IconBtn>
               </div>
             ))}
+            {prepared.ok && lines.length>0 && [...prepared.value.issues].map(([i,error])=>
+              <InfoBox key={i} error>f{i+1}(x)　{error}</InfoBox>)}
+            {removeWarning && <InfoBox error>{removeWarning}</InfoBox>}
             <Row className="between">
               <Btn
                 icon={<Plus />}
                 look="tone"
-                onClick={() => write([...eq, { raw: "", show: true }])}
-                disabled={eq.length >= 6}
+                onClick={e => {
+                  const panel=e.currentTarget.closest(".panel");
+                  write([...eq,{ raw:"", show:true }]);
+                  requestAnimationFrame(()=>Array.from(panel?.querySelectorAll<HTMLInputElement>(".function-entry input")??[]).at(-1)?.focus());
+                }}
+                disabled={eq.length>=256}
               >
                 {tx("함수 추가")}
               </Btn>
               <Btn
                 icon={<ArrowUpRight />}
-                disabled={!eq[index]?.raw || !computed.ok || u.mode === "deg"}
+                disabled={!current || !computed.ok || degrees}
                 title={
                   u.mode === "deg"
                     ? tx("미적분에서는 라디안을 사용합니다.")
                     : tx("선택한 식을 미적분에서 열기")
                 }
-                onClick={() => {
-                  if (computed.ok)
-                    route("mathematics", "calculus", {
-                      "mathematics.calcRaw": eq[index].raw,
-                      "mathematics.calcParams": { a: u.a, b: u.b },
-                      "mathematics.calc": { l:mode==="area"?u.p:u.l,r:mode==="area"?u.q:u.r,x:u.at,tol:"1e-8" },
-                      "mathematics.operator": {
-                        g:eq.find((row,i)=>i!==index&&row.show&&row.raw.trim())?.raw??"0",expr:"f(x)",points:"",
-                      },
-                    });
-                }}
+                onClick={transfer}
               >
                 {tx("미적분")}
               </Btn>
@@ -426,28 +396,37 @@ function Cartesian() {
             series={analysis.value.series}
             bounds={analysis.value.box}
             onBounds={pan}
-            marks={analysis.value.marks}
+            marks={marks??analysis.value.marks}
+            onMark={points?i=>pick(pageOffset+i):undefined}
             equal={even}
             onPick={(p) => {
-              set("at", String(+p[0].toPrecision(10)));
+              if(points?.length) {
+                let nearest=0;
+                points.forEach((q,i)=>{if(Math.abs(q.x.value-p[0])<Math.abs(points[nearest].x.value-p[0])) nearest=i;});
+                const {x,y}=analysis.value.box, q=points[nearest];
+                if(Math.abs(q.x.value-p[0])<=0.022*(x[1]-x[0]) && Math.abs(q.y.value-p[1])<=0.04*(y[1]-y[0])){
+                  pick(nearest);
+                  return;
+                }
+              }
+              set("at", String(+p[0].toPrecision(12)));
               if (mode !== "tangent") choose("values");
             }}
           />
           <Panel
             title={tx("분석")}
-            actions={
-              <Pick
-                compact
-                label={tx("기준 함수")}
-                items={eq.flatMap((l, i) =>
-                  l.show && l.raw.trim()
-                    ? [[String(i), "f" + (i + 1) + "(x)"]]
-                    : [],
-                )}
-                value={String(index)}
-                set={setIndex}
-              />
-            }
+            className="analysis-panel"
+            actions={!!lines.length && <>
+              <Pick compact label={tx("기준 함수")}
+                items={lines.map(l=>[String(l.i),"f"+(l.i+1)+"(x)"])}
+                value={String(index)} set={changePrimary}/>
+              {(mode==="area" || (mode==="cross" && !!options.length)) && <>
+                <span className="pair-operator" aria-hidden="true">{mode==="area"?"−":"="}</span>
+                <Pick compact label={tx("비교 함수")}
+                  items={[...(mode==="area"?[["","0"] as const]:[]),...options.map(l=>[String(l.i),"f"+(l.i+1)+"(x)"] as const)]}
+                  value={other?String(other.i):""} set={v=>{pick(0);if(mode==="area")setBaseline(v);else setCompare(v);}}/>
+              </>}
+            </>}
           >
             <Seg
               label={tx("분석 종류")}
@@ -459,7 +438,7 @@ function Cartesian() {
                 ["area", tx("넓이")],
               ]}
               value={mode}
-              set={choose}
+              set={startMode}
             />
             {mode === "area" ? (
               <Fields
@@ -479,11 +458,24 @@ function Cartesian() {
                   value={u.at}
                   set={(v) => set("at", v)}
                 />
+                <Btn onClick={()=>set("at","0")}>{tx("y 절편")}</Btn>
               </Row>
             ) : null}
-            {!!analysis.value.info.length && (
-              <Metrics rows={analysis.value.info} />
-            )}
+            {analysis.value.meeting && current && <MeetingList
+              result={analysis.value.meeting} current={current} other={other} bounds={analysis.value.box.x}
+              limits={view?undefined:[u.l,u.r]}
+              deg={degrees} index={selected} setIndex={pick}
+              at={(p,m)=>{locate({point:p,curve:current});set("at",p.x.text);choose(m);}}
+              range={(a,b)=>{
+                patch({p:a.x.text,q:b.x.text});
+                setBaseline(other?String(other.i):"");
+                choose("area");
+              }}/>}
+            {analysis.value.value && current && <ValueLines result={analysis.value.value}
+              bounds={analysis.value.box.x} limits={view?undefined:[u.l,u.r]}
+              curve={current} tangent={mode==="tangent"} deg={degrees}/>}
+            {analysis.value.area && <IntegralLines result={analysis.value.area} between={!!other}/>}
+            {!!analysis.value.info.length && <Metrics rows={analysis.value.info} />}
             {analysis.value.notice && (
               <InfoBox error={!analysis.value.info.length}>
                 {analysis.value.notice}
@@ -504,12 +496,8 @@ function Cartesian() {
         <InfoBox error>{analysis.error}</InfoBox>
       )}
       <Method title={tx("그래프 읽기")}>
-        <p>
-          {tx("교점 계산 대상은 기준 함수와 그 외 첫 번째 표시 함수입니다.")}
-        </p>
-        <p>
-          {tx("극점, 좁은 진동 구간, 불연속점은 그래프에서 누락될 수 있습니다. 근과 넓이는 원식으로 수치 계산합니다.")}
-        </p>
+        <p>{tx("분석에서 비교할 두 함수를 고르세요. 교점을 선택하면 그 점의 접선과 두 점 사이의 넓이를 구할 수 있습니다.")}</p>
+        <p>{tx("그래프의 식에서 f1(x), f2(x)처럼 다른 함수를 불러올 수 있습니다.")}</p>
       </Method>
     </Split>
   );

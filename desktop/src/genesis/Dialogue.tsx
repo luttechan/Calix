@@ -14,6 +14,7 @@ import ganaB from "../assets/orchard-genesis-gana-b.png";
 import wave from "../assets/orchard-genesis-wave.png";
 import voice from "../assets/orchard-genesis-voices.png";
 
+import { glyphs, spoken } from "../companion/typewriter";
 import { expression } from "./performance";
 import "./dialogue.css";
 
@@ -73,13 +74,17 @@ export function Dialogue({form,line,name,complete,instant,paused,volume,speed,on
   const [visible,reveal]=useState(0);
   const finish=useRef(onComplete);
   finish.current=onComplete;
-  const letters=useMemo(()=>Array.from(text),[text]);
+  const letters=useMemo(()=>glyphs(text),[text]);
   useLayoutEffect(()=>{
+    if(paused || ((complete || instant) && cursor.current<letters.length)) volume?.stopLetters();
     if(paused || complete) return;
     if(instant || !letters.length) {finish.current();return;}
     let id=0, last=performance.now();
+    const quiet=line.cue.some(c=>c.motion==="silence") || !spoken(text);
+    let ready=quiet || !volume || volume.lettersReady();
     function type(now:number) {
-      if(!document.hidden) elapsed.current+=Math.min(90,Math.max(0,now-last))*speed;
+      if(!document.hidden && (ready ||= !volume || volume.lettersReady()))
+        elapsed.current+=Math.min(90,Math.max(0,now-last))*speed;
       last=now;
       const before=cursor.current;
       while(cursor.current<letters.length) {
@@ -89,7 +94,9 @@ export function Dialogue({form,line,name,complete,instant,paused,volume,speed,on
         cursor.current++;elapsed.current-=wait;
       }
       if(cursor.current!==before) {
-        if(letters.slice(before,cursor.current).some(c=>/[\p{L}\p{N}]/u.test(c))) volume?.tick(speaker);
+        if (!quiet) {
+          for (let i=before;i<cursor.current;i++) if (spoken(letters[i])) volume?.tick(speaker,i);
+        }
         reveal(cursor.current);
       }
       if(cursor.current>=letters.length){finish.current();return;}
@@ -97,7 +104,7 @@ export function Dialogue({form,line,name,complete,instant,paused,volume,speed,on
     }
     id=requestAnimationFrame(type);
     return ()=>cancelAnimationFrame(id);
-  },[paused,complete,instant,letters,volume,speaker,text,speed]);
+  },[paused,complete,instant,letters,volume,speaker,text,speed,line]);
   const count=complete||instant ? letters.length:visible;
   const words=letters.slice(0,count).join("");
   const gasp=!paused&&!complete&&/[\p{L}\p{N}][^。!!.…]*$/u.test(words);

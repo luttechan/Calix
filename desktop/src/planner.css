@@ -2513,7 +2513,7 @@ button.month-cell[aria-pressed="true"] {
   padding: 2px 0;
   justify-content: flex-start;
   font-weight: 590;
-  min-height: 23px;
+  min-height: 28px;
   min-width: 0;
   font-size: 12px;
   color: var(--muted);

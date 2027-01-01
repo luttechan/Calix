@@ -83,7 +83,7 @@
 .home-layout .home-decor .home-item-sprite svg { display: block; }
 .studio-arrange small { margin-inline-start: auto; font-size: 12px; color: var(--muted); }
 .studio-tools .home-growth-bonus { padding: 14px 12px; background: var(--accent-soft); border: 0; box-shadow: none; border-radius: 12px; font-size: 13px; }
-.studio-tools .home-growth-bonus summary { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+.studio-tools .home-growth-bonus summary { display: flex; min-height: 32px; gap: 5px; align-items: center; flex-wrap: wrap; }
 .studio-tools .home-growth-bonus summary span { margin-inline-start: auto; }
 .studio-tools .home-growth-bonus summary::after { content: ""; width: 6px; height: 6px; margin: 0 6px 3px; border: solid currentColor; border-width: 0 1px 1px 0; transform: rotate(45deg); }
 .studio-tools .home-growth-bonus[open] summary::after { transform: rotate(225deg); margin-bottom: -3px; }

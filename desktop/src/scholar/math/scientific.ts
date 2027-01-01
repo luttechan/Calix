@@ -1,3 +1,4 @@
+import { additional, isNamed } from "./named";
 import { tx } from "../labels";
 import { compile, derive, parse, tex, type Node, type Scope } from "./expressions";
 import {
@@ -286,18 +287,18 @@ export function scientific(
   context: ScientificContext = {},
 ): ScientificResult {
   if (raw.length > 1600) badCommand();
-  const defs: Definitions = { f: context.f, g: context.g };
+  const defs: Definitions = { f: context.f, g: context.g, ...additional(context) };
   const fields = mathInput(raw)
     .replaceAll("∑", "sum")
     .replaceAll("∏", "prod")
     .trim()
     .split(/[;\n]+/);
   const body = fields.pop()!.trim();
-  if (fields.length > 2 || !body) badCommand();
+  if (!body) badCommand();
   for (const field of fields) {
-    const matched = /^\s*([fg])\s*\(\s*x\s*\)\s*=\s*(.+)$/i.exec(field);
-    if (!matched) badCommand();
-    defs[matched[1].toLowerCase() as "f" | "g"] = matched[2].trim();
+    const matched = /^\s*([a-z]\d*)\s*\(\s*x\s*\)\s*=\s*(.+)$/i.exec(field);
+    if (!matched || !isNamed(matched[1].toLowerCase())) badCommand();
+    defs[matched[1].toLowerCase()] = matched[2].trim();
   }
   const vars: Scope = { ans };
   for (const key of ["a", "b"] as const) {

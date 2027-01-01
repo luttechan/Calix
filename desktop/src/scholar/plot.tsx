@@ -38,6 +38,7 @@ export type Line = {
   bars?: boolean;
   dash?: boolean;
   area?: number;
+  fillRegion?: boolean;
   weight?: number;
   quiet?: boolean;
 };
@@ -107,8 +108,9 @@ type Props = {
   bounds?: Bounds;
   onBounds?: (b: Bounds | null) => void;
   onPick?: (p: Pt) => void;
+  onMark?: (index: number) => void;
   equal?: boolean;
-  marks?: { p: Pt; text: string }[];
+  marks?: { p: Pt; text: string; active?: boolean }[];
   noData?: boolean;
 };
 export function Plot({
@@ -123,6 +125,7 @@ export function Plot({
   bounds,
   onBounds,
   onPick,
+  onMark,
   marks = [],
   logX = false,
   equal = false,
@@ -323,8 +326,10 @@ export function Plot({
             {path && (
               <path
                 d={path}
-                fill="none"
-                stroke={color}
+                fill={s.fillRegion ? color : "none"}
+                fillRule="evenodd"
+                fillOpacity={s.fillRegion ? 0.18 : undefined}
+                stroke={s.fillRegion ? "none" : color}
                 strokeWidth={s.weight ?? 2.5}
                 strokeDasharray={s.dash ? "6 5" : undefined}
                 strokeLinecap="round"
@@ -595,14 +600,16 @@ export function Plot({
             <g clipPath={`url(#${id})`}>
               {curvePaths}
               {marks.map((m, i) => (
-                <g key={i}>
+                <g key={i} style={onMark?{cursor:"pointer"}:undefined}
+                  onPointerDown={onMark?e=>e.stopPropagation():undefined}
+                  onClick={onMark?e=>{e.stopPropagation();onMark(i);}:undefined}>
                   <circle
                     cx={px(m.p[0])}
                     cy={py(m.p[1])}
-                    r={5}
+                    r={m.active ? 7 : 5}
                     stroke="#fff"
                     strokeWidth="2"
-                    fill="#343979"
+                    fill={m.active ? "#e36537" : "#343979"}
                   />
                   <text x={px(m.p[0]) + 8} y={py(m.p[1]) - 9}>
                     {m.text}

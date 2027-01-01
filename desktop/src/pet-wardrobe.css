@@ -69,7 +69,8 @@
 dialog.modal.pet-wardrobe {
   width: min(826px, calc(100dvw - 28px));
   max-height: min(850px, calc(100dvh - 32px));
-  padding: 20px;
+  --wardrobe-gutter: clamp(14px, 2vw, 20px);
+  padding: 0 var(--wardrobe-gutter) var(--wardrobe-gutter);
   box-sizing: border-box;
   overflow: hidden;
   border-radius: 20px;
@@ -82,7 +83,7 @@ dialog.modal.pet-wardrobe[open] {
   gap: 12px;
 }
 dialog.modal.pet-wardrobe > header {
-  margin: 0;
+  margin: 0 calc(-1 * var(--wardrobe-gutter));
   flex: none;
 }
 .pet-wardrobe button.wardrobe-auto {

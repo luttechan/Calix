@@ -26,8 +26,8 @@ function toolsPage(){
         toolItem("studioOptions","복습 간격 맞춤 (FSRS)","기억 목표와 하루 공부량","chart",selected?.id),
         toolItem("studioStyle","카드 디자인","노트 유형, 필드, 앞뒷면과 CSS","theme",state.book.models[0]?.id),
         toolItem("studioFilter","필터 덱 만들기","검색 조건으로 카드 모으기","search",""),
-        toolItem("exam","시험 모드","공부를 마친 카드도 자유롭게 반복","study",""),
-        toolItem("maskNew","이미지 가리기","그림에서 가릴 곳을 골라 카드 만들기","image",""),
+        toolItem("exam","시험 모드","복습일을 바꾸지 않고 반복 연습","study",""),
+        toolItem("maskNew","이미지 가리기","이미지 일부를 가린 카드","image",""),
         toolItem("batchDuplicates","중복 노트 찾기","필드별로 같은 내용 비교","card",""),
         toolItem("prefs","학습 환경","하루 기준, 휴식 알림, 평가 버튼과 음성","clock",""),
         toolItem("extend","오늘 더 공부하기","오늘만 새 카드와 복습 한도 늘리기","plus",selected?.id)
@@ -109,9 +109,6 @@ function checkOpt(key,label,invert=false){
 function selectOpt(key,label){
     return optionBox("setting-"+key,label,choices[key].map((s,i)=>opt(i,s,tool.preset.fields[key])).join("")).replace("<select ",`<select data-setting="${key}" `);
 }
-function rangeHint(n){
-    return n>97?"목표가 높아 복습이 크게 늘 수 있습니다.":n>=94?"목표를 높이면 복습 횟수가 늘어납니다.":n<85?"복습량은 줄고, 잊은 카드가 늘 수 있습니다.":"무리 없이 시작하기 좋은 목표입니다.";
-}
 function settingSteps(key,title){
     const steps=tool.preset.fields[key].map(x=>x<1?Math.round(60*x)+"초":x>=1440&&x%1440===0?(x/1440)+"일":x>=60&&x%60===0?x/60+"시간":(Math.round(x*1000)/1000)+"분");
     return formText(title,"setting-"+key,steps.join(" "),`data-setting="${key}" data-steps="1" placeholder="예: 1분 10분"`);
@@ -145,27 +142,26 @@ function drawPreset(id){
         <div><strong>복습 간격 자동 조절</strong><small>이 서재의 모든 덱에 적용</small></div>
         <label class="mem-toggle"><input type="checkbox" id="fsrs" role="switch" aria-label="FSRS"${toggled(p.fsrs)}><i></i><b></b></label>
       </div>
-      <p class="coach-body">자주 틀리는 카드는 더 자주, 잘 기억하는 카드는 간격을 두고 복습합니다.</p>
+      <p class="coach-body">FSRS는 복습 기록에 따라 카드마다 다음 복습일을 정합니다.</p>
       <div id="memoryOptions">
-        <div class="recall-goal"><div><h3>다음 복습 때의 목표</h3><p id="memoryCards"></p></div>
+        <div class="recall-goal"><div><h3>목표 기억 유지율</h3><p id="memoryCards"></p></div>
           <output id="percentText" for="retention"></output></div>
         <div class="hundred" aria-hidden="true">${"<i></i>".repeat(100)}</div>
         <input id="retention" type="range" min="70" max="99" step="1" aria-label="목표 기억 유지율" value="${base}">
-        <div class="salary"><span>70% 부담 적게</span><span>99% 더 자주</span></div>
-        <div class="percent-buttons">${[[85,"가볍게"],[90,"균형 있게"],[95,"집중해서"]].map(([v,title])=>
-          button("studioTarget",title+" "+v+"%","","chip",`data-pct="${v}"`)).join("")}</div>
-        <p id="retentionDetails" class="tip"></p>
+        <div class="salary"><span>70%</span><span>99%</span></div>
+        <div class="percent-buttons">${[85,90,95].map(v=>
+          button("studioTarget",v+"%","","chip",`data-pct="${v}"`)).join("")}</div>
         <div class="fsrs-diff"><div><span>현재 ${base}% 기준</span><strong id="difference"></strong></div>
             ${button("studioCost","복습량 비교","chart","outline sm")}</div>
         ${tickbox("onlyHere","목표는 이 덱에만 적용",true)}
         <div class="coach-analysis">
-          <div><h3>앞으로 한 달</h3><p>이 덱의 현재 설정을 기준으로 계산합니다.</p></div>
+          <div><h3>예상 복습량</h3></div>
           ${button("studioPredict","30일 예상","calendar","outline sm")}
           <div id="predictResult" hidden></div>
         </div>
         <div class="coach-analysis">
           <div><h3>나에게 맞는 간격 찾기</h3>
-          <p>같은 설정을 쓰는 덱의 복습 기록으로 간격을 조정합니다. 기록이 적을 때는 기본값으로 시작하세요.</p></div>
+          <p>같은 설정을 쓰는 덱의 복습 기록을 함께 분석합니다.</p></div>
           ${button("studioFit","내 기록으로 맞추기","spark","outline sm")}
           <div id="fitResult" hidden></div>
         </div>
@@ -180,13 +176,12 @@ function drawPreset(id){
           <details><summary>FSRS 매개변수</summary><code id="paramValues">${h(weightsText(preset.weights))}</code></details>
           ${tickbox("fsrsReset","기존 카드 날짜까지 다시 계산",false,"오늘 복습할 카드가 갑자기 늘 수 있습니다. 기본적으로 다음 답변부터 적용합니다.")}
         `)}
-        <div class="tip memory-tip">틀렸다면 <b>다시</b>, 맞혔지만 오래 걸렸다면 <b>어려움</b>을 누르세요. 시험 모드의 결과는 복습 일정에 영향을 주지 않습니다.</div>
+        <div class="tip memory-tip">틀린 답은 <b>다시</b>, 오래 걸린 정답은 <b>어려움</b>. 시험 모드는 복습일에 영향을 주지 않습니다.</div>
       </div>
       <div id="legacyInfo" hidden>${hint("끄면 기존 Anki 복습 방식으로 공부합니다. 복습 이력은 유지됩니다.")}</div>
     </div>`;
     const daily=`<h3>하루 공부량</h3>
       ${toolGrid(numeric("new_per_day","새 카드"),numeric("reviews_per_day","최대 복습 수"))}
-      ${hint("새 카드를 0으로 두면 남은 복습에만 집중할 수 있습니다.")}
       ${toolGroup("오늘만 다르게",toolGrid(limitEntry("new_today","오늘 새 카드"),limitEntry("review_today","오늘 복습 수")),p.limits.new_today!==null||p.limits.review_today!==null)}
       ${toolGroup("이 덱만 다르게",toolGrid(limitEntry("new","하루 새 카드"),limitEntry("review","하루 복습 수")),p.limits.new!==null||p.limits.review!==null)}
       <h3>같은 날 다시 볼 간격</h3>
@@ -228,21 +223,21 @@ function changedMode(){
     one("#legacyInfo").hidden=on;
     one("#fsrs").nextElementSibling.nextElementSibling.textContent=on?"사용 중":"사용 안 함";
 }
-function goalUpdate(){
+function goalUpdate({keepForecast=false}={}){
     const goal=Number(one("#retention").value);
     one("#percentText").textContent=goal+"%";
-    one("#memoryCards").textContent=`100장 중 ${goal}장 기억하기`;
+    one("#memoryCards").textContent=`다음 복습 때 100장 중 ${goal}장`;
+    one("#retention").setAttribute("aria-valuetext",`${goal}%`);
     all(".hundred i").forEach((v,i)=>v.classList.toggle("on",i<goal));
     all("[data-pct]").forEach(b=>b.setAttribute("aria-pressed",Number(b.dataset.pct)===goal));
-    one("#retentionDetails").textContent=rangeHint(goal);
     const ratio=tool.costs?.[goal]/tool.costs?.[tool.base];
     const change=Math.round((ratio-1)*100);
     const el=one("#difference");
-    el.textContent=goal===tool.base?"목표 변화 없음":Number.isFinite(change)?
-        (change===0?"예상 부담이 비슷합니다":`예상 부담 약 ${Math.abs(change)}% ${change>0?"증가":"감소"}`):
-        goal>tool.base?"복습이 더 잦아집니다":"복습 간격이 길어집니다";
-    one("#studioCostLabel")?.remove();
-    one("#predictResult").hidden=true;
+    el.textContent=goal===tool.base?"현재 목표와 같음":Number.isFinite(change)?
+      (change===0?"예상 복습량 변동 1% 미만":`예상 복습량 약 ${Math.abs(change)}% ${change>0?"증가":"감소"}`):
+      goal>tool.base?"복습 간격 단축 예상":"복습 간격 연장 예상";
+    if(!tool.costs)one("#studioCostLabel")?.remove();
+    if(!keepForecast)one("#predictResult").hidden=true;
 }
 
 
@@ -297,7 +292,7 @@ function displayAnalysis(target,html){
     el.scrollIntoView({block:"nearest"});
 }
 function forecastBars(r){
-    if(r.empty)return hint("카드를 추가한 뒤 예상량을 확인하세요.");
+    if(r.empty)return hint("예상량을 계산할 카드가 없습니다.");
     const sum=ns=>ns.reduce((a,b)=>a+b,0);
     const n=r.reviews.length,peak=Math.max(1,...r.reviews.map((v,i)=>v+r.new[i]));
     const total=sum(r.reviews),fresh=sum(r.new),mins=sum(r.seconds)/60;
@@ -334,18 +329,19 @@ async function analyzeMemory(cmd){
     catch(e){box.textContent="계산하지 못했습니다.";throw e;}
     if(JSON.stringify(params)!==JSON.stringify(presetInput())){box.textContent="설정이 바뀌었습니다. 다시 계산하세요.";return;}
     if(cmd==="studioCost"){
-        tool.costs=r.cost;goalUpdate();
+        tool.costs=r.cost;goalUpdate({keepForecast:true});
+        one("#studioCostLabel")?.remove();
         const label=document.createElement("div");
         label.id="studioCostLabel";
         const points=[85,90,95].filter(p=>r.cost[p]);
         if(points.length&&r.cost[tool.base]){
             label.innerHTML=points.map(p=>`<span>${p}% <b>${(r.cost[p]/r.cost[tool.base]).toFixed(2)}배</b></span>`).join("");
-        }else label.textContent="비교하려면 복습 기록이 더 필요합니다.";
+        }else label.textContent="비교할 복습 기록이 부족합니다.";
         one(".fsrs-diff").after(label);
     }else if(cmd==="studioPredict")displayAnalysis(key,forecastBars(r));
     else if(cmd==="studioEval"){
         displayAnalysis(key,r.enough?`<strong>예측 오차 ${(100*r.error).toFixed(1)}%p</strong>
-           ${hint("기억할 확률과 실제로 맞힌 비율의 차이입니다. 0에 가까울수록 예측이 정확합니다.")}
+           ${hint("예상 정답률과 실제 정답률의 차이입니다. 0에 가까울수록 정확합니다.")}
            <small>RMSE (bins) ${r.error.toFixed(4)}  /  Log loss ${r.loss.toFixed(4)}</small>`:hint("예측 오차를 계산하려면 복습 기록이 더 필요합니다."));
     }else if(cmd==="studioFit"){
         const ready=r.enough&&!r.same&&r.healthy!==false;
@@ -596,7 +592,7 @@ async function studioCmd(cmd,data={}){
     if(cmd==="studioTab")return setStudioTab(Number(data.index));
     if(cmd==="studioTarget"){
         one("#retention").value=data.pct;
-        tool.dirty=true;
+        tool.dirty=true;tool.pending=null;
         goalUpdate();
         if(data.return)one(".recall-goal").scrollIntoView({block:"nearest"});
         return;
@@ -669,6 +665,7 @@ document.addEventListener("input",event=>{
                 tool.fitted=null;
                 one("#fitResult").hidden=true;
                 one("#paramValues").textContent=weightsText(tool.preset.weights);
+                tool.costs=null;goalUpdate();
             }
         }
     }else if(tool.kind==="type"&&!event.isComposing)schedulePreview();

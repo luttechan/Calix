@@ -1,3 +1,4 @@
+import { TypedLine, type Writing } from "../TypedLine";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { ArrowLeft, ChevronLeft, ChevronRight, EyeOff, History, Pause, Play, Volume2, VolumeX, X } from "lucide-react";
 import { DialoguePlayer, rememberSound, soundEnabled } from "../dialogueAudio";
@@ -40,13 +41,17 @@ export function Reader({book,at,unlocked,update,leave,unsaved}:{
   const [automatic,auto] = useState(false);
   const [sound,enable] = useState(soundEnabled);
   const [audio] = useState(()=>new DialoguePlayer());
+  const writing = useRef<Writing>(null);
+  const [instantAt,setInstantAt] = useState<number>();
   const root = useRef<HTMLDivElement>(null);
   const end = step.kind==="end";
   const choice = step.kind==="choice";
   const pause = choice || end || prompt(route,step.line);
   const prior = path[pos-1];
   const focus = ()=>root.current?.focus({preventScroll:true});
-  const next=(pick?:number)=>{
+  const next=(pick?:number,interactive=false)=>{
+    if(!interactive && !choice && writing.current?.finish())return;
+    setInstantAt(undefined);
     const mark=advance(book,path,at,pick);
     if(mark!==at) { update(mark); focus(); }
   };
@@ -54,7 +59,7 @@ export function Reader({book,at,unlocked,update,leave,unsaved}:{
     const mark = previous(path,at,line);
     auto(false);
     setLog(false);
-    if(mark!==at)update(mark);
+    if(mark!==at){setInstantAt(mark.line);update(mark);}
     focus();
   };
   const clear=()=>{setClean(false);setLog(false);focus();};
@@ -64,10 +69,14 @@ export function Reader({book,at,unlocked,update,leave,unsaved}:{
     document.addEventListener("visibilitychange",stop);
     return ()=>{document.removeEventListener("visibilitychange",stop);audio.close();};
   },[audio]);
-  useEffect(()=>{
+  const previousStep=useRef<number | undefined>(undefined);
+  useLayoutEffect(()=>{
+    const before=previousStep.current;
+    previousStep.current=step.line;
     if(pause)auto(false);
-    if(sound)audio.next(effect(route,step.line)); else audio.silence();
-  },[audio,sound,route,step,pause]);
+    if(!sound || before!==undefined && step.line<before)audio.silence();
+    else if(before!==step.line)audio.next(effect(route,step.line));
+  },[audio,sound,route,step.line,pause]);
   const upcoming = useMemo(()=>{
     // Only preload the next different frame along this player's path.
     for(let i=pos+1;i<path.length;i++){
@@ -83,7 +92,10 @@ export function Reader({book,at,unlocked,update,leave,unsaved}:{
   useEffect(()=>{
     if(!automatic||pause||log||clean)return;
     const id=window.setTimeout(()=>{
-      if(!document.hidden)update(advance(book,path,at));
+      if(!document.hidden){
+        setInstantAt(undefined);
+        update(advance(book,path,at));
+      }
     },Math.max(1500,900+step.text.length*82));
     return ()=>window.clearTimeout(id);
   },[automatic,pause,log,clean,step,path,at,update,book]);
@@ -109,7 +121,7 @@ export function Reader({book,at,unlocked,update,leave,unsaved}:{
     else if(choice) { if(/^[123]$/.test(e.key))next(Number(e.key)-1); }
     else if(!/^[123]$/.test(e.key)) { if(end)leave();else next(); }
   };
-  const hideUI=()=>{auto(false);setClean(true);focus();};
+  const hideUI=()=>{auto(false);setInstantAt(step.line);setClean(true);focus();};
   const transcript=()=>{auto(false);setLog(true);audio.silence();};
   const say=choice ? prior : step;
   const toast=step.kind==="insert";
@@ -132,14 +144,14 @@ export function Reader({book,at,unlocked,update,leave,unsaved}:{
             </>}
           </div>
         </div>
-        {unsaved && <button type="button" className="ep-retry" onClick={()=>update(at)}>저장 실패 · 다시 시도</button>}
+        {unsaved && <button type="button" className="ep-retry" onClick={()=>update(at)}>저장 다시 시도</button>}
         {end?<div className="ep-finale">
           <small>EP.01 END</small><h2>{catalog[route].title}</h2>
           <button type="button" className="ep-highlight" onClick={leave}>회차 목록<ChevronRight/></button>
         </div>:<>
           {!choice&&<button type="button" className="ep-hit" onClick={()=>next()} aria-label="다음 대사" tabIndex={-1}/>}
           <div className="ep-action">
-            <Insert route={route} step={step} next={()=>next()} back={()=>back()} unlocked={unlocked}/>
+            <Insert route={route} step={step} next={()=>next(undefined,true)} back={()=>back()} unlocked={unlocked}/>
             {choice&&<div className="ep-answers" role="group" aria-label="대답 선택">
               {step.options!.map((label,i)=><button type="button" key={label} onClick={()=>next(i)}>
                 <b>{i+1}</b>{label}<ChevronRight/>
@@ -149,7 +161,10 @@ export function Reader({book,at,unlocked,update,leave,unsaved}:{
           <div className="ep-bottom">
             <button type="button" className="ep-prev" onClick={()=>back()} aria-label="이전 대사" disabled={!pos}><ChevronLeft/></button>
             {!toast && <div className="ep-words" data-mine={say.speaker==="나"} aria-live="polite" aria-atomic="true">
-              {say.speaker&&<strong>{say.speaker}</strong>}<p key={say.line}>{say.text}</p>
+              {say.speaker&&<strong>{say.speaker}</strong>}<p key={say.line}>
+                <TypedLine text={say.text} speaker={say.speaker??""} player={audio} writing={writing}
+                  instant={choice || instantAt===step.line || say.kind==="caption"} paused={log} volume={sound?1:0}/>
+              </p>
             </div>}
             {!choice && <button type="button" className="ep-next" onClick={()=>next()} aria-label="다음"><ChevronRight/></button>}
           </div>

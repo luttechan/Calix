@@ -31,7 +31,7 @@ export function useFoley(cast: Resident, head: Playhead, paused: boolean, interl
     const before = previous.current;
     previous.current = head;
     // Release the banks while the long music track or album is on screen.
-    if (interlude || !audible) { player.close(); return; }
+    if (interlude || !audible || quiet) { player.close(); return; }
     if (paused) { player.silence(); return; }
     const spot = direction(cast, head);
     if (spot === "alarm") { player.next(spot); return; }
@@ -45,7 +45,7 @@ export function useFoley(cast: Resident, head: Playhead, paused: boolean, interl
     } else if (spot === "reveal" && !before.face && before.round === head.round) {
       player.next(spot);
     }
-  }, [cast, head, paused, interlude, audible, player]);
+  }, [cast, head, paused, interlude, audible, player, quiet]);
 
-  return { audible, toggle, action };
+  return { audible, toggle, action, player };
 }

@@ -597,7 +597,7 @@ function TimetableBoard({ onOpenHome, viewState, plan }: TimetableProps & {plan:
       )}
       {deleteId !== null && (
         <Modal title={t("시간표에서 수업을 삭제할까요?")} onClose={() => setDeleteId(null)}>
-          {edit?.id === deleteId && <p>{name(edit)}{!edit.is_online && <> · {t(weekdays[edit.day])} <bdi dir="ltr">{edit.start_time}–{edit.end_time}</bdi></>}</p>}
+          {edit?.id === deleteId && <p>{name(edit)}{!edit.is_online && <> ({t(weekdays[edit.day])} <bdi dir="ltr">{edit.start_time}–{edit.end_time}</bdi>)</>}</p>}
           <p className="muted">{t("되돌릴 수 없습니다.")}</p>
           <div className="dialog-actions">
             <span />

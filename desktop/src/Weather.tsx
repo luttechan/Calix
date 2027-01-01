@@ -182,7 +182,7 @@ function HomeWeather({onOpen}:{onOpen:()=>void}) {
   const name=s?.place?.name || s?.district || (saved?.mode==="city"?saved.name:saved?t("현재 위치"):"");
   const waiting=loading || saved===undefined || (!!saved&&!issue&&!s);
   return <section className="weather-ribbon" aria-label={t("현재 날씨")} data-night={s?.night||undefined}
-    data-sky={s?.sky} data-empty={!s||undefined}>
+    data-sky={s?.sky} data-empty={!s||undefined} data-unset={saved===null&&!s&&!waiting&&!issue||undefined}>
     <button className="weather-open" type="button" aria-haspopup="dialog" onClick={onOpen} aria-busy={!s&&waiting}
       aria-label={s?[name,s.temperature+"°C",t(skies[s.sky]),t("일기 예보")].join(", "):t("지역 검색")}>
       <span className="weather-emblem" aria-hidden>{s?<Glyph sky={s.sky} night={s.night} size={38}/>:<CloudSun size={34}/>}</span>
@@ -191,7 +191,7 @@ function HomeWeather({onOpen}:{onOpen:()=>void}) {
         <b>{name&&<MapPin size={14} aria-hidden/>}<bdi>{name||t("오늘의 날씨")}</bdi></b>
         {s?<span><span>{t(skies[s.sky])}</span>
           {today&&<span className="weather-extremes" dir="ltr"><span title={t("최고 기온")}>↑ {today.max}°</span><span title={t("최저 기온")}>↓ {today.min}°</span></span>}
-        </span>:<span>{t(issue || (waiting?"날씨 확인 중":"지역을 선택하면 홈에서 날씨가 자동으로 갱신됩니다."))}</span>}
+        </span>:issue||waiting?<span>{t(issue || "날씨 확인 중")}</span>:null}
       </span>
       {s&&hours&&hours.length>0&&<span className="weather-hours" dir="ltr">
         {hours.map(h=><span key={h.at}><time>{clock.format(h.at)}</time>

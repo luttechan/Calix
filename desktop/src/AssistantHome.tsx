@@ -857,8 +857,8 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
     <form className="home-name-form" onSubmit={event => { event.preventDefault(); void act("name", nameDraft); }}>
       <input aria-label={realmLabel("소꿉집 이름")} autoFocus value={nameDraft} maxLength={28} required disabled={pending} onChange={event => { setNameError(""); setNameDraft(event.target.value); }} />
       {data.name && <p>{data.rename_tickets
-        ? t("이름 변경권 1장 사용 · 보유 {0}장", [data.rename_tickets])
-        : t("이름 변경권 없음 · 달빛 상자에서 획득")}</p>}
+        ? t("이름 변경권 1장 사용 (보유 {0}장)", [data.rename_tickets])
+        : t("이름 변경권이 없습니다. 달빛 상자에서 얻을 수 있습니다.")}</p>}
       {nameError && <small role="alert">{t(nameError)}</small>}
       <div className="dialog-actions">
         <button data-co-cue="cancel" type="button" disabled={pending} onClick={() => { setEditingName(false); setDismissedName(true); }}>{t("취소")}</button>

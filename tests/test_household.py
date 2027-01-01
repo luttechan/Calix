@@ -84,6 +84,56 @@ def test_scope_and_revision(store, module, method, change):
     assert after == call(store, module)
 
 
+def test_batch_only_modifies_checked_shifts(store):
+    call(store, payroll, {"job": job()})
+    a, b, c = [shift(id=ch*32, day="2027-01-0"+str(i)) for i, ch in enumerate("abc", 1)]
+    before = call(store, payroll, {"addShifts": [a, b, c]})
+    changed = [dict(a, reason="deleted"), dict(c, reason="deleted")]
+    after = call(store, payroll, {"editShifts": changed})
+    assert after["shifts"] == [changed[0], b, changed[1]]
+    assert after["jobs"] == before["jobs"]
+    with pytest.raises(ValueError):
+        call(store, payroll, {"editShifts": [a, c]}, before["rev"])
+    assert after == call(store, payroll)
+    assert call(store, payroll, {"editShifts": [c, a]})["shifts"] == [a, b, c]
+
+
+def test_batch_rolls_back_unknown_ids_bad_times_and_conflicts(store):
+    call(store, payroll, {"job": job()})
+    a, b = shift(), shift(id="b"*32, day="2027-01-01")
+    before = call(store, payroll, {"addShifts": [a, b]})
+    for change in [
+        {"editShifts": [dict(a, done=True), dict(b, id="e"*32)]},
+        {"editShifts": [dict(a, done=True), dict(b, pause=900)]},
+        {"editShifts": [dict(a, start="22:00", end="04:00"), dict(b, start="03:00")]},
+        {"editShifts": [a, dict(a, day="2027-02-01")]},
+        {"editShifts": []}, {"addShifts": [a]}, {"shifts": [a, b]},
+        {"editShifts": [a], "addShifts": [b]},
+    ]:
+        with pytest.raises(ValueError):
+            call(store, payroll, change)
+        assert before == call(store, payroll)
+    swapped = [dict(a, day=b["day"]), dict(b, day=a["day"])]
+    assert call(store, payroll, {"editShifts": swapped})["shifts"] == swapped
+
+
+def test_ledger_record_selection_and_restore(store):
+    a, b, c = [entry(id=k*32) for k in "abc"]
+    before = write(store, ("entries", a), ("entries", b), ("entries", c))
+    def status(ids, removed):
+        return call(store, book, {"entrySelection": {"ids": [i*32 for i in ids], "removed": removed}})
+    for ids in ["", "aa", "ad"]:
+        with pytest.raises(ValueError):
+            status(ids, True)
+        assert call(store, book) == before
+    after = status("ac", True)
+    assert after["entries"] == [dict(a, removed=True), b, dict(c, removed=True)]
+    with pytest.raises(ValueError):
+        status("ab", False)
+    assert call(store, book) == after
+    assert status("ca", False)["entries"] == before["entries"]
+
+
 def test_shift_collisions_cancel_and_restore(store):
     call(store, payroll, {"job": job()})
     overnight = shift(start="22:00", end="02:00", pauseAt=100, overtime=dict(start="02:00", end="02:50", factor=150,
@@ -162,6 +212,30 @@ def test_partial_scholarship_preserves_principal_and_reopens_on_reversal(store):
     assert removed["awards"][0]["state"] == "won"
     restored = write(store, ("entries", first), ("awards", award(state="paid", payment="2027-01-06")))
     assert restored["entries"] == full["entries"]
+
+
+def test_batch_scholarship_reconciles_partial_payments(store):
+    a = entry(origin="award", ref=AWARD, stamp=ENTRY, amount=55000)
+    b = entry(id="d"*32, origin="award", ref=AWARD, stamp="d"*32, amount=65000, day="2027-01-06")
+    other = entry(id="e"*32, title="식비", kind="out", amount=5200)
+    write(store, ("awards", award(state="paid", payment=b["day"])), ("entries", a),
+          ("entries", b), ("entries", other))
+
+    def select(removed, *rows):
+        data = call(store, book)
+        change = {"entrySelection": {"ids": [r["id"] for r in rows], "removed": removed}}
+        return call(store, book, change, data["rev"])
+
+    reduced = select(True, a, other)
+    assert reduced["awards"][0]["state"] == "won"
+    assert reduced["awards"][0]["amount"] == 120000
+    assert reduced["entries"][1] == b
+    full = select(False, other, a)
+    assert full["awards"][0]["state"] == "paid"
+    assert full["awards"][0]["payment"] == b["day"]
+    assert full["entries"] == [a, b, other]
+    assert select(True, a, b)["awards"][0]["payment"] == ""
+    assert select(False, b, a)["awards"][0]["payment"] == b["day"]
 
 
 def test_cashless_scholarships_cannot_post_income(store):

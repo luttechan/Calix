@@ -7,7 +7,7 @@
 .co-portrait,.co-shade{position:absolute;inset:0;display:block;height:100%;width:100%;z-index:-2;object-fit:cover;object-position:71% 45%;pointer-events:none}
 .co-shade{z-index:-1;background:linear-gradient(90deg,color-mix(in srgb,var(--co-deep) 96%,transparent) 0%,color-mix(in srgb,var(--co-deep) 65%, transparent) 25%,transparent 61%),
   linear-gradient(0deg,var(--co-deep),transparent 37%)}
-.co-hello{display:grid;gap:clamp(24px,6vh,76px);justify-items:start}
+.co-hello{display:grid;width:100%;min-width:0;grid-template-columns:minmax(0,1fr);gap:clamp(24px,6vh,76px);justify-items:start}
 .co-choice,.co-mode,.co-sectors,.co-bondline,.co-photo footer,.co-title,.co-lounge-foot button,.co-lounge-foot small,.co-thumbs button span,.co-settings small,.co-prologue span{display:flex;align-items:center;gap:9px}
 .co-mode,.co-sectors,.co-title{flex-wrap:wrap}
 .co-choice{gap:4px;padding:4px;border:1px solid var(--line);border-radius:15px;background:#070c1c90}
@@ -16,10 +16,12 @@
 .co-choice button .co-face{width:32px;height:32px;border-radius:7px}
 .co-choice button[aria-pressed=true],.co-settings button[aria-pressed=true]{background:var(--co-floor);color:var(--ink);border-color:var(--co-edge)}
 .co-choice button[aria-pressed=false] .co-face{opacity:.78}
-.co-titlecard{display:grid;gap:12px;text-shadow:0 2px 12px #0007}
+.co-titlecard{display:grid;justify-self:stretch;min-width:0;gap:12px;text-shadow:0 2px 12px #0007}
 .co-titlecard h1,.co-title h1{font-size:clamp(42px,5vw,84px);font-weight:800;letter-spacing:-.045em;line-height:1.15;color:var(--co-type);margin:0}
 .co-titlecard small{font-size:clamp(12px,1.1vw,18px);font-weight:750;letter-spacing:.19em;color:var(--co-spot)}
 .co-bondline{font-size:clamp(15px,1.4vw,21px);gap:9px;margin-top:3px}
+.co-bondline,.co-callname{line-height:1.5}
+.co-bondline:empty::before{content:"\00a0"}
 .co-bondline svg{color:#ffb9ce}
 .co-mode button,.co-section .co-sectors button,.co-settings button,.co-photo footer button,.co-prologue button{background:#1014259c;color:var(--co-type);border-color:var(--co-edge)}
 .co-mode button{min-width:116px;height:46px}
@@ -68,7 +70,13 @@ dialog.co-lightbox{background:#0a0e1b;color:#fff;--ink:white;width:min(1420px,94
   .co-lounge,.co-section{--co-inset:24px}.co-lounge-foot button>svg:first-child{display:none}
   .co-lounge-foot{grid-template-columns:1.45fr 1fr 1fr}
 }
-@media(max-height:680px){.co-landing{padding-block:22px}.co-hello{gap:22px}.co-lounge-foot button{height:90px}.co-lounge-foot,.co-bondcard{padding-bottom:20px}.co-lounge:has(.co-bondcard){grid-template-rows:minmax(254px,1fr) auto}}
+@media(max-height:740px){
+  .co-landing{padding-block:clamp(12px,3vh,22px)}
+  .co-hello{gap:clamp(14px,3vh,22px)}
+  .co-lounge-foot button{height:90px}
+  .co-lounge-foot,.co-bondcard{padding-bottom:20px}
+  .co-lounge:has(.co-bondcard){grid-template-rows:minmax(254px,1fr) auto}
+}
 @media(max-width:690px){
   .co-lounge{grid-template-rows:minmax(390px,1fr) auto}.co-lounge-foot{grid-template-columns:repeat(2,1fr)}
   .co-lounge-foot .co-ticket{grid-column:1/-1}.co-lounge-foot button{height:74px}
@@ -76,13 +84,11 @@ dialog.co-lightbox{background:#0a0e1b;color:#fff;--ink:white;width:min(1420px,94
   .co-shade{background:linear-gradient(0deg,var(--co-deep) 31%,transparent 77%)}
   .co-portrait{height:70%}.co-choice{align-self:flex-start}
 }
-@media(prefers-reduced-motion:no-preference){.co-portrait{animation:co-reveal .24s ease-out}.co-thumbs button,.co-lounge-foot button{transition:border-color .2s ease,filter .2s ease}}
-@keyframes co-reveal{from{opacity:.45}to{opacity:1}}
+@media(prefers-reduced-motion:no-preference){.co-thumbs button,.co-lounge-foot button{transition:border-color .2s ease,filter .2s ease}}
 
 .co-choice,.co-mode{flex-wrap:wrap;max-width:100%}
 .co-landing[data-who="lisette"]{--co-spot:#ffe58c}
-.co-landing[data-who="lisette"] .co-portrait{object-position:74% 44%}
-.co-landing[data-who="lisette"] .co-titlecard h1{font-size:clamp(35px,4.7vw,78px)}
+.co-landing .co-portrait[data-who="lisette"]{object-position:74% 44%}
 .co-lounge-foot{grid-template-columns:minmax(0,1.46fr) repeat(3,minmax(0,1fr))}
 .co-lounge-foot .co-special{background:linear-gradient(112deg,#313041,#2a2539);border-color:#f4dca44d;color:#fff7e6}
 .co-lounge-foot .co-special>svg:first-child,.co-lounge-foot .co-special small{color:#ffda72}

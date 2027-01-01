@@ -495,11 +495,25 @@ aside:has(#thumbs[hidden]) .page-tools {
   transform: scaleX(-1);
 }
 .arrange-guide {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+  min-height: 24px;
   padding: 2px 8px;
   font-size: 12px;
   line-height: 18px;
   color: var(--muted);
   word-break: keep-all;
+}
+.arrange-guide > span:not([hidden]) { display: inline-flex; align-items: center; gap: 6px; }
+.arrange-guide kbd {
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  padding-inline: 5px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
 }
 .page-tile {
   cursor: grab;

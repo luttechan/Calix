@@ -882,7 +882,6 @@ export function CourseGuide({
                   <div className="reg-empty">
                     <ListChecks size={30} />
                     <b>{t("희망 과목을 담으세요.")}</b>
-                    <p>{t("자동 분반은 시간표에 맞는 분반을 찾습니다.")}</p>
                   </div>
                 )}
                 {basket.map((p) => {

@@ -204,7 +204,13 @@ export async function studio(ctx, preselected = []) {
   location.min = 1;
   location.step = 1;
   location.ariaLabel = trn("이동할 첫 쪽");
+  location.setAttribute("aria-describedby", status.id);
   const jumpTo = btn("move-to", trn("이동"), () => {
+    if (!location.validity.valid) {
+      updatePosition();
+      location.focus();
+      return;
+    }
     try {
       const next = toPosition(items, selected, location.valueAsNumber);
       commit(next, selected);
@@ -214,11 +220,22 @@ export async function studio(ctx, preselected = []) {
       status.textContent = reason(e);
     }
   });
-  location.oninput = () => {
-    jumpTo.disabled = !selected.size || !location.value;
-  };
+  function updatePosition() {
+    const invalid = !location.disabled && !location.validity.valid;
+    jumpTo.disabled = location.disabled || (!location.value && !invalid);
+    if (invalid) {
+      location.setAttribute("aria-invalid", "true");
+      status.textContent = trn("1~{0} 사이의 쪽수를 입력하세요.", location.max);
+    } else if (location.hasAttribute("aria-invalid")) {
+      location.removeAttribute("aria-invalid");
+      status.textContent = selected.size ? trn("{0}쪽 선택", selected.size) : "";
+    }
+  }
+  location.oninput = updatePosition;
   location.onkeydown = (e) => {
-    if (e.key === "Enter") jumpTo.click();
+    if (e.key !== "Enter" || e.isComposing) return;
+    e.preventDefault();
+    if (!e.repeat) jumpTo.click();
   };
   const none = btn("unselect", trn("해제"), () => {
     anchor = -1;
@@ -231,11 +248,22 @@ export async function studio(ctx, preselected = []) {
   });
   const detail = el("div", "arrange arrange-detail");
   bar.append(all, none, el("span", "divider"), left, right, exchange, location, jumpTo, undo, redo);
-  const guide = el(
-    "div",
-    "arrange-guide",
-    trn("끌어서 순서 변경   /   두 쪽 선택 후 위치 교환   /   두 번 클릭해 수정"),
-  );
+  const guide = el("div", "arrange-guide");
+  const dragHint = el("span", "", trn("끌어서 순서 변경, 두 번 클릭해 수정"));
+  const shortcuts = [
+    ["Alt + ← →", trn("이동"), left, right],
+    ["F2", trn("페이지 수정"), modify],
+    ["Shift + Click", trn("범위 선택"), none],
+    ["Ctrl + D", trn("복제"), duplicate],
+    ["Delete", trn("삭제"), del],
+  ].map(([key, label, button, alternative]) => {
+    const pair = el("span");
+    const kbd = el("kbd", "", key);
+    kbd.dir = "ltr";
+    pair.append(kbd, label);
+    return { pair, button, alternative };
+  });
+  guide.append(dragHint, ...shortcuts.map(({ pair }) => pair));
   const controls = el("div", "page-controls");
   controls.append(bar, detail, guide);
   const sourcesPane = el("div", "source-list");
@@ -639,17 +667,13 @@ export async function studio(ctx, preselected = []) {
     all.disabled = count === items.length;
     location.disabled = !count || count === items.length;
     location.max = String(items.length - count + 1);
-    jumpTo.disabled = location.disabled || !location.value;
+    updatePosition();
     undo.disabled = !history.canUndo;
     redo.disabled = !history.canRedo;
-    guide.textContent =
-      count === 2
-        ? trn("선택한 두 쪽을 맞바꾸거나 함께 드래그하세요.")
-        : count === 1
-          ? trn("Alt ← →  한 칸 이동    /    Ctrl D  복제    /    Delete  삭제")
-          : count
-            ? trn("선택한 쪽을 묶어서 이동    /    Shift 클릭으로 범위 선택")
-            : trn("끌어서 순서 변경    /    두 쪽 선택 후 위치 교환    /    두 번 클릭해 수정");
+    dragHint.hidden = !!count;
+    for (const { pair, button, alternative } of shortcuts) {
+      pair.hidden = !count || (button.disabled && (!alternative || alternative.disabled));
+    }
   }
   function redraw() {
     const active = document.activeElement?.closest(".page-tile");

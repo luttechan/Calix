@@ -116,6 +116,9 @@ function singleSign(p: Poly, l: Q, r: Q) {
   return samples.every((v) => v[0] >= 0n) || samples.every((v) => v[0] <= 0n);
 }
 
+export { coefficients, ratio, plus, times, minus, zero, one, at, format as polynomialTeX };
+export type { Poly, Q };
+
 export type Primitive = { formula?: string; exact?: { tex: string; text: string } };
 export function polynomialIntegral(
   node: Node,

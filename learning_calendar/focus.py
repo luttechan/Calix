@@ -1160,6 +1160,14 @@ class FocusClock:
         return self.rewards()
 
 
+    def _level_controls(self):
+        override = self.tier_override()
+        anchor = self.store().get_meta("focus_admin_tier_anchor")
+        preview = self.growth_preview()
+        # An unanchored legacy override can change the display, not unlock forms.
+        testing = preview is not None or (override is not None and bool(anchor))
+        return override, anchor, preview, testing
+
     def rewards(self, *, today=None):
         self.tick()
         store = self.store()
@@ -1227,10 +1235,10 @@ class FocusClock:
             if earned_tier >= CALIX_STAGE and not store.get_meta("focus_oath_baseline_seconds"):
                 focus_seconds = store.db.execute("SELECT COALESCE(SUM(seconds), 0) FROM focus_sessions").fetchone()[0]
                 store.set_meta("focus_oath_baseline_seconds", str(focus_seconds), _commit=False)
+        override, anchor, preview, testing = self._level_controls()
         tier = earned_tier
-        override = self.tier_override()
         if override is not None:
-            tier = override if store.get_meta("focus_admin_tier_anchor") else max(override, earned_tier)
+            tier = override if anchor else max(override, earned_tier)
         stress = self.cheek_stress(day) if earned_tier == 0 and store.get_meta("focus_grape") != "1" else 0
         penalty = min(growth_hundredths, CHEEK_GROWTH_PENALTY) if stress >= CHEEK_STRESS_LIMIT else 0
         adjustment = store.get_meta("focus_test_point_adjustment")
@@ -1238,11 +1246,9 @@ class FocusClock:
         offset = int(adjustment) if digits.isascii() and digits.isdecimal() and len(digits) <= 18 else 0
         goal = self.goal_record()
         paid_balance = max(0, points - paid + offset - (goal["spent"] if goal else 0))
-        anchor = store.get_meta("focus_admin_tier_anchor")
         display = growth_hundredths - penalty + (carry if override is None else 0)
         if override is not None and anchor.isascii() and anchor.isdecimal() and int(anchor) < FRUIT_TIERS[tier] * 100:
             display = FRUIT_TIERS[tier] * 100 + max(0, display - int(anchor))
-        preview = self.growth_preview()
         if preview is not None:
             anchor, score, preview_tier = preview
             display = max(0, score + growth_hundredths - penalty - anchor)
@@ -1251,17 +1257,18 @@ class FocusClock:
             )
         growth = (growth_hundredths - penalty) / 100
         grape = store.get_meta("focus_grape") == "1"
-        # The Dev Kit can raise the displayed level without changing earned growth.
-        # Keep temporary visuals out of regular backups, cloud sync and progression.
-        testing = preview is not None or (override is not None and bool(store.get_meta("focus_admin_tier_anchor")))
-        appearance_tier = max(earned_tier, tier) if testing else earned_tier
+        # The active preview is the ceiling in both directions. Leave the
+        # profile's real unlocks and pinned form intact when hiding a higher one.
+        appearance_tier = tier if testing else earned_tier
         appearance = pet_preference(
             store.get_meta("focus_pet_appearance"), store.get_meta("focus_pet_pin"), earned_tier, grape
         ) or None
-        if appearance_tier > earned_tier:
+        if testing:
             trial = store.get_meta("focus_admin_pet")
-            if trial in self.pet_appearances(appearance_tier, False) and int(trial) > earned_tier:
-                appearance = trial
+            if trial:
+                appearance = None if trial == "auto" else trial
+            if appearance is not None and appearance not in self.pet_appearances(appearance_tier, grape):
+                appearance = None
         return dict(appearanceTier=appearance_tier, stageGrowth=display / 100, points=points, growth=growth, balance=free + paid_balance,
                     growthMax=FRUIT_TIERS[-1], tierCredit=carry / 100,
                     practice=practice, roomGrowthPercent=room_percent, roomStarPercent=room["starBonus"],
@@ -1291,10 +1298,12 @@ class FocusClock:
                                        self.pet_appearances(reward["appearanceTier"], reward["grape"])):
             raise ValueError("해금한 펫을 선택하세요.")
         store = self.store()
-        trial = appearance is not None and appearance not in self.pet_appearances(reward["earnedTier"], reward["grape"])
+        _, _, _, testing = self._level_controls()
         with store.db:
-            store.set_meta("focus_admin_pet", appearance if trial else "", _commit=False)
-            if not trial:
+            # "auto" overrides a real pin for the preview only. An empty value
+            # means the developer hasn't chosen an appearance for this preview.
+            store.set_meta("focus_admin_pet", (appearance or "auto") if testing else "", _commit=False)
+            if not testing:
                 save_pet_preference(store, appearance or "", reward["earnedTier"])
         return {**reward, "appearance": appearance}
 

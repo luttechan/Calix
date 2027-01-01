@@ -507,8 +507,8 @@ export function CalixCloud({back,quick}:{back?:()=>void; quick?:QuickView} = {})
         <label><input type="checkbox" checked={withAnki} disabled={busy} onChange={e=>setWithAnki(e.currentTarget.checked)}/><span>{tr("Anki 덱 이름과 복습 수 포함","Include Anki deck names and review counts","Anki のデッキ名と復習件数を含める","包含 Anki 牌组名称和复习数量","包含 Anki 牌組名稱和複習數量")}</span></label>
         <label><input type="checkbox" checked={withPosition} disabled={busy} onChange={e=>setWithPosition(e.currentTarget.checked)}/><span>{tr("PDF 읽기 위치 포함 (문서 식별자와 진도)","Include PDF progress and document IDs","PDF の識別子と読書位置を含める","包含 PDF 标识和阅读进度","包含 PDF 識別碼和閱讀進度")}</span></label>
       </div>
-      <span>{t("iPhone과 동기화 · 일정, 학점, 일반 일기, 학기 기록, 연구 노트, 학습 자료")}<br />
-        {t("사진은 따로 전송합니다. 음원·원본 파일·비밀 일기는 제외됩니다.")}</span>
+      <span>{t("일정, 학점, 일반 일기, 학기 기록, 연구 노트, 학습 자료를 iPhone과 동기화합니다.")}<br />
+        {t("사진은 따로 전송합니다. 음원, 원본 파일, 비밀 일기는 제외됩니다.")}</span>
       {view.error==="mobileKey" && <input type="password" autoComplete="off" maxLength={43} value={phoneKey} aria-label="iPhone" onChange={e=>setPhoneKey(e.target.value)}/>}
       {view.mobileKey && view.mobileQR && <div style={{display:"flex",flexWrap:"wrap",gap:18,alignItems:"center"}}>
         <svg width="184" height="184" role="img" aria-label="Vesper QR" viewBox={`-4 -4 ${view.mobileQR.length+8} ${view.mobileQR.length+8}`} shapeRendering="crispEdges">

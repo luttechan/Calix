@@ -108,23 +108,38 @@ export function deskMotion(pane:HTMLElement,key:string,area:DOMRect,backward:boo
       }
     }
   }
-  if (recipe) gather(recipe);
-  if (found.length<2) gather(fallback);
+  const hudTab = inside?.closest(".hud-switch");
+  if (hudTab) {
+    // Only the panel below the tabs changed. Keep the field and the profile still.
+    gather([[".focus-game-hud > :not(.orchard-profile-card,.hud-switch,[hidden])","pane"]]);
+  } else {
+    if (recipe) gather(recipe);
+    if (found.length<2) gather(fallback);
+  }
   if (!found.length && !active) gather([[":scope > :is(section,header,aside,nav,article,.co-content,.toolbar,.panel)","pane"]]);
   // Neighbours on the same shelf arrive left to right. This also accounts
   // for a card reflowing below a sibling on a compact window.
   found.sort((a,b)=>Math.abs(a.rect.top-b.rect.top)<16 ? a.rect.left-b.rect.left : a.rect.top-b.rect.top);
   return found.map(({el,rect,kind,start},i)=>{
+    // Pointerdown cancels the entrance. Moving a newly selected panel at
+    // that instant can put a different control under the matching pointerup.
+    if (inside || el.closest(".focus-game-hud")) {
+      const fade = el.animate([{opacity:start*(slim ? .72:.36)}, {opacity:start}], {
+        duration:slim?100:165, easing:"ease-out",
+      });
+      fade.id="calix:"+type+":"+kind+":"+i;
+      return fade;
+    }
     const pos=landing(kind,backward?-1:1,rect,slim);
     const offset=rect.height>area.height*.9?10:pos.y;
-    const scale=inside?Math.max(.943,pos.scale):pos.scale;
+    const scale=pos.scale;
     const a=el.animate([
       {opacity:start*(slim ? .66:.03),scale:String(scale),translate:`${pos.x}px ${offset}px`,easing:"cubic-bezier(.18,.7,.24,1)"},
       {opacity:start,scale:String(pos.settle),translate:"0 0",offset:.73,easing:"cubic-bezier(.25,.02,.35,1)"},
       {opacity:start,scale:"1",translate:"0 0"},
     ],{
-      delay:staggerAt(i,found.length,slim)*(inside ? .66:1),
-      duration:inside?Math.min(302,pos.duration):pos.duration,fill:"backwards",
+      delay:staggerAt(i,found.length,slim),
+      duration:pos.duration,fill:"backwards",
     });
     a.id="calix:"+type+":"+kind+":"+i;
     return a;

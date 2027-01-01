@@ -1,3 +1,4 @@
+import { LetterRun, spoken } from "./typewriter";
 /** The signed Companion payload and the public reader share one release list.
  * Only a published issue can supply readable pages. */
 export const episodeTitles = [
@@ -836,7 +837,8 @@ export function readingPlace(raw:string|null, page:number) {
 // reader without depending on the Companion package or downloading audio.
 type ReadingSound = {
   button: HTMLButtonElement; open(): void; next(page:number, block:number): void;
-  silence(): void; close(): void;
+  ready():boolean; tick(speaker:string,unit:string,index:number):void;
+  stopLetters():void; silence(): void; close(): void;
 };
 export function mountComedy(root:HTMLElement,images:Record<string,string>,storageKey:string,t:Translate=s=>s,sound?:ReadingSound){
   const book=node("div","lr-book");
@@ -895,6 +897,14 @@ export function mountComedy(root:HTMLElement,images:Record<string,string>,storag
   const speaker=node("b","lr-speaker");
   const text=node("span","lr-words");
   text.setAttribute("aria-hidden","true");
+  const typed=document.createTextNode("");
+  const rest=node("span","");
+  rest.style.visibility="hidden";
+  text.append(typed,rest);
+  function paintWords(words:string,offset:number){
+    typed.data=words.slice(0,offset);
+    rest.textContent=words.slice(offset);
+  }
   const live=node("span","lr-live");
   live.setAttribute("aria-live","polite");
   live.setAttribute("aria-atomic","true");
@@ -951,27 +961,33 @@ export function mountComedy(root:HTMLElement,images:Record<string,string>,storag
       if(autoplay&&!suspended())show(index+1,"step");
     },1400+Math.min(5300,full.length*58));
   }
-  function finish(){
+  function finish(skipped=true){
     if(!writing)return;
     cancelAnimationFrame(frame);
-    text.textContent=full;writing=false;
+    if(skipped)sound?.stopLetters();
+    paintWords(full,full.length);writing=false;
     body.removeAttribute("data-writing");queue();
   }
-  function reveal(words:string){
+  function reveal(words:string,who:string,skip:boolean){
     full=words;
     writing=true;
     body.dataset.writing="";
-    if(instant||reduced()){finish();return}
-    const units=Array.from(words);
-    const started=performance.now();
-    let last=0;
+    if(skip||instant||reduced()){finish();return}
+    const run=new LetterRun(words);
+    let last=performance.now();
+    let ready=!sound || !spoken(words) || sound.ready();
+    const tick=(unit:string,i:number)=>sound?.tick(who,unit,i);
     const step=(now:number)=>{
-      const n=1+Math.floor((now-started)/27);
-      if(n>=units.length||reduced()){finish();return}
-      if(n>last){text.textContent=units.slice(0,n).join("");last=n}
+      if(reduced()){finish();return}
+      if(!suspended()){
+        ready ||= !sound || sound.ready();
+        if(ready&&run.step(now-last,tick))paintWords(words,run.offset);
+      }
+      last=now;
+      if(run.done){finish(false);return}
       frame=requestAnimationFrame(step);
     };
-    step(started);
+    frame=requestAnimationFrame(step);
   }
   function paint(key:Artwork){
     if(currentArt===key)return;
@@ -991,7 +1007,7 @@ export function mountComedy(root:HTMLElement,images:Record<string,string>,storag
       currentArt="";
     });
   }
-  function show(i:number,how:"step"|"jump"|"menu"="jump"){
+  function show(i:number,how:"step"|"jump"|"menu"|"open"="jump"){
     const cue=cues[i];
     if(!cue)return;
     cancelAnimationFrame(frame); clearTimeout(timer);
@@ -1023,8 +1039,8 @@ export function mountComedy(root:HTMLElement,images:Record<string,string>,storag
       caption.dataset.role=role;
       focus.append(caption);caption.scrollTop=0;
       live.textContent=(who?who+"　":"")+line.text;
-      text.textContent="";
-      reveal(line.text);
+      paintWords(line.text,0);
+      reveal(line.text,who,how==="jump"||how==="menu");
     }
     markPosition();
     if(how!=="menu"&&dialog.open)body.focus({preventScroll:true});
@@ -1047,7 +1063,7 @@ export function mountComedy(root:HTMLElement,images:Record<string,string>,storag
     const mark=resume();
     sound?.open();
     dialog.showModal();
-    show(cueIndex(cues,mark.page,mark.at?.block??0));
+    show(cueIndex(cues,mark.page,mark.at?.block??0),"open");
   };
   dialog.onkeydown=e=>{
     if(e.altKey||e.ctrlKey||e.metaKey||e.target===select||e.isComposing)return;

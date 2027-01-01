@@ -1,4 +1,9 @@
 import { tx, primeWorker } from "../labels";
+import { pinnedFeature } from "./pinned";
+import { coordinate } from "./analysis";
+import { Copy, TeX } from "../kit";
+import { copy } from "../io";
+import { X } from "lucide-react";
 import {
   useState,
   useRef,
@@ -44,7 +49,7 @@ import {
   type GraphPrefs,
 } from "./sheetData";
 
-type Trace = { id: string; p: Pt; label?: string };
+type Trace = { mark?: Feature; id: string; p: Pt; label?: string };
 type Grip = { id: string; index: number };
 type Actions = {
   paper: RefObject<SVGSVGElement | null>;
@@ -551,7 +556,7 @@ export function GraphView({
           match = mark;
         }
       }
-      if (match) return { id: active, p: match.p, label: tx(match.kind) };
+      if (match) return { id: active, mark: match, p: match.p, label: tx(match.kind) };
     }
     const from = current.screen(world(point));
     let max = only ? Infinity : 12,
@@ -695,7 +700,7 @@ export function GraphView({
       const step = k === "]" ? 1 : -1;
       const m = marks[(i < 0 ? (step > 0 ? 0 : marks.length - 1) : (i + marks.length + step) % marks.length)];
       trace(undefined);
-      pin({ id: active, p: m.p, label: tx(m.kind) });
+      pin({ id: active, mark: m, p: m.p, label: tx(m.kind) });
     } else if (k.startsWith("Arrow")) {
       const sx = dx * (e.shiftKey ? 140 : 44),
         sy = dy * (e.shiftKey ? 140 : 44);
@@ -722,6 +727,15 @@ export function GraphView({
       : tip || pinned;
   const [probeX, probeY] = t ? screen(t.p) : [-10, -10];
   const c = ink((t && rowMap.get(t.id)?.row.color) || 0, dark);
+  const pinResult=useMemo(()=>{
+    if(!pinned?.mark||!p.showPOI||pinned.id!==active)return;
+    const point=pinnedFeature(pinned.mark,pinned.id,rowMap,p.degrees);
+    const exact=point && coordinate(point);
+    return {
+      value:point?"("+point.x.text+", "+point.y.text+")":coord(pinned.p),
+      math:exact?.math??"P\\approx "+coord(pinned.p),
+    };
+  },[pinned,rowMap,p.degrees,p.showPOI,active]);
   const btn = (label: string, icon: React.ReactNode, action: () => void, yes?: boolean) => (
     <button type="button" aria-label={label} title={label} data-graph-settings={action === togglePrefs ? "" : undefined} onClick={action} aria-expanded={action === togglePrefs ? yes : undefined} aria-pressed={action === togglePrefs ? undefined : yes}>
       {icon}
@@ -779,6 +793,18 @@ export function GraphView({
             {coord(t.p)}
           </output>
         </>
+      )}
+      {pinResult && pinned && !grabbing && (
+        <div className="gd-pinned" aria-live="polite">
+          <strong>{pinned.label}</strong>
+          <div className="gd-pin-math" tabIndex={0} dir="ltr"><TeX math={pinResult.math} inline/></div>
+          <Copy label={tx("좌표 복사")} value={pinResult.value}/>
+          <button type="button" aria-label={tx("LaTeX 복사")} title={tx("LaTeX 복사")}
+            onClick={()=>void copy(pinResult.math)}>TeX</button>
+          <button type="button" aria-label={tx("닫기")} onClick={()=>{
+            pin(undefined);trace(undefined);paper.current?.focus({preventScroll:true});
+          }}><X/></button>
+        </div>
       )}
       <div className="gd-float gd-collapse">
         {btn(folded ? tx("수식 목록 열기") : tx("수식 목록 접기"), <PanelLeft />, fold, !folded)}

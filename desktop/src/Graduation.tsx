@@ -86,7 +86,7 @@ function Lobby({ending,binding,close}:{ending:RecordState; binding:Binding; clos
     setRestart(false);
   };
   if(vacant)return album?<Scrapbook {...{album,cast}} snap={ending.snapshot} exit={close}/>:<Modal title={t("졸업 앨범")} onClose={close}>
-    {error?<button type="button" onClick={()=>reload(n=>n+1)}>{error} · {t("다시 시도")}</button>:t("불러오는 중")}
+    {error?<><span role="alert">{error}</span>{" "}<button type="button" onClick={()=>reload(n=>n+1)}>{t("다시 시도")}</button></>:t("불러오는 중")}
   </Modal>;
   if(legacy) return <LegacyGraduation close={lobby} resident={cast}/>;
   if(album && photos) return <Scrapbook {...{album,cast}} snap={ending.snapshot} exit={lobby}/>;

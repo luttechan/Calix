@@ -104,8 +104,8 @@ function irisDraw(){
     const feed=iris.feed,loading=!feed||feed.state==="checking",files=feed?.versions||{},job=feed?.job;
     const local=iris.local;
     one("[data-cmd=irisCheck]",main).disabled=loading||!!job;
-    const line=loading?"배포 버전을 확인하고 있습니다.":feed.state==="offline"?"업데이트를 확인할 수 없습니다. 잠시 후 다시 시도하세요.":
-        irisUpdate()?"새 덱 버전이 있습니다.":local.installed&&local.version===files.new?.version?"최신 덱입니다.":local.installed?"설치된 버전을 확인할 수 없습니다. 설치기에서 변경 내역을 확인하세요.":"설치할 서재　"+state.book.profile.name;
+    const line=loading?"버전 확인 중":feed.state==="offline"?"업데이트를 확인할 수 없습니다. 잠시 후 다시 시도하세요.":
+        irisUpdate()?"업데이트 가능":local.installed&&local.version&&local.version===files.new?.version?"최신 버전":local.installed?"설치 버전 확인 불가":"설치할 서재　"+state.book.profile.name;
     one("#irisFeed").innerHTML=`<div class="iris-versions"><strong>${h(line)}</strong><small>${files.new?`덱 ${h(files.new.version)}　설치기 ${h(files.personal.version)}`:""}</small></div>`;
     const box=one("#irisActions");
     if(job){
@@ -119,7 +119,7 @@ function irisDraw(){
     }
     if(loading||feed.state!=="ready"){box.replaceChildren();return;}
     if(state.book.live){
-        box.innerHTML="<p>설치하거나 업데이트하려면 Anki를 닫은 뒤 Memoria에서 서재를 다시 열어 주세요.</p>";
+        box.innerHTML="<p>설치 전 Anki를 닫고 Memoria에서 서재를 다시 여세요.</p>";
         return;
     }
     const item=(kind,title,desc,icon)=>`<div class="resource"><i class="badge">${ico(icon)}</i>
@@ -127,7 +127,7 @@ function irisDraw(){
         ${button("irisGet",kind==="new"?"덱 받기":"설치기 받기","arrowIn","outline sm",`data-kind="${kind}"`)}
         </div>`;
     box.innerHTML=local.installed?
-        item("personal","Deck / Deck Gana","개인용 설치기에서 사용할 덱을 고르세요.","decks")+
+        item("personal","Deck / Deck Gana","개인용 (일반형, 힌트형 중 선택)","decks")+
         item("public","공개판","스튜디오 홈페이지에서 받은 덱","card")+
         hint("설치기에서 보존할 진도와 삭제할 카드를 확인한 뒤 백업하고 전환합니다."):
         item("new","TOEIC &amp; TEPS 영어 단어장","이 서재에 공개판을 추가합니다.","study");
@@ -136,8 +136,8 @@ function irisEnd(r){
     irisStopWatch();closeDialog();state.book=null;
     const profile=r.profile;
     usePage("irisWait",`<div class="panel handoff">${formatProfile(profile)}
-        <h2>${r.launched?"아이리스 설치기를 열었습니다.":"설치기를 열지 못했습니다."}</h2>
-        ${r.launched?"<p>Anki를 종료한 상태에서 덱을 업데이트하세요. 설치기를 닫은 뒤 서재를 다시 열 수 있습니다.</p>":""}
+        <h2>${r.launched?"아이리스 설치기 실행 중":"설치기를 열지 못했습니다."}</h2>
+        ${r.launched?"<p>업데이트가 끝날 때까지 Anki를 열지 마세요. 설치기를 닫은 뒤 서재를 다시 열 수 있습니다.</p>":""}
         ${button("irisBack","서재 다시 열기","sync","primary")}</div>`,false);
 }
 async function irisCmd(cmd,data){

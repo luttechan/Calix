@@ -48,7 +48,7 @@ def test_install_with_consent_only_and_preserve_existing(book, launcher):
     assert init.read_bytes() == b"# test"
     init.write_bytes(b"# older local copy")
     book("open", id=identifier(path))
-    assert book("syncInfo") == dict(available=True, link=True, install=False)
+    assert book("syncInfo") == dict(available=True, link=False, install=False, blocked=True)
     with pytest.raises(Problem, match="기존 확장"):
         book("sync", installLink=True)
     assert init.read_bytes() == b"# older local copy"

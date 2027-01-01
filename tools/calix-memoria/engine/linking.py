@@ -246,13 +246,22 @@ def forward(lib,action,args,selected):
             if exc.code!="manual":
                 raise
             info={}
-        return dict(live=True,available=True,link=True,connected=info.get("connected"),
-                    busy=bool(info.get("busy")),custom=bool(info.get("custom")))
+        out=dict(live=True,available=True,link=True,connected=info.get("connected"),
+                 busy=bool(info.get("busy")),custom=bool(info.get("custom")))
+        if type(info.get("lastSync")) is int:
+            out["lastSync"]=info["lastSync"]
+        return out
     if action=="sync":
+        from handoff import monitor, start_request
         profile=lib.libs.details(lib.path)
-        lib.bridge.call("sync",{"session":lib.session,"ankiweb":True})
+        pending=start_request(lib.path,secrets.token_hex(16),True)
+        reply=lib.bridge.call("sync",{"session":lib.session,"ankiweb":True})
+        result=dict(profile=profile,launched=True,live=True)
+        if monitor(pending,lib.bridge,reply):
+            lib.handoff=pending
+            result.update(auto=True,token=pending["token"])
         lib.close()
-        return dict(profile=profile,launched=True,live=True)
+        return result
     if action in {"irisAuto","irisCheck","irisStatus","irisStop"}:
         return lib.iris.execute(lib,action,args)
     if action in {"irisGet","irisApply"}:

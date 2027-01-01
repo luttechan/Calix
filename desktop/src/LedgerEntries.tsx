@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useRef, useMemo, useState } from "react";
 import {
   ArchiveRestore,
   ArrowDownLeft,
@@ -8,6 +8,11 @@ import {
   Plus,
   Repeat2,
   Trash2,
+  Undo2,
+  X,
+  RotateCcw,
+  ListFilter,
+  CheckSquare,
 } from "lucide-react";
 import { t } from "./i18n";
 import { formatDate } from "./plannerData";
@@ -18,7 +23,6 @@ import {
   accountKinds,
   accountsAt,
   categories,
-  entriesFor,
   entryKinds,
   entryWrites,
   flow,
@@ -50,6 +54,16 @@ import {
 } from "./LedgerUI";
 import { Upcoming } from "./LedgerUpcoming";
 import { displayMonth } from "./dateEra";
+import { Modal } from "./App";
+import { selectKeys, selectRows } from "./workBatch";
+import {
+  entryRows,
+  entryOrigins,
+  entryOrder,
+  clearFilter,
+  selectionStats,
+  type SelectionOptions,
+} from "./entrySelection";
 
 export function EntryDialog({ initial, close }: { initial: Entry; close: () => void }) {
   const { data, today } = useLedger();
@@ -106,27 +120,20 @@ export function EntryDialog({ initial, close }: { initial: Entry; close: () => v
       writes={writes}
       close={close}
       save={deleting ? "삭제" : editing ? "저장" : manual ? "거래 추가" : "기록"}
-      left={
-        editing && (
-          <button type="button" className={deleting ? "" : "danger"} onClick={() => remove(!deleting)}>
-            {deleting ? (
-              t("돌아가기")
-            ) : (
-              <>
-                <Trash2 size={15} />
-                {t("삭제")}
-              </>
-            )}
-          </button>
-        )
-      }
+      cancelRemoval={deleting ? () => remove(false) : undefined}
+      left={editing && !deleting && (
+        <button type="button" className="danger" onClick={() => remove(true)}>
+          <Trash2 size={15} />
+          {t("삭제")}
+        </button>
+      )}
     >
       {deleting ? (
         <>
           <strong>
             {initial.title} / {won(initial.amount)}
           </strong>
-          <p>{t("잔액에서 제외합니다. ‘수입과 지출 → 삭제 내역’에서 복구할 수 있습니다.")}</p>
+          <p>{t("잔액에서 제외됩니다. ‘수입과 지출’의 ‘삭제 내역’에서 복구할 수 있습니다.")}</p>
         </>
       ) : (
         <>
@@ -184,7 +191,7 @@ export function EntryDialog({ initial, close }: { initial: Entry; close: () => v
           </div>
           {receipt && e.day > today && (
             <small role="alert" className="wp-warn">
-              {t("입금일은 오늘까지 선택할 수 있습니다.")}
+              {t("미래 날짜에는 입금을 기록할 수 없습니다.")}
             </small>
           )}
           <TextField
@@ -255,7 +262,7 @@ export function EntryDialog({ initial, close }: { initial: Entry; close: () => v
   );
 }
 
-export function EntryList({ rows }: { rows: Entry[] }) {
+export function EntryList({ rows, selection }: { rows: Entry[]; selection?: Selection }) {
   const { data, book, record } = useLedger();
   const accounts = new Map(data.accounts.map((a) => [a.id, a.name]));
   const [failed, error] = useState("");
@@ -276,8 +283,24 @@ export function EntryList({ rows }: { rows: Entry[] }) {
   return (
     <ul className="lg-lines">
       {rows.map((e) => (
-        <li key={e.id} className="lg-line">
-          <button type="button" className="lg-row" onClick={() => record(e)} disabled={e.removed}>
+        <li key={e.id} className="lg-line" data-selected={selection?.checked.has(e.id)} data-entry={e.id}>
+          {selection && (
+            <input
+              className="lg-entry-check"
+              type="checkbox"
+              disabled={book.busy}
+              aria-label={t("{0} {1} 선택", [formatDate(e.day, "long"), e.title])}
+              checked={selection.checked.has(e.id)}
+              onChange={(ev) => selection.toggle(e.id, !!(ev.nativeEvent as MouseEvent).shiftKey)}
+            />
+          )}
+          <button
+            type="button"
+            className="lg-row"
+            aria-pressed={selection?.checked.has(e.id)}
+            onClick={(ev) => (selection ? selection.toggle(e.id, ev.shiftKey) : record(e))}
+            disabled={book.busy || (!selection && e.removed)}
+          >
             <span
               className="lg-icon"
               data-tone={e.kind === "transfer" ? undefined : flow(e) > 0 ? "in" : "out"}
@@ -300,7 +323,7 @@ export function EntryList({ rows }: { rows: Entry[] }) {
             </span>
             <b data-tone={e.kind === "transfer" ? undefined : flow(e) > 0 ? "in" : "out"}>{shownAmount(e)}</b>
           </button>
-          {e.removed && (
+          {!selection && e.removed && (
             <button type="button" disabled={book.busy} onClick={() => void restore(e)}>
               <ArchiveRestore size={14} />
               {t("복구")}
@@ -311,7 +334,7 @@ export function EntryList({ rows }: { rows: Entry[] }) {
               {t(
                 e.origin === "award"
                   ? "지급 방식이나 남은 선발액을 확인하세요."
-                  : "이미 기록했거나 지급 방식이 변경된 거래입니다.",
+                  : "이미 기록했거나 지급 방식이 바뀐 거래입니다.",
               )}
             </small>
           )}
@@ -380,32 +403,276 @@ function PlanDialog({ initial, close }: { initial: Plan; close: () => void }) {
   );
 }
 
+type Selection = { checked: ReadonlySet<string>; toggle: (id: string, extend: boolean) => void };
+type EntryUndo = { rev: string; ids: string[]; removed: boolean };
+
+function EditableEntries({
+  rows,
+  removed,
+  edit,
+  limit,
+  show,
+  finish,
+}: {
+  rows: Entry[];
+  removed: boolean;
+  edit: boolean;
+  limit: number;
+  show: (n: number) => void;
+  finish: () => void;
+}) {
+  const { book, data } = useLedger();
+  const [checked, set] = useState(new Set<string>());
+  const last = useRef<string | undefined>(undefined);
+  const [confirm, ask] = useState(false);
+  const visible = rows.slice(0, limit);
+  const pending = useMemo(() => rows.filter((e) => checked.has(e.id)), [rows, checked]);
+  const [cap, view] = useState(60);
+  const count = pending.length;
+  const [undo, remember] = useState<EntryUndo>();
+  const snapshot = useMemo(() => selectionStats(pending), [pending]);
+  const whole = count === rows.length && !!count;
+  const master = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (master.current) master.current.indeterminate = !whole && count > 0;
+  }, [count, whole, edit]);
+  useEffect(() => {
+    last.current = undefined;
+    set(new Set());
+    ask(false);
+  }, [rows, edit]);
+  const mark = (v: Set<string>) => {
+    set(v);
+    last.current = undefined;
+  };
+  const toggle = (id: string, shift: boolean) => {
+    set(
+      selectRows(
+        checked,
+        rows.map((e) => e.id),
+        id,
+        shift ? last.current : undefined,
+      ),
+    );
+    if (!last.current || !shift) last.current = id;
+  };
+  async function apply(ids: string[], remove: boolean, back = false) {
+    if (book.busy || !ids.length) return;
+    if (
+      await book.save({ entrySelection: { ids, removed: remove } }, (next) =>
+        remember(back ? undefined : { ids, removed: remove, rev: next.rev }),
+      )
+    ) {
+      set(new Set());
+      ask(false);
+      finish();
+    }
+  }
+  const canUndo = undo && undo.rev === data.rev;
+  const label = removed ? "선택 복구" : "선택 삭제";
+  return (
+    <>
+      {canUndo && undo && (
+        <div className="work-feedback" role="status">
+          <span>{t(undo.removed ? "거래 {0}건 삭제" : "거래 {0}건 복구", [undo.ids.length])}</span>
+          <button
+            type="button"
+            disabled={book.busy}
+            onClick={() => void apply(undo.ids, !undo.removed, true)}
+          >
+            <Undo2 size={15} />
+            {t("실행 취소")}
+          </button>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={t("닫기")}
+            onClick={() => remember(undefined)}
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
+      {edit && rows.length > 0 && (
+        <div className="lg-select-tools">
+          <div className="wp-inline">
+            <label>
+              <input
+                ref={master}
+                type="checkbox"
+                disabled={book.busy || !rows.length}
+                checked={whole}
+                onChange={() => mark(new Set(whole ? [] : rows.map((e) => e.id)))}
+              />
+              {t("전체 선택")} ({rows.length})
+            </label>
+            {rows.length > limit && (
+              <button
+                type="button"
+                onClick={() =>
+                  mark(
+                    selectKeys(
+                      checked,
+                      visible.map((e) => e.id),
+                    ),
+                  )
+                }
+              >
+                {t("표시된 {0}건 선택", [visible.length])}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => mark(new Set(rows.filter((r) => !checked.has(r.id)).map((r) => r.id)))}
+              disabled={!rows.length}
+            >
+              {t("선택 반전")}
+            </button>
+            <button type="button" disabled={!count} onClick={() => mark(new Set())}>
+              {t("선택 해제")}
+            </button>
+            <button
+              type="button"
+              disabled={book.busy || !count}
+              className={removed ? "primary" : "danger"}
+              onClick={() => ask(true)}
+            >
+              {removed ? <ArchiveRestore size={14} /> : <Trash2 size={14} />}
+              {t(label)}
+            </button>
+          </div>
+          <div className="lg-selection-sums" aria-live="polite">
+            <strong>{t("{0}건 선택", [count])}</strong>
+            <span>
+              {t("수입")} {won(snapshot.received)}
+            </span>
+            <span>
+              {t("지출")} {won(snapshot.spent)}
+            </span>
+            {snapshot.transfer > 0 && (
+              <span>
+                {t("이체")} {won(snapshot.transfer)}
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+      {visible.length > 0 && <EntryList rows={visible} selection={edit ? { checked, toggle } : undefined} />}
+      {rows.length > limit && (
+        <button type="button" onClick={() => show(limit + 40)}>
+          {t("더 보기")} ({rows.length - limit})
+        </button>
+      )}
+      {limit > 40 && rows.length > 40 && (
+        <button type="button" onClick={() => show(40)}>
+          {t("접기")}
+        </button>
+      )}
+      {confirm && edit && count > 0 && (
+        <Modal
+          title={t(label)}
+          className="wp-dialog lg-dialog wp-batch"
+          onClose={() => {
+            if (!book.busy) ask(false);
+          }}
+        >
+          <div className="wp-form">
+            <strong>{t(removed ? "거래 {0}건을 복구할까요?" : "거래 {0}건을 삭제할까요?", [count])}</strong>
+            {!removed && <small>{t("삭제 내역에서 복구할 수 있습니다.")}</small>}
+            {!!snapshot.origins.length && (
+              <small className="wp-warn">
+                {t("함께 변경되는 내역")}　{snapshot.origins.map((o) => t(entryOrigins[o])).join(", ")}
+              </small>
+            )}
+            <ul className="wp-changes">
+              {pending.slice(0, cap).map((e) => (
+                <li key={e.id}>
+                  <div>
+                    <strong>{e.title}</strong>
+                    <small>
+                      {formatDate(e.day, "long")} / {shownAmount(e)}
+                    </small>
+                  </div>
+                  <button
+                    className="icon-button"
+                    type="button"
+                    disabled={book.busy}
+                    title={t("선택에서 제외")}
+                    aria-label={t("{0} 선택에서 제외", [e.title])}
+                    onClick={() => {
+                      toggle(e.id, false);
+                      if (count === 1) ask(false);
+                    }}
+                  >
+                    <X size={15} />
+                  </button>
+                </li>
+              ))}
+              {count > cap && (
+                <li>
+                  <button type="button" onClick={() => view(cap + 60)}>
+                    {t("더 보기")} ({count - cap})
+                  </button>
+                </li>
+              )}
+            </ul>
+            {book.error && (
+              <small role="alert" className="wp-warn">
+                {t(book.error)}
+              </small>
+            )}
+            <footer className="wp-actions">
+              <span />
+              <button type="button" disabled={book.busy} onClick={() => ask(false)}>
+                {t("취소")}
+              </button>
+              <button
+                type="button"
+                className={removed ? "primary" : "danger"}
+                disabled={book.busy}
+                onClick={() =>
+                  void apply(
+                    pending.map((e) => e.id),
+                    !removed,
+                  )
+                }
+              >
+                {t(removed ? "{0}건 복구" : "{0}건 삭제", [count])}
+              </button>
+            </footer>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
 export function Entries() {
-  const { period, data, day, record } = useLedger();
-  const [filter, setFilter] = useState<"all" | "in" | "out" | "transfer" | "removed">("all");
-  const [query, search] = useState("");
-  const [account, choose] = useState("*");
+  const { period, data, day } = useLedger();
+  const [options, apply] = useState(clearFilter);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const { filter, account, query } = options;
+  const [advanced, refine] = useState(false);
+  const [multi, toggleEdit] = useState(false);
+  const filterCount =
+    Number(options.origin !== "*") +
+    Number(options.category !== "*") +
+    Number(!!options.min) +
+    Number(!!options.max);
+  const constrained = filterCount > 0 || !!query.trim() || account !== "*";
+  const filtered = constrained || filter !== "all" || options.order !== "recent";
+  const labels = useMemo(
+    () => [...new Set(data.entries.map((e) => e.category))].sort((a, b) => a.localeCompare(b, "ko")),
+    [data.entries],
+  );
   const [limit, show] = useState(40);
   const [plan, edit] = useState<Plan>();
   const [stopped, toggle] = useState(false);
-  const rows = useMemo(
-    () =>
-      entriesFor(data, period.range, filter === "removed").filter((e) => {
-        if (account !== "*" && e.account !== account && !(e.kind === "transfer" && e.to === account))
-          return false;
-        if (
-          (filter === "in" && e.kind !== "in" && e.kind !== "redeem") ||
-          (filter === "out" && e.kind !== "out" && e.kind !== "repay") ||
-          (filter === "transfer" && e.kind !== "transfer" && e.kind !== "save" && e.kind !== "draw")
-        )
-          return false;
-        return (
-          !query.trim() ||
-          [e.title, e.note, e.category].join(" ").toLowerCase().includes(query.trim().toLowerCase())
-        );
-      }),
-    [data, period.range, account, filter, query],
-  );
+  const patch = (delta: Partial<SelectionOptions>) => {
+    apply((opt) => ({ ...opt, ...delta }));
+    show(40);
+  };
+  const rows = useMemo(() => entryRows(data, period.range, options), [data, period.range, options]);
   const snapshot = totals(rows);
   const plans = data.plans.filter((r) => stopped === r.archived);
   return (
@@ -447,7 +714,7 @@ export function Entries() {
             <Choices
               label="유형"
               value={filter}
-              choose={setFilter}
+              choose={(value) => patch({ filter: value })}
               items={[
                 ["all", "전체"],
                 ["in", "수입"],
@@ -461,12 +728,16 @@ export function Entries() {
           <div className="lg-search">
             <input
               type="search"
-              aria-label={t("거래 검색")}
+              ref={searchInput} aria-label={t("거래 검색")}
               value={query}
-              placeholder={t("내용, 분류, 메모 검색")}
-              onChange={(e) => search(e.target.value)}
+              placeholder={t("내용, 계좌, 날짜, 금액")}
+              onChange={(e) => patch({ query: e.target.value })}
             />
-            <select aria-label={t("계좌 필터")} value={account} onChange={(e) => choose(e.target.value)}>
+            <select
+              aria-label={t("계좌 필터")}
+              value={account}
+              onChange={(e) => patch({ account: e.target.value })}
+            >
               <option value="*">{t("모든 계좌")}</option>
               <option value="">{t("기본 지갑")}</option>
               {data.accounts.map((a) => (
@@ -475,26 +746,123 @@ export function Entries() {
                 </option>
               ))}
             </select>
-          </div>
-          <EntryList rows={rows.slice(0, limit)} />
-          {rows.length > limit && (
-            <button type="button" onClick={() => show(limit + 40)}>
-              {t("더 보기")} ({rows.length - limit})
+            <button
+              type="button"
+              className="lg-refine"
+              aria-expanded={advanced}
+              onClick={() => refine(!advanced)}
+            >
+              <ListFilter size={15} />
+              {t("상세 필터")}
+              {filterCount > 0 ? " (" + filterCount + ")" : ""}
             </button>
+            <button type="button" aria-pressed={multi} className="wp-edit" disabled={!multi && !rows.length} onClick={() => toggleEdit(!multi)}>
+              <CheckSquare size={15} />
+              {t(multi ? "수정 마치기" : "수정")}
+            </button>
+          </div>
+          {advanced && (
+            <div className="lg-refine-fields wp-form">
+              <div className="wp-pair">
+                <select
+                  aria-label={t("거래 출처")}
+                  value={options.origin}
+                  onChange={(e) => patch({ origin: e.target.value as SelectionOptions["origin"] })}
+                >
+                  <option value="*">{t("모든 출처")}</option>
+                  {Object.entries(entryOrigins).map(([id, name]) => (
+                    <option key={id} value={id}>
+                      {t(name)}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label={t("거래 분류 필터")}
+                  value={options.category}
+                  onChange={(e) => patch({ category: e.target.value })}
+                >
+                  <option value="*">{t("모든 분류")}</option>
+                  {labels.map((s) => (
+                    <option key={s} value={s}>
+                      {t(s)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="wp-pair">
+                <NumberBox
+                  label="최소 금액"
+                  max={999999999999}
+                  optional
+                  value={options.min}
+                  onChange={(min) => patch({ min })}
+                />
+                <NumberBox
+                  label="최대 금액"
+                  max={999999999999}
+                  optional
+                  value={options.max}
+                  onChange={(max) => patch({ max })}
+                />
+              </div>
+              {options.max > 0 && options.min > options.max && (
+                <small role="alert" className="wp-warn">
+                  {t("최대 금액이 최소 금액보다 작습니다.")}
+                </small>
+              )}
+            </div>
           )}
+          <div className="wp-inline lg-result-order">
+            <small role="status">
+              {rows.length
+                ? t("거래 {0}건", [rows.length])
+                : constrained
+                  ? t("검색 결과 없음")
+                  : filter === "removed"
+                    ? t("삭제 내역이 없습니다.")
+                    : t("거래 내역이 없습니다.")}
+            </small>
+            {filtered && (
+              <button type="button" onClick={() => { patch(clearFilter); searchInput.current?.focus(); }}>
+                <RotateCcw size={14} />
+                {t("필터 초기화")}
+              </button>
+            )}
+            <select
+              aria-label={t("거래 정렬")}
+              value={options.order}
+              onChange={(e) => patch({ order: e.target.value as SelectionOptions["order"] })}
+            >
+              {Object.entries(entryOrder).map(([key, value]) => (
+                <option key={key} value={key}>
+                  {t(value)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <EditableEntries
+            rows={rows}
+            removed={filter === "removed"}
+            edit={multi}
+            limit={limit}
+            show={show}
+            finish={() => toggleEdit(false)}
+          />
         </Panel>
         <div className="lg-stack">
           <Upcoming only="entries" />
           <Panel
             title="정기 거래"
             action={
-              <button type="button" className="text-button" onClick={() => toggle(!stopped)}>
-                {t(stopped ? "진행 중" : "중단 내역")}
-              </button>
+              (stopped || data.plans.some((p) => p.archived)) && (
+                <button type="button" className="text-button" onClick={() => toggle(!stopped)}>
+                  {t(stopped ? "진행 중" : "중단 내역")}
+                </button>
+              )
             }
           >
             {!plans.length && (
-              <NoRows>{t(stopped ? "중단한 거래가 없습니다." : "등록된 정기 거래가 없습니다.")}</NoRows>
+              <NoRows>{t(stopped ? "중단한 거래 없음" : "정기 거래 없음")}</NoRows>
             )}
             {plans.map((p) => (
               <button key={p.id} className="lg-row" type="button" onClick={() => edit(p)}>
@@ -677,7 +1045,7 @@ export function Accounts() {
         <div className="lg-stack">
           <Upcoming only="accounts" />
           <Panel title="카드 대금">
-            <small>{t("구매할 때 지출로 기록하고, 결제일에는 계좌에서 카드로 이체합니다.")}</small>
+            <small>{t("카드 대금을 ‘이체’로 기록하면 지출이 중복되지 않습니다.")}</small>
           </Panel>
         </div>
       </div>

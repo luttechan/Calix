@@ -8,9 +8,11 @@ import threading
 import aqt
 from aqt import gui_hooks
 from aqt.qt import QApplication, QTimer
+from aqt.utils import tr
 
 from .linking import Service, Hosted, failed, revision
 from .profiles import Libraries, Problem
+from .sync_progress import SyncProgress, last_sync
 
 class Host:
     alive=True
@@ -19,6 +21,7 @@ class Host:
         self.mw=mw
         path=Path(mw.col.path)
         root=Path(os.environ["LOCALAPPDATA"])/"Lutein Studio"/"Calix Memoria"
+        self.progress=SyncProgress()
         self.worker=Hosted(Libraries(root,[path.parent.parent]),path)
         self.service=Service(root,path,self.schedule)
 
@@ -43,6 +46,8 @@ class Host:
             before=revision(col)
             try:
                 data=self.worker.process(req,col)
+                if req["action"]=="open":
+                    data["syncMonitor"]=True
                 message=dict(ok=True,result=data)
             except Problem as exc:
                 message=failed(str(exc),exc.code)
@@ -69,16 +74,38 @@ class Host:
                     mw.showNormal()
                 mw.raise_()
                 mw.activateWindow()
-                mw.on_sync_button_clicked()
+                if not self.progress.pending:
+                    return
+                self.progress.login=not bool(mw.pm.sync_auth())
+                try:
+                    mw.on_sync_button_clicked()
+                except Exception:
+                    self.progress.terminal="check"
+                    self.progress.pending=False
+            else:
+                self.progress.terminal="check"
+                self.progress.pending=False
 
         def submit():
             try:
                 col=mw.col
-                if not self.alive or not col or Path(col.path)!=self.worker.path or ready.is_set():
+                if not self.alive or ready.is_set():
+                    return finish(failed())
+                action=req["action"]
+                if action=="syncProgress":
+                    if not self.progress.ticket or req["args"].get("ticket")!=self.progress.ticket:
+                        return finish(failed())
+                    if col and Path(col.path)!=self.worker.path:
+                        return finish(failed())
+                    # A full download temporarily closes the collection. Do not touch the DB here.
+                    status=self.progress.status(
+                        busy=(not col or mw.progress.busy() or bool(QApplication.activeModalWidget())),
+                        running=mw.media_syncer.is_syncing())
+                    return finish(dict(ok=True,result=dict(status=status)))
+                if not col or Path(col.path)!=self.worker.path:
                     return finish(failed())
                 if mw.state not in ("deckBrowser","overview") or mw.progress.busy() or QApplication.activeModalWidget():
                     return finish(failed("Anki에서 작업을 마치고 덱 목록으로 돌아가세요.","inuse"))
-                action=req["action"]
                 if action in ("syncInfo","sync"):
                     book=self.worker.book
                     if not book or book.col is not col or req.get("args",{}).get("session")!=book.session:
@@ -86,13 +113,15 @@ class Host:
                     if action=="syncInfo":
                         return finish(dict(ok=True,result=dict(
                             connected=bool(mw.pm.sync_auth()),custom=bool(mw.pm.custom_sync_url()),
-                            busy=mw.media_syncer.is_syncing())))
-                    if mw.media_syncer.is_syncing():
-                        return finish(failed("Anki가 미디어를 동기화하고 있습니다.","inuse"))
+                            busy=mw.media_syncer.is_syncing(),**last_sync(col))))
                     if req["args"].get("ankiweb") and mw.pm.custom_sync_url():
                         return finish(failed("Anki에 별도 동기화 서버가 설정되어 있습니다.","manual"))
-                    QTimer.singleShot(0,lambda:sync(col))
-                    return finish(dict(ok=True,result={}))
+                    since=req["args"].get("since")
+                    if mw.media_syncer.is_syncing() and not (type(since) is int and 0<since<=self.progress.started_at):
+                        return finish(failed("Anki가 미디어를 동기화하고 있습니다.","inuse"))
+                    if self.progress.claim(since):
+                        QTimer.singleShot(0,lambda:sync(col))
+                    return finish(dict(ok=True,result=dict(ticket=self.progress.ticket)))
                 mw.taskman.run_in_background(lambda:run(col),complete,uses_collection=True)
             except Exception:
                 finish(failed())
@@ -124,5 +153,35 @@ def start():
     except (OSError,Problem):
         return
 
+def sync_begin():
+    if _host:
+        _host.progress.begin()
+
+
+def sync_finish():
+    if _host:
+        _host.progress.finish()
+
+
+def media_change(running):
+    if _host:
+        _host.progress.media_changed(running)
+
+
+def media_result(message):
+    if not _host or not _host.progress.media_started:
+        return
+    if message == tr.sync_media_complete():
+        _host.progress.media_result_received("complete")
+    elif message == tr.sync_media_aborted():
+        _host.progress.media_result_received("cancelled")
+    elif message == tr.sync_media_failed():
+        _host.progress.media_result_received("check")
+
+
+gui_hooks.sync_will_start.append(sync_begin)
+gui_hooks.sync_did_finish.append(sync_finish)
+gui_hooks.media_sync_did_start_or_stop.append(media_change)
+gui_hooks.media_sync_did_progress.append(media_result)
 gui_hooks.profile_will_close.append(close)
 gui_hooks.profile_did_open.append(start)

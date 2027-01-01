@@ -1,3 +1,4 @@
+import { TypedLine, type Writing } from "./companion/TypedLine";
 import { dayStamp } from "./dateEra";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
@@ -57,6 +58,8 @@ export function MemoryTheatre({cast,data,page,busy,write,close}:Props) {
   const language=useLanguage();
   const dialog=useRef<HTMLDialogElement>(null);
   const [index,setIndex]=useState(0);
+  const writing=useRef<Writing>(null);
+  const [instant,setInstant]=useState(false);
   const [hidden,setHidden]=useState(false);
   const [failed,setFailed]=useState(false);
   const [kept,setKept]=useState(false);
@@ -84,7 +87,7 @@ export function MemoryTheatre({cast,data,page,busy,write,close}:Props) {
     : page==="negative" && index===1 ? "마지막 사진 현상하기"
     : last ? (replay ? "닫기" : chapter<0 ? "덮기" : page==="frame" ? "사진 간직하기" : "필름 챙기기") : "계속";
   const closeIfIdle=()=>{ if(!busy) close(); };
-  const goBack=()=>{stopSound(); setFailed(false); setIndex(n=>Math.max(n-1,0));};
+  const goBack=()=>{setInstant(true); stopSound(); setFailed(false); setIndex(n=>Math.max(n-1,0));};
   useLayoutEffect(()=>{
     const node=dialog.current!;
     node.showModal();
@@ -106,7 +109,7 @@ export function MemoryTheatre({cast,data,page,busy,write,close}:Props) {
     return ()=>{document.removeEventListener("visibilitychange",suspend);stopSound()};
   },[cast.id,page,sounds]);
   async function next() {
-    if(busy) return;
+    if(busy || writing.current?.finish()) return;
     if(kept){ close();return; }
     if(disabled)return;
     setFailed(false);
@@ -116,6 +119,7 @@ export function MemoryTheatre({cast,data,page,busy,write,close}:Props) {
         audio.current ??= startRouteAudio();
         if(audio.current) expose(audio.current);
       }
+      setInstant(false);
       setIndex(index+1);
       return;
     }
@@ -137,11 +141,11 @@ export function MemoryTheatre({cast,data,page,busy,write,close}:Props) {
       if((key===" "||key==="Enter") && e.target instanceof HTMLButtonElement)return;
       e.stopPropagation();e.preventDefault();
       if(e.repeat || busy)return;
-      if(hidden || key.toLowerCase()==="h") setHidden(!hidden);
+      if(hidden || key.toLowerCase()==="h") {setInstant(true);setHidden(!hidden);}
       else if(key==="ArrowLeft"){if(!kept)goBack();}
       else void next();
     }}>
-    <div className="memo-print" data-reveal={showPhoto || undefined} onClick={()=>setHidden(!hidden)}>
+    <div className="memo-print" data-reveal={showPhoto || undefined} onClick={()=>{setInstant(true);setHidden(!hidden);}}>
       {picture ? <img key={picture} src={picture} alt={t(titles[page])} draggable={false}/>
         : <div className="memo-nopic"><PocketArt id={page}/><span>{t(shot.loading ? "불러오는 중":"일러스트를 불러오지 못했습니다.")}</span></div>}
       {showPhoto && <div className="memo-expose" aria-hidden/>}
@@ -182,7 +186,10 @@ export function MemoryTheatre({cast,data,page,busy,write,close}:Props) {
         <div className="memo-caption-inner">
           <div className="memo-ticks" aria-hidden>{lines.map((_,i)=><i key={i} data-on={i<=index}/>)}
             <span>{two(index+1)} / {two(lines.length)}</span></div>
-          <p key={index} role="status">{t(lines[index])}</p>
+          <p key={index} role="status">
+            <TypedLine player={sounds} writing={writing} text={t(lines[index])} speaker="player"
+              instant={instant || kept} volume={quiet?0:1}/>
+          </p>
           {failed && <span role="alert">{t("기록을 저장하지 못했습니다.")}</span>}
           <div className="memo-steps">
             {!kept && <button type="button" aria-label={t("이전")} disabled={busy || index===0} onClick={goBack}><ArrowLeft/></button>}

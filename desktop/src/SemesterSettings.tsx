@@ -256,7 +256,7 @@ export function TermEditor({ setup, onClose, onSaved, onDraft, initial, program 
           <span>{t("기존 시간표와 학점을 이 학기에 연결합니다.")}</span>
         </p>}
         <div className="form-grid">
-          <label>{t("학년도")}{currentDateEra() !== "gregorian" && " · " + t("서력")}<NumberField aria-label={t("학년도")} onFocus={e=>e.currentTarget.select()} min={1900} max={2200}
+          <label>{t("학년도")}{currentDateEra() !== "gregorian" && " (" + t("서력") + ")"}<NumberField aria-label={t("학년도")} onFocus={e=>e.currentTarget.select()} min={1900} max={2200}
             step={1} required value={year} onValueChange={setYear} /></label>
           <label>{t("학기")}<select value={term} onChange={(event) => setTerm(event.target.value)}>
             <option value="1">{t("1학기")}</option><option value="2">{t("2학기")}</option>

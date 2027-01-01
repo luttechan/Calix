@@ -48,7 +48,7 @@ export function MemoEditor({ actions, memo, close, created }: EditProps) {
             autoFocus
             aria-label={t("메모 내용")}
             maxLength={2000}
-            placeholder={t("메모를 입력하세요")}
+            placeholder={t("메모 내용")}
             value={text}
             disabled={actions.busy}
             onChange={(e) => setText(e.target.value.replace(/\t/g, " "))}

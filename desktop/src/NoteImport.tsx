@@ -61,7 +61,7 @@ export function NoteImport({data,close,select}:{
   }
   return <Modal title={t("Markdown 가져오기")} className="kn-import" beforeClose={()=>!locked.current} onClose={close}>
     <div className="kn-ingest">
-      <p>{t(".md (UTF-8) · 파일당 12,000자 · 최대 120개")}</p>
+      <p>{t(".md (UTF-8) 파일당 12,000자, 최대 120개")}</p>
       <p>{t("연구 노트 동기화 설정이 적용됩니다.")}</p>
       <input type="file" ref={pick} accept=".md" multiple hidden onChange={e=>void inspect(e.currentTarget)}/>
       <input type="file" ref={el=>{directory.current=el;el?.setAttribute("webkitdirectory","")}} multiple hidden onChange={e=>void inspect(e.currentTarget)}/>

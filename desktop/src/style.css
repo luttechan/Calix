@@ -982,7 +982,7 @@ label textarea {
   background: color-mix(in srgb, var(--event-color) 21%, var(--surface));
 }
 .calendar-week-ranges .calendar-span {
-  min-height: 23px;
+  min-height: 24px;
   padding-block: 2px;
   margin-inline: 7px;
   pointer-events: auto;
@@ -994,7 +994,7 @@ label textarea {
   .month-grid .day-cell {padding-block: 3px 4px}
   .month-grid .day-heading {margin-bottom: 2px}
   .calendar-week-ranges {inset-block-start: 31px}
-  .month-grid .day-events .calendar-event {min-height: 23px;padding-block: 2px}
+  .month-grid .day-events .calendar-event {min-height: 24px;padding-block: 2px}
 }
 .calendar-drag-layer {
   position: absolute;
@@ -1172,7 +1172,7 @@ label textarea {
   padding-top: calc(27px * var(--range-lanes, 0));
 }
 .calendar-event {
-  min-height: 21px;
+  min-height: 24px;
   display: flex;
   justify-content: flex-start;
   gap: 5px;
@@ -2274,7 +2274,7 @@ label textarea {
 }
 .calendar-event {
   font-size: 11px;
-  min-height: 23px;
+  min-height: 24px;
 }
 .day-heading button {
   font-size: 13px;
@@ -2675,12 +2675,17 @@ label textarea {
   width: 22px;
   border-radius: 4px;
 }
-.profile-placeholder {
-  font-size: 12px;
-  margin: 10px 0;
+.greeting-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-block: 8px 12px;
 }
+.greeting-tools button { min-height: 32px; padding: 4px 10px; font-size: 13px; }
+.greeting-tools small { font-variant-numeric: tabular-nums; }
 .greeting-preview {
-  margin-top: 18px;
+  margin-top: 0;
   border: 1px solid var(--line);
   border-radius: 16px;
   padding: 20px;

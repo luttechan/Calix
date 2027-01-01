@@ -179,6 +179,7 @@ export function bisect(f: Fx, a: number, b: number, tol = 1e-11) {
   let best = Math.abs(u) < Math.abs(v) ? a : b,
     res = Math.min(Math.abs(u), Math.abs(v));
   const initial = res;
+  const initialFar=Math.max(Math.abs(u),Math.abs(v));
   for (let i = 0; i < 90; i++) {
     const m = a + (b - a) / 2,
       y = finite(f(m));
@@ -201,7 +202,11 @@ export function bisect(f: Fx, a: number, b: number, tol = 1e-11) {
       v = y;
     }
   }
-  if (res > Math.max(1e-10, 1e-6 * initial) || res >= initial)
+  // A zero can already be the best representable sample (sin(30°) - 1/2).
+  // Still require the residual on the other side of the bracket to contract.
+  const far = Math.max(Math.abs(u),Math.abs(v));
+  const nearEnd = res <= initialFar * 1e-10 && far < initialFar * 1e-4;
+  if (res > Math.max(1e-10, 1e-6 * initial) || (res >= initial && !nearEnd))
     throw Error(tx("부호 변화가 불연속점일 수 있습니다."));
   return best;
 }

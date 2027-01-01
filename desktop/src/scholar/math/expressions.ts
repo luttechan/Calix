@@ -1,3 +1,4 @@
+import { isNamed } from "./named";
 import { tx } from "../labels";
 import { mathInput } from "./localNumber";
 import { gammaUpper, logGamma } from "../statistics/distributions";
@@ -436,6 +437,8 @@ export function tex(tree: Node): string {
     if (k === "fact" || k === "pct")
       return walk(a, 40) + (k === "fact" ? "!" : "\\%");
     if (k === "abs") return "\\left|" + walk(a) + "\\right|";
+    if (isNamed(k))
+      return k.replace(/(\d+)$/, "_{$1}") + "\\left(" + walk(a) + "\\right)";
     return (
       "\\operatorname{" +
       k +

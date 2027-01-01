@@ -10,6 +10,7 @@ import {
   Method,
   Metrics,
   Panel,
+  Pick,
   Reset,
   Row,
   Split,
@@ -19,7 +20,8 @@ import {
   useLab,
 } from "../kit";
 import { tx } from "../labels";
-import { Plot, type Line } from "../plot";
+import { Plot, palette, type Line } from "../plot";
+import { FunctionRows, useExtraFunctions } from "../math/FunctionRows";
 import { SyntaxHelp } from "../math/syntax-help";
 import { attempt, fmt } from "../math/numeric";
 import { defaultBounds, defaultF, defaultFormula, integralInput, inX } from "../math/functionInput";
@@ -27,8 +29,6 @@ import { editExpression } from "../math/keyEdit";
 import { useScience } from "../math/useScience";
 import type { SheetValue } from "../math/scienceJob";
 
-const formulas = ["f(x)", "g(x)", "f(x)-g(x)", "g(x)-f(x)", "abs(f(x)-g(x))"];
-const captions = ["f", "g", "f − g", "g − f", "|f − g|"];
 const pad = [
   "x",
   "π",
@@ -79,7 +79,16 @@ export function Calculus() {
   const [show, shade] = useCell("drawArea", true);
   const [parts, compare] = useCell("drawComponents", false);
   const [keys, openKeys] = useCell("calcPad", false);
-  const { current: result, previous } = useScience({ kind: "sheet", args: [raw, u, args, options] });
+  const [functions, changeFunctions] = useExtraFunctions();
+  const names = ["f","g",...Object.keys(functions)];
+  const [leftKey, setLeft] = useCell("opLeft", "f");
+  const [rightKey, setRight] = useCell("opRight", "g");
+  const aKey = names.includes(leftKey) ? leftKey : "f";
+  const bKey = names.includes(rightKey) && rightKey!==aKey ? rightKey : aKey==="g" ? "f" : "g";
+  const A = aKey+"(x)", B = bKey+"(x)";
+  const formulas = [A, B, A+"-"+B, B+"-"+A, "abs("+A+"-"+B+")"];
+  const captions = [aKey, bKey, aKey+" − "+bKey, bKey+" − "+aKey, "|"+aKey+" − "+bKey+"|"];
+  const { current: result, previous } = useScience({ kind: "sheet", args: [raw, u, args, {...options,functions}] });
   const visible = result?.ok ? result.value : previous;
   const direct = attempt(() => integralInput(raw, ""));
   const whole = direct.ok ? direct.value : null;
@@ -134,7 +143,9 @@ export function Calculus() {
         applyBounds({ r: answer.text });
         break;
       default:
-        customize("expr", answer.text);
+        if (Object.hasOwn(functions, el.id.slice(4))) {
+          changeFunctions({...functions,[el.id.slice(4)]:answer.text});
+        } else customize("expr", answer.text);
     }
   }
   function choose(expr: string) {
@@ -149,7 +160,10 @@ export function Calculus() {
     const l = String(r.range[0]),
       h = String(r.range[1]);
     route("graph", "cartesian", {
-      "graph.eq": [{ raw: r.source, show: true }],
+      "graph.eq": [{ raw: r.source, show: true },
+        ...(parts ? r.parts.filter(p=>p.canGraph && p.source!==r.source).map(p=>({raw:p.source, show:true})) : [])],
+      "graph.compare": "",
+      "graph.areaAgainst": "",
       "graph.cart": {
         a: r.validA ? args.a : "1",
         b: r.validB ? args.b : "2",
@@ -177,6 +191,9 @@ export function Calculus() {
               write(defaultF);
               patch(defaultBounds);
               adjust(defaultFormula);
+              changeFunctions({});
+              setLeft("f");
+              setRight("g");
               change({ a: "1", b: "2" });
               toggle(true);
               shade(true);
@@ -213,7 +230,14 @@ export function Calculus() {
             mono
             maxLength={600}
           />
-          <div className="formula-picks" dir="ltr">
+          <FunctionRows functions={functions} change={changeFunctions} />
+          {names.length > 2 && <div className="formula-options named-pair">
+            <Pick label={tx("기준 함수")} items={names.map(k=>[k,k+"(x)"])} value={aKey}
+              set={k=>{setLeft(k); if(k===bKey) setRight(aKey);}}/>
+            <Pick label={tx("비교 함수")} items={names.filter(k=>k!==aKey).map(k=>[k,k+"(x)"])}
+              value={bKey} set={setRight}/>
+          </div>}
+          <div className={"formula-picks"+(names.length>2?" expanded":"")} dir="ltr">
             {formulas.map((expr, i) => (
               <Btn
                 key={expr}
@@ -320,6 +344,7 @@ export function Calculus() {
               onClick={() => {
                 write(f);
                 adjust({ g, expr, points: "" });
+                setLeft("f"); setRight("g");
                 patch({ ...defaultBounds, l, r });
               }}
             >
@@ -397,12 +422,14 @@ function SheetOutput({
   graph,
   calculator,
 }: OutputProps) {
-  const combined = r.input.integrand.trim().replace(/\s+/g, "") !== "f(x)";
-  const name = combined ? "h" : "f";
+  const single = /^([a-z]\d*)\(x\)$/i.exec(r.input.integrand.replace(/\s+/g,""));
+  const name = single?.[1] ?? "F";
   const lineName = name + "(x)";
   const series: Line[] = [{ name: lineName, data: r.data, area: show ? 0 : undefined }];
   if (parts)
-    r.parts.forEach((p, i) => series.push({ ...p, color: i ? "#c15d2a" : "#16806f", dash: true }));
+    r.parts.forEach((p, i) => { if (p.name !== lineName)
+      series.push({ ...p, color: palette[1 + (i % (palette.length - 1))], dash: true });
+    });
   if (derivative && r.derivative.length)
     series.push({ name: name + "′(x)", data: r.derivative, color: "#955cda", dash: true });
   const integral = r.value.ok ? r.value.value : null;
@@ -473,7 +500,7 @@ function SheetOutput({
           <Row className="integral-switches">
             <Check label={tx("도함수 표시")} checked={derivative} set={toggle} />
             <Check label={tx("적분 구간 채우기")} checked={show} set={shade} />
-            {!!r.parts.length && <Check label="f(x), g(x)" checked={parts} set={compare} />}
+            {!!r.parts.length && <Check label={r.parts.map(p=>p.name).join(", ")} checked={parts} set={compare} />}
             {infinite && (
               <small>
                 {tx("그래프 범위")} <b dir="ltr">[{r.range.map((x) => fmt(x)).join(", ")}]</b>

@@ -34,7 +34,7 @@ export function UpdateStatus({ onInstall, onError, onOpen }: { onInstall: () => 
   if (pack && (!aurora || state.phase === "available" || state.phase === "manual")) {
     return <div className="status-update">
       <button type="button" onClick={onOpen}>
-        <ArrowDownToLine size={13}/>{aurora ? "Aurora · Companion" : "Companion"} {t("업데이트")}
+        <ArrowDownToLine size={13}/>{aurora ? "Aurora + Companion" : "Companion"} {t("업데이트")}
         {!aurora && <bdi>{pack.latest}</bdi>}
       </button>
     </div>;
@@ -48,7 +48,7 @@ export function UpdateStatus({ onInstall, onError, onOpen }: { onInstall: () => 
       <button className="quiet" disabled={working} aria-label={t("다운로드 취소")} title={t("다운로드 취소")}
         onClick={() => void request("update.cancel")}><X size={13} /></button>
     </> : <>
-      <span title={version}>{t(state.message || "업데이트")}{version && ` · ${version}`}</span>
+      <span title={version}>{t(state.message || "업데이트")}{version && ` (${version})`}</span>
       {state.phase === "available" && <button disabled={working} onClick={() => void request("update.download")}>
         <ArrowDownToLine size={13} />{t("다운로드")}
       </button>}

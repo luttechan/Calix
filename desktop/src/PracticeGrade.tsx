@@ -378,7 +378,7 @@ export function AssessmentDialog({
         )}
         {paper.fields.some((f) => f.method === "points") && (
           <p className="exam-hint">
-            {t("배점 입력 시 자동 채점 · 미입력 시 점수 직접 입력")}
+            {t("배점을 입력하면 자동으로 채점합니다. 비워 두면 점수를 직접 입력합니다.")}
           </p>
         )}
         {paper.rule === "rating" ? (

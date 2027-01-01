@@ -1,5 +1,6 @@
 // Interpreter interface. User documents are never translated here.
 export default {
+  "끌어서 순서 변경, 두 번 클릭해 수정": "Arrastra para ordenar, haz doble clic para editar",
   "되돌릴 수 없습니다.": "No se puede deshacer.",
   "지금 닫으면 저장하지 못한 주석과 읽기 위치가 사라집니다.": "Se perderán las anotaciones y la posición de lectura sin guardar.",
   "비밀번호가 일치하지 않습니다.": "Contraseña incorrecta.",

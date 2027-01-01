@@ -1,3 +1,4 @@
+import { TypedLine, type Typing } from "../companion/TypedLine";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, Check, ChevronDown, ChevronRight, CircleCheck, Phone, RefreshCw } from "lucide-react";
 import { t } from "../i18n";
@@ -9,6 +10,7 @@ import type { Shot } from "./credits";
 import { firstParagraph, LETTER_PAGE_SIZE, soundAt } from "./effectScore";
 
 type Props = {
+  typing:Typing;
   story:Drama; beat:Beat; head:Playhead; paused:boolean; blackout:boolean;
   next:()=>void; reply:(index:number)=>void;
 };
@@ -127,18 +129,20 @@ function Display({beat}:{beat:Beat}){
   </div>;
 }
 
-function Speech({beat}:{beat:Beat}) {
+function Speech({beat,typing}:{beat:Beat;typing:Typing}) {
   const tag=beat.speaker;
   return <div className="film-speech" data-speaker={tag} data-kind={beat.type}>
     <div key={beat.line} className="film-said" data-speech="">
       {tag && <div className="film-who"><b>{speaker[tag]}</b>{beat.detail && <small>{beat.detail}</small>}</div>}
-      <p>{beat.text}</p>
+      <p>{beat.type==="line"||beat.type==="question"||beat.type==="prose"
+        ? <TypedLine {...typing} text={beat.text} speaker={tag??""}/>
+        : beat.text}</p>
     </div>
     <ArrowDown aria-hidden="true" size={16}/>
   </div>;
 }
 
-export function Scene({story,beat,head,paused,blackout,next,reply}:Props) {
+export function Scene({story,beat,head,paused,blackout,next,reply,typing}:Props) {
   const {cast}=story;
   const {type,line}=beat;
   const end=type==="end";
@@ -173,7 +177,7 @@ export function Scene({story,beat,head,paused,blackout,next,reply}:Props) {
     :type==="letter"?<Note {...{story,beat}}/>
     :type==="display" ? <span className="film-more" aria-hidden="true"><ChevronRight/></span>
     :<div aria-live="polite" aria-atomic="true" className="film-dialogue">
-      <Speech beat={beat}/>
+      <Speech beat={beat} typing={typing}/>
     </div>}
   </div>;
 }

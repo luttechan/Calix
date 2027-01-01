@@ -85,7 +85,7 @@ export function catalogName(lang: string, korean: string, fallback: string) {
   for (let at = korean.lastIndexOf(" "); at > 0; at = korean.lastIndexOf(" ", at - 1)) {
     const edition = lookup(lang, korean.slice(0, at));
     const item = edition && lookup(lang, korean.slice(at + 1));
-    if (item) return item + " · " + edition;
+    if (item) return item + " (" + edition + ")";
   }
   return fallback;
 }

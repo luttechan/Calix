@@ -1,9 +1,19 @@
 import { useMemo, useState } from "react";
-import { ArrowRight, BriefcaseBusiness, Check, ChevronDown, CircleAlert, Clock3, Trash2 } from "lucide-react";
+import {
+  ArrowRight,
+  BriefcaseBusiness,
+  Check,
+  ChevronDown,
+  CircleAlert,
+  Clock3,
+  Trash2,
+  X,
+} from "lucide-react";
 import { Modal, useCalix } from "./App";
 import { usePlannerDraft } from "./PlannerControls";
 import { TimeField } from "./TimeField";
 import { addDays, dayDiff, weekday, formatDate } from "./plannerData";
+import { WorkBatchDialog } from "./WorkBatchDialog";
 import { displayYear } from "./dateEra";
 import { t } from "./i18n";
 import {
@@ -20,7 +30,8 @@ import {
 } from "./WorkPayTerms";
 import {
   clock,
-  findCourseConflict,
+  courseConflicts,
+  workClock,
   elapsed,
   formatMinutes,
   lastDay,
@@ -32,7 +43,6 @@ import {
   rateCode,
   readRateCode,
   rateLabels,
-  overlap,
   paid,
   reasonLabels,
   repeatDays,
@@ -49,6 +59,21 @@ import {
   type WorkData,
 } from "./workPay";
 import type { WorkIntent, WorkStore } from "./useWorkPay";
+import { WorkMonth } from "./WorkMonth";
+import { TimeBrush } from "./TimeBrush";
+import {
+  workIndex,
+  workIssues,
+  datedShifts,
+  applyChanges,
+  differentHours,
+  moveExtra,
+  selectKeys,
+  baseTimes,
+  onDay,
+  grossPreview,
+} from "./workBatch";
+import "./work-schedule.css";
 
 type Props = { store: WorkStore; today: string };
 type Loaded = Props & { data: WorkData; intent: WorkIntent };
@@ -62,6 +87,27 @@ export function WorkPayDialogs(props: Props) {
         {store.error ? <WorkError store={store} /> : <div role="status">{t("불러오는 중")}</div>}
       </Modal>
     );
+  if (intent.kind === "batch") {
+    const batch = intent.batch,
+      ids = new Set(batch?.ids);
+    const rows = data.shifts.filter((s) => ids.has(s.id) && !s.reason);
+    if (!batch || batch.rev !== data.rev || !rows.length || rows.length !== ids.size)
+      return (
+        <Modal title={t("근무 기록")} onClose={close}>
+          {t("근무 기록이 변경됐습니다.")}
+        </Modal>
+      );
+    return (
+      <WorkBatchDialog
+        action={batch.action}
+        rows={rows}
+        store={store}
+        data={data}
+        close={() => close()}
+        scope={batch.scope}
+      />
+    );
+  }
   const job = data.jobs.find((j) => j.id === intent.job);
   const selected = data.shifts.find((s) => s.id === intent.shift);
   const first = job && !job.archived ? job : data.jobs.find((j) => !j.archived);
@@ -80,7 +126,14 @@ export function WorkPayDialogs(props: Props) {
         scholarship={intent.scholarship}
         onSave={(saved, series) => {
           if (addAfter || series)
-            store.open({ kind: "add", day: series?.from ?? intent.day, job: saved.id, series });
+            store.open({
+              kind: "add",
+              day: series?.from ?? intent.day,
+              job: saved.id,
+              series,
+              days: series ? undefined : intent.days,
+              record: intent.record,
+            });
           else close();
         }}
       />
@@ -128,7 +181,7 @@ function RemoveShift({ store, data, intent }: Loaded) {
         className="wp-form"
         onSubmit={async (e) => {
           e.preventDefault();
-          if (row && (await store.save({ shifts: [{ ...row, reason }] }))) store.close();
+          if (row && (await store.save({ editShifts: [{ ...row, reason }] }))) store.close();
         }}
       >
         <strong>{formatDate(intent.day, "long")}</strong>
@@ -224,8 +277,26 @@ function EditShift({
 }: Loaded & { job: Job; original?: Shift }) {
   const { data: app } = useCalix();
   const finish = intent.kind === "finish";
-  const [shift, setShift] = useState<Shift>(() =>
-    original ? { ...original, done: finish || original.done } : newShift(initial, intent.day),
+  const [shift, setShift] = useState<Shift>(() => {
+    if (original) return { ...original, done: finish || original.done };
+    const template = intent.copyOf
+      ? data.shifts.find((s) => s.id === intent.copyOf && s.job === initial.id && !s.reason)
+      : undefined;
+    if (template)
+      return { ...template, id: newId(), day: intent.day, done: false, reason: "", adjustment: 0, note: "" };
+    return { ...newShift(initial, intent.day), done: !!intent.record && intent.day <= today };
+  });
+  const [picked, setPicked] = useState<string[] | undefined>(() =>
+    !original && intent.days?.length ? [...new Set(intent.days)].sort() : undefined,
+  );
+  const [month, browse] = useState(intent.day.slice(0, 7));
+  const [calendar, expand] = useState(false);
+  const [autoStatus, setAutoStatus] = useState(!!intent.record);
+  const [followHours, follow] = useState(!original && !intent.copyOf);
+  const owners = useMemo(() => new Map(data.jobs.map((j) => [j.id, j])), [data.jobs]);
+  const existing = useMemo(
+    () => (calendar ? onDay(data.shifts.filter((s) => !s.reason)) : new Map<string, Shift[]>()),
+    [calendar, data.shifts],
   );
   const [repeat, setRepeat] = useState(!!intent.series);
   const [until, through] = useState(
@@ -245,35 +316,121 @@ function EditShift({
   const setExtra = (patch: Partial<Overtime>) => {
     if (extra) change({ overtime: { ...extra, ...patch } });
   };
-  const exit = usePlannerDraft(store.close, store.busy, [shift, repeat, until, onDays]);
+  const exit = usePlannerDraft(store.close, store.busy, [
+    shift,
+    repeat,
+    until,
+    onDays,
+    picked,
+    autoStatus,
+    followHours,
+  ]);
   const error = shiftError(shift);
   const dates = useMemo(
     () =>
-      !repeat
+      picked ??
+      (!repeat
         ? [shift.day]
         : until < shift.day || dayDiff(shift.day, until) >= maxRepeatDays
           ? []
-          : repeatDays(shift.day, until, onDays),
-    [shift.day, repeat, until, onDays],
+          : repeatDays(shift.day, until, onDays)),
+    [picked, shift.day, repeat, until, onDays],
+  );
+  const varying = useMemo(
+    () => !original && dates.some((day) => differentHours(termsOn(job, day), term)),
+    [job, dates, original, term],
+  );
+  const byDate = varying && followHours;
+  function chooseDates(keys: Set<string>) {
+    const sorted = [...keys].sort();
+    setPicked(sorted);
+    setRepeat(false);
+    failed("");
+    if (sorted.length) {
+      const day = sorted[0];
+      const next = followHours ? applyChanges(shift, { time: baseTimes(job, day) }) : shift;
+      change({ ...next, day, ...(autoStatus ? { done: day <= today } : {}) });
+    }
+  }
+  const schedule = useMemo(() => workIndex(data), [data]);
+  const prepared = useMemo(
+    () => datedShifts(shift, dates, job, byDate, autoStatus ? today : undefined),
+    [dates, shift, job, byDate, autoStatus, today],
+  );
+  const groups = useMemo(() => {
+    if (!byDate) return [];
+    const list: { start: string; end: string; count: number; sample: Shift }[] = [];
+    for (const row of prepared) {
+      const last = list.at(-1);
+      if (last && !differentHours(row, last.sample)) {
+        last.end = row.day;
+        last.count++;
+      } else list.push({ start: row.day, end: row.day, count: 1, sample: row });
+    }
+    return list;
+  }, [prepared, byDate]);
+  const validation = useMemo(
+    () => workIssues(data, prepared, !original, schedule),
+    [data, prepared, original, schedule],
+  );
+  const conflictDays = useMemo(
+    () => prepared.filter((row) => validation.conflicts.has(row.id)),
+    [prepared, validation],
+  );
+  const full = useMemo(
+    () => ((byDate || dates.length > 1) && !error ? grossPreview(data, prepared) : undefined),
+    [prepared, dates.length, data, error, byDate],
   );
   const parts = error ? [] : shiftParts(job, shift, data.rates);
-  const missingDay = parts.find((p) => p.amount === undefined)?.day;
+  const missingDay =
+    (full ? undefined : parts.find((p) => p.amount === undefined)?.day) ??
+    (full?.unknown.length
+      ? prepared
+          .filter((s) => Number(s.day.slice(0, 4)) >= Number(full.unknown[0]) - 1)
+          .flatMap((s) => shiftParts(job, s, data.rates))
+          .find((p) => p.amount === undefined)?.day
+      : undefined);
   const missing = missingDay ? rateCode(missingDay, termsOn(job, missingDay).scale) : "";
   const extraPay = parts.reduce((sum, p) => (p.extra ? sum + (p.amount ?? 0) : sum), 0);
   const normalPay = parts.reduce((sum, p) => (p.extra ? sum : sum + (p.amount ?? 0)), 0);
   const allMinutes = paid(shift) + (extra ? paid(extra) : 0);
-  const match = useMemo(() => {
-    if (error) return;
-    for (const day of dates) {
-      const conflict = findCourseConflict(app, { ...shift, day });
-      if (conflict) return conflict;
-    }
-  }, [dates, app, shift, error]);
+  const matches = useMemo(() => {
+    if (error) return [];
+    return prepared.flatMap((row) => courseConflicts(app, row).map((hit) => ({ ...hit, workDay: row.day })));
+  }, [prepared, app, error]);
+  const affectedDays = useMemo(() => new Set(matches.map((row) => row.workDay)), [matches]);
+  const match = matches[0];
+  const lastClass = matches.reduce<typeof match | undefined>(
+    (end, item) =>
+      !end || item.day > end.day || (item.day === end.day && item.course.end_time > end.course.end_time)
+        ? item
+        : end,
+    undefined,
+  );
+  const changeHours = (v: Span) => {
+    const next = moveBreak(shift, v);
+    if (extra && shift.end !== v.end && workClock(v.end) && workClock(shift.end))
+      next.overtime = moveExtra(extra, minute(v.end) - minute(shift.end));
+    follow(false);
+    change(next);
+  };
+  const resetHours = () => {
+    change(applyChanges(shift, { time: baseTimes(job, shift.day) }));
+    follow(true);
+  };
   function afterClass(day: string, end: string) {
     const start = minute(end);
     const normal = elapsed(shift);
     const next = clock(start + normal);
-    change({ day, start: end, end: next, pauseAt: midpoint(shift) });
+    follow(false);
+    change({
+      day,
+      start: end,
+      end: next,
+      pauseAt: midpoint(shift),
+      ...(autoStatus ? { done: day <= today } : {}),
+    });
+    if (picked) setPicked([day]);
   }
   const submit = async () => {
     if (error || store.busy || exit.confirmation) return;
@@ -281,18 +438,9 @@ function EditShift({
       failed("반복 종료일과 요일을 확인하세요. 한 번에 최대 3,660일입니다.");
       return;
     }
-    const rows = dates.map((day, i) => ({
-      ...shift,
-      day,
-      id: i ? newId() : shift.id,
-      note: shift.note.trim(),
-    }));
-    const conflict = overlap(data.shifts, rows);
-    if (conflict) {
-      failed(t("{0} {1} 근무와 겹칩니다.", [formatDate(conflict.day), shiftLabel(conflict)]));
-      return;
-    }
-    if (await store.save({ shifts: rows })) store.close();
+    if (!validation.ok) return;
+    const rows = prepared.map((row, i) => (i ? { ...row, id: newId() } : row));
+    if (await store.save(original ? { editShifts: rows } : { addShifts: rows })) store.close();
   };
   const regular = (
     <>
@@ -303,22 +451,8 @@ function EditShift({
             value={shift.job}
             onChange={(e) => {
               const chosen = data.jobs.find((j) => j.id === e.target.value)!;
-              const next = termsOn(chosen, shift.day);
-              if (
-                !original &&
-                !extra &&
-                shift.start === term.start &&
-                shift.end === term.end &&
-                shift.pause === term.pause
-              )
-                change({
-                  job: chosen.id,
-                  start: next.start,
-                  end: next.end,
-                  pause: next.pause,
-                  pauseAt: midpoint(next),
-                });
-              else change({ job: chosen.id });
+              const next = followHours ? applyChanges(shift, { time: baseTimes(chosen, shift.day) }) : shift;
+              change({ ...next, job: chosen.id });
             }}
           >
             {data.jobs
@@ -330,28 +464,94 @@ function EditShift({
               ))}
           </select>
         </label>
-        <DateBox
-          label="근무일"
-          day={shift.day}
-          onChange={(d) => {
-            const next = termsOn(job, d);
-            const keep =
-              !!original ||
-              !!extra ||
-              shift.start !== term.start ||
-              shift.end !== term.end ||
-              shift.pause !== term.pause;
-            change({
-              day: d,
-              ...(keep
-                ? {}
-                : { start: next.start, end: next.end, pause: next.pause, pauseAt: midpoint(next) }),
-            });
-            if (!repeat || onDays.length === 1) setDays([weekday(d)]);
-            if (d > until) through(d);
-          }}
-        />
+        {picked ? (
+          <div className="wp-field">
+            <span>{t("근무일")}</span>
+            <button type="button" onClick={() => expand(!calendar)}>
+              {dates.length === 1 ? formatDate(dates[0], "long") : t("{0}일 선택", [dates.length])}
+              <ChevronDown size={15} />
+            </button>
+          </div>
+        ) : (
+          <DateBox
+            label="근무일"
+            day={shift.day}
+            onChange={(d) => {
+              const next = followHours ? applyChanges(shift, { time: baseTimes(job, d) }) : shift;
+              change({ ...next, day: d, ...(autoStatus ? { done: d <= today } : {}) });
+              if (!repeat || onDays.length === 1) setDays([weekday(d)]);
+              if (d > until) through(d);
+            }}
+          />
+        )}
       </div>
+      {!original && (
+        <>
+          <div className="wp-inline">
+            <button
+              type="button"
+              className="wp-pick-dates"
+              aria-expanded={calendar}
+              onClick={() => {
+                if (!calendar) browse(shift.day.slice(0, 7));
+                expand(!calendar);
+              }}
+            >
+              {t(calendar ? "달력 접기" : "달력에서 선택")}
+            </button>
+            {!repeat && !picked && (
+              <div className="wp-presets">
+                {[-1, 0, 1].map((n) => (
+                  <button type="button" key={n} onClick={() => chooseDates(new Set([addDays(today, n)]))}>
+                    {t(n === 0 ? "오늘" : n < 0 ? "어제" : "내일")}
+                  </button>
+                ))}
+              </div>
+            )}
+            {picked && (
+              <button
+                type="button"
+                onClick={() => {
+                  setPicked(undefined);
+                  setDays([weekday(shift.day)]);
+                  expand(false);
+                }}
+              >
+                {t("하루만 입력")}
+              </button>
+            )}
+          </div>
+          {calendar && (
+            <WorkMonth
+              compact
+              month={month}
+              today={today}
+              go={browse}
+              rows={existing}
+              owners={owners}
+              value={new Set(dates)}
+              setValue={chooseDates}
+            />
+          )}
+          {picked && dates.length > 1 && (
+            <div className="wp-day-bag">
+              {dates.slice(0, 31).map((day) => (
+                <button
+                  type="button"
+                  key={day}
+                  title={formatDate(day, "long")}
+                  aria-label={t("{0} 제외", [formatDate(day, "long")])}
+                  onClick={() => chooseDates(selectKeys(new Set(dates), [day], false))}
+                >
+                  {formatDate(day, "small")}
+                  <X size={12} />
+                </button>
+              ))}
+              {dates.length > 31 && <small>+{dates.length - 31}</small>}
+            </div>
+          )}
+        </>
+      )}
       <div className="wp-pair">
         <Choices
           label="근무 구분"
@@ -362,26 +562,88 @@ function EditShift({
           ]}
           choose={(v) => change({ cover: v === "cover" })}
         />
-        <Choices
+        <Choices<"auto" | "planned" | "done">
           label="근무 상태"
-          value={shift.done ? "done" : "planned"}
-          items={[
-            ["planned", "예정"],
-            ["done", "완료"],
-          ]}
-          choose={(v) => change({ done: v === "done" })}
+          value={autoStatus && dates.length > 1 ? "auto" : shift.done ? "done" : "planned"}
+          items={
+            dates.length > 1
+              ? [
+                  ["auto", "오늘까지 완료"],
+                  ["planned", "예정"],
+                  ["done", "완료"],
+                ]
+              : [
+                  ["planned", "예정"],
+                  ["done", "완료"],
+                ]
+          }
+          choose={(v) => {
+            setAutoStatus(v === "auto");
+            change({ done: v === "auto" ? shift.day <= today : v === "done" });
+          }}
         />
       </div>
-      <Period
-        span={shift}
-        set={(v) => {
-          const next = moveBreak(shift, v);
-          if (extra && extra.start === shift.end && shift.end !== v.end)
-            next.overtime = { ...extra, start: v.end, end: clock(minute(v.end) + elapsed(extra)) };
-          change(next);
-        }}
-      />
-      <MidnightBreak span={shift} set={(pauseAt) => change({ pauseAt })} label="휴게 시작" />
+      {varying && (
+        <Choices<"byDate" | "fixed">
+          label="시간 적용"
+          value={byDate ? "byDate" : "fixed"}
+          items={[
+            ["byDate", "날짜별 기본 시간"],
+            ["fixed", "같은 시간"],
+          ]}
+          choose={(key) => {
+            if (key === "byDate") change(applyChanges(shift, { time: baseTimes(job, shift.day) }));
+            follow(key === "byDate");
+          }}
+        />
+      )}
+      {byDate ? (
+        <ul className="wp-contract-times">
+          {groups.map(({ start, end, sample, count }) => (
+            <li key={start}>
+              <span>
+                {formatDate(start, "long")}
+                {end !== start ? " – " + formatDate(end, "long") : ""} <small>{t("{0}회", [count])}</small>
+              </span>
+              <bdi dir="ltr">
+                {sample.start}–{sample.end < sample.start ? t("익일") + " " : ""}
+                {sample.end}
+              </bdi>
+              <small>{sample.pause ? t("휴게 {0}", [formatMinutes(sample.pause)]) : t("휴게 없음")}</small>
+              {sample.overtime && (
+                <small>
+                  {t("연장")}{" "}
+                  <bdi dir="ltr">
+                    {sample.overtime.start}–{sample.overtime.end}
+                  </bdi>
+                </small>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <>
+          <Period span={shift} set={changeHours} />
+          <details className="wp-more wp-set-time">
+            <summary>
+              {t("드래그로 시간 설정")}
+              <ChevronDown size={15} />
+            </summary>
+            <TimeBrush span={shift} set={changeHours} />
+            <button type="button" onClick={resetHours}>
+              {t("근무지 기본 시간으로 초기화")}
+            </button>
+          </details>
+          <MidnightBreak
+            span={shift}
+            set={(pauseAt) => {
+              follow(false);
+              change({ pauseAt });
+            }}
+            label="휴게 시작"
+          />
+        </>
+      )}
     </>
   );
   return (
@@ -468,7 +730,9 @@ function EditShift({
                       onChange={(rate) => setExtra({ rate })}
                     />
                   </div>
-                  <small>{t("사업장과 계약에 따른 배율을 적용하세요. 야간 및 휴일 가산은 별도입니다.")}</small>
+                  <small>
+                    {t("사업장과 계약에 따른 배율을 적용하세요. 야간 및 휴일 가산은 별도입니다.")}
+                  </small>
                 </details>
               </>
             )}
@@ -480,15 +744,44 @@ function EditShift({
                 {formatDate(match.day)} / {match.course.title} {match.course.start_time}–
                 {match.course.end_time} {t("수업과 겹침")}
               </span>
-              {!finish && !extra && !repeat && match.day <= lastDay && (match.day > shift.day || match.course.end_time > shift.start) && (
-                <button type="button" onClick={() => afterClass(match.day, match.course.end_time)}>
-                  {t("수업 뒤로 이동")}
-                  <ArrowRight size={14} />
+              {matches.length > 1 && (
+                <details className="wp-more wp-conflicts">
+                  <summary>{t("겹치는 수업 {0}건", [matches.length])}</summary>
+                  <ul>
+                    {matches.map((hit, i) => (
+                      <li key={i}>
+                        {formatDate(hit.day, "long")} / {hit.course.title}{" "}
+                        <bdi dir="ltr">
+                          {hit.course.start_time}–{hit.course.end_time}
+                        </bdi>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+              {!original && dates.length > affectedDays.size && dates.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => chooseDates(new Set(dates.filter((d) => !affectedDays.has(d))))}
+                >
+                  {t("수업과 겹친 {0}일 제외", [affectedDays.size])}
                 </button>
               )}
+              {!finish &&
+                !extra &&
+                !repeat &&
+                dates.length === 1 &&
+                lastClass &&
+                lastClass.day <= lastDay &&
+                (lastClass.day > shift.day || lastClass.course.end_time > shift.start) && (
+                  <button type="button" onClick={() => afterClass(lastClass.day, lastClass.course.end_time)}>
+                    {t("수업 뒤로 이동")}
+                    <ArrowRight size={14} />
+                  </button>
+                )}
             </div>
           )}
-          {!original && (
+          {!original && !picked && (
             <div className="wp-repeat">
               <label className="wp-check">
                 <input
@@ -537,7 +830,7 @@ function EditShift({
               <ChevronDown size={15} />
             </summary>
             <NumberBox
-              label={repeat ? "회당 수당과 조정액" : "수당과 조정액"}
+              label={dates.length > 1 ? "회당 수당과 조정액" : "수당과 조정액"}
               min={-99999999}
               max={99999999}
               value={shift.adjustment}
@@ -558,22 +851,83 @@ function EditShift({
               {displayYear(missing.slice(0, 4))} {t(rateLabels[readRateCode(missing).scale])} {t("입력")}
             </button>
           )}
-          <div className="wp-summary-mini" aria-live="polite">
-            <div>
-              <small>
-                {t(repeat ? "첫 근무 기준" : "근무 시간")} / {rateText(term, shift.day, data.rates)}
-              </small>
-              <strong>{error ? "—" : formatMinutes(allMinutes)}</strong>
+          {conflictDays.length > 0 && (
+            <div className="wp-conflicts wp-warn" role="alert">
+              <strong>{t("겹치는 근무 {0}건", [conflictDays.length])}</strong>
+              <ul>
+                {conflictDays.slice(0, 40).map((row) => {
+                  const other = validation.conflicts.get(row.id)!;
+                  return (
+                    <li key={row.id}>
+                      {t("{0} {1} 근무와 겹칩니다.", [formatDate(other.day, "long"), shiftLabel(other)])}{" "}
+                      {owners.get(other.job)?.name}
+                    </li>
+                  );
+                })}
+              </ul>
+              {conflictDays.length > 40 && <span>+{conflictDays.length - 40}</span>}
+              {!original && conflictDays.length < prepared.length && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    chooseDates(
+                      new Set(prepared.filter((s) => !validation.conflicts.has(s.id)).map((s) => s.day)),
+                    )
+                  }
+                >
+                  {t("겹친 날짜 제외")}
+                </button>
+              )}
             </div>
-            <div>
-              <small>{t(term.basis === "hour" ? "주휴수당과 공제 전" : "연장수당과 조정액")}</small>
+          )}
+          {!error && validation.issues.size > 0 && (
+            <span className="wp-warn" role="alert">
+              {t([...validation.issues.values()][0])}
+            </span>
+          )}
+          {validation.general && (
+            <span className="wp-warn" role="alert">
+              {t(validation.general)}
+            </span>
+          )}
+          {full && (
+            <div className="wp-totals">
+              <span>{t("근무 {0}회", [dates.length])}</span>
+              <span>
+                {t("완료 {0}일 / 예정 {1}일", [
+                  prepared.filter((s) => s.done).length,
+                  prepared.filter((s) => !s.done).length,
+                ])}
+              </span>
+              <strong>{formatMinutes(full.minutes)}</strong>
               <strong>
-                {error || missing
-                  ? "—"
-                  : won((term.basis === "hour" ? normalPay : 0) + extraPay + shift.adjustment)}
+                {full.gross === undefined
+                  ? full.fixed
+                    ? t("계약 기준")
+                    : t("시급 미등록")
+                  : won(full.gross)}
               </strong>
+              {full.gross !== undefined && <small>{t("주휴수당과 공제 전")}</small>}
             </div>
-          </div>
+          )}
+          {!full && (
+            <div className="wp-summary-mini" aria-live="polite">
+              <div>
+                <small>
+                  {t(repeat ? "첫 근무 기준" : "근무 시간")} / {rateText(term, shift.day, data.rates)}
+                </small>
+                <strong>{error ? "—" : formatMinutes(allMinutes)}</strong>
+              </div>
+              <div>
+                <small>{t(term.basis === "hour" ? "주휴수당과 공제 전" : "연장수당과 조정액")}</small>
+                <strong>
+                  {error || missing
+                    ? "—"
+                    : won((term.basis === "hour" ? normalPay : 0) + extraPay + shift.adjustment)}
+                </strong>
+              </div>
+            </div>
+          )}
           {(error || inputError) && (
             <div className="wp-warn" role="alert">
               {t(error || inputError)}
@@ -596,11 +950,18 @@ function EditShift({
             <button type="button" disabled={store.busy} onClick={exit.cancel}>
               {t("취소")}
             </button>
-            <button type="submit" className="primary" disabled={store.busy || !!error || !dates.length}>
+            <button type="submit" className="primary" disabled={store.busy || !!error || !validation.ok}>
               <Check size={15} />
-              {t(finish ? "근무 완료" : original ? "저장" : repeat ? "{0}회 추가" : "근무 추가", [
-                dates.length,
-              ])}
+              {t(
+                finish
+                  ? "근무 완료"
+                  : original
+                    ? "저장"
+                    : dates.length > 1 || repeat
+                      ? "{0}회 추가"
+                      : "근무 추가",
+                [dates.length],
+              )}
             </button>
           </footer>
         </form>

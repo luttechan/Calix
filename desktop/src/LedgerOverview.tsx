@@ -27,7 +27,7 @@ import {
   type LedgerData,
 } from "./ledgerData";
 import { pendingPrincipal, productPayments } from "./ledgerMath";
-import { BookDialog, CashField, Edit, Jump, Metric, NoRows, Panel, SelectField, useLedger } from "./LedgerUI";
+import { BookDialog, CashField, Edit, Jump, Metric, Panel, SelectField, useLedger } from "./LedgerUI";
 import { EntryList } from "./LedgerEntries";
 import { Upcoming } from "./LedgerUpcoming";
 
@@ -96,7 +96,6 @@ function Spending({ items, total, parts }: { items: Budget[]; total: number; par
         </button>
       }
     >
-      {!items.length && <NoRows>{t("전체 지출 또는 항목별로 한도를 정할 수 있습니다.")}</NoRows>}
       {items.map((b) => {
         const used = b.category ? (parts.get(b.category) ?? 0) : total;
         const diff = b.amount - used,

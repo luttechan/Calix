@@ -145,7 +145,7 @@ function ProductDialog({
         />
       </div>
       {locked ? (
-        <small>{t("연결된 거래가 있어 계약 조건은 잠겨 있습니다.")}</small>
+        <small>{t("연결된 거래가 있어 계약 조건을 바꿀 수 없습니다.")}</small>
       ) : (
         <div className="wp-pair">
           {!loan && !r.program && (
@@ -433,8 +433,8 @@ function Contract({ p, payments, edit }: { p: Product; payments?: Payments; edit
       <small>
         {t(
           loan
-            ? "납부 시 이자만 지출에 포함합니다. 예정표는 고정금리, 월 단위 기준입니다."
-            : "전체 납입을 기록하면 만기 수령을 기록할 수 있습니다. 이자는 세전 예상액입니다.",
+            ? "지출에는 이자만 포함됩니다. 상환액은 고정금리로 매월 계산합니다."
+            : "만기 수령은 마지막 납입을 기록한 뒤에 등록하세요. 이자는 세전 예상액입니다.",
         )}
       </small>
     </Panel>
@@ -522,7 +522,7 @@ export function Products({ loan }: { loan: boolean }) {
               </button>
             ))}
             {!rows.length && (
-              <NoRows>{t(loan ? "등록한 대출이 없습니다." : "등록한 예적금이 없습니다.")}</NoRows>
+              <NoRows>{t(group.length ? "모두 보관 중" : loan ? "등록한 대출이 없습니다." : "등록한 예적금이 없습니다.")}</NoRows>
             )}
           </Panel>
           {loan ? (
@@ -543,7 +543,7 @@ export function Products({ loan }: { loan: boolean }) {
           ) : (
             <Panel title="청년미래적금" action={<Source id="future" />}>
               <small>
-                {t("2026년 공고 기준, 3년, 월 최대 50만 원. 가입 유형에 따른 기여금과 비과세를 가정합니다.")}
+                {t("3년 만기, 월 최대 50만 원. 2026년 공고에 따라 유형별 기여금과 비과세를 적용한 예상액입니다.")}
               </small>
               <div className="lg-wrap">
                 <button type="button" onClick={() => future(0)}>
@@ -562,7 +562,7 @@ export function Products({ loan }: { loan: boolean }) {
             <Panel title="부산청년 기쁨두배통장" action={<Source id="busan" />}>
               <small>
                 {t(
-                  "2026년 공고 기준, 월 10만 원, 조건 충족 시 같은 금액 지원. 약정 이율과 이자 과세율은 직접 입력합니다.",
+                  "월 10만 원 저축 시 요건에 따라 같은 금액 지원 (2026년 공고). 약정 이율과 이자 과세율은 직접 입력합니다.",
                 )}
               </small>
               <div className="lg-wrap">
@@ -668,7 +668,7 @@ function LoanComparison({ add }: { add: (p: Product) => void }) {
         (["even", "flat", "bullet"] as const).map((method) => {
           const r = loanPlan({ ...p, method });
           return (
-            <button type="button" key={method} className="lg-row" onClick={() => add({ ...p, method })}>
+            <button type="button" key={method} className="lg-row lg-compare" aria-haspopup="dialog" onClick={() => add({ ...p, method })}>
               <span className="lg-name">
                 <strong>{t(methods[method])}</strong>
                 <small>
@@ -679,11 +679,10 @@ function LoanComparison({ add }: { add: (p: Product) => void }) {
                 <small>{t("총 이자")}</small>
                 <strong>{won(r.interest)}</strong>
               </span>
-              <ChevronRight size={16} />
+              <span className="lg-add"><Plus size={15} aria-hidden />{t("추가")}</span>
             </button>
           );
         })}
-      <small>{t("각 방식을 선택하면 이 조건으로 대출을 등록할 수 있습니다.")}</small>
     </div>
   );
 }
@@ -723,7 +722,7 @@ function SavingsComparison({ add }: { add: (p: Product) => void }) {
         .map((method) => {
           const r = savingPlan({ ...p, method });
           return (
-            <button type="button" key={method} className="lg-row" onClick={() => add({ ...p, method })}>
+            <button type="button" key={method} className="lg-row lg-compare" aria-haspopup="dialog" onClick={() => add({ ...p, method })}>
               <span className="lg-name">
                 <strong>{t(methods[method])}</strong>
                 <small>
@@ -734,7 +733,7 @@ function SavingsComparison({ add }: { add: (p: Product) => void }) {
                 <small>{t("만기 수령액")}</small>
                 <strong>{won(r.total)}</strong>
               </span>
-              <ChevronRight size={16} />
+              <span className="lg-add"><Plus size={15} aria-hidden />{t("추가")}</span>
             </button>
           );
         })}

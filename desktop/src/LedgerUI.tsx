@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { CalendarDays, Check, ChevronRight, Pencil, X } from "lucide-react";
+import { CalendarDays, Check, ChevronRight, Pencil, Trash2, X } from "lucide-react";
 import { Modal, useDraftExit } from "./App";
 import { t } from "./i18n";
 import { displayYear } from "./dateEra";
@@ -251,6 +251,7 @@ export function BookDialog({
   wide = false,
   left,
   after,
+  cancelRemoval,
 }: {
   title: string;
   children: ReactNode;
@@ -263,14 +264,15 @@ export function BookDialog({
   wide?: boolean;
   left?: ReactNode;
   after?: () => void;
+  cancelRemoval?: () => void;
 }) {
   const { book } = useLedger();
   const exit = useDraftExit(close, () => JSON.stringify(original) !== JSON.stringify(current), book.busy);
   return (
     <Modal
       title={t(title)}
-      onClose={close}
-      beforeClose={exit.beforeClose}
+      onClose={cancelRemoval ?? close}
+      beforeClose={cancelRemoval ? () => !book.busy : exit.beforeClose}
       className={"wp-dialog lg-dialog" + (wide ? " wp-job-modal" : "")}
       wide={wide}
     >
@@ -279,6 +281,7 @@ export function BookDialog({
         onSubmit={async (e) => {
           e.preventDefault();
           if (!valid || exit.confirmation || book.busy || !writes.length) return;
+          if (cancelRemoval && !(e.nativeEvent as SubmitEvent).submitter?.matches("[data-confirm-removal]")) return;
           if (await book.save({ writes })) {
             close();
             after?.();
@@ -290,11 +293,13 @@ export function BookDialog({
         <footer className="wp-actions">
           {left}
           <span />
-          <button type="button" disabled={book.busy} onClick={exit.cancel}>
+          <button key={cancelRemoval ? "back" : "cancel"} type="button" disabled={book.busy}
+            autoFocus={!!cancelRemoval} onClick={cancelRemoval ?? exit.cancel}>
             {t("취소")}
           </button>
-          <button type="submit" className="primary" disabled={book.busy || !valid || !writes.length}>
-            <Check size={16} />
+          <button type="submit" className={cancelRemoval ? "danger" : "primary"}
+            data-confirm-removal={cancelRemoval ? "" : undefined} disabled={book.busy || !valid || !writes.length}>
+            {cancelRemoval ? <Trash2 size={16} /> : <Check size={16} />}
             {t(save)}
           </button>
         </footer>

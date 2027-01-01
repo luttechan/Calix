@@ -73,6 +73,9 @@ export function CompanionShell({message}:{message?:string}){
     if(surface && live) return entrance(main.current,surface);
   },[surface,live]);
   if(!surface)return null;
+  // Keep the lounge mounted during a cast change. Profiles and access changes still reset it.
+  const stageKey=JSON.stringify([surface,host.scope,host.ganaUnlocked,host.vacant,
+    surface==="home"||surface==="bond" ? null : prefs.resident]);
   const tab=["bond","room","orchard","map"].includes(surface)?"home":surface==="graduation"?"archive":
     ["world-end","genesis","return-route"].includes(surface)?"story":surface;
   return createPortal(<MenuContext.Provider value={audio}><div {...events} className="co-frame" ref={frame} tabIndex={-1}
@@ -95,7 +98,7 @@ export function CompanionShell({message}:{message?:string}){
     <main className="co-viewport" ref={main} data-screen={surface}>
       {live?<Theatre.Provider value={true}><Boundary dismiss={back}>
         <Suspense fallback={<span className="co-busy" role="status"><PanelsTopLeft size={24}/>{t("불러오는 중")}</span>}>
-          <Stage key={surface+prefs.resident+host.ganaUnlocked+host.vacant+host.scope} route={surface}/>
+          <Stage key={stageKey} route={surface}/>
         </Suspense></Boundary></Theatre.Provider>
         :<Gate route={surface}/>}
     </main>

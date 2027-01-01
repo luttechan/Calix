@@ -60,6 +60,11 @@ export function diaryEffects(t: (label: string) => string) {
     next(page: number, block: number) {
       if (enabled) player.next(diaryCue(page, block));
     },
+    ready() { return !enabled || player.lettersReady(); },
+    tick(speaker: string, unit: string, index: number) {
+      if (enabled) player.tick(speaker,unit,index);
+    },
+    stopLetters() { player.stopLetters(); },
     silence() { player.silence(); },
     close() { player.close(); },
   };

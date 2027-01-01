@@ -40,7 +40,25 @@ export type Shift = Span & {
 };
 export type Rates = Record<string, number>;
 export type WorkData = { rev: string; rates: Rates; jobs: Job[]; shifts: Shift[] };
-export type Change = { job: Job } | { shifts: Shift[] } | { rate: { year: string; value: number | null } };
+export type Change =
+  | { job: Job }
+  | { shifts: Shift[] }
+  | { editShifts: Shift[] }
+  | { addShifts: Shift[] }
+  | { rate: { year: string; value: number | null } };
+export const shiftTags = { work: "근무", part: "알바", cover: "대타" } as const;
+export type ShiftTag = keyof typeof shiftTags;
+export function shiftTag(shift: Shift, owner?: Job): ShiftTag {
+  if (shift.cover) return "cover";
+  return owner?.kind === "job" ? "part" : "work";
+}
+export function shiftsByTag(rows: readonly Shift[], owners: ReadonlyMap<string, Job>) {
+  const groups: Record<ShiftTag, Shift[]> = { work: [], part: [], cover: [] };
+  for (const row of rows) groups[shiftTag(row, owners.get(row.job))].push(row);
+  return (Object.keys(groups) as ShiftTag[])
+    .filter((tag) => groups[tag].length > 0)
+    .map((tag) => ({ tag, rows: groups[tag] }));
+}
 
 export const basisLabels = { hour: "시급", day: "일급", week: "주급", month: "월급" };
 export const reasonLabels = { deleted: "삭제", cancelled: "근무 취소", sick: "병가" };
@@ -87,10 +105,10 @@ export function withTerms(job: Job, term: Terms): Job {
     .sort((a, b) => a.from.localeCompare(b.from));
   return { ...job, terms };
 }
-export function newShift(job: Job, day: string): Shift {
+export function newShift(job: Job, day: string, id: string = newId()): Shift {
   const { start, end, pause } = termsOn(job, day);
   return {
-    id: newId(),
+    id,
     job: job.id,
     day,
     start,
@@ -272,7 +290,7 @@ export function estimate(
 }
 
 type Window = { from: number; to: number };
-function periods(s: Shift) {
+export function periods(s: Shift) {
   const from = minute(s.start);
   const spans: Window[] = [{ from, to: from + elapsed(s) }];
   if (s.overtime) {
@@ -281,6 +299,12 @@ function periods(s: Shift) {
   }
   return spans;
 }
+export function validWorkDay(day: string) {
+  if (!/^\d{4}-\d\d-\d\d$/.test(day) || day < firstDay || day > lastDay) return false;
+  const stamp = Date.parse(day);
+  return Number.isFinite(stamp) && new Date(stamp).toISOString().startsWith(day);
+}
+export const workClock = (s: string) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(s);
 export function shiftError(s: Shift) {
   const valid = (p: Span & { pauseAt: number }) =>
     Number.isInteger(p.pause) &&
@@ -289,12 +313,15 @@ export function shiftError(s: Shift) {
     Number.isInteger(p.pauseAt) &&
     p.pauseAt >= 0 &&
     p.pauseAt <= paid(p);
-  if (!s.day || s.day < firstDay || s.day > lastDay) return "근무일을 확인하세요.";
+  if (!validWorkDay(s.day)) return "근무일을 확인하세요.";
+  if (!workClock(s.start) || !workClock(s.end)) return "출퇴근 시각을 확인하세요.";
+  if (Array.from(s.note).length > 240) return "메모는 240자까지 입력할 수 있습니다.";
   if (!elapsed(s)) return "출퇴근 시각을 다르게 설정하세요.";
   if (!valid(s)) return "휴게 시간과 위치를 확인하세요.";
   if (!Number.isInteger(s.adjustment) || Math.abs(s.adjustment) > 99_999_999) return "조정액을 확인하세요.";
   if (s.overtime) {
     const [a, b] = periods(s);
+    if (!workClock(s.overtime.start) || !workClock(s.overtime.end)) return "연장 시각을 확인하세요.";
     if (!valid(s.overtime)) return "연장 시각과 휴게 시간을 확인하세요.";
     if (b.from < a.to) return "연장근무가 정규 근무와 겹칩니다.";
     if (b.to - a.from > 1440) return "출근부터 연장 종료까지 24시간을 넘길 수 없습니다.";
@@ -329,12 +356,15 @@ export function overlap(existing: Shift[], incoming: Shift[]): Shift | undefined
     if (a.b > b.a) return a.next ? b.shift : a.shift;
   }
 }
-export function findCourseConflict(
+export function courseConflicts(
   data: Pick<Snapshot, "security" | "offDays" | "sessions" | "mainTerm" | "holidays">,
   s: Shift,
 ) {
-  if (data.security?.policy.timetable) return;
+  const hits: { day: string; course: Snapshot["sessions"][number] }[] = [];
+  if (data.security?.policy.timetable) return hits;
+  const slots = periods(s);
   for (const offset of [0, 1]) {
+    if (offset && !slots.some((p) => p.to > 1440)) break;
     const day = offset ? addDays(s.day, 1) : s.day;
     const dow = weekday(day);
     if (data.offDays.includes(dow) || data.holidays[day]) continue;
@@ -349,16 +379,22 @@ export function findCourseConflict(
         continue;
       const a = minute(session.start_time) + offset * 1440,
         b = minute(session.end_time) + offset * 1440;
-      if (periods(s).some((p) => p.from < b && p.to > a)) return { course: session, day };
+      if (slots.some((p) => p.from < b && p.to > a)) hits.push({ course: session, day });
     }
   }
+  return hits.sort(
+    (a, b) => a.day.localeCompare(b.day) || a.course.start_time.localeCompare(b.course.start_time),
+  );
+}
+export function findCourseConflict(data: Parameters<typeof courseConflicts>[0], s: Shift) {
+  return courseConflicts(data, s)[0];
 }
 export function courseConflict(data: Parameters<typeof findCourseConflict>[0], s: Shift) {
   return findCourseConflict(data, s)?.course;
 }
 export function repeatDays(first: string, end: string, weekdays: number[]) {
   const result: string[] = [];
-  if (!weekdays.length || !first || !end || first > end) return result;
+  if (!weekdays.length || !validWorkDay(first) || !validWorkDay(end) || first > end) return result;
   for (let day = first; day <= end; day = addDays(day, 1)) {
     if (weekdays.includes(weekday(day))) result.push(day);
     if (day >= lastDay) break;
@@ -383,7 +419,8 @@ function split(s: Span & { pauseAt: number }, start: number) {
 
 export function workedDates(s: Shift, range?: Range): Range | undefined {
   if (range && s.day > range.to) return;
-  let from = s.day, to = s.day;
+  let from = s.day,
+    to = s.day;
   const spans = periods(s);
   if (spans.at(-1)!.to > 1440) {
     const offsets = split(s, spans[0].from);

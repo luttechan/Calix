@@ -793,6 +793,9 @@ dialog form {
   color: var(--muted);
   word-break: keep-all;
 }
+.erase-warning { display: block; margin-block-start: 8px; color: var(--ink); }
+#dialog[data-destructive] #accept { background: #b93247; color: #fff; border-color: transparent; }
+#dialog[data-destructive] #accept:hover { background: #9e273b; }
 #dialog-body input {
   display: block;
   width: 99%;

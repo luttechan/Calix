@@ -1279,6 +1279,62 @@ def test_wardrobe_all_reached_forms_and_no_growth_change(clock, cap):
     assert timer.set_pet_appearance(None)["appearance"] is None
 
 
+@pytest.mark.parametrize("mode", ["level", "growth-score", "growth-rate"])
+def test_wardrobe_lower_preview_limits_choices_without_changing_real_pin(clock, mode):
+    timer, _, store = clock
+    store.set_meta("focus_stage", "29")
+    real = timer.set_pet_appearance("19")
+    if mode == "growth-score":
+        timer.set_growth_preview(mode, focus.FRUIT_TIERS[8])
+    else:
+        timer.set_tier_override(8)
+        if mode == "growth-rate":
+            timer.set_growth_preview(mode, 30)
+    restart = focus.FocusClock(lambda: store)
+    for instance in (timer, restart):
+        r = instance.rewards()
+        assert (r["tier"], r["appearanceTier"], r["earnedTier"], r["appearance"]) == (8, 8, 29, None)
+        for invalid in ("9", "19", "29", "30", "grape", "08", 8, True):
+            with pytest.raises(ValueError):
+                instance.set_pet_appearance(invalid)
+        for idx in range(9):
+            assert instance.set_pet_appearance(str(idx))["appearance"] == str(idx)
+            assert instance.rewards()["appearance"] == str(idx)
+        assert instance.set_pet_appearance(None)["appearance"] is None
+        assert store.get_meta("focus_pet_appearance") == store.get_meta("focus_pet_pin") == "19"
+    assert restart.set_tier_override(None) == real
+
+
+def test_preview_auto_form_and_unlocked_grape_are_local(clock):
+    timer, _, store = clock
+    store.set_meta("focus_stage", "29")
+    store.set_meta("focus_grape", "1")
+    real = timer.set_pet_appearance("0")
+    assert timer.set_tier_override(0)["appearance"] == "0"
+    with pytest.raises(ValueError):
+        timer.set_pet_appearance("1")
+    assert timer.set_pet_appearance("grape")["appearance"] == "grape"
+    assert focus.FocusClock(lambda: store).rewards()["appearance"] == "grape"
+    timer.set_pet_appearance(None)
+    assert focus.FocusClock(lambda: store).rewards()["appearance"] is None
+    assert timer.set_tier_override(None) == real
+
+
+def test_wardrobe_preview_caps_all_30_levels(clock):
+    timer, _, store = clock
+    store.set_meta("focus_stage", "29")
+    real = timer.set_pet_appearance("19")
+    for stage in reversed(range(len(focus.FRUIT_TIERS))):
+        r = timer.set_tier_override(stage)
+        assert (r["tier"], r["appearanceTier"], r["earnedTier"]) == (stage, stage, 29)
+        assert r["appearance"] == ("19" if stage >= 19 else None)
+        assert timer.set_pet_appearance(str(stage))["appearance"] == str(stage)
+        with pytest.raises(ValueError):
+            timer.set_pet_appearance(str(stage + 1))
+        assert timer.rewards()["appearance"] == str(stage)
+    assert timer.set_tier_override(None) == real
+
+
 def test_wardrobe_preview_never_overwrites_genuine_pet(clock):
     timer, _, store = clock
     store.set_meta("focus_stage", "7")

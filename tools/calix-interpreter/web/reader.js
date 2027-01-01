@@ -104,6 +104,8 @@ async function quit() {
             trn("저장하지 못한 변경 사항"),
             trn("지금 닫으면 저장하지 못한 주석과 읽기 위치가 사라집니다."),
             trn("저장하지 않고 닫기"),
+        true,
+        { destructive: true },
           ))
         )
           return;
@@ -134,17 +136,21 @@ async function quit() {
     if (!exit) closing = false;
   }
 }
-function dialog(title, body, ok = trn("확인"), cancel = true) {
+function dialog(title, body, ok = trn("확인"), cancel = true, { destructive = false } = {}) {
   const el = $("dialog");
   if (el.open) return Promise.resolve(false);
   el.querySelector("h2").textContent = title;
   $("dialog-body").replaceChildren(body);
+  el.toggleAttribute("data-destructive", destructive);
+  if (typeof body === "string" || destructive) el.setAttribute("aria-describedby", "dialog-body");
+  else el.removeAttribute("aria-describedby");
   $("cancel").hidden = !cancel;
   $("accept").textContent = ok;
   el.returnValue = "cancel";
   el.showModal();
   const input = el.querySelector("input:not([type=checkbox]):not([hidden])");
-  if (input) {
+  if (destructive && cancel) $("cancel").focus();
+  else if (input) {
     input.focus();
     if (input.type !== "number") input.select();
   }
@@ -669,11 +675,18 @@ function goInput() {
   $("page").value = view.current;
 }
 async function erase() {
+  const body = document.createElement("div");
+  const warning = document.createElement("strong");
+  warning.className = "erase-warning";
+  warning.textContent = trn("되돌릴 수 없습니다.");
+  body.append(trn("이 PC에서 이 문서의 책갈피, 형광펜, 밑줄, 메모와 읽기 위치를 삭제합니다. 원본, 단어장, 문자 인식 결과는 보존합니다."), warning);
   if (
     !(await dialog(
       trn("읽기 기록 삭제"),
-      trn("이 PC에서 이 문서의 책갈피·형광펜·밑줄·메모·읽기 위치를 삭제합니다. 원본·단어장·문자 인식 결과는 남습니다.") + " " + trn("되돌릴 수 없습니다."),
+      body,
       trn("삭제"),
+      true,
+      { destructive: true },
     ))
   )
     return;

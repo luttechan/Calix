@@ -709,6 +709,40 @@
   width: 17px;
   height: 17px;
 }
+.graph-desk .gd-pinned {
+  position: absolute;
+  z-index: 4;
+  inset-inline-start: 12px;
+  bottom: 12px;
+  max-width: calc(100% - 78px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 9px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--g-rule);
+  border-radius: 11px;
+  box-shadow: var(--g-pop);
+}
+.gd-pinned strong {
+  font-size: 12px;
+  color: var(--accent);
+}
+.gd-pin-math {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 3px;
+  user-select: text;
+  font-size: 14px;
+}
+.gd-pinned button {
+  padding: 4px 6px;
+  font-size: 12px;
+}
+.gd-pinned svg { width: 16px; height: 16px; }
 .gd-coord,
 .gd-probe,
 .gd-failed {

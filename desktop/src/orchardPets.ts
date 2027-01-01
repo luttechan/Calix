@@ -6,14 +6,30 @@ export const produce = [
   ...transcendenceStages.map(stage => stage.name),
 ] as const;
 
-export type PetAppearance = { tier: number; grape: boolean; appearance?: string | null };
+export type PetAppearance = {
+  tier: number;
+  grape: boolean;
+  appearance?: string | null;
+  earnedTier?: number;
+  appearanceTier?: number;
+};
+
+// Older engines can report the lifetime maximum while previewing a lower level.
+export function wardrobeTier(reward: PetAppearance) {
+  const cap = Math.min(reward.tier, reward.appearanceTier ?? reward.earnedTier ?? reward.tier, produce.length - 1);
+  return Number.isInteger(cap) && cap >= 0 ? cap : 0;
+}
+
+export function wardrobeSelection(reward: PetAppearance, choice = reward.appearance): string | null {
+  if (choice === "grape") return reward.grape ? choice : null;
+  return typeof choice === "string" && /^(0|[1-9][0-9]?)$/.test(choice)
+    && Number(choice) <= wardrobeTier(reward) ? choice : null;
+}
 
 export function equippedPet(reward: PetAppearance | null) {
-  const choice = reward?.appearance;
+  const choice = reward ? wardrobeSelection(reward) : null;
   const current = reward?.tier ?? 0;
-  const pinned = typeof choice === "string" && /^(0|[1-9][0-9]?)$/.test(choice)
-    && Number(choice) < produce.length;
-  const grape = Boolean(reward?.grape) && (choice === "grape" || (!pinned && current === 0));
-  const tier = grape ? 0 : pinned ? Number(choice) : current;
+  const grape = choice === "grape" || (choice === null && current === 0 && !!reward?.grape);
+  const tier = grape ? 0 : choice !== null ? Number(choice) : current;
   return { tier, grape, name: grape ? "포도" : (produce[tier] ?? produce[0]) };
 }

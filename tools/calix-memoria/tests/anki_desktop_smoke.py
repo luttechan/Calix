@@ -10,6 +10,7 @@ import secrets
 import subprocess
 import sys
 import tempfile
+import time
 import traceback
 import zipfile
 
@@ -37,6 +38,13 @@ def client():
     q=run("start",deck=deck["id"])
     run("answer",token=q["token"],rating=3)
     assert run("search")["items"][0]["reps"]==1
+    target=run("deckCreate",name="새로운 과목::다른 덱")["id"]
+    form=run("edit", id=row["id"],model=book["models"][3]["id"])
+    run("save",id=row["id"],deck=target,model=form["model"],version=form["version"],
+        fields=["新年","새해 첫날"],tags=form["tags"],**form["conversion"])
+    fresh=run("edit",id=row["id"])
+    assert fresh["deck"]==target and fresh["model"]==form["model"]
+    assert fresh["fields"][1]["value"]=="새해 첫날"
     state=run("syncInfo")
     assert state==dict(live=True,available=True,link=True,connected=False,custom=False,busy=False)
     if os.environ.get("MEMORIA_COLD_TEST"):
@@ -44,10 +52,22 @@ def client():
         path=lib.path
         run("close")
         lib.handoff=handoff.start_request(path,"test-token",True)
-        assert lib.execute("syncWait",dict(token="test-token"))=={"status":"sent"}
+        token="test-token"
+        assert lib.execute("syncWait",dict(token=token))=={"status":"syncing"}
     else:
         reply=run("sync")
-        assert reply["live"] and reply["launched"] and not lib.bridge
+        assert reply["live"] and reply["launched"] and reply["auto"] and not lib.bridge
+        token=reply["token"]
+    seen=[]
+    for _ in range(100):
+        state=lib.execute("syncWait",dict(token=token))["status"]
+        seen.append(state)
+        if state=="cancelled":
+            break
+        time.sleep(.05)
+    assert "login" in seen and seen[-1]=="cancelled",seen
+    assert lib.execute("open",dict(id=profiles[0]["id"]))["live"]
+    lib.close()
     print("anki link: complete",flush=True)
 
 
@@ -108,9 +128,12 @@ def app():
             if proc and modal and isinstance(modal,QDialog):
                 inputs=modal.findChildren(QLineEdit)
                 if len(inputs)==2 and inputs[1].echoMode()==QLineEdit.EchoMode.Password:
-                    assert not login_seen and not target.pm.sync_auth()
+                    assert not target.pm.sync_auth()
+                    if login_seen:
+                        QTimer.singleShot(190,check)
+                        return
                     login_seen=True
-                    modal.reject()  # Inspect the native login prompt without submitting anything.
+                    QTimer.singleShot(600,modal.reject)  # No credentials or submission.
             if proc and proc.poll() is not None and (proc.returncode!=0 or login_seen):
                 assert proc.returncode==0
                 c=target.col

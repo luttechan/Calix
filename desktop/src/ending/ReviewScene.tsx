@@ -1,16 +1,17 @@
+import { TypedLine, type Typing } from "../companion/TypedLine";
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, RefreshCw, Undo2, X } from "lucide-react";
 import type { Drama, Playhead } from "./script";
 import "./review.css";
 
 type Script = NonNullable<Drama["review"]>;
-type Props = { story: Script; head: Playhead; update: (value: Playhead) => void;
+type Props = { typing: Typing; story: Script; head: Playhead; update: (value: Playhead) => void;
   action: (name: "again" | "restore") => void;
   finish: () => void; auto: boolean; paused: boolean; onPause: () => void; };
 type Tool = "fields" | "more" | "keys" | null;
 
 // A single, scripted card. No Anki collection, sync, clipboard or scheduler calls.
-export function ReviewScene({ story, head, update, finish, auto, paused, action, onPause }: Props) {
+export function ReviewScene({ typing, story, head, update, finish, auto, paused, action, onPause }: Props) {
   const [overlay, setOverlay] = useState<Tool>(null);
   const [choice, setChoice] = useState<number>();
   const [waiting, setWaiting] = useState(false);
@@ -23,6 +24,7 @@ export function ReviewScene({ story, head, update, finish, auto, paused, action,
     if (waiting || paused) return;
     if (overlay) { setOverlay(null); return; }
     if (choice !== undefined) { setChoice(undefined); return; }
+    if (speaking && typing.writing.current?.finish()) return;
     if (speaking) update({...head, coda: head.coda + 1});
     else if (!head.face) update({...head, face: 1});
     else rate(2);
@@ -56,11 +58,14 @@ export function ReviewScene({ story, head, update, finish, auto, paused, action,
       if (waiting) {
         setWaiting(false);
         actions.current.update({...head, round:head.round + 1, face:0});
-      } else if (speaking || !head.face) actions.current.advance();
+      } else if (speaking || !head.face) {
+        if (speaking) typing.writing.current?.finish();
+        actions.current.advance();
+      }
       else actions.current.rate(0);
     }, ms);
     return () => window.clearTimeout(timer);
-  }, [waiting, head, paused, auto, speaking, text, overlay, choice]);
+  }, [waiting, head, paused, auto, speaking, text, overlay, choice, typing.writing]);
   useEffect(() => {
     if (paused) return;
     const press = (event: KeyboardEvent) => {
@@ -105,7 +110,9 @@ export function ReviewScene({ story, head, update, finish, auto, paused, action,
       </div> : <>
         <div className="gr-question">{story.front}</div>
         {show && <><hr/>{story.back.map(line=><p key={line}>{line}</p>)}</>}
-        {speaking && <button className="gr-voice" key={head.coda} type="button">{text}</button>}
+        {speaking && <button className="gr-voice" key={head.coda} type="button">
+          <TypedLine {...typing} paused={typing.paused || !!overlay} text={text} speaker="player"/>
+        </button>}
       </>}
     </section>
     <div className="gr-rack">
@@ -133,11 +140,11 @@ export function ReviewScene({ story, head, update, finish, auto, paused, action,
         <button type="button" onClick={()=>{setOverlay(null);onPause()}}>일시정지 <kbd>Esc</kbd></button>
       </div> :
       <section role="dialog" aria-label={overlay==="fields"?"카드":"단축키"} onClick={e=>e.stopPropagation()}>
-        <header><b>{overlay==="fields"?"카드 · 읽기 전용":"단축키"}</b>
+        <header><b>{overlay==="fields"?"카드 (읽기 전용)":"단축키"}</b>
           <button type="button" onClick={()=>setOverlay(null)} aria-label="닫기"><X size={16}/></button></header>
         {overlay==="fields"?<><small>앞면</small><p>{story.front}</p>
           {show && <><small>뒷면</small><p>{story.back.join("\n")}</p></>}</> :
-          <><p>Space　답 보기 · 알맞음</p><p>{story.grades.map((label,i)=>i+1+" "+label).join("　")}</p><p>Ctrl+Z　실행 취소</p></>}
+          <><p><kbd>Space</kbd>　답 보기 / 알맞음</p><p>{story.grades.map((label,i)=>i+1+" "+label).join("　")}</p><p>Ctrl+Z　실행 취소</p></>}
       </section>}
     </div>}
     {waiting && <div className="gr-wait" role="status">1분 후.</div>}

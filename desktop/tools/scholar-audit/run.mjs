@@ -1,4 +1,5 @@
 // Run from desktop with Playwright on NODE_PATH. No native profile or remote services.
+import { checkFormulas } from "./formulas.mjs";
 import { build, preview } from "vite";
 import react from "@vitejs/plugin-react";
 import { createRequire } from "node:module";
@@ -76,6 +77,32 @@ try {
         return x && Math.abs(Number(x.title) - n) < 1e-7;
       }, expected);
     };
+    if (process.env.CALIX_FORMULAS_ONLY === "1") {
+      await checkFormulas(page, shots);
+    } else {
+    await el('button[aria-label*="도구 찾기"]').click();
+    const query = el('dialog input[role="combobox"]');
+    await el('#tool-matches[aria-busy="false"]').waitFor();
+    await query.fill("교점   그래프");
+    assert((await el('#tool-matches').innerText()).includes("함수 비교"));
+    await query.fill("없는 도구 ABCD");
+    await el(".finder-empty").waitFor();
+    await el("dialog").getByRole("button", { name: "검색어 지우기" }).click();
+    assert.equal(await query.inputValue(), "");
+    assert(await query.evaluate(input => input.getRootNode().activeElement === input));
+    await query.fill("교점 그래프");
+    await query.press("Enter");
+    await query.waitFor({ state: "hidden" });
+    await el(".tabs").getByText("함수 비교", { exact: true }).waitFor();
+    await el(".current-project").click();
+    await el("dialog").getByRole("button", { name: "이름 변경" }).click();
+    const name = el('dialog[aria-label="프로젝트 이름"] input').first();
+    await name.waitFor();
+    assert(await name.evaluate(input => input.getRootNode().activeElement === input && input.selectionEnd === input.value.length));
+    await name.fill("미적분 연습");
+    await name.press("Enter");
+    await el(".current-project").getByText("미적분 연습").waitFor();
+    console.log("PASS tool search, empty results, restore focus, rename with Enter");
     await menu("수학");
     await tab("미적분");
     await el("#sci-f").fill("x^2");
@@ -148,6 +175,29 @@ try {
     await calcResult(-1 / 6);
     await shot("calculator");
     console.log("PASS calculator");
+    const savedRows = el(".history-list > div");
+    const removeRow = el('.history-list button[aria-label="계산 기록 삭제"]').first();
+    const undoRow = el("[data-undo-record]");
+    await raw.fill("12+7");
+    await raw.press("Enter");
+    await calcResult(19);
+    const savedHistory = await savedRows.allTextContents();
+    assert(savedHistory.length >= 2);
+    const deleted = 2;
+    for (let i = 0; i < deleted; i++) await removeRow.click();
+    assert.deepEqual(await savedRows.allTextContents(), savedHistory.slice(deleted));
+    for (let i = 0; i < deleted; i++) await undoRow.click();
+    assert.deepEqual(await savedRows.allTextContents(), savedHistory);
+    assert.equal(await undoRow.count(), 0);
+    await removeRow.click();
+    await undoRow.waitFor();
+    await raw.fill("8*5");
+    await raw.press("Enter");
+    await calcResult(40);
+    assert.equal(await undoRow.count(), 0);
+    assert.deepEqual((await savedRows.allTextContents()).slice(1), savedHistory.slice(1));
+    await removeRow.click();
+    console.log("PASS calculator history undo, original order and new result", deleted);
     await el('.history-list button[title="계산식 불러오기"]').first().click();
     await calcResult(-1 / 6);
     await el(".page-top button").click();
@@ -164,6 +214,15 @@ try {
     assert.equal(await el("#sci-f").inputValue(), "x^3");
     await menu("연구 기록");
     await el(".record summary").first().click();
+    const record = el(".record").first();
+    await record.getByRole("button", { name: "삭제", exact: true }).click();
+    await record.getByRole("button", { name: "취소", exact: true }).click();
+    assert.equal(await record.getByRole("button", { name: "기록 삭제 확인" }).count(), 0);
+    await record.getByRole("button", { name: "삭제", exact: true }).click();
+    await record.locator("summary").click();
+    await record.getByRole("button", { name: "기록 삭제 확인" }).waitFor({ state: "detached" });
+    await record.locator("summary").click();
+    console.log("PASS cancel delete, collapse and reopen");
     await el(".record").getByRole("button", { name: "복원본 열기" }).first().click();
     await calcResult(-1 / 6);
     assert.equal(await el(".calc-functions input").first().inputValue(), "x^2");
@@ -278,6 +337,7 @@ try {
       assert.equal(await el(".scholar-slot").getAttribute("lang"), lang);
     }
     assert.deepEqual(issues, []);
+    }
     assert.deepEqual(errors, []);
   } catch (e) {
     console.error(

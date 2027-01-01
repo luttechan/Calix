@@ -4,6 +4,7 @@ import React, {
   useEffect,
   useRef,
   useLayoutEffect,
+  useMemo,
   Component,
   type ReactNode,
 } from "react";
@@ -43,6 +44,7 @@ import {
   Sigma,
   Sun,
   Trash2,
+  X,
   NotebookPen,
 } from "lucide-react";
 import {
@@ -229,6 +231,13 @@ function App({ initial, closeDesk, onGuide, backLabel }: { initial: Disk } & Hos
     [small, fold] = useState(false);
   const [entry, highlight] = useState(0);
   const finder = useRef<HTMLDivElement>(null);
+  const queryField = useRef<HTMLInputElement>(null);
+  const projectName = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (popup !== "new" && popup !== "rename") return;
+    projectName.current?.focus();
+    projectName.current?.select();
+  }, [popup]);
   const [query, search] = useState(""),
     [title, changeTitle] = useState(""),
     [selected, select] = useState(""),
@@ -250,6 +259,9 @@ function App({ initial, closeDesk, onGuide, backLabel }: { initial: Disk } & Hos
   const [mounted, render] = useState(0),
     [loadError, setLoadError] = useState("");
   const [commandItems, index] = useState<{ tool: Id; tab: Tab }[]>([]);
+  const [indexing, setIndexing] = useState(false);
+  const [indexError, setIndexError] = useState("");
+  const [attempt, retryIndex] = useState(0);
   const mod = cache.get(id);
   const tab = mod?.tabs.find((v) => v.id === project.tabs[id]) || mod?.tabs[0];
   const glass = useGlassSettings();
@@ -287,24 +299,26 @@ function App({ initial, closeDesk, onGuide, backLabel }: { initial: Disk } & Hos
   useEffect(() => {
     if (popup !== "search") return;
     let live = true;
-    void Promise.all(
-      w.enabled.map(async (id) => {
-        const s = await all[id]();
-        cache.set(id, s.default);
-        return s.default.tabs.map((tab) => ({ tool: id, tab }));
+    setIndexError("");
+    setIndexing(true);
+    void Promise.allSettled(
+      w.enabled.map(async (key) => {
+        const mod = cache.get(key) ?? (await all[key]()).default;
+        cache.set(key, mod);
+        return mod.tabs.map((tab) => ({ tool: key, tab }));
       }),
-    )
-      .then((v) => {
-        if (live) {
-          index(v.flat());
-          render((x) => x + 1);
-        }
-      })
-      .catch(report);
+    ).then((results) => {
+      if (!live) return;
+      const failed = results.find((result) => result.status === "rejected");
+      if (failed?.status === "rejected") setIndexError(human(failed.reason));
+      index(results.flatMap((result) => result.status === "fulfilled" ? result.value : []));
+      setIndexing(false);
+      if (cache.has(id)) setLoadError("");
+    });
     return () => {
       live = false;
     };
-  }, [popup, w.enabled]);
+  }, [popup, w.enabled, attempt, id]);
   const later = useRef<number>(0);
   useEffect(() => {
     const f = (e: Event) => {
@@ -457,6 +471,8 @@ function App({ initial, closeDesk, onGuide, backLabel }: { initial: Disk } & Hos
   function findTool() {
     search("");
     highlight(0);
+    setIndexing(true);
+    setIndexError("");
     open("search");
   }
   function newProject() {
@@ -546,14 +562,31 @@ function App({ initial, closeDesk, onGuide, backLabel }: { initial: Disk } & Hos
       .join("")
       .slice(0, 120)
       .replace(/[\uD800-\uDBFF]$/, "");
-  const filtered = commandItems.filter(
-    (x) =>
-      w.enabled.includes(x.tool) &&
-      [tool(x.tool).name, tool(x.tool).title, x.tab.title, x.tab.detail]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
-  );
+  function submitTitle() {
+    const name = titleFor(title);
+    if (!name) return;
+    if (popup === "new") add(make(name, id));
+    else if (popup === "rename") {
+      if (name !== project.title) patch((p) => ({ ...p, title: name }));
+      closePop();
+    }
+  }
+  const language = scholarLocale();
+  const searchable = useMemo(() => {
+    if (popup !== "search") return [];
+    const titles = new Map(w.enabled.map((key) => [key, tool(key)]));
+    return commandItems.flatMap((item) => {
+      const label = titles.get(item.tool);
+      if (!label) return [];
+      const text = [label.name, label.title, item.tab.title, item.tab.detail]
+        .join(" ").normalize("NFKC").toLocaleLowerCase(language);
+      return [{ ...item, category: label.title, text }];
+    });
+  }, [commandItems, popup, language, w.enabled]);
+  const filtered = useMemo(() => {
+    const terms = query.normalize("NFKC").toLocaleLowerCase(language).trim().split(/\s+/);
+    return searchable.filter(({ text }) => terms.every((term) => text.includes(term)));
+  }, [searchable, query, language]);
   const cursor = Math.min(entry, filtered.length - 1);
   useLayoutEffect(() => {
     if (popup === "search")
@@ -709,7 +742,9 @@ function App({ initial, closeDesk, onGuide, backLabel }: { initial: Disk } & Hos
                 </Btn>
               </div>
               {loadError ? (
-                <InfoBox error>{loadError}</InfoBox>
+              <InfoBox error>
+                {loadError} <Btn onClick={() => render(x => x + 1)}>{tx("다시 시도")}</Btn>
+              </InfoBox>
               ) : mod && tab ? (
                 <>
                   <div
@@ -747,11 +782,7 @@ function App({ initial, closeDesk, onGuide, backLabel }: { initial: Disk } & Hos
               <Btn
                 look="primary"
                 disabled={!titleFor(title)}
-                onClick={() => {
-                  if (popup === "new") add(make(titleFor(title), id));
-                  else patch((p) => ({ ...p, title: titleFor(title) }));
-                  closePop();
-                }}
+                onClick={submitTitle}
               >
                 {popup === "new" ? tx("만들기") : tx("저장")}
               </Btn>
@@ -762,6 +793,8 @@ function App({ initial, closeDesk, onGuide, backLabel }: { initial: Disk } & Hos
             label={tx("프로젝트 이름")}
             value={title}
             set={changeTitle}
+            inputRef={projectName}
+            onEnter={submitTitle}
             maxLength={90}
           />
         </Dialog>
@@ -956,8 +989,10 @@ function App({ initial, closeDesk, onGuide, backLabel }: { initial: Disk } & Hos
       )}
       {popup === "search" && (
         <Dialog title={tx("도구 찾기")} close={closePop}>
-          <input
-            autoFocus
+          <div className="finder-box">
+            <input
+              ref={queryField}
+              autoFocus
             role="combobox"
             aria-label={tx("도구 찾기")}
             aria-controls="tool-matches"
@@ -971,7 +1006,7 @@ function App({ initial, closeDesk, onGuide, backLabel }: { initial: Disk } & Hos
               highlight(0);
             }}
             onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing || cursor < 0) return;
+              if (e.nativeEvent.isComposing || e.keyCode === 229 || cursor < 0) return;
               const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
               if (step) {
                 e.preventDefault();
@@ -981,19 +1016,29 @@ function App({ initial, closeDesk, onGuide, backLabel }: { initial: Disk } & Hos
                 route(filtered[cursor].tool, filtered[cursor].tab.id);
               }
             }}
-          />
-          <div className="finder" id="tool-matches" ref={finder} role="listbox" aria-label={tx("검색 결과")}>
-            {filtered.map(({ tool: id, tab }, i) => (
+            />
+            {query && <IconBtn label={tx("검색어 지우기")} onClick={() => {
+              search(""); highlight(0); queryField.current?.focus();
+            }}><X /></IconBtn>}
+          </div>
+          {indexError && <InfoBox error>
+            {indexError} <Btn onClick={() => retryIndex(n => n + 1)}>{tx("다시 시도")}</Btn>
+          </InfoBox>}
+          <div className="finder" id="tool-matches" ref={finder} role="listbox" aria-label={tx("검색 결과")} aria-busy={indexing}>
+            {filtered.map(({ tool: id, tab, category }, i) => (
               <button key={id + tab.id} role="option" tabIndex={-1} id={"tool-option-" + i}
                 aria-selected={i === cursor} onClick={() => route(id, tab.id)}>
-                <span>{tool(id).title}</span>
+                <span>{category}</span>
                 <b>{tab.title}</b>
               </button>
             ))}
-            {!filtered.length && (
-              <Empty>{tx("표시 중인 도구에서 찾지 못했습니다.")}</Empty>
-            )}
           </div>
+          {!filtered.length && !indexError && (
+            <div className="finder-empty">
+              <span role="status">{indexing ? tx("도구를 여는 중") : tx("검색 결과 없음")}</span>
+              {!indexing && <Btn onClick={() => open("tools")}><Settings2 />{tx("도구 관리")}</Btn>}
+            </div>
+          )}
         </Dialog>
       )}
       {popup === "notes" && (
@@ -1027,9 +1072,11 @@ function App({ initial, closeDesk, onGuide, backLabel }: { initial: Disk } & Hos
             value={project.memo}
             set={(memo) => patch((p) => ({ ...p, memo }))}
           />
-          <p className="muted">{tx("복원 시 새 프로젝트 생성. 원음 제외.")}</p>
+          {day.length > 0 && <p className="muted">{tx("복원본은 새 프로젝트로 열립니다. 원음은 포함되지 않습니다.")}</p>}
           {day.map((n, i) => (
-            <details key={n.id} className="record">
+            <details key={n.id} className="record" onToggle={(e) => {
+              if (!e.currentTarget.open && selected === n.id) select("");
+            }}>
               <summary>
                 {n.title}
                 <small>{when(n.at)}</small>
@@ -1049,21 +1096,18 @@ function App({ initial, closeDesk, onGuide, backLabel }: { initial: Disk } & Hos
                   {tx("복원본 열기")}
                 </Btn>
                 <Btn onClick={() => void copy(n.summary)}>{tx("결과 복사")}</Btn>
-                {selected === n.id && <small role="status">{tx("되돌릴 수 없습니다.")}</small>}
-                <Btn
-                  look={selected === n.id ? "danger" : "subtle"}
-                  onClick={() => {
-                    if (selected === n.id) {
-                      patch((p) => ({
-                        ...p,
-                        notes: p.notes.filter((e) => e.id !== n.id),
-                      }));
+                {selected === n.id ? (
+                  <>
+                    <small role="status">{tx("되돌릴 수 없습니다.")}</small>
+                    <Btn key="cancel" autoFocus onClick={() => select("")}>{tx("취소")}</Btn>
+                    <Btn look="danger" onClick={() => {
+                      patch((p) => ({ ...p, notes: p.notes.filter((e) => e.id !== n.id) }));
                       select("");
-                    } else select(n.id);
-                  }}
-                >
-                  {selected === n.id ? tx("기록 삭제 확인") : tx("삭제")}
-                </Btn>
+                    }}>{tx("기록 삭제 확인")}</Btn>
+                  </>
+                ) : (
+                  <Btn look="subtle" onClick={() => select(n.id)}>{tx("삭제")}</Btn>
+                )}
               </Row>
             </details>
           ))}

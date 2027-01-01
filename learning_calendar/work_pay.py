@@ -1,4 +1,4 @@
-"""Profile-local shifts and terms. Payroll is not part of cloud or calendar exports."""
+"""Profile-local shifts and terms. The cloud snapshot includes them only with finance consent."""
 from __future__ import annotations
 
 from datetime import date
@@ -164,6 +164,21 @@ def _change(records, change):
             records["rates"].pop(entry["year"], None)
         else:
             records["rates"][entry["year"]] = entry["value"]
+        return
+    if "editShifts" in change or "addShifts" in change:
+        # A batch has one intent. Never turn an update into an insert or
+        # replace an existing record when creating shifts from a date range.
+        editing = "editShifts" in change
+        items = change["editShifts" if editing else "addShifts"]
+        rows = [_shift(r) for r in planner._list(items, MAX_SHIFTS if editing else 3660)]
+        _check(rows and len({r["id"] for r in rows}) == len(rows))
+        indexed = {r["id"]: r for r in records["shifts"]}
+        if any((r["id"] in indexed) != editing for r in rows):
+            raise ValueError(STALE)
+        if not editing and len(indexed) + len(rows) > MAX_SHIFTS:
+            raise ValueError("근무 기록은 20,000건까지 저장할 수 있습니다.")
+        indexed.update((r["id"], r) for r in rows)
+        records["shifts"] = list(indexed.values())
         return
     if "job" in change:
         rows = [_job(change["job"])]

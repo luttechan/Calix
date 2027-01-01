@@ -108,9 +108,9 @@ export function editPage(item, ordinal, apply) {
     ["select", trn("선택"), trn("표시를 끌어 옮기거나 Delete로 지웁니다.")],
     ["text", trn("텍스트"), trn("문구를 입력하고 넣을 위치를 클릭하세요.")],
     ["correct", trn("문구 교정"), trn("새 문구를 입력하고 흰색으로 가릴 영역을 드래그하세요. 원문은 계속 검색됩니다.")],
-    ["pen", trn("펜"), trn("자유롭게 필기하세요.")],
-    ["highlight", trn("형광펜"), trn("드래그한 영역을 강조합니다.")],
-    ["box", trn("사각형"), trn("드래그해 테두리를 그립니다.")],
+    ["pen", trn("펜"), ""],
+    ["highlight", trn("형광펜"), ""],
+    ["box", trn("사각형"), ""],
     ["crop", trn("자르기"), trn("남길 영역을 드래그하세요. 바깥 내용은 파일에서 삭제되지 않습니다.")],
   ];
   const colors = { correct: "#192236", text: "#24345f", pen: "#e2494c", highlight: "#ffcb13", box: "#2561d9" };

@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
+import { WonField } from "./WonField";
 import { addDays, dayDiff, formatDate } from "./plannerData";
 import { weekdays } from "./dates";
 import {
@@ -102,19 +103,23 @@ export function NumberBox({
     <label className="wp-field">
       <span>{t(label)}</span>
       <span className="wp-number">
-        <input
-          type="number"
-          aria-label={t(label)}
-          dir="ltr"
-          inputMode={step === 1 ? "numeric" : "decimal"}
-          min={min}
-          max={max}
-          step={step}
-          required={!optional}
-          placeholder={placeholder}
-          value={Number.isFinite(value) && (!optional || value !== 0) ? value : ""}
-          onChange={(e) => onChange(e.target.value === "" && optional ? 0 : e.target.valueAsNumber)}
-        />
+        {unit === "원" && step === 1 ? (
+          <WonField {...{ value, label, onChange, min, max, optional, placeholder }} />
+        ) : (
+          <input
+            type="number"
+            aria-label={t(label)}
+            dir="ltr"
+            inputMode={step === 1 ? "numeric" : "decimal"}
+            min={min}
+            max={max}
+            step={step}
+            required={!optional}
+            placeholder={placeholder}
+            value={Number.isFinite(value) && (!optional || value !== 0) ? value : ""}
+            onChange={(e) => onChange(e.target.value === "" && optional ? 0 : e.target.valueAsNumber)}
+          />
+        )}
         <small>{t(unit)}</small>
       </span>
     </label>
@@ -325,9 +330,7 @@ export function RateDialog({
         </div>
         <small>{t("같은 연도와 단가를 쓰는 모든 근무지에 적용됩니다. 직접 정한 급여는 유지됩니다.")}</small>
         {year === "2027" && scale !== "minimum" && (
-          <small>
-            {t("2027년 교내외 단가는 대학 공지 기준입니다. 소속 대학의 최종 단가를 확인하세요.")}
-          </small>
+          <small>{t("2027년 교내외 시급은 소속 대학의 최종 공지가 기준입니다.")}</small>
         )}
         <WorkError store={store} />
         <footer className="wp-actions">
@@ -687,7 +690,7 @@ export function JobEditor({ store, job, day, onClose, onSave, addAfter, calculat
           </div>
         </div>
         {grant && term.minimum && priceDate.startsWith("2027") && !data.rates[rateKey] && (
-          <small>{t("2027년 대학 공지 기준입니다. 학교별 시급을 직접 입력할 수 있습니다.")}</small>
+          <small>{t("2027년 대학 공지 기준")}</small>
         )}
         {term.minimum && !minimum && (
           <button type="button" className="wp-warn" onClick={() => showRate(rateKey)}>

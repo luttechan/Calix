@@ -994,7 +994,10 @@ body:has(.auth-shell),
   color: var(--accent);
 }
 .workspace-search-field:focus-within { border-color: var(--ui-focus); }
-.workspace-search-field input { min-width: 0; background: transparent; border: 0; box-shadow: none; outline: 0; }
+.workspace-search-field input { min-width: 0; flex: 1; background: transparent; border: 0; box-shadow: none; outline: 0; }
+.workspace-search-field input::-webkit-search-cancel-button { appearance: none; }
+.workspace-search-field > button { flex: 0 0 32px; min-height: 32px; padding: 0; color: var(--muted); background: transparent; border: 0; }
+.workspace-search-field > button:hover { color: var(--ink); background: var(--accent-soft); }
 .workspace-search-list { display: grid; gap: 3px; padding: 0 var(--dialog-gutter) var(--dialog-gutter); }
 .workspace-search-list > :is(p, h3) { margin: 7px 0; color: var(--muted); font-size: 13px; }
 .workspace-search-list button {

@@ -303,7 +303,7 @@ export function Field({
             ref={inputRef}
             {...props}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && onEnter && !e.nativeEvent.isComposing) {
+              if (e.key === "Enter" && onEnter && !e.repeat && !e.nativeEvent.isComposing && e.keyCode !== 229) {
                 e.preventDefault();
                 onEnter();
               }

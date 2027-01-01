@@ -210,7 +210,7 @@ function ValueAdded() {
           <dd>{won(r.total)}</dd>
         </div>
       </dl>
-      <small>{t("일반과세 거래의 금액 분리용입니다.")}</small>
+      <small>{t("일반과세 기준")}</small>
       <Source id="vat" />
     </div>
   );
@@ -372,7 +372,6 @@ export function Taxes() {
                 <dd>{won(amounts.refund)}</dd>
               </div>
             </dl>
-            <small>{t("입금액과 과세표준이 달라 자동으로 채우지 않습니다.")}</small>
           </Panel>
           <Panel title="공제와 지원 제도" action={<Jump label="전체 보기" tab="support" />}>
             <Source id="eic" />

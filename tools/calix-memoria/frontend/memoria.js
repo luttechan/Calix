@@ -55,9 +55,13 @@ function deckParent(id){
 }
 function deckTitle(id){
     const name=one("#"+id).value.trim(),parent=one("#parentDeck")?.value;
-    if(!name||name.includes("::")||name.startsWith(":")||name.endsWith(":"))throw new Error("덱 이름을 확인하세요. 상위 덱은 목록에서 고를 수 있습니다.");
-    const full=parent?state.book.decks.find(d=>d.id===parent).name+"::"+name:name;
-    if(full.length>150)throw new Error("상위 덱을 포함해 150자까지 입력할 수 있습니다.");
+    if(!name)throw new Error("덱 이름을 입력하세요.");
+    if(name.includes("::")||name.startsWith(":")||name.endsWith(":"))
+        throw new Error("콜론을 연달아 쓰거나 이름의 처음과 끝에 쓸 수 없습니다.");
+    const deck=parent&&state.book.decks.find(d=>d.id===parent);
+    if(parent&&!deck)throw new Error("상위 덱을 다시 선택하세요.");
+    const full=deck?deck.name+"::"+name:name;
+    if(full.length>150)throw new Error("상위 덱 이름을 포함해 150자 이내로 줄이세요.");
     return full;
 }
 function renderBranch(d){
@@ -136,6 +140,10 @@ function fail(err){
         if(box){box.textContent=msg;box.hidden=false;box.scrollIntoView({block:"nearest"});}
     }else notify(msg,true);
 }
+// Reuse only a recent, read-only snapshot of this private library. Live Anki
+// profiles still refresh against the host; any unclassified action invalidates.
+let freshUntil=0;
+const reads=new Set(["search","edit","statistics","syncInfo","preview","cardHistory","styleFiles","theme","irisInfo","irisStatus","liveRevision","examList"]);
 async function api(action, args={}){
     if(++operationCount===1){
         progressTimer=setTimeout(()=>{meter.hidden=false;},160);
@@ -143,36 +151,31 @@ async function api(action, args={}){
     try{
         const res=await invoke(action,{...args,_generation:state.book?.generation,session:state.book?.session ?? null});
         if(!res.ok) throw Object.assign(new Error(res.error),{code:res.code,kind:res.kind});
+        if(["open","create","importCollection","overview"].includes(action))freshUntil=performance.now()+6000;
+        else if(!reads.has(action))freshUntil=0;
         return res.result;
     }finally{
         if(!--operationCount){clearTimeout(progressTimer);meter.hidden=true;}
     }
 }
-// Navigation has a guaranteed first paint, even for cached pages. Inline edits,
-// background refreshes and answer keys never re-open the full-page indicator.
+// Show a full progress screen only while changing libraries. Quick menu
+// changes must never wait for an animation or a minimum display time.
 const entry=one("#entry");
 const entryLabels=Object.create(null);
 for(const [label,commands] of [
     ["서재 불러오는 중","open switch reload resume rescan nameSave syncOpen syncNew"],
     ["카드 불러오는 중","deck deckAdd retryFace browse unknown miss preview add edit maskNew changeType"],
     ["학습 준비 중","study practiceSel drill repeatNow repeatOne examGo examWrong examAllAgain examNextRound"],
-    ["Anki 여는 중","startAnki syncStart"],
+    ["Anki 여는 중","startAnki syncStart syncManual"],
     ["불러오는 중","home exam examAll examExit endSession tools stats files iris credits sync prefs studioStyle studioDeck studioOptions studioFilter cardHistory"],
 ])for(const cmd of commands.split(" "))entryLabels[cmd]=label;
 function commandLabel(cmd){
     if(cmd==="confirm"&&state.modal==="confirm")return "처리 중";
     return entryLabels[cmd];
 }
-function painted(){
-    // rAF can be suspended in a minimized WebView.
-    return new Promise(resolve=>{
-        let raf=0;
-        const timer=setTimeout(()=>{cancelAnimationFrame(raf);resolve();},180);
-        raf=requestAnimationFrame(()=>{raf=requestAnimationFrame(()=>{clearTimeout(timer);resolve();});});
-    });
-}
 function showEntry(label){
     one("span",entry).textContent=label;
+    entry.classList.toggle("compact",label!=="서재 불러오는 중");
     one("#shell").setAttribute("aria-busy","true");
     entry.hidden=false;
     if(dlg.open && entry.showPopover){
@@ -189,19 +192,18 @@ function hideEntry(){
 async function run(work,label){
     if(state.busy)return;
     state.busy=true;
-    const startAt=performance.now();
+    let delayed;
     try{
-        if(label){showEntry(label);await painted();}
+        if(label){
+            one("#shell").setAttribute("aria-busy","true");
+            if(label==="서재 불러오는 중")showEntry(label);
+            else delayed=setTimeout(()=>showEntry(label),260);
+        }
         await work();
         const frame=one(".card-face",state.preview?dlg:main);
         if(frame?.inert&&frame.presented)await frame.presented;
-        if(label){
-            const remaining=145-(performance.now()-startAt);
-            if(remaining>0)await new Promise(resolve=>setTimeout(resolve,remaining));
-            await painted();
-        }
     }catch(e){fail(e);}
-    finally{if(label)hideEntry();state.busy=false;}
+    finally{clearTimeout(delayed);if(label)hideEntry();state.busy=false;}
 }
 function closeDialog(){
     forgetTool();
@@ -225,7 +227,7 @@ function modal(name,title,body,foot="",style="",focus=""){
 }
 function confirmBox(title,body,text,callback,icon="check",danger=false){
     state.confirm=callback;
-    modal("confirm",title,body,button("cancel","취소","","subtle")+button("confirm",text,icon,danger?"danger":"primary"),"",danger?"":"[data-cmd=confirm]");
+    modal("confirm",title,body,button("cancel","취소","","subtle")+button("confirm",text,icon,danger?"danger":"primary"),"",danger?".modal-bottom [data-cmd=cancel]":"[data-cmd=confirm]");
 }
 function setTheme(mode){
     document.documentElement.dataset.theme=mode;
@@ -269,22 +271,22 @@ async function start(data){
         ${p.live?`<span class="pill">Anki 연결</span>`:p.id===home.last?`<span class="pill">최근 사용</span>`:""}${ico("right",17)}</button>`).join("");
     usePage("start",`<div class="welcome">
         <div class="welcome-title"><img src="memoria.svg" alt="" width="60" height="60"/><div><p class="eyebrow">CALIX MEMORIA</p>
-        <h1>${rows?"어느 서재에서 공부할까요?":"첫 서재를 열어 보세요"}</h1></div></div>
+        <h1>${rows?"서재 선택":"서재 연결"}</h1></div></div>
         ${rows?`<div class="recent listbox">${rows}</div>`:""}
-        ${button("pickWeb","AnkiWeb 로그인","cloud","outline sync-entry")}
+        ${button("pickSync","AnkiWeb 동기화","cloud","outline sync-entry")}
         <div class="library-grid"><button class="connect tile" data-cmd="chooseFolder"><span class="badge">${ico("folder",22)}</span>
-           <strong>기존 Anki 연결</strong><small>Anki2, 프로필, collection.media 폴더</small>${ico("arrow")}</button>
+           <strong>Anki 서재 연결</strong><small>Anki2, 프로필, collection.media 폴더</small>${ico("arrow")}</button>
            <button class="tile" data-cmd="newLibrary"><span class="badge">${ico("plus",22)}</span>
-           <strong>새 서재 만들기</strong><small>빈 서재에서 시작하거나 .apkg 가져오기</small>${ico("arrow")}</button></div>
+           <strong>새 서재 만들기</strong><small>빈 서재 또는 .apkg 파일</small>${ico("arrow")}</button></div>
         <div class="flex between gap wrap">${button("chooseFile","collection.anki2 열기","file","link")}${button("fullRestore","전체 백업 복원","arrowIn","link")}${button("linkSetup","Anki와 함께 쓰기","sync","link")}${button("reload","다시 찾기","sync","link")}</div>
         <footer><div class="flex gap">${button("otherPc","다른 PC에서 이어서 공부하기","arrow","link")}</div><div class="flex gap">${themePicker()}${small("about","앱 정보와 오픈소스","info")}</div></footer>
         </div>`,false);
 }
 function otherPc(){
     modal("otherPc","다른 PC에서 이어서 공부하기",`<div class="resources">
-      ${resource("sync","AnkiWeb 사용 중","기존 PC에서 미디어까지 동기화한 뒤 이 PC의 Anki에서 같은 계정으로 받으세요. 동기화가 끝나면 Anki를 닫고 서재를 다시 찾으세요.","startAnki","Anki 열기")}
-      ${resource("decks","전체 백업이 있다면","기존 PC의 파일 관리에서 만든 .colpkg를 새 서재로 엽니다.","fullRestore","백업 복원")}
-      ${resource("folder","이미 PC에 옮겼다면","collection.anki2 파일과 collection.media 폴더가 들어 있는 프로필을 선택하세요.","otherFolder","폴더 선택")}
+      ${resource("sync","AnkiWeb에서 가져오기","Anki에서 기존 계정으로 로그인하세요.","pickSync","서재 선택")}
+      ${resource("decks","전체 백업","새 서재로 복원할 .colpkg 파일","fullRestore","백업 복원")}
+      ${resource("folder","옮겨 둔 서재","collection.anki2와 collection.media가 있는 폴더","otherFolder","폴더 선택")}
     </div>`,button("cancel","닫기","","subtle")+button("rescan","서재 다시 찾기","sync","primary"));
 }
 function createForm(kind,initial=""){
@@ -292,7 +294,7 @@ function createForm(kind,initial=""){
     const parent=renaming?deckParent(state.rename):"";
     modal(kind,restoring?"전체 백업 복원":library?"새 서재":renaming?"덱 이름 변경":"새 덱",
       `<label class="field">${library?"서재 이름":"덱 이름"}<input id="name" value="${h(initial)}" autocomplete="off" maxlength="${library?48:150}" placeholder="${library?"내 서재":"기초 단어"}"></label>`+
-      (restoring?`<p class="tip">.colpkg 파일을 새 서재로 엽니다. 기존 서재는 그대로 둡니다.</p>`:library?"":`${deckLocation(parent,renaming?state.rename:"")}`),
+      (restoring?`<p class="tip">새 서재에 복원합니다. 기존 서재는 그대로 남습니다.</p>`:library?"":`${deckLocation(parent,renaming?state.rename:"")}`),
       button("cancel","취소","","subtle")+button("nameSave",restoring?"백업 파일 선택":renaming?"저장":"만들기","check","primary"),"","#name");
     one("#name").select();
 }
@@ -302,6 +304,7 @@ async function openLibrary(id, createName=null, sync=false){
     const perform=async()=>{
         state.book=await api(state.modal==="fullRestore"?"importCollection":createName?"create":"open",createName?{name:createName}:{id});
         if(!state.book)return;
+        state.home.last=state.book.profile.id;
         closeDialog();
         state.filter=emptySearch();resetSelection();
         if(sync){watchLink();await syncPage();return;}
@@ -325,7 +328,7 @@ function navigation(){
        <span><strong>${h(b.profile.name)}</strong><small>${b.live?"Anki 연결 중":b.profile.managed?"Memoria 서재":"Anki 프로필"}</small></span>${ico("down",16)}</button>
        <div class="nav-group">${nav("home","오늘의 학습","study")}${nav("exam","다시 복습","sync")}${nav("browse","카드 탐색","search")}${nav("unknown","모르는 단어","mark",b.score.unknown)}
        ${nav("stats","학습 기록","chart")}</div>
-       <div class="nav-group"><p>관리</p>${nav("tools","덱과 카드","decks")}${nav("iris","아이리스","iris")}${nav("files","파일 관리","folder")}${nav("sync","AnkiWeb 동기화","sync")}</div>
+       <div class="nav-group"><p>관리</p>${nav("tools","덱과 카드","decks")}${nav("iris","아이리스","iris")}${nav("files","파일 관리","folder")}${nav("sync","AnkiWeb 동기화","cloud")}</div>
        <div class="space"></div><div class="credits-nav">${nav("credits","Anki 제작진","spark")}</div><div class="nav-footer">${themePicker()}${small("help","단축키","keyboard")}${small("about","정보","info")}</div>`;
     irisBadge();
 }
@@ -364,9 +367,10 @@ async function deckCards(id,offset){
         toggle.title="카드 접기";
     }
     panel.setAttribute("aria-busy","true");
-    panel.innerHTML='<div class="loading-label" role="status"><i></i>카드 불러오는 중</div>';
+    const pending=setTimeout(()=>{
+        if(!existing&&panel.isConnected)panel.innerHTML='<div class="loading-label" role="status"><i></i>카드 불러오는 중</div>';
+    },180);
     try{
-        await painted();
         const list=await api("search",{deck:id,view:"deck",offset:Number(offset)||0});
         if(!panel.isConnected)return;
         const {items,limit,total,offset:first}=list;
@@ -391,7 +395,7 @@ async function deckCards(id,offset){
         const retryOffset=Number(offset)||0;
         panel.innerHTML=`<div class="under-head">카드를 불러오지 못했습니다.${button("deckSlice","다시 시도","sync","outline sm",`data-id="${id}" data-offset="${retryOffset}"`)}</div>`;
         throw e;
-    }finally{panel.removeAttribute("aria-busy");}
+    }finally{clearTimeout(pending);panel.removeAttribute("aria-busy");}
 }
 function deckRow(d){
     return `<div class="deck-row" style="--level:${Math.min(5,d.level-1)}">
@@ -401,7 +405,8 @@ function deckRow(d){
         ${amount(d)?button("study","학습","play","micro",`data-id="${d.id}" aria-label="${h(deckPath(d.name))} 학습"`):
                button(d.total||d.filtered?"deck":"deckAdd",d.total||d.filtered?"보기":"추가",d.total||d.filtered?"right":"plus","micro secondary",`data-id="${d.id}"`)}</div>`;
 }
-async function refresh(){
+async function refresh(reuse=false){
+    if(reuse&&state.book&&!state.book.live&&performance.now()<freshUntil)return;
     state.book=await api("overview");watchLink();
     if(!side.hidden)navigation();
 }
@@ -418,14 +423,14 @@ async function today(reload=true){
     const next=roots.find(d=>amount(d)>0);
     const hero=`<article class="feature">
         <div class="feature-main">
-            <h2>${remaining?"오늘 남은 카드":score.total?"오늘의 학습":"첫 카드를 추가하세요"}</h2>
+            <h2>${score.total?"오늘 남은 카드":"저장된 카드 없음"}</h2>
             ${score.total?`<div class="amount"><strong>${count(remaining)}</strong>장</div>
             <div class="progress-bar" role="img" aria-label="오늘 ${score.done}장 학습"><i style="width:${100*score.done/(remaining+score.done||1)}%"></i></div>
             <div class="legend">${counts.map((n,i)=>`<span class="${["blue","orange","teal"][i]}"><i></i>${["새 카드","학습 중","복습"][i]} <b>${count(n)}</b></span>`).join("")}</div>`:
-            `<p class="tip">앞면에 단어를, 뒷면에 뜻을 적어 보세요.</p>`}
+        ""}
             <div class="flex gap wrap">${next?button("study","학습 시작","play","primary",`data-id="${next.id}"`):
                 score.total?button("exam","끝낸 카드 연습","sync","primary",'data-group="seen"'):button("add","카드 추가","plus","primary")}
-                ${next?`<small class="next" title="${h(deckPath(next.name))}">${h(deckPath(next.name))}</small>`:!score.total?button("files","덱 가져오기","arrowIn","outline"):'<span class="complete">예정된 카드가 없습니다.</span>'}</div>
+                ${next?`<small class="next" title="${h(deckPath(next.name))}">${h(deckPath(next.name))}</small>`:!score.total?button("files","덱 가져오기","arrowIn","outline"):""}</div>
         </div>
         <div class="art" aria-hidden="true"><i></i><i></i><i>${ico("mark",38,true)}</i>${ico("spark",28,true)}${ico("spark",16,true)}</div>
         </article>`;
@@ -433,9 +438,9 @@ async function today(reload=true){
        <button data-cmd="unknown"><i class="badge peach">${ico("mark")}</i><span>모르는 단어</span><b>${count(score.unknown)}</b>${ico("right",16)}</button>
        <button data-cmd="miss"><i class="badge violet">${ico("sync")}</i><span>7일간 틀린 카드</span><b>${count(score.miss)}</b>${ico("right",16)}</button>
        <button data-cmd="stats"><i class="badge mint">${ico("check")}</i><span>오늘 학습</span><b>${count(score.done)}</b>${ico("right",16)}</button></div>`;
-    usePage("home",head("오늘의 학습",barButtons()+button("exam","다시 복습","sync","outline")+button("add","카드 추가","plus","primary"),new Date().toLocaleDateString("ko-KR",{month:"long",day:"numeric",weekday:"long"}))+
+    usePage("home",head("오늘의 학습",barButtons()+(score.total?button("exam","다시 복습","sync","outline")+button("add","카드 추가","plus","primary"):""),new Date().toLocaleDateString("ko-KR",{month:"long",day:"numeric",weekday:"long"}))+
         `<div class="summary">${hero}${links}</div><div class="section-title"><h2>내 덱 <span>${count(decks.length)}</span></h2>
-        <div class="flex gap">${decks.length>4?`<label class="mini-search">${ico("search",15)}<input id="deck-search" aria-label="덱 검색" placeholder="덱 검색"></label>`:""}${button("deckNew","새 덱","plus","outline sm")}</div></div>`+
+        <div class="flex gap">${decks.length>4?`<label class="mini-search">${ico("search",15)}<input type="search" autocomplete="off" id="deck-search" aria-label="덱 검색" placeholder="덱 검색"></label>`:""}${button("deckNew","새 덱","plus","outline sm")}</div></div>`+
         deckList(decks));
     filterBranches();
 }
@@ -456,7 +461,7 @@ function dueLabel(row){
     return row.due<0?`${-row.due}일 지남`:`${row.due}일 후`;
 }
 async function browse(args={},unknown=false){
-    await refresh();
+    await refresh(true);
     state.filter={...emptySearch(),...args};
     const f=state.filter;
     if(unknown) f.filter="unknown";
@@ -475,8 +480,8 @@ async function browse(args={},unknown=false){
         placeholder="${f.advanced?"예: deck:영어 is:due":"단어나 뜻으로 찾기"}"><kbd>/</kbd></label></div>`;
     usePage(unknown?"unknown":"browse",
       head(unknown?"모르는 단어":"카드 탐색",barButtons()+tools)+
-      `${unknown?`<p class="notice">${ico("mark",16)} 모름 표시는 같은 노트의 카드에 함께 적용됩니다. 여기서 연습해도 복습일은 바뀌지 않습니다.</p>`:""}
-        <div class="search-block">${findbar}${deckbar}</div><div id="selection"></div>
+      `${unknown?`<p class="notice">${ico("mark",16)} 같은 노트의 카드에 함께 표시됩니다. 연습해도 복습일은 바뀌지 않습니다.</p>`:""}
+        <div class="search-block">${findbar}${deckbar}</div><div id="selection"></div><span class="sr-only" id="result-count" role="status"></span>
         <section id="results" aria-label="검색 결과"><div class="wait"><i></i>카드 검색 중</div></section>`);
     await query();
 }
@@ -509,14 +514,24 @@ function drawSelection(){
         check.indeterminate=visible>0&&!check.checked;
         check.disabled=false;
     }
-    one("#selection").innerHTML=!n?`<div class="selection-empty"><strong>${count(total)}장</strong><span>${total?"카드를 선택하면 한꺼번에 표시하거나 미룰 수 있습니다.":""}</span></div>`:
+    one("#selection").innerHTML=!n?`<div class="selection-empty"><strong>${count(total)}장</strong>${total>state.list.limit?`<span>${count(state.list.offset+1)}–${count(state.list.offset+state.list.items.length)}장 표시</span>`:""}</div>`:
         `<div class="selection-actions">
-          ${small("resetSel","선택 해제","x")}<strong>${count(n)}장</strong>
+          ${small("resetSel","선택 해제","x")}<strong>${count(n)}장 선택</strong>
           ${n<total&&total<=20000?button("allSel","전체 선택","","link sm"):""}
           <div class="space"></div>
           ${button("mark",state.page==="unknown"?"모름 해제":"모름","mark","sm")}
           ${button("postpone","복습 미루기","calendar","sm")}
           ${button("actions","더보기","down","sm")}</div>`;
+}
+function emptyCards(){
+    const {q,deck,field,filter}=state.filter;
+    const unknown=state.page==="unknown";
+    const filtered=q.trim()||deck||field||filter!==(unknown?"unknown":"all");
+    const title=filtered?"검색 결과 없음":unknown?"모름으로 표시한 카드 없음":"저장된 카드 없음";
+    const help=unknown&&!filtered?'<p>카드 옆 책갈피 또는 학습 중 <kbd>M</kbd></p>':"";
+    const action=filtered?button("searchReset","필터 초기화","sync","outline"):
+        unknown?button("browse","카드 탐색","arrow","outline"):button("add","카드 추가","plus","outline");
+    return `<div class="empty">${ico(unknown?"mark":"search",32)}<h2>${title}</h2>${help}${action}</div>`;
 }
 function drawResults(data){
     state.list=data;
@@ -528,18 +543,19 @@ function drawResults(data){
         <span>${count(offset+1)} – ${count(offset+items.length)} / ${count(total)}</span>
         ${small("next","다음 페이지","right","",offset+limit>=total?"disabled":"")}</div>`;
     result.innerHTML=items.length?`<div class="panel table-box card-table">${checkall}${items.map(row=>rowMarkup(row)).join("")}</div>${total>limit?foot:""}`:
-        `<div class="empty">${ico(state.page==="unknown"?"mark":"search",32)}
-         <h2>${!state.filter.q&&state.page==="unknown"?"표시한 단어가 없습니다":"일치하는 카드가 없습니다"}</h2>
-         <p>${!state.filter.q&&state.page==="unknown"?"카드 옆의 책갈피를 누르거나 학습 중 M을 누르세요.":"덱과 검색 조건을 확인하세요."}</p>
-         ${button(state.page==="unknown"?"browse":"searchReset",state.page==="unknown"?"카드 탐색":"필터 초기화","arrow","outline")}</div>`;
+        emptyCards();
+    one("#result-count").textContent=`검색 결과 ${count(total)}장`;
     if(state.page==="unknown")one('[data-cmd="drill"]').disabled=!total;
     drawSelection();setUndo(data);
 }
 async function query(){
-    if(!one("#results"))return;
+    const results=one("#results");
+    if(!results)return;
+    clearTimeout(queryTimer);
     const mark=++state.generation;
     const snapshot={...state.filter};
-    one("#results").setAttribute("aria-busy","true");
+    results.setAttribute("aria-busy","true");
+    results.inert=true;
     try{
         const data=await api("search",snapshot);
         if(mark===state.generation){
@@ -549,11 +565,18 @@ async function query(){
     }catch(e){
         if(mark===state.generation){
             resetSelection();
-            one("#selection").innerHTML="";
-            one("#results").textContent=e.message||String(e);
+            state.list=null;
+            one("#selection").replaceChildren();
+            one("#result-count").textContent="카드 검색 실패";
+            const message=e?.message||"카드를 불러오지 못했습니다.";
+            results.innerHTML=`<div class="empty"><p role="alert">${h(message)}</p>${button("retrySearch","다시 검색","sync","outline")}</div>`;
+            if(one('[data-cmd=drill]'))one('[data-cmd=drill]').disabled=true;
         }
     }finally{
-        if(mark===state.generation)one("#results")?.removeAttribute("aria-busy");
+        if(mark===state.generation){
+            results.inert=false;
+            results.removeAttribute("aria-busy");
+        }
     }
 }
 function inputSearch(){
@@ -561,16 +584,31 @@ function inputSearch(){
     const f=state.filter;
     f.q=one("#needle").value;
     f.deck=one("#deckFilter").value;
-    f.field=one("#field").value;
+    f.field=f.advanced?"":one("#field").value;
     f.filter=one("#kind")?.value||"unknown";
     f.offset=0;
     resetSelection();state.generation++;
     drawSelection();
-    one("#results").inert=true;
-    queryTimer=setTimeout(async()=>{
-        await query();
-        if(one("#results"))one("#results").inert=false;
-    },160);
+    const results=one("#results");
+    results.inert=true;
+    results.setAttribute("aria-busy","true");
+    if(one('[data-cmd=drill]'))one('[data-cmd=drill]').disabled=true;
+    queryTimer=setTimeout(query,160);
+}
+async function clearSearch(){
+    const unknown=state.page==="unknown";
+    state.filter=emptySearch();
+    if(unknown)state.filter.filter="unknown";
+    for(const id of ["needle","field","deckFilter"])one("#"+id).value="";
+    if(!unknown)one("#kind").value="all";
+    one("#field").hidden=false;
+    one("#advanced").setAttribute("aria-pressed","false");
+    const input=one("#needle");
+    input.placeholder="단어나 뜻으로 찾기";
+    input.focus();
+    resetSelection();
+    drawSelection();
+    await query();
 }
 function setUndo(data){
     Object.assign(state.book,{undo:data.undo||"",redo:data.redo||""});
@@ -620,7 +658,7 @@ function actionSheet(){
       <h3>깃발</h3><div class="flags">${["없음","빨강","주황","초록","파랑","분홍","청록","보라"].map((name,i)=>small("flag",name,i?"flag":"x",`flag-${i} ${i?"solidIcon":""}`,`data-flag="${i}"`)).join("")}</div>`);
 }
 function postponeForm(){
-    modal("postpone","복습 미루기",`<p class="tip">선택한 ${count(selectedCount())}장 중 복습일이 지정일보다 앞선 카드만 옮깁니다.</p>
+    modal("postpone","복습 미루기",`<p class="tip">선택한 ${count(selectedCount())}장 중 새 날짜보다 복습일이 빠른 카드만 미룹니다.</p>
       <div class="flex gap wrap day-buttons">${[1,2,3,7,14].map(v=>button("days",v===1?"내일":v+"일 후","","outline",`data-days="${v}" aria-pressed="${v===1}"`)).join("")}</div>
       <label class="field">며칠 뒤로 미룰까요?<input id="days" type="number" min="1" max="365" step="1" value="1"/></label>`,
       button("cancel","취소","","subtle")+button("previewDelay","대상 확인","right","primary"),"","#days");
@@ -632,21 +670,21 @@ async function plan(action,opts={}){
     let body="";
     if(action==="postpone"){
         body=`<div class="figures"><div><small>변경할 복습일</small><strong>${h(result.date)}</strong></div><div><small>변경 대상</small><strong>${count(n)}장</strong></div></div>
-            <p class="tip">이미 해당 날짜 이후인 카드 ${count(result.later)}장, 학습 전이거나 학습 중, 보류 상태인 카드 ${count(result.other)}장은 제외합니다.</p>
-            <p class="tip">Anki의 복습일 설정을 사용합니다. FSRS가 복습 간격을 조정할 수 있습니다.</p>`;
+            <p class="tip">제외 대상　지정일 이후 ${count(result.later)}장, 학습 전이나 학습 중 또는 보류한 카드 ${count(result.other)}장</p>
+            <p class="tip">FSRS 설정에 따라 복습 간격도 바뀔 수 있습니다.</p>`;
     }else if(action==="delete"){
-        body=`<p>노트 <b>${count(notes)}개</b>와 연결된 카드 <b>${count(n)}장</b>을 삭제합니다. 선택하지 않은 역방향 카드도 포함됩니다.</p><p class="tip">삭제 직후 실행 취소할 수 있습니다. 동기화하면 다른 기기에도 반영됩니다.</p>`;
+        body=`<p>노트 <b>${count(notes)}개</b>와 연결된 카드 <b>${count(n)}장</b>을 삭제합니다. 같은 노트에서 만든 카드는 선택하지 않아도 삭제됩니다.</p><p class="tip">삭제 직후 실행 취소할 수 있습니다. 동기화하면 다른 기기에도 반영됩니다.</p>`;
     }else if(action==="move"){
         body=`<p>${count(n)}장을 <strong>${h(deckPath(result.deck))}</strong> 덱으로 옮깁니다.</p>`;
     }else{
         const detail={suspend:"직접 해제할 때까지 학습에 나오지 않습니다.",restore:"복습 일정에 따라 학습에 다시 나옵니다.",bury:"Anki 학습일이 바뀌면 다시 나옵니다.",unbury:"숨긴 카드를 다시 표시합니다."};
-        body=`<p>선택한 ${count(selected)}장 중 <strong>${count(n)}장</strong>을 변경합니다.</p><p class="tip">${detail[action]}</p>`;
+        body=`<p>선택한 카드 ${count(selected)}장 중 <strong>${count(n)}장</strong></p><p class="tip">${detail[action]}</p>`;
     }
     if(!n){
         modal("none","변경할 카드가 없습니다",body,button("cancel","닫기","","outline"));
         return;
     }
-    confirmBox(labels[action],body,`${count(n)}장 ${action==="delete"?"삭제":"적용"}`,async()=>{
+    confirmBox(labels[action],body,`${count(n)}장 ${({delete:"삭제",move:"이동",postpone:"미루기",suspend:"보류",restore:"보류 해제",bury:"숨기기",unbury:"숨김 해제"})[action]}`,async()=>{
         const done=await api("apply",{token});await redraw();
         notify(`${labels[action]}  /  ${count(done.count)}장`);
     },action==="delete"?"delete":"check",action==="delete");
@@ -663,11 +701,16 @@ async function editor(cardId=null,modelId=null,deckId=null,initialField=0){
     const data=await api("edit",cardId?{id:cardId}:{model});
     if(cardId&&(String(data?.id)!==String(cardId)||!data.version))throw new Error("수정할 카드를 다시 선택하세요.");
     if(dlg.open)closeDialog();
+    const deck=cardId?data.deck:deckId||state.filter.deck||(state.book.prefs?.adding_defaults_to_current_deck===false&&data.preferredDeck)||state.book.current;
+    const cache=cardId?{source:data,values:new Map(),layouts:new Map(),pictures:new Map(),tags:data.tags}:null;
+    renderEditor(data,deck,initialField,cache);
+}
+function renderEditor(data,deck,initialField,cache){
     const info=state.book.models.find(m=>m.id===data.model);
-    const deck=deckId||state.filter.deck||(state.book.prefs?.adding_defaults_to_current_deck===false&&data.preferredDeck)||state.book.current;
+    if(!info)throw new Error("노트 유형 목록을 새로 고치세요.");
+    const isEdit=!!data.id;
     const html=data.fields.map(f=>/<(?!br\s*\/?>)[a-z!]/i.test(f.value));
-    state.draft={...data,html,initialHtml:html.slice(),dirty:false};
-    const isEdit=!!cardId;
+    state.draft={...data,cache,html,initialHtml:html.slice(),dirty:false};
     const type=state.book.models.map(m=>opt(m.id,modelNames[m.name]||m.name,data.model)).join("");
     const names=data.fields.map(field=>field.name);
     const entries=data.fields.map((field,index)=>{
@@ -683,10 +726,9 @@ async function editor(cardId=null,modelId=null,deckId=null,initialField=0){
     }).join("");
     const focus=isEdit&&data.fields[initialField]?initialField:data.fields.findIndex(f=>!f.value);
     modal("edit",isEdit?"카드 수정":"카드 추가",
-       `<div class="two"><label class="field">덱<select id="noteDeck" ${isEdit?"disabled":""}>${deckOptions(isEdit?data.deck:deck,false,!isEdit)}</select></label>
-       <label class="field">노트 유형<select id="noteType" ${isEdit?"disabled":""}>${type}</select></label></div>
+       `${placementFields(data,deck,type)}
        ${info.cloze&&!data.masks?`<p class="tip">${ico("info",14)} 본문에서 단어를 선택하고 ${button("cloze","빈칸 만들기","plus","link sm")} 또는 Ctrl+Shift+C</p>`:""}
-       ${data.cardCount>1?`<p class="tip">이 노트의 카드 ${data.cardCount}장에 함께 반영됩니다.</p>`:""}
+       ${data.cardCount>1?`<p class="tip">덱 변경은 이 카드에만, 필드와 노트 유형 변경은 카드 ${data.cardCount}장에 적용됩니다.</p>`:""}
        <div id="fieldInputs">${entries}</div>
        <label class="field">태그<input id="tags" maxlength="8192" value="${h(data.tags)}" placeholder="띄어쓰기로 구분"></label>`,
        `<span class="soft">Ctrl+Enter로 저장</span><span class="space"></span>`+button("cancel","취소","","subtle")+
@@ -695,9 +737,16 @@ async function editor(cardId=null,modelId=null,deckId=null,initialField=0){
         const input=one("#f-"+index);
         input.defaultValue=editorText(field.value,!html[index]).replace(/\r\n?/g,"\n");
     }
-    if(data.masks){setupMaskEditor(data);one("#maskCanvas").focus({preventScroll:true});}
+    showDeckPath();
+    if(isEdit)restoreEditorDraft();
+    if(data.masks){
+        const shown=isEdit?{...data,fields:data.fields.map((f,i)=>({...f,value:fieldValue(i)}))}:data;
+        setupMaskEditor(shown);
+        if(initialField!==-1)one("#maskCanvas").focus({preventScroll:true});
+    }
     if(isEdit)setupFieldNavigation(names);
     if(!data.masks&&focus>0)one("#f-"+focus).scrollIntoView({block:"nearest"});
+    if(initialField===-1)one("#noteType").focus({preventScroll:true});
 }
 function fieldValue(index){
     const el=one("#f-"+index);
@@ -741,14 +790,31 @@ function cloze(){
     if(start===end) f.setSelectionRange(start+before.length,start+before.length+2);
     fieldChanged(0);f.focus();
 }
-async function saveNote(again=false,allowDuplicate=false){
+async function saveNote(again=false,allowDuplicate=false,confirmLoss=false){
     const d=state.draft;
     const values=d.fields.map((_,i)=>fieldValue(i));
-    maskValues(values);
+    if(!d.id||d.conversion||d.maskEditor?.history.length||d.maskEditor?.imgMarkup)maskValues(values);
     const args={id:d.id,version:d.version,deck:one("#noteDeck").value,model:d.model,fields:values,tags:one("#tags").value,allowDuplicate};
+    if(d.id&&(!args.deck||one("#noteType").value!==d.model))throw new Error("덱과 노트 유형을 확인하세요.");
+    if(d.conversion){
+        args.mapping=d.conversion.mapping;
+        args.schema=d.conversion.schema;
+        args.omittedDraft=d.cache.source.fields.flatMap((field,i)=>
+            !args.mapping.includes(i)&&!field.value&&d.cache.values.get(i)?[i]:[]);
+        args.confirmLoss=confirmLoss&&d.pendingLoss===JSON.stringify(args);
+    }
     try{
         await api("save",args);
     }catch(e){
+        if(e.code==="confirmLoss"&&d.conversion){
+            d.pendingLoss=JSON.stringify(args, (key,v)=>key==="confirmLoss"?undefined:v);
+            const box=one(".modal-error",dlg);
+            box.hidden=false;
+            box.innerHTML=`<p>${h(e.message)}</p><div class="flex gap">${button("reviewMapping","필드 연결 확인","","outline sm")}${button("confirmTypeLoss","삭제하고 저장","","danger sm")}</div>`;
+            box.scrollIntoView({block:"nearest"});
+            one("[data-cmd=reviewMapping]",box).focus({preventScroll:true});
+            return;
+        }
         if(e.code==="duplicate"){
             const box=one(".modal-error",dlg);
             box.hidden=false;box.innerHTML=`${h(e.message)} ${button("saveDuplicate","한 장 더 추가","","outline sm",`data-more="${again}"`)}`;
@@ -772,7 +838,9 @@ async function saveNote(again=false,allowDuplicate=false){
         const list=document.getElementById(origin);
         list?.querySelector(`button.pick-card[data-id="${CSS.escape(d.id)}"]`)?.focus({preventScroll:true});
     }
-    notify(d.id?"변경 사항을 저장했습니다.":"카드를 추가했습니다.");
+    const moved=d.id&&args.deck!==d.deck;
+    const name=state.book.decks.find(item=>item.id===args.deck)?.short;
+    notify(moved&&name?`‘${name}’ 덱으로 옮겼습니다.`:d.id?"변경 사항을 저장했습니다.":"카드를 추가했습니다.");
 }
 let trackQueue=null;
 function stopMedia(){
@@ -883,7 +951,7 @@ function reviewInterval(value){
 function ratingBar(q){
     if(q.mode==="exam")return examGrades();
     if(q.mode==="drill"){
-        return `<div class="grades practice">${button("pass","계속 연습할래요","right","outline")}${button("learned","모름 표시 해제","check","primary")}</div>`;
+        return `<div class="grades practice">${button("pass","계속 연습","right","outline")}${button("learned","모름 표시 해제","check","primary")}</div>`;
     }
     const labels=["다시","어려움","알맞음","쉬움"];
     return `<div class="grades" role="group" aria-label="복습 평가">${labels.map((label,i)=>{
@@ -952,7 +1020,7 @@ async function grade(rating,mastered=false){
 }
 
 function resource(icon,title,desc,action,buttonText){
-    return `<div class="resource"><i class="badge">${ico(icon,20)}</i><div><h3>${h(title)}</h3><p>${h(desc)}</p></div>${button(action,buttonText,"","outline sm")}</div>`;
+    return `<div class="resource"><i class="badge">${ico(icon,20)}</i><div><h3>${h(title)}</h3>${desc?`<p>${h(desc)}</p>`:""}</div>${button(action,buttonText,"","outline sm",`aria-label="${h(title)} ${h(buttonText)}"`)}</div>`;
 }
 function files(){
     const p=state.book.profile;
@@ -960,14 +1028,14 @@ function files(){
         `<div class="panel file-info">${formatProfile(p)}<p>현재 미디어 폴더</p>
          <div class="between flex gap"><details class="path-detail"><summary>${h(p.name)} / collection.media</summary><code dir="ltr">${h(p.media)}</code></details>${small("reveal","미디어 폴더 열기","folder")}</div></div>
         <div class="panel resources">
-        ${resource("arrowIn","Anki 덱 가져오기",".apkg 파일의 노트, 복습 기록과 미디어를 가져옵니다. 기존 노트는 유지합니다.","import","파일 선택")}
-        ${resource("file","표 가져오기","CSV, TSV, TXT 파일에서 노트 필드와 태그를 연결합니다.","tableIn","파일 선택")}
-        ${resource("decks","양식 파일 확인","이 서재의 카드 양식에 필요한 글꼴과 미디어를 확인합니다.","styleFiles","확인")}
-        ${resource("image","미디어 가져오기","다른 collection.media 폴더에서 새 파일만 복사합니다. 기존 파일과 원본은 그대로 둡니다.","media","폴더 선택")}
-        ${resource("arrowOut","모든 덱 내보내기","덱, 태그, 학습 기록과 미디어를 .apkg 파일로 저장합니다.","export","내보내기")}
-        ${resource("arrowOut","표로 내보내기","덱별로 노트나 카드 앞뒷면을 TSV 파일로 저장합니다.","tableOut","내보내기")}
-        ${state.book.live?"":resource("decks","서재 전체 백업","카드, 복습 기록, 덱 설정과 미디어를 .colpkg 파일로 저장합니다.","tableBackup","백업")}
-        ${resource("clock","열기 전 복구본","다시 열 때 만든 컬렉션 사본입니다. 미디어 파일은 포함되지 않습니다.","recovery","폴더 열기")}
+        ${resource("arrowIn","Anki 덱 가져오기",".apkg 파일에서 복습 기록과 미디어까지 가져옵니다. 기존 노트는 유지합니다.","import","파일 선택")}
+        ${resource("file","표 가져오기","CSV, TSV, TXT의 열을 노트 필드와 태그에 연결","tableIn","파일 선택")}
+        ${resource("decks","카드 양식","누락된 글꼴과 미디어","styleFiles","파일 확인")}
+        ${resource("image","미디어 가져오기","다른 collection.media 폴더에서 새 파일만 복사합니다.","media","폴더 선택")}
+        ${resource("arrowOut","모든 덱 내보내기",".apkg 파일에 태그, 학습 기록, 미디어 포함","export","내보내기")}
+        ${resource("arrowOut","표로 내보내기","덱별 노트 또는 카드 앞뒷면을 TSV로 저장","tableOut","내보내기")}
+        ${state.book.live?"":resource("decks","서재 전체 백업",".colpkg 파일에 카드, 복습 기록, 덱 설정, 미디어 포함","tableBackup","백업")}
+        ${resource("clock","열기 전 복구본","미디어 파일 제외","recovery","폴더 열기")}
         </div>`);
 }
 async function styleFiles(){
@@ -978,7 +1046,7 @@ async function styleFiles(){
         <div><strong>${h(f.name)}</strong><small>${f.models.map(h).join(", ")}</small></div></li>`).join("");
     modal("styleFiles",lost.length?`누락된 양식 파일 ${count(lost.length)}개`:"양식 파일 확인",`
        <p class="file-path">${h(state.book.profile.media)}</p>
-       ${lost.length?'<p>이 PC에 없는 파일은 Anki에서 미디어를 동기화하거나 원래 폴더에서 가져올 수 있습니다.</p>':""}
+       ${lost.length?'<p>Anki에서 미디어를 동기화하거나 원본 폴더를 선택하세요.</p>':""}
        ${rows?`<ul class="style-files">${rows}</ul>`:"<p>별도 파일을 쓰는 양식이 없습니다.</p>"}`,
        button("cancel","닫기","","outline")+(lost.length?button("missingMedia","누락 파일 가져오기","arrowIn","primary"):""));
 }
@@ -1015,7 +1083,8 @@ async function importMedia(missing=false){
 }
 function linkSetup(){
     modal("linkSetup","Anki와 함께 쓰기",
-        `<p>Anki 26.11에서 같은 프로필을 열어 둔 채 카드를 추가하고 복습할 수 있습니다.</p>
+        `<p><b>AnkiWeb 동기화</b>에서 <b>Anki로 동기화</b>를 누르면 Memoria Link를 자동으로 설치합니다.</p>
+        <h3>직접 설치</h3>
         <ol class="link-steps">
         <li>Anki에서 <b>도구 → 확장 프로그램 → 파일에서 설치</b>를 선택하세요.</li>
         <li>설치 폴더의 <b>Memoria-Link.ankiaddon</b>을 선택한 뒤 Anki를 다시 시작하세요.</li>
@@ -1052,59 +1121,58 @@ function watchLink(){
 window.addEventListener("focus",watchLink);
 document.addEventListener("visibilitychange",watchLink);
 
-function pickAnkiWeb(){
+function pickSyncLibrary(){
     const home=state.home;
     const rows=home.libraries.map(p=>`<button class="profile-entry" data-cmd="syncOpen" data-id="${h(p.id)}">
         ${formatProfile(p)}${ico("right",16)}</button>`).join("");
-    modal("pickSync","AnkiWeb 로그인",`${rows?`<div class="recent listbox">${rows}</div>`:""}
+    modal("pickSync","동기화할 서재 선택",`${rows?`<div class="recent listbox">${rows}</div>`:""}
         <label class="field">새 서재 이름<input id="syncName" maxlength="48" placeholder="내 서재" autocomplete="off"></label>`,
         button("cancel","취소","","subtle")+button("syncNew","새 서재로 연결","plus","primary"),"",rows?"[data-cmd=syncOpen]":"#syncName");
 }
 async function syncPage(){
     const p=state.book.profile;
+    const header=head("AnkiWeb 동기화",button("sync","다시 확인","sync","outline sm"));
     let info;
     try{info=await api("syncInfo");}
     catch(e){
-        // Opening a library may have succeeded even if Anki is still busy.
-        usePage("sync",head("AnkiWeb")+`<div class="panel handoff sync-panel">
-           ${formatProfile(p)}<p>연결 상태를 확인하지 못했습니다.</p>
-           ${button("sync","다시 확인","sync","outline")}</div>`);
+        usePage("sync",header+`<div class="panel handoff sync-panel">${formatProfile(p)}
+            <p>연결 상태를 확인하지 못했습니다.</p></div>`);
         throw e;
     }
-    const action=info.custom?"Anki 서버 설정 확인":!info.available?"Anki 설치 안내":
-        info.busy?"미디어 동기화 중":info.connected?"지금 동기화":info.manual?"Anki에서 직접 연결":
-        info.link||info.install?"AnkiWeb 로그인":"Anki에서 로그인";
-    const description=info.custom?"이 프로필은 별도 서버를 사용합니다. Anki에서 동기화 설정을 확인하세요.":
-        !info.available?"AnkiWeb을 사용하려면 Windows용 Anki가 필요합니다.":
-        info.busy?"미디어 동기화를 마친 뒤 다시 시도하세요.":
-        info.manual?"직접 지정한 폴더입니다. Anki에서 같은 프로필을 열어 주세요.":
-        info.connected?"로그인한 계정으로 카드와 복습 기록을 동기화합니다.":
-        info.connected===false?"Anki에서 계정 정보를 입력하세요.":
-        "로그인 창은 Anki에서 열립니다. 이미 로그인한 경우 바로 동기화합니다.";
-    usePage("sync",head("AnkiWeb",button("sync","다시 확인","sync","outline sm"))+
-        `<div class="panel handoff sync-panel">
-          ${formatProfile(p)}
-          <div class="flow"><img src="memoria.svg" alt="Memoria" width="48" height="48"/>${ico("sync",20)}
-          <span>Anki</span>${ico("sync",20)}<span>${ico("cloud",22)}AnkiWeb</span></div>
-          <h2>${info.connected&&!info.custom?"계정 연결됨":info.live?"Anki 연결됨":"Anki에서 동기화"}</h2>
-          <p>${description}</p>
-          <div class="flex wrap gap sync-actions">
-            ${info.custom?"":button(info.install?"linkConsent":"syncStart",action,info.connected?"sync":"cloud","primary",info.busy?"disabled":"")}
-            ${info.install?button("syncStart","Anki만 열기","arrow","outline"):""}
-            ${button("export","백업 내보내기","arrowOut","outline")}
-          </div>
-          <p class="sync-notice">${ico("info",16)}전체 동기화를 선택하면 한쪽 기록이 덮어써집니다.</p>
-        </div>`);
+    const canLink=info.link||info.install||info.update;
+    const action=!info.available?"Anki 설치 안내":info.busy?"동기화 중":
+        info.manual?"서재 닫기":canLink?"Anki로 동기화":"Anki 열기";
+    const description=info.custom?"이 프로필은 별도 동기화 서버를 사용합니다.":
+        !info.available?"PC 서재를 동기화하려면 Windows용 Anki가 필요합니다.":
+        info.busy?"Anki에서 동기화가 끝나면 다시 확인하세요.":
+        info.manual?"이 서재를 닫고 Anki에서 같은 프로필을 여세요.":
+        info.blocked?"기존 확장 프로그램은 그대로 둡니다. Anki에서 직접 동기화하세요.":
+        info.install?"첫 동기화 시 Anki에 Memoria Link를 설치합니다.":
+        info.update?"동기화를 시작할 때 Anki의 Memoria Link를 업데이트합니다.":
+        info.connected?"현재 Anki 계정을 사용합니다.":
+        info.link?"로그인은 Anki에서 진행합니다.":
+        "Anki에서 같은 프로필을 열고 동기화 버튼을 누르세요.";
+    const last=info.lastSync?new Date(info.lastSync).toLocaleString("ko-KR",{dateStyle:"medium",timeStyle:"short"}):"기록 없음";
+    const link=info.live?"연결됨":info.blocked?"확인 필요":info.update?"업데이트 예정":info.link?"설치됨":info.install?"자동 설치":"수동 동기화";
+    usePage("sync",header+`<section class="panel handoff sync-panel">
+        ${formatProfile(p)}
+        <dl class="sync-meta">
+            <div><dt>마지막 서재 동기화</dt><dd>${h(last)}</dd></div>
+            <div><dt>Memoria Link</dt><dd>${link}</dd></div>
+        </dl>
+        <p>${description}</p>
+        <div class="flex wrap gap sync-actions">
+          ${info.custom?"":button("syncStart",action,canLink?"sync":"arrow","primary",info.busy?"disabled":"")}
+          ${info.install||info.update?button("syncManual","Anki만 열기","arrow","outline"):""}
+          ${info.live?button("export","덱 내보내기","arrowOut","outline"):button("tableBackup","전체 백업","arrowOut","outline")}
+        </div>
+        <p class="sync-notice">${ico("info",16)}전체 동기화 시 올리면 AnkiWeb의 서재를, 내려받으면 이 PC의 서재를 덮어씁니다.</p>
+    </section>`);
 }
-function linkConsent(){
-    confirmBox("Memoria Link를 설치할까요?",
-        `<p>Anki에 확장 프로그램을 추가한 뒤 이 서재의 로그인 창을 엽니다.</p>${formatProfile(state.book.profile)}`,
-        "설치하고 Anki 열기",async()=>{closeDialog();await syncStart(true);},"sync");
-}
-async function syncStart(installLink=false){
+async function syncStart(autoLink=true){
     const profile=state.book.profile;
     try{
-        const reply=await api("sync",{installLink,openDialog:true});
+        const reply=await api("sync",{autoLink,openDialog:autoLink});
         waitingSync(reply);
     }catch(e){
         if(e.code==="manual"){
@@ -1112,7 +1180,7 @@ async function syncStart(installLink=false){
                 await api("close");closeDialog();waitingSync({profile,launched:false});
             });
         }else if(e.code==="anki"){
-            modal("noAnki","Anki 설치",`<p>Windows용 Anki 설치 후 다시 확인해 주세요.</p>
+            modal("noAnki","Anki 설치",`<p>Windows용 Anki를 설치한 뒤 다시 시도하세요.</p>
             <p class="tip">https://apps.ankiweb.net/</p>`,button("cancel","닫기","","primary"));
         }else throw e;
     }
@@ -1126,26 +1194,37 @@ function waitingSync(reply){
        <div class="panel handoff">${formatProfile(p)}
         <div class="handover-status" role="status" id="syncMessage"></div>
         ${reply.token?button("syncCheck","AnkiConnect로 요청","sync","outline sm","hidden"):""}
-        <p class="tip">미디어 동기화가 끝나면 이 서재로 돌아오세요. Memoria Link가 없으면 Anki를 먼저 닫아 주세요.</p>
+        <p class="tip" id="syncTip"></p>
        </div><div class="flex gap">${button("resume","서재 다시 열기","arrow","primary")}${button("reload","다른 서재","","outline")}</div>
        </div>`,false);
     if(reply.auto){
-        syncMessage("waiting");
+        syncMessage(reply.live?"syncing":"waiting");
         handoverTimer=setTimeout(()=>watchAnki(reply),380);
     }else syncMessage(reply.live?"sent":"manual");
 }
+const syncProgressText={
+    waiting:"Anki 여는 중", busy:"Anki 작업이 끝나기를 기다리는 중",
+    login:"Anki에서 로그인하세요.", syncing:"서재 동기화 중", media:"미디어 동기화 중",
+};
 function syncMessage(status){
     const target=one("#syncMessage");
-    if(!target)return;
+    if(!target||target.dataset.status===status)return;
+    target.dataset.status=status;
     const manual=status==="manual"||status==="mismatch";
+    const pending=Object.hasOwn(syncProgressText,status);
     const check=one("[data-cmd=syncCheck]");
     if(check)check.hidden=!manual;
-    if(status==="waiting"||status==="busy"){
-        target.innerHTML=`<span class="loading-label"><i></i>${status==="busy"?"Anki 작업이 끝날 때까지 기다리는 중":"Anki 여는 중"}</span>`;
+    one("[data-cmd=resume]").disabled=pending;
+    one("#syncTip").textContent=pending?"동기화가 끝나면 이 서재를 다시 엽니다.":
+        status==="cancelled"||status==="complete"?"":"미디어 동기화가 끝나면 서재를 다시 여세요. Memoria Link가 없으면 Anki를 먼저 종료하세요.";
+    if(pending){
+        target.innerHTML=`<span class="loading-label"><i></i>${syncProgressText[status]}</span>`;
     }else if(manual){
         target.innerHTML=`${status==="mismatch"?"다른 프로필이 열려 있습니다. ":""}Anki에서 위 프로필을 열고 <kbd>Y</kbd>를 눌러 로그인하거나 동기화하세요.`;
     }else{
-        target.textContent=status==="sent"?"Anki에서 로그인과 동기화를 진행하세요.":"Anki에서 진행 상황을 확인하세요. 요청은 자동으로 반복되지 않습니다.";
+        target.textContent=status==="sent"?"Anki에서 로그인과 동기화를 진행하세요.":
+            status==="cancelled"?"동기화를 취소했습니다.":status==="complete"?"동기화를 마쳤습니다.":
+            "동기화 결과를 확인하지 못했습니다. Anki에서 진행 상황을 확인하세요.";
     }
 }
 async function watchAnki(reply){
@@ -1158,7 +1237,14 @@ async function watchAnki(reply){
     catch{status="check";}
     if(state.final!==reply||state.page!=="handover")return;
     syncMessage(status);
-    if(["waiting","busy"].includes(status))handoverTimer=setTimeout(()=>watchAnki(reply),550);
+    if(Object.hasOwn(syncProgressText,status)){
+        handoverTimer=setTimeout(()=>watchAnki(reply),status==="waiting"?550:900);
+    }else if(status==="complete"&&!state.busy&&!dlg.open){
+        await run(async()=>{
+            await openLibrary(reply.profile.id);
+            if(state.book?.profile.id===reply.profile.id)notify("동기화를 마쳤습니다.");
+        },"서재 불러오는 중");
+    }
 }
 async function checkSync(){
     const reply=await api("syncCheck",{token:state.final.token});
@@ -1166,7 +1252,7 @@ async function checkSync(){
     if(reply.status==="manual")one("#syncMessage").textContent="AnkiConnect에 연결할 수 없습니다. Anki에서 Y를 눌러 주세요.";
 }
 async function stats(){
-    await refresh();
+    await refresh(true);
     const {days}=await api("statistics");
     const n=days.reduce((v,d)=>v+d.count,0);
     const again=days.reduce((v,d)=>v+d.again,0);
@@ -1362,8 +1448,9 @@ function cancel(){
     if(state.modal==="importing"){state.stopImport=true;return;}
     if((state.modal==="edit"&&state.draft?.dirty)||toolDirty()){
         const box=one(".modal-error",dlg);
-        box.innerHTML="저장하지 않은 내용이 사라집니다. "+button("discard","편집 취소","","danger sm");
+        box.innerHTML="변경 내용을 저장하지 않고 닫을까요? "+button("resumeEdit","계속 편집","","outline sm")+" "+button("discard","저장 안 함","","danger sm");
         box.hidden=false;box.scrollIntoView({block:"nearest"});
+        one("[data-cmd=resumeEdit]",box).focus({preventScroll:true});
         return;
     }
     closeDialog();
@@ -1384,22 +1471,27 @@ async function act(cmd, data={}){
     if(cmd==="deckCards"||cmd==="deckSlice")return deckCards(id,cmd==="deckSlice"?data.offset||"0":undefined);
     if(cmd==="restoreField")return restoreField(Number(data.idx));
     if(cmd==="deckAdd")return editor(null,null,id);
-    if(cmd==="tools"){await refresh();return toolsPage();}
+    if(cmd==="tools"){await refresh(true);return toolsPage();}
     if(cmd.startsWith("studio"))return studioCmd(cmd,data);
     if(cmd.startsWith("exam")||cmd.startsWith("repeat"))return examCmd(cmd,data);
     switch(cmd){
         case "cancel":return cancel();
+        case "resumeEdit":{
+            one(".modal-error",dlg).hidden=true;
+            one("textarea:not(:disabled),[contenteditable=true],input:not(:disabled),select:not(:disabled)",dlg)?.focus();
+            return;
+        }
         case "discard":return closeDialog();
         case "dismiss":one("#message").hidden=true;return;
         case "confirm":{const callback=state.confirm;if(callback)await callback();return;}
-        case "pickWeb":return pickAnkiWeb();
+        case "pickSync":return pickSyncLibrary();
         case "syncOpen":return openLibrary(id,null,true);
         case "syncNew":{
             const name=one("#syncName").value.trim();
             if(!name)throw new Error("서재 이름을 입력하세요.");
             return openLibrary(null,name,true);
         }
-        case "linkConsent":return linkConsent();
+        case "syncManual":return syncStart(false);
         case "open":case "resume":return openLibrary(id||state.final.profile.id);
         case "otherPc":return otherPc();
         case "startAnki":return api("startAnki");
@@ -1432,7 +1524,7 @@ async function act(cmd, data={}){
             else await api("deckCreate",{name:deckTitle("name")});
             closeDialog();return today();
         }
-        case "home":return today();
+        case "home":await refresh(true);return today(false);
         case "browse":return browse();
         case "unknown":return browse({},true);
         case "miss":return browse({filter:"miss"});
@@ -1470,7 +1562,8 @@ async function act(cmd, data={}){
             one("#needle").placeholder=f.advanced?"예: deck:영어 is:due":"단어나 뜻으로 찾기";
             one("#needle").focus();inputSearch();return;
         }
-        case "searchReset":return browse({},state.page==="unknown");
+        case "searchReset":return clearSearch();
+        case "retrySearch":return query();
         case "prev":case "next":{
             state.filter.offset=Math.max(0,state.filter.offset+(cmd==="prev"?-1:1)*state.list.limit);
             await query();main.scrollTop=0;return;
@@ -1502,6 +1595,12 @@ async function act(cmd, data={}){
         case "cloze":return cloze();
         case "save":case "saveMore":return saveNote(cmd==="saveMore");
         case "saveDuplicate":return saveNote(data.more==="true",true);
+        case "confirmTypeLoss":return saveNote(false,false,true);
+        case "reviewMapping":{
+            const box=one(".field-mapping");
+            box.open=true;one("summary",box).focus();
+            box.scrollIntoView({block:"start"});return;
+        }
         case "prefs":return preferenceForm();
         case "prefsSave":return preferenceSave();
         case "extend":return moreToday(id);
@@ -1559,10 +1658,18 @@ document.addEventListener("change",event=>{
     if(el.id==="theme"){
         const mode=el.value;
         setTheme(mode);api("theme",{mode}).catch(fail);
+    }else if(el.id==="noteDeck"){
+        showDeckPath();updateEditorDirty();
+    }else if(el.matches("[data-map-field]")){
+        remapField(Number(el.dataset.mapField),Number(el.value));
     }else if(el.id==="noteType"){
         const deck=one("#noteDeck").value,value=el.value;
+        el.value=state.draft.model;
+        if(state.draft.id){
+            if(value!==state.draft.model)run(()=>switchExistingType(value),commandLabel("changeType"));
+            return;
+        }
         if(state.draft.dirty){
-            el.value=state.draft.model;
             const box=one(".modal-error",dlg);
             box.hidden=false;
             box.innerHTML="유형을 바꾸면 작성한 내용이 사라집니다. "+button("changeType","유형 변경","","outline sm",`data-id="${h(value)}"`);
@@ -1579,7 +1686,8 @@ document.addEventListener("input",event=>{
     if(el.id==="deck-search")filterBranches(el.value);
     if(dlg.open&&state.modal==="edit"&&el.id!=="fieldJump"){
         if(el.matches("textarea[data-index]"))fieldChanged(Number(el.dataset.index));
-        else state.draft.dirty=true;
+        else if(el.id==="tags")updateEditorDirty();
+        else if(!el.matches("select"))state.draft.dirty=true;
         one(".modal-error",dlg).hidden=true;
     }
 });
@@ -1617,7 +1725,7 @@ document.addEventListener("keydown",e=>{
     let cmd="",data={};
     if(dlg.open){
         if(state.modal==="edit"&&control&&e.shiftKey&&e.code==="KeyC")cmd="cloze";
-        else if(key==="enter"&&state.modal==="edit"&&control)cmd="save";
+        else if(state.modal==="edit"&&control&&!e.shiftKey&&(key==="enter"||e.code==="KeyS"))cmd="save";
         else if(key==="enter"&&e.target.id==="toolName")cmd="studioCopySave";
         else if(key==="enter"&&control&&tool)cmd=one(".modal-bottom .primary",dlg)?.dataset.cmd;
         else if(key==="enter"&&e.target.id==="name")cmd="nameSave";
@@ -1647,7 +1755,7 @@ document.addEventListener("keydown",e=>{
         if(control&&e.code==="KeyZ")cmd="undo";
         if(control&&e.code==="KeyY")cmd="redo";
         if(key==="/"&&one("#needle")){e.preventDefault();one("#needle").focus();return;}
-        if(control&&e.code==="KeyA"&&one("#checkall")){e.preventDefault();selectPage(true);return;}
+        if(control&&e.code==="KeyA"&&one("#checkall")&&!one("#results").inert){e.preventDefault();selectPage(true);return;}
     }
     if(cmd){e.preventDefault();if(!e.repeat)run(()=>act(cmd,data),commandLabel(cmd));}
 });

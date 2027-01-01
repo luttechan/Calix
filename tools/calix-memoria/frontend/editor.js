@@ -1,5 +1,122 @@
 "use strict";
 
+function placementFields(data,deck,type){
+    const d=state.draft;
+    const legacy=data.id&&!data.placement;
+    // A filtered deck is a temporary study queue, never a move destination.
+    let choices=deckOptions(deck,false,true);
+    if(data.id&&!state.book.decks.some(item=>item.id===deck&&!item.filtered))
+        choices=opt(deck,deckPath(data.deckName||state.book.decks.find(item=>item.id===deck)?.name||"현재 덱"),deck)+choices;
+    const readOnly=legacy?"disabled":"";
+    return `<div class="two placement">
+        <label class="field">덱<select id="noteDeck" aria-describedby="deckTrail" ${readOnly}>${choices}</select></label>
+        <label class="field">노트 유형<select id="noteType" ${readOnly}>${type}</select></label>
+        </div><p id="deckTrail" hidden></p>
+        ${legacy?'<p class="tip">이전 버전의 Memoria Link를 사용 중입니다. Anki를 닫고 서재를 다시 열면 덱과 유형을 변경할 수 있습니다.</p>':""}
+        ${data.filtered?'<p class="tip">원래 덱이 표시됩니다. 덱을 옮기면 필터 덱에서 빠집니다.</p>':""}
+        ${d.conversion?fieldMapping(d):""}`;
+}
+function showDeckPath(){
+    const select=one("#noteDeck"),trail=one("#deckTrail");
+    const label=select.selectedOptions[0]?.textContent||"";
+    select.title=label;
+    one("#noteType").title=one("#noteType").selectedOptions[0]?.textContent||"";
+    trail.textContent=label;
+    trail.hidden=!label.includes(" › ")&&label.length<26;
+}
+function fieldMapping(d){
+    const original=d.cache.source.fields, map=d.conversion.mapping;
+    const names=original.map(f=>f.name), to=d.fields.map(f=>f.name);
+    const omitted=original.filter((f,i)=>!map.includes(i)&&(f.value||d.cache.values.get(i)));
+    const fixed=new Set(d.masks?[d.masks.shapes,d.masks.image]:[]);
+    const reserved=new Set([...fixed].map(i=>map[i]));
+    const rows=d.fields.map((f,i)=>{
+        if(fixed.has(i))return "";
+        const opts=original.map((old,j)=>reserved.has(j)?"":opt(j,fieldLabel(old.name,names),map[i])).join("");
+        return `<label><span title="${h(f.name)}">${h(fieldLabel(f.name,to))}</span>${ico("arrow",15)}
+            <select data-map-field="${i}" aria-label="${h(fieldLabel(f.name,to))}에 가져올 필드">${opt(-1,"비워 두기",map[i])}${opts}</select></label>`;
+    }).join("");
+    const note=omitted.length?`<p class="map-warning">연결하지 않은 필드　${omitted.map(f=>h(fieldLabel(f.name,names))).join(", ")}</p>`:"";
+    return `<details class="field-mapping" ${omitted.length?"open":""}>
+        <summary>필드 연결 <small>${map.filter(n=>n>=0).length} / ${names.length}</small></summary>
+        <div class="mapping-labels"><span>새 필드</span><span>가져올 기존 필드</span></div>
+        ${rows}${note}
+        </details><p class="tip">노트 유형을 바꾸면 다음 동기화 때 전체 동기화가 필요할 수 있습니다.</p>`;
+}
+// Edits travel with their original field when a mapping changes. Unmatched
+// target fields have their own slots, so toggling types never drops a draft.
+function slot(d,i){
+    const index=d.conversion?d.conversion.mapping[i]:i;
+    return index<0?d.model+"/"+i:index;
+}
+function captureEditor(){
+    const d=state.draft, cache=d.cache;
+    const values=d.fields.map((_,i)=>fieldValue(i));
+    if(d.maskEditor){
+        maskValues(values,false);
+        cache.pictures.set(slot(d,d.masks.image),d.maskEditor.file);
+    }
+    values.forEach((value,i)=>cache.values.set(slot(d,i),value));
+    cache.tags=one("#tags").value;
+    if(d.conversion)cache.layouts.set(d.model,d.conversion.mapping.slice());
+}
+function restoreEditorDraft(){
+    const d=state.draft, cache=d.cache;
+    one("#tags").value=cache.tags;
+    d.fields.forEach((f,i)=>{
+        const value=cache.values.get(slot(d,i));
+        if(value===undefined||value===f.value)return;
+        const input=one("#f-"+i);
+        const raw=/<(?!br\s*\/?>)[a-z!]/i.test(value);
+        d.html[i]=raw;
+        input.value=editorText(value,!raw);
+        input.classList.toggle("raw",raw);
+        one(`[data-cmd=html][data-idx="${i}"]`,dlg).setAttribute("aria-pressed",String(raw));
+        one(".field-reset",input.closest(".note-field")).hidden=originalField(i,input);
+    });
+    updateEditorDirty();
+}
+function renderMapped(data,deck,cache,mapping){
+    if(data.conversion){
+        data={...data,conversion:{...data.conversion,mapping},
+            fields:data.fields.map((field,i)=>({name:field.name,value:cache.source.fields[mapping[i]]?.value??""}))};
+    }
+    if(data.masks){
+        const file=cache.pictures.get(slot(data,data.masks.image));
+        if(file!==undefined)data={...data,masks:{...data.masks,filename:file}};
+    }
+    renderEditor(data,deck,-1,cache);
+}
+async function switchExistingType(model){
+    const d=state.draft;
+    if(!d.placement)throw new Error("Anki를 닫고 서재를 다시 여세요.");
+    const data=await api("edit",{id:d.id,version:d.version,model});
+    if(d!==state.draft)return;
+    if(data.id!==d.id||data.model!==model||data.version!==d.version||
+       (model!==d.cache.source.model&&!data.conversion))throw new Error("카드를 다시 여세요.");
+    captureEditor();
+    const mapping=d.cache.layouts.get(model)||data.conversion?.mapping;
+    renderMapped(data,one("#noteDeck").value,d.cache,mapping);
+}
+function remapField(index,old){
+    const d=state.draft;
+    captureEditor();
+    const next=d.conversion.mapping.slice(), other=next.indexOf(old);
+    if(old>=0&&other!==-1)next[other]=next[index];
+    next[index]=old;
+    d.cache.layouts.set(d.model,next);
+    renderMapped(d,one("#noteDeck").value,d.cache,next);
+    one(".field-mapping").open=true;
+    one(`[data-map-field="${index}"]`).focus();
+}
+function updateEditorDirty(){
+    const d=state.draft;
+    d.dirty=!!d.conversion||!!(d.id&&one("#noteDeck").value!==d.deck)||
+        !!one(".field-reset:not([hidden])",dlg)||one("#tags").value!==d.tags||
+        !!(d.maskEditor?.history.length||d.maskEditor?.imgMarkup)||
+        (!d.id&&all(".note-field textarea",dlg).some(input=>input.value!==input.defaultValue));
+}
+
 function setupFieldNavigation(names){
     const inputs=all(".note-field:not([hidden]) textarea",dlg);
     if(inputs.length<2&&!state.draft.maskEditor)return;
@@ -30,8 +147,7 @@ function fieldChanged(index){
     if(!draft.id){draft.dirty=true;return;}
     const input=one("#f-"+index);
     one(".field-reset",input.closest(".note-field")).hidden=originalField(index,input);
-    draft.dirty=!!one(".field-reset:not([hidden])",dlg)||one("#tags").value!==draft.tags||
-        !!(draft.maskEditor?.history.length||draft.maskEditor?.imgMarkup);
+    updateEditorDirty();
 }
 function restoreField(index){
     const input=one("#f-"+index);
@@ -151,11 +267,11 @@ function maskData(s){
     const size=s.kind==="rect"?`width=${f(s.w)}:height=${f(s.h)}`:`rx=${f(s.w/2)}:ry=${f(s.h/2)}`;
     return `{{c${s.id}::image-occlusion:${s.kind}:left=${f(s.x)}:top=${f(s.y)}:${size}:oi=${s.others?1:0}}}`;
 }
-function maskValues(values){
+function maskValues(values,validate=true){
     const edit=state.draft.maskEditor;
     if(!edit)return;
-    if(!edit.file)throw new Error("먼저 그림을 선택하세요.");
-    if(!edit.raw&&!edit.shapes.length)throw new Error("가릴 곳을 한 군데 이상 표시하세요.");
+    if(validate&&!edit.file)throw new Error("먼저 그림을 선택하세요.");
+    if(validate&&!edit.raw&&!edit.shapes.length)throw new Error("가릴 곳을 한 군데 이상 표시하세요.");
     let original=edit.raw;
     for(const s of [...edit.shapes].reverse()){
         if(s.original&&s.moved){

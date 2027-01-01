@@ -3,6 +3,8 @@ import room from "../assets/orchard-companion-fx-room.mp3?url";
 import consoleBank from "../assets/orchard-companion-fx-console.mp3?url";
 import place from "../assets/orchard-companion-fx-place.mp3?url";
 import { sounds } from "./soundIndex";
+import { LetterSounds } from "./letterSounds";
+import { spoken } from "./typewriter";
 
 const files = { touch, room, console: consoleBank, place };
 type Bank = keyof typeof files;
@@ -29,7 +31,10 @@ export class DialogueTrack {
   private alarm = false;
   private voice?: Voice;
 
-  constructor(private readonly ctx: AudioContext, private readonly output: AudioNode) {}
+  readonly letters: LetterSounds;
+  constructor(private readonly ctx: AudioContext, private readonly output: AudioNode) {
+    this.letters = new LetterSounds(ctx, output);
+  }
 
   private async decode(bank: Bank) {
     const { signal } = this.requests;
@@ -53,6 +58,7 @@ export class DialogueTrack {
   }
 
   silence(fade = .016) {
+    this.letters.stop();
     ++this.epoch;
     this.alarm = false;
     const voice = this.voice;
@@ -122,17 +128,37 @@ export class DialogueTrack {
 export class DialoguePlayer {
   private active?: { ctx: AudioContext; track: DialogueTrack };
 
+  private prepare() {
+    if (!this.active) {
+      const ctx = new AudioContext({ sampleRate: 32000 });
+      this.active = { ctx, track: new DialogueTrack(ctx, ctx.destination) };
+    }
+    if (this.active.ctx.state === "suspended") void this.active.ctx.resume().catch(() => {});
+    return this.active.track;
+  }
+
+  lettersReady() {
+    if (document.hidden || document.documentElement.hasAttribute("data-public")) return true;
+    try { return (this.active?.track ?? this.prepare()).letters.ready(); }
+    catch { return true; }
+  }
+
+  tick(speaker: string, unit: string, ordinal: number, level = 1) {
+    if (!(level > 0) || !spoken(unit) || document.hidden || document.documentElement.hasAttribute("data-public")) return;
+    try {
+      const letters = this.prepare().letters;
+      if (letters.ready()) letters.tick(speaker, ordinal, level);
+    }
+    catch { /* Continue displaying the text without an output device. */ }
+  }
+
+  stopLetters() { this.active?.track.letters.stop(); }
+
   next(spot?: Spot) {
     if (document.hidden) { this.silence(); return; }
     try {
-      if (!this.active && spot) {
-        const ctx = new AudioContext({ sampleRate: 32000 });
-        this.active = { ctx, track: new DialogueTrack(ctx, ctx.destination) };
-      }
-      if (this.active && spot && this.active.ctx.state === "suspended") {
-        void this.active.ctx.resume().catch(() => {});
-      }
-      this.active?.track.next(spot);
+      const track = spot ? this.prepare() : this.active?.track;
+      track?.next(spot);
     } catch { /* The reader must also work without an output device. */ }
   }
 

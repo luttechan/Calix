@@ -111,7 +111,7 @@ module.exports = async function checkWorkPay({ init, shot, current }) {
   await fill("입금액", 40000);
   await submit();
   await click("추가 입금", page.locator(".wp-deposits"));
-  assert.equal(await field("입금액").inputValue(), "83840");
+  assert.equal(await field("입금액").inputValue(), "83,840");
   await fill("입금액", 32000);
   await submit();
   await page.locator(".wp-payments summary").click();
@@ -149,15 +149,15 @@ module.exports = async function checkWorkPay({ init, shot, current }) {
   await grade.locator("summary").click();
   const housing = page.locator(".lg-housing");
   await housing.locator("summary").click();
-  await housing.locator("input[type=number]").nth(1).fill("320000");
+  await housing.locator("input[data-money]").nth(1).fill("320000");
   assert.equal(await housing.locator(".lg-metric strong").innerText(), "200,000원");
   await fill("기숙사비 등 일괄 납부액", 800001, housing);
   await click("4개월로 나누기", housing);
-  assert.equal(await housing.locator("input[type=number]").nth(1).inputValue(), "200001");
+  assert.equal(await housing.locator("input[data-money]").nth(1).inputValue(), "200,001");
   assert.equal(await housing.locator(".lg-metric strong").innerText(), "800,000원");
   await center(housing, "housing");
   await housing.locator("input[type=checkbox]").check();
-  assert.equal(await housing.locator("input[type=number]").count(), 7);
+  assert.equal(await housing.locator("input[data-money]").count(), 7);
   await housing.locator("summary").click();
   await click("일정 불러오기");
   await fill("장학 금액", 2200000);
@@ -198,7 +198,7 @@ module.exports = async function checkWorkPay({ init, shot, current }) {
   await fill("장학 금액", 300000);
   await submit();
   await click("입금 기록", page.locator(".lg-board"));
-  assert.equal(await field("입금액").inputValue(), "300000");
+  assert.equal(await field("입금액").inputValue(), "300,000");
   await click("입금일", dialog());
   assert(await page.locator('.deadline-calendar-days button[aria-pressed="true"] + button').isDisabled());
   await fill("날짜 입력", "2026-12-18", page);
@@ -214,7 +214,7 @@ module.exports = async function checkWorkPay({ init, shot, current }) {
   assert.equal(await page.locator(".lg-summary .lg-metric strong").nth(2).innerText(), "100,000원");
   await snap("scholarship-partial");
   await click("입금 기록", page.locator(".lg-board"));
-  assert.equal(await field("입금액").inputValue(), "200000");
+  assert.equal(await field("입금액").inputValue(), "200,000");
   await submit();
   assert.equal(await page.locator(".lg-summary .lg-metric strong").nth(2).innerText(), "300,000원");
   assert.equal(await page.locator(".lg-award details button.lg-row").count(), 2);
@@ -282,6 +282,7 @@ module.exports = async function checkWorkPay({ init, shot, current }) {
   await click("대출 추가");
   await fill("상품명", "일반 상환 학자금");
   await fill("대출 원금", 1200000);
+  assert.equal(await field("대출 원금").inputValue(),"1,200,000");
   await fill("연이율", 1.7);
   await choose("상환 방식", "flat");
   await submit();
@@ -293,9 +294,64 @@ module.exports = async function checkWorkPay({ init, shot, current }) {
   await tab("예금과 적금");
   await click("예적금 추가");
   await fill("상품명", "여행 적금");
-  await fill("월 납입액", 150000);
+  const contribution=field("월 납입액");
+  const editAt=pos=>contribution.evaluate((el,pos)=>el.setSelectionRange(pos,pos),pos);
+  const submitButton = dialog().locator('button[type="submit"]').last();
+  for (const bad of ["150000.00", "-2500", "1,2,3", "2e4"]) {
+    await contribution.fill("");
+    await contribution.pressSequentially(bad);
+    assert.equal(await contribution.getAttribute("aria-invalid"), "true", bad);
+    await contribution.blur();
+    assert(await submitButton.isDisabled(), bad);
+    assert.equal(await contribution.evaluate((e) => e.validity.valid), false, bad);
+    await contribution.press("Enter");
+    assert(await dialog().isVisible(), bad);
+    if (bad === "150000.00") {
+      assert.equal(await contribution.inputValue(), "150,000.00");
+      await shot("money-invalid", dialog());
+      await contribution.press("End");
+      for (let n = 0; n < 3; n++) await contribution.press("Backspace");
+      assert.equal(await contribution.inputValue(), "150,000");
+      assert(await submitButton.isEnabled());
+    }
+  }
+  await contribution.fill("100000");
+  await editAt(1);
+  await contribution.press("Backspace");
+  await contribution.press("3");
+  assert.equal(await contribution.inputValue(), "300,000");
+  await contribution.fill("");
+  await contribution.pressSequentially("1,250,000");
+  assert.equal(await contribution.inputValue(), "1,250,000");
+  assert(await submitButton.isEnabled());
+  console.log("PASS illegal signs, decimal, incomplete separators and exponents cannot become another amount, leading digit replacement");
+  await contribution.fill("");
+  await contribution.pressSequentially("1234567");
+  assert.equal(await contribution.inputValue(),"1,234,567");
+  await editAt(2);await contribution.press("Backspace");
+  assert.equal(await contribution.inputValue(),"234,567");
+  await editAt(3);await contribution.press("Delete");
+  assert.equal(await contribution.inputValue(),"23,467");
+  await editAt(1);await contribution.press("9");
+  assert.equal(await contribution.inputValue(),"293,467");
+  assert.equal(await contribution.evaluate(el=>el.selectionStart),2);
+  await contribution.press("ArrowUp");
+  assert.equal(await contribution.inputValue(),"293,468");
+  const paste=text=>contribution.evaluate((el,text)=>{
+    el.select();const clipboardData=new DataTransfer();
+    clipboardData.setData("text/plain",text);
+    el.dispatchEvent(new ClipboardEvent("paste",{clipboardData,bubbles:true,cancelable:true}));
+  },text);
+  await paste("12.3");
+  assert.equal(await contribution.inputValue(),"293,468");
+  await paste("₩ 150,000원");
+  assert.equal(await contribution.inputValue(),"150,000");
+  console.log("PASS won grouping, caret, Backspace, Delete, paste rejection, currency paste");
   await fill("연이율", 3.4);
   await fill("가입 기간", 2);
+  assert.equal(await field("연이율").inputValue(),"3.4");
+  assert.equal(await field("가입 기간").inputValue(),"2");
+  await contribution.blur();await page.waitForTimeout(240);await shot("money-savings",dialog());
   await submit();
   assert(await btn("만기 수령").isDisabled());
   await click("1회차 기록");
@@ -312,6 +368,7 @@ module.exports = async function checkWorkPay({ init, shot, current }) {
   assert(await dialog().locator('button[type="submit"]').last().isDisabled());
   await fill("월 납입액", 500000);
   await shot("future-savings");
+  assert.equal(await field("월 납입액").inputValue(),"500,000");
   await submit();
   const localMatch = page.locator(".lg-panel").filter({ hasText: "부산청년 기쁨두배통장" }).first();
   await click("24개월", localMatch);

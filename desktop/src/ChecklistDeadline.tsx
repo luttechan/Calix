@@ -225,7 +225,7 @@ function DateEditor({
         <div
           className={`deadline-editor-fields${withTime ? "" : " date-only"}`}
         >
-          <label>{t("날짜")}{currentDateEra() !== "gregorian" && " · " + t("서력")}{" "}<input
+          <label>{t("날짜")}{currentDateEra() !== "gregorian" && " (" + t("서력") + ")"}{" "}<input
               aria-label={withTime ? t("기한 날짜") : t("날짜 입력")}
               placeholder="YYYY-MM-DD"
               autoComplete="off"

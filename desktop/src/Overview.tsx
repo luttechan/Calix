@@ -78,6 +78,7 @@ export function DeadlinePage() {
   const today=dateKey(now);
   const beta=useGlassSettings().enabled;
   const [day,pick]=useState("");
+  const searchInput = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState(""),
     [kind, setKind] = useState("all"),
     [planning, setPlanning] = useState(false),
@@ -116,7 +117,7 @@ export function DeadlinePage() {
           <label className="deadline-search">
             <Search size={16} aria-hidden="true" />
             <input
-              type="search" autoComplete="off"
+              ref={searchInput} type="search" autoComplete="off"
               aria-label={t("마감 일정 검색")}
               placeholder={t("일정, 과목 검색")}
               value={query}
@@ -157,7 +158,7 @@ export function DeadlinePage() {
             <EmptyDesk/>
             {query.trim() || kind !== "all" || chosen
               ? <><span>{t("검색 결과 없음")}</span>
-                <button type="button" onClick={()=>{setKind("all");setQuery("");pick("")}}>{t("필터 초기화")}</button></>
+                <button type="button" onClick={()=>{setKind("all");setQuery("");pick("");searchInput.current?.focus()}}>{t("필터 초기화")}</button></>
               : t("남은 일정 없음")}
           </div>
         )}
@@ -169,6 +170,7 @@ export function DeadlinePage() {
 export function CourseOverviewPage() {
   useLanguage();
   const { data } = useCalix();
+  const searchInput = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState(""),
     [onlyPending, setOnlyPending] = useState(false);
   const personal = t("개인 일정");
@@ -184,7 +186,7 @@ export function CourseOverviewPage() {
     <section className="overview-page">
       <div className="overview-tools">
         <input
-          type="search" autoComplete="off"
+          ref={searchInput} type="search" autoComplete="off"
           aria-label={t("과목 검색")}
           placeholder={t("과목 검색")}
           value={query}
@@ -228,8 +230,8 @@ export function CourseOverviewPage() {
       {!groups.length && <div role="status" className="empty af-courses-empty">
         <EmptyDesk/>
         {query.trim()||onlyPending
-          ? <><span>{t("검색 결과 없음")}</span>
-            <button type="button" onClick={()=>{setQuery("");setOnlyPending(false)}}>{t("필터 초기화")}</button></>
+          ? <><span>{t(query.trim() ? "검색 결과 없음" : "미완료 일정 없음")}</span>
+            <button type="button" onClick={()=>{setQuery("");setOnlyPending(false);searchInput.current?.focus()}}>{t("필터 초기화")}</button></>
           : t("과목 없음")}
       </div>}
     </section>

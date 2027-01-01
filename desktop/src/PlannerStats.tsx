@@ -81,6 +81,14 @@ const DayCell = memo(function DayCell({
     (disabled ? "" : "  " + t(heatMetrics[metric].name) + " " + metricText(value, metric));
   const level = heatLevel(value, metric);
   const move = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+    if (event.key === "Home" || event.key === "End") {
+      const cells = event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>("button[data-day]:enabled");
+      if (!cells?.length) return;
+      event.preventDefault();
+      cells[event.key === "Home" ? 0 : cells.length - 1].focus();
+      return;
+    }
     const offsets: Record<string, number> = mini
       ? { ArrowUp: -1, ArrowDown: 1, ArrowRight: 7, ArrowLeft: -7 }
       : { ArrowUp: -7, ArrowDown: 7, ArrowRight: 1, ArrowLeft: -1 };

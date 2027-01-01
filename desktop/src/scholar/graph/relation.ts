@@ -7,10 +7,11 @@ import { scaleOf, type Scale, type Row } from "./sheetData";
 
 type Formula = (x: number, y: number, t: number) => number;
 type Test = (x: number, y: number, t: number) => boolean;
-type Unit = { calc: Formula; latex: string; axes: Set<string>; cost: number };
+type Unit = { formula?:(x?:Node,budget?:{left:number})=>Node; calc: Formula; latex: string; axes: Set<string>; cost: number };
 export type PathPart = {
   kind: "y" | "x" | "implicit" | "polar" | "param" | "points";
   at: Formula; // y(x), x(y), signed boundary, radius(t) or x(t)
+  formula?: () => Node;
   second?: Formula;
   allow?: Test;
   lo?: number;
@@ -268,7 +269,7 @@ export function relations(items: Row[], degrees = false): PlotRow[] {
     d.resolving = true;
     try {
       const node = restricted(d.raw, d.arg);
-      if (!d.arg) return (d.data = { ...asConst(constant(node)), latex: node.latex });
+      if (!d.arg) return (d.data = { ...asConst(constant(node)), latex: node.latex, formula: node.formula });
       if (!only(node, "x")) throw Error(tx("함수의 매개변수를 확인하세요."));
       return (d.data = node);
     } finally {
@@ -337,10 +338,34 @@ export function relations(items: Row[], degrees = false): PlotRow[] {
       };
     };
     const calc = compile(tree);
+    // Only expand a pinned graph point. Rendering and panning keep the compiled evaluator.
+    function formula(x:Node = {op:"name",key:"x"},budget={left:840}):Node {
+      function walk(n: Node):Node {
+        if (--budget.left<0)throw Error();
+        if(n.op==="value")return n;
+        if(n.op==="name") {
+          if (n.key===(arg??"x"))return x;
+          if(Object.hasOwn(constants,n.key) || axes.has(n.key))return n;
+          const inner=decls.get(n.key)?.data?.formula;
+          if(!inner)throw Error();
+          return inner(x,budget);
+        }
+        const children=n.args.map(walk);
+        const fn=decls.get(n.key);
+        if (fn?.arg) {
+          if(!fn.data?.formula)throw Error();
+          return fn.data.formula(children[0],budget);
+        }
+        if(n.key.startsWith("deriv"))throw Error();
+        return {...n,args:children};
+      }
+      return walk(tree);
+    }
     if (missing.size) throw Error(tx("미정 계수"));
     if (cost > 840) throw Error(tx("수식의 계산 범위를 줄이세요."));
     return {
       calc,
+      formula,
       cost,
       axes: deps,
       latex: tex(tree)
@@ -497,7 +522,7 @@ export function relations(items: Row[], degrees = false): PlotRow[] {
         else result.value = fmt(n, 12);
       } else {
         result.preview = symbol(decl.key) + "(" + decl.arg + ")=" + u.latex;
-        paths.push({ kind: "y", at: u.calc, cost: u.cost });
+        paths.push({ kind: "y", at: u.calc, formula:u.formula, cost: u.cost });
       }
       return result;
     }
@@ -528,7 +553,7 @@ export function relations(items: Row[], degrees = false): PlotRow[] {
       return [lo, hi];
     };
     function yEquals(u: Unit) {
-      paths.push({ kind: "y", at: u.calc, allow, cost: u.cost + extraCost });
+      paths.push({ kind: "y", at: u.calc, formula:u.formula, allow, cost: u.cost + extraCost });
     }
     if (body.startsWith("r") && /^r\s*=/.test(body)) {
       const u = restricted(body.slice(body.indexOf("=") + 1));
@@ -624,7 +649,7 @@ export function relations(items: Row[], degrees = false): PlotRow[] {
         const fill = op === "=" ? undefined : op.startsWith(">") !== flip ? 1 : -1;
         paths.push({
           kind: axis,
-          at: u.calc,
+          at: u.calc, formula:u.formula,
           allow,
           strict: op.length === 1 && op !== "=",
           fill,

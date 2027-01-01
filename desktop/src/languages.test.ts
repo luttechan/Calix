@@ -66,7 +66,7 @@ describe("additional interface languages", () => {
         expect(translated.join(" ")).not.toMatch(/[가-힣]/);
         expect(t("학교 로그인 화면을 불러오지 못했습니다.")).not.toMatch(/[가-힣]/);
       }
-      const cost = t("이름 변경권 1장 사용 · 보유 {0}장", [37]);
+      const cost = t("이름 변경권 1장 사용 (보유 {0}장)", [37]);
       expect(cost).toContain("37");
       expect(cost).not.toContain("{0}");
     }
@@ -110,7 +110,7 @@ describe("additional interface languages", () => {
       }
       expect(catalogName(id, "constructor", "Test")).toBe("Test");
       expect(catalogName(id, "비 갠 뒤 도토리 스툴", "After the Rain Acorn Stool"))
-        .toBe(table["도토리 스툴"] + " · " + table["비 갠 뒤"]);
+        .toBe(table["도토리 스툴"] + " (" + table["비 갠 뒤"] + ")");
       expect(catalogName(id, "별 모빌", "Star Mobile")).toBe(table["별 모빌"]);
       expect(catalogName(id, "비 갠 뒤 미등록소품", "Misc")).toBe("Misc");
     }

@@ -16,7 +16,7 @@ import { StoryButton } from "./StoryButton";
 import { feedPreview, stageProgress } from "./stageProgress";
 import { atlasStyle, transcendenceStages } from "./transcendencePreview";
 import { PetWardrobe } from "./PetWardrobe";
-import { equippedPet, produce } from "./orchardPets";
+import { equippedPet, produce, wardrobeSelection } from "./orchardPets";
 import { FocusScenery, canEquipScene, focusScenes, hyperRewards, inventoryScenes, oathScenes, readFocusInventory, saveFocusInventory, type FocusScene } from "./FocusScenery";
 import { Filigree, HonorTag, styleFor, useRegalia } from "./Regalia";
 import { FocusInventory, oathTitles } from "./FocusInventory";
@@ -416,9 +416,19 @@ type Achievements = { total_seconds: number; active_days: number; scenery_days: 
 
 let rewardSnapshot: Rewards | null = null;
 let careInFlight = false;
+let refreshAfterCare = false;
 async function refreshRewards(isLive: () => boolean) {
-  if (careInFlight) return;
+  if (careInFlight) {
+    if (isLive()) refreshAfterCare = true;
+    return;
+  }
   await rewardRead.refresh(isLive);
+}
+function finishCare() {
+  careInFlight = false;
+  if (!refreshAfterCare) return;
+  refreshAfterCare = false;
+  void refreshRewards(() => watchers.size > 0).catch(() => {});
 }
 const publishRewards = (reward: Rewards) => {
   rewardSnapshot = reward;
@@ -1856,21 +1866,26 @@ export function OrchardPage({ onOpenMap }: { onOpenMap: () => void }) {
       notify(error instanceof Error ? error.message : String(error), true);
       return false;
     } finally {
-      careInFlight = false;
+      finishCare();
     }
   }
 
   const loading = (!rewards && !rewardUnavailable) || achievements === undefined;
   async function chooseAppearance(appearance: string | null) {
     if (careInFlight) return;
+    if (!rewardSnapshot || wardrobeSelection(rewardSnapshot, appearance) !== appearance) {
+      void refreshRewards(() => watchers.size > 0).catch(() => {});
+      return;
+    }
     careInFlight = true;
     rewardRead.invalidate();
     try {
       publishRewards(await rpc<Rewards>("focus.appearance", { appearance }));
     } catch (error) {
+      refreshAfterCare = true;
       notify(error instanceof Error ? error.message : String(error), true);
     } finally {
-      careInFlight = false;
+      finishCare();
     }
   }
   const orchardChapter = achievements?.orchard_after_bang;

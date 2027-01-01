@@ -178,3 +178,6 @@
   .weather-pick {padding:7px 10px}
 }
 @media(prefers-reduced-motion:reduce){.weather-ribbon .weather-open{transition:none}}
+.weather-ribbon[data-unset] .weather-open { min-height: 56px; padding-block: 9px; }
+.weather-ribbon[data-unset] .weather-emblem { width: 36px; height: 36px; }
+.weather-ribbon[data-unset] .weather-emblem svg { width: 24px; height: 24px; }

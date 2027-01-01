@@ -90,7 +90,7 @@ export type LedgerRecords = {
 export type LedgerData = LedgerRecords & { rev: string };
 export type LedgerTable = keyof LedgerRecords;
 export type LedgerWrite = { [K in LedgerTable]: { table: K; record: LedgerRecords[K][number] } }[LedgerTable];
-export type LedgerChange = { writes: LedgerWrite[] };
+export type LedgerChange = { writes: LedgerWrite[] } | { entrySelection: {ids:string[];removed:boolean} };
 export const emptyLedger = (): LedgerData => ({
   accounts: [],
   entries: [],

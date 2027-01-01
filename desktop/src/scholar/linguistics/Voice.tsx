@@ -703,7 +703,7 @@ function SessionEditor({
         >
           {modal === "remove" ? (
             <p>
-              {tx("{0}의 주석 {1}개가 함께 삭제됩니다.", tier.name, tier.items.length)} {tx("다음 편집 전까지 복원 가능 · 이전 주석으로")}
+              {tx("{0}의 주석 {1}개가 함께 삭제됩니다.", tier.name, tier.items.length)} {tx("다음 편집 전까지 ‘이전 주석으로’를 눌러 복구할 수 있습니다.")}
             </p>
           ) : (
             <>

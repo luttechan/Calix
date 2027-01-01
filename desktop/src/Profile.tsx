@@ -16,6 +16,7 @@ import {
   Trash2,
   Maximize2,
   Pencil,
+  Plus,
   GraduationCap,
   BookOpen,
   School,
@@ -93,7 +94,7 @@ function AcademicFields({ department, setDepartment, year, setYear, month, setMo
     <label>{t("학과")}<input required maxLength={80} disabled={disabled} value={department}
       onChange={event => setDepartment(event.target.value)} /></label>
     <fieldset className="academic-graduation-date">
-      <legend>{t("졸업 예정")}{currentDateEra() !== "gregorian" && " · " + t("서력")}</legend>
+      <legend>{t("졸업 예정")}{currentDateEra() !== "gregorian" && " (" + t("서력") + ")"}</legend>
       <div>
         <input aria-label={t("졸업 예정 연도")} required inputMode="numeric" pattern="[0-9]{4}"
           maxLength={4} placeholder={t("연도")} disabled={disabled} value={year}
@@ -416,6 +417,23 @@ export function ProfileSettings() {
     }
   };
   const greetingDisplay = greetingEditor(greeting);
+  const greetingBox = useRef<HTMLTextAreaElement>(null);
+  const [selectedChars, setSelectedChars] = useState(0);
+  const token = nicknameField();
+  function insertNickname() {
+    const box = greetingBox.current;
+    if (!box) return;
+    box.focus();
+    const { value, selectionStart: start, selectionEnd: end } = box;
+    const next = value.slice(0, start) + token + value.slice(end);
+    if (next.length > box.maxLength) return;
+    setGreeting(next);
+    setSelectedChars(0);
+    const caret = start + token.length;
+    requestAnimationFrame(() => {
+      if (box.value === next && document.activeElement === box) box.setSelectionRange(caret, caret);
+    });
+  }
   return (
     <>
       <section className="glass settings-panel profile-settings">
@@ -480,7 +498,9 @@ export function ProfileSettings() {
           <AcademicFields department={department} setDepartment={setDepartment} year={year} setYear={setYear}
             month={month} setMonth={setMonth} disabled={saving} />
           <label data-setting="greeting">{t("홈 문구")}{" "}<textarea
-              aria-label={t("홈 문구")}
+              ref={greetingBox}
+          aria-label={t("홈 문구")}
+          onSelect={({ currentTarget: box }) => setSelectedChars(box.selectionEnd - box.selectionStart)}
               required
               maxLength={120}
               rows={2}
@@ -488,8 +508,12 @@ export function ProfileSettings() {
               onChange={(event) => setGreeting(event.target.value)}
             />
           </label>
-          <p className="muted profile-placeholder">
-            {nicknameField()}{" "}{t("→ 내 닉네임 자동 입력")}{" "}</p>
+        <div className="greeting-tools">
+          <button type="button" onClick={insertNickname} disabled={saving || greetingDisplay.length - selectedChars + token.length > 120}>
+            <Plus size={14} aria-hidden />{t("닉네임")}
+          </button>
+          <small className="muted" dir="ltr">{greetingDisplay.length} / 120</small>
+        </div>
           <div className="greeting-preview">
             {welcomeText(greeting, nickname)}
           </div>

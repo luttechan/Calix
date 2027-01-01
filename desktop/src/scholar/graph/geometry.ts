@@ -11,7 +11,7 @@ import type { Row, WindowBox } from "./sheetData";
 
 export type Size = { w: number; h: number };
 export type View = Size & { box: WindowBox };
-export type Feature = { p: Pt; kind: "x절편" | "y절편" | "교점" | "극대" | "극소" };
+export type Feature = { p: Pt; otherId?:string; kind: "x절편" | "y절편" | "교점" | "극대" | "극소" };
 export type Geometry = {
   id: string;
   line: string;
@@ -289,18 +289,22 @@ function interest(view: View, active: string, rows: PlotRow[], curves: Geometry[
   if (!target || target.kind === "points" || target.strict || target.cost > 300) return marks;
   const { dx, dy } = projection(view),
     { left, right, bottom, top } = view.box;
-  const add = (point: Pt, kind: Feature["kind"]) => {
-    const [x, y] = point;
-    if (!sane(point) || x < left || x > right || y < bottom || y > top || marks.length >= 80)
-      return;
+  const add = (point: Pt, kind: Feature["kind"], otherId?:string) => {
+    if (!sane(point) || marks.length>=80 ||
+        point[0]<left-dx*1e-7 || point[0]>right+dx*1e-7 ||
+        point[1]<bottom-dy*1e-7 || point[1]>top+dy*1e-7) return;
+    const x=clamp(point[0],left,right), y=clamp(point[1],bottom,top);
     const overlap = marks.find(({ p }) => Math.hypot((p[0] - x) / dx, (p[1] - y) / dy) < 5);
     if (overlap) {
-      if (kind === "교점" || (overlap.kind !== "교점" && (kind === "극대" || kind === "극소")))
+      if (kind === "교점" || (overlap.kind !== "교점" && (kind === "극대" || kind === "극소"))) {
         overlap.kind = kind;
+        overlap.p = [x,y];
+        overlap.otherId = otherId;
+      }
       return;
     }
     const p: Pt = [Math.abs(x) < dx * 1e-7 ? 0 : x, Math.abs(y) < dy * 1e-7 ? 0 : y];
-    marks.push({ kind, p });
+    marks.push({ kind, p, ...(otherId?{otherId}:{}) });
   };
   function detect(
     f: (x: number) => number,
@@ -316,7 +320,7 @@ function interest(view: View, active: string, rows: PlotRow[], curves: Geometry[
       /* a constant zero has no isolated intercept */
     }
   }
-  function intersect(v: PathPart, b: PathPart) {
+  function intersect(v: PathPart, b: PathPart, otherId:string) {
     if (b.kind === "points" || b.kind === "param" || b.kind === "polar" || b.strict) return;
     const residual = (x: number, y: number) =>
       b.kind === "implicit"
@@ -330,7 +334,7 @@ function interest(view: View, active: string, rows: PlotRow[], curves: Geometry[
         (x) => residual(x, f(x)),
         left,
         right,
-        (x) => add([x, f(x)], "교점"),
+        (x) => add([x, f(x)], "교점",otherId),
       );
     } else if (v.kind === "x") {
       const f = (y: number) => horizontalValue(v, y);
@@ -338,7 +342,7 @@ function interest(view: View, active: string, rows: PlotRow[], curves: Geometry[
         (y) => residual(f(y), y),
         bottom,
         top,
-        (y) => add([f(y), y], "교점"),
+        (y) => add([f(y), y], "교점",otherId),
       );
     } else if (v.kind === "polar" || v.kind === "param") {
       const point = (t: number): Pt => [v.at(0, 0, t), v.second!(0, 0, t)];
@@ -348,7 +352,7 @@ function interest(view: View, active: string, rows: PlotRow[], curves: Geometry[
         v.hi!,
         (t) => {
           const p = point(t);
-          if (!v.allow || v.allow(...p, t)) add(p, "교점");
+          if (!v.allow || v.allow(...p, t)) add(p, "교점",otherId);
         },
       );
     }
@@ -412,10 +416,10 @@ function interest(view: View, active: string, rows: PlotRow[], curves: Geometry[
     if (!r.row.visible || r.row.id === active || !q || q.cost > 300) continue;
     if (target.kind === "implicit" && q.kind === "implicit" && !q.strict) {
       const segments = curves.find((g) => g.id === active)?.hit;
-      if (segments) contourCrossings(view, target, q, segments, (point) => add(point, "교점"));
+      if (segments) contourCrossings(view, target, q, segments, (point) => add(point, "교점",r.row.id));
     } else if (target.kind === "implicit" || q.kind === "param" || q.kind === "polar")
-      intersect(q, target);
-    else intersect(target, q);
+      intersect(q, target, r.row.id);
+    else intersect(target, q, r.row.id);
   }
   return marks;
 }

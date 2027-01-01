@@ -32,7 +32,6 @@ import {
   Edit,
   Jump,
   Metric,
-  NoRows,
   OptionalDate,
   Panel,
   SelectField,
@@ -248,7 +247,7 @@ function AwardDialog({
           </div>
           {futurePayment && (
             <small role="alert" className="wp-warn">
-              {t("지급일이 아직 지나지 않았습니다. 지급 전에는 ‘선발’을 선택하세요.")}
+              {t("지급일이 오늘보다 늦습니다. 지급 전에는 ‘선발’을 선택하세요.")}
             </small>
           )}
           {(cash || work || r.method === "loan") && (
@@ -519,7 +518,7 @@ function AidEstimator({ term, create }: { term: string; create: (a: Award) => vo
           {t("신청 내역 작성")}
         </button>
       </div>
-      <small>{t("기본 지원 상한입니다. 자격 심사 및 추가 지원은 별도이며, 실제 신청은 재단에서 합니다.")}</small>
+      <small>{t("한국장학재단에 별도로 신청해야 합니다. 심사 결과와 추가 지원에 따라 지급액이 달라집니다.")}</small>
       {year === 2027 && kind === "standard" && <AcademicCheck band={band} />}
       <div className="lg-wrap">
         <Source id={year === 2026 ? "aid26" : kind === "standard" ? "aid27" : "family"} />
@@ -712,7 +711,6 @@ export function Awards({
                 current={a.id === awardId}
               />
             ))}
-            {!rows.length && <NoRows>{t("이 학기에 등록한 장학금이 없습니다.")}</NoRows>}
             {c.work > 0 && (
               <div className="wp-inline lg-divider">
                 <span>
@@ -786,7 +784,7 @@ export function Awards({
                 )}
               </>
             ) : (
-              <small>{t("등록금에서 등록금성 장학금과 해당 학기 대출 잔액을 뺍니다.")}</small>
+              <small>{t("등록금 − 등록금성 장학금 − 해당 학기 대출 잔액")}</small>
             )}
             <div className="wp-inline">
               <Source id="duplicate" />

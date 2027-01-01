@@ -3,7 +3,8 @@ import { parse, compile, type Node, type Scope } from "./expressions";
 import { mathInput } from "./localNumber";
 import { finite, type Extent } from "./numeric";
 
-export type Definitions = { f?: string; g?: string };
+import { functionNames, isNamed, namedCall, callKeys, type Definitions } from "./named";
+export type { Definitions } from "./named";
 export type IntegralInput = { integrand: string; lower: string; upper: string; variable: string };
 export { defaultF, defaultG, defaultBounds, defaultFormula } from "./notebook";
 
@@ -94,7 +95,7 @@ export function integralInput(input: string, fallback = "f(x)"): IntegralInput |
     if (args.length === 3) {
       if (
         !/[a-z]\b/i.test(args[0].replace(/\b(inf|infinity|infinite|pi|e)\b/gi, "")) &&
-        /(?:\b[xtuvyz]\b|\b[fg]\s*\()/i.test(args[2]) &&
+        (/\b[xtuvyz]\b/i.test(args[2]) || namedCall(args[2])) &&
         infinity(args[2]) === undefined
       )
         return result(args[2], args[0], args[1]);
@@ -144,12 +145,12 @@ export function evalOn(tree: Node, params: Scope = {}, degrees = false) {
 }
 
 export function expandFormula(raw: string, defs: Definitions, vars: string[] = [], variable = "x") {
-  const functions = ["f", "g"];
+  const functions = functionNames(defs, [variable, ...vars]);
   const lookup = new Map<string, Node>();
   const used = new Set<string>();
   const references = new Set<string>();
   const formula = parse(operand(raw), [variable, ...vars], functions);
-  function definition(key: "f" | "g") {
+  function definition(key: string) {
     const cached = lookup.get(key);
     if (cached) return cached;
     const source = defs[key]
@@ -166,7 +167,7 @@ export function expandFormula(raw: string, defs: Definitions, vars: string[] = [
     if (n.op === "name") return n.key === param ? arg : n;
     if (n.op !== "call") return n;
     const parts = n.args.map((a) => expand(a, param, arg, stack, depth + 1));
-    if (n.key === "f" || n.key === "g") {
+    if (isNamed(n.key)) {
       if (stack.includes(n.key)) throw Error(tx("함수가 자기 자신을 참조합니다."));
       used.add(n.key);
       return expand(definition(n.key), "x", parts[0], [...stack, n.key], depth + 1);
@@ -199,7 +200,7 @@ export function sourceOf(node: Node, variable = "x"): string {
 export function inX(input: IntegralInput) {
   if (input.variable === "x") return input.integrand;
   return sourceOf(
-    parse(operand(input.integrand), [input.variable, "a", "b"], ["f", "g"]),
+    parse(operand(input.integrand), [input.variable, "a", "b"], callKeys(input.integrand).filter(k => k !== input.variable)),
     input.variable,
   );
 }

@@ -1287,6 +1287,16 @@ dialog > footer {
   padding: 16px;
   gap: 12px;
 }
+.finder-box { position: relative; }
+.finder-box input:not([type]) { padding-inline-end: 44px; }
+.finder-box .btn.icon {
+  position: absolute;
+  inset-inline-end: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.finder-empty { display: flex; align-items: center; gap: 12px; justify-content: space-between; flex-wrap: wrap; }
+.finder:empty { flex: 0 0 0; }
 .finder {
   display: grid;
   flex: 1 1 auto;
@@ -1298,11 +1308,12 @@ dialog > footer {
 }
 .finder button {
   display: grid;
-  grid-template-columns: 105px 1fr;
+  grid-template-columns: minmax(84px, 28%) minmax(0, 1fr);
+  overflow-wrap: anywhere;
   align-items: center;
   padding: 9px 12px;
   gap: 2px 8px;
-  text-align: left;
+  text-align: start;
   border-radius: 8px;
 }
 .finder button span {
@@ -1505,3 +1516,18 @@ dialog > footer {
   .titlebar .back { padding-inline:5px; }
   .current-project { max-width: min(19vw, 210px); }
 }
+.extra-functions, .named-entry {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+}
+.named-entry {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 4px;
+}
+.named-entry .btn.icon { margin-block-end: 2px; }
+.extra-functions input, .named-pair select { direction: ltr; text-align: left; }
+.extra-functions > .row { flex-wrap: wrap; }
+.science-inputs .formula-picks.expanded { grid-template-columns: repeat(auto-fit,minmax(min(100%,76px),1fr)); }
+.formula-picks.expanded .btn { overflow: auto; }

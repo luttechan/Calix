@@ -75,6 +75,52 @@ def link_archive():
     return content if hashlib.sha256(content).hexdigest() == DIGEST else None
 
 
+# Released 2.0.0 add-on. Fingerprint the installed files, independent of zip timestamps.
+PREVIOUS_LINKS = {"38c85f2354c518965cf3ec0e5eb805e4ca8c6d67b5c33edebb5459db4ce07598"}
+
+
+def fingerprint(files):
+    digest = hashlib.sha256()
+    for name, data in sorted(files.items()):
+        digest.update(name.encode("utf8") + b"\0" + hashlib.sha256(data).digest())
+    return digest.hexdigest()
+
+
+def link_files(content):
+    with zipfile.ZipFile(io.BytesIO(content)) as bundle:
+        files = {}
+        for item in bundle.infolist():
+            name = item.filename
+            require(name not in files and (name in {"LICENSE.txt", "manifest.json"} or
+                    (name.endswith(".py") and name[:-3].isascii() and name[:-3].isidentifier())))
+            files[name] = bundle.read(item)
+    require("__init__.py" in files and "manifest.json" in files and
+            json.loads(files["manifest.json"]).get("package") == LINK_NAME)
+    return files
+
+
+def installed_link(target):
+    require(ordinary(target, True))
+    files = {}
+    meta = None
+    size = 0
+    for file in target.iterdir():
+        if file.name == "__pycache__" and ordinary(file, True):
+            continue
+        if file.name == "user_files" and ordinary(file, True) and not any(file.iterdir()):
+            continue
+        require(ordinary(file))
+        size += file.stat().st_size
+        require(size <= 8 * 1024 * 1024)
+        if file.name == "meta.json":
+            meta = file.read_bytes()
+            settings = json.loads(meta)
+            require(isinstance(settings, dict) and not settings.get("disabled"))
+        else:
+            files[file.name] = file.read_bytes()
+    return fingerprint(files), meta
+
+
 def sync_info(libs, path):
     info = dict(available=bool(official_app()), link=False, install=False)
     try:
@@ -83,48 +129,91 @@ def sync_info(libs, path):
         return dict(info, manual=True)
     folder = path.parent.parent / "addons21"
     if os.path.lexists(folder) and not ordinary(folder, True):
-        return info
-    link = folder / LINK_NAME
-    if os.path.lexists(link):
-        return dict(info, link=ordinary(link, True) and ordinary(link/"__init__.py"))
-    return dict(info, install=bool(info["available"] and link_archive()))
+        return dict(info, blocked=True)
+    target = folder / LINK_NAME
+    try:
+        content = link_archive()
+        if not os.path.lexists(target):
+            return dict(info, install=bool(info["available"] and content))
+        installed, _ = installed_link(target)
+        if content and installed == fingerprint(link_files(content)):
+            return dict(info, link=True)
+        if installed in PREVIOUS_LINKS:
+            return dict(info, link=True, update=bool(info["available"] and content))
+    except (OSError, Problem, ValueError, zipfile.BadZipFile):
+        pass
+    return dict(info, blocked=True)
 
 
-def install_link(libs, path):
-    """Called only via the separate install-and-open button; never upgrade in place."""
+def install_link(libs, path, *, upgrade=False):
+    """Only run for an explicit sync/install action on a registered Anki base."""
     ready_for_anki(libs, path)
     content = link_archive()
     require(content, "현재 버전의 Memoria Link 파일을 확인할 수 없습니다.")
+    files = link_files(content)
     folder = path.parent.parent / "addons21"
     folder.mkdir(exist_ok=True)
     target = folder / LINK_NAME
-    require(ordinary(folder, True) and not os.path.lexists(target),
-            "기존 확장 프로그램을 유지했습니다. Anki의 확장 프로그램 목록을 확인하세요.")
-    # Stage outside addons21 so Anki never loads a partial package.
+    conflict = "기존 확장 프로그램을 유지했습니다. Anki의 확장 프로그램 목록을 확인하세요."
+    require(ordinary(folder, True) and os.path.lexists(target) == upgrade, conflict)
+    if upgrade:
+        previous, meta = installed_link(target)
+        require(previous in PREVIOUS_LINKS, conflict)
+        if meta is not None:
+            files["meta.json"] = meta
+    # Move a complete folder into place. Preserve the verified previous build outside addons21.
     with tempfile.TemporaryDirectory(dir=folder.parent, prefix=".memoria-link-") as tmp:
         staging = Path(tmp)/LINK_NAME
         staging.mkdir()
-        with zipfile.ZipFile(io.BytesIO(content)) as bundle:
-            for item in bundle.infolist():
-                name = item.filename
-                require(name in {"LICENSE.txt", "manifest.json"} or
-                        (name.endswith(".py") and name[:-3].isascii() and name[:-3].isidentifier()))
-                with (staging/name).open("xb") as stream:
-                    stream.write(bundle.read(item))
-        require(ordinary(staging/"__init__.py") and
-                json.loads((staging/"manifest.json").read_bytes()).get("package")==LINK_NAME)
-        require(ordinary(folder, True) and not os.path.lexists(target))
-        staging.rename(target)
+        for name, data in files.items():
+            with (staging/name).open("xb") as stream:
+                stream.write(data)
+        require(ordinary(folder, True) and os.path.lexists(target) == upgrade, conflict)
+        if upgrade:
+            require(installed_link(target) == (previous, meta), conflict)
+            backup = folder.parent / f".calix-link-backup-{time.time_ns()}"
+            target.rename(backup)
+        try:
+            staging.rename(target)
+        except OSError:
+            if upgrade and not os.path.lexists(target):
+                backup.rename(target)
+            raise
 
 
 def start_request(path, nonce, link):
-    return dict(token=nonce, path=path, sent=False, link=link, until=time.monotonic()+30)
+    return dict(token=nonce, path=path, sent=False, link=link, until=time.monotonic()+30,
+                since=int(time.time()*1000))
+
+
+def monitor(pending, link, reply):
+    pending["sent"] = True
+    ticket = reply.get("ticket") if isinstance(reply, dict) else None
+    if not isinstance(ticket, str) or len(ticket) != 32:
+        return False
+    pending.update(bridge=link, ticket=ticket, until=time.monotonic()+900)
+    return True
+
+
+def poll(pending):
+    if time.monotonic() >= pending["until"]:
+        return dict(status="check")
+    try:
+        result = pending["bridge"].call("syncProgress", {"ticket": pending["ticket"]})
+        state = result.get("status") if isinstance(result, dict) else None
+        if state in ("login", "syncing", "media", "complete", "cancelled", "check"):
+            return dict(status=state)
+    except Problem:
+        pass
+    return dict(status="check")
 
 
 def continue_request(libs, pending, token, *, anki_connect=False):
     """Wait for the requested profile only. A missing response is not permission to retry sync."""
     import linking
     require(pending and pending["token"]==token, "서재를 다시 여세요.", "closed")
+    if pending.get("ticket") and not anki_connect:
+        return poll(pending)
     require(not pending["sent"], "이미 요청했습니다. Anki에서 진행 상황을 확인하세요.")
     path = pending["path"]
     if anki_connect:
@@ -141,10 +230,13 @@ def continue_request(libs, pending, token, *, anki_connect=False):
         book = link.call("open",dict(id=identifier(path)))
         require(isinstance(book,dict) and isinstance(book.get("session"),str) and book["session"])
         args = dict(session=book["session"],ankiweb=True)
+        if book.get("syncMonitor") is True:
+            args["since"] = pending["since"]
         if time.monotonic()>=pending["until"]:
             return dict(status="manual")
         pending["sent"] = True
-        link.call("sync",args)
+        if monitor(pending, link, link.call("sync", args)):
+            return dict(status="syncing")
     except Problem as exc:
         if exc.code=="inuse" and not pending["sent"]:
             return dict(status="busy")

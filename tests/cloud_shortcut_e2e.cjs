@@ -37,8 +37,9 @@ function call(method, params = {}) {
     child.stdin.write(JSON.stringify([method, params]) + "\n");
   });
 }
-// Third argument: --planner, --work-pay, --weather, --guide or the extracted Orchard directory.
-const workPay = process.argv[3] === "--work-pay";
+// Third argument: --planner, --work-pay, --work-selection, --weather, --guide or the extracted Orchard directory.
+const workSelection = process.argv[3] === "--work-selection";
+const workPay = workSelection || process.argv[3] === "--work-pay";
 const weather = process.argv[3] === "--weather";
 const plannerDay = process.argv[3] === "--planner" || workPay || weather;
 const checkGuide = process.argv[3] === "--guide";
@@ -224,6 +225,7 @@ async function syncDone() {
     }
     if (plannerDay) {
       const check = weather ? require("./weather_e2e.cjs") :
+        workSelection ? require("./work_selection_e2e.cjs") :
         workPay ? require("./work_pay_e2e.cjs") : require("./planner_day_e2e.cjs");
       await check({ init, call, shot, current: () => page });
       assert.deepEqual(failed, []);
@@ -554,5 +556,68 @@ async function orchardPromotions() {
   await inspect(2);
   assert.equal((await call("focus.rewards")).appearance, null);
   await shot("follow-active");
+
+  await init("wardrobe-limits", 1280, 800, { highForm: true, theme: "aurora-dusk", look: "dusk" });
+  const dismissGuide = page.locator(".menu-coach .coach-close").first();
+  const finishGuide = async () => {
+    if (await dismissGuide.isVisible()) {
+      await dismissGuide.click();
+      await dismissGuide.waitFor({ state: "hidden" });
+    }
+  };
+  await finishGuide();
+  await page.locator("button.orchard-shortcut").click();
+  await page.locator(".hud-switch button").first().waitFor();
+  await dismissGuide.waitFor({ timeout: 2400 }).catch(() => {});
+  await finishGuide();
+  await levels();
+  const openWardrobe = async () => {
+    await finishGuide();
+    await page.locator(".wardrobe-toggle").click();
+    await page.locator("dialog.pet-wardrobe[open]").waitFor();
+  };
+  const wardrobe = page.locator(".pet-wardrobe");
+  const forms = wardrobe.locator(".wardrobe-grid button");
+  const auto = wardrobe.locator(".wardrobe-auto");
+  const updateLevel = async (tier) => {
+    const state = await call("@previewLevel", { tier });
+    assert.equal(state.earnedTier, 29);
+    assert.equal(state.appearanceTier, tier ?? 29);
+    await page.evaluate(() => window.dispatchEvent(new Event("calix:focus-rewards-changed")));
+    return state;
+  };
+  await openWardrobe();
+  await forms.nth(29).waitFor();
+  assert.equal(await forms.nth(19).getAttribute("aria-pressed"), "true");
+  await forms.nth(19).focus();
+  await shot("wardrobe-initial", wardrobe);
+  assert.equal((await updateLevel(8)).appearance, null);
+  await forms.nth(9).waitFor({ state: "detached" });
+  assert.equal(await forms.count(), 9);
+  assert.equal(await auto.getAttribute("aria-pressed"), "true");
+  assert.match(await auto.innerText(), /월하백련/);
+  await shot("wardrobe-level-9", wardrobe);
+  await page.keyboard.press("Escape");
+  await wardrobe.waitFor({ state: "detached" });
+  await page.locator('.focus-pet-figure canvas[aria-label="월하백련"]').waitFor();
+  await page.reload();
+  await page.locator("button.orchard-shortcut").click();
+  await levels();
+  await openWardrobe();
+  await forms.nth(8).waitFor();
+  assert.equal(await forms.count(), 9);
+  await forms.nth(2).click();
+  await page.locator('.focus-pet-figure canvas[aria-label="망고"]').waitFor();
+  await openWardrobe();
+  await updateLevel(0);
+  await forms.nth(1).waitFor({ state: "detached" });
+  assert.equal(await forms.count(), 1);
+  await shot("wardrobe-level-1", wardrobe);
+  assert.equal((await updateLevel(null)).appearance, "19");
+  await forms.nth(29).waitFor();
+  assert.equal(await forms.nth(19).getAttribute("aria-pressed"), "true");
+  await shot("wardrobe-restored", wardrobe);
+  await page.keyboard.press("Escape");
+  console.log("PASS: live wardrobe Lv.30 to Lv.9, reload, lower pin, Lv.1 and restore Lv.20");
   console.log("PASS: previous form, reload and follow current stage");
 }

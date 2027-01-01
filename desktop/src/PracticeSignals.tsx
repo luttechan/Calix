@@ -332,9 +332,6 @@ export function Readiness({
                   </li>
                 ))}
             </ol>
-            <p className="exam-hint">
-              {t("시험 시작 시 전체 화면에 남은 시간을 표시합니다.")}
-            </p>
           </>
         )}
         {(timer.error || timer.notice) && (
@@ -352,7 +349,7 @@ export function Readiness({
             </button>
             <button
               type="button"
-              className="primary"
+              className="primary" title={t("타이머 전체 화면")} aria-description={t("타이머 전체 화면")}
               disabled={timer.busy || !!missing}
               onClick={() =>
                 void timer.start(paper, label).then((ok) => {
@@ -360,8 +357,8 @@ export function Readiness({
                 })
               }
             >
-              <Maximize2 size={16} />
-              {t("준비 완료, 시험 시작")}
+            <Maximize2 size={16} aria-hidden />
+            {t("시험 시작")}
             </button>
           </>
         ) : (

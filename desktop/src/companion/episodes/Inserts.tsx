@@ -37,7 +37,7 @@ function Follow() {
   return <div className="ep-follow">{art ? <OrchardAssistant skin={cloneAssistant} artwork={art}/> : <Face actor="clone"/>}</div>;
 }
 
-const names = { clone:["클로네 로랑","조종 · 항법"], lisette:["리제트 로셰","항법 보조 · 통신"], gana:["가나","개인 학습 지원"] };
+const names = { clone:["클로네 로랑","조종 및 항법"], lisette:["리제트 로셰","항법 보조 및 통신"], gana:["가나","개인 학습 지원"] };
 
 function Welcome({step:{line:n},unlocked,next,back}:Props) {
   const [pick,setPick] = useState<keyof typeof names>("clone");
@@ -65,13 +65,13 @@ function Plan({n}:{n:number}) {
     <h3><Film/> 이번 분기</h3>
     <div className="ep-week">{["월","화","수","목","금","토"].map((d,i)=><div key={d}>{d}
       <strong>{[2,1,0,3,2,3][i]}</strong></div>)}</div>
-    {n>=1242 && <p>11편{n>=1258 && <> × 24분</>}{n>=1260 && <b> · 4시간 24분</b>}</p>}
+    {n>=1242 && <p>11편{n>=1258 && <> × 24분</>}{n>=1260 && <b> = 4시간 24분</b>}</p>}
   </Window>;
   return <Window label="이번 학기" className="ep-sheet" side={n>=1908?"right":"left"}>
     <h3><CalendarDays/> 시간표</h3>
     <div className="ep-plan">
-      <span><Sun/> 06:30 <b>운동 · 30분</b></span>
-      <span><Languages/> 아침 <b>단어 50개 · 30분</b></span>
+      <span><Sun/> 06:30 <b>운동 30분</b></span>
+      <span><Languages/> 아침 <b>단어 50개 (30분)</b></span>
       <span><GraduationCap/> 전공 <b>강의</b></span>
       {n>=1178 && <span><Coffee/> 토요일 <b>14:00~17:00　자유 시간</b></span>}
       {n>=1406 && n<1990 && <span><Film/> 애니메이션 <b>11편</b></span>}
@@ -183,7 +183,7 @@ function Alarms({n,next}:{n:number;next:()=>void}) {
       return i===4 ? <button type="button" key={time} className="ep-alarm-row" aria-expanded={editing} aria-pressed={editing||n>=556}
         onClick={()=>{if(n===566)next(); else if(n!==570)edit(editing?undefined:n)}}>{row}</button> : <div className="ep-alarm-row" key={time}>{row}</div>;
     })}
-    {editing && <div className="ep-edit"><small>알람 이름 · 07:05</small><strong>제발</strong>
+    {editing && <div className="ep-edit"><small>알람 이름 (07:05)</small><strong>제발</strong>
       <button type="button" onClick={()=>{edit(undefined);if(n===570)next();}}>그대로 두기</button></div>}
   </Window>;
 }

@@ -72,7 +72,7 @@ function useLevel() {
 export function MenuMute() {
   const { audio, volume, title } = useLevel();
   const Icon = !volume ? VolumeX : volume < 45 ? Volume1 : Volume2;
-  const action = title + " · " + t(volume ? "소리 끄기" : "소리 켜기");
+  const action = title + " " + t(volume ? "소리 끄기" : "소리 켜기");
   return <button type="button" className="co-audio-key" data-co-quiet=""
       aria-label={title} aria-pressed={!!volume} title={action} onClick={() => audio.toggle()}>
     <Icon size={17}/>
@@ -90,7 +90,7 @@ export function MenuVolume() {
     <div className="co-audio-tools">
       <MenuMute/>
       <input type="range" min="0" max="100" step="1" value={volume}
-        aria-label={title + " · " + t("음량")} aria-valuetext={volume + "%"}
+        aria-label={title + " " + t("음량")} aria-valuetext={volume + "%"}
         onChange={e => audio.setVolume(e.currentTarget.valueAsNumber)}
         onPointerUp={commit} onBlur={() => audio.save()} onPointerCancel={() => audio.save()}
         onKeyUp={e => { if (/^(Arrow(Left|Right|Up|Down)|Page(Up|Down)|Home|End)$/.test(e.key)) commit(); }}/>

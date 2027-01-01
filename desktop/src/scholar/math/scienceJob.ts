@@ -3,7 +3,7 @@ import { calculus } from "../mathematics/methods";
 import { parse, tex } from "./expressions";
 import { curve } from "../graph/curves";
 import { attempt, lin, type Extent } from "./numeric";
-import { evalOn, expandFormula } from "./functionInput";
+import { evalOn, expandFormula, sourceOf } from "./functionInput";
 import { polynomialIntegral } from "./primitive";
 
 export type Request =
@@ -21,7 +21,9 @@ export function evaluateSheet(...args: Parameters<typeof calculus>) {
     r.used.size > 1
       ? [...r.used].sort().map((k) => {
           const tree = expandFormula(k + "(x)", r.defs, ["a", "b"]).node;
-          return { name: k + "(x)", data: curve(evalOn(tree, r.vars), range, 961, r.features) };
+          const source = sourceOf(tree);
+          return { name: k + "(x)", source, canGraph: attempt(() => parse(source, ["x","a","b"])).ok,
+            data: curve(evalOn(tree, r.vars), range, 961, r.features) };
         })
       : [];
   const xs = data.map((p) => p[1]).filter(Number.isFinite);

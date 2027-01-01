@@ -74,8 +74,6 @@ export class ProjectionAudio {
   private diving = false;
   private songChange = 0;
   private generation = 0;
-  private lastTick = 0;
-  private nextSyllable = 0;
   private quiet = false;
   private disposed = false;
   private missing: Miss = () => {};
@@ -191,24 +189,12 @@ export class ProjectionAudio {
       });
     }
   }
-  // Brief, different mechanical key clicks; punctuation and silences have no voice.
-  tick(speaker:Speaker) {
-    const c=this.context;
-    if(!speaker || this.disposed || this.quiet || c.state!=="running" || c.currentTime-this.lastTick<.082) return;
-    this.lastTick=c.currentTime;
-    const osc=c.createOscillator(), gain=c.createGain();
-    osc.type="triangle";
-    const f=speaker==="클로네"?710:speaker==="리제트"?635:speaker==="가나"?510:speaker==="나"?376:246;
-    osc.frequency.value=f*[1,.97,1.05,1.02,.94][this.nextSyllable++%5];
-    const t=c.currentTime;
-    osc.frequency.exponentialRampToValueAtTime(f*.62,t+.027);
-    gain.gain.value=.0001;
-    gain.gain.exponentialRampToValueAtTime(.019,t+.004);
-    gain.gain.exponentialRampToValueAtTime(.0001,t+.031);
-    osc.connect(gain).connect(this.bus);
-    osc.onended=()=>{osc.disconnect();gain.disconnect();};
-    osc.start(t);osc.stop(t+.036);
+  lettersReady() { return this.disposed || this.quiet || this.props.letters.ready(); }
+  tick(speaker:Speaker, ordinal:number) {
+    if (this.disposed || this.quiet || this.paused) return;
+    this.props.letters.tick(speaker, ordinal);
   }
+  stopLetters() { this.props.letters.stop(); }
   volume(level:number) {
     if(this.disposed) return;
     this.quiet=level===0;

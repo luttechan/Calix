@@ -411,8 +411,9 @@
 
 /* Forms */
 .modal.wp-dialog {
+  --dialog-gutter: clamp(16px, 2.2vw, 24px);
   width: min(580px, calc(100vw - 48px));
-  padding: 24px;
+  padding: 0 var(--dialog-gutter) var(--dialog-gutter);
 }
 .modal.wp-dialog.wp-job-modal {
   width: min(960px, calc(100vw - 48px));
@@ -502,10 +503,33 @@
   position: relative;
   display: block;
 }
+.wp-number input[data-money],
 .wp-number input[type="number"] {
   padding-inline-end: 34px;
   appearance: textfield;
 }
+.wp-number input[data-money] {
+  font-variant-numeric:tabular-nums;
+  padding-inline-end:38px;
+  min-width:0;
+}
+.wp-number input[data-money][aria-invalid="true"] {border-color:color-mix(in srgb,#f07168 68%,var(--line))}
+.wp-number .wp-amount-error {
+  display:block;
+  margin-top:4px;
+  color:color-mix(in srgb, #e75c45 47%, var(--ink));
+  font-size:12px;
+  line-height:1.45;
+  overflow-wrap:anywhere;
+}
+.wp-number:has(.wp-amount-error) > small {top:20px}
+.wp-pair:has(.wp-amount-error) {align-items:start}
+.wp-number .wp-amount-hint {
+  position:absolute;z-index:5;inset-inline-start:0;top:100%;margin-top:3px;padding:6px 9px;
+  background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;
+  font-size:12px;line-height:1.4;
+}
+[dir="rtl"] .wp-number input[data-money]{padding-inline-start:48px;padding-inline-end:12px}
 .wp-number input::-webkit-inner-spin-button,
 .wp-number input::-webkit-outer-spin-button {
   appearance: none;
@@ -520,7 +544,7 @@
 }
 .wp-form button.wp-rate-link {
   align-self: flex-start;
-  min-height: 0;
+  min-height: 30px;
   padding: 0;
   font-size: 13px;
   color: var(--wp-tint);
@@ -574,6 +598,22 @@
 }
 .wp-actions > button {
   min-height: 40px;
+}
+.modal.wp-dialog .wp-actions > button.danger:not(:last-child) {
+  color: color-mix(in srgb, #cf284f 48%, var(--ink)) !important;
+}
+.modal.wp-dialog .wp-actions > button.danger:last-child {
+  color: white !important;
+  background: #ac2947;
+  border-color: #ac2947;
+}
+.modal.wp-dialog .wp-actions > button.danger:last-child:enabled:hover {
+  background: #96203c;
+  border-color: #96203c;
+}
+.modal.wp-dialog .wp-actions > button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
 }
 .wp-week {
   display: grid;

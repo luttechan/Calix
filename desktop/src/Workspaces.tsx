@@ -117,6 +117,7 @@ export function ChecklistPage({jump,onStudy,onCalendar}:{jump?:{id:string};onStu
   const [draftSection, setDraftSection] = useState<number | null>(null);
   const adding = draftSection !== null;
   const addButton = useRef<HTMLButtonElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
   const newRow = useRef<HTMLTableRowElement>(null);
   const [listPage, setListPage] = useState(0),
     [section, setSection] = useState(1),
@@ -282,7 +283,7 @@ export function ChecklistPage({jump,onStudy,onCalendar}:{jump?:{id:string};onStu
         </header>
         <div className="checklist-tools">
           <input
-            type="search" autoComplete="off"
+            ref={searchInput} type="search" autoComplete="off"
             aria-label={t("할 일 검색")}
             placeholder={t("할 일 검색")}
             value={search}
@@ -442,8 +443,8 @@ export function ChecklistPage({jump,onStudy,onCalendar}:{jump?:{id:string};onStu
           {!adding && !rows.length && <div className="empty af-tasks-empty" role="status">
             <EmptyDesk/>
             {scope!=="all"||pending||search.trim()?<>
-              <span>{t("검색 결과 없음")}</span>
-              <button type="button" onClick={()=>{setSearch("");filter("all");setPending(false);setListPage(0);setReveal(null)}}>{t("필터 초기화")}</button>
+              <span>{t(search.trim() ? "검색 결과 없음" : "할 일 없음")}</span>
+              <button type="button" onClick={()=>{setSearch("");filter("all");setPending(false);setListPage(0);setReveal(null);searchInput.current?.focus()}}>{t("필터 초기화")}</button>
             </>:t("할 일 없음")}
           </div>}
         </div>
@@ -570,6 +571,7 @@ function BatchImport({ onClose, onImported }: { onClose: () => void; onImported:
     [kind, setKind] = useState("all"),
     [keys, setKeys] = useState(new Set<string>()),
     [saving, setSaving] = useState(false);
+  const importSearch = useRef<HTMLInputElement>(null);
   const [selectedOnly, setSelectedOnly] = useState(false);
   const [error, setError] = useState("");
   const available = useMemo(() => {
@@ -619,7 +621,7 @@ function BatchImport({ onClose, onImported }: { onClose: () => void; onImported:
     <Modal title={t("일괄 가져오기")} onClose={onClose} beforeClose={exit.beforeClose} className="checklist-import" wide>
       <div className="import-toolbar" inert={saving}>
         <input
-          type="search" data-initial-focus autoComplete="off" disabled={reviewing}
+          ref={importSearch} type="search" data-initial-focus autoComplete="off" disabled={reviewing}
           aria-label={t("가져올 일정 검색")}
           placeholder={t("일정 또는 과목 검색")}
           value={query}
@@ -651,7 +653,12 @@ function BatchImport({ onClose, onImported }: { onClose: () => void; onImported:
             <small>{dueText(e.due_at)}</small>
           </label>
         ))}
-        {!rows.length && <div className="empty">{t(available.length ? "검색 결과 없음" : "가져올 일정 없음")}</div>}
+      {!rows.length && <div className="empty">
+        <span role="status">{t(available.length ? "검색 결과 없음" : "가져올 일정 없음")}</span>
+        {filtered && <button type="button" onClick={() => {
+          setQuery(""); setKind("all"); setPage(0); importSearch.current?.focus();
+        }}>{t("필터 초기화")}</button>}
+      </div>}
       </div>
       <div className="selection-tools" inert={saving}>
         <button type="button" aria-pressed={reviewing} disabled={!selected.length}
@@ -842,13 +849,13 @@ export function SettingsPage({ jump, onSearch }: { jump?: SettingJump; onSearch:
           <section className="glass settings-panel menu-settings">
             <div className="settings-heading"><SlidersHorizontal aria-hidden="true" /><h2>{t("출결")}</h2></div>
             {([
-              ["attendance_visible", "메뉴 표시", "사이드바에 출결 메뉴 표시"],
+              ["attendance_visible", "사이드바에 출결 메뉴 표시", ""],
               ["attendance_sync", "출결 동기화", "다음 동기화부터 출결 기록 포함"],
             ] as const).map(([key, label, description]) => (
               <label className="menu-option" key={key} data-setting={key}>
                 <span>
                   <strong>{t(label)}</strong>
-                  <small>{t(description)}</small>
+                  {description && <small>{t(description)}</small>}
                 </span>
                 <input
                   type="checkbox"

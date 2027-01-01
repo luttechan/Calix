@@ -123,6 +123,7 @@ const GradeRow = memo(function GradeRow({
         <span className="grade-field-label">{t("성적")}</span>
         <select
           {...attrs("grade")}
+            dir={item.grade ? "ltr" : undefined}
           aria-label={t("{0} 성적", [item.title || t("새 과목")])}
           value={item.grade}
           onChange={(event) => field("grade", event.target.value)}
@@ -132,7 +133,7 @@ const GradeRow = memo(function GradeRow({
             <option value={item.grade}>{item.grade}{" "}{t("(미지원)")}</option>
           )}
           {options.map((grade) => (
-            <option key={grade}>{grade}</option>
+            <option key={grade} dir="ltr">{grade}</option>
           ))}
         </select>
         {error("grade")}
@@ -736,7 +737,7 @@ export function GradesPage() {
                   }
                 }}
               />
-              <span>{visible.length}{t("과목")}</span>
+              <span role="status"><bdi>{visible.length}</bdi>{t("과목")}</span>
             </div>
             <fieldset disabled={pending && !writingRows.current} className="grade-edit-fields">
               <div className="grade-table">

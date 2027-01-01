@@ -4,10 +4,12 @@ import { isScientific, type ScientificContext } from "../math/scientific";
 import { editExpression } from "../math/keyEdit";
 import { defaultBounds, defaultF, defaultFormula, integralInput } from "../math/functionInput";
 import { notebook } from "../math/notebook";
+import { additional, type Additional } from "../math/named";
+import { FunctionRows, useExtraFunctions } from "../math/FunctionRows";
 import { useScience } from "../math/useScience";
 import { fromCalculator } from "../graph/editGraph";
 import { report } from "../io";
-import { ArrowLeftRight, Delete, X, ChartSpline } from "lucide-react";
+import { ArrowLeftRight, Delete, X, ChartSpline, Undo2 } from "lucide-react";
 import {
   Panel,
   Field,
@@ -145,6 +147,21 @@ function Standard() {
   const [prior, change] = useCell<Num>("answer", zero);
   const [moreOpen, toggle] = useCell("extra", false);
   const [last, confirm] = useState("");
+  const [removals, setRemovals] = useState<{ before: CalcRecord[]; after: CalcRecord[] }[]>([]);
+  // Only undo a removal against the exact list it produced. Loaded projects
+  // and newly submitted calculations have their own history.
+  const lastRemoval = removals[removals.length - 1];
+  const canUndo = !!lastRemoval && lastRemoval.after === history;
+  function removeRecord(i: number) {
+    const after = history.filter((_, j) => j !== i);
+    setRemovals([...(canUndo ? removals : []), { before: history, after }]);
+    record(items => items === history ? after : items);
+  }
+  function undoRemoval() {
+    if (!canUndo) return;
+    record(items => items === lastRemoval.after ? lastRemoval.before : items);
+    setRemovals(removals.slice(0, -1));
+  }
   const field = useRef<HTMLInputElement>(null);
   // Restore the selection with this edit, before a fast second key can arrive.
   const pending = useRef<[number, number] | null>(null);
@@ -167,6 +184,14 @@ function Standard() {
   const saved = snapshot ?? notebook(project.data);
   const expression = attempt(() => integralInput(saved.expr || "f(x)"));
   const context = expression.ok && expression.value ? { ...saved, expr: expression.value.integrand } : saved;
+  const [currentFunctions, setFunctions] = useExtraFunctions();
+  const functions = snapshot ? additional(snapshot) : currentFunctions;
+  function changeFunctions(next: Additional) {
+    if (!snapshot) {setFunctions(next); return;}
+    const saved = {...snapshot};
+    for (const k of Object.keys(functions)) delete saved[k];
+    restore({...saved,...next});
+  }
   const {current:asyncResult,previous} = useScience(advanced ? {kind:"scientific",args:[raw,degrees,complex,prior,context]} : null);
   const r = advanced ? asyncResult ?? {ok:false as const,error:tx("계산 중")} :
     attempt(() => calculate(raw, degrees, complex, prior));
@@ -189,6 +214,7 @@ function Standard() {
       return;
     }
     const { re, im } = r.value;
+    if (removals.length) setRemovals([]);
     record((xs) =>
       [{ raw, re, im, prior, domain, angle, ...(advanced?{context}:{}) }, ...xs].slice(0, 120),
     );
@@ -230,6 +256,7 @@ function Standard() {
       "mathematics.calcRaw":replaceAns(defs.f??defaultF),
       "mathematics.calcParams":{a:context.a??"1",b:context.b??"2"},
       "mathematics.operator":{...defaultFormula,g:replaceAns(defs.g??"0"),expr:replaceAns(equation)},
+      "mathematics.functions":Object.fromEntries(Object.entries(additional(defs)).map(([k,v])=>[k,replaceAns(v)])),
       "mathematics.calc":{...defaultBounds,...(data?{l:replaceAns(data.lower),r:replaceAns(data.upper)}:{})},
     });
   }
@@ -431,8 +458,9 @@ function Standard() {
         {!complex&&<Panel title={tx("함수 입력")} className="calc-functions">
           <Field label="f(x)" value={context.f??""} set={text=>changeDefinition("f",text)} mono maxLength={600}/>
           <Field label="g(x)" value={context.g??""} set={text=>changeDefinition("g",text)} mono maxLength={600}/>
+          <FunctionRows functions={functions} change={changeFunctions}/>
           <Row className="tight">
-            {["f(x)","g(x)","f(x)-g(x)"].map(f=>
+            {["f(x)","g(x)",...Object.keys(functions).map(k=>k+"(x)"),"f(x)-g(x)"].map(f=>
               <Btn key={f} onClick={()=>key(f)} dir="ltr">{f}</Btn>)}
             {snapshot&&<Btn onClick={()=>restore(undefined)}>{tx("현재 함수")}</Btn>}
           </Row>
@@ -446,29 +474,36 @@ function Standard() {
         <Panel
           title={tx("계산 기록")}
           actions={
-            <CSV
-              name="calculations"
-              rows={[
-                [
-                  tx("식"),
-                  tx("각도"),
-                  tx("수 체계"),
-                  tx("이전 실수부"),
-                  tx("이전 허수부"),
-                  tx("실수부"),
-                  tx("허수부"),
-                ],
-                ...history.map((x) => [
-                  x.raw,
-                  x.angle,
-                  x.domain,
-                  x.prior.re,
-                  x.prior.im,
-                  x.re,
-                  x.im,
-                ]),
-              ]}
-            />
+            <>
+              {canUndo && (
+                <Btn look="subtle" icon={<Undo2 />} onClick={undoRemoval} data-undo-record>
+                  {tx("실행 취소")}
+                </Btn>
+              )}
+              <CSV
+                name="calculations"
+                rows={[
+                  [
+                    tx("식"),
+                    tx("각도"),
+                    tx("수 체계"),
+                    tx("이전 실수부"),
+                    tx("이전 허수부"),
+                    tx("실수부"),
+                    tx("허수부"),
+                  ],
+                  ...history.map((x) => [
+                    x.raw,
+                    x.angle,
+                    x.domain,
+                    x.prior.re,
+                    x.prior.im,
+                    x.re,
+                    x.im,
+                  ]),
+                ]}
+              />
+            </>
           }
         >
           {!history.length && <Empty>{tx("계산 내역 없음")}</Empty>}
@@ -494,9 +529,7 @@ function Standard() {
                 <Copy label={tx("결과 복사")} value={literal(item)} />
                 <IconBtn
                   label={tx("계산 기록 삭제")}
-                  title={tx("계산 기록 삭제") + " · " + tx("되돌릴 수 없습니다.")}
-                  aria-description={tx("되돌릴 수 없습니다.")}
-                  onClick={() => record((xs) => xs.filter((_, j) => j !== i))}
+                  onClick={() => removeRecord(i)}
                 >
                   <X />
                 </IconBtn>

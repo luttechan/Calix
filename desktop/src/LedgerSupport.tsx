@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { t } from "./i18n";
 import { Choices } from "./WorkPayTerms";
-import { Jump, NoRows } from "./LedgerUI";
+import { Jump } from "./LedgerUI";
 import { Source, type SourceId } from "./LedgerSource";
 import { ledgerTabs, type LedgerTab } from "./ledgerMenu";
 
@@ -19,7 +19,7 @@ export const policies: Policy[] = [
   [
     "college",
     "국가장학금 Ⅰ유형",
-    "2027년 1학기 1차 접수는 1월 7일 18시까지, 서류 제출과 가구원 동의는 1월 14일 18시까지입니다.",
+    "2027년 1학기 1차 신청은 1월 7일 18시, 서류 제출과 가구원 동의는 1월 14일 18시 마감입니다.",
     "national",
     "awards",
   ],
@@ -33,7 +33,7 @@ export const policies: Policy[] = [
   [
     "college",
     "다자녀 국가장학금",
-    "자녀 수와 신청자의 출생 순서, 학자금 지원구간별 한도를 확인하세요.",
+    "지원 한도는 자녀 수와 출생 순서, 학자금 지원구간에 따라 다릅니다.",
     "family",
     "awards",
   ],
@@ -47,7 +47,7 @@ export const policies: Policy[] = [
   [
     "college",
     "교내외 장학금",
-    "부산외국어대학교의 성적, 생활비, 외부 재단 장학 공고를 모아 볼 수 있습니다.",
+    "부산외국어대학교 성적 장학금, 생활비 지원, 외부 재단 장학 공고",
     "bufs",
     "awards",
   ],
@@ -103,7 +103,7 @@ export const policies: Policy[] = [
   [
     "college",
     "대학생 청소년교육지원장학금",
-    "초중고 학생 교육 지원 활동. 연간 최소 활동 시간과 근로장학 중복 참여 제한을 확인하세요.",
+    "초중고 학생 교육 지원 활동. 연간 최소 활동 시간과 근로장학 중복 참여 제한이 있습니다.",
     "mentor",
     "awards",
   ],
@@ -187,7 +187,7 @@ export const policies: Policy[] = [
   [
     "work",
     "최저임금",
-    "근무한 날짜의 고시 금액을 적용합니다. 결정되지 않은 연도는 시급을 직접 지정합니다.",
+    "근무일 기준 고시 시급을 적용합니다. 미고시 연도는 시급을 직접 입력합니다.",
     "minimum",
     "workPay",
   ],
@@ -201,7 +201,7 @@ export const policies: Policy[] = [
   [
     "work",
     "연장근로",
-    "근무 시간, 사업장 규모와 근로계약에 따라 가산 요건이 달라집니다. 연장 구간과 배율을 직접 조정할 수 있습니다.",
+    "가산 조건은 근무 시간과 사업장 규모, 근로계약에 따라 다릅니다. 연장 구간과 배율은 수정할 수 있습니다.",
     "extra",
     "workPay",
   ],
@@ -280,6 +280,12 @@ export type AwardPreset = { source: SourceId; title: string };
 export function Support({ startAward }: { startAward: (preset: AwardPreset) => void }) {
   const [selected, set] = useState<Group>("all");
   const [q, search] = useState("");
+  const searchInput = useRef<HTMLInputElement>(null);
+  function clearFilters() {
+    search("");
+    set("all");
+    searchInput.current?.focus();
+  }
   const terms = q.trim().split(/\s+/).map(normalize);
   const filtered = policies.filter(
     ([group], index) =>
@@ -297,7 +303,7 @@ export function Support({ startAward }: { startAward: (preset: AwardPreset) => v
         <label className="lg-policy-search">
           <Search size={15} />
           <input
-            type="search"
+            ref={searchInput} type="search"
             value={q}
             aria-label={t("지원제도 검색")}
             onChange={(e) => search(e.target.value)}
@@ -307,9 +313,14 @@ export function Support({ startAward }: { startAward: (preset: AwardPreset) => v
       </div>
       <div className="wp-inline">
         <small>{t("국내 제도 (2026. 12. 31. 기준)")}</small>
-        <small>
-          {filtered.length} / {policies.length}
-        </small>
+        <div className="lg-wrap">
+          <small role="status" aria-atomic="true">
+            {filtered.length ? <bdi dir="ltr">{filtered.length} / {policies.length}</bdi> : t("검색 결과 없음")}
+          </small>
+          <button type="button" disabled={selected === "all" && !q.trim()} className="text-button" onClick={clearFilters}>
+            {t("필터 초기화")}
+          </button>
+        </div>
       </div>
       <div className="lg-policies">
         {filtered.map(([group, title, body, id, tab]) => {
@@ -339,7 +350,6 @@ export function Support({ startAward }: { startAward: (preset: AwardPreset) => v
             </article>
           );
         })}
-        {!filtered.length && <NoRows>{t("일치하는 제도가 없습니다.")}</NoRows>}
       </div>
     </>
   );

@@ -20,6 +20,7 @@ import {
 } from "../math/expressions";
 import { scalar } from "../math/input";
 import { quadrature } from "../math/quadrature";
+import { additional, isNamed } from "../math/named";
 import { argumentsOf, bound, displayRange, evalOn, expandFormula, integralInput, integrationHints, nearEndpoint, sinePeriod, sourceOf } from "../math/functionInput";
 import { integralMath } from "../math/scientific";
 import { rk45, type Tolerance } from "./adaptive";
@@ -28,7 +29,7 @@ export function calculus(
   raw: string,
   settings: { l: string; r: string; x: string; tol: string },
   { a, b }: { a: string; b: string },
-  options: { g?:string; expr?:string; points?:string } = {},
+  options: { g?:string; expr?:string; points?:string; functions?: Record<string,string> } = {},
 ) {
   const x = settings.x.trim() ? scalar(settings.x, "x₀") : NaN,
     tol = scalar(settings.tol, tx("허용 오차"), 1e-12, 0.01);
@@ -37,7 +38,7 @@ export function calculus(
   const input = direct ?? integralInput(expr) ?? {
     integrand:expr,lower:settings.l,upper:settings.r,variable:"x"
   };
-  const defs = { f:direct?undefined:raw, g:options.g };
+  const defs = { f:direct?undefined:raw, g:options.g, ...additional(options.functions) };
   const {node,formula,used,references} = expandFormula(input.integrand,defs,["a","b"],input.variable);
   const parameter = (key: string, value: string) => {
     if (references.has(key)) return scalar(value, key);
@@ -54,13 +55,12 @@ export function calculus(
   const math=integralMath(input,formula,["a","b"]);
   const at = attempt(() => finite(f(finite(x))));
   const value = attempt(() => quadrature(f,from,to,tol,{points,hints,period:sinePeriod(node,vars),near:nearEndpoint(node,vars)}));
-  // Only a direct f(x)-g(x) or g(x)-f(x) measures the gap between these
-  // curves. A composition like f(g(x))-g(x) has a different meaning.
+  // The two top-level terms must use the same variable, even when their definitions are composed.
   const positive=formula.op==="call"&&formula.key==="abs";
   const gap=positive?formula.args[0]:formula;
   let area:number | undefined;
-  if (value.ok && gap.op==="call" && gap.key==="-" && used.size===2 &&
-    gap.args.every(arg=>arg.op==="call" && (arg.key==="f"||arg.key==="g") &&
+  if (value.ok && gap.op==="call" && gap.key==="-" &&
+    gap.args.every(arg=>arg.op==="call" && isNamed(arg.key) &&
       arg.args[0].op==="name" && arg.args[0].key===input.variable) &&
     gap.args[0].op==="call" && gap.args[1].op==="call" && gap.args[0].key!==gap.args[1].key) {
     if(positive) area=Math.abs(value.value.value);

@@ -308,6 +308,42 @@ def restore(store, records):
 
 
 def _save(records, change):
+    if isinstance(change, dict) and "entrySelection" in change:
+        _fields(change, "entrySelection")
+        selection = change["entrySelection"]
+        _fields(selection, "ids removed")
+        ids = planner._list(selection["ids"], 40000)
+        removed = planner._flag(selection["removed"])
+        for ident in ids:
+            planner._id(ident)
+        wanted = set(ids)
+        _need(wanted and len(wanted) == len(ids))
+        selected = [row for row in records["entries"] if row["id"] in wanted]
+        if len(selected) != len(wanted) or any(row["removed"] == removed for row in selected):
+            raise ValueError(STALE)
+        for row in selected:
+            row["removed"] = removed
+        changed_awards = {row["ref"] for row in selected if row["origin"] == "award"}
+        receipts = {}
+        for receipt in records["entries"]:
+            if (receipt["origin"] == "award" and receipt["ref"] in changed_awards
+                    and not receipt["removed"]):
+                receipts.setdefault(receipt["ref"], []).append(receipt)
+        for award in records["awards"]:
+            if award["id"] not in changed_awards:
+                continue
+            _need(award["method"] == "cash" and award["state"] in ("won", "paid"),
+                  "장학금의 지급 방식을 확인하세요.")
+            paid = receipts.get(award["id"], [])
+            received = sum(item["amount"] for item in paid)
+            last = max((item["day"] for item in paid), default="")
+            if received and received == award["amount"]:
+                award.update(state="paid", payment=last)
+            elif award["state"] == "paid":
+                award.update(state="won", payment="")
+            elif paid and award["payment"] <= last:
+                award["payment"] = ""
+        return
     _fields(change, "writes")
     changed = set()
     writes = planner._list(change["writes"], 32)

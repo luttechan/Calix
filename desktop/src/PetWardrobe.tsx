@@ -3,11 +3,11 @@ import { createPortal } from "react-dom";
 import { Check, ChevronRight, Sparkles } from "lucide-react";
 import { Modal } from "./App";
 import { t } from "./i18n";
-import { produce, equippedPet, type PetAppearance } from "./orchardPets";
+import { produce, equippedPet, wardrobeTier, wardrobeSelection, type PetAppearance } from "./orchardPets";
 import { paintPixelFruit } from "./pixelFruitArt";
 import "./pet-wardrobe.css";
 
-type State = PetAppearance & { earnedTier: number; appearanceTier?: number };
+type State = PetAppearance & { earnedTier: number };
 function Portrait({ tier, grape = false }: { tier: number; grape?: boolean }) {
   const art = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => {
@@ -28,10 +28,16 @@ export function PetWardrobe({
 }) {
   const [visible, show] = useState(false);
   const current = equippedPet(reward);
-  const cap = Math.min(
-    produce.length - 1,
-    reward.appearanceTier ?? reward.earnedTier ?? reward.tier,
-  );
+  const cap = wardrobeTier(reward);
+  const applied = wardrobeSelection(reward);
+  const follow = useRef<HTMLButtonElement>(null);
+  const previousCap = useRef(cap);
+  useLayoutEffect(() => {
+    // A level change may remove the keyboard-focused option from an open dialog.
+    if (visible && cap < previousCap.current && document.activeElement === document.body)
+      follow.current?.focus({ preventScroll: true });
+    previousCap.current = cap;
+  }, [visible, cap]);
   const bands = [
     [0, 7],
     [8, 19],
@@ -39,12 +45,13 @@ export function PetWardrobe({
   ].filter(([start]) => start <= cap);
   const auto = t("최신 단계 자동 적용");
   function apply(choice: string | null) {
+    if (disabled || wardrobeSelection(reward, choice) !== choice) return;
     show(false);
-    if (choice !== (reward.appearance ?? null)) choose(choice);
+    if (choice !== applied) choose(choice);
   }
   function option(tier: number, special = false) {
     const id = special ? "grape" : String(tier);
-    const selected = reward.appearance === id;
+    const selected = applied === id;
     const name = t(special ? "포도" : produce[tier]);
     return (
       <button data-co-cue="wear"
@@ -68,7 +75,7 @@ export function PetWardrobe({
     <div className="focus-assistant-picker focus-appearance-picker">
       <div className="wardrobe-caption">
         <span>{t("펫 외형")}</span>
-        {reward.appearance != null && (
+        {applied != null && (
           current.tier !== reward.tier || current.grape !== (reward.tier === 0 && reward.grape)
         ) ? (
           <button type="button" className="wardrobe-follow" disabled={disabled} onClick={() => apply(null)}>
@@ -87,13 +94,13 @@ export function PetWardrobe({
         aria-label={
           t("펫 외형") +
           " / " +
-          (reward.appearance == null ? auto : t(current.name))
+          (applied == null ? auto : t(current.name))
         }
         onClick={() => show(true)}
       >
         <Portrait tier={current.tier} grape={current.grape} />
         <span>
-          {reward.appearance == null
+          {applied == null
             ? auto
             : "Lv. " + (current.tier + 1) + " " + t(current.name)}
         </span>
@@ -110,8 +117,9 @@ export function PetWardrobe({
           >
             <button
               type="button"
+              ref={follow}
               className="wardrobe-auto"
-              aria-pressed={reward.appearance == null}
+              aria-pressed={applied == null}
               disabled={disabled}
               onClick={() => apply(null)}
             >
@@ -125,7 +133,7 @@ export function PetWardrobe({
                     : produce[reward.tier],
                 )}
               </span>
-              {reward.appearance == null && (
+              {applied == null && (
                 <Check size={16} aria-hidden="true" />
               )}
             </button>

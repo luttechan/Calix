@@ -1,4 +1,4 @@
-# Memoria 2.0.0 Beta 6 기능 확인표
+# Memoria 2.0.1 기능 확인표
 
 서재의 기본 동작, 복습, 시험 준비와 파일 관리 기능을 구분했습니다.
 덱 이름을 누르면 전체 카드를 탐색할 수 있고, 카드 수를 누르면 덱 바로 아래에 하위 덱 카드까지 표시됩니다. 카드 목록과 편집은 [엔진 검사](tests/test_memoria.py)와 [Windows 화면 검사](tests/windows.cjs)에서 확인합니다.
@@ -95,7 +95,7 @@
 
 ### 노트 편집
 
-52. 노트 추가, 기존 카드 열기, 필드별 수정과 되돌리기
+52. 노트 추가, 기존 카드 열기, 필드별 수정과 되돌리기, [선택 카드 이동과 노트 유형 변경](tests/test_edit_card.py)
 53. HTML 서식 편집
 54. 빈칸 번호가 붙은 문항 작성
 55. 사진과 음성 첨부
@@ -179,7 +179,7 @@
 
 25. Memoria Link로 실행 중인 Anki와 같은 서재 사용
 26. 원본에서 서재가 바뀌면 이전 편집 화면의 저장 방지
-27. [공식 Anki 로그인 창 열기와 동기화 요청](tests/test_web_handoff.py). 선택한 서재에만 Memoria Link를 설치하거나, 설치를 생략하고 같은 프로필에서 직접 동기화할 수 있습니다.
+27. [Anki 공식 로그인 창과 동기화 요청](tests/test_web_handoff.py). 서재를 선택해 동기화할 때 Memoria Link를 설치하고 [계정 입력 대기, 취소, 미디어 전송 상태](tests/test_sync_progress.py)를 구별합니다.
 
 구현　[linking](engine/linking.py), [handoff](engine/handoff.py)　　관련 검사　[linking](tests/test_linking.py), [anki_desktop_smoke](tests/anki_desktop_smoke.py)
 
