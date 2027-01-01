@@ -141,7 +141,7 @@
   pointer-events: none;
 }
 .home-layout .studio-tabs .studio-tab-icon .memo-unread { border: 1px solid #9f3769; background: #ff859f; }
-.home-layout .studio-tabs button:enabled:hover .orchard-glyph { filter: drop-shadow(0 2px 0 #321b3320); }
+.home-layout .studio-tabs button[aria-pressed=true] .orchard-glyph { color: color-mix(in srgb, var(--tab-color) 50%, var(--ink)); }
 @container crafts (max-width: 501px) {
   .home-layout .studio-tabs .studio-short { display: block; }
   .home-layout .studio-tabs .studio-long { display: none; }
@@ -236,7 +236,7 @@
   border-radius: 9px;
   position: relative;
 }
-.home-layout .studio-slot .studio-plus svg { position: absolute; right: -3px; bottom: -3px; }
+.home-layout .studio-slot .studio-plus svg + svg { position: absolute; right: -3px; bottom: -3px; }
 .home-layout .studio-slot button:first-child > span:last-child {
   line-height: 1.28; word-break: keep-all; text-wrap: pretty; padding-inline-end: 2px; font-size: 12px;
 }
@@ -264,7 +264,7 @@
 }
 @container dollhouse (max-width: 895px) {
   .home-layout .studio-address { border: 0; padding-inline-start: 0; }
-  .home-layout .room-enlarge span:not(.orchard-glyph) { display: none; }
+  .home-layout .room-enlarge span { display: none; }
   .home-layout .room-enlarge { padding-inline: 9px; }
 }
 @container dollhouse (max-width: 745px) {
@@ -299,8 +299,8 @@
   background: color-mix(in srgb, var(--muted) 9%, transparent);
   border: 1px dashed color-mix(in srgb, var(--muted) 54%, transparent);
 }
-.home-layout .studio-slot .studio-plus .orchard-glyph { filter: saturate(.65); }
-.home-layout .studio-slot button .studio-plus svg {
+.home-layout .studio-slot .studio-plus .orchard-glyph { color: var(--muted); }
+.home-layout .studio-slot button .studio-plus svg + svg {
   width: 16px; height: 16px; border-radius: 50%;
   right: -4px; bottom: -4px; padding: 1px;
   color: var(--surface); background: var(--ink);

@@ -4,7 +4,7 @@ import { OrchardIcon } from "./OrchardIcon";
 import type { Material } from "./starUpgrades";
 
 export function MaterialArt({ part }: { part: Material }) {
-  if (!Object.hasOwn(icons, part.id)) return <OrchardIcon name="bag" size={32} />;
+  if (!Object.hasOwn(icons, part.id)) return <OrchardIcon name="bag" />;
   const index = icons[part.id as keyof typeof icons];
   return <span className="star-material" data-sprite={part.id} aria-hidden style={{
     backgroundImage: `url("${sheet}")`,

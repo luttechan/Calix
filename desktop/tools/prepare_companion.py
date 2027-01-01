@@ -20,6 +20,11 @@ DEST = HERE.parent / "src" / "assets"
 MEDIA = re.compile(r"orchard-(?:companion|genesis|film|memo)-[A-Za-z0-9_-]+\.(?:mp3|png|webp|json)")
 
 
+# Only replace an unmodified, previously pinned input in an existing checkout.
+PREVIOUS_MENU = (148869, "2ce4acc2ee9cf345262e27e22cbad0e378506f5bf501cf65a63c911eb6a9c7ca")
+MENU = "orchard-companion-menu.mp3"
+
+
 def digest(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
@@ -59,10 +64,16 @@ def restore(source=None, dest=DEST, lock=HERE / "companion-media.json"):
     if len(set(name.lower() for name in files)) != len(files):
         raise ValueError("Ambiguous media list")
     missing = {}
+    refresh_menu = False
     dest.mkdir(parents=True, exist_ok=True)
     for name, expected in files.items():
         path = dest / name
-        if path.exists() or path.is_symlink():
+        if (name == MENU and spec["version"] == "1.0.4" and not path.is_symlink()
+                and path.is_file() and path.stat().st_size == PREVIOUS_MENU[0]):
+            check(path, PREVIOUS_MENU)
+            refresh_menu = True
+            missing[name] = expected
+        elif path.exists() or path.is_symlink():
             check(path, expected)
         else:
             missing[name] = expected
@@ -91,6 +102,10 @@ def restore(source=None, dest=DEST, lock=HERE / "companion-media.json"):
         for name, expected in missing.items():
             check(stage / name, expected)
         for name in missing:
+            if refresh_menu and name == MENU:
+                check(dest / name, PREVIOUS_MENU)
+                os.replace(stage / name, dest / name)
+                continue
             try:
                 os.link(stage / name, dest / name)
             except FileExistsError:

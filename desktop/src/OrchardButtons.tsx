@@ -16,7 +16,7 @@ export function OrchardHelpButton({ earnedTier = 0 }: { earnedTier?: number }) {
   return <>
     <button data-co-cue="help" className="icon-button focus-tooltip" type="button" aria-label={label} data-tooltip={label}
       onPointerEnter={warmHelp} onFocus={warmHelp} onClick={() => setOpen(true)}>
-      <OrchardIcon name="help" size={26} />
+      <OrchardIcon name="help" />
     </button>
     {open && <Modal title={label} className="orchard-help-dialog" onClose={() => setOpen(false)}>
       <Suspense fallback={<p className="orchard-help-status" role="status">{t("불러오는 중")}</p>}>
@@ -28,6 +28,6 @@ export function OrchardHelpButton({ earnedTier = 0 }: { earnedTier?: number }) {
 
 export function OrchardMemories(props: ComponentProps<typeof Memories>) {
   const pending = <button type="button" className="icon-button focus-tooltip" disabled
-    aria-label={t("추억 서랍")} aria-busy="true"><OrchardIcon name="drawer" size={26} /></button>;
+    aria-label={t("추억 서랍")} aria-busy="true"><OrchardIcon name="drawer" /></button>;
   return <Suspense fallback={pending}><Memories {...props} /></Suspense>;
 }

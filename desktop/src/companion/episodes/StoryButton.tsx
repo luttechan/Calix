@@ -23,7 +23,7 @@ function Launcher({assistant,compact}:{assistant:Resident;compact:boolean}) {
     <button type="button" data-co-cue="diary" className={compact?"icon-button focus-tooltip":"co-main-book"}
       aria-label={title} data-tooltip-above={compact||undefined} data-tooltip={compact?title:undefined}
       onClick={()=>diary ? host.open("comedy") : show(true)}>
-      {compact ? <OrchardIcon name="book" size={30}/> : <><BookOpen size={16}/>{title}</>}
+      {compact ? <OrchardIcon name="book" /> : <><BookOpen size={16}/>{title}</>}
     </button>
     {shown && <Suspense fallback={<span role="status">{t("불러오는 중")}</span>}>
       <Episodes initial={assistant==="gana" ? "gana" : "clone"} close={()=>show(false)}/>

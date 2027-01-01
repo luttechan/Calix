@@ -1,4 +1,4 @@
-# Calix Aurora 2.0.1 사용권
+# Calix Aurora 2.0.2 사용권
 
 2026년 12월 28일 변경. 이 배포본의 자체 코드는 GNU Affero General Public License 버전 3만 적용합니다. SPDX 식별자는 `AGPL-3.0-only`입니다. 저작권은 © 2026 Lutté Laurent 및 각 기여자에게 있습니다.
 
@@ -11,9 +11,9 @@
 
 ## 이 버전의 소스
 
-[소스 ZIP 다운로드](https://github.com/luttechan/Calix/archive/refs/tags/v2.0.1.zip)
+[소스 ZIP 다운로드](https://github.com/luttechan/Calix/archive/refs/tags/v2.0.2.zip)
 
-[소스 트리](https://github.com/luttechan/Calix/tree/v2.0.1)와 [Windows 빌드 절차](../tools/aurora-installer/preview/README.md)를 같은 태그에서 확인할 수 있습니다. 공개 소스를 받는 데 Calix 계정은 필요하지 않습니다. 설치 폴더의 `LICENSE`와 앱 크레딧에서도 사용권 전문을 읽을 수 있습니다.
+[소스 트리](https://github.com/luttechan/Calix/tree/v2.0.2)와 [Windows 빌드 절차](../tools/aurora-installer/preview/README.md)를 같은 태그에서 확인할 수 있습니다. 공개 소스를 받는 데 Calix 계정은 필요하지 않습니다. 설치 폴더의 `LICENSE`와 앱 크레딧에서도 사용권 전문을 읽을 수 있습니다.
 
 수정한 버전으로 네트워크를 통해 사용자와 상호작용하는 경우에는 GNU AGPLv3 제13조에 따라 해당 사용자가 그 버전의 대응 소스를 무료로 받을 수 있는 방법을 잘 보이는 곳에 안내해야 합니다. 수정본을 배포할 때는 표시된 소스 경로도 해당 수정본의 경로로 갱신하세요.
 
@@ -21,7 +21,7 @@
 
 코드 사용권은 CalixCloud의 운영 권한이나 서비스 계정, 인증 정보, 사용자 데이터를 포함하지 않습니다. 서비스 이용과 개인정보 처리는 해당 서비스의 약관 및 개인정보처리방침을 따릅니다. 공개 사용권이 부여하는 권리는 별도로 유지됩니다.
 
-[빌드에 사용한 Companion 미디어와 별도 설치기](https://github.com/luttechan/Calix-Companion/tree/v1.0.3) · [버전 및 파일 목록](../desktop/tools/companion-media.json)
+[빌드에 사용한 Companion 미디어와 별도 설치기](https://github.com/luttechan/Calix-Companion/tree/v1.0.4) · [버전 및 파일 목록](../desktop/tools/companion-media.json)
 
 ## Calix Memoria
 

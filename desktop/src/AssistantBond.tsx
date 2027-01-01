@@ -137,7 +137,7 @@ export function AssistantBond({ assistant, name, bond, onGift }: {
   const rankSpan = state?.next == null ? 1 : state.next - state.start;
   return <section className="assistant-bond" aria-label={t("어시스턴트 호감도")} aria-busy={!state && !failed || undefined}>
     <header className="assistant-bond-header">
-      <span><OrchardIcon name="bond" size={23} />{t("호감도")}</span>
+      <span><OrchardIcon name="bond" />{t("호감도")}</span>
       <strong>{name}</strong>
     </header>
       <div className="assistant-bond-rank">
@@ -156,12 +156,12 @@ export function AssistantBond({ assistant, name, bond, onGift }: {
             aria-label={t(giftDone ? "오늘 선물 완료" : "선물하기")} data-tooltip={t(giftDone ? "오늘 선물 완료" : "선물하기")}
             aria-disabled={giftUnavailable} tabIndex={giftUnavailable ? -1 : undefined}
             onClick={() => { if (!giftUnavailable) setDialog("gift"); }}>
-            <OrchardIcon name={giftDone ? "check" : "gift"} size={30} />
+            <OrchardIcon name={giftDone ? "check" : "gift"} />
           </button>
           <button data-co-cue="prize" type="button" className="icon-button focus-tooltip" data-tooltip-above
             aria-label={state?.study_claimed ? studyTitle : t("집중 보상 받기")} data-tooltip={studyTitle}
             disabled={pending || !canGrow || !studyReady || state?.study_claimed} onClick={() => void act("study")}>
-            <OrchardIcon name={state?.study_claimed ? "check" : "stopwatch"} size={30} />
+            <OrchardIcon name={state?.study_claimed ? "check" : "stopwatch"} />
           </button>
           <StoryButton assistant={assistant} compact/>
         </div>
@@ -179,7 +179,7 @@ export function AssistantBond({ assistant, name, bond, onGift }: {
             setDialog(undefined);
             onGift?.(variant);
           });
-        }}><OrchardIcon name={gift.id} size={40} />{t(gift.label)}</button>)}
+        }}><OrchardIcon name={gift.id} size={22} />{t(gift.label)}</button>)}
       </div>
     </Modal>}
   </section>;

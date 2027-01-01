@@ -1,4 +1,5 @@
 // Milliseconds in orchard-companion-menu.mp3. No voice or background audio.
+export const workshopStart = 14000;
 export const menuClips = {
   home: [62, 158],
   story: [271, 189],
@@ -68,6 +69,13 @@ export const menuClips = {
   help: [13016, 142],
   note: [13209, 95],
   sample: [13355, 200],
+  // The standalone bank in Aurora begins at this point in Companion 1.0.4.
+  charge: [workshopStart + 70, 1200],
+  quickCharge: [workshopStart + 810, 460],
+  rise: [workshopStart + 1340, 1100],
+  break: [workshopStart + 2510, 1060],
+  stay: [workshopStart + 3640, 690],
+  downgrade: [workshopStart + 4400, 1090],
 } as const;
 
 export type MenuCue = keyof typeof menuClips;

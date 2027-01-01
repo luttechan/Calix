@@ -88,7 +88,7 @@ dialog.co-lightbox{background:#0a0e1b;color:#fff;--ink:white;width:min(1420px,94
 
 .co-choice,.co-mode{flex-wrap:wrap;max-width:100%}
 .co-landing[data-who="lisette"]{--co-spot:#ffe58c}
-.co-landing .co-portrait[data-who="lisette"]{object-position:74% 44%}
+.co-lounge > .co-portrait[data-who="lisette"]{object-position:74% 44%}
 .co-lounge-foot{grid-template-columns:minmax(0,1.46fr) repeat(3,minmax(0,1fr))}
 .co-lounge-foot .co-special{background:linear-gradient(112deg,#313041,#2a2539);border-color:#f4dca44d;color:#fff7e6}
 .co-lounge-foot .co-special>svg:first-child,.co-lounge-foot .co-special small{color:#ffda72}

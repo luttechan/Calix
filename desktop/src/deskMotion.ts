@@ -123,7 +123,9 @@ export function deskMotion(pane:HTMLElement,key:string,area:DOMRect,backward:boo
   return found.map(({el,rect,kind,start},i)=>{
     // Pointerdown cancels the entrance. Moving a newly selected panel at
     // that instant can put a different control under the matching pointerup.
-    if (inside || el.closest(".focus-game-hud")) {
+    // The lounge artwork is anchored to the viewport. Moving its controls
+    // during entry shifts the hit targets relative to the character.
+    if (inside || el.closest(".focus-game-hud,.co-lounge")) {
       const fade = el.animate([{opacity:start*(slim ? .72:.36)}, {opacity:start}], {
         duration:slim?100:165, easing:"ease-out",
       });

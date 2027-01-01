@@ -1,15 +1,14 @@
-.orchard-glyph {
+.orchard-glyph,
+.orchard-food-art {
   display: inline-block;
   flex: none;
-  image-rendering: pixelated;
-  background-repeat: no-repeat;
-  pointer-events: none;
   vertical-align: middle;
+  pointer-events: none;
   user-select: none;
 }
-
-@media (prefers-reduced-motion: no-preference) {
-  :root:not([data-reduce-motion]) button:enabled .orchard-glyph { transition: translate .17s ease-out; }
-  :root:not([data-reduce-motion]) button:enabled:is(:hover,:focus-visible) .orchard-glyph { translate: 0 -2px; }
-  :root:not([data-reduce-motion]) button:enabled:active .orchard-glyph { translate: 0 0; }
+.orchard-food-art {
+  width: 36px;
+  height: 36px;
+  image-rendering: pixelated;
+  background-repeat: no-repeat;
 }

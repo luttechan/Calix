@@ -114,9 +114,9 @@ function Lounge({state,bondOnly,unseen}:{state?:View;bondOnly:boolean;unseen?:bo
   const bond=useAssistantBond(id,focus?.phase==="focus"?Math.floor(focus.elapsed/60):-1,notify);
   const record=bond.state;
   return <div className="co-lounge">
+    <Portrait id={id} backdrop/>
+    <div className="co-shade"/>
     <section className="co-landing" data-who={id}>
-      <Portrait id={id} backdrop/>
-      <div className="co-shade"/>
       <div className="co-hello">
         <Switch/>
         <div className="co-titlecard">

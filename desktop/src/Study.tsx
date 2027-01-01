@@ -4,7 +4,7 @@ import { useDayInk } from "./calendarInk";
 import { Buddy, useBuddy, readNotice } from "./companion/Buddy";
 import { useHost } from "./companion/host";
 import { useTheatre } from "./companion/StageContext";
-import { OrchardIcon } from "./OrchardIcon";
+import { OrchardFoodArt, OrchardIcon } from "./OrchardIcon";
 import "./orchard-garden.css";
 import "./orchard-dashboard.css";
 import { useOrchardBackdrop, type OrchardBackdrop } from "./OrchardSpaceBackground";
@@ -566,7 +566,7 @@ function FeedQuantity({ reward, food, onClose, onConfirm }: {
   return <Modal title={t("한 번에 주기")} className="feed-quantity" onClose={onClose}>
     <form onSubmit={event => { event.preventDefault(); if (valid) onConfirm(quantity); }}>
       <div className="meal-heading">
-        <strong><OrchardIcon name={food.icon} size={30} />{t(food.label)}</strong>
+        <strong><OrchardIcon name={food.icon} size={20} />{t(food.label)}</strong>
         <span>{t("최대 {0}개", [format(max)])}</span>
       </div>
       <div className="meal-stepper">
@@ -714,7 +714,7 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
     {effect && <span key={effect.revision} className="focus-caretaking-effect" data-care={effect.action} aria-hidden="true" />}
     {effect?.action === "pet" && <Heart key={"heart-" + effect.revision} className="focus-pet-heart" size={26} fill="currentColor" aria-hidden="true" />}
     {effect?.action === "feed" && !illustrated && <span key={"bite-" + effect.revision} className="focus-pet-bite" aria-hidden="true">
-      <OrchardIcon name={orchardFoods[effect.variant ?? 0].icon} size={36} />
+      <OrchardFoodArt name={orchardFoods[effect.variant ?? 0].icon} />
     </span>}
   </div>;
 
@@ -757,7 +757,7 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
         <ol start={21}>{transcendenceStages.map(stage =>
           <li key={stage.level} className="focus-transcendence-row" aria-current={stage.level === level ? "step" : undefined}
             data-reached={stage.level <= level} data-current={stage.level === level || undefined}>
-            {stage.level <= level ? <FruitStamp tier={stage.level - 1} /> : <OrchardIcon name="lock" size={22} />}
+            {stage.level <= level ? <FruitStamp tier={stage.level - 1} /> : <OrchardIcon name="lock" size={16} />}
             <span className="stage-number">{stage.level}</span>
             <strong className="focus-stage-name">{stage.level <= level ? t(stage.name) : "???"}</strong>
             {stage.level <= level && <button type="button" className="icon-button focus-stage-replay" aria-label={t(stage.name) + " " + t("다시 보기")}
@@ -779,7 +779,7 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
 
   const actions = reward && <div className="focus-pet-care" data-food={canFeed ? food.icon : "empty"}>
     <div className="focus-pet-wallet">
-      <span><OrchardIcon name="coin" size={24} />{t("{0} P", [growthFormat.format(reward.balance - reward.free)])}</span>
+      <span><OrchardIcon name="coin" size={17} />{t("{0} P", [growthFormat.format(reward.balance - reward.free)])}</span>
       {reward.free > 0 && <span>{t("오늘 무료 먹이 {0}P", [reward.free])}</span>}
     </div>
     <div className="orchard-food-picker" role="group" aria-label={t("먹이")}>
@@ -787,7 +787,7 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
       {canFeed ? <div className="orchard-food-options">
         {orchardFoods.map(option => <button type="button" key={option.label} title={t(option.label)} aria-label={t(option.label)}
           aria-pressed={food === option} disabled={busy} onClick={() => setFood(option)}>
-          <OrchardIcon name={option.icon} size={32} />
+          <OrchardIcon name={option.icon} size={20} />
         </button>)}
       </div> : <p className="orchard-food-empty" role="status">{t("먹이 구매 포인트 부족")}</p>}
     </div>
@@ -795,21 +795,21 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
       <div className="orchard-care-tile" data-action="feed" data-empty={!canFeed}>
         <button data-co-cue="feed" type="button" disabled={busy || !canFeed}
           onClick={() => interact("feed", () => onFeed(1))}>
-          <OrchardIcon name="feed" size={32} /><span>{t("먹이 주기")}</span>
+          <OrchardIcon name="feed" /><span>{t("먹이 주기")}</span>
         </button>
         {canFeed && <small>{reward.free > 0 ? t("무료 먹이") : t("{0} P", [1])}</small>}
       </div>
       <div className="orchard-care-tile" data-action="batch" data-empty={!canFeedAll}>
         <button type="button" disabled={busy || !canFeedAll}
           aria-haspopup="dialog" onClick={() => setChoosingQuantity(true)}>
-          <OrchardIcon name="batch" size={32} /><span>{t("한 번에 주기")}</span>
+          <OrchardIcon name="batch" /><span>{t("한 번에 주기")}</span>
         </button>
         {canFeedAll && <small>{t("최대 {0}개", [growthFormat.format(foodBalance)])}</small>}
       </div>
       <div className="orchard-care-tile" data-action="pet" data-empty={petsLeft === 0}>
         <button data-co-cue="pet" type="button" disabled={busy || petsLeft < 1}
           onClick={() => interact("pet", onPet)}>
-          <OrchardIcon name="pet" size={32} /><span>{t("쓰다듬기")}</span>
+          <OrchardIcon name="pet" /><span>{t("쓰다듬기")}</span>
         </button>
         <small>{t("오늘 {0}회 남음", [petsLeft])}</small>
         <progress max={petsLimit} value={petsLeft} aria-label={t("오늘 {0}회 남음", [petsLeft])} />
@@ -817,7 +817,7 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
       <div className="orchard-care-tile" data-action="water" data-complete={Boolean(reward.watered_today)}>
         <button data-co-cue="water" type="button" disabled={busy || reward.watered_today}
           onClick={() => interact("water", onWater)}>
-          <OrchardIcon name="water" size={32} /><span>{t("물 주기")}</span>
+          <OrchardIcon name="water" /><span>{t("물 주기")}</span>
         </button>
         <small>{reward.watered_today ? t("완료") : t("오늘 {0}회 남음", [1])}</small>
         <progress max={1} value={reward.watered_today ? 0 : 1} aria-label={t("오늘 {0}회 남음", [reward.watered_today ? 0 : 1])} />
@@ -859,13 +859,13 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
       </div> : <FocusScenery scene={scene} />}
       <div className="orchard-field-toolbar" role="group" aria-label={realmLabel("별빛 과수원")}>
         {host.vacant?null:theatre?<OrchardMemories key={assistantId} cast={{id:assistantId,atlasBytes:assistant?.atlasBytes}}
-          minute={studyMinute} points={bond.state?.points} care={foodBalance+":"+petsLeft}/>:<button type="button" className="icon-button focus-tooltip" data-tooltip={t("추억 서랍")} aria-label={t("추억 서랍")} onClick={()=>host.open("archive")}><OrchardIcon name="drawer" size={26}/></button>}
+          minute={studyMinute} points={bond.state?.points} care={foodBalance+":"+petsLeft}/>:<button type="button" className="icon-button focus-tooltip" data-tooltip={t("추억 서랍")} aria-label={t("추억 서랍")} onClick={()=>host.open("archive")}><OrchardIcon name="drawer" /></button>}
         <button data-co-cue="notebook" className="icon-button focus-tooltip" type="button" aria-label={t("과수원 일지")}
-          data-tooltip={t("과수원 일지")} onClick={() => setJournal(true)}><OrchardIcon name="log" size={26} /></button>
+          data-tooltip={t("과수원 일지")} onClick={() => setJournal(true)}><OrchardIcon name="log" /></button>
         <button data-co-cue="bag" className="icon-button focus-tooltip" type="button" aria-label={t("인벤토리")}
-          data-tooltip={t("인벤토리")} onClick={() => setInventory(true)}><OrchardIcon name="bag" size={26} /></button>
+          data-tooltip={t("인벤토리")} onClick={() => setInventory(true)}><OrchardIcon name="bag" /></button>
         <button data-co-cue="map" className="icon-button focus-tooltip" type="button" aria-label={t("지도")}
-          data-tooltip={t("지도")} onClick={onOpenMap}><OrchardIcon name="map" size={26} /></button>
+          data-tooltip={t("지도")} onClick={onOpenMap}><OrchardIcon name="map" /></button>
         {reward && <StoryButton card={{
           kind: "orchard", tier: reward.tier, grape: reward.tier === 0 && !!reward.grape,
           hyper: highestHyper, scene, sceneryDays, oathRank: oathRank ?? 0,
@@ -873,7 +873,7 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
         }} />}
         <OrchardHelpButton earnedTier={reward?.earnedTier} />
         {!expanded && <button data-co-cue="expand" className="icon-button focus-tooltip" type="button" aria-label={realmLabel("별빛 과수원 최대화")}
-          data-tooltip={realmLabel("별빛 과수원 최대화")} onClick={() => { resetCast(); setExpanded(true); }}><OrchardIcon name="expand" size={26} /></button>}
+          data-tooltip={realmLabel("별빛 과수원 최대화")} onClick={() => { resetCast(); setExpanded(true); }}><OrchardIcon name="expand" /></button>}
       </div>
       {assistantLoading ? <OrchardLoading /> : <>
         <div className="focus-orchard-cast" data-solo={!assistant||undefined} {...styleFor(wardrobe.plate)} data-play={moving ? play : undefined} data-illustrated-motion={illustrated || undefined}>
@@ -889,10 +889,10 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
         {theatre&&assistant&&<div className="orchard-play-controls" role="group" aria-label={t("함께 놀기")}>
           <button data-co-cue="walk" type="button" className="icon-button focus-tooltip" disabled={Boolean(play)} aria-label={t("산책하기")}
             data-tooltip={t("산책하기") + (bond.state?.next && !bond.state.used.includes("walk") ? " / " + t("호감도 +{0}", [3]) : "")}
-            onClick={() => playTogether("walk")}><OrchardIcon name="walk" size={26} /></button>
+            onClick={() => playTogether("walk")}><OrchardIcon name="walk" /></button>
           <button data-co-cue="hello" type="button" className="icon-button focus-tooltip" disabled={Boolean(play)} aria-label={t("인사하기")}
             data-tooltip={t("인사하기") + (bond.state?.next && !bond.state.used.includes("greet") ? " / " + t("호감도 +{0}", [2]) : "")}
-            onClick={() => playTogether("greet")}><OrchardIcon name="greet" size={26} /></button>
+            onClick={() => playTogether("greet")}><OrchardIcon name="greet" /></button>
           {play && <span className="orchard-play-notice" role="status">{t(play === "walk" ? "산책 중" : "안녕!")}</span>}
         </div>}
       </>}
@@ -922,7 +922,7 @@ function FocusPet({ onOpenMap, stars, claimed, onSeal, reward, assistant, hyper,
               if(key==="bond"&&!theatre){host.open("bond");return}
               setSection(key);
               growthPanel.current?.scrollTo({ top: 0, behavior: "instant" });
-            }}><OrchardIcon name={key} size={21} /><span>{t(title)}</span></button>)}
+            }}><OrchardIcon name={key} size={16} /><span>{t(title)}</span></button>)}
       </div>
       {theatre&&assistant&&<AssistantBond key={assistantId} assistant={assistantId} name={t(chosenAssistant.name)} bond={bond}
         onGift={variant => careEffect("gift", variant)} />}

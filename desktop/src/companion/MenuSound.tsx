@@ -6,7 +6,7 @@ import {
 import { Play, Volume1, Volume2, VolumeX } from "lucide-react";
 import { t, useLanguage, type Language } from "../i18n";
 import { acceptsMenuInput, menuAction } from "./menuAction";
-import { MenuAudio } from "./menuAudio";
+import { MenuAudio, supportsWorkshop } from "./menuAudio";
 
 const heading: Record<Language, string> = {
   ko: "메뉴 효과음", en: "Menu sounds", ja: "メニュー操作音",
@@ -16,8 +16,8 @@ const heading: Record<Language, string> = {
 };
 
 export const MenuContext = createContext<MenuAudio | null>(null);
-export function useMenuSounds(live: boolean) {
-  const [audio] = useState(() => new MenuAudio());
+function useAudio(live: boolean, workshopOnly = false) {
+  const [audio] = useState(() => new MenuAudio(workshopOnly));
   useLayoutEffect(() => {
     if (!live) return;
     const change = () => document.hidden ? audio.leave() : audio.enter();
@@ -34,6 +34,31 @@ export function useMenuSounds(live: boolean) {
     };
   }, [audio, live]);
 
+  return audio;
+}
+
+export function useWorkshopSounds(live: boolean, version?: string) {
+  const parent = useContext(MenuContext);
+  const shared = parent && supportsWorkshop(version) ? parent : null;
+  const local = useAudio(live && !shared, true);
+  const audio = shared ?? local;
+
+  useLayoutEffect(() => {
+    if (!live || !parent || shared) return;
+    const sync = () => local.setVolume(Math.max(0, parent.volume()));
+    sync();
+    return parent.subscribe(sync);
+  }, [live, local, parent, shared]);
+
+  useLayoutEffect(() => {
+    if (live) return () => audio.cancelWorkshop();
+  }, [audio, live]);
+
+  return { audio, standalone: !parent };
+}
+
+export function useMenuSounds(live: boolean) {
+  const audio = useAudio(live);
   function onClickCapture(event: ReactMouseEvent) {
     if (!event.nativeEvent.isTrusted) return;
     const cue = menuAction(event.target);
@@ -69,11 +94,11 @@ function useLevel() {
   return { audio, volume: Math.max(0, level), title: heading[useLanguage()] };
 }
 
-export function MenuMute() {
+export function MenuMute({ className = "co-audio-key" }: { className?: string }) {
   const { audio, volume, title } = useLevel();
   const Icon = !volume ? VolumeX : volume < 45 ? Volume1 : Volume2;
   const action = title + " " + t(volume ? "소리 끄기" : "소리 켜기");
-  return <button type="button" className="co-audio-key" data-co-quiet=""
+  return <button type="button" className={className} data-co-quiet=""
       aria-label={title} aria-pressed={!!volume} title={action} onClick={() => audio.toggle()}>
     <Icon size={17}/>
   </button>;

@@ -1,5 +1,6 @@
 import { useGuideSection } from "./MenuGuide";
 import { useHost } from "./companion/host";
+import { MenuContext, MenuMute, useWorkshopSounds } from "./companion/MenuSound";
 import { useTheatre } from "./companion/StageContext";
 import { basePaper } from "./RoomMaterials";
 import { FinishPicker, FinishLoot, RoomFinish, finishNames, sameFinish, type Interior } from "./Interiors";
@@ -515,6 +516,8 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
   const placed = data?.equipment.rooms[room];
   const needsFurniture = !!placed?.desk;
   const inRoom = view === "room" && !!data;
+  const workshopOpen = inRoom && (panel === "fusion" || panel === "stars");
+  const workshop = useWorkshopSounds(workshopOpen, host.version);
   const sheetsReady = useSheets(inRoom ? [...sheetsFor(building), ...(needsFurniture && !building ? [deskSheet] : [])] : []);
   const sceneKey = inRoom ? [room, building ? "" : baseRoomArt, windowArt].join("|") : "";
   useEffect(() => {
@@ -599,19 +602,27 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
       setReward(undefined);
       setOpening(true);
     }
+    const crafting = action === "fuse" || action === "star_up";
+    const animate = (openingChest || crafting) && !motionReduced();
+    const sound = crafting ? workshop.audio.startWorkshop(action, animate) : undefined;
     ++seq.current;
     try {
       const [next] = await Promise.all([
         rpc<Home>("focus.home.interact", { assistant: roomKey, context:host.scope, action, item }),
-        (openingChest || action === "fuse" || action === "star_up") && !motionReduced()
+        animate
           ? new Promise(resolve=>setTimeout(resolve,action === "fuse" ? 1260 : 480)) : undefined,
       ]);
       if (active.current) {
         ++seq.current;
         setData(next);
         setFailed("");
-        if(action==="fuse" && next.fusion?.result)onFused?.(next.fusion.result);
-        if (action === "star_up" && next.stars?.result) onRolled?.(next.stars.result);
+        if (action === "fuse" && next.fusion?.result) {
+          onFused?.(next.fusion.result);
+          sound?.(next.fusion.result.kind);
+        } else if (action === "star_up" && next.stars?.result) {
+          onRolled?.(next.stars.result);
+          sound?.(next.stars.result.success ? "success" : "stay");
+        } else sound?.();
         if (["star_up", "equip", "clear", "apply_preset", "arrange"].includes(action)) {
           window.dispatchEvent(new CustomEvent("calix:focus-rewards-changed", { detail: saving }));
         }
@@ -647,6 +658,7 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
       }
       return true;
     } catch (error) {
+      sound?.();
       if (active.current) {
         const message = error instanceof Error ? error.message : String(error);
         if (action === "name") setNameError(message);
@@ -787,7 +799,7 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
   const namePrompt = data && !departureOpen && (editingName || (!mapOpen && !data.name && !dismissedName));
   const address = data && (data.space.current || data.region);
   const roomHeader = <div className="home-room-tabs">
-    <div className="home-room-name"><OrchardIcon name="house" size={30}/><strong>{data?.name ?? realmLabel("소꿉집")}</strong></div>
+    <div className="home-room-name"><OrchardIcon name="house" size={20} /><strong>{data?.name ?? realmLabel("소꿉집")}</strong></div>
     {data && !mapOpen && <button data-co-cue="note" type="button" className="icon-button focus-tooltip"
       aria-label={realmLabel(data.name ? "소꿉집 이름 변경" : "소꿉집 이름 정하기")}
       data-tooltip={realmLabel(data.name ? "소꿉집 이름 변경" : "소꿉집 이름 정하기")}
@@ -795,12 +807,15 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
     {address && <span className="studio-address"><MapPin size={14} />{regionName(address)}</span>}
     {mapOpen && data?.memories?.spring && <button type="button" className="memo-shortcut" disabled={pending}
       onClick={()=>{switchPanel("drawer");setView("room");}}><Mail size={16}/>{t("후일담")}</button>}
+    {workshopOpen && workshop.standalone && <MenuContext.Provider value={workshop.audio}>
+      <MenuMute className="icon-button"/>
+    </MenuContext.Provider>}
     {!mapOpen && <button type="button" className="room-enlarge" aria-label={t("크게 보기")} title={t("크게 보기")}
       disabled={pending || !data || !sheetsReady || decodedRoom !== sceneKey} onClick={() => setWideRoom(true)}>
-      <OrchardIcon name="expand" size={20}/><span>{t("크게 보기")}</span>
+      <OrchardIcon name="expand" /><span>{t("크게 보기")}</span>
     </button>}
     <button className="home-map-tab" type="button" disabled={pending} aria-pressed={mapOpen} onClick={() => { setPreview(undefined); setProposal(undefined); setMemory(undefined); setGroundSelection(undefined); setView(mapOpen ? "room" : "map"); }}>
-      <OrchardIcon name={mapOpen ? "house" : "map"} size={24}/>
+      <OrchardIcon name={mapOpen ? "house" : "map"} />
       {realmLabel(mapOpen ? "소꿉집으로" : "지도")}
     </button>
   </div>;
@@ -849,7 +864,7 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
         <strong>{t("방 조명")}</strong>
         {(Object.keys(lightingModes) as Lighting[]).map(mode => {
           return <button data-co-cue={data?.lighting === mode ? "silent" : mode === "day" ? "sun" : mode} key={mode} type="button" disabled={!data || pending} aria-pressed={data?.lighting === mode}
-            onClick={() => void act("lighting", mode)}><OrchardIcon name={mode} size={21}/>{t(lightingModes[mode])}</button>;
+            onClick={() => void act("lighting", mode)}><OrchardIcon name={mode} size={16} />{t(lightingModes[mode])}</button>;
         })}
       </div>;
   return <>{roomHeader}{departure}{namePrompt && data && <Modal title={realmLabel(data.name ? "소꿉집 이름 변경" : "소꿉집 이름 정하기")}
@@ -901,7 +916,7 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
         {panels.map(({id, name, short}) => (id === "stars" && !data?.stars) || (id === "drawer" && host.vacant) ? null : <button type="button" key={id} title={t(name)}
           aria-label={t(name)} data-panel={id} disabled={pending} aria-pressed={panel === id}
           onClick={() => { if (id === panel) return; if (id === "stars") openStars(); else switchPanel(id); }}>
-          <span className="studio-tab-icon"><OrchardIcon name={id} size={32} />
+          <span className="studio-tab-icon"><OrchardIcon name={id} size={20} />
             {id==="drawer" && data?.memories && unseenPages(data.memories) && <i className="memo-unread"/>}
             {id === "box" && !!data?.boxes && <b title={data.boxes.toLocaleString(language)}>{data.boxes > 999 ? "999+" : data.boxes.toLocaleString(language)}</b>}
           </span>
@@ -926,7 +941,7 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
                   setProposal(undefined);
                   setFinishStart(undefined);
                   setStudioPage(key);
-                }}><OrchardIcon name={glyph} size={22}/>{t(title)}</button>)}
+                }}><OrchardIcon name={glyph} size={16} />{t(title)}</button>)}
         </div>
         {studioPage === "finishes" && <>
         {data?.interior?.building&&<RenovateButton data={data.interior.building} busy={pending||!!proposal} open={()=>setRemodel("")}/>}
@@ -946,7 +961,7 @@ function HomeDetails({ startPanel, room, actor, fruit, studyMinute, view, setVie
               return <div className="studio-slot" key={key} data-suggested={item?.id !== slots[key]?.id || undefined}>
                 <button type="button" disabled={!data || !!proposal} onClick={() => item ? showItem(item) : open()}>
                   {item ? <span className="home-item-thumb" data-rarity={item.rarity} style={{ "--item-color": item.color } as CSSProperties}>
-                    <HomeItemArt item={item} /><StarMark level={data?.stars?.levels[item.id]}/></span> : <span className="studio-plus" aria-hidden="true"><OrchardIcon name={key} size={30}/><Plus size={12}/></span>}
+                    <HomeItemArt item={item} /><StarMark level={data?.stars?.levels[item.id]}/></span> : <span className="studio-plus" aria-hidden="true"><OrchardIcon name={key} size={20} /><Plus size={12}/></span>}
                   <span>{t(slotNames[key])}{item && <strong>{itemName(item, language)}</strong>}</span>
                 </button>
                 {item && !proposal && <button type="button" onClick={open} aria-label={t("{0} 바꾸기", [t(slotNames[key])])}

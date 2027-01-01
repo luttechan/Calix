@@ -198,7 +198,7 @@
 }
 .focus-game-hud[data-hud] > .hud-switch button {
   padding: 6px 2px;
-  gap: 4px;
+  gap: 6px;
   min-height: 40px;
   border: 1px solid transparent;
   border-radius: 9px;
@@ -289,7 +289,7 @@
   position: absolute;
   width: 5px;
   height: 8px;
-  right: 6px;
+  inset-inline-end: 6px;
   top: 4px;
   border: solid currentColor;
   border-width: 0 2px 2px 0;
@@ -303,11 +303,11 @@
 .focus-game-hud .orchard-care-tile[data-action=pet] { --tone: var(--berry); }
 .focus-game-hud .orchard-care-tile[data-action=water] { --tone: var(--cool); }
 .focus-game-grid .focus-game-hud .orchard-care-tile {
-  --care-color: color-mix(in srgb, var(--tone) 68%, var(--ink));
-  --thumb: clamp(23px, 9.8cqi, 36px);
-  --space: 7px;
-  min-height: 78px;
-  padding: 11px 10px;
+  --care-color: color-mix(in srgb, var(--tone) 50%, var(--ink));
+  --thumb: 18px;
+  --space: 9px;
+  min-height: 72px;
+  padding: 11px;
   gap: 3px;
   border-radius: 13px;
   grid-template-rows: auto auto;
@@ -341,14 +341,15 @@
 .focus-game-grid .orchard-care-tile button span { min-width: 0; white-space: normal; overflow-wrap: anywhere; word-break: keep-all; }
 .focus-game-grid .orchard-care-tile button .orchard-glyph {
   position: absolute;
-  inset-inline-start: 9px;
+  inset-inline-start: 11px;
   top: 50%;
-  margin-top: calc(var(--thumb) * -.5 - 1px);
-  max-width: var(--thumb);
-  max-height: var(--thumb);
+  margin-top: calc(var(--thumb) * -.5);
+  width: var(--thumb);
+  height: var(--thumb);
+  color: var(--care-color);
 }
 .focus-game-grid .orchard-care-tile button:disabled { opacity: 1; color: var(--muted); }
-.focus-game-grid .orchard-care-tile button:disabled .orchard-glyph { opacity: .58; filter: grayscale(.45); }
+.focus-game-grid .orchard-care-tile button:disabled .orchard-glyph { color: inherit; }
 .focus-game-grid .orchard-care-tile button::after { z-index: 1; border-radius: inherit; }
 .focus-game-grid .orchard-care-tile button:focus-visible { outline: none; }
 .focus-game-grid .orchard-care-tile button:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -394,9 +395,10 @@
 .assistant-bond-gifts .orchard-glyph { margin-block: 5px; }
 
 @container orchard-panel (max-width:305px) {
-  .focus-game-hud[data-hud] > .hud-switch button { font-size: 12px; }
+  .focus-game-hud[data-hud] > .hud-switch button { font-size: 12px; gap: 4px; }
   .focus-game-grid .focus-game-hud .orchard-care-tile {
-    --space: 5px;
+    --space: 6px;
+    --thumb: 16px;
     padding-inline: 7px;
   }
   .focus-game-grid .focus-game-hud .orchard-care-tile button { font-size:13px; }
@@ -424,7 +426,6 @@
   .focus-game-grid .orchard-care-tile progress { bottom: 3px; }
   .focus-game-grid .orchard-food-picker { padding:4px 8px 6px; gap:4px; }
   .focus-game-grid .orchard-food-options button { min-height:35px; padding-block:1px; }
-  .focus-game-grid .orchard-food-options .orchard-glyph { max-width: 28px; max-height: 28px; }
   .focus-game-grid .focus-pet-care { gap: 6px; }
   .focus-game-grid .orchard-growth-summary .focus-level { gap:2px; }
   .focus-game-grid .orchard-growth-summary .focus-level-readout { font-size:11px; }

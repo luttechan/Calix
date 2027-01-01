@@ -295,7 +295,7 @@ export function StarWorkshop(props: Props) {
           </div>
         </div>
         <div className="star-cta">
-          {available ? <button data-co-cue="combine" type="button" className="primary" disabled={pending} aria-describedby={oddsId} onClick={() => void improve()}>
+          {available ? <button data-co-cue="silent" type="button" className="primary" disabled={pending} aria-describedby={oddsId} onClick={() => void improve()}>
             <Sparkles size={16}/>{alternate ? t("대체 재료로 {0}성 강화", [target]) : t("{0}성으로 강화", [target])}</button>
             : <button data-co-cue="map" type="button" disabled={pending} onClick={() => inspect(source.id)}>
               <Compass size={16}/>{t("수집 지역 보기")}</button>}

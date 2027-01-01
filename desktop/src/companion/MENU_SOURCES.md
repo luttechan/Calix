@@ -1,6 +1,6 @@
 # Calix Companion 메뉴 효과음
 
-`orchard-companion-menu.mp3` · 32 kHz · 모노 · 68개 효과음
+`orchard-companion-menu.mp3` · 32 kHz · 모노 · 73개 효과음
 
 Kenney의 [Interface Sounds](https://kenney.nl/assets/interface-sounds) (u), [Impact Sounds](https://kenney.nl/assets/impact-sounds) (i), [RPG Audio](https://kenney.nl/assets/rpg-audio) (r) 수록 음원 60개를 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)에 따라 편집했다. 원음에서 필요한 구간을 자르고 음높이와 음량, 잔향을 조정했다. 여러 원음을 조합한 구간을 포함한다. 대사, 알림음, 배경 음악은 별도 파일이다.
 
@@ -69,11 +69,19 @@ Kenney의 [Interface Sounds](https://kenney.nl/assets/interface-sounds) (u), [Im
 | draw | 상자 열기 | 11930 | 215 | i/impactWood_light_001, r/handleCoins2, r/metalLatch, u/glass_001 |
 | forge | 합성 공방 | 12196 | 161 | i/impactWood_light_000, i/impactMetal_light_003, i/impactGeneric_light_002 |
 | stars | 별빛 강화 | 12408 | 194 | i/impactGlass_light_001, u/glass_001, u/glass_002, i/impactSoft_medium_002 |
-| combine | 합성 및 강화 시도 | 12653 | 201 | i/impactGeneric_light_001, i/impactWood_light_002, i/impactMetal_light_003, r/cloth2 |
+| combine | 합성 및 강화 시도 (이전 버전) | 12653 | 201 | i/impactGeneric_light_001, i/impactWood_light_002, i/impactMetal_light_003, r/cloth2 |
 | amount | 수량 조정 | 12905 | 60 | i/impactGeneric_light_003, u/tick_002 |
 | help | 도움말 | 13016 | 142 | u/drop_003, r/bookFlip3, u/glass_005 |
 | note | 새 이름과 기록 | 13209 | 95 | r/bookFlip3, i/impactGeneric_light_000 |
 | sample | 메뉴 효과음 확인 | 13355 | 200 | i/impactWood_light_001, u/drop_002, u/glass_001, u/glass_006 |
+| charge | 합성 시작 | 14070 | 1200 | Sound |
+| rise | 승급 및 별 강화 성공 | 15340 | 1100 | Sound |
+| break | 도안 파괴 | 16510 | 1060 | Sound |
+| stay | 등급 유지 | 17640 | 690 | Sound |
+| downgrade | 등급 강등 | 18400 | 1090 | Sound |
+
+1.0.4에서 추가한 효과음 5종은 OpenAI Sound로 제작하고 음량, 길이, 음높이를 조정했다. 별 강화 시작에는 합성 시작음의 마지막 460ms를 쓴다. Aurora의 소꿉집에서 쓰는 `workshop.mp3`에는 위 다섯 소리만 수록했다. 이 파일의 재생 위치는 위 표에서 14000ms를 뺀 값이다.
+
 
 ## 원본 검증값
 

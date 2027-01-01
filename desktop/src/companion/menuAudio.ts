@@ -1,5 +1,6 @@
 import bankUrl from "../assets/orchard-companion-menu.mp3?url";
-import { menuClips, type MenuCue } from "./menuClips";
+import workshopUrl from "../assets/workshop.mp3?url";
+import { menuClips, workshopStart, type MenuCue } from "./menuClips";
 
 export const menuVolumeKey = "calix.companion.menu-volume";
 const defaultVolume = 60;
@@ -8,6 +9,13 @@ const previewWait = 650;
 const idleDelay = 20_000;
 type Output = { context: AudioContext; master: GainNode };
 type Voice = { node: AudioBufferSourceNode; envelope: GainNode };
+
+type WorkshopResult = "success" | "stay" | "downgrade" | "break";
+
+export function supportsWorkshop(version?: string) {
+  const match = version?.match(/^(\d+)\.(\d+)\.(\d+)$/);
+  return !!match && (+match[1] > 1 || (+match[1] === 1 && (+match[2] > 0 || +match[3] >= 4)));
+}
 
 export function menuPreference(raw: string | null, quiet: boolean) {
   // A negative level remembers the volume before the mute button was pressed.
@@ -31,6 +39,9 @@ function unavailable() {
 // Owned by the Companion window, not by the individual views. A new route
 // replaces its contents immediately, while the short tap can finish playing.
 export class MenuAudio {
+  constructor(private readonly workshopOnly = false) {}
+
+  private workshopId = 0;
   private enabled = false;
   private level?: number;
   private listeners = new Set<() => void>();
@@ -73,11 +84,16 @@ export class MenuAudio {
   toggle() {
     this.setVolume(this.volume() > 0 ? 0 : -this.volume());
     this.save();
-    if (this.volume() > 0) this.play("on");
+    if (this.volume() > 0 && !this.workshopOnly) this.play("on");
   }
 
   enter() {
     this.enabled = true;
+    const level = initialLevel();
+    if (this.level !== level) {
+      this.level = level;
+      this.listeners.forEach(fn => fn());
+    }
     // Let the host update its privacy flag before warming the bank.
     queueMicrotask(() => this.prepare());
   }
@@ -114,7 +130,7 @@ export class MenuAudio {
   }
 
   private async load(signal: AbortSignal) {
-    const response = await fetch(bankUrl, { signal, credentials: "omit" });
+    const response = await fetch(this.workshopOnly ? workshopUrl : bankUrl, { signal, credentials: "omit" });
     if (!response.ok) throw new Error("Menu sound unavailable");
     const data = await response.arrayBuffer();
     signal.throwIfAborted();
@@ -134,11 +150,36 @@ export class MenuAudio {
     this.idle = window.setTimeout(() => this.releaseOutput(), idleDelay);
   }
 
+  startWorkshop(action: "fuse" | "star_up", animate: boolean) {
+    if (!this.enabled || this.volume() <= 0 || unavailable()) return;
+    const ticket = ++this.workshopId;
+    if (animate) this.play(action === "fuse" ? "charge" : "quickCharge");
+    else this.activate();
+    return (result?: WorkshopResult) => {
+      if (ticket !== this.workshopId) return;
+      if (!result) { this.cancelWorkshop(); return; }
+      ++this.workshopId;
+      this.play(result === "success" ? "rise" : result);
+    };
+  }
+
+  cancelWorkshop() {
+    ++this.workshopId;
+    if (this.last && menuClips[this.last.id][0] >= workshopStart) {
+      this.last = this.pending = undefined;
+      this.fade();
+    }
+  }
+
   play(id: MenuCue) {
     if (!this.enabled || this.volume() <= 0 || unavailable()) return;
     const time = performance.now();
     if (this.last?.id === id && time - this.last.time < 48) return;
     this.last = this.pending = { id, time };
+    this.activate();
+  }
+
+  private activate() {
     try {
       this.prepare();
       this.openOutput();
@@ -158,13 +199,20 @@ export class MenuAudio {
     if (!this.pending || !this.output || !this.buffer || this.output.context.state === "closed") return;
     const { id, time } = this.pending;
     this.pending = undefined;
-    if (!this.enabled || unavailable() || this.volume() <= 0 || (!direct && performance.now() - time > (id==="sample" || id==="on" ? previewWait : maxWait))) return;
+    const [start, duration] = menuClips[id];
+    const offset = start - (this.workshopOnly ? workshopStart : 0);
+    if (offset < 0 || offset + duration > this.buffer.duration * 1000 + 1) return;
+    const wait = id === "sample" || id === "on" || start >= menuClips.rise[0] ? previewWait : maxWait;
+    if (!this.enabled || unavailable() || this.volume() <= 0 || (!direct && performance.now() - time > wait)) return;
     const { context, master } = this.output;
-    const [offset, duration] = menuClips[id];
     try {
       this.fade();
       const node = context.createBufferSource();
       const envelope = context.createGain();
+      if (id === "quickCharge") {
+        envelope.gain.setValueAtTime(0, context.currentTime);
+        envelope.gain.linearRampToValueAtTime(1, context.currentTime + .006);
+      }
       node.buffer = this.buffer;
       node.connect(envelope).connect(master);
       node.onended = () => {
@@ -198,6 +246,7 @@ export class MenuAudio {
   }
 
   private clear(tail = false) {
+    ++this.workshopId;
     this.last = undefined;
     this.loading?.abort();
     this.loading = this.buffer = undefined;

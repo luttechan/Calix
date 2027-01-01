@@ -140,7 +140,7 @@ export function FusionWorkshop({data,items,pending,onFuse,onView,onBox,onSeries,
       {confirm!==data.revision&&!working&&<p role="alert">{t("도안 수량이 바뀌었습니다. 다시 선택하세요.")}</p>}
       <div className="fusion-actions">
         <button data-co-cue="cancel" type="button" onClick={()=>setConfirm(undefined)} disabled={busy}>{t("취소")}</button>
-        <button data-co-cue="combine" type="button" className="primary" onClick={()=>void submit()} disabled={!ready||confirm!==data.revision}>
+        <button data-co-cue="silent" type="button" className="primary" onClick={()=>void submit()} disabled={!ready||confirm!==data.revision}>
           <Sparkles size={16}/>{t(working?"합성 중":"합성하기")}</button>
       </div>
     </div>:<>
