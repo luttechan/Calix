@@ -2,7 +2,7 @@
 
 ## 이 버전의 소스와 사용권
 
-[2.0.2 소스](https://github.com/luttechan/Calix/archive/refs/tags/v2.0.2.zip)에서 빌드합니다. [사용권 적용 범위](../../../docs/licensing.md)와 [외부 구성 요소](../../../THIRD_PARTY_NOTICES.md)를 확인하세요. 설치와 제거 화면 오른쪽 위의 **사용권 및 소스 코드**에서 원문과 소스 주소를 열 수 있습니다.
+[2.0.3 소스](https://github.com/luttechan/Calix/archive/refs/tags/v2.0.3.zip)에서 빌드합니다. [사용권 적용 범위](../../../docs/licensing.md)와 [외부 구성 요소](../../../THIRD_PARTY_NOTICES.md)를 확인하세요. 설치와 제거 화면 오른쪽 위의 **사용권 및 소스 코드**에서 원문과 소스 주소를 열 수 있습니다.
 
 ## 소스에서 설치 폴더 준비
 
@@ -51,11 +51,11 @@ Windows x64, MSVC, Windows SDK, Rust, Python 3.12 이상, fontTools와 Brotli, N
 3. 저장소 루트에서 아래 명령을 실행한다. 출력 파일과 작업 폴더는 매번 새 경로를 쓴다.
 
 ```powershell
-python -B tools/aurora-installer/preview/build.py --input .\build\payload\Aurora --manifest .\build\payload\SHA256SUMS.txt --work .\build\shell-01 --output .\build\Calix-2.0.2-Setup-x64.exe
+python -B tools/aurora-installer/preview/build.py --input .\build\payload\Aurora --manifest .\build\payload\SHA256SUMS.txt --work .\build\shell-01 --output .\build\Calix-2.0.3-Setup-x64.exe
 ```
 
-- Light Pack은 같은 입력과 검증 목록으로 만든다. 위 명령을 실행한 뒤 같은 작업 폴더를 지정하고 `--step package --light`를 추가한다. 출력 파일명은 `Calix-2.0.2-Lite-Setup-x64.exe`로 바꾼다. 설치본에서 빠지는 파일은 `calix-orchard.zip` 한 개다.
-- 앱의 과수원 내려받기용 파일은 같은 압축 파일을 `Calix-2.0.2-Orchard.zip`으로 게시한다. 다시 압축하면 앱이 보유한 SHA-256과 일치하지 않는다.
+- Light Pack은 같은 입력과 검증 목록으로 만든다. 위 명령을 실행한 뒤 같은 작업 폴더를 지정하고 `--step package --light`를 추가한다. 출력 파일명은 `Calix-2.0.3-Lite-Setup-x64.exe`로 바꾼다. 설치본에서 빠지는 파일은 `calix-orchard.zip` 한 개다.
+- 앱의 과수원 내려받기용 파일은 같은 압축 파일을 `Calix-2.0.3-Orchard.zip`으로 게시한다. 다시 압축하면 앱이 보유한 SHA-256과 일치하지 않는다.
 - 기본 NSIS 경로는 `%LOCALAPPDATA%\tauri\NSIS\makensis.exe`다. 다른 위치에 설치했다면 `--makensis`로 지정한다.
 - `--qa`는 별도 시험용 프로그램 이름과 경로, 등록 정보를 쓴다. `--step shell`로 화면을 준비한 후 동일한 배포 폴더, 목록, 작업 폴더를 지정해 `--step package`로 압축할 수도 있다.
 - 설치와 제거 화면은 Tauri가 담당한다. 내부 NSIS 작업은 설치 파일을 임시 위치에 풀고 검사가 끝난 뒤 교체한다. 기본 설치 경로는 `%LOCALAPPDATA%\Programs\Calix Aurora 2.0`다. 2.0 베타가 등록된 PC에서는 기존 위치에 정식판을 설치한다. 1.x 설치 정보와 PDF 연결은 바꾸지 않는다.

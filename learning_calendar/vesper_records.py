@@ -102,6 +102,10 @@ def scan(api, kinds):
                 record("canvasEdit", identifier, row["key"], dict(title=row["title"], note=row["note"]))
     if "task" in result:
         linked_keys = {native: identifier for identifier, native in school_keys(store).items()}
+        # School links normally store only overrides. Resolve missing columns
+        # from the event just as the desktop checklist does.
+        school = {event.key: event for event in store.events() if not event.manual}
+        defaults = {row["id"]:row for row in db.execute("SELECT * FROM checklist_statuses WHERE id IN (1,4)")}
         for row in db.execute("""
             SELECT t.*,s.name section,v.name status,v.kind status_kind,v.color status_color
             FROM checklist_tasks t JOIN checklist_sections s ON s.id=t.section_id
@@ -113,11 +117,16 @@ def scan(api, kinds):
             if real_source and not source:
                 continue
             identity = 'source:' + sha256(source.encode()).hexdigest() if source else f"task:{row['id']}"
+            event = school.get(real_source)
+            state = defaults.get(4 if event and event.completed else 1)
+            fallback = state["name"] if state else "계획"
+            category = row["category"] if row["category"] is not None else (event.course_name if event else "")
             record("task", identity, row["id"], dict(
-                title=row["title"] or "", section=row["section"], status=row["status"] or "계획",
-                statusColor=row["status_color"] or "#7582E6", done=row["status_kind"] == "done",
-                due=row["due_at"], note=row["note"], role=row["role"], instructor=row["professor"], category=row["category"] or "",
-                source=source,
+                title=row["title"] or (event.title if event else ""), section=row["section"], status=row["status"] or fallback,
+                statusColor=row["status_color"] or (state["color"] if state else "#7582E6"),
+                done=(row["status_kind"] or (state["kind"] if state else "open")) == "done",
+                due=row["due_at"] if row["due_at"] is not None else (event.due_at if event else None),
+                note=row["note"], role=row["role"], instructor=row["professor"] or "", category=category, source=source,
             ))
     if "lesson" in result:
         for row in store.timetable(all_terms=True):
@@ -149,9 +158,16 @@ def scan(api, kinds):
             record("journal", f"diary:{row['id']}", row["id"],
                    {key: row[key] for key in ("date", "title", "body", "html")})
     if "focus" in result:
+        # Flat strings keep snapshots readable by clients with a scalar-only decoder.
+        intervals = {}
+        for session, start, end in db.execute(
+                "SELECT session_id,start_second,end_second FROM focus_intervals ORDER BY session_id,start_second"):
+            intervals.setdefault(session, []).append(f"{start}-{end}")
         for row in db.execute("""SELECT f.id,f.day,f.seconds,a.title,a.review FROM focus_sessions f
                                LEFT JOIN focus_activities a ON f.id=a.id"""):
             value=dict(day=row["day"],seconds=row["seconds"])
+            if row["id"] in intervals:
+                value["intervals"] = ",".join(intervals[row["id"]])
             if row["title"] or row["review"]:
                 value.update(activity=row["title"] or "",review=bool(row["review"]))
             record("focus",f"focus:{row['id']}",row["id"],value)
@@ -268,22 +284,48 @@ def put(api, kind, native, value):
         db.execute("UPDATE events SET starred=? WHERE key=?", (flag(value, "starred"), key))
         return key
     if kind == "task":
-        section = named(db, "checklist_sections", text(value, "section", 32).strip() or "수업", 6)
-        status = named(db, "checklist_statuses", text(value, "status", 32).strip() or "계획", 30,
-                       ("color", "kind"), (normalize_color(text(value, "statusColor", 7)) or "#7582E6",
-                                           "done" if flag(value, "done") else "open"))
         source = value.get("source")
         source_key = school_keys(store).get(source) if isinstance(source, str) else None
         if source is not None and not source_key:
             raise ValueError()
-        stored = db.execute("SELECT id FROM checklist_tasks WHERE source_key=?", (source_key,)).fetchone() if source_key else None
-        key = native or (stored["id"] if stored else new)
+        previous = db.execute("SELECT * FROM checklist_tasks WHERE id=?", (native,)).fetchone() if native else None
+        if previous and previous["source_key"] != source_key:
+            raise ValueError()
+        section = 1 if source_key else named(db, "checklist_sections", text(value, "section", 32).strip() or "수업", 5)
+        color = text(value, "statusColor", 7)
+        # Vesper 0.5.9 sent the SwiftUI palette name for custom statuses.
+        tint = {"gray":"#7C879B","blue":"#459CD4","purple":"#9267D4","green":"#3AA68E",
+                "orange":"#E18A37","pink":"#CF779A"}.get(color,color)
+        done = flag(value, "done")
+        status = named(db, "checklist_statuses", text(value, "status", 24).strip() or ("완료" if done else "계획"), 50,
+                       ("color", "kind"), (normalize_color(tint) or "#7582E6", "done" if done else "open"))
+        state = db.execute("SELECT kind FROM checklist_statuses WHERE id=?", (status,)).fetchone()
+        if bool(done) != (state["kind"] == "done"):
+            raise ValueError()
+        stored = db.execute("SELECT * FROM checklist_tasks WHERE source_key=?", (source_key,)).fetchone() if source_key else None
+        key = native or (stored["id"] if stored else ("event:" + source_key if source_key else new))
+        due = stamp(value, "due")
+        category = text(value, "category", 100)
+        if source_key:
+            event = next((e for e in store.events() if e.key == source_key), None)
+            if event is None:
+                raise ValueError()
+            # Keep inherited values live after a note-only edit.
+            if title == event.title and (not stored or stored["title"] is None):
+                title = None
+            if (not stored or stored["due_at"] is None) and (
+                    due == event.due_at or (due and event.due_at and parse_datetime(due) == parse_datetime(event.due_at))):
+                due = None
+            if category == event.course_name and (not stored or stored["category"] is None):
+                category = None
+            if (not stored or stored["status_id"] is None) and status == (4 if event.completed else 1):
+                status = None
         db.execute("""INSERT INTO checklist_tasks(id,section_id,status_id,title,due_at,note,role,professor,category,source_key)
                       VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
                       section_id=excluded.section_id,status_id=excluded.status_id,title=excluded.title,due_at=excluded.due_at,
                       note=excluded.note,role=excluded.role,professor=excluded.professor,category=excluded.category,trashed=0""",
-                   (key, section, status, title, stamp(value, "due"), text(value, "note", 20000),
-                    text(value, "role", 100), text(value, "instructor", 120), text(value, "category", 100), source_key))
+                   (key, section, status, title, due, text(value, "note", 20000),
+                    text(value, "role", 100), text(value, "instructor", 120), category, source_key))
         return key
     if kind == "lesson":
         semester = term(store, text(value, "term", 40).strip())
@@ -345,6 +387,22 @@ def put(api, kind, native, value):
                    (key, key, day, seconds))
         db.execute("""INSERT INTO focus_sessions VALUES(?,?,?) ON CONFLICT(id)
                    DO UPDATE SET day=excluded.day,seconds=excluded.seconds""", (key, day, seconds))
+        if "intervals" in value:
+            from .focus_timeline import validate
+            # One entry per recorded run. Validate bounds and duration before
+            # replacing this session's old time slots under its savepoint.
+            packed = text(value, "intervals", 12 * 86400)
+            if not packed or packed.count(",") >= seconds:
+                raise ValueError()
+            spans = []
+            for item in packed.split(","):
+                if not re.fullmatch(r"[0-9]{1,5}-[0-9]{1,5}", item):
+                    raise ValueError()
+                spans.append([int(n) for n in item.split("-")])
+            validate({"seconds": seconds, "spans": spans})
+            db.execute("DELETE FROM focus_intervals WHERE session_id=?", (key,))
+            db.executemany("INSERT INTO focus_intervals VALUES(?,?,?)",
+                           ((key, start, end) for start, end in spans))
         if "activity" in value or "review" in value:
             activity=text(value,"activity",160)
             review=int(flag(value,"review",False))
@@ -389,7 +447,7 @@ def drop(api, kind, native):
         db.execute("DELETE FROM focus_sessions WHERE id=?", (native,))
 
 
-def reconcile(api, offer, *, share_reader=False, mobile=False, workshop=False):
+def reconcile(api, offer, *, share_reader=False, mobile=False, workshop=False, task_lists=()):
     from .vesper_transfer import LIMIT
 
     if offer.get("readerOnly") is True:
@@ -431,12 +489,18 @@ def reconcile(api, offer, *, share_reader=False, mobile=False, workshop=False):
             else:
                 conflicts.append("school/account")
         current, keys, aliases = scan(api, kinds)
+        tasks_ready = True
+        if task_lists:
+            from . import vesper_checklist
+            tasks_ready = vesper_checklist.apply(store, task_lists)
+            if not tasks_ready:
+                conflicts.append("planner/setting/task_lists")
         remote_keys = school_keys(store) if changes.get("canvasEdit") else {}
         for kind, rows in changes.items():
             for identifier, change in rows.items():
                 if not IDENTITY.fullmatch(identifier) or not isinstance(change, dict):
                     raise ValueError("연동 데이터를 확인하세요.")
-                if kind not in kinds:
+                if kind not in kinds or (kind == "task" and not tasks_ready):
                     conflicts.append(f"{kind}/{identifier}")
                     continue
                 if kind == "canvasEdit" and (not owner or offer.get("schoolOwner") != owner or identifier not in remote_keys):
@@ -450,6 +514,15 @@ def reconcile(api, offer, *, share_reader=False, mobile=False, workshop=False):
                     conflicts.append(f"{kind}/{identifier}")
                     continue
                 native = keys[kind].get(identifier)
+                if not native and kind=="task" and identifier.startswith(("m:", "task:")):
+                    # Restoring a trashed phone task must not allocate a second task
+                    # with the same wire ID or lose its previous source.
+                    old = next((k for k,v in aliases.get("task",{}).items() if v==identifier), None)
+                    if not old and identifier.startswith("task:"):
+                        old = identifier[5:]
+                    if old and store.db.execute(
+                            "SELECT 1 FROM checklist_tasks WHERE id=? AND trashed=1 AND source_key IS NULL",(old,)).fetchone():
+                        native = old
                 if value is None:
                     drop(api, kind, native)
                 elif isinstance(value, dict):

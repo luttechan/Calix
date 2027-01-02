@@ -10,11 +10,12 @@ function notice(message: string) {
   return message.split("**").map((part, i) => i % 2 ? <strong key={i}>{part}</strong> : part);
 }
 
-type Decision = {version:string; answered:boolean; allowed:boolean; health:boolean; finance?:boolean};
+type Decision = {version:string; answered:boolean; allowed:boolean; health:boolean; finance?:boolean; vesperFinance?:boolean};
 export function CloudConsent({startup=false,onDone,ledger=false}:{startup?:boolean;onDone?:(ready?:boolean)=>void;ledger?:boolean}) {
   const language = useLanguage();
   const ledgerChoice = useRef<HTMLInputElement>(null);
   const [finance,setFinance]=useState(false);
+  const [vesperFinance,setVesperFinance]=useState(false);
   const [info,setInfo]=useState<Decision>();
   const [closed,setClosed]=useState(false);
   const [general,setGeneral]=useState(false);
@@ -29,6 +30,7 @@ export function CloudConsent({startup=false,onDone,ledger=false}:{startup?:boole
       if (!live || !data?.version) return;
       setInfo(data);
       setFinance(data.allowed && data.finance === true);
+      setVesperFinance(data.allowed && data.finance === true && data.vesperFinance === true);
       if (data.allowed) {setGeneral(true);setTransfer(true);setAge(true);setHealth(data.health);}
     }).catch(()=>setFailed(true));
     return ()=>{live=false;};
@@ -45,7 +47,7 @@ export function CloudConsent({startup=false,onDone,ledger=false}:{startup?:boole
     if (!info || saving) return;
     setSaving(true);
     try {
-      const result=await rpc<{state:string}>("cloud.consent",{version:info.version,allowed,transfer,age,health,finance});
+      const result=await rpc<{state:string}>("cloud.consent",{version:info.version,allowed,transfer,age,health,finance,vesperFinance:finance && vesperFinance});
       if(result.state!=="saved") throw new Error();
       setClosed(true);
       window.dispatchEvent(new Event("calix:cloud-privacy"));
@@ -61,7 +63,7 @@ export function CloudConsent({startup=false,onDone,ledger=false}:{startup?:boole
         <label><input type="checkbox" checked={age} onChange={e=>setAge(e.target.checked)}/>{t("만 14세 이상입니다.")}</label>
         <label><input type="checkbox" checked={general} onChange={e=>setGeneral(e.target.checked)}/>{t("개인정보 수집 및 이용에 동의합니다")}</label>
         <div>{notice(t("**계정 인증, 기기 간 동기화 및 복원**을 위해 Calix Project가 이메일, 계정 ID, 인증 정보, 접속 IP와 로그, 닉네임, 인사말, 학과, 졸업 예정일과 졸업 기록, 일정 및 변경 이력, 공휴일 설정, 시간표, 학번 연동용 학교 계정 식별자, 수강 과목, 과제, 수강 및 출결 내역, 채점 의견, 체크리스트, 학습 및 시험 기록, 학기별 보관 기록, 수강 계획, 연구 노트와 문헌 목록, 열람 이력, Scholar 프로젝트, Interpreter 주석과 OCR 텍스트, 단어장, 성적, 독서 기록, 플래너 메모장, 일반 및 비밀 일기, 과수원 및 소꿉집 기록, 화면과 알림 설정을 처리합니다. 자료는 PC에서 암호화합니다. 사진, 음원, 문서 파일은 동기화 대상에서 제외합니다. iPhone에 직접 전송한 사진은 수신 시 또는 7일 뒤 서버에서 삭제합니다."))}</div>
-        <label><input ref={ledgerChoice} name="finance" type="checkbox" checked={finance} onChange={e=>setFinance(e.target.checked)}/>
+        <label><input ref={ledgerChoice} name="finance" type="checkbox" checked={finance} onChange={e=>{setFinance(e.target.checked);if(!e.target.checked)setVesperFinance(false)}}/>
           {inlineText(language, "가계부와 근무 기록 동기화 (선택)", "Sync finances and shifts (optional)", "家計簿と勤務記録を同期（任意）", "同步账本和工作记录（可选）", "同步帳本與工作紀錄（選填）")}
         </label>
         <div>{inlineText(language,
@@ -70,6 +72,11 @@ export function CloudConsent({startup=false,onDone,ledger=false}:{startup?:boole
           "同じアカウントのPC間で口座・カード名、取引、メモ、予算、ローン、貯蓄、奨学金、学費、勤務・給与を同期します。オフにしてもPCとクラウドの記録は残ります。",
           "在同一账号的电脑间同步账户和卡片别名、交易、备注、预算、贷款、储蓄、奖学金、学费、排班及工资。关闭后仍保留本机和云端记录。",
           "在同一帳號的電腦間同步帳戶和卡片別名、交易、備註、預算、貸款、儲蓄、獎學金、學費、排班及薪資。關閉後仍保留本機和雲端紀錄。")}</div>
+        {finance && <label><input name="vesperFinance" type="checkbox" checked={vesperFinance}
+          onChange={e=>setVesperFinance(e.target.checked)}/>
+          {inlineText(language, "Vesper 동기화에 가계부와 근무 기록 포함 (선택)", "Include finances and shifts in Vesper sync (optional)",
+            "Vesperの同期に家計簿と勤務記録を含める（任意）", "与 Vesper 同步账本和工作记录（可选）", "與 Vesper 同步帳本與工作紀錄（選填）")}
+        </label>}
         <label><input type="checkbox" checked={health} onChange={e=>setHealth(e.target.checked)}/>{t("민감정보 처리에 별도로 동의합니다 (선택)")}</label>
         <div>{notice(t("**건강 및 생활 기록 동기화와 복원**을 위해 **수면, 식사, 음주, 복약, 혈당, 혈압, 습관과 일별 플래너 기록(오늘의 한 줄 포함)**을 처리합니다. 미동의 시 이 항목은 전송하지 않습니다. 일기와 연구 노트 등 직접 입력한 내용은 자동 분류하지 않으므로 민감한 내용이 있으면 이 PC에서만 사용하세요."))}</div>
         <label><input type="checkbox" checked={transfer} onChange={e=>setTransfer(e.target.checked)}/>{t("국외 처리위탁 및 이전에 동의합니다")}</label>

@@ -6,6 +6,7 @@ import { addDays } from "./plannerData";
 import { useKoreanDay } from "./HomeClock";
 import { AssistantSettings } from "./companion/Buddy";
 import { languageOptions, t, useLanguage, type Language } from "./i18n";
+import { languageConfirmation } from "./languageConfirmation";
 import { performanceOptions, setPerformanceMode, usePerformanceMode } from "./performanceMode";
 import { PageHeading } from "./PageHeading";
 import { PagePicker, usePagedList } from "./PagePicker";
@@ -715,10 +716,25 @@ export function SettingsPage({ jump, onSearch }: { jump?: SettingJump; onSearch:
     [fileBusy, setFileBusy] = useState(false),
     [autosaveSaving, setAutosaveSaving] = useState(false),
     [languageSaving, setLanguageSaving] = useState<Language | null>(null),
+    [languageChoice, setLanguageChoice] = useState<Language | null>(null),
     [dateEraSaving, setDateEraSaving] = useState<DateEra | null>(null),
     [ankiSelection, setAnkiSelection] = useState<boolean | null>(null),
     [ankiFocus, setAnkiFocus] = useState<boolean | null>(null),
     [focusRecords, setFocusRecords] = useState<"study" | "growth" | null>(null);
+  const currentLanguage = data.preferences.language ?? "ko";
+  const languageLock = useRef(false);
+  const languagePrompt = languageChoice && languageChoice !== currentLanguage
+    ? languageConfirmation(currentLanguage, languageChoice,
+      languageOptions.find(([code]) => code === languageChoice)?.[1] ?? languageChoice) : null;
+  const confirmLanguage = () => {
+    if (!languageChoice || !languagePrompt || languageLock.current) return;
+    languageLock.current = true;
+    setLanguageSaving(languageChoice);
+    void mutate("preferences.save", { language: languageChoice })
+      .then(() => setLanguageChoice(null))
+      .catch(() => {})
+      .finally(() => { languageLock.current = false; setLanguageSaving(null); });
+  };
   const [category, setCategory] = useState<string>(jump?.category ?? "profile");
   const performance = usePerformanceMode();
   const glassBeta = useGlassSettings().enabled;
@@ -1004,13 +1020,8 @@ export function SettingsPage({ jump, onSearch }: { jump?: SettingJump; onSearch:
                   type="radio"
                   name="calix-language"
                   value={language}
-                  checked={(languageSaving ?? data.preferences.language ?? "ko") === language}
-                  onChange={() => {
-                    setLanguageSaving(language);
-                    void mutate("preferences.save", { language })
-                      .catch(() => {})
-                      .finally(() => setLanguageSaving(null));
-                  }}
+                  checked={currentLanguage === language}
+                  onChange={() => { if (language !== currentLanguage && !languageLock.current) setLanguageChoice(language); }}
                 />
                 <span lang={language}>{name}</span>
                 <Check className="language-option-mark" size={17} aria-hidden="true" />
@@ -1166,6 +1177,18 @@ export function SettingsPage({ jump, onSearch }: { jump?: SettingJump; onSearch:
         </section>
         <ResetSettings />
       </div>
+      {languagePrompt && (
+        <Modal title={languagePrompt.title} className="settings-choice-dialog"
+          beforeClose={() => !languageLock.current} onClose={() => setLanguageChoice(null)}>
+          <div className="dialog-actions">
+            <span />
+            <button type="button" autoFocus disabled={!!languageSaving} onClick={() => setLanguageChoice(null)}>{t("취소")}</button>
+            <button type="button" className="primary" disabled={!!languageSaving} onClick={confirmLanguage}>
+              {languagePrompt.confirm}
+            </button>
+          </div>
+        </Modal>
+      )}
       {focusRecords && <Modal className="focus-record-settings" title={t(focusRecords === "study" ? "학습 기록" : "육성 기록")}
         onClose={() => setFocusRecords(null)}>
         {focusRecords === "study" ? <FocusHistoryList hideTitle /> : <FocusGrowthRecords />}

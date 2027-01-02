@@ -30,7 +30,7 @@ def make_build(tmp_path):
 
 
 def test_agpl_text_and_old_copyright_are_both_required(tmp_path):
-    version = "2.0.2"
+    version = "2.0.3"
     build.check_notices(ROOT, version)
     source = build.source_link(version)
     document = build.setup_html(version)

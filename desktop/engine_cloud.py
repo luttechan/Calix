@@ -331,7 +331,7 @@ class Cloud:
             uid, key = context["uid"], context["key"]
             if action == "mobileWrite":
                 return self.status("mobileSaved", revision=result["revision"], mobileKey=key,
-                    mobileStyle=context.get("closet",{}), mobileQR=mobile.qr(key), mobileConflicts=context["conflicts"], mobileBytes=context["bytes"])
+                    mobileWeek=context.get("weekChange"), mobileStyle=context.get("closet",{}), mobileQR=mobile.qr(key), mobileConflicts=context["conflicts"], mobileBytes=context["bytes"])
             for parcel in result.get("deleted",[]):
                 transit.forget(api.store,parcel["p_channel"],parcel["p_id"],parcel["p_digest"])
             key = result.get("mobile_key", key)
@@ -359,10 +359,20 @@ class Cloud:
             if secure_session.load_session(context["path"]) != key.encode():
                 raise CloudError("local")
             conflicts = incoming["snapshot"]["conflicts"] if revision and packet["side"]=="aurora" else []
+            confirmed = {}
+            if revision and packet["side"] == "aurora":
+                # Preserve the original applied revision across newer PC snapshots.
+                # Recomputing it here could label a later PC edit as a phone edit.
+                saved = incoming["snapshot"].get("commitVersions")
+                if isinstance(saved, dict):
+                    confirmed = saved
             if revision and packet["side"] == "vesper":
-                conflicts = mobile.accept(api, incoming, revision, uid, positions=context.get("positions",False))
+                conflicts = mobile.accept(api, incoming, revision, uid, positions=context.get("positions",False), confirmed=confirmed)
+                mobile.vesper_preferences.week_choice(incoming, context, conflicts)
                 context["closet"]=mobile.stage_styles(api,incoming,context["display"],conflicts)
-            outgoing = mobile.capture(api,context["display"],conflicts,positions=context.get("positions",False))
+            outgoing = mobile.capture(api,context["display"],conflicts,positions=context.get("positions",False),week=context.get("week"))
+            if confirmed:
+                outgoing["snapshot"]["commitVersions"] = confirmed
             outgoing["workspace"] = workspace
             api.store.set_meta(mobile.workspace_key(uid), workspace)
             profiles.claim(api, uid)
@@ -964,6 +974,7 @@ class Cloud:
                     allowed=bool(consent.get("allowed")),
                     health=bool(consent.get("health")),
                     finance=bool(consent.get("finance")),
+                    vesperFinance=bool(consent.get("finance") and consent.get("vesperFinance") is True),
                 )
             if action == "consent":
                 if self.job or p.get("version") != snap.NOTICE or type(p.get("allowed")) is not bool:
@@ -989,6 +1000,7 @@ class Cloud:
                     age=allow,
                     health=allow and p.get("health") is True,
                     finance=finance,
+                    vesperFinance=finance and p.get("vesperFinance", consent.get("vesperFinance")) is True,
                     at=datetime.now().astimezone().isoformat(),
                 )
                 with api.store.db:
@@ -1120,7 +1132,7 @@ class Cloud:
                 if action=="photos":return self.photo_begin(api,p)
                 path,key = mobile.binding(api,uid,p.get("mobileKey","").strip())
                 paired = path.exists() and secure_session.load_session(path) == key.encode()
-                self.mobile = dict(uid=uid,path=path,key=key,paired=paired,positions=p.get("positions") is True,display=snap.cloud_portable.browser(p.get("display",{})))
+                self.mobile = dict(uid=uid,path=path,key=key,paired=paired,week=p.get("weekStart"),positions=p.get("positions") is True,display=snap.cloud_portable.browser(p.get("display",{})))
                 channel,_=transit.scope(uid,mobile.cloud_workspace(api.store,uid),key)
                 retry=[dict(p_channel=channel,p_id=i,p_sender=transit.PEER,p_digest=d)
                        for i,d in transit.history(api.store.db,channel).items()]

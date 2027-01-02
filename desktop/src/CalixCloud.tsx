@@ -1,3 +1,4 @@
+import { syncWeekStart, useWeekStart } from "./WeekBeginning";
 import { dayStamp } from "./dateEra";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight,ArrowDownToLine,Images,Check, RefreshCw, ShieldCheck } from "lucide-react";
@@ -21,6 +22,7 @@ type View = LockChallenge & SyncTimes & {
   mobileKey?:string; mobileQR?:string[]; mobileBytes?:number; mobileConflicts?:number;
   merged?:boolean; retry?: boolean;
   sizes?: {raw:number; encrypted:number; body:number; fits:boolean};
+  mobileWeek?:{before:"sunday"|"monday";after:"sunday"|"monday"};
   mobileStyle?:Partial<Record<"frame"|"title"|"nameplate"|"profile"|"orchard",{before:string;after:string}>>;
   display?:Record<string,string>;
   pendingEmail?:string; resendAfter?:number;
@@ -122,6 +124,7 @@ export function CalixCloud({back,quick}:{back?:()=>void; quick?:QuickView} = {})
   const [tool, setTool] = useState<AccountTool|null>(null);
   const [opened, setOpened] = useState(false);
   const [lockJob, setLockJob] = useState<{method: string; params: CloudParams} | null>(null);
+  const weekStart = useWeekStart();
   const [withAnki, setWithAnki] = useState(false);
   const [withPosition, setWithPosition] = useState(false);
   const size = (bytes:number) => bytes < 100000
@@ -370,7 +373,7 @@ export function CalixCloud({back,quick}:{back?:()=>void; quick?:QuickView} = {})
           throw Error("stale");
         }) : "";
         const args = step==="photos" ? {...payload,confirm:true}
-          : step==="mobile" ? {...payload,confirm:true,positions:withPosition,decks:withAnki,display:readDisplay(audio)}
+          : step==="mobile" ? {...payload,confirm:true,weekStart,positions:withPosition,decks:withAnki,display:readDisplay(audio)}
           : capture ? {...payload, display:readDisplay(audio), recordsOnly:true, reconcile:true} : payload;
         const incoming = (step==="apply" && proposal.state==="download") || (step==="resolve" && payload.direction==="download");
         const next = await settled(incoming
@@ -402,6 +405,9 @@ export function CalixCloud({back,quick}:{back?:()=>void; quick?:QuickView} = {})
           continue;
         }
         if (next.state==="mobileSaved") {
+          if (next.mobileWeek && !syncWeekStart(next.mobileWeek.before, next.mobileWeek.after)) {
+            next.mobileConflicts = (next.mobileConflicts ?? 0) + 1;
+          }
           if (next.mobileStyle) {
             try {
               for (const slot of ["title","frame","nameplate","orchard","profile"] as const) {
@@ -507,6 +513,9 @@ export function CalixCloud({back,quick}:{back?:()=>void; quick?:QuickView} = {})
         <label><input type="checkbox" checked={withAnki} disabled={busy} onChange={e=>setWithAnki(e.currentTarget.checked)}/><span>{tr("Anki 덱 이름과 복습 수 포함","Include Anki deck names and review counts","Anki のデッキ名と復習件数を含める","包含 Anki 牌组名称和复习数量","包含 Anki 牌組名稱和複習數量")}</span></label>
         <label><input type="checkbox" checked={withPosition} disabled={busy} onChange={e=>setWithPosition(e.currentTarget.checked)}/><span>{tr("PDF 읽기 위치 포함 (문서 식별자와 진도)","Include PDF progress and document IDs","PDF の識別子と読書位置を含める","包含 PDF 标识和阅读进度","包含 PDF 識別碼和閱讀進度")}</span></label>
       </div>
+      <button type="button" className="cloud-change" disabled={busy} onClick={()=>setPrivacy(true)}>
+        {tr("가계부와 건강 기록 공유 설정","Finance and health sharing","家計簿と健康記録の共有設定","账本和健康记录共享设置","帳本與健康紀錄共享設定")}
+      </button>
       <span>{t("일정, 학점, 일반 일기, 학기 기록, 연구 노트, 학습 자료를 iPhone과 동기화합니다.")}<br />
         {t("사진은 따로 전송합니다. 음원, 원본 파일, 비밀 일기는 제외됩니다.")}</span>
       {view.error==="mobileKey" && <input type="password" autoComplete="off" maxLength={43} value={phoneKey} aria-label="iPhone" onChange={e=>setPhoneKey(e.target.value)}/>}
@@ -516,7 +525,7 @@ export function CalixCloud({back,quick}:{back?:()=>void; quick?:QuickView} = {})
           <path fill="black" d={view.mobileQR.map((row,y)=>Array.from(row,(bit,x)=>bit==="1"?`M${x} ${y}h1v1h-1z`:"").join("")).join("")}/>
         </svg>
         <div style={{flex:"1 1 220px"}}><strong>{size(view.mobileBytes||0)}</strong>
-          <p>{tr("iPhone에서 CalixCloud를 열고 연결 키를 스캔하세요.","Scan in CalixCloud on iPhone.","iPhone で読み取る","请在 iPhone 扫描","請在 iPhone 掃描")}</p>
+          <p>{tr("iPhone에서 같은 Calix 계정으로 로그인하세요. 연결 키가 필요하면 QR을 스캔하세요.","Sign in with the same account on iPhone. Scan the QR code if prompted for a pairing key.","iPhoneで同じアカウントにログインしてください。接続キーを求められたらQRコードを読み取ってください。","请在 iPhone 上登录同一账号。如果提示输入连接密钥，请扫描二维码。","請在 iPhone 上登入同一帳號。若需連線金鑰，請掃描 QR 碼。")}</p>
           <details><summary>{tr("연결 키","Connection key","キー","连接密钥","連線密鑰")}</summary>
           <input readOnly className="cloud-key" value={view.mobileKey} onFocus={e=>e.target.select()}/></details>
           {!!view.mobileConflicts && <p role="alert">{tr("충돌","Conflicts","競合","冲突","衝突")} {view.mobileConflicts}</p>}

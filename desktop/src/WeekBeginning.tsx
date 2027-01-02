@@ -28,6 +28,12 @@ function choose(next:WeekStart) {
   chosen=next;
   changed();
 }
+export function syncWeekStart(before: WeekStart, after: WeekStart) {
+  const current = read();
+  if ((after !== "sunday" && after !== "monday") || (current !== before && current !== after)) return false;
+  choose(after);
+  return read() === after;
+}
 export function useWeekStart(){
   return useSyncExternalStore(subscribe,()=>chosen,()=>"monday" as const);
 }

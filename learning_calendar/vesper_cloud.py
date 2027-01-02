@@ -7,6 +7,7 @@ from uuid import uuid4
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.exceptions import InvalidTag
 from . import calix_cloud_client as client, cloud_snapshot as snap, cloud_portable, local_backup
+from . import cloud_finance, household, work_pay, vesper_preferences
 from . import vesper_records as wire, planner, research, practice, semester_archive, secure_session
 from .calix_cloud_client import CloudError, fingerprint, canonical
 from .models import KST
@@ -146,7 +147,35 @@ def stage_styles(api, response, display, conflicts):
     return pending
 
 
-def capture(api, ui, conflicts, *, positions=False):
+def _ledger(store):
+    # Existing CalixCloud consent covered desktop copies only. Forwarding to
+    # the phone requires a distinct opt-in for each profile.
+    if not cloud_finance.enabled(store) or snap.consent(store).get("vesperFinance") is not True:
+        return None
+    return cloud_finance.validate({
+        "household": household.export_local(store),
+        "work_pay": work_pay.export_local(store),
+    })
+
+
+def _apply_ledger(store, ident, base, value):
+    current = _ledger(store)
+    if not current or ident != "ledger" or not value:
+        raise ValueError()
+    cloud_finance.validate(value)
+    if current == value:
+        return
+    # A PC may have edited the book after sending the phone its baseline.
+    # In that case return the new snapshot for a three-way rebase on the phone.
+    if fingerprint(current) != base:
+        raise ValueError()
+    # An omitted account, receipt or shift is not a delete. Reuse desktop
+    # validation, explicit tombstones and posting reconciliation in one transaction.
+    merged = cloud_finance.merge(value, current, current)
+    cloud_finance.restore(store, merged)
+
+
+def capture(api, ui, conflicts, *, positions=False, week=None):
     store = api.store
     health = snap.consent(store).get("health") is True
     snapshot = wire.outgoing(api, wire.KINDS, conflicts)
@@ -185,6 +214,12 @@ def capture(api, ui, conflicts, *, positions=False):
                             "watered_today","free","tierCredit","current","next","stageGrowth","growth")}
     versions = {kind+"/"+row["id"]: fingerprint(row)
                 for kind,rows in extra["planner"].items() for row in rows}
+    extra["sharedSettings"] = vesper_preferences.snapshot(api, week)
+    versions.update({"setting/" + k: fingerprint(v) for k, v in extra["sharedSettings"].items()})
+    finance = _ledger(store)
+    if finance is not None:
+        extra["finance"] = finance
+        versions["finance/ledger"] = fingerprint(finance)
     if work:
         versions.update({"style/"+slot:fingerprint(choice) for slot,choice in work["styles"].items()})
     from . import enrollment
@@ -443,7 +478,56 @@ def mobile_order(e):
     return 3,0
 
 
-def accept(api, response, rev, uid, *, positions=False):
+def receipt_versions(snapshot, offer):
+    """Return only fingerprints of accepted records for the sender's receipt."""
+    accepted = {}
+    if offer.get("recordFeedback") is not True:
+        return accepted
+    refused = set(snapshot["conflicts"])
+    for kind, changes in offer["changes"].items():
+        records = snapshot["records"].get(kind)
+        if records is None:
+            continue
+        for key, change in changes.items():
+            name = kind + "/" + key
+            if name in refused:
+                continue
+            if key in records:
+                accepted[name] = records[key]["revision"]
+            elif change.get("value") is None:
+                accepted[name] = ""
+    return accepted
+
+
+def desk_receipts(store, edits, conflicts):
+    """Bind later phone edits to the version that the PC actually applied."""
+    accepted, refused = {}, set(conflicts)
+    plans = None
+    for edit in edits:
+        kind, ident = edit["kind"], edit["id"]
+        key = "planner/" + kind + "/" + ident
+        if key in refused:
+            continue
+        if kind in planner.LIMITS:
+            raw = store.db.execute(
+                "SELECT data FROM planner_items WHERE kind=? AND id=?", (kind, ident)
+            ).fetchone()
+            accepted[key] = fingerprint(json.loads(raw[0])) if raw else ""
+        elif kind == "research":
+            accepted[key] = (research._get(store.db, ident) or {}).get("rev", "")
+        elif kind in ("examPlan", "exam"):
+            target = "plan" if kind == "examPlan" else "record"
+            accepted[key] = (practice._get(store.db, target, ident) or {}).get("rev", "")
+        elif kind == "enrollment":
+            from . import enrollment
+            if plans is None:
+                plans = enrollment.export_records(store)
+            if ident in plans:
+                accepted[key] = enrollment._revision(plans[ident])
+    return accepted
+
+
+def accept(api, response, rev, uid, *, positions=False, confirmed=None):
     store = api.store
     offer = response["offer"]
     if not isinstance(offer,dict) or offer.get("avatar") is not None or offer.get("avatarVersion") is not None:
@@ -454,7 +538,12 @@ def accept(api, response, rev, uid, *, positions=False):
     marker = "vesper_receipt_" + fingerprint([uid,rev,response])
     receipt = store.get_meta(marker)
     if receipt:
-        return json.loads(receipt)
+        saved = json.loads(receipt)
+        if isinstance(saved, dict):
+            if confirmed is not None:
+                confirmed.update(saved.get("versions", {}))
+            return saved["conflicts"]
+        return saved
     if positions and offer.get("readerVersion")==1:
         from .reader_progress import validate
         try:
@@ -474,11 +563,14 @@ def accept(api, response, rev, uid, *, positions=False):
     api.dispatch("backup.export", {"path":str(backup)})
     if not backup.exists() or not backup.stat().st_size:
         raise CloudError("local")
-    result = wire.reconcile(api, offer, mobile=True, share_reader=positions, workshop=installed(api))
+    task_lists = [e for e in edits if e["kind"] == "setting" and e["id"] == "task_lists"]
+    result = wire.reconcile(api, offer, mobile=True, share_reader=positions,
+                            workshop=installed(api), task_lists=task_lists)
     conflicts = result["conflicts"]
     health = snap.consent(store).get("health") is True
     conflicts.extend(apply_research(store,[e for e in edits if e["kind"]=="research"]))
-    edits=[e for e in edits if e["kind"]!="research"]
+    conflicts.extend(vesper_preferences.apply(api, [e for e in edits if e["kind"] == "setting" and e["id"] not in ("week_start", "task_lists")]))
+    edits=[e for e in edits if e["kind"] not in ("research", "setting")]
     for edit in sorted(edits,key=mobile_order):
         kind, ident = edit["kind"], edit["id"]
         value, base = edit.get("value"),edit.get("base")
@@ -500,7 +592,9 @@ def accept(api, response, rev, uid, *, positions=False):
                             if not isinstance(choice,str) or (choice and choice not in api.focus.pet_appearances(reward["earnedTier"],reward["grape"])): raise ValueError()
                             save_pet_preference(store, choice, reward["earnedTier"])
                     continue  # Only staged after the mail has been validated.
-                if kind == "room":
+                if kind == "finance":
+                    _apply_ledger(store, ident, base, value)
+                elif kind == "room":
                     from . import vesper_workshop
                     if not installed(api): raise ValueError()
                     vesper_workshop.apply(api, ident, value)
@@ -528,5 +622,11 @@ def accept(api, response, rev, uid, *, positions=False):
         except (TypeError,ValueError,KeyError,OverflowError):
             conflicts.append(key)
     if installed(api): deposit(api)
-    store.set_meta(marker,json.dumps(conflicts))
+    versions = receipt_versions(result, offer)
+    if offer.get("recordFeedback") is True:
+        versions.update(desk_receipts(store, response.get("edits", []), conflicts))
+    if confirmed is not None:
+        confirmed.update(versions)
+    stored = {"conflicts": conflicts, "versions": versions} if versions else conflicts
+    store.set_meta(marker, json.dumps(stored, separators=(",", ":")))
     return conflicts

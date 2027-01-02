@@ -1,4 +1,4 @@
-# Calix Memoria 2.0.2
+# Calix Memoria 2.0.3
 
 Windows 10과 11의 x64 환경에서 동작합니다. 독립 실행판의 압축을 새 폴더에 풀고 `Calix-Memoria.exe`를 실행하세요. 실행 파일 옆의 `_internal` 폴더도 필요합니다. 이미 실행 중인 Memoria가 있으면 먼저 종료하세요. Aurora의 바로가기는 해당 설치본에 포함된 Memoria를 엽니다.
 
@@ -74,11 +74,11 @@ Memoria는 Anki 26.11 엔진을 사용합니다. **같은 서재를 편집하면
 - 단독 실행으로 기존 서재를 열기 전 데이터베이스 사본을 만듭니다. 첫 사본과 최근 두 사본을 보관합니다. **파일 관리 → 열기 전 복구본**으로 위치를 확인합니다. 미디어는 이 사본에 포함되지 않으므로 PC 이전에는 전체 백업을 사용합니다.
 - `.apkg`로 선택 항목을 내보내면 같은 노트에서 만들어진 카드가 함께 들어갑니다. 특정 카드의 앞뒷면만 필요하면 TSV를 선택합니다. `.colpkg` 복원은 새 서재에만 가능합니다.
 - Anki 확장 프로그램을 Memoria 안에서 실행하지 않습니다. 외부 스크립트나 확인되지 않은 자바스크립트가 필요한 양식에는 일부 동작이 제한됩니다. 기본 양식과 확인한 아이리스 상호작용은 분리된 화면에 표시됩니다. 기존 이미지 가리기 양식의 복잡한 도형 일부는 공식 Anki에서 편집해야 합니다.
-- [구현 항목과 검사 범위](COVERAGE.md) / [Anki 사용 설명서](https://docs.ankiweb.net/) / [소스 코드](https://github.com/luttechan/Calix/tree/v2.0.2/tools/calix-memoria)
+- [구현 항목과 검사 범위](COVERAGE.md) / [Anki 사용 설명서](https://docs.ankiweb.net/) / [소스 코드](https://github.com/luttechan/Calix/tree/v2.0.3/tools/calix-memoria)
 
 ## 소스와 빌드
 
-[Memoria 2.0.2을 포함한 소스](https://github.com/luttechan/Calix/archive/refs/tags/v2.0.2.zip)는 AGPL-3.0-only입니다. [Anki 26.11](https://github.com/ankitects/anki/tree/3bd448040c3dd432134fa2e0284dd9a703b0b726)은 AGPL-3.0-or-later입니다. Anki 프로젝트의 공식 배포판은 [공식 사이트](https://apps.ankiweb.net/)에서 제공합니다. Memoria는 Lutein Studio가 독립적으로 개발했습니다. 원저작자 명단과 고지는 앱 왼쪽 하단의 **Anki 제작진** 및 `_internal/memoria/`에 있습니다.
+[Memoria 2.0.3을 포함한 소스](https://github.com/luttechan/Calix/archive/refs/tags/v2.0.3.zip)는 AGPL-3.0-only입니다. [Anki 26.11](https://github.com/ankitects/anki/tree/3bd448040c3dd432134fa2e0284dd9a703b0b726)은 AGPL-3.0-or-later입니다. Anki 프로젝트의 공식 배포판은 [공식 사이트](https://apps.ankiweb.net/)에서 제공합니다. Memoria는 Lutein Studio가 독립적으로 개발했습니다. 원저작자 명단과 고지는 앱 왼쪽 하단의 **Anki 제작진** 및 `_internal/memoria/`에 있습니다.
 
 Windows x64에서 Git, Visual Studio C++ 도구와 Windows SDK, MSVC 대상 Rust, WebView2, Node 24, pnpm 11과 Python 3.13 x64를 사용합니다. 저장소 최상위 폴더에서 다음 명령을 실행합니다. 가상 환경과 출력 폴더는 새로 준비합니다.
 

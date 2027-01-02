@@ -117,7 +117,7 @@ async function render() {
           assert(rights.includes("GNU AFFERO GENERAL PUBLIC LICENSE"));
           assert(rights.includes("Copyright (c) 2026 Lutté Laurent"));
           assert(rights.includes("GNU AGPLv3"));
-          assert.equal(await page.locator("#source-url").inputValue(), "https://github.com/luttechan/Calix/archive/refs/tags/v2.0.2.zip");
+          assert.equal(await page.locator("#source-url").inputValue(), "https://github.com/luttechan/Calix/archive/refs/tags/v2.0.3.zip");
           await capture("notices");
           await page.locator(".rights-body summary").nth(1).click();
           await page.evaluate(() => window.finish());
